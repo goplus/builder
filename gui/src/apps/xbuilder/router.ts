@@ -206,6 +206,10 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: 'ui-design/spotlight',
         component: () => import('./pages/docs/ui-design/spotlight.vue')
+      },
+      {
+        path: 'game-size-preview',
+        component: () => import('./pages/docs/game-size-preview/index.vue')
       }
     ]
   },

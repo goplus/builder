@@ -103,6 +103,11 @@ export type ViewportSize = {
   height: number
 }
 
+export type GameProjectInits = {
+  /** Visible game canvas size used by the editor and runner. */
+  viewportSize?: ViewportSize
+}
+
 const defaultViewportSize: ViewportSize = defaultMapSize
 const maxAudioAttenuationViewportScale = 1.6 // The maximum scaling factor for the viewport
 const disabledAudioAttenuationFlag = 0
@@ -321,7 +326,8 @@ export class GameProject extends Disposable implements IProject {
     this.sounds.splice(to, 0, sound)
   }
 
-  readonly viewportSize = defaultViewportSize
+  /** Visible game canvas size. The map may grow beyond this size. */
+  readonly viewportSize: ViewportSize
 
   private cameraFollowSpriteId: string | null
   get cameraFollowSprite(): Sprite | null {
@@ -407,10 +413,11 @@ export class GameProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
-  constructor(owner?: string, name?: string, mutex = new Mutex()) {
+  constructor(owner?: string, name?: string, mutex = new Mutex(), inits?: GameProjectInits) {
     super()
     this.mutex = mutex
     const reactiveThis = reactive(this) as this
+    const viewportSize = inits?.viewportSize ?? defaultViewportSize
     this.owner = owner
     this.name = name
     if (name != null) {
@@ -419,7 +426,11 @@ export class GameProject extends Disposable implements IProject {
     this.zorder = []
     this.fonts = []
     this.fontPreferences = ['default']
-    this.stage = new Stage()
+    this.viewportSize = { ...viewportSize }
+    this.stage = new Stage('', {
+      mapWidth: viewportSize.width,
+      mapHeight: viewportSize.height
+    })
     this.sprites = []
     this.sounds = []
     this.addDisposer(() => {
@@ -472,8 +483,6 @@ export class GameProject extends Disposable implements IProject {
     }
     const {
       zorder: rawZorder,
-      // For now runConfig will be ignored, as the fixed viewport / run size is used in builder
-      // TODO: support customized viewport / run size
       run: runConfig,
       camera: cameraConfig,
       builder_spriteOrder: spriteOrder,
@@ -483,6 +492,20 @@ export class GameProject extends Disposable implements IProject {
       fontPreferences,
       ...rawStageConfig
     } = config
+
+    const runWidth = runConfig?.width
+    const runHeight = runConfig?.height
+    if (
+      typeof runWidth === 'number' &&
+      Number.isFinite(runWidth) &&
+      runWidth > 0 &&
+      typeof runHeight === 'number' &&
+      Number.isFinite(runHeight) &&
+      runHeight > 0
+    ) {
+      this.viewportSize.width = runWidth
+      this.viewportSize.height = runHeight
+    }
 
     const sounds = await Sound.loadAll(files)
     const sprites = await Sprite.loadAll(files, { sounds })

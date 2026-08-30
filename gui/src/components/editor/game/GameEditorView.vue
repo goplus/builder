@@ -25,12 +25,10 @@
   <!-- Using overflow-visible class to avoid cutting dropdown menu of CodeTextEditor (monaco) -->
   <UICard
     v-if="mode !== EditMode.Simple"
-    v-show="mode === EditMode.Default"
-    v-radar="{
-      name: `${selected.type}-editor`,
-      desc: `Main editor panel for editing ${selected.type}`
-    }"
-    class="relative flex-[1_1_0] min-w-0 flex flex-col overflow-visible!"
+    v-show="isPreviewMode"
+    v-radar="{ name: `${selected.type}-editor`, desc: `Main editor panel for editing ${selected.type}` }"
+    class="relative min-w-0 flex flex-col overflow-visible!"
+    :class="isFocusedLayout || isPortraitLayout ? 'flex-[3.5_1_0]' : 'flex-[1_1_0]'"
   >
     <!--
       TODO: optimize performance for switching between editors, which corresponds to selection change.
@@ -50,11 +48,18 @@
   </UICard>
   <div
     v-if="mode !== EditMode.Simple"
-    v-show="mode === EditMode.Default"
-    class="min-w-0 flex-[0_0_496px] flex flex-col gap-xl"
+    v-show="isPreviewMode"
+    class="min-w-0 flex gap-xl"
+    :class="
+      isFocusedLayout
+        ? 'flex-[3_1_0] min-w-[660px] flex-col'
+        : isPortraitLayout
+          ? 'flex-[3_1_0] min-w-[660px] flex-row'
+          : 'flex-[0_0_496px] flex-col'
+    "
   >
-    <EditorPreview />
-    <EditorPanels />
+    <EditorPreview :fill-container="isFocusedLayout || isPortraitLayout" />
+    <EditorPanels v-if="!isFocusedLayout" :layout="isPortraitLayout ? 'portrait' : 'default'" />
   </div>
   <MapEditor
     v-if="mode === EditMode.Map"
@@ -79,12 +84,22 @@ import MapEditor from './map-editor/MapEditor.vue'
 import { useSpxEditorCopilot } from './copilot'
 import { CodeEditorUI } from './spx-code-editor'
 
+const props = withDefaults(
+  defineProps<{
+    layout?: 'landscape' | 'portrait' | 'focused'
+  }>(),
+  { layout: 'landscape' }
+)
+
 const editorCtx = useEditorCtx()
 const project = computed(() => editorCtx.project)
 const selected = computed(() => editorCtx.state.selected)
 const mode = computed(() => editorCtx.state.selectedEditMode)
 const selectedSprite = computed(() => (selected.value.type === 'sprite' ? selected.value.sprite : null))
 const simpleControlsAnchor = ref<HTMLElement | null>(null)
+const isPreviewMode = computed(() => mode.value === EditMode.Default)
+const isFocusedLayout = computed(() => props.layout === 'focused')
+const isPortraitLayout = computed(() => props.layout === 'portrait')
 
 useSpxEditorCopilot()
 

@@ -3,7 +3,7 @@ import { createFileWithWebUrl } from '@/models/common/cloud'
 import type { Files } from '@/models/common/file'
 import { Backdrop } from '@/models/game/backdrop'
 import { basicChineseFontFamilyName, createBasicChineseFontFamily } from '@/models/game/font'
-import { GameProject } from '@/models/game/project'
+import { GameProject, type ViewportSize } from '@/models/game/project'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 
@@ -25,8 +25,13 @@ function getTemplateAssets(): Files {
   )
 }
 
-export async function createDefaultProject(owner: string, name: string, fontPreferences: string[]) {
-  const project = new GameProject(owner, name)
+export async function createDefaultProject(
+  owner: string,
+  name: string,
+  fontPreferences: string[],
+  viewportSize?: ViewportSize
+) {
+  const project = new GameProject(owner, name, undefined, { viewportSize })
   const files = getTemplateAssets()
   const backdropFile = files['assets/grass.svg']!
   project.stage.addBackdrop(await Backdrop.create('grass', backdropFile))

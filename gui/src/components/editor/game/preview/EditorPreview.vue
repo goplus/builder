@@ -2,7 +2,7 @@
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
     class="editor-preview relative flex flex-col overflow-hidden"
-    :class="{ 'flex-[1_1_0] min-h-0': simpleMode }"
+    :class="{ 'flex-[1_1_0] min-h-0': fillContainer }"
   >
     <UICardHeader v-if="!simpleMode" class="gap-3">
       <div class="flex-1 text-title">
@@ -80,21 +80,17 @@
       </UITooltip>
     </div>
 
-    <div class="flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': simpleMode }">
+    <div class="min-h-0 flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': fillContainer }">
       <div
         ref="stageContainerRef"
-        class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
+        class="stage-viewer-container relative w-full flex items-center justify-center overflow-hidden rounded-sm bg-grey-200"
         :class="{
-          'stage-viewer-container-running': runnerState !== 'initial',
-          'h-full': simpleMode
+          'aspect-4/3': !fillContainer,
+          'h-full': fillContainer,
+          'stage-viewer-container-running': runnerState !== 'initial'
         }"
       >
-        <StageViewer
-          class="stage-viewer"
-          :class="{ 'h-full aspect-auto': simpleMode }"
-          :simple-mode="simpleMode"
-          :ruler-active="rulerActive"
-        />
+        <StageViewer class="stage-viewer" :style="stageViewerStyle" :simple-mode="simpleMode" :ruler-active="rulerActive" />
         <div
           v-show="fullscreen || runnerState !== 'initial' || runnerHostSticky"
           class="runner-host absolute inset-0 flex items-center justify-center bg-grey-300"
@@ -103,6 +99,7 @@
             ref="projectRunnerSurfaceRef"
             v-model:fullscreen="fullscreen"
             :track-execution-location="simpleMode"
+            :style="stageViewerStyle"
             :project="editorCtx.project"
             :runner-state="runnerState"
             :on-run="handleRun.fn"
@@ -164,6 +161,7 @@ import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
+import { useContentSize } from '@/utils/dom'
 import { useSignedIn } from '@/stores/user'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import { usePublishProject } from '@/components/project/game'
@@ -183,11 +181,13 @@ import RulerToggle from './stage-viewer/ruler/RulerToggle.vue'
 const props = withDefaults(
   defineProps<{
     simpleMode?: boolean
+    fillContainer?: boolean
     /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
     controlsAnchor?: HTMLElement | null
   }>(),
   {
     simpleMode: false,
+    fillContainer: false,
     controlsAnchor: null
   }
 )
@@ -197,6 +197,7 @@ const simpleMode = computed(() => props.simpleMode)
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
+const fillContainer = computed(() => props.simpleMode || props.fillContainer)
 const editorCtx = useEditorCtx()
 const codeEditor = useCodeEditor()
 const { isOnline } = useNetwork()
@@ -218,6 +219,18 @@ watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
 
 const projectRunnerSurfaceRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
 const stageContainerRef = ref<HTMLDivElement | null>(null)
+const stageContainerSize = useContentSize(stageContainerRef)
+const viewportSize = computed(() => editorCtx.project.viewportSize)
+const stageViewerStyle = computed(() => {
+  const { width, height } = viewportSize.value
+  const aspectRatio = `${width} / ${height}`
+  const containerSize = stageContainerSize.value
+  if (containerSize == null) return { width: '100%', height: 'auto', aspectRatio }
+  const viewportRatio = width / height
+  const containerRatio = containerSize.width / containerSize.height
+  if (viewportRatio >= containerRatio) return { width: '100%', height: 'auto', aspectRatio }
+  return { width: 'auto', height: '100%', aspectRatio }
+})
 const fullscreen = ref(false)
 const exitGuard = ref<'idle' | 'manualStopPending'>('idle')
 const runnerHostSticky = ref(false)
@@ -470,30 +483,5 @@ function getStageInlineAnchor() {
   filter: blur(4px);
   pointer-events: none;
   user-select: none;
-}
-
-.runner-host :deep(.project-runner-surface) {
-  width: 100%;
-  height: 100%;
-  display: flex;
-}
-
-.runner-host :deep(.project-runner-surface:not(.fullscreen)) {
-  align-items: center;
-  justify-content: center;
-}
-
-.runner-host :deep(.project-runner-surface:not(.fullscreen) .runner-area) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.runner-host :deep(.project-runner-surface:not(.fullscreen) .runner) {
-  width: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 4 / 3;
-  height: auto;
 }
 </style>
