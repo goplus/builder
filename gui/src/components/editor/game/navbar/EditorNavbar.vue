@@ -83,13 +83,23 @@
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
     </template>
+    <template v-if="previewFocused != null" #profile-menu>
+      <div
+        v-radar="{ name: 'simplified-preview-toggle', desc: 'Toggle the simplified preview layout' }"
+        class="min-w-52 flex items-center justify-between gap-4 px-2 py-2 text-sm text-grey-1000"
+        @click.stop
+      >
+        <span>{{ $t({ en: 'Simplified preview', zh: '简化预览' }) }}</span>
+        <UISwitch :value="previewFocused" @update:value="setPreviewFocused" />
+      </div>
+    </template>
   </NavbarWrapper>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
+import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag, UISwitch } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
@@ -133,10 +143,15 @@ import projectPageSvg from './icons/project-page.svg'
 
 const { showTutorialsEntry } = useCommunityConfig()
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   project: GameProject | null
   state: EditorState | null
   title?: string
+  previewFocused?: boolean
+}>(), { previewFocused: undefined })
+
+const emit = defineEmits<{
+  'update:previewFocused': [boolean]
 }>()
 
 const { isOnline } = useNetwork()
@@ -151,6 +166,11 @@ const isOwnProject = computed(() => {
 })
 
 const isSimpleMode = computed(() => props.state?.selectedEditMode === EditMode.Simple)
+
+function setPreviewFocused(value: boolean) {
+  if (value) props.state?.selectEditMode(EditMode.Default)
+  emit('update:previewFocused', value)
+}
 
 const importProjectFileMessage = { en: 'Import project file', zh: '导入项目文件' }
 
