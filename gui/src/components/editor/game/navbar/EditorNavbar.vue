@@ -13,7 +13,7 @@
         <UIMenu>
           <slot name="project-menu">
             <UIMenuGroup :disabled="!isOnline">
-              <NavbarNewProjectItem :handler="newProjectHandler" />
+              <NavbarNewProjectItem />
               <NavbarOpenProjectItem />
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null">
@@ -83,9 +83,6 @@
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
     </template>
-    <template #profile-menu>
-      <slot name="profile-menu"></slot>
-    </template>
   </NavbarWrapper>
 </template>
 
@@ -139,7 +136,6 @@ const { showTutorialsEntry } = useCommunityConfig()
 const props = defineProps<{
   project: GameProject | null
   state: EditorState | null
-  newProjectHandler?: () => void | Promise<void>
   title?: string
 }>()
 
