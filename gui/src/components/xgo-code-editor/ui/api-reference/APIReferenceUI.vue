@@ -42,6 +42,7 @@ const err = computed(() => {
       desc: 'All available code snippets at left side of the code editor. Drag-n-drop or click one item to insert corresponding code snippet.'
     }"
     class="flex min-h-0 flex-col"
+    style="padding-bottom: var(--editor-console-safe-area, 0px)"
   >
     <APIReferenceCategorized
       v-if="needsCategorization"

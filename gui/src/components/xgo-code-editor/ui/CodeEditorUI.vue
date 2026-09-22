@@ -43,6 +43,7 @@ import { useUserLocalStorage } from '@/utils/user-storage'
 const props = withDefaults(
   defineProps<{
     codeFilePath: string
+    bottomInset?: number
     simpleMode?: boolean
     apiReferenceEnabled?: boolean
     readOnly?: boolean
@@ -103,7 +104,8 @@ const monacoEditorOptions = computed<monaco.editor.IStandaloneEditorConstruction
   fontSize: fontSize.value,
   wordWrap: wordWrap.value ? 'on' : 'off',
   contextmenu: false,
-  readOnly: props.readOnly ?? false,
+  padding: { bottom: props.bottomInset ?? 0 },
+    readOnly: props.readOnly ?? false,
   readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
 }))
 
@@ -112,6 +114,7 @@ const monacoEditorRef = shallowRef<MonacoEditor | null>(null)
 watchEffect(() => {
   monacoEditorRef.value?.updateOptions({
     wordWrap: wordWrap.value ? 'on' : 'off',
+    padding: { bottom: props.bottomInset ?? 0 },
     readOnly: props.readOnly ?? false,
     readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
   })
@@ -330,7 +333,7 @@ providePopupContainer(codeEditorEl)
     <InlayHintUI :controller="uiRef.inlayHintController" />
     <DropIndicatorUI :controller="uiRef.dropIndicatorController" />
     <ExecutionLocationUI v-if="props.simpleMode" />
-    <aside v-if="!simpleMode" class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3">
+    <aside v-if="!simpleMode" :style="{ marginBottom: `${bottomInset ?? 0}px` }" class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3">
       <DocumentTabs class="min-h-0 flex-[0_1_auto]" />
       <CodeEditorSettings v-model:word-wrap="wordWrap" @in="zoomIn" @out="zoomOut" @reset="zoomReset" />
     </aside>
