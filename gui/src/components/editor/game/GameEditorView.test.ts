@@ -28,6 +28,7 @@ function mountEditor(mode = 'simple') {
   const project = new GameProject()
   const state = reactive({
     selectedEditMode: mode,
+    runtime: { running: { mode: 'initial' } },
     selected: { type: 'sprite', sprite: { codeFilePath: 'Cat.spx' } },
     codeReadOnly: false,
     codeReadOnlyReason: { en: 'Read-only reason', zh: '只读原因' }
