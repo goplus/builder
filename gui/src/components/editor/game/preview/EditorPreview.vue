@@ -2,14 +2,15 @@
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
     class="editor-preview relative flex flex-col overflow-hidden"
-    :class="{ 'flex-[1_1_0] min-h-0': fillContainer }"
+    :class="{ 'flex-[1_1_0] min-h-0': simpleMode || fillContainer }"
   >
     <UICardHeader v-if="!simpleMode" class="flex-none gap-3">
       <div class="min-w-0 flex-1 truncate text-title">
         {{ $t(headerTitle) }}
       </div>
-      <template v-if="runnerState === 'initial'">
+      <Teleport :to="controlsAnchor" :disabled="controlsAnchor == null">
         <UIButton
+          v-if="runnerState === 'initial'"
           v-radar="{ name: 'run-button', desc: 'Click to run the project in debug mode' }"
           type="primary"
           icon="playHollow"
@@ -18,7 +19,33 @@
         >
           {{ $t({ en: 'Run', zh: '运行' }) }}
         </UIButton>
-
+        <template v-else>
+          <UIButton
+            v-radar="{ name: 'rerun-button', desc: 'Click to rerun the project' }"
+            type="primary"
+            icon="rotate"
+            :shape="compactControls ? 'square' : 'default'"
+            :title="$t({ en: 'Rerun', zh: '重新运行' })"
+            :disabled="runnerState !== 'running' || handleStop.isLoading.value"
+            :loading="handleRerun.isLoading.value && !handleStop.isLoading.value"
+            @click="handleRerun.fn"
+          >
+            <span v-if="!compactControls">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
+          </UIButton>
+          <UIButton
+            v-radar="{ name: 'stop-button', desc: 'Click to stop the running project' }"
+            type="neutral"
+            icon="end"
+            :shape="compactControls ? 'square' : 'default'"
+            :title="$t({ en: 'Stop', zh: '停止' })"
+            :loading="handleStop.isLoading.value"
+            @click="handleStop.fn"
+          >
+            <span v-if="!compactControls">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
+          </UIButton>
+        </template>
+      </Teleport>
+      <template v-if="runnerState === 'initial'">
         <UIButton
           v-show="canManageProject"
           v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
@@ -31,31 +58,6 @@
         </UIButton>
       </template>
       <template v-else>
-        <UIButton
-          v-radar="{ name: 'rerun-button', desc: 'Click to rerun the project' }"
-          type="primary"
-          icon="rotate"
-          :shape="compactControls ? 'square' : 'default'"
-          :aria-label="$t({ en: 'Rerun', zh: '重新运行' })"
-          :title="$t({ en: 'Rerun', zh: '重新运行' })"
-          :disabled="runnerState !== 'running' || handleStop.isLoading.value"
-          :loading="handleRerun.isLoading.value && !handleStop.isLoading.value"
-          @click="handleRerun.fn"
-        >
-          <span v-if="!compactControls">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
-        </UIButton>
-        <UIButton
-          v-radar="{ name: 'stop-button', desc: 'Click to stop the running project' }"
-          type="neutral"
-          icon="end"
-          :shape="compactControls ? 'square' : 'default'"
-          :aria-label="$t({ en: 'Stop', zh: '停止' })"
-          :title="$t({ en: 'Stop', zh: '停止' })"
-          :loading="handleStop.isLoading.value"
-          @click="handleStop.fn"
-        >
-          <span v-if="!compactControls">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
-        </UIButton>
         <UITooltip placement="top-end">
           <template #trigger>
             <UIButton
@@ -86,13 +88,16 @@
       </UITooltip>
     </div>
 
-    <div class="min-h-0 flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': fillContainer }">
+    <div
+      class="min-h-0 flex grow justify-center overflow-hidden p-3"
+      :class="{ 'items-center': simpleMode || fillContainer }"
+    >
       <div
         ref="stageContainerRef"
         class="stage-viewer-container relative w-full flex items-center justify-center overflow-hidden rounded-sm bg-grey-200"
-        :style="fillContainer ? null : { aspectRatio: `${viewportSize.width} / ${viewportSize.height}` }"
+        :style="simpleMode || fillContainer ? null : { aspectRatio: `${viewportSize.width} / ${viewportSize.height}` }"
         :class="{
-          'h-full': fillContainer,
+          'h-full': simpleMode || fillContainer,
           'stage-viewer-container-running': runnerState !== 'initial'
         }"
       >
@@ -103,7 +108,13 @@
           aria-hidden="true"
           class="focused-backdrop pointer-events-none absolute inset-0 h-full w-full bg-white object-cover"
         />
-        <StageViewer class="stage-viewer" :style="stageViewerStyle" :simple-mode="simpleMode" :ruler-active="rulerActive" />
+        <StageViewer
+          class="stage-viewer"
+          :class="{ 'h-full w-full': simpleMode }"
+          :style="simpleMode ? null : stageViewerStyle"
+          :simple-mode="simpleMode"
+          :ruler-active="rulerActive"
+        />
         <div
           v-show="fullscreen || runnerState !== 'initial' || runnerHostSticky"
           class="runner-host absolute inset-0 flex items-center justify-center"
@@ -112,8 +123,8 @@
           <ProjectRunnerSurface
             ref="projectRunnerSurfaceRef"
             v-model:fullscreen="fullscreen"
-            :track-execution-location="simpleMode"
             :style="stageViewerStyle"
+            :track-execution-location="simpleMode"
             :project="editorCtx.project"
             :runner-state="runnerState"
             :on-run="handleRun.fn"
@@ -171,12 +182,12 @@
 import dayjs from 'dayjs'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { withTimeout } from '@/utils/disposable'
+import { useContentSize } from '@/utils/dom'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
+import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useNetwork } from '@/utils/network'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
-import { useContentSize } from '@/utils/dom'
-import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useSignedIn } from '@/stores/user'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import { usePublishProject } from '@/components/project/game'
@@ -197,7 +208,7 @@ const props = withDefaults(
   defineProps<{
     simpleMode?: boolean
     fillContainer?: boolean
-    /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
+    /** Run controls appear beside Format or, in Simple Mode, the docked Copilot. */
     controlsAnchor?: HTMLElement | null
   }>(),
   {
@@ -212,7 +223,6 @@ const simpleMode = computed(() => props.simpleMode)
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
-const fillContainer = computed(() => props.simpleMode || props.fillContainer)
 const editorCtx = useEditorCtx()
 const codeEditor = useCodeEditor()
 const { isOnline } = useNetwork()

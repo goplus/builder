@@ -333,17 +333,13 @@ onMounted(() => {
 })
 
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
-const projectAspectRatio = computed(() => `${props.project.viewportSize.width} / ${props.project.viewportSize.height}`)
+
 const runnerAreaSize = useContentSize(runnerAreaRef)
 const runnerFitMode = computed(() => {
   const areaSize = runnerAreaSize.value
   if (areaSize == null) return 'width'
   const { width, height } = props.project.viewportSize
   return width / height >= areaSize.width / areaSize.height ? 'width' : 'height'
-})
-const runnerStyle = computed(() => {
-  const { width, height } = props.project.viewportSize
-  return { aspectRatio: `${width} / ${height}` }
 })
 
 const handleInternalRun = useMessageHandle(() => runnerRef.value?.run(), {
@@ -415,12 +411,7 @@ defineExpose({
 </script>
 
 <template>
-  <div
-    ref="rootRef"
-    class="project-runner-surface"
-    :class="{ fullscreen: overlayActive }"
-    :style="{ '--project-aspect-ratio': projectAspectRatio }"
-  >
+  <div ref="rootRef" class="project-runner-surface" :class="{ fullscreen: overlayActive }">
     <div v-if="overlayActive" class="h-full w-full"></div>
     <div
       ref="wrapperRef"
@@ -500,7 +491,7 @@ defineExpose({
           :track-execution-location="props.trackExecutionLocation"
           class="runner"
           :class="`fit-${runnerFitMode}`"
-          :style="runnerStyle"
+          :style="{ aspectRatio: `${project.viewportSize.width} / ${project.viewportSize.height}` }"
           :project="project"
           @start="emit('start')"
           @log="emit('log', $event)"
@@ -670,18 +661,17 @@ defineExpose({
 .project-runner-surface.fullscreen .runner-area .runner {
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: var(--project-aspect-ratio);
   overflow: hidden;
 }
 
 .project-runner-surface.fullscreen .runner-area .runner.fit-width {
-  width: 100% !important;
-  height: auto !important;
+  width: 100%;
+  height: auto;
 }
 
 .project-runner-surface.fullscreen .runner-area .runner.fit-height {
-  width: auto !important;
-  height: 100% !important;
+  width: auto;
+  height: 100%;
 }
 
 .overlay-loading {
