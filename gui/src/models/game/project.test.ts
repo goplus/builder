@@ -541,6 +541,12 @@ describe('Project', () => {
     expect(loadedConfig.run).toEqual(viewportSize)
   })
 
+  it('resets the previous viewport when importing a project without run dimensions', async () => {
+    const project = new GameProject(undefined, undefined, undefined, { viewportSize: { width: 307, height: 545 } })
+    await project.loadFiles({})
+    expect(project.viewportSize).toEqual({ width: 480, height: 360 })
+  })
+
   it('should migrate the legacy 620 × 900 portrait viewport and its default map', async () => {
     const legacy = new GameProject(undefined, undefined, undefined, { viewportSize: { width: 620, height: 900 } })
     const loaded = new GameProject()

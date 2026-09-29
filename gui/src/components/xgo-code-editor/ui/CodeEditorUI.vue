@@ -50,6 +50,7 @@ const props = withDefaults(
     readOnlyMessage?: LocaleMessage
   }>(),
   {
+    bottomInset: 0,
     apiReferenceEnabled: true,
     readOnlyMessage: () => ({ en: 'Cannot edit in read-only editor', zh: '无法在只读编辑器中编辑' })
   }
@@ -104,8 +105,8 @@ const monacoEditorOptions = computed<monaco.editor.IStandaloneEditorConstruction
   fontSize: fontSize.value,
   wordWrap: wordWrap.value ? 'on' : 'off',
   contextmenu: false,
-  padding: { bottom: props.bottomInset ?? 0 },
-    readOnly: props.readOnly ?? false,
+  padding: { bottom: props.bottomInset },
+  readOnly: props.readOnly ?? false,
   readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
 }))
 
@@ -114,7 +115,7 @@ const monacoEditorRef = shallowRef<MonacoEditor | null>(null)
 watchEffect(() => {
   monacoEditorRef.value?.updateOptions({
     wordWrap: wordWrap.value ? 'on' : 'off',
-    padding: { bottom: props.bottomInset ?? 0 },
+    padding: { bottom: props.bottomInset },
     readOnly: props.readOnly ?? false,
     readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
   })
@@ -232,6 +233,8 @@ const sidebarWidth = useUserLocalStorage(
   props.simpleMode ? 'builder-simple-code-editor-sidebar-width' : 'spx-code-editor-sidebar-width',
   defaultSidebarWidth
 )
+// Resizing the preview can narrow the editor without changing the saved sidebar width.
+const maxSidebarWidth = `calc(100% - ${minMonacoEditorWidth}px)`
 const isResizing = ref(false)
 
 watchEffect((onCleanup) => {
@@ -255,10 +258,11 @@ watchEffect((onCleanup) => {
     'mousedown',
     (e) => {
       isResizing.value = true
+      const maxWidth = codeEditorEl.value!.clientWidth - minMonacoEditorWidth
       resizing = {
         initialClientX: e.clientX,
-        initialWidth: sidebarWidth.value,
-        maxWidth: codeEditorEl.value!.clientWidth - minMonacoEditorWidth
+        initialWidth: Math.min(sidebarWidth.value, maxWidth),
+        maxWidth
       }
       window.addEventListener('mousemove', handleMouseMove)
       window.addEventListener('mouseup', endResizing)
@@ -297,7 +301,7 @@ providePopupContainer(codeEditorEl)
     <aside
       v-if="apiReferenceVisible"
       class="relative flex min-h-0 min-w-0 flex-none flex-col border-r border-r-dividing-line-2"
-      :style="{ flexBasis: `${sidebarWidth}px` }"
+      :style="{ flexBasis: `${sidebarWidth}px`, maxWidth: maxSidebarWidth }"
     >
       <APIReferenceUI
         class="flex-[1_1_0]"
@@ -312,7 +316,7 @@ providePopupContainer(codeEditorEl)
       v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
       class="absolute z-10 -ml-1.75 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
       :class="{ 'bg-black/10': isResizing }"
-      :style="{ left: `${sidebarWidth}px` }"
+      :style="{ left: `min(${sidebarWidth}px, ${maxSidebarWidth})` }"
     ></div>
     <MonacoEditorComp
       v-radar="{ name: 'code-text-editor', desc: 'Text editor for code' }"
@@ -333,7 +337,10 @@ providePopupContainer(codeEditorEl)
     <InlayHintUI :controller="uiRef.inlayHintController" />
     <DropIndicatorUI :controller="uiRef.dropIndicatorController" />
     <ExecutionLocationUI v-if="props.simpleMode" />
-    <aside v-if="!simpleMode" :style="{ marginBottom: `${bottomInset ?? 0}px` }" class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3">
+    <aside
+      v-if="!simpleMode"
+      class="mb-(--editor-console-safe-area) flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3"
+    >
       <DocumentTabs class="min-h-0 flex-[0_1_auto]" />
       <CodeEditorSettings v-model:word-wrap="wordWrap" @in="zoomIn" @out="zoomOut" @reset="zoomReset" />
     </aside>

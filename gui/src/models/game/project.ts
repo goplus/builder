@@ -512,6 +512,8 @@ export class GameProject extends Disposable implements IProject {
     ) {
       this.viewportSize.width = shouldMigrateLegacyPortraitViewport ? portraitViewportSize.width : runWidth
       this.viewportSize.height = shouldMigrateLegacyPortraitViewport ? portraitViewportSize.height : runHeight
+    } else {
+      Object.assign(this.viewportSize, defaultViewportSize)
     }
 
     const sounds = await Sound.loadAll(files)

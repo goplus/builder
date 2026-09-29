@@ -166,12 +166,7 @@ const handleSubmit = useMessageHandle(
       })
     } else {
       const template = getProjectTemplate(selectedTemplateId.value)
-      const project = await createDefaultProject(
-        username,
-        projectName,
-        defaultFontPreferences,
-        template.viewportSize
-      )
+      const project = await createDefaultProject(username, projectName, defaultFontPreferences, template.viewportSize)
       project.setDisplayName(projectName)
       project.setVisibility(Visibility.Private)
       const exported = await project.export()

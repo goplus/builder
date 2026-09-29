@@ -3,7 +3,7 @@
 <script setup lang="ts">
 import { inject, type Ref } from 'vue'
 
-const runActions = inject<Ref<HTMLElement | null>>('editor-run-actions', null)
+const runActions = inject<Ref<HTMLElement | null> | null>('editor-run-actions', null)
 </script>
 
 <template>

@@ -25,29 +25,17 @@
     v-if="mode !== EditMode.Simple"
     v-show="isPreviewMode"
     ref="previewColumnRef"
-    class="min-w-0 flex flex-none flex-col gap-xl"
-    :class="[
-      'order-1',
-      { 'h-full overflow-y-auto': isPortraitLayout, 'pointer-events-none': resizing != null }
-    ]"
+    class="order-1 min-w-0 flex flex-none flex-col gap-xl"
+    :class="{ 'h-full overflow-y-auto pb-4': showSpritesAsTab, 'pointer-events-none': resizing != null }"
     :style="previewColumnStyle"
   >
-    <div v-if="isPortraitLayout" class="min-h-full flex flex-none gap-xl">
-      <div class="min-w-0 flex flex-[1_1_0] flex-col gap-xl pb-4">
-        <EditorPreview :controls-anchor="controlsAnchor" class="min-w-0 flex-none" />
-        <EditorPanels layout="portrait" />
-      </div>
-      <UICard
-        v-radar="{ name: 'Sprites panel', desc: 'Panel containing sprites for the project' }"
-        class="w-28 min-w-0 flex-none"
-      >
-        <SpritesPanel layout="vertical" header-height="large" />
-      </UICard>
-    </div>
-    <template v-else>
-      <EditorPreview :controls-anchor="controlsAnchor" class="min-w-0" :fill-container="isFocusedLayout" />
-      <EditorPanels v-if="!isFocusedLayout" layout="landscape" />
-    </template>
+    <EditorPreview
+      :controls-anchor="controlsAnchor"
+      class="min-w-0"
+      :class="{ 'flex-none': showSpritesAsTab }"
+      :fill-container="isFocusedLayout"
+    />
+    <EditorPanels v-if="!isFocusedLayout" :layout="showSpritesAsTab ? 'portrait' : 'landscape'" />
   </div>
   <!-- Using v-show preserves some page states, e.g. code editor scroll pos -->
   <!-- Using overflow-visible class to avoid cutting dropdown menu of CodeTextEditor (monaco) -->
@@ -73,6 +61,7 @@
         :sprite="selected.sprite"
         :state="editorCtx.state.spriteState!"
         :bottom-inset="consoleSafeArea"
+        :show-sprites-tab="showSpritesAsTab"
       />
       <StageEditor
         v-else-if="selected.type === 'stage'"
@@ -89,10 +78,13 @@
     >
       <div
         ref="consoleResizeHandleEl"
-        v-radar="{ name: 'console-resize-handle', desc: 'Drag to resize code and console panels' }"
+        v-radar="{
+          name: 'console-resize-handle',
+          label: $t({ en: 'Resize code and console panels', zh: '调整代码与控制台区域高度' }),
+          desc: 'Drag to resize code and console panels'
+        }"
         role="separator"
         aria-orientation="horizontal"
-        :aria-label="$t({ en: 'Resize code and console panels', zh: '调整代码与控制台区域高度' })"
         :aria-valuemin="MIN_CONSOLE_HEIGHT"
         :aria-valuemax="maxConsoleHeight"
         :aria-valuenow="Math.round(consoleHeight)"
@@ -102,14 +94,24 @@
         :class="{ 'bg-black/10': isConsoleResizing }"
         @keydown="handleConsoleResizeKey"
       ></div>
-      <ConsolePanel class="h-full" />
+      <ConsolePanel
+        v-radar="{
+          name: 'console-panel',
+          desc: 'Console panel showing runtime output and errors',
+          visible: running.mode === 'debug'
+        }"
+        class="h-full"
+      />
     </div>
     <div
-      v-radar="{ name: 'editor-pane-resize-handle', desc: 'Drag to resize code and preview panels' }"
+      v-radar="{
+        name: 'editor-pane-resize-handle',
+        label: $t({ en: 'Resize code and preview panels', zh: '调整代码与预览区域宽度' }),
+        desc: 'Drag to resize code and preview panels'
+      }"
       role="separator"
       aria-orientation="vertical"
       aria-controls="project-code-pane"
-      :aria-label="$t({ en: 'Resize code and preview panels', zh: '调整代码与预览区域宽度' })"
       :aria-valuemin="Math.round(paneLayout?.minCodeWidth ?? 0)"
       :aria-valuemax="Math.round(paneLayout?.maxCodeWidth ?? 0)"
       :aria-valuenow="Math.round(paneLayout?.codeWidth ?? 0)"
@@ -138,6 +140,7 @@
 
 <script setup lang="ts">
 import { computed, provide, reactive, ref, watchEffect } from 'vue'
+import { useRoute } from 'vue-router'
 import { useContentSize } from '@/utils/dom'
 import { getCleanupSignal } from '@/utils/disposable'
 import { UICard } from '@/components/ui'
@@ -146,7 +149,6 @@ import SpriteEditor from './sprite/SpriteEditor.vue'
 import StageEditor from './stage/StageEditor.vue'
 import EditorPreview from './preview/EditorPreview.vue'
 import EditorPanels from './panels/EditorPanels.vue'
-import SpritesPanel from './panels/sprite/SpritesPanel.vue'
 import ConsolePanel from './panels/ConsolePanel.vue'
 import EditorPlaceholder from './common/placeholder/EditorPlaceholder.vue'
 import { useEditorCtx } from './EditorContextProvider.vue'
@@ -164,6 +166,7 @@ const props = withDefaults(
 )
 
 const editorCtx = useEditorCtx()
+const route = useRoute()
 const project = computed(() => editorCtx.project)
 const selected = computed(() => editorCtx.state.selected)
 const running = computed(() => editorCtx.state.runtime.running)
@@ -175,6 +178,10 @@ provide('editor-run-actions', controlsAnchor)
 const isPreviewMode = computed(() => mode.value === EditMode.Default)
 const isFocusedLayout = computed(() => props.layout === 'focused')
 const isPortraitLayout = computed(() => props.layout === 'portrait')
+const isLandscapeSpritesTabTrial = computed(
+  () => props.layout === 'landscape' && route.query.layoutTrial === 'sprites-tab'
+)
+const showSpritesAsTab = computed(() => isPortraitLayout.value || isLandscapeSpritesTabTrial.value)
 const previewColumnRef = ref<HTMLElement | null>(null)
 const editorSize = useContentSize(() => previewColumnRef.value?.parentElement ?? null)
 const preferredCodeWidths = reactive<Record<EditorLayout, number | null>>({
@@ -185,7 +192,8 @@ const preferredCodeWidths = reactive<Record<EditorLayout, number | null>>({
 const paneLayout = computed(() => {
   const size = editorSize.value
   if (size == null) return null
-  return getPaneLayout(size, project.value.viewportSize, props.layout, preferredCodeWidths[props.layout])
+  const availableSize = editorCtx.state.rulerEnabled ? { ...size, height: size.height - 52 } : size
+  return getPaneLayout(availableSize, project.value.viewportSize, props.layout, preferredCodeWidths[props.layout])
 })
 const previewColumnStyle = computed(() => ({ width: `${paneLayout.value?.previewWidth ?? 496}px` }))
 const resizing = ref<{ pointerId: number; startX: number; codeWidth: number; moved: boolean } | null>(null)

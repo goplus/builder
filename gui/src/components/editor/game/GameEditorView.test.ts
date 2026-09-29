@@ -5,6 +5,10 @@ import { GameProject } from '@/models/game/project'
 import GameEditorView from './GameEditorView.vue'
 
 const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
+vi.mock('vue-router', async (original) => ({
+  ...(await original<object>()),
+  useRoute: () => ({ query: {} })
+}))
 vi.mock('./EditorContextProvider.vue', () => ({ useEditorCtx }))
 vi.mock('./copilot', () => ({ useSpxEditorCopilot: vi.fn() }))
 vi.mock('./spx-code-editor', () => ({
@@ -28,16 +32,30 @@ function mountEditor(mode = 'simple') {
   const project = new GameProject()
   const state = reactive({
     selectedEditMode: mode,
-    runtime: { running: { mode: 'initial' } },
+    runtime: { running: { mode: 'none' } },
     selected: { type: 'sprite', sprite: { codeFilePath: 'Cat.spx' } },
     codeReadOnly: false,
     codeReadOnlyReason: { en: 'Read-only reason', zh: '只读原因' }
   })
   useEditorCtx.mockReturnValue({ project, state })
-  const wrapper = shallowMount(GameEditorView, { global: { directives: { radar: {} }, renderStubDefaultSlot: true } })
+  const wrapper = shallowMount(GameEditorView, {
+    global: { directives: { radar: {} }, mocks: { $t: (msg: { en: string }) => msg.en }, renderStubDefaultSlot: true }
+  })
   disposers.push(() => wrapper.unmount())
   return { wrapper, state }
 }
+
+it('keeps the runner mounted when switching between portrait and simplified previews', async () => {
+  const { wrapper, state } = mountEditor('default')
+  await wrapper.setProps({ layout: 'portrait' })
+  state.runtime.running.mode = 'debug'
+  const preview = () => wrapper.getComponent({ name: 'EditorPreview' }).vm
+  const instance = preview()
+  await wrapper.setProps({ layout: 'focused' })
+  expect(preview()).toBe(instance)
+  await wrapper.setProps({ layout: 'portrait' })
+  expect(preview()).toBe(instance)
+})
 
 describe('Simple Mode code editing', () => {
   it('passes the shared read-only state to the editor without replacing it', async () => {

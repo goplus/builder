@@ -1,6 +1,7 @@
 <template>
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
+    v-bind="$attrs"
     class="editor-preview relative flex flex-col overflow-hidden"
     :class="{ 'flex-[1_1_0] min-h-0': simpleMode || fillContainer }"
   >

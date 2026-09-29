@@ -143,12 +143,15 @@ import projectPageSvg from './icons/project-page.svg'
 
 const { showTutorialsEntry } = useCommunityConfig()
 
-const props = withDefaults(defineProps<{
-  project: GameProject | null
-  state: EditorState | null
-  title?: string
-  previewFocused?: boolean
-}>(), { previewFocused: undefined })
+const props = withDefaults(
+  defineProps<{
+    project: GameProject | null
+    state: EditorState | null
+    title?: string
+    previewFocused?: boolean
+  }>(),
+  { title: undefined, previewFocused: undefined }
+)
 
 const emit = defineEmits<{
   'update:previewFocused': [boolean]
