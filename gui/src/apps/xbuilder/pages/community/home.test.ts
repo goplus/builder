@@ -177,7 +177,10 @@ describe('community home', () => {
     await rename.get('[aria-label="Project name input"] input').setValue('New-flight')
     await rename.get('form').trigger('submit')
     await vi.waitFor(() =>
-      expect(projectApis.updateProject).toHaveBeenCalledWith('alice', 'My spaceship', { name: 'New-flight' })
+      expect(projectApis.updateProject).toHaveBeenCalledWith('alice', 'My spaceship', {
+        name: 'New-flight',
+        expectedRevision: 1
+      })
     )
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/editor/alice/New-flight/sprites'))
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true))

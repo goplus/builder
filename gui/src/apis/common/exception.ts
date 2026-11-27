@@ -43,6 +43,7 @@ export enum ApiExceptionCode {
   errorNotFound = 40400,
   errorConflict = 40900,
   errorResourceMoved = 40901,
+  errorProjectStateMismatch = 40902,
   errorContentTooLarge = 41300,
   errorUnsupportedMediaType = 41500,
   errorTooManyRequests = 42900,
@@ -106,6 +107,10 @@ const codeMessages: Record<ApiExceptionCode, LocaleMessage> = {
   [ApiExceptionCode.errorResourceMoved]: {
     en: 'this item has moved',
     zh: '所需内容已迁移'
+  },
+  [ApiExceptionCode.errorProjectStateMismatch]: {
+    en: 'the project has changed in the cloud',
+    zh: '云端项目已更新'
   },
   [ApiExceptionCode.errorContentTooLarge]: {
     en: 'content is too large',
