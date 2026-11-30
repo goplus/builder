@@ -57,7 +57,7 @@ const videoPreviewKey = computed(() => {
         $t({ en: 'Save animation', zh: '保存动画' })
       }}</UIButton>
     </template>
-    <GenLoading v-if="gen.generateVideoState.status === 'running'">
+    <GenLoading v-if="gen.generateVideoState.status === 'running'" playable footer>
       {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
       {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
     </GenLoading>
