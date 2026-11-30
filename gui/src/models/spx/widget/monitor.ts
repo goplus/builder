@@ -13,7 +13,6 @@ export type MonitorInits = BaseWidgetInits & {
   mode?: MonitorMode
   style?: MonitorStyle
   fontPreferences?: string[] | null
-  font?: string | null
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -31,7 +30,6 @@ export type RawMonitorConfig = BaseRawWidgetConfig & {
   mode?: number
   style?: string
   fontPreferences?: string[] | null
-  font?: string
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -59,12 +57,10 @@ export class Monitor extends BaseWidget {
   style: MonitorStyle
   /**
    * Ordered font family names, including the reserved `default`.
-   * An explicit list overrides `font` and the project's Font Preferences.
-   * Font renames and removals must account for names referenced by either field.
+   * Null inherits the project's Font Preferences; an explicit list replaces them.
+   * Font renames and removals must account for names referenced here.
    */
   fontPreferences: string[] | null
-  /** Legacy single-family override used when fontPreferences is null. */
-  font: string | null
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
   /** Mode 3 slider upper bound; defaults to 100. */
@@ -100,11 +96,10 @@ export class Monitor extends BaseWidget {
 
   constructor(name: string, inits: MonitorInits) {
     super(name, 'monitor', inits)
-    const { fontPreferences, font } = inits
+    const { fontPreferences } = inits
     this.mode = inits.mode ?? 1
     this.style = inits.style ?? defaultMonitorStyle
     this.fontPreferences = fontPreferences == null ? null : [...fontPreferences]
-    this.font = typeof font === 'string' && font !== '' ? font : null
     this.sliderMin = inits.sliderMin ?? 0
     this.sliderMax = inits.sliderMax ?? 100
     this.isDiscrete = inits.isDiscrete ?? true
@@ -166,7 +161,6 @@ export class Monitor extends BaseWidget {
       mode: this.mode,
       style: this.style,
       fontPreferences: this.fontPreferences,
-      font: this.font,
       sliderMin: this.sliderMin,
       sliderMax: this.sliderMax,
       isDiscrete: this.isDiscrete,
@@ -188,7 +182,6 @@ export class Monitor extends BaseWidget {
       mode: this.mode,
       style: this.style,
       ...(this.fontPreferences != null ? { fontPreferences: [...this.fontPreferences] } : {}),
-      ...(this.font != null ? { font: this.font } : {}),
       target: this.target,
       val: this.variableName,
       ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
