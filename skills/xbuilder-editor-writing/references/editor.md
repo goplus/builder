@@ -40,6 +40,6 @@
 - 「采纳原文」是建议；「审核采纳」是用户对这条双语方案的决定。处理状态仅用「未审核」和「审核采纳」。新一轮先标「未审核」；用户明确确认某行的双语文字或明确批准一批条目后，只更新覆盖的行。只确认一门语言、一个按钮或一个候选版本，都不能推及其余内容。已确认的文字若再改动，新候选重新交由用户确认。
 - 表外只补必要的触发、依据、修改理由和待核实问题。向用户列出本轮需要决定的双语条目，说明可以按行确认。历史采纳可作为有出处的范例；要判断当前界面或是否已上线，另查对应版本。
 
-需要示范整窗组织、共用控件、变量或动作命名时，读[已采纳双语案例](editor-reviewed-examples.md)。核对原则见[指南的表达风格](https://xbuilder-writing-guide-2026.anniemuse.chatgpt.site/#section-14)及首页「编辑器场景文案审核提示词」；核对定稿文字和状态时，进入[编辑器审核目录](https://xbuilder-writing-guide-2026.anniemuse.chatgpt.site/ide-copy-audit/)的具体流程和行。首页标为 WIP 的示例、提示词中的接手进度与明细表有不同用途。
+需要示范整窗组织、共用控件、变量或动作命名时，读[已采纳双语案例](editor-reviewed-examples.md)。写作原则见完整版的[表达风格](../../../docs/develop/ui-writing-guidelines-full.zh.md#section-14)。审核时可查[编辑器场景文案审核提示词](../../../docs/develop/ui-writing-guidelines-full.zh.md#ide-review-prompt-template)。核对案例定稿文字和采纳状态时，进入[编辑器审核目录](https://xbuilder-writing-guide-2026.anniemuse.chatgpt.site/ide-copy-audit/)的具体流程和行。
 
 要查看怎样区分本轮建议与历史采纳结果，可对照[六组试审记录](../tests/editor-review-cases.md)。
