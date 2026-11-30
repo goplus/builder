@@ -98,37 +98,21 @@ export class Monitor extends BaseWidget {
     this.variableName = name
   }
 
-  constructor(
-    name: string,
-    {
-      mode,
-      style,
-      fontPreferences,
-      font,
-      sliderMin,
-      sliderMax,
-      isDiscrete,
-      width,
-      height,
-      label,
-      target,
-      variableName,
-      ...extraInits
-    }: MonitorInits
-  ) {
-    super(name, 'monitor', extraInits)
-    this.mode = mode ?? 1
-    this.style = style ?? defaultMonitorStyle
+  constructor(name: string, inits: MonitorInits) {
+    super(name, 'monitor', inits)
+    const { fontPreferences, font } = inits
+    this.mode = inits.mode ?? 1
+    this.style = inits.style ?? defaultMonitorStyle
     this.fontPreferences = fontPreferences == null ? null : [...fontPreferences]
     this.font = typeof font === 'string' && font !== '' ? font : null
-    this.sliderMin = sliderMin ?? 0
-    this.sliderMax = sliderMax ?? 100
-    this.isDiscrete = isDiscrete ?? true
-    this.width = width ?? 0
-    this.height = height ?? 0
-    this.label = label ?? ''
-    this.target = target ?? ''
-    this.variableName = variableName ?? ''
+    this.sliderMin = inits.sliderMin ?? 0
+    this.sliderMax = inits.sliderMax ?? 100
+    this.isDiscrete = inits.isDiscrete ?? true
+    this.width = inits.width ?? 0
+    this.height = inits.height ?? 0
+    this.label = inits.label ?? ''
+    this.target = inits.target ?? ''
+    this.variableName = inits.variableName ?? ''
     return reactive(this) as this
   }
 
@@ -148,12 +132,13 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  static load({ builder_id: id, type, name, mode, style, fontPreferences, target, val, ...inits }: RawMonitorConfig) {
+  static load({ builder_id: id, type, name, mode, style, val, ...inits }: RawMonitorConfig) {
     if (type !== 'monitor') throw new Error(`unexpected type ${type}`)
     if (name == null) throw new Error('name expected for monitor')
     if (mode == null || !isMonitorMode(mode)) {
       throw new Error(`unsupported mode: ${mode} for monitor ${name}`)
     }
+    const { fontPreferences } = inits
     if (
       fontPreferences != null &&
       (!Array.isArray(fontPreferences) || fontPreferences.some((family) => typeof family !== 'string'))
@@ -167,8 +152,6 @@ export class Monitor extends BaseWidget {
       id,
       mode,
       style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
-      fontPreferences,
-      target: target ?? '',
       variableName
     })
   }
