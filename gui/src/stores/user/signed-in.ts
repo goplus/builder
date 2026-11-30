@@ -305,7 +305,7 @@ export class SignedIn extends Disposable {
   async updateProfile(params: Pick<userApis.UpdateSignedInUserParams, 'displayName' | 'description'>) {
     const signal = this.identityScope.getSignal()
     try {
-      return this.applyUserUpdate(await userApis.updateSignedInUser(params), signal)
+      return this.applyUserUpdate(await userApis.updateSignedInUser(params, signal), signal)
     } catch (e) {
       if (e instanceof Cancelled) throw e
       throw new ActionException(e, { en: 'Failed to update profile', zh: '更新个人信息失败' })
@@ -317,7 +317,7 @@ export class SignedIn extends Disposable {
     this.hasExplicitLanguage = true
     this.i18n.setLang(preferredLanguage)
     try {
-      const user = await userApis.updateSignedInUser({ preferredLanguage })
+      const user = await userApis.updateSignedInUser({ preferredLanguage }, signal)
       signal.throwIfAborted()
       this.setCachedUser(user)
       return user
@@ -351,7 +351,7 @@ export class SignedIn extends Disposable {
     const signal = this.identityScope.getSignal()
     const oldUsername = this.username
     try {
-      const user = await userApis.updateSignedInUser({ username })
+      const user = await userApis.updateSignedInUser({ username }, signal)
       signal.throwIfAborted()
       if (oldUsername != null && oldUsername !== user.username)
         void this.queryCache.invalidate(getUserQueryKey(oldUsername))

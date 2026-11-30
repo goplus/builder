@@ -80,8 +80,8 @@ export type UpdateSignedInUserParams = Partial<
   Pick<SignedInUser, 'username' | 'displayName' | 'description' | 'preferredLanguage'>
 >
 
-export function updateSignedInUser(params: UpdateSignedInUserParams) {
-  return client.patch(`/user`, params) as Promise<SignedInUser>
+export function updateSignedInUser(params: UpdateSignedInUserParams, signal?: AbortSignal) {
+  return client.patch(`/user`, params, { signal }) as Promise<SignedInUser>
 }
 
 export async function updateSignedInUserAvatar(file: File) {

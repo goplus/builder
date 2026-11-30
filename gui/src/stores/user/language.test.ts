@@ -143,7 +143,8 @@ describe('account language preference', () => {
 
     const save = signedIn.setPreferredLanguage('zh')
     expect(i18n.lang.value).toBe('zh')
-    expect(userApis.updateSignedInUser).toHaveBeenCalledExactlyOnceWith({ preferredLanguage: 'zh' })
+    expect(userApis.updateSignedInUser).toHaveBeenCalledOnce()
+    expect(userApis.updateSignedInUser).toHaveBeenCalledWith({ preferredLanguage: 'zh' }, expect.any(AbortSignal))
 
     resolveInitialRead(makeUser('alice', 'en'))
     await flushPromises()
@@ -244,7 +245,8 @@ describe('account language preference', () => {
     await flushPromises()
 
     expect(i18n.lang.value).toBe('zh')
-    expect(userApis.updateSignedInUser).toHaveBeenCalledExactlyOnceWith({ preferredLanguage: 'zh' })
+    expect(userApis.updateSignedInUser).toHaveBeenCalledOnce()
+    expect(userApis.updateSignedInUser).toHaveBeenCalledWith({ preferredLanguage: 'zh' }, expect.any(AbortSignal))
   })
 
   it.each(['resolve', 'reject'])('discards a save that %ss after switching accounts', async (outcome) => {
@@ -268,6 +270,30 @@ describe('account language preference', () => {
     await cancelled
     expect(i18n.lang.value).toBe('en')
     expect(signedIn.user).toEqual(makeUser('bob', 'en'))
+  })
+
+  it('cancels the language save request when switching accounts', async () => {
+    restoreSession('alice')
+    vi.mocked(userApis.getSignedInUser).mockResolvedValue(makeUser('alice', 'en'))
+    const { signedIn } = setupLanguage()
+    await signedIn.getUser()
+
+    let requestSignal!: AbortSignal
+    vi.mocked(userApis.updateSignedInUser).mockImplementation(
+      (_params, signal) =>
+        new Promise((resolve, reject) => {
+          requestSignal = signal!
+          signal!.addEventListener('abort', () => reject(signal!.reason), { once: true })
+        })
+    )
+
+    const save = signedIn.setPreferredLanguage('zh')
+    vi.mocked(userApis.getSignedInUser).mockResolvedValue(makeUser('bob', 'en'))
+    restoreSession('bob')
+    await signedIn.getUser()
+
+    expect(requestSignal.aborted).toBe(true)
+    await expect(save).rejects.toBeInstanceOf(Cancelled)
   })
 
   it('ignores an old profile load after a new account has signed in', async () => {
