@@ -46,8 +46,6 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 
 **中文：** 蘑菇收集到了。本课还需要用成熟判断控制收集。检查判断条件和收集动作。
 
-**英文示例：** You collected the mushrooms. This lesson also asks you to use a ripeness check to control when the squirrel collects them. Check the condition and the collection action.
-
 先写课程已确认的结果，再指出未满足的要求。告诉学员检查哪段代码，把怎么修改留给学员。
 
 ## 标点

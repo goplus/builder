@@ -58,7 +58,7 @@ Start with the result the course verified, then explain what is still missing. P
 
 **Add three periods (`...`)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes.
 
-**Do not add trailing periods** when the action executes immediately or only displays information.
+**Do not add trailing periods** when selecting the item immediately performs the action, navigates directly to another page, or only displays information.
 
 Use `$t()` for i18n.
 
