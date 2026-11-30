@@ -2,9 +2,7 @@ import { Disposable } from '@/utils/disposable'
 import { XGoExecutor, type XGoExitReason } from '@/utils/xgoexec'
 import { ActionException, Cancelled, DefaultException, type Exception } from '@/utils/exception/base'
 import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkHost } from '@/utils/tutorial-framework'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import type { TutorialProject } from '@/models/tutorial/project'
+import { mainCourseFilePath, type PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { Copilot } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/editor-state'
 import { RuntimeOutputKind } from '@/components/editor/runtime'
@@ -28,10 +26,8 @@ export type PlaygroundCourseCompletion = {
   feedback: string | null
 }
 
-export type PlaygroundProject = TutorialProject | PlaygroundCourseProject
-
 export type PlaygroundCourseProgramOptions = {
-  project: PlaygroundProject
+  project: PlaygroundCourseProject
   editorState: EditorState
   copilot: Copilot
   apiWhitelist: APIWhitelist
@@ -74,8 +70,7 @@ export class PlaygroundCourseProgram extends Disposable {
 
     const { project } = this.options
     try {
-      const code = 'courseCode' in project ? project.courseCode : project.mainCourse.code
-      this.executorStarted = this.executor.run({ [mainCourseFilePath]: code })
+      this.executorStarted = this.executor.run({ [mainCourseFilePath]: project.courseCode })
       this.installEventBridge()
       await this.executorStarted
     } catch (e) {

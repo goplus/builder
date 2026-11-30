@@ -2,12 +2,13 @@
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { isNavigationFailure, useRouter } from 'vue-router'
 
-import { getCourseEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
+import { getProjectEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
+import type { CourseSeriesProject } from '@/apis/course-series'
 import { getCleanupSignal } from '@/utils/disposable'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
-import { useSeriesWithCourses } from '@/stores/course-series'
+import { useSeries } from '@/stores/course-series'
 import { EditingMode } from '@/components/editor/editing'
 import { useEditorCtxRef } from '@/components/editor/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
@@ -32,18 +33,18 @@ const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
-const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
+const seriesQuery = useSeries(() => activeCourse.value?.seriesID ?? null)
+const courseSeries = seriesQuery.data
 
-const standaloneCourse = computed(() => (activeCourse.value?.seriesID === null ? activeCourse.value : null))
+const standaloneCourse = computed(() => {
+  const current = tutorial.currentCourse
+  return props.editingCourse == null && current?.seriesID === null ? current : null
+})
 const heading = computed(() => standaloneCourse.value?.displayName ?? courseSeries.value?.title)
 const units = computed(() => (courseSeries.value == null ? [] : getSeriesUnits(courseSeries.value)))
 const courseGroups = computed(() => {
   const coursesByID = new Map(
-    (seriesWithCoursesQuery.data.value?.courses ?? []).map((course, index) => [
-      course.id,
-      { course, sequence: index + 1 }
-    ])
+    (seriesQuery.data.value?.courses ?? []).map((course, index) => [course.id, { course, sequence: index + 1 }])
   )
   return units.value.map((unit) => ({
     title: unit.title,
@@ -118,7 +119,10 @@ const { fn: handleReturnSeries } = useMessageHandle(
       { leavingPage: true }
     )
     if (!confirmed) return
-    const seriesRoute = getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id)
+    const seriesRoute =
+      currentCourse.preview == null
+        ? getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id)
+        : getCourseManagementRoute(currentCourse.seriesID)
     dropdown?.setVisible(false)
     if (router.currentRoute.value.fullPath !== seriesRoute) {
       const failure = await router.push(seriesRoute)
@@ -130,23 +134,26 @@ const { fn: handleReturnSeries } = useMessageHandle(
 )
 
 const { fn: handleSelectCourse } = useMessageHandle(
-  async (courseID: string, courseTitle: string) => {
+  async (course: CourseSeriesProject) => {
     if (props.editingCourse != null) {
-      if (courseID === props.editingCourse.id) return
+      if (course.id === props.editingCourse.id) return
       dropdown?.setVisible(false)
       // The Course Editor route guard handles unsaved work before changing the editing session.
-      await router.push(getCourseEditorRoute(props.editingCourse.seriesID, courseID))
+      await router.push({
+        path: getProjectEditorRoute(course.owner, course.name),
+        query: { series: props.editingCourse.seriesID }
+      })
       return
     }
     const currentCourse = tutorial.currentCourse
-    if (currentCourse?.seriesID == null || courseID === currentCourse.id) return
+    if (currentCourse?.seriesID == null || course.id === currentCourse.id) return
     const confirmed = await confirmCourseAction(
-      { en: `Start course ${courseTitle}`, zh: `开始课程 ${courseTitle}` },
+      { en: `Start course ${course.displayName}`, zh: `开始课程 ${course.displayName}` },
       { leavingPage: true }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse.seriesID, courseID)
+    await tutorial.startCourse(course, currentCourse.seriesID, currentCourse.preview)
   },
   { en: 'Failed to open course', zh: '打开课程失败' }
 )
@@ -191,16 +198,22 @@ const { fn: handleRestartCourse } = useMessageHandle(
         size="small"
         @click="handleExitCourse"
       >
-        {{ $t({ en: 'Exit course', zh: '退出课程' }) }}
+        {{
+          $t(
+            tutorial.currentCourse?.preview == null
+              ? { en: 'Exit course', zh: '退出课程' }
+              : { en: 'End preview', zh: '结束预览' }
+          )
+        }}
       </UIButton>
     </header>
 
     <div class="mx-2 my-1 h-px flex-none bg-dividing-line-2"></div>
 
     <div v-if="standaloneCourse == null" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
-      <UILoading v-if="seriesWithCoursesQuery.isLoading.value" class="h-24" />
-      <UIError v-else-if="seriesWithCoursesQuery.error.value != null" :retry="seriesWithCoursesQuery.refetch">
-        {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
+      <UILoading v-if="seriesQuery.isLoading.value" class="h-24" />
+      <UIError v-else-if="seriesQuery.error.value != null" :retry="seriesQuery.refetch">
+        {{ $t(seriesQuery.error.value.userMessage) }}
       </UIError>
       <template v-for="(group, index) in courseGroups" v-else :key="index">
         <h3 v-if="group.title != null" class="m-0 flex-none truncate px-1 py-2 text-base font-medium text-text">
@@ -216,7 +229,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
             :active="course.id === activeCourse?.id"
             :state="course.id === activeCourse?.id ? activeCourseState : null"
             :editing="editingCourse != null"
-            @select="handleSelectCourse(course.id, course.title)"
+            @select="handleSelectCourse(course)"
             @restart="handleRestartCourse"
           />
         </ul>

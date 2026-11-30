@@ -132,7 +132,6 @@ describe('Course authentication', () => {
     expect(router.currentRoute.value.fullPath).toBe('/project/alice/lesson/start?series=series')
     expect(mocks.confirm).not.toHaveBeenCalled()
   })
-
 })
 
 describe('Tutorial page titles', () => {
@@ -156,5 +155,4 @@ describe('Tutorial page titles', () => {
     await flushPromises()
     expect(document.title).toBe('Next series - Course Series - XBuilder')
   })
-
 })

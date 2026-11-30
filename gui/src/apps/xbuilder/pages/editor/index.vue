@@ -40,6 +40,7 @@ class LocalCache implements ILocalCache {
 import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { useSignedIn } from '@/stores/user'
+import { useGuidedTutorial } from '@/components/tutorials/guided/guided-tutorial'
 import { getProjectEditorRoute } from '../../router'
 import { useRegisterLoading } from '@/utils/readiness'
 import {
@@ -64,17 +65,20 @@ import { EditingMode, type ILocalCache } from '@/components/editor/editing'
 import { EditorState } from '@/components/editor/editor-state'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers, type LocalHelpers } from '@/models/common/local'
-import type { ProjectSerialized } from '@/models/project'
+import type { Metadata, ProjectSerialized } from '@/models/project'
 import { SpxProject } from '@/models/spx/project'
 
 const props = defineProps<{
   ownerNameInput: string
   projectNameInput: string
   inEditorPath: string | string[]
+  cloudData: ProjectSerialized<Metadata>
 }>()
 const localCache = new LocalCache(localHelpers)
 
 const signedIn = useSignedIn()
+// A sample opened in a preview stays a practice copy for this editor's lifetime.
+const isGuidedPreview = useGuidedTutorial().previewTitle != null
 
 const router = useRouter()
 const routeProjectIdentifier = computed<ProjectIdentifier>(() => ({
@@ -122,26 +126,27 @@ const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.
 const stateQueryRet = useQuery({
   queryKey: () => [routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name],
   queryFn: async (ctx) => {
-    const ownerInput = routeProjectIdentifier.value.owner
-    const projectNameInput = routeProjectIdentifier.value.name
-
     const project = new SpxProject()
     project.disposeOnSignal(ctx.signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
     ctx.signal.throwIfAborted()
     const state = new EditorState(i18n, project, isOnline, signedIn, cloudHelpers, localCache)
     state.disposeOnSignal(ctx.signal)
-    await state.editing.loadProject(
-      ownerInput,
-      projectNameInput,
-      {
-        confirmOpenTargetWithAnotherInCache,
-        confirmDiscardStaleCache,
-        openProject
-      },
-      ctx.reporter,
-      ctx.signal
-    )
+    if (isGuidedPreview) {
+      const { metadata, files } = props.cloudData
+      await project.load({ metadata: { displayName: metadata.displayName }, files })
+      ctx.signal.throwIfAborted()
+    } else {
+      await state.editing.loadProject(
+        props.cloudData,
+        {
+          confirmOpenTargetWithAnotherInCache,
+          openProject
+        },
+        ctx.reporter,
+        ctx.signal
+      )
+    }
     state.editing.startEditing()
     state.syncWithRouter(inEditorRouter)
     return state
@@ -206,7 +211,7 @@ onMounted(async () => {
   const currentRoute = router.currentRoute.value
   const { publish, ...restQuery } = currentRoute.query
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
-  if (shouldPublish) {
+  if (shouldPublish && !isGuidedPreview) {
     const s = await untilNotNull(state)
     publishProject(s.project, s.editing).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
@@ -225,7 +230,8 @@ async function checkBeforeLeavingProject() {
 onBeforeRouteLeave(checkBeforeLeavingProject)
 onBeforeRouteUpdate((to, from) => {
   const { ownerNameInput, projectNameInput } = to.params
-  if (ownerNameInput === from.params.ownerNameInput && projectNameInput === from.params.projectNameInput) return true
+  const current = isGuidedPreview ? routeProjectIdentifier.value : currentProjectIdentifier.value
+  if (current?.owner === ownerNameInput && current?.name === projectNameInput) return true
   return checkBeforeLeavingProject()
 })
 

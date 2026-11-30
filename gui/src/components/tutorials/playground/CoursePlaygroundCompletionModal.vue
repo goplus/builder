@@ -5,7 +5,6 @@ export type CompletionAction = 'continueEditing' | 'retry' | 'next' | 'exit'
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
 import { UIButton, UIImg, UIModal } from '@/components/ui'
 import CourseMarkdown from './CourseMarkdown.vue'
@@ -14,8 +13,9 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: Pick<Course, 'id' | 'title'>
-  series?: CourseSeries
+  course: { id: string; title: string }
+  series?: Pick<CourseSeries, 'courseIDs'> | null
+  preview?: boolean
   feedback: string | null
 }>()
 
@@ -85,9 +85,11 @@ const emit = defineEmits<{
           >
             {{
               $t(
-                series == null
-                  ? { en: 'Back to course', zh: '返回课程详情' }
-                  : { en: 'Back to course series', zh: '返回系列课程' }
+                preview
+                  ? { en: 'Back to editor', zh: '返回编辑器' }
+                  : series == null
+                    ? { en: 'Back to course', zh: '返回课程详情' }
+                    : { en: 'Back to course series', zh: '返回系列课程' }
               )
             }}
           </UIButton>

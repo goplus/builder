@@ -2,12 +2,12 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { useCourse } from '@/stores/course'
+import { getNextSeriesCourse } from '../series-navigation'
 import { useSeries } from '@/stores/course-series'
 import { useI18n } from '@/utils/i18n'
 
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
-import { DefaultException, useMessageHandle } from '@/utils/exception'
+import { useMessageHandle } from '@/utils/exception'
 
 import { useTutorial, type CourseIdentity } from '../tutorial'
 import successImg from '../success.png'
@@ -25,11 +25,14 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const router = useRouter()
 const tutorial = useTutorial()
-const courseQueryRet = useCourse(() => (props.course.seriesID == null ? null : props.course.id))
 const seriesQueryRet = useSeries(() => props.course.seriesID)
 
 const courseCompleteMessage = computed(() => {
-  const title = props.course.seriesID == null ? props.course.displayName : courseQueryRet.data.value?.title
+  const title =
+    props.course.preview != null
+      ? props.course.displayName
+      : seriesQueryRet.data.value?.courses.find((course) => course.id === props.course.id)?.displayName ??
+        props.course.displayName
   return i18n.t({
     en: `${title} course completed`,
     zh: `${title}课程已完成`
@@ -45,28 +48,13 @@ function handleBrowseTutorials() {
   router.push('/tutorials')
 }
 
-const hasNextCourse = computed(() => {
-  const currentSeries = seriesQueryRet.data.value
-  if (currentSeries == null) return false
-  const index = currentSeries.courseIDs.indexOf(props.course.id)
-  return index !== -1 && index + 1 < currentSeries.courseIDs.length
-})
-
+const nextCourse = computed(() => getNextSeriesCourse(seriesQueryRet.data.value, props.course.id))
 const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
-    const currentSeries = seriesQueryRet.data.value
-    if (currentSeries == null) return
-    const findIndex = currentSeries.courseIDs.indexOf(props.course.id)
-    if (findIndex === -1 || findIndex + 1 >= currentSeries.courseIDs.length) {
-      throw new DefaultException({
-        en: 'The course series is complete',
-        zh: '课程系列已结束'
-      })
-    }
-
-    const nextCourseID = currentSeries.courseIDs[findIndex + 1]
+    const next = nextCourse.value
+    if (next == null || props.course.seriesID == null) return
     emit('cancelled')
-    await tutorial.startCourse(currentSeries.id, nextCourseID)
+    await tutorial.startCourse(next, props.course.seriesID, props.course.preview)
   },
   {
     en: 'Failed to learn next course',
@@ -91,10 +79,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
         <UIModalClose class="close" @click="handleCancel" />
       </div>
 
-      <UILoading v-if="courseQueryRet.isLoading.value || seriesQueryRet.isLoading.value" class="h-40" />
-      <UIError v-else-if="courseQueryRet.error.value != null" :retry="courseQueryRet.refetch">
-        {{ $t(courseQueryRet.error.value.userMessage) }}
-      </UIError>
+      <UILoading v-if="seriesQueryRet.isLoading.value" class="h-40" />
       <UIError v-else-if="seriesQueryRet.error.value != null" :retry="seriesQueryRet.refetch">
         {{ $t(seriesQueryRet.error.value.userMessage) }}
       </UIError>
@@ -106,7 +91,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
 
         <div class="mt-10 w-full flex flex-col gap-5">
           <UIButton
-            v-if="hasNextCourse"
+            v-if="nextCourse != null"
             v-radar="{ name: 'course-next', desc: 'Start the next Course' }"
             size="large"
             @click="handleStartNextCourse"

@@ -9,7 +9,7 @@ import { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Progress } from '@/utils/progress'
 import type { QueryRet } from '@/utils/query'
-import type { TutorialProject } from '@/models/tutorial/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -164,9 +164,15 @@ beforeEach(() => {
   mocks.loadMonaco.mockReset().mockResolvedValue({})
 })
 
+function makeCourseProject(displayName = 'Course') {
+  const project = new PlaygroundCourseProject()
+  project.setMetadata({ displayName })
+  return project
+}
+
 function createProjectQueryRet(
-  project: TutorialProject | null = { title: 'Course', project: {} } as TutorialProject
-): QueryRet<TutorialProject> {
+  project: PlaygroundCourseProject | null = makeCourseProject()
+): QueryRet<PlaygroundCourseProject> {
   return {
     data: shallowRef(project),
     isLoading: ref(project == null),
@@ -227,7 +233,9 @@ describe('Playground project menu', () => {
       getSignal: () => new AbortController().signal,
       export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
     }
-    const wrapper = mountPlayground(createProjectQueryRet({ title: 'Course', project } as unknown as TutorialProject))
+    const wrapper = mountPlayground(
+      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundCourseProject)
+    )
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')
     expect(items.map((item) => item.text())).toEqual(['Save as my project...', 'Export project file'])
@@ -248,7 +256,7 @@ describe('Playground startup rendering', () => {
     await nextTick()
     const before = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
     expect(before).toBeGreaterThan(0)
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -286,7 +294,7 @@ describe('Playground startup rendering', () => {
     })
     await wrapper.find('button').trigger('click')
     expect(queryRet.refetch).toHaveBeenCalledOnce()
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -409,7 +417,7 @@ describe('Playground startup rendering', () => {
     expect(wrapper.emitted('courseRestart')).toEqual([[]])
     wrapper.props('projectQueryRet').isLoading.value = true
     await nextTick()
-    wrapper.props('projectQueryRet').data.value = { title: 'Restarted course', project: {} } as TutorialProject
+    wrapper.props('projectQueryRet').data.value = makeCourseProject('Restarted course')
     wrapper.props('projectQueryRet').isLoading.value = false
     await nextTick()
     await flushPromises()

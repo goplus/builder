@@ -6,7 +6,8 @@
 import { computed } from 'vue'
 import { useFileMediaUrl } from '@/utils/media'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { Video, type Image } from '@/models/tutorial/project'
+import type { Image } from '@/models/playground-course/image'
+import { Video } from '@/models/playground-course/video'
 import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
 
 const props = defineProps<{

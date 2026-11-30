@@ -1,5 +1,9 @@
 import { fromConfig, fromText, prefixFiles, type Files } from '@/models/common/file'
-import { configFilePath, mainCourseFilePath, type PlaygroundCourseProjectConfig } from '@/models/playground-course/project'
+import {
+  configFilePath,
+  mainCourseFilePath,
+  type PlaygroundCourseProjectConfig
+} from '@/models/playground-course/project'
 
 /** Directory the embedded project starts in; the author can move it by editing the configuration. */
 const starterProjectRoot = 'project'

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import * as copilotApis from '@/apis/copilot'
+import * as seriesApis from '@/apis/course-series'
 import * as projectApis from '@/apis/project'
 import { ProjectType } from '@/apis/project'
 
@@ -49,6 +50,37 @@ describe('standalone course start', () => {
       ]),
       expect.anything()
     )
+  })
+
+  it('preserves the series while Guided opens the project it teaches', async () => {
+    await signIn()
+    const course = {
+      ...makeProject('project-first-flight'),
+      id: 'first-flight',
+      type: ProjectType.GuidedCourse,
+      files: {
+        'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint: '/explore' })),
+        'prompt.md': 'data:text/plain,Try%20Builder'
+      }
+    }
+    vi.mocked(projectApis.getProject).mockResolvedValue(course)
+    vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
+      yield { type: 'done', data: { finishReason: 'stop' } }
+    })
+    const { router } = await mountPages('/project/alice/project-first-flight/start?series=space')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
+    const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
+    expect(stored.__value__).toMatchObject({ id: 'first-flight', owner: 'alice', name: course.name, seriesID: 'space' })
+  })
+
+  it('rejects a mismatched series before navigating into the course', async () => {
+    await signIn()
+    vi.mocked(projectApis.getProject).mockResolvedValue({ ...makeProject('other'), type: ProjectType.PlaygroundCourse })
+    const path = '/project/alice/other/start?series=space'
+    const { router, wrapper } = await mountPages(path)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('This course does not belong to the selected series.'))
+    expect(router.currentRoute.value.fullPath).toBe(path)
+    expect(seriesApis.getCourseSeries).toHaveBeenCalledWith('space', expect.any(AbortSignal))
   })
 
   it('uses the canonical project address to start a Playground', async () => {

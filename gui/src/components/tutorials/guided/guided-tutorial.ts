@@ -1,15 +1,15 @@
 import { inject, provide, ref } from 'vue'
 import type { InjectionKey, WritableComputedRef } from 'vue'
-import { isNavigationFailure, type Router } from 'vue-router'
+import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
-import type { GuidedCourse } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
-import type { GuidedCourseProject } from '@/models/guided-course/project'
+import { cloudHelpers } from '@/models/common/cloud'
+import type { GuidedDraftPreview } from '@/components/course-editor/preview'
+import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
-import { standaloneCourseIdentity, type CourseIdentity, type CourseProjectInfo } from '../tutorial'
+import { courseIdentity, type CourseIdentity, type CourseProjectInfo } from '../tutorial'
 import { tagName as tutorialCourseSuccessTagName } from './TutorialCourseSuccess.vue'
 import { tutorialCourseAbandonDismissal, tutorialCourseAbandonPrediction } from './tutorial-course-abandon'
 
@@ -47,6 +47,12 @@ export class GuidedTutorial {
     return this.storedCourse.value
   }
 
+  /** Identifies a draft preview to editors opened from its Guided entrypoint. */
+  get previewTitle() {
+    const course = this.currentCourse
+    return course?.preview == null ? null : course.displayName
+  }
+
   /** Whether the learner has not interacted in the Copilot session of the current course. */
   isCurrentCourseInInitialState(): boolean {
     const session = this.copilot.currentSession
@@ -61,30 +67,50 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  enterCourse(course: GuidedCourse, series: CourseSeries) {
-    return this.startSession({ id: course.id, seriesID: series.id }, course.title, course.content)
+  enterCourseProject(project: CourseProjectInfo, content: GuidedContent, seriesID: string | null = null) {
+    return this.startSession(courseIdentity(project, seriesID), content)
   }
 
-  enterCourseProject(project: CourseProjectInfo, content: GuidedContent) {
-    return this.startSession(standaloneCourseIdentity(project), project.displayName, content)
+  /** The originating draft belongs to this preview tab. Other members are previewed from their working copies. */
+  async previewCourse(preview: GuidedDraftPreview, selected?: CourseProjectInfo) {
+    let identity: CourseProjectInfo = {
+      id: preview.id,
+      name: preview.name,
+      owner: preview.owner,
+      displayName: preview.title
+    }
+    let content = preview.content
+    if (selected != null && selected.id !== preview.id) {
+      const serialized = await cloudHelpers.load(selected.owner, selected.name, false)
+      const project = new GuidedCourseProject()
+      try {
+        await project.load(serialized)
+        identity = serialized.metadata
+        content = { entrypoint: project.entrypoint, prompt: project.prompt }
+      } finally {
+        project.dispose()
+      }
+    }
+    return this.startSession({ ...courseIdentity(identity, preview.seriesID), preview }, content)
   }
 
-  private async startSession(course: CourseIdentity, title: string, content: GuidedContent) {
+  private async startSession(course: CourseIdentity, content: GuidedContent) {
     try {
       this.copilot.endCurrentSession()
       this.storedCourse.value = course
       this.abandonPredictionCountRef.value = 0
 
-      const { entrypoint } = content
+      const entrypoint = content.entrypoint || (course.preview == null ? '' : '/')
 
       if (entrypoint) {
         const failure = await this.router.replace(entrypoint)
-        if (isNavigationFailure(failure)) throw failure
+        if (isNavigationFailure(failure) && !isNavigationFailure(failure, NavigationFailureType.duplicated))
+          throw failure
         await this.routeReadiness.untilReady()
       }
 
       this.copilot.open()
-      await this.copilot.startSession(this.generateTopic(course.id, title, content))
+      await this.copilot.startSession(this.generateTopic(course.id, course.displayName, content))
 
       this.copilot.notifyUserEvent(
         {

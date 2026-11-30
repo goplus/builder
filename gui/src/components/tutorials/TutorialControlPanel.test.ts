@@ -1,9 +1,9 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { computed, nextTick, reactive, ref } from 'vue'
+import { nextTick, reactive, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CourseSeries } from '@/apis/course-series'
-import type { Course } from '@/apis/course'
+import type { CourseSeriesDetail, CourseSeriesProject } from '@/apis/course-series'
+import { ProjectType } from '@/apis/project'
 import { EditingMode } from '@/components/editor/editing'
 import { CourseState } from './tutorial'
 import TutorialControlPanel from './TutorialControlPanel.vue'
@@ -11,7 +11,6 @@ import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
 
 const mocks = vi.hoisted(() => ({
   tutorial: {} as any,
-  courses: {} as any,
   series: {} as any,
   seriesSource: null as (() => string | null) | null,
   confirm: vi.fn(),
@@ -27,17 +26,12 @@ vi.mock('vue-router', () => ({
 vi.mock('@/apps/xbuilder/router', () => ({
   getCourseSeriesPageRoute: (id: string, courseID: string) => `/course-series/${id}#course-${courseID}`,
   getCourseManagementRoute: (id: string) => `/course-management/${id}`,
-  getCourseEditorRoute: (id: string, courseID: string) => `/course-editor/${id}/${courseID}/edit`
+  getProjectEditorRoute: (owner: string, name: string) => `/editor/${owner}/${name}`
 }))
 vi.mock('@/stores/course-series', () => ({
-  useSeriesWithCourses: (source: () => string | null) => {
+  useSeries: (source: () => string | null) => {
     mocks.seriesSource = source
-    return {
-      data: computed(() => ({ series: mocks.series.data.value, courses: mocks.courses.data.value ?? [] })),
-      isLoading: computed(() => mocks.series.isLoading.value || mocks.courses.isLoading.value),
-      error: computed(() => mocks.series.error.value ?? mocks.courses.error.value),
-      refetch: vi.fn()
-    }
+    return mocks.series
   }
 }))
 vi.mock('./tutorial', async (importOriginal) => ({
@@ -67,16 +61,16 @@ vi.mock('@/components/ui', () => ({
 
 enableAutoUnmount(afterEach)
 
-function makeCourse(id: string): Course {
+function makeCourse(id: string): CourseSeriesProject {
   return {
     id,
-    title: `Course ${id}`,
+    name: `project-${id}`,
+    displayName: `Course ${id}`,
     owner: 'alice',
-    kind: 'guided',
+    type: ProjectType.GuidedCourse,
     thumbnail: '',
     createdAt: '',
-    updatedAt: '',
-    content: { entrypoint: `/editor/alice/${id}`, prompt: '' }
+    updatedAt: ''
   }
 }
 
@@ -95,10 +89,10 @@ describe('tutorial course dropdown', () => {
     vi.clearAllMocks()
     vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(mocks.scrollIntoView)
     const courses = ['a', 'b', 'c'].map(makeCourse)
-    mocks.courses = { data: ref(courses), isLoading: ref(false), error: ref(null) }
     mocks.series = {
       data: ref({
         id: 'series',
+        courses,
         owner: 'alice',
         kind: 'guided',
         title: 'Learning to code',
@@ -112,7 +106,7 @@ describe('tutorial course dropdown', () => {
         order: 0,
         createdAt: '',
         updatedAt: ''
-      } satisfies CourseSeries),
+      } satisfies CourseSeriesDetail),
       isLoading: ref(false),
       error: ref(null)
     }
@@ -198,7 +192,7 @@ describe('tutorial course dropdown', () => {
     let wrapper = mountPanel()
     await wrapper.findAll('li')[2].trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith('series', 'c')
+    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith(makeCourse('c'), 'series', undefined)
     expect(mocks.setVisible).toHaveBeenCalledWith(false)
     mocks.tutorial.currentCourse = { ...mocks.tutorial.currentCourse, id: 'c', state: CourseState.Completed }
     wrapper.unmount()
@@ -213,7 +207,7 @@ describe('tutorial course dropdown', () => {
     const wrapper = mountPanel()
     await wrapper.findAll('li')[0].trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith('series', 'a')
+    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith(makeCourse('a'), 'series', undefined)
   })
 
   it('follows the latest units and series order without changing the active session', async () => {
@@ -228,7 +222,7 @@ describe('tutorial course dropdown', () => {
         { id: 'u1', title: 'Basics revised', courseIDs: ['b'] }
       ]
     }
-    mocks.courses.data.value = ['c', 'a', 'b'].map(makeCourse)
+    mocks.series.data.value.courses = ['c', 'a', 'b'].map(makeCourse)
     await flushPromises()
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
       'Unit 1: Advanced revised',
@@ -297,7 +291,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.push).not.toHaveBeenCalled()
     await wrapper.findAll('li')[2].trigger('click')
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/course-editor/series/c/edit')
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { series: 'series' } })
     expect(mocks.setVisible).toHaveBeenCalledWith(false)
     expect(mocks.confirm).not.toHaveBeenCalled()
     expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
@@ -315,7 +309,7 @@ describe('tutorial course dropdown', () => {
         courseIDs: courseIDs.slice(index * 12, (index + 1) * 12)
       }))
     }
-    mocks.courses.data.value = courseIDs.map(makeCourse)
+    mocks.series.data.value.courses = courseIDs.map(makeCourse)
     mocks.tutorial.currentCourse = null
     const wrapper = mountPanel({ id: '72', seriesID: 'series' })
     await flushPromises()
@@ -331,7 +325,7 @@ describe('tutorial course dropdown', () => {
     expect(row.attributes('tabindex')).toBe('0')
     await row.trigger('keydown', { key })
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledExactlyOnceWith('/course-editor/series/c/edit')
+    expect(mocks.push).toHaveBeenCalledExactlyOnceWith({ path: '/editor/alice/project-c', query: { series: 'series' } })
     expect(mocks.tutorial.startCourse).not.toHaveBeenCalled()
   })
 
@@ -375,7 +369,7 @@ describe('tutorial course dropdown', () => {
       name: 'switch',
       leavesPage: true,
       trigger: (wrapper: ReturnType<typeof mountPanel>) => wrapper.findAll('li')[0].trigger('click'),
-      done: () => expect(mocks.tutorial.startCourse).toHaveBeenCalledWith('series', 'a')
+      done: () => expect(mocks.tutorial.startCourse).toHaveBeenCalledWith(makeCourse('a'), 'series', undefined)
     },
     {
       name: 'restart',

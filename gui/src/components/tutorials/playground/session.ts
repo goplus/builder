@@ -1,4 +1,5 @@
 import { ref, shallowRef, watch } from 'vue'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import Emitter from '@/utils/emitter'
 import { ActionException, capture, type Exception } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
@@ -8,18 +9,13 @@ import type { Copilot, Session as CopilotSession } from '@/components/copilot/co
 import type { EditorState } from '@/components/editor/editor-state'
 import type { CodeEditor } from '@/components/editor/spx-code-editor'
 
-import {
-  PlaygroundCourseProgram,
-  type PlaygroundCourseCompletion,
-  type PlaygroundCoursePresentation,
-  type PlaygroundProject
-} from './program'
+import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
 import { APIWhitelist } from './api-whitelist'
 import { getPlaygroundCopilotTopic } from './copilot-topic'
 import { Ruler } from './ruler'
 
 export type PlaygroundCourseSessionOptions = {
-  project: PlaygroundProject
+  project: PlaygroundCourseProject
   editorState: EditorState
   copilot: Copilot
   presentation: PlaygroundCoursePresentation
@@ -38,9 +34,9 @@ export class PlaygroundCourseSession extends Emitter<{
   completed: PlaygroundCourseCompletion
   failed: Exception
 }> {
-  readonly project: PlaygroundProject
+  readonly project: PlaygroundCourseProject
   get title() {
-    return 'title' in this.project ? this.project.title : this.project.metadata.displayName ?? ''
+    return this.project.metadata.displayName ?? ''
   }
 
   readonly editorState: EditorState
@@ -154,7 +150,7 @@ export class PlaygroundCourseSession extends Emitter<{
   private async startCopilotSession() {
     const topic = getPlaygroundCopilotTopic({
       title: this.title,
-      copilotContext: this.project.config?.copilotContext ?? ''
+      copilotContext: this.project.config.copilotContext
     })
     const starting = this.copilot.startSession(topic)
     this.copilotSession = this.copilot.currentSession

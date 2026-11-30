@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fromConfig, fromText, toText } from '@/models/common/file'
-import { TutorialProject } from '@/models/tutorial/project'
-import { mainCourseFilePath } from '@/models/tutorial/course'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { History } from '@/components/editor/history'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
@@ -9,7 +8,7 @@ import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/ls
 import { TutorialCodeEditorProject } from './code-editor'
 
 async function setup() {
-  const project = new TutorialProject()
+  const project = new PlaygroundCourseProject()
   await project.loadFiles({
     'index.json': fromConfig('index.json', {
       project: { type: 'spx', root: 'project' },
@@ -65,7 +64,7 @@ describe('Tutorial code editor', () => {
     vi.stubGlobal('Worker', LanguageWorker)
     const client = new XGoLSPClient(adapter)
     client.init()
-    project.mainCourse.setCode('onStart => { showMessage "current" }')
+    project.setCourseCode('onStart => { showMessage "current" }')
     await client.textDocumentHover(
       {},
       { textDocument: getTextDocumentId(mainCourseFilePath), position: { line: 0, character: 15 } }

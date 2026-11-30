@@ -27,7 +27,8 @@ import { provideProjectConfig } from '@/components/project/config'
 import { provideCommunityConfig } from '@/components/community/config'
 import { loadMonaco } from '@/components/xgo-code-editor/monaco'
 import App from '../App.vue'
-import Editor from './editor/index.vue'
+import { getCourseRouteProps } from '../router'
+import Editor from './editor/project.vue'
 import OwnProject from './editor/own-project.vue'
 import Project from './community/project/index.vue'
 import Community from './community/index.vue'
@@ -38,6 +39,7 @@ import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
 import ProjectPlayground from './tutorials/project-playground.vue'
 import ProjectStart from './tutorials/project-start.vue'
+import GuidedPreview from './course-editor/guided-preview.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -216,9 +218,10 @@ export async function mountPages(path: string) {
     {
       path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
       component: ProjectPlayground,
-      props: true
+      props: getCourseRouteProps
     },
-    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: true },
+    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: getCourseRouteProps },
+    { path: '/course-preview/guided', component: GuidedPreview },
     { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Destination</div>' } }
   ]
@@ -387,10 +390,14 @@ export function setupPageTests() {
     vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
       ...series,
       courses: [
-        { ...makeProject('project-first-flight'), id: 'first-flight', displayName: 'First flight', type: ProjectType.GuidedCourse },
+        {
+          ...makeProject('project-first-flight'),
+          id: 'first-flight',
+          displayName: 'First flight',
+          type: ProjectType.GuidedCourse
+        },
         { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
       ]
     })
-
   })
 }

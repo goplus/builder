@@ -3,7 +3,7 @@ import { Disposable } from '@/utils/disposable'
 import { useCopilot } from '@/components/copilot/context'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
-import type { TutorialProject } from '@/models/tutorial/project'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { OpenView } from '../course-views'
 
 /**
@@ -24,16 +24,15 @@ function whileAuthoring(isPreviewing: () => boolean, provider: ICopilotContextPr
 }
 
 class CourseContextProvider implements ICopilotContextProvider {
-  constructor(private getProject: () => TutorialProject) {}
+  constructor(private getProject: () => PlaygroundCourseProject) {}
 
   provideContext(): string {
     const project = this.getProject()
     const config = project.config
-    if (config == null) return ''
     const videos = project.videos.length === 0 ? 'None' : project.videos.map((video) => video.name).join(', ')
     const copilotContext = config.copilotContext.trim()
     return `# Current course
-The user is authoring the Playground Course "${project.title}" (course ${project.id}). \
+The user is authoring the Playground Course "${project.metadata.displayName || project.name}" (course ${project.metadata.id}). \
 They are the course author: the Course Editor edits the course itself, not a learner's attempt at it.
 Embedded project: type ${config.project.type}, root \`${config.project.root}\`.
 Where the learner's editor opens when the course starts: ${config.inEditorPath === '' ? 'not set' : `\`${config.inEditorPath}\``}.
@@ -44,10 +43,10 @@ Videos the course program can play by name: ${videos}.`
 
 /** The course program is what the author actually writes, so it is given in full rather than sampled around a cursor. */
 class CourseProgramContextProvider implements ICopilotContextProvider {
-  constructor(private getProject: () => TutorialProject) {}
+  constructor(private getProject: () => PlaygroundCourseProject) {}
 
   provideContext(): string {
-    const code = this.getProject().mainCourse.code
+    const code = this.getProject().courseCode
     if (code.trim() === '')
       return `# Course program
 The course program (\`main_course.gox\`) is still empty.`
@@ -86,7 +85,7 @@ The author is editing the course program.`
 
 /** Tell Copilot about the course being authored and preload the course-authoring skill, for the calling scope. */
 export function useCourseEditorCopilot(
-  getProject: () => TutorialProject,
+  getProject: () => PlaygroundCourseProject,
   getOpen: () => OpenView,
   /** Everything registered here goes quiet while this returns true. */
   isPreviewing: () => boolean

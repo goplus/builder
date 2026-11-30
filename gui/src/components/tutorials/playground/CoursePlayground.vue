@@ -23,13 +23,14 @@ import ProjectEditor from '@/components/editor/ProjectEditor.vue'
 import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
-import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions, PlaygroundProject } from './program'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
 import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
 import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
 import { PlaygroundCourseSession } from './session'
 
 const props = defineProps<{
-  projectQueryRet: QueryRet<PlaygroundProject>
+  projectQueryRet: QueryRet<PlaygroundCourseProject>
   /** Navigation scoped to this Course Playground. */
   router: IScopedRouter
 }>()

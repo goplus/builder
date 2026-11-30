@@ -1,5 +1,16 @@
 <template>
-  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
+  <UIButton
+    v-if="currentCourse?.preview != null && currentCourse.seriesID == null"
+    v-radar="{ name: 'end-preview-button', desc: 'End the Guided course preview' }"
+    type="secondary"
+    size="small"
+    :title="currentCourse.displayName"
+    @click="tutorial.endCurrentCourse()"
+  >
+    {{ $t({ en: 'End preview', zh: '结束预览' }) }}
+  </UIButton>
+
+  <UIDropdownWithTooltip v-else-if="currentCourse != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
@@ -26,8 +37,8 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${currentCourse.displayName ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${currentCourse.displayName ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
@@ -50,15 +61,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCourse } from '@/stores/course'
-import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { UIButton, UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
 import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
 const tutorial = useTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
-const { data: course } = useCourse(() => (currentCourse.value?.seriesID != null ? currentCourse.value.id : null))
-const courseTitle = computed(() =>
-  currentCourse.value?.seriesID === null ? currentCourse.value.displayName : course.value?.title
-)
 </script>

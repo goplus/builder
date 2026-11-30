@@ -2,12 +2,9 @@ import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
-import { Cancelled, capture, DefaultException, type Exception } from '@/utils/exception'
-import Mutex from '@/utils/mutex'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import type { ProjectData } from '@/apis/project'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
-import { getPublishedContent, type CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
+import { Cancelled, capture } from '@/utils/exception'
+import type { IProject, Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
 import type { SignedIn } from '@/stores/user'
 
 export enum SavingState {
@@ -23,7 +20,7 @@ export interface ILocalCache {
   clear(): Promise<void>
 }
 
-export type CloudHelpers = Pick<RawCloudHelpers, 'load' | 'save'>
+export type CloudHelpers = Pick<RawCloudHelpers, 'save'>
 
 export class Saving {
   private stateRef = ref(SavingState.Pending)
@@ -305,33 +302,17 @@ export class Editing extends Disposable {
   }
 
   async loadProject(
-    ownerInput: string,
-    projectNameInput: string,
+    cloudData: ProjectSerialized<Metadata>,
     helpers: UIHelpersForLoadingProject,
     reporter: ProgressReporter,
     signal: AbortSignal
   ) {
     const collector = ProgressCollector.collectorFor(reporter)
-    const loadFromCloudReporter = collector.getSubReporter(
-      { en: 'Loading project from cloud...', zh: '从云端加载项目中...' },
-      5
-    )
     const loadFromLocalCacheReporter = collector.getSubReporter(
       { en: 'Reading local cache...', zh: '读取本地缓存中...' },
       1
     )
     const projectLoadReporter = collector.getSubReporter({ en: 'Loading project...', zh: '加载项目中...' }, 5)
-
-    let loadedPublished = false
-    const preferPublished = async (projectData: ProjectData) => {
-      const ownedBySignedInUser = this.signedIn.username === projectData.owner
-      loadedPublished = !ownedBySignedInUser && getPublishedContent(projectData) != null
-      return !ownedBySignedInUser
-    }
-    loadFromCloudReporter.startAutoReport(1000, { signal })
-    const cloudData = await this.cloudHelpers.load(ownerInput, projectNameInput, preferPublished, signal)
-    signal.throwIfAborted()
-    loadFromCloudReporter.report(1)
 
     // For details about local-cache saving & restoring
     // https://github.com/goplus/builder/issues/259

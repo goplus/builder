@@ -60,6 +60,7 @@ function serveSeries(
   const courses = [
     makeCourse('first-flight', 'First flight'),
     makeCourse('landing', 'Landing'),
+    makeCourse('new-project-id', 'New course'),
     makeCourse('splashdown', 'Splashdown')
   ]
   vi.mocked(courseSeriesApis.getCourseSeries).mockImplementation(async () => ({
@@ -191,15 +192,16 @@ describe('course management series page', () => {
       await click(getUnitHeader('Basics').querySelector('button')!)
       await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(true))
       const drawer = wrapper.getComponent(CourseDrawer)
-      const setInput = async (selector: string, value: string) => {
-        const input = document.querySelector<HTMLInputElement>(selector)!
+      const setInput = async (label: string, value: string) => {
+        const labelID = getByText('div[id]', label).id
+        const input = document.querySelector<HTMLInputElement>(`input[aria-labelledby="${labelID}"]`)!
         input.value = value
         input.dispatchEvent(new Event('input'))
         await flushPromises()
       }
-      await setInput('input[aria-label="Project name input"]', 'splashdown')
-      await setInput('input[placeholder="Enter course title"]', 'Splashdown')
-      if (kind === 'guided') await setInput('input[aria-label="Entrypoint input"]', '/editor/alice/sample')
+      await setInput('Project name', 'splashdown')
+      await setInput('Title', 'Splashdown')
+      if (kind === 'guided') await setInput('Entrypoint', '/editor/alice/sample')
       drawer.getComponent(ThumbnailUploader).vm.$emit('update:thumbnail', 'data:image/png;base64,')
       await click(getByText('button', 'Create'))
       await vi.waitFor(() => expect(writes).toHaveLength(1))

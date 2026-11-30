@@ -59,7 +59,10 @@ export class CourseCreation {
     if (course == null || this.added) return
     this.created = null
     try {
-      await deleteProject(course.owner, course.name)
+      // Losing the PATCH response can make a successful add look like a failure.
+      // If membership is unknown, keep the project until it is known safe to remove.
+      const series = await getCourseSeries(this.courseSeriesID)
+      if (!series.courseIDs.includes(course.id)) await deleteProject(course.owner, course.name)
     } catch (e) {
       capture(e, 'failed to delete a new course that was not added to its series')
     }

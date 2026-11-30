@@ -4,8 +4,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { fromConfig, fromText } from '@/models/common/file'
-import { TutorialProject } from '@/models/tutorial/project'
-import { mainCourseFilePath } from '@/models/tutorial/course'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { History } from '@/components/editor/history'
 import {
   getTextDocumentId,
@@ -24,7 +23,7 @@ vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
 }))
 
 async function createProject() {
-  const project = new TutorialProject()
+  const project = new PlaygroundCourseProject()
   await project.loadFiles({
     'index.json': fromConfig('index.json', {
       project: { type: 'spx', root: 'project' },
@@ -117,7 +116,7 @@ describe('Course Code Editor session', () => {
     view.value = 'preview'
     await flushPromises()
     expect(seen.at(-1)).toBe(previewEditor)
-    project.mainCourse.setCode('onStart => { showMessage "current" }')
+    project.setCourseCode('onStart => { showMessage "current" }')
     await flushPromises()
     const files = sent.filter((message) => message.type === 'files')
     expect(new TextDecoder().decode(files.at(-1)!.files[mainCourseFilePath]!.content)).toContain('current')

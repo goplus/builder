@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRadar } from '@/utils/radar'
 import { File } from '@/models/common/file'
 import { cloudHelpers } from '@/models/common/cloud'
-import { Video } from '@/models/tutorial/video'
+import { Video } from '@/models/playground-course/video'
 
 import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
 import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'

@@ -106,6 +106,17 @@ describe('CourseCreation', () => {
     expect(creation.createdCourse).toBeNull()
   })
 
+  it('keeps the project when its series accepted the add but the response was lost', async () => {
+    const creation = new CourseCreation('39', updateCourseSeries)
+    updateCourseSeries.mockRejectedValueOnce(new Error('response lost'))
+    await expect(creation.run(async () => params)).rejects.toBeTruthy()
+    getCourseSeries.mockResolvedValueOnce(makeSeries('39', ['2337', course.id]))
+
+    await creation.abandon()
+
+    expect(deleteProject).not.toHaveBeenCalled()
+  })
+
   it('keeps a course that is in its series when given up', async () => {
     const creation = new CourseCreation('39', updateCourseSeries)
     await creation.run(async () => params)

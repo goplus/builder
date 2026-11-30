@@ -7,9 +7,7 @@ import { getProjectEditorRoute } from './router'
 function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }
-    ]
+    routes: [{ path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }]
   })
 }
 
@@ -20,12 +18,7 @@ describe('Course Editor routes', () => {
     const resolved = router.resolve(link)
     expect(resolved.params.owner).toBe('s/a')
     expect(resolved.params.name).toBe('c b')
-    expect(repeatableParamToPathSegments(resolved.params.inEditorPath)).toEqual([
-      'project',
-      'sprites',
-      'A/B',
-      'code'
-    ])
+    expect(repeatableParamToPathSegments(resolved.params.inEditorPath)).toEqual(['project', 'sprites', 'A/B', 'code'])
     expect(resolved.query.series).toBe('42')
   })
 })

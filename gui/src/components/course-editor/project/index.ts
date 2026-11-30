@@ -1,12 +1,12 @@
 /**
  * Project Editor hosts for the learner project embedded in a course, by project type. Supporting another type means
- * adding a host here and to the `type` union in `models/tutorial/project.ts`.
+ * adding a host here and to the `type` union in `models/playground-course/project.ts`.
  */
 import type { Component } from 'vue'
-import type { TutorialProjectConfig } from '@/models/tutorial/project'
+import type { PlaygroundCourseProjectConfig } from '@/models/playground-course/project'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
-export type TutorialProjectType = TutorialProjectConfig['project']['type']
+export type TutorialProjectType = PlaygroundCourseProjectConfig['project']['type']
 
 /** Every host takes the same props and emits as `SpxProjectEditorHost`. */
 const projectEditorHosts: Record<TutorialProjectType, Component> = {

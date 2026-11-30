@@ -3,22 +3,16 @@ import type { InjectionKey } from 'vue'
 
 import { isNavigationFailure, type Router } from 'vue-router'
 
-import type { Course, CourseKind } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
+import type { CourseKind } from '@/apis/course-series'
 import type { Metadata } from '@/models/project'
-import {
-  getCoursePlaygroundRoute,
-  getCourseStartRoute,
-  getCourseSeriesPageRoute,
-  getProjectPageRoute,
-  getProjectStartRoute
-} from '@/apps/xbuilder/router'
+import type { GuidedDraftPreview } from '@/components/course-editor/preview'
+import { getCourseSeriesPageRoute, getProjectPageRoute, getProjectStartRoute } from '@/apps/xbuilder/router'
 import { Cancelled } from '@/utils/exception'
 
 import type { GuidedTutorial } from './guided/guided-tutorial'
 type GuidedTutorialController = Pick<
   GuidedTutorial,
-  'currentCourse' | 'enterCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
+  'currentCourse' | 'previewCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
 >
 type TutorialRouter = Pick<Router, 'push' | 'replace'>
 
@@ -30,10 +24,13 @@ export enum CourseState {
 }
 
 export type CourseProjectInfo = Pick<Metadata, 'id' | 'owner' | 'name' | 'displayName'>
-export type CourseIdentity = { id: string; seriesID: string } | (CourseProjectInfo & { seriesID: null })
+export type CourseIdentity = CourseProjectInfo & { seriesID: string | null; preview?: GuidedDraftPreview }
 
-export function standaloneCourseIdentity({ id, owner, name, displayName }: CourseProjectInfo): CourseIdentity {
-  return { id, owner, name, displayName, seriesID: null }
+export function courseIdentity(
+  { id, owner, name, displayName }: CourseProjectInfo,
+  seriesID: string | null
+): CourseIdentity {
+  return { id, owner, name, displayName, seriesID }
 }
 
 export type CurrentCourse = CourseIdentity & {
@@ -84,47 +81,21 @@ export class Tutorial {
     return !this.playgroundCourseProgressed
   }
 
-  /** URL of the Start page used by course links and startCourse. */
-  getCourseStartRoute(courseSeriesID: string, courseID: string): string {
-    return getCourseStartRoute(courseSeriesID, courseID)
-  }
-
-  /**
-   * Navigates to the Start page, which then calls enterCourse to load and enter the course.
-   * Restarting the current course replaces its history entry. If leaving the current page is blocked,
-   * this throws Cancelled and leaves the current course running.
-   */
-  async startCourse(courseSeriesID: string, courseID: string): Promise<void> {
-    const currentCourse = this.currentCourse
-    const restart = currentCourse?.id === courseID && currentCourse.seriesID === courseSeriesID
-    const route = this.getCourseStartRoute(courseSeriesID, courseID)
+  async startCourse(course: CourseProjectInfo, seriesID: string | null, preview?: GuidedDraftPreview) {
+    if (preview != null) {
+      await this.guidedTutorial.previewCourse(preview, course)
+      return
+    }
+    const current = this.currentCourse
+    const restart = current?.id === course.id && current.seriesID === seriesID
+    const route = getProjectStartRoute(course.owner, course.name, seriesID)
     const failure = await (restart ? this.router.replace(route) : this.router.push(route))
     if (isNavigationFailure(failure)) throw new Cancelled(failure)
   }
 
-  /**
-   * Called by the Start page after it loads the course and series. Validates their relationship and
-   * replaces the Start page with the course destination. Startup failures remain there for retry.
-   */
-  async enterCourse(course: Course, series: CourseSeries): Promise<void> {
-    if (!series.courseIDs.includes(course.id)) throw new Error(`course ${course.id} is not in series ${series.id}`)
-
-    this.guidedTutorial.endCurrentCourse()
-
-    if (course.kind === 'guided') {
-      await this.guidedTutorial.enterCourse(course, series)
-    } else if (course.kind === 'playground') {
-      const failure = await this.router.replace(getCoursePlaygroundRoute(series.id, course.id))
-      if (isNavigationFailure(failure)) throw failure
-    }
-  }
-
-  async restartCurrentCourse(): Promise<void> {
+  async restartCurrentCourse() {
     const course = this.currentCourse
-    if (course == null) return
-    if (course.seriesID != null) return this.startCourse(course.seriesID, course.id)
-    const failure = await this.router.replace(getProjectStartRoute(course.owner, course.name))
-    if (isNavigationFailure(failure)) throw new Cancelled(failure)
+    if (course != null) await this.startCourse(course, course.seriesID, course.preview)
   }
 
   async endCurrentCourse(): Promise<void> {
@@ -141,19 +112,11 @@ export class Tutorial {
     }
   }
 
-  notifyPlaygroundCourseStarted(courseID: string, seriesID: string) {
-    this.startPlaygroundSession({ id: courseID, seriesID })
-  }
-
-  notifyPlaygroundProjectStarted(course: CourseProjectInfo) {
+  notifyPlaygroundProjectStarted(course: CourseProjectInfo, seriesID: string | null = null) {
     if (this.guidedTutorial.currentCourse != null) this.guidedTutorial.endCurrentCourse()
-    this.startPlaygroundSession(standaloneCourseIdentity(course))
-  }
-
-  private startPlaygroundSession(course: CourseIdentity) {
     this.playgroundCourseProgressed = false
     this.currentPlaygroundCourseRef.value = {
-      ...course,
+      ...courseIdentity(course, seriesID),
       kind: 'playground',
       state: CourseState.InProgress
     }

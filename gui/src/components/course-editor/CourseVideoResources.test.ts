@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { File, fromBlob } from '@/models/common/file'
-import { Video } from '@/models/tutorial/video'
+import { Video } from '@/models/playground-course/video'
 import { cloudHelpers } from '@/models/common/cloud'
 import CoursePlaygroundVideoModal from '@/components/tutorials/playground/CoursePlaygroundVideoModal.vue'
 import CourseResourceCard from './CourseResourceCard.vue'

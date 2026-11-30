@@ -70,9 +70,7 @@ function makeProject() {
 async function mountInCourseEditor(at: string) {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }
-    ]
+    routes: [{ path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }]
   })
   await router.push(at)
   await router.isReady()
@@ -84,9 +82,7 @@ async function mountInCourseEditor(at: string) {
     setup() {
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
       const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
-      const active = computed(
-        () => inEditorRouter.currentPath.value[0] === 'project'
-      )
+      const active = computed(() => inEditorRouter.currentPath.value[0] === 'project')
       return () =>
         h(SpxProjectEditorHost, {
           project,

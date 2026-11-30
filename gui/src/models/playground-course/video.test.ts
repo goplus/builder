@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
-import { getVideoName, validateVideoName } from './asset-name'
+import { ensureValidVideoName, validateVideoName } from './asset-name'
 import { Video } from './video'
 import { readVideoDimensions } from '@/utils/video'
 
@@ -68,9 +68,9 @@ describe('Video', () => {
   })
 
   it('names a video after its file when it can', () => {
-    expect(getVideoName(null, 'step-to')).toBe('step-to')
-    expect(getVideoName(null, '')).toBe('video')
-    expect(getVideoName(null, 'a'.repeat(101))).toBe('video')
+    expect(ensureValidVideoName('step-to', [])).toBe('step-to')
+    expect(ensureValidVideoName('', [])).toBe('video')
+    expect(ensureValidVideoName('a'.repeat(101), [])).toBe('video')
   })
 })
 

@@ -1,5 +1,5 @@
 import type { App } from 'vue'
-import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
 import type { ExploreOrder } from '@/apis/project'
 import { searchKeywordQueryParamName } from './pages/community/search.vue'
 
@@ -28,6 +28,11 @@ export function getProjectPlaygroundRoute(owner: string, name: string, seriesID:
   return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
 }
 
+export function getCourseRouteProps(route: RouteLocationNormalized) {
+  const series = route.query.series
+  return { ...route.params, seriesID: (Array.isArray(series) ? series[0] : series) || null }
+}
+
 export type UserTab = 'overview' | 'projects' | 'likes' | 'followers' | 'following'
 
 export function getUserPageRoute(name: string, tab: UserTab = 'overview') {
@@ -46,14 +51,6 @@ export function getSearchRoute(keyword: string = '') {
 
 export function getExploreRoute(order?: ExploreOrder) {
   return order == null ? '/explore' : `/explore?o=${encodeURIComponent(order)}`
-}
-
-export function getCoursePlaygroundRoute(courseSeriesID: string, courseID: string) {
-  return `/course/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/playground`
-}
-
-export function getCourseStartRoute(courseSeriesID: string, courseID: string) {
-  return `/course/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/start`
 }
 
 /** Optionally locate a course within the series page after its data loads. */
@@ -138,12 +135,12 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/project/:ownerInput/:nameInput/start',
     component: () => import('./pages/tutorials/project-start.vue'),
-    props: true
+    props: getCourseRouteProps
   },
   {
     path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
     component: () => import('./pages/tutorials/project-playground.vue'),
-    props: true
+    props: getCourseRouteProps
   },
   {
     path: '/editor',
@@ -151,8 +148,12 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/editor/:ownerNameInput/:projectNameInput/:inEditorPath*',
-    component: () => import('./pages/editor/index.vue'),
+    component: () => import('./pages/editor/project.vue'),
     props: true
+  },
+  {
+    path: '/course-preview/guided',
+    component: () => import('./pages/course-editor/guided-preview.vue')
   },
   {
     path: '/tutorials',
@@ -172,16 +173,6 @@ const routes: Array<RouteRecordRaw> = [
         props: true
       }
     ]
-  },
-  {
-    path: '/course/:courseSeriesIdInput/:courseIdInput/start',
-    component: () => import('./pages/tutorials/course-start.vue'),
-    props: true
-  },
-  {
-    path: '/course/:courseSeriesIdInput/:courseIdInput/playground/:inPlaygroundPath*',
-    component: () => import('./pages/tutorials/course-playground.vue'),
-    props: true
   },
   {
     path: '/course-series/:courseSeriesIdInput',

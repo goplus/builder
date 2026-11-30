@@ -5,7 +5,7 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { QueryMode, useQuery } from '@/utils/query'
 import { path2PathSegments, useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
-import { cloudHelpers } from '@/models/common/cloud'
+import { getNextSeriesCourse, loadCourseForLearning } from '@/components/tutorials/series-navigation'
 import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { useSignedIn } from '@/stores/user'
 import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
@@ -17,6 +17,7 @@ import { useModal } from '@/components/ui'
 const props = defineProps<{
   ownerInput: string
   nameInput: string
+  seriesID: string | null
   inPlaygroundPath: string | string[]
 }>()
 
@@ -25,15 +26,19 @@ const tutorial = useTutorial()
 const openCompletion = useModal(CoursePlaygroundCompletionModal)
 const inPlaygroundRouter = useScopedRouterWithPathParam('inPlaygroundPath', () => props.inPlaygroundPath)
 const sessionQuery = useQuery({
-  queryKey: () => [props.ownerInput, props.nameInput, signedIn.username],
+  queryKey: () => [props.ownerInput, props.nameInput, props.seriesID, signedIn.username],
   queryFn: async ({ signal, reporter }) => {
     if (!signedIn.isSignedIn) {
       await signedIn.signIn()
       throw new Cancelled('redirected to sign in')
     }
     reporter.startAutoReport(1000, { signal })
-    const serialized = await cloudHelpers.load(props.ownerInput, props.nameInput, true, signal)
-    signal.throwIfAborted()
+    const { course: serialized, series } = await loadCourseForLearning(
+      props.ownerInput,
+      props.nameInput,
+      props.seriesID,
+      signal
+    )
 
     const project = new PlaygroundCourseProject()
     project.disposeOnSignal(signal)
@@ -46,10 +51,10 @@ const sessionQuery = useQuery({
 
     signal.throwIfAborted()
     const course = serialized.metadata
-    tutorial.notifyPlaygroundProjectStarted(course)
+    tutorial.notifyPlaygroundProjectStarted(course, series?.id)
     signal.addEventListener('abort', () => tutorial.notifyPlaygroundCourseEnded(course.id), { once: true })
     reporter.report(1)
-    return { course, project }
+    return { course, project, series }
   },
   mode: QueryMode.BlockingRefresh,
   failureSummaryMessage: { en: 'Failed to start course', zh: '启动课程失败' }
@@ -79,11 +84,15 @@ const { fn: handleCompleted } = useMessageHandle(
     const { id, displayName } = completed.course
     tutorial.notifyPlaygroundCourseCompleted(id)
     const action = await openCompletion(
-      { course: { id, title: displayName }, feedback },
+      { course: { id, title: displayName }, series: completed.series ?? undefined, feedback },
       { signal: completed.project.getSignal() }
     )
     if (completed.project.isDisposed) return
     if (action === 'retry') await tutorial.restartCurrentCourse()
+    if (action === 'next' && completed.series != null) {
+      const next = getNextSeriesCourse(completed.series, id)
+      if (next != null) await tutorial.startCourse(next, completed.series.id)
+    }
     if (action === 'exit') await tutorial.endCurrentCourse()
   },
   { en: 'Failed to handle course completion', zh: '处理课程完成失败' }
