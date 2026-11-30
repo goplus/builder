@@ -55,7 +55,11 @@ const legacyValPrefix = 'getVar:'
 export class Monitor extends BaseWidget {
   mode: MonitorMode
   style: MonitorStyle
-  /** Project font family, or null to inherit the project theme. */
+  /**
+   * A single project font family name or `default` (the spx Default Font).
+   * A null value uses the project's Font Preferences.
+   * Renaming or removing a font family must account for monitors that reference its name.
+   */
   font: string | null
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
