@@ -4,6 +4,8 @@ import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/spx/costume'
 import { Sprite } from '@/models/spx/sprite'
 import { SpxProject } from '@/models/spx/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { History, type Action } from './history'
 
 function mockFile(name = 'mocked') {
@@ -38,6 +40,21 @@ function makeProject() {
 }
 
 describe('History', () => {
+  it.each([GuidedCourseProject, PlaygroundCourseProject])('restores course edits with %s', async (Model) => {
+    const project = new Model()
+    const history = new History(project)
+    const read = () => (project instanceof GuidedCourseProject ? project.prompt : project.courseCode)
+    await history.doAction(actionUpdateCode, () => {
+      if (project instanceof GuidedCourseProject) project.setPrompt('updated')
+      else project.setCourseCode('updated')
+    })
+    await history.undo()
+    expect(read()).toBe('')
+    await history.redo()
+    expect(read()).toBe('updated')
+    project.dispose()
+  })
+
   it('preserves undo and redo when an action fails validation', async () => {
     const project = makeProject()
     const history = new History(project)

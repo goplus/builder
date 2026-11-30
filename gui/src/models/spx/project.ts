@@ -9,7 +9,7 @@ import { join } from '@/utils/path'
 import { debounce } from 'lodash'
 import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
-import { Cancelled, capture, DefaultException } from '@/utils/exception'
+import { Cancelled, capture } from '@/utils/exception'
 import { getSpxProjectKnowledge } from '@/utils/spx'
 import { getStringLengthInCodePoints, unicodeSafeSlice } from '@/utils/utils'
 import { ProjectType, Visibility, type ProjectExtraSettings } from '@/apis/project'
@@ -114,7 +114,7 @@ export class SpxProject extends Disposable implements IProject {
   owner?: string
   remixedFrom?: string | null
   name?: string
-  type = ProjectType.Game
+  readonly type = ProjectType.Game
   displayName = ''
   revision = 0
   visibility?: Visibility
@@ -424,12 +424,9 @@ export class SpxProject extends Disposable implements IProject {
     return reactiveThis
   }
 
-  setMetadata(metadata: PartialMetadata) {
-    if (metadata.type != null && metadata.type !== ProjectType.Game) {
-      throw new DefaultException({
-        en: 'A game project is required.',
-        zh: '此处需要游戏项目。'
-      })
+  setMetadata({ type, ...metadata }: PartialMetadata) {
+    if (type != null && type !== this.type) {
+      throw new Error(`Expected ${this.type} project, received ${type}`)
     }
     assign<SpxProject>(this, metadata)
   }

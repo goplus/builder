@@ -1,6 +1,6 @@
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectData, ProjectType } from '@/apis/project'
 import type { File, Files } from './common/file'
 
 export type Metadata = Prettify<
@@ -24,6 +24,8 @@ export type ProjectSerialized<M extends PartialMetadata = PartialMetadata> = {
 }
 
 export interface IProject {
+  readonly type: ProjectType
+
   /**
    * Mutex for transaction operations on the project.
    * Use this to ensure transactional operations atomicity.
@@ -63,7 +65,7 @@ export interface IProject {
   /**
    * Load project from metadata and files.
    *
-   * Typically done in two steps: 1) set metadata via `setMetadata`, 2) load game content via `loadFiles`.
+   * Typically done in two steps: 1) set metadata via `setMetadata`, 2) load project content via `loadFiles`.
    * Implementations may combine them to ensure transactional loading, control ordering, or perform
    * additional work before, during, or after loading.
    */
@@ -72,7 +74,7 @@ export interface IProject {
   /**
    * Export project to metadata and files for saving.
    *
-   * Typically done in two steps: 1) collect metadata, 2) export game content via `exportFiles`.
+   * Typically done in two steps: 1) collect metadata, 2) export project content via `exportFiles`.
    * Implementations may combine them to ensure transactional exporting, control ordering, or perform
    * additional work before, during, or after exporting.
    */

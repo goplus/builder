@@ -59,9 +59,7 @@ export async function load(xbpFile: File) {
       zh: `该项目类型暂不支持：${metadata.type}。`
     })
   }
-  const { aiDescription, aiDescriptionHash } = await extractAIDescription(metadata.type, files)
-  metadata.aiDescription = aiDescription
-  metadata.aiDescriptionHash = aiDescriptionHash
+  Object.assign(metadata, await extractAIDescription(files))
 
   return { metadata, files }
 }
