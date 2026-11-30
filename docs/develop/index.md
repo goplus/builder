@@ -19,5 +19,6 @@ See `package.json` or `go.mod` files in subdirectories for details.
 ### Frontend Development
 
 - [GUI Apps](./gui-apps.md)
+- [XBuilder UI Writing Guidelines](./ui-writing-guidelines.md)
 - [Account Local Debugging](./account-local-debugging.md)
 - [Maintaining the Default Project](../../skills/xbuilder-default-project/SKILL.md)
