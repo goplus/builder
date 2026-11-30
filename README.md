@@ -23,3 +23,5 @@ Read other content in [product docs directory](./docs/product/) to learn more ab
 ## How to develop
 
 For information like project structure, environment requirements, etc., refer to [Develop XBuilder](./docs/develop/index.md).
+
+When creating a lesson or developing a feature with user-facing text, use the [XBuilder UI writing skill](./skills/xbuilder-ui-writing/SKILL.md) to draft the copy as part of the change.
