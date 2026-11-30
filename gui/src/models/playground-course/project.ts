@@ -3,7 +3,17 @@ import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
+import {
+  fromConfig,
+  fromText,
+  isSameFiles,
+  prefixFiles,
+  toConfig,
+  toText,
+  unprefixFiles,
+  type File,
+  type Files
+} from '../common/file'
 import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
 import { SpxProject } from '../spx/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
@@ -11,7 +21,7 @@ import { Image } from './image'
 import { Video } from './video'
 
 export const configFilePath = 'index.json'
-const mainCourseFilePath = 'main_course.gox'
+export const mainCourseFilePath = 'main_course.gox'
 
 const playgroundCourseProjectConfigSchema = z.object({
   /** The embedded learner project. */
@@ -110,10 +120,19 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   private files: ComputedRef<Files>
+  private configFile: ComputedRef<File>
+  private programFile: ComputedRef<File>
+
+  /** The tutorial program alone, as consumed by the course language server. */
+  get courseFile() {
+    return toValue(this.programFile)
+  }
 
   constructor() {
     super()
     const course = reactive(this) as this
+    this.configFile = computed(() => fromConfig(configFilePath, course.config))
+    this.programFile = computed(() => fromText(mainCourseFilePath, course.courseCode))
     this.files = computed(() => course.exportFilesWithoutMemo())
     this.addDisposer(() => {
       course.project.dispose()
@@ -128,7 +147,16 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     Object.assign(this.metadata, metadata)
   }
 
-  async loadFiles(files: Files, signal?: AbortSignal) {
+  loadFiles(files: Files, signal?: AbortSignal) {
+    return this.applyFiles(files, 'reload', signal)
+  }
+
+  /** Keep the learner's editor and selection when undo or redo changes only course files. */
+  restoreHistoryFiles(files: Files) {
+    return this.applyFiles(files, 'restore')
+  }
+
+  private async applyFiles(files: Files, mode: 'reload' | 'restore', signal?: AbortSignal) {
     signal?.throwIfAborted()
     const index = files[configFilePath]
     if (index == null) throw new Error(`file ${configFilePath} not found`)
@@ -144,27 +172,33 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
-      videos.push(video)
+      videos.push(unchangedMedia(this.videos, video, files))
     }
     const images: Image[] = []
     for (const image of loadedImages) {
       image.setName(ensureValidImageName(image.name, images))
-      images.push(image)
+      images.push(unchangedMedia(this.images, image, files))
     }
 
-    const project = new SpxProject(undefined, undefined, this.mutex)
+    const projectFiles = unprefixFiles(files, config.project.root)
+    const project =
+      mode === 'restore' && isSameFiles(projectFiles, this.project.exportFiles())
+        ? this.project
+        : new SpxProject(undefined, undefined, this.mutex)
     try {
-      await project.loadFiles(unprefixFiles(files, config.project.root))
+      if (project !== this.project) await project.loadFiles(projectFiles)
       signal?.throwIfAborted()
       this.getSignal().throwIfAborted()
     } catch (error) {
-      project.dispose()
+      if (project !== this.project) project.dispose()
       throw error
     }
 
-    this.project.dispose()
-    this.project = project
-    this.config = config
+    if (project !== this.project) {
+      this.project.dispose()
+      this.project = project
+    }
+    if (index !== toValue(this.configFile)) this.config = config
     this.setCourseCode(courseCode)
     this.clearMedia()
     for (const video of videos) {
@@ -179,8 +213,8 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
 
   private exportFilesWithoutMemo(): Files {
     const files: Files = {
-      [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainCourseFilePath]: fromText(mainCourseFilePath, this.courseCode),
+      [configFilePath]: toValue(this.configFile),
+      [mainCourseFilePath]: this.courseFile,
       ...prefixFiles(this.project.exportFiles(), this.config.project.root)
     }
     for (const video of this.videos) Object.assign(files, video.export())
@@ -198,4 +232,12 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
     })
   }
+}
+
+/** Preserve unaffected resource instances across undo, including the file identities used for dirty indicators. */
+function unchangedMedia<T extends Video | Image>(current: T[], loaded: T, files: Files): T {
+  const existing = current.find((item) => item.id === loaded.id && item.name === loaded.name)
+  if (existing != null && Object.entries(existing.export()).every(([path, file]) => files[path] === file))
+    return existing
+  return loaded
 }

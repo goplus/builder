@@ -1,11 +1,10 @@
 <script lang="ts" setup>
-import dayjs from 'dayjs'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
-import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
+import { createProjectRelease, generateReleaseName, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
 import type { SpxProject } from '@/models/spx/project'
 import { isProjectUsingAIInteraction } from '@/utils/project'
@@ -64,12 +63,6 @@ function validateReleaseDescription(val: string) {
 
 function handleCancel() {
   emit('cancelled')
-}
-
-function generateReleaseName() {
-  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
-  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
-  return `v0.0.0+${build}`
 }
 
 const handleSubmit = useMessageHandle(

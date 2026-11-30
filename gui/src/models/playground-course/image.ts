@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { reactive } from 'vue'
+import { computed, reactive, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 
 import { extname, join, resolve } from '@/utils/path'
@@ -51,11 +51,15 @@ export class Image {
     this.file = file
   }
 
+  private files: ComputedRef<Files>
+
   constructor(name: string, file: File, inits?: ImageInits) {
     this.id = inits?.id ?? nanoid()
     this.name = name
     this.file = file
-    return reactive(this) as this
+    const image = reactive(this) as this
+    this.files = computed(() => image.exportFilesWithoutMemo())
+    return image
   }
 
   static async load(name: string, files: Files, signal?: AbortSignal) {
@@ -77,6 +81,10 @@ export class Image {
   }
 
   export(): Files {
+    return toValue(this.files)
+  }
+
+  private exportFilesWithoutMemo(): Files {
     const assetPath = getImageAssetPath(this.name)
     const path = `image${extname(this.file.name)}`
     const config: RawImageConfig = { path, builder_id: this.id }

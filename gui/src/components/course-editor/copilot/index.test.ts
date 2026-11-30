@@ -2,8 +2,7 @@ import { effectScope } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { TutorialProject } from '@/models/tutorial/project'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
 import type { OpenView } from '../course-views'
@@ -40,9 +39,9 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new TutorialProject()
+  const project = new PlaygroundCourseProject()
   await project.loadFiles(makeFiles())
-  project.setMetadata({ id: '2337', title: 'Move Lita to Mushroom' })
+  project.setMetadata({ id: '2337', displayName: 'Move Lita to Mushroom' })
   return project
 }
 
@@ -59,7 +58,7 @@ function preloadedSkills() {
 }
 
 /** Run the composable in its own scope, as a mounted component would. */
-function runInScope(project: TutorialProject, open: () => OpenView, isPreviewing: () => boolean = () => false) {
+function runInScope(project: PlaygroundCourseProject, open: () => OpenView, isPreviewing: () => boolean = () => false) {
   const scope = effectScope()
   scope.run(() => useCourseEditorCopilot(() => project, open, isPreviewing))
   return scope
@@ -89,7 +88,7 @@ describe('useCourseEditorCopilot', () => {
 
     expect(currentContext()).toContain('looking at the course settings')
 
-    project.mainCourse.setCode('onStart => {\n\tshowMessage "Rewritten."\n}')
+    project.setCourseCode('onStart => {\n\tshowMessage "Rewritten."\n}')
     project.setConfig({ inEditorPath: '/stage/code' })
 
     const context = currentContext()

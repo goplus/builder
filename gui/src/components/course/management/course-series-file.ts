@@ -1,4 +1,3 @@
-import dayjs from 'dayjs'
 import { nanoid } from 'nanoid'
 import { ProgressReporter } from '@/utils/progress'
 import { zip, unzip, type Zippable } from '@/utils/zip'
@@ -38,7 +37,7 @@ import {
   type ProjectData,
   type UpdateProjectParams
 } from '@/apis/project'
-import { createProjectRelease } from '@/apis/project-release'
+import { createProjectRelease, generateReleaseName } from '@/apis/project-release'
 import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
 import { File as LazyFile, type Files } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
@@ -1057,10 +1056,4 @@ function createLazyFile(path: string, data: Uint8Array<ArrayBuffer>) {
 /** The entries of a zip file, read in a function of its own so that the archive is let go of once it is unzipped. */
 async function unzipFile(file: globalThis.File, signal?: AbortSignal) {
   return unzip(new Uint8Array(await file.arrayBuffer()), { signal })
-}
-
-function generateReleaseName() {
-  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
-  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
-  return `v0.0.0+${build}`
 }

@@ -4,12 +4,12 @@ import { defineComponent, h, ref } from 'vue'
 
 import { createI18n } from '@/utils/i18n'
 import { Cancelled, DefaultException } from '@/utils/exception'
-import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { TutorialProject } from '@/models/tutorial/project'
-import { History } from '@/components/editor/history'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { fromConfig, fromText, toText, type Files } from '@/models/common/file'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { UITextInput } from '@/components/ui'
 import CourseConfigDoc from './CourseConfigDoc.vue'
+import { createCourseHistory } from './history'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -24,6 +24,8 @@ vi.mock('@/models/common/cloud', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/models/common/cloud')>()),
   saveFiles: mocks.saveFiles
 }))
+
+vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ user: { capabilities: { canManageCourses: true } } }) }))
 
 vi.mock('@/apis/course', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/apis/course')>()),
@@ -82,24 +84,19 @@ const ButtonStub = defineComponent({
 })
 
 async function mountDoc() {
-  const project = new TutorialProject()
+  const project = new PlaygroundCourseProject()
   await project.load({
     metadata: {
       id: '2338',
       owner: 'curator',
-      kind: 'playground',
-      title: 'Move Lita',
-      thumbnail: 'kodo://thumbnail',
+      displayName: 'Move Lita',
+      thumbnail: createFileWithUniversalUrl('kodo://bucket/thumbnail'),
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-02T00:00:00Z'
     },
     files: makeFiles()
   })
-  const history = new History({
-    mutex: { runExclusive: (job) => project.runExclusive(job) },
-    exportFiles: () => project.exportFiles(),
-    loadFiles: (files) => project.loadFiles(files)
-  })
+  const history = createCourseHistory(project)
   const shown = ref(true)
   // Rendered by a parent, as in the editor, which also lets a test take it away.
   const Page = defineComponent(() => () => (shown.value ? h(CourseConfigDoc, { project, history }) : null))
@@ -160,15 +157,15 @@ describe('CourseConfigDoc', () => {
 
   it('writes the generated context from the unsaved work, in one step that undo takes back', async () => {
     const { project, history, generate } = await mountDoc()
-    project.mainCourse.setCode('onStart => { completeWith "Well done" }')
+    project.setCourseCode('onStart => { completeWith "Well done" }')
     mocks.generate.mockResolvedValue({ copilotContext: 'Generated.' })
 
     await generate()
 
     const [uploaded] = mocks.saveFiles.mock.calls[0]
-    expect(Object.keys(uploaded)).toContain(mainCourseFilePath)
+    expect(await toText(uploaded[mainCourseFilePath])).toContain('completeWith "Well done"')
     expect(mocks.generate).toHaveBeenCalledWith(
-      { title: 'Move Lita', thumbnail: 'kodo://thumbnail', content: { 'index.json': 'kodo://index' } },
+      { title: 'Move Lita', thumbnail: 'kodo://bucket/thumbnail', content: { 'index.json': 'kodo://index' } },
       expect.any(AbortSignal)
     )
     expect(project.config?.copilotContext).toBe('Generated.')

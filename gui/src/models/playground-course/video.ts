@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid'
-import { reactive } from 'vue'
+import { computed, reactive, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 
 import { readVideoDimensions } from '@/utils/video'
@@ -88,11 +88,15 @@ export class Video {
     this.setDimensions(size?.width ?? null, size?.height ?? null)
   }
 
+  private files: ComputedRef<Files>
+
   constructor(name: string, file: File, inits?: VideoInits) {
     this.id = inits?.id ?? nanoid()
     this.name = name
     this.setFile(file)
-    return reactive(this) as this
+    const video = reactive(this) as this
+    this.files = computed(() => video.exportFilesWithoutMemo())
+    return video
   }
 
   static async load(name: string, files: Files, signal?: AbortSignal) {
@@ -117,6 +121,10 @@ export class Video {
   }
 
   export(): Files {
+    return toValue(this.files)
+  }
+
+  private exportFilesWithoutMemo(): Files {
     const assetPath = getVideoAssetPath(this.name)
     const path = `video${extname(this.file.name)}`
     const config: RawVideoConfig = { path, builder_id: this.id }

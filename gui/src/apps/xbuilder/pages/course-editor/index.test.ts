@@ -10,7 +10,7 @@ import CourseEditorPage from './index.vue'
 const mocks = vi.hoisted(() => ({ confirm: vi.fn(), getCourse: vi.fn(), getSeries: vi.fn(), load: vi.fn() }))
 vi.mock('@/apis/course', () => ({ getCourse: mocks.getCourse }))
 vi.mock('@/apis/course-series', () => ({ getCourseSeries: mocks.getSeries }))
-vi.mock('@/models/tutorial/project', () => ({ TutorialProject: { load: mocks.load } }))
+vi.mock('@/components/course-editor/legacy-course', () => ({ loadLegacyCourse: mocks.load }))
 vi.mock('@/stores/user', () => ({
   useSignedIn: () => ({ getUser: async () => ({ capabilities: { canManageCourses: true } }) })
 }))

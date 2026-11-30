@@ -27,6 +27,8 @@ export type GuidedTutorialTopic = Topic & {
   isTutorialTopic: true
 }
 
+export type GuidedLesson = Pick<GuidedCourse, 'id' | 'title' | 'content'>
+
 export type CurrentCourse = {
   id: string
   seriesID: string
@@ -42,7 +44,8 @@ export class GuidedTutorial {
     private router: Router,
     private routeReadiness: ReadinessScope,
     private courseID: WritableComputedRef<string | null>,
-    private seriesID: WritableComputedRef<string | null>
+    private seriesID: WritableComputedRef<string | null>,
+    private previewTitleRef: WritableComputedRef<string | null>
   ) {}
 
   get currentCourse(): CurrentCourse | null {
@@ -50,6 +53,11 @@ export class GuidedTutorial {
     const seriesID = this.seriesID.value
     if (courseID == null || seriesID == null) return null
     return { id: courseID, seriesID }
+  }
+
+  /** Present only in the tab running an author's standalone draft. */
+  get previewTitle() {
+    return this.previewTitleRef.value
   }
 
   /** Whether the learner has not interacted in the Copilot session of the current course. */
@@ -66,15 +74,25 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterCourse(course: GuidedCourse, series: CourseSeries): Promise<void> {
+  enterCourse(course: GuidedCourse, series: CourseSeries): Promise<void> {
+    this.courseID.value = course.id
+    this.seriesID.value = series.id
+    this.previewTitleRef.value = null
+    return this.start(course, course.content.entrypoint)
+  }
+
+  /** Run the current draft in the preview tab's independent Copilot session. */
+  previewCourse(course: GuidedLesson): Promise<void> {
+    this.courseID.value = null
+    this.seriesID.value = null
+    this.previewTitleRef.value = course.title
+    return this.start(course, course.content.entrypoint || '/')
+  }
+
+  private async start(course: GuidedLesson, entrypoint: string): Promise<void> {
     try {
       this.copilot.endCurrentSession()
-      this.courseID.value = course.id
-      this.seriesID.value = series.id
       this.abandonPredictionCountRef.value = 0
-
-      const { entrypoint } = course.content
-
       if (entrypoint) {
         const failure = await this.router.replace(entrypoint)
         if (isNavigationFailure(failure)) throw failure
@@ -98,7 +116,7 @@ export class GuidedTutorial {
     }
   }
 
-  protected generateTopic(course: GuidedCourse): GuidedTutorialTopic {
+  protected generateTopic(course: GuidedLesson): GuidedTutorialTopic {
     const { id, title } = course
     const { prompt, entrypoint } = course.content
     return {
@@ -219,6 +237,7 @@ This is an example for messages between you and the user in a course:
     this.copilot.endCurrentSession()
     this.courseID.value = null
     this.seriesID.value = null
+    this.previewTitleRef.value = null
     this.abandonPredictionCountRef.value = 0
   }
 }
