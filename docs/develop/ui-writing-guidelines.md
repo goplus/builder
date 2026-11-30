@@ -52,7 +52,7 @@ Start with the result the course verified, then explain what is still missing. P
 
 When creating or modifying menu items, follow these UI guidelines for ellipses:
 
-**Use ellipsis (...)** when the action requires additional user input before completing (opens dialog/modal for input):
+**Use three periods (...)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes:
 - "New project..." - Opens dialog for project details
 - "Open project..." - Opens dialog to select project
 - "Import project file..." - Opens file picker
