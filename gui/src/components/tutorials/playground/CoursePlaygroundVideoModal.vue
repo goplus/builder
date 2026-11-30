@@ -8,7 +8,7 @@ import { UIButton, UIError, UIIcon, UILoading, UIModal } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
-  video: Video
+  video: Pick<Video, 'aspectRatio' | 'file'>
   buttonText: string | null
 }>()
 

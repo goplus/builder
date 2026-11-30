@@ -29,13 +29,15 @@ import { loadMonaco } from '@/components/xgo-code-editor/monaco'
 import App from '../App.vue'
 import Editor from './editor/index.vue'
 import OwnProject from './editor/own-project.vue'
-import Project from './community/project.vue'
+import Project from './community/project/index.vue'
 import Community from './community/index.vue'
 import Home from './community/home.vue'
 import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
+import ProjectPlayground from './tutorials/project-playground.vue'
+import ProjectStart from './tutorials/project-start.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -211,6 +213,12 @@ export async function mountPages(path: string) {
       component: AdminFeedbackProjectSnapshot,
       props: true
     },
+    {
+      path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
+      component: ProjectPlayground,
+      props: true
+    },
+    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: true },
     { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Destination</div>' } }
   ]

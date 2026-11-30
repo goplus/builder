@@ -9,13 +9,12 @@ import { useI18n } from '@/utils/i18n'
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 
-import { useTutorial } from '../tutorial'
+import { useTutorial, type CourseIdentity } from '../tutorial'
 import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
-  courseID: string
-  seriesID: string
+  course: CourseIdentity
 }>()
 
 const emit = defineEmits<{
@@ -26,13 +25,14 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const router = useRouter()
 const tutorial = useTutorial()
-const courseQueryRet = useCourse(() => props.courseID)
-const seriesQueryRet = useSeries(() => props.seriesID)
+const courseQueryRet = useCourse(() => (props.course.seriesID == null ? null : props.course.id))
+const seriesQueryRet = useSeries(() => props.course.seriesID)
 
 const courseCompleteMessage = computed(() => {
+  const title = props.course.seriesID == null ? props.course.displayName : courseQueryRet.data.value?.title
   return i18n.t({
-    en: `${courseQueryRet.data.value?.title} course completed`,
-    zh: `${courseQueryRet.data.value?.title}课程已完成`
+    en: `${title} course completed`,
+    zh: `${title}课程已完成`
   })
 })
 
@@ -48,7 +48,7 @@ function handleBrowseTutorials() {
 const hasNextCourse = computed(() => {
   const currentSeries = seriesQueryRet.data.value
   if (currentSeries == null) return false
-  const index = currentSeries.courseIDs.indexOf(props.courseID)
+  const index = currentSeries.courseIDs.indexOf(props.course.id)
   return index !== -1 && index + 1 < currentSeries.courseIDs.length
 })
 
@@ -56,7 +56,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
     const currentSeries = seriesQueryRet.data.value
     if (currentSeries == null) return
-    const findIndex = currentSeries.courseIDs.indexOf(props.courseID)
+    const findIndex = currentSeries.courseIDs.indexOf(props.course.id)
     if (findIndex === -1 || findIndex + 1 >= currentSeries.courseIDs.length) {
       throw new DefaultException({
         en: 'The course series is complete',

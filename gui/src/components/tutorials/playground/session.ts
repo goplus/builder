@@ -4,18 +4,22 @@ import { ActionException, capture, type Exception } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
 import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
-import type { TutorialProject } from '@/models/tutorial/project'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/editor-state'
 import type { CodeEditor } from '@/components/editor/spx-code-editor'
 
-import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
+import {
+  PlaygroundCourseProgram,
+  type PlaygroundCourseCompletion,
+  type PlaygroundCoursePresentation,
+  type PlaygroundProject
+} from './program'
 import { APIWhitelist } from './api-whitelist'
 import { getPlaygroundCopilotTopic } from './copilot-topic'
 import { Ruler } from './ruler'
 
 export type PlaygroundCourseSessionOptions = {
-  project: TutorialProject
+  project: PlaygroundProject
   editorState: EditorState
   copilot: Copilot
   presentation: PlaygroundCoursePresentation
@@ -34,7 +38,11 @@ export class PlaygroundCourseSession extends Emitter<{
   completed: PlaygroundCourseCompletion
   failed: Exception
 }> {
-  readonly project: TutorialProject
+  readonly project: PlaygroundProject
+  get title() {
+    return 'title' in this.project ? this.project.title : this.project.metadata.displayName ?? ''
+  }
+
   readonly editorState: EditorState
   readonly apiWhitelist = new APIWhitelist()
   readonly ruler = new Ruler()
@@ -145,7 +153,7 @@ export class PlaygroundCourseSession extends Emitter<{
 
   private async startCopilotSession() {
     const topic = getPlaygroundCopilotTopic({
-      title: this.project.title,
+      title: this.title,
       copilotContext: this.project.config?.copilotContext ?? ''
     })
     const starting = this.copilot.startSession(topic)

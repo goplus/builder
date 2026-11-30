@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
-import { isSameProjectIdentifier, toProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
 import { useQuery } from '@/utils/query'
 import { useIsLikingProject, useLikeProject, useUnlikeProject } from '@/stores/liking'
 import { humanizeCount, humanizeExactCount, untilNotNull } from '@/utils/utils'
 import { useEnsureSignedIn } from '@/utils/user'
 import { isSignInRequiredForProject } from '@/utils/project'
-import { usePageTitle } from '@/utils/utils'
-import { ProjectType, listProjects, recordProjectView, stringifyRemixSource, Visibility } from '@/apis/project'
+import { ProjectType, listProjects, stringifyRemixSource, Visibility } from '@/apis/project'
 import { listProjectReleases } from '@/apis/project-release'
 import { SpxProject, type CloudProject } from '@/models/spx/project'
-import { useSignedIn, useUser } from '@/stores/user'
-import { getOwnProjectEditorRoute, getProjectEditorRoute, getProjectPageRoute, getUserPageRoute } from '../../router'
+import type { Metadata, ProjectSerialized } from '@/models/project'
+import { useSignedIn } from '@/stores/user'
+import { getOwnProjectEditorRoute, getProjectEditorRoute, getUserPageRoute } from '@/apps/xbuilder/router'
 import {
   UIIcon,
   UILoading,
@@ -41,28 +40,23 @@ import TextView from '@/components/community/TextView.vue'
 import { cloudHelpers } from '@/models/common/cloud'
 
 const props = defineProps<{
-  ownerInput: string
-  nameInput: string
+  serialized: ProjectSerialized<Metadata>
+  reload: () => void
 }>()
 
 const router = useRouter()
-const route = useRoute()
-const routeProjectIdentifier = computed<ProjectIdentifier>(() => ({
-  owner: props.ownerInput,
-  name: props.nameInput
-}))
+const signedIn = useSignedIn()
 const {
   data: project,
   isLoading,
-  error,
-  refetch: reloadProject
+  error
 } = useQuery({
-  queryFn: async (ctx) => {
-    const { owner, name } = routeProjectIdentifier.value
+  queryKey: () => [props.serialized.metadata.id, props.serialized.metadata.revision],
+  queryFn: async ({ signal }) => {
     const p = new SpxProject()
+    p.disposeOnSignal(signal)
     ;(window as any).project = p // for debug purpose, TODO: remove me
-    const serialized = await cloudHelpers.load(owner, name, true, ctx.signal)
-    await p.load(serialized)
+    await p.load(props.serialized)
     return p as CloudProject
   },
   failureSummaryMessage: {
@@ -71,55 +65,14 @@ const {
   }
 })
 
-const currentProjectIdentifier = computed(() => toProjectIdentifier(project.value?.owner, project.value?.name))
-
-watch(currentProjectIdentifier, (currentIdentifier) => {
-  if (currentIdentifier == null || isSameProjectIdentifier(currentIdentifier, routeProjectIdentifier.value)) return
-  router.replace({
-    path: getProjectPageRoute(currentIdentifier.owner, currentIdentifier.name),
-    query: route.query,
-    hash: route.hash
-  })
-})
-
-const { data: ownerInfo } = useUser(() => routeProjectIdentifier.value.owner)
-const signedIn = useSignedIn()
-
-usePageTitle(() => {
-  if (ownerInfo.value == null || project.value == null) return null
-  return [
-    {
-      en: project.value.displayName,
-      zh: project.value.displayName
-    },
-    {
-      en: ownerInfo.value.displayName,
-      zh: ownerInfo.value.displayName
-    }
-  ]
-})
-
-watch(
-  currentProjectIdentifier,
-  (currentIdentifier) => {
-    if (!signedIn.isSignedIn || currentIdentifier == null) return
-    recordProjectView(currentIdentifier.owner, currentIdentifier.name)
-  },
-  { immediate: true }
-)
-
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
-watch(routeProjectIdentifier, () => {
-  runnerState.value = 'initial'
-})
-
 const isOwner = computed(() => {
   const signedInUsername = signedIn.username
   const projectOwner = project.value?.owner
   if (signedInUsername == null || projectOwner == null) return false
   return projectOwner === signedInUsername
 })
-const { data: liking } = useIsLikingProject(() => routeProjectIdentifier.value)
+const { data: liking } = useIsLikingProject(() => props.serialized.metadata)
 
 const projectRunnerRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
 const isFullScreenRunning = ref(false)
@@ -211,10 +164,7 @@ const handleRerun = useMessageHandle(
 
 const handleEdit = useMessageHandle(
   async () => {
-    const projectEditorRoute = getProjectEditorRoute(
-      routeProjectIdentifier.value.owner,
-      routeProjectIdentifier.value.name
-    )
+    const projectEditorRoute = getProjectEditorRoute(props.serialized.metadata.owner, props.serialized.metadata.name)
     await router.push(projectEditorRoute)
   },
   { en: 'Failed to open editor', zh: '打开编辑器失败' }
@@ -224,7 +174,7 @@ const likeProject = useLikeProject()
 const handleLike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await likeProject(routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name)
+    await likeProject(props.serialized.metadata.owner, props.serialized.metadata.name)
     if (project.value != null) {
       // refresh project info (likeCount)
       const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
@@ -238,7 +188,7 @@ const unlikeProject = useUnlikeProject()
 const handleUnlike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await unlikeProject(routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name)
+    await unlikeProject(props.serialized.metadata.owner, props.serialized.metadata.name)
     if (project.value != null) {
       // refresh project info (likeCount)
       const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
@@ -257,7 +207,7 @@ function handleToggleLike() {
 const shareProject = useShareProject()
 
 const handleShare = useMessageHandle(
-  () => shareProject(routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name),
+  () => shareProject(props.serialized.metadata.owner, props.serialized.metadata.name),
   {
     en: 'Failed to share project',
     zh: '分享项目失败'
@@ -270,7 +220,7 @@ const handleRemix = useMessageHandle(
   async () => {
     await ensureSignedIn()
     const name = await createProject(
-      stringifyRemixSource(routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name)
+      stringifyRemixSource(props.serialized.metadata.owner, props.serialized.metadata.name)
     )
     router.push(getOwnProjectEditorRoute(name))
   },
@@ -279,7 +229,7 @@ const handleRemix = useMessageHandle(
 
 const releasesRet = useQuery({
   queryFn: async () => {
-    const { owner, name } = routeProjectIdentifier.value
+    const { owner, name } = props.serialized.metadata
     const { data } = await listProjectReleases(owner, name, {
       orderBy: 'createdAt',
       sortOrder: 'desc',
@@ -310,18 +260,14 @@ const handleUnpublish = useMessageHandle(
 const handlePublish = useMessageHandle(
   // there may be no thumbnail for some projects (see details in https://github.com/goplus/builder/issues/1025),
   // to ensure thumbnail for project-release, we jump to editor where we are able to generate thumbnails and then finish publishing
-  async () => router.push(getOwnProjectEditorRoute(routeProjectIdentifier.value.name, true)),
+  async () => router.push(getOwnProjectEditorRoute(props.serialized.metadata.name, true)),
   { en: 'Failed to publish project', zh: '发布项目失败' }
 )
 
 const removeProject = useRemoveProject()
 const handleRemove = useMessageHandle(
   async () => {
-    await removeProject(
-      routeProjectIdentifier.value.owner,
-      routeProjectIdentifier.value.name,
-      project.value!.displayName
-    )
+    await removeProject(props.serialized.metadata.owner, props.serialized.metadata.name, project.value!.displayName)
     const username = signedIn.username
     if (username != null) await router.push(getUserPageRoute(username, 'projects'))
   },
@@ -337,7 +283,7 @@ const remixesRet = useQuery({
     const { data: projects } = await listProjects({
       type: ProjectType.Game,
       visibility: Visibility.Public,
-      remixedFrom: stringifyRemixSource(routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name),
+      remixedFrom: stringifyRemixSource(props.serialized.metadata.owner, props.serialized.metadata.name),
       pageIndex: 1,
       pageSize: remixNumInRow.value,
       orderBy: 'likeCount',
@@ -356,7 +302,7 @@ const remixesRet = useQuery({
       class="relative mt-6 flex-none flex gap-10 bg-grey-100 p-5"
     >
       <UILoading v-if="isLoading" cover mask="solid" />
-      <UIError v-else-if="error != null" class="error" :retry="reloadProject">
+      <UIError v-else-if="error != null" class="error" :retry="reload">
         {{ $t(error.userMessage) }}
       </UIError>
       <div class="left flex-[1_1_744px]">

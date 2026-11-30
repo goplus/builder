@@ -5,8 +5,7 @@ import type { GuidedCourse, PlaygroundCourse } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
 import { Cancelled } from '@/utils/exception'
 
-import type { CurrentCourse as GuidedCurrentCourse } from './guided/guided-tutorial'
-import { Tutorial } from './tutorial'
+import { Tutorial, type CourseIdentity } from './tutorial'
 
 function makeSeries(courseIDs = ['course-1']): CourseSeries {
   return {
@@ -53,7 +52,7 @@ function makePlaygroundCourse(): PlaygroundCourse {
 function makeControllers() {
   return {
     guided: {
-      currentCourse: null as GuidedCurrentCourse | null,
+      currentCourse: null as CourseIdentity | null,
       enterCourse: vi.fn().mockResolvedValue(undefined),
       endCurrentCourse: vi.fn(),
       isCurrentCourseInInitialState: vi.fn().mockReturnValue(true)
@@ -157,6 +156,20 @@ describe('Tutorial', () => {
 
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
     expect(router.push).toHaveBeenCalledWith('/course-series/series-1#course-course-1')
+  })
+
+  it('replaces Guided learning with a standalone Playground and uses its project routes', async () => {
+    const { guided, router } = makeControllers()
+    guided.currentCourse = { id: 'previous', seriesID: 'series' }
+    const tutorial = new Tutorial(guided, router)
+    const project = { id: 'p', owner: 'alice', name: 'lesson', displayName: 'Lesson' }
+    tutorial.notifyPlaygroundProjectStarted(project)
+    expect(guided.endCurrentCourse).toHaveBeenCalledOnce()
+    expect(tutorial.currentCourse).toMatchObject({ ...project, kind: 'playground', seriesID: null })
+    await tutorial.restartCurrentCourse()
+    expect(router.replace).toHaveBeenCalledWith('/project/alice/lesson/start')
+    await tutorial.endCurrentCourse()
+    expect(router.push).toHaveBeenCalledWith('/project/alice/lesson')
   })
 
   it('rejects a Course outside the requested Series', async () => {

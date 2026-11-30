@@ -23,6 +23,11 @@ export function getProjectStartRoute(owner: string, name: string, seriesID: stri
   return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
 }
 
+export function getProjectPlaygroundRoute(owner: string, name: string, seriesID: string | null = null) {
+  const route = `${getProjectPageRoute(owner, name)}/playground`
+  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
+}
+
 export type UserTab = 'overview' | 'projects' | 'likes' | 'followers' | 'following'
 
 export function getUserPageRoute(name: string, tab: UserTab = 'overview') {
@@ -125,10 +130,20 @@ const routes: Array<RouteRecordRaw> = [
       },
       {
         path: '/project/:ownerInput/:nameInput',
-        component: () => import('./pages/community/project.vue'),
+        component: () => import('./pages/community/project/index.vue'),
         props: true
       }
     ]
+  },
+  {
+    path: '/project/:ownerInput/:nameInput/start',
+    component: () => import('./pages/tutorials/project-start.vue'),
+    props: true
+  },
+  {
+    path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
+    component: () => import('./pages/tutorials/project-playground.vue'),
+    props: true
   },
   {
     path: '/editor',
