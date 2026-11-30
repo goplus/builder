@@ -56,11 +56,9 @@ Start with the result the course verified, then explain what is still missing. P
 
 ## Menu Item Text Guidelines
 
-When creating or modifying menu items, follow these UI guidelines for ellipses:
+**Add three periods (`...`)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes.
 
-**Use three periods (...)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes.
-
-**No ellipsis** when the action executes immediately or only displays information.
+**Do not add trailing periods** when the action executes immediately or only displays information.
 
 Use `$t()` for i18n.
 
