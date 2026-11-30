@@ -8,7 +8,7 @@ defineProps<{
 }>()
 
 const query = defineModel<string>('query', { required: true })
-const emit = defineEmits<{ submitSearch: []; closeSearch: [] }>()
+const emit = defineEmits<{ submitSearch: []; clearSearch: [] }>()
 
 const isSearchExpanded = ref(false)
 const searchInputRef = ref<InstanceType<typeof UITextInput> | null>(null)
@@ -19,7 +19,7 @@ function handleSearchEnter(event: KeyboardEvent) {
 }
 
 function closeSearch() {
-  emit('closeSearch')
+  emit('clearSearch')
   isSearchExpanded.value = false
   searchToggleRef.value?.focus()
 }
@@ -83,6 +83,7 @@ function handleSearchEscape(event: KeyboardEvent) {
         :placeholder="$t({ en: 'Search by name or function', zh: '搜索名称或功能' })"
         :maxlength="512"
         clearable
+        @clear="emit('clearSearch')"
         @keydown.enter="handleSearchEnter"
         @keydown.esc.stop="handleSearchEscape"
       >

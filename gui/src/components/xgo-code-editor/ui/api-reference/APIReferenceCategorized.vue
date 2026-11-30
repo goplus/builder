@@ -143,7 +143,7 @@ function scrollToCategory(id: string) {
 </script>
 
 <template>
-  <APIReferenceHeader v-model:query="query" :search-state="searchState" @submit-search="submit" @close-search="clear">
+  <APIReferenceHeader v-model:query="query" :search-state="searchState" @submit-search="submit" @clear-search="clear">
     <template v-if="browseGroups.length > 0" #category-menu>
       <APIReferenceCategoryMenu
         :categories="browseGroups"
