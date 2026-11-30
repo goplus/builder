@@ -58,10 +58,10 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 
 ## 菜单项文案规则
 
-**加三个半角点（...）：** 选中菜单项后，还需要输入、选择或确认。比如「新建项目...」「打开项目...」「导入项目文件...」「发布项目...」「删除项目...」。
+**加三个半角点（...）：** 选中菜单项后，还需要输入、选择或确认。
 
-**不加三个点：** 选中后立即执行、跳转或只显示信息。比如「导出项目文件」「打开项目页面」「我的项目」「退出登录」，以及打开语言或素材管理界面的入口。
+**不加三个点：** 选中后立即执行、跳转或只显示信息。
 
-使用 `$t()` 提供中英文文案，例如 `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`。
+使用 `$t()` 提供中英文文案。
 
 参考：[Microsoft UX 指南](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses)、[Apple 人机界面指南](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)。

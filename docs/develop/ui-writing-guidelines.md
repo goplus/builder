@@ -58,19 +58,10 @@ Start with the result the course verified, then explain what is still missing. P
 
 When creating or modifying menu items, follow these UI guidelines for ellipses:
 
-**Use three periods (...)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes:
-- "New project..." - Opens dialog for project details
-- "Open project..." - Opens dialog to select project
-- "Import project file..." - Opens file picker
-- "Publish project..." - Opens dialog for settings
-- "Delete project..." - Opens confirmation dialog
+**Use three periods (...)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes.
 
-**No ellipsis** when the action executes immediately or only displays information:
-- "Export project file" - Exports directly
-- "Open project page" - Navigates directly
-- "Profile", "My projects", "Sign out" - Direct actions
-- "Language", "Manage sprites/sounds/backdrops" - Settings/info windows
+**No ellipsis** when the action executes immediately or only displays information.
 
-Use `$t()` for i18n: `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`
+Use `$t()` for i18n.
 
 Refs: [MS UX](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses), [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)
