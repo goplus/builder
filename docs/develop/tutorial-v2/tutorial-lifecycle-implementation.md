@@ -2,6 +2,8 @@
 
 This document is an implementation draft for [#3419](https://github.com/goplus/builder/issues/3419). It refines the [Tutorial module contract](./module_Tutorial.ts) against the current frontend and the Tutorial-project models from [#3438](https://github.com/goplus/builder/pull/3438).
 
+For current project-based course addresses and series membership, see the [Tutorial module contract](./module_Tutorial.ts) and [course storage](./course-storage.md). The draft below records the original Course-ID implementation.
+
 ## Conclusions
 
 - The public `Tutorial` module is an application-level entry facade, not the runtime shared by Guided and Playground Courses.

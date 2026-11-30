@@ -1,3 +1,5 @@
+import type { CourseSeriesProject } from "./module_CourseApis";
+
 /**
  * Enters and ends Courses; kind-specific loading and behavior remain internal.
  *
@@ -10,8 +12,11 @@
  * failed.
  */
 export interface Tutorial {
-  /** Loads the identified Course and Course Series, then enters the appropriate runtime. */
-  startCourse(courseSeriesID: string, courseID: string): Promise<void>;
-  /** Ends Guided state or exits the active Playground route to its Course Series. */
+  /** Starts a course project, validating its membership when opened from a series. */
+  startCourse(
+    course: Pick<CourseSeriesProject, "id" | "owner" | "name" | "displayName">,
+    seriesID: string | null,
+  ): Promise<void>;
+  /** Ends Guided state or exits the active Playground route to its series or standalone project page. */
   endCurrentCourse(): Promise<void>;
 }
