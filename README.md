@@ -24,4 +24,4 @@ Read other content in [product docs directory](./docs/product/) to learn more ab
 
 For information like project structure, environment requirements, etc., refer to [Develop XBuilder](./docs/develop/index.md).
 
-When creating a lesson or developing a feature with user-facing text, use the [XBuilder UI writing skill](./skills/xbuilder-ui-writing/SKILL.md) to draft the copy as part of the change.
+Use the [course writing skill](./skills/xbuilder-course-writing/SKILL.md) to draft lesson copy from an outline and learning objectives, or to review an author's draft. For editor features, use the [editor writing skill](./skills/xbuilder-editor-writing/SKILL.md) to draft or review interface text against the product requirements.

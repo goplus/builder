@@ -1,0 +1,12 @@
+---
+name: xbuilder-course-writing
+description: 根据课程大纲和本课知识点起草 XBuilder 课程弹窗、知识点视频脚本、教学代码注释和场景气泡。也逐项审核作者草稿，或核对已实现版本的课程文案。
+---
+
+# XBuilder 课程文案
+
+- **起草新课文案**：有课程大纲和本课知识点就可以起草。按[课程文案写作方法](references/course-writing.md)写出作者需要的弹窗、讲解词、教学代码注释或气泡台词。已有场景、代码或视频素材时，再与触发点、代码行或画面对照。
+- **审核作者草稿**：按同一套结构和句式，逐项给原句、意见和依据，需要修改时给出可直接替换的版本。[课程草稿审核方法](references/course.md#审核作者的草稿)
+- **核对已实现的课程**：从课程入口和指定版本找到文案与触发条件，再判断是否需要修改。[课程版本审核方法](references/course.md#定位课程和事实)
+
+产品人格和表达原则见 XBuilder 的[界面文案规范](https://github.com/goplus/builder/blob/dev/docs/develop/ui-writing-guidelines.zh.md)。
