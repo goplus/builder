@@ -21,3 +21,4 @@ See `package.json` or `go.mod` files in subdirectories for details.
 - [GUI Apps](./gui-apps.md)
 - [Account Local Debugging](./account-local-debugging.md)
 - [Maintaining the Default Project](../../skills/xbuilder-default-project/SKILL.md)
+- [Reviewing XBuilder UI Writing for Courses and the Editor](../../skills/xbuilder-ui-writing/SKILL.md)
