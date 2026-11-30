@@ -53,6 +53,20 @@ describe('Widget', () => {
 })
 
 describe('Monitor.load', () => {
+  it.each(['Helvetica Neue', 'default'])('preserves the explicit font %s through clone and export', (font) => {
+    const monitor = Monitor.load({ type: 'monitor', name: 'score', val: 'score', mode: 1, font })
+    expect(monitor.font).toBe(font)
+    const exported = monitor.clone().export()
+    expect(exported.font).toBe(font)
+    expect(Monitor.load(exported).font).toBe(font)
+  })
+
+  it('inherits the project font when a stored font is empty', () => {
+    const monitor = Monitor.load({ type: 'monitor', name: 'score', val: 'score', mode: 1, font: '' })
+    expect(monitor.font).toBeNull()
+    expect(monitor.clone().export()).not.toHaveProperty('font')
+  })
+
   it.each([
     { mode: 3, sliderMin: -1.5, sliderMax: 20, isDiscrete: true },
     { mode: 3, sliderMin: 0, sliderMax: 0, isDiscrete: false },
@@ -70,8 +84,10 @@ describe('Monitor.load', () => {
 
   it.each([1, 2, 3, 4])('should default missing fields for mode %i', (mode) => {
     const monitor = Monitor.load({ type: 'monitor', name: 'monitor1', val: 'value', mode })
+    expect(monitor.font).toBeNull()
     expect(monitor).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true, width: 0, height: 0 })
     const exported = monitor.export()
+    expect(exported).not.toHaveProperty('font')
     if (mode === 3) {
       expect(exported).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true })
     } else {

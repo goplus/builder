@@ -12,6 +12,7 @@ export type MonitorStyle = 'default' | 'scratch'
 export type MonitorInits = BaseWidgetInits & {
   mode?: MonitorMode
   style?: MonitorStyle
+  font?: string | null
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -28,6 +29,7 @@ export type RawMonitorConfig = BaseRawWidgetConfig & {
   type: 'monitor'
   mode?: number
   style?: string
+  font?: string
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -53,6 +55,8 @@ const legacyValPrefix = 'getVar:'
 export class Monitor extends BaseWidget {
   mode: MonitorMode
   style: MonitorStyle
+  /** Project font family, or null to inherit the project theme. */
+  font: string | null
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
   /** Mode 3 slider upper bound; defaults to 100. */
@@ -91,6 +95,7 @@ export class Monitor extends BaseWidget {
     {
       mode,
       style,
+      font,
       sliderMin,
       sliderMax,
       isDiscrete,
@@ -105,6 +110,7 @@ export class Monitor extends BaseWidget {
     super(name, 'monitor', extraInits)
     this.mode = mode ?? 1
     this.style = style ?? defaultMonitorStyle
+    this.font = typeof font === 'string' && font !== '' ? font : null
     this.sliderMin = sliderMin ?? 0
     this.sliderMax = sliderMax ?? 100
     this.isDiscrete = isDiscrete ?? true
@@ -159,6 +165,7 @@ export class Monitor extends BaseWidget {
       visible: this.visible,
       mode: this.mode,
       style: this.style,
+      font: this.font,
       sliderMin: this.sliderMin,
       sliderMax: this.sliderMax,
       isDiscrete: this.isDiscrete,
@@ -179,6 +186,7 @@ export class Monitor extends BaseWidget {
       label: this.label,
       mode: this.mode,
       style: this.style,
+      ...(this.font != null ? { font: this.font } : {}),
       target: this.target,
       val: this.variableName,
       ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
