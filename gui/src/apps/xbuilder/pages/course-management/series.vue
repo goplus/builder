@@ -7,11 +7,10 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { getCleanupSignal } from '@/utils/disposable'
 import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import { isGuidedCourse, type Course } from '@/apis/course'
-import { getCourseSeries, type CourseSeries, type CourseSeriesUnit } from '@/apis/course-series'
+import { deleteProject } from '@/apis/project'
+import type { CourseSeries, CourseSeriesProject, CourseSeriesUnit } from '@/apis/course-series'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { useDeleteCourse } from '@/stores/course'
-import { useDeleteCourseSeries, useSeriesWithCourses, useUpdateCourseSeries } from '@/stores/course-series'
+import { useDeleteCourseSeries, useSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import {
   UIButton,
@@ -45,10 +44,8 @@ import {
   type UnitListItem
 } from '@/components/course/management/units'
 import { getUnitLabel } from '@/components/tutorials/units'
-import GuidedCourseDrawer from '@/components/course/management/GuidedCourseDrawer.vue'
-import PlaygroundCourseDrawer from '@/components/course/management/PlaygroundCourseDrawer.vue'
+import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 import { courseKindNames } from '@/components/course/management/kind'
-import { useCourseSeriesFileActions } from '@/components/course/management/series-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
 import { deleteCourseSeriesWithCourses } from '@/components/course/management/series-deletion'
 import ListControls from '@/components/course/management/ListControls.vue'
@@ -62,7 +59,7 @@ import {
   updatedAtIndex
 } from '@/components/course/management/list-view'
 import { useListViewQuery } from '@/components/course/management/list-view-query'
-import { getCourseEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
+import { getProjectEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
 
 const props = defineProps<{
   courseSeriesIdInput: string
@@ -74,16 +71,13 @@ const confirm = useConfirmDialog()
 const router = useRouter()
 const signedIn = useSignedIn()
 const updateCourseSeries = useUpdateCourseSeries()
-const deleteCourse = useDeleteCourse()
 const deleteCourseSeries = useDeleteCourseSeries()
-const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
-const invokeGuidedCourseDrawer = useModal(GuidedCourseDrawer)
-const invokePlaygroundCourseDrawer = useModal(PlaygroundCourseDrawer)
+const invokeCourseDrawer = useModal(CourseDrawer)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
-const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
-const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
+const seriesQuery = useSeries(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
+const courseSeries = seriesQuery.data
 // Only the author's own series are managed here; another author's could be read but not changed.
 const isOwnSeries = computed(() => courseSeries.value != null && courseSeries.value.owner === signedIn.username)
 
@@ -104,15 +98,14 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 const seriesWrites = new WriteQueue()
 
 /** The courses as shown, which a drag reorders before the server has the new order. */
-const { value: courses, edit: editCourses } = useLocalEdits(
-  () => seriesWithCoursesQuery.data.value?.courses ?? [],
-  seriesWrites
-)
+const { value: courses, edit: editCourses } = useLocalEdits(() => seriesQuery.data.value?.courses ?? [], seriesWrites)
 
 const { query, sortBy } = useListViewQuery()
-const shownCourses = computed(() => courses.value.filter((course) => matchesQuery([course.title], query.value)))
+const shownCourses = computed(() =>
+  courses.value.filter((course) => matchesQuery([course.displayName || course.name], query.value))
+)
 const sections = computed(() => {
-  if (sortBy.value === 'title') return sectionByTitle(shownCourses.value, (course) => course.title)
+  if (sortBy.value === 'title') return sectionByTitle(shownCourses.value, (course) => course.displayName || course.name)
   if (sortBy.value === 'updatedAt') return sectionByUpdatedAt(shownCourses.value, (course) => course.updatedAt)
   return []
 })
@@ -121,7 +114,7 @@ const indexMinCourseCount = 20
 
 async function refetch() {
   await seriesWrites.settled()
-  if (!pageSignal.aborted) seriesWithCoursesQuery.refetch()
+  if (!pageSignal.aborted) seriesQuery.refetch()
 }
 
 const listRef = ref<HTMLElement>()
@@ -178,10 +171,12 @@ const coursesByID = computed(() => new Map(courses.value.map((course) => [course
 /** The units and their courses as listed: with a search, only the courses that match, under every unit. */
 const shownUnitList = computed(() =>
   toUnitList(units.value).flatMap(
-    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'course'; course: Course }> => {
+    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'course'; course: CourseSeriesProject }> => {
       if (item.type === 'unit') return [item]
       const course = coursesByID.value.get(item.courseID)
-      return course != null && matchesQuery([course.title], query.value) ? [{ type: 'course', course }] : []
+      return course != null && matchesQuery([course.displayName || course.name], query.value)
+        ? [{ type: 'course', course }]
+        : []
     }
   )
 )
@@ -315,7 +310,7 @@ const handleRemoveUnit = useMessageHandle(
 ).fn
 
 const handleSplitUnit = useMessageHandle(
-  async (series: CourseSeries, course: Course) => {
+  async (series: CourseSeries, course: CourseSeriesProject) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
     if (!canSplitAt(course.id)) throw unitsChanged()
     await writeUnits(series, splitUnitAt(units.value, course.id, title))
@@ -324,7 +319,7 @@ const handleSplitUnit = useMessageHandle(
 ).fn
 
 const handleMoveCourseToUnit = useMessageHandle(
-  (series: CourseSeries, course: Course, unitIndex: number) =>
+  (series: CourseSeries, course: CourseSeriesProject, unitIndex: number) =>
     writeUnits(series, moveCourseToUnit(units.value, course.id, unitIndex)),
   { en: 'Failed to move course', zh: '移动课程失败' }
 ).fn
@@ -348,48 +343,34 @@ function handleBack() {
   else router.push(getCourseManagementRoute())
 }
 
-function openInCourseEditor(series: CourseSeries, course: Course) {
-  return router.push(getCourseEditorRoute(series.id, course.id))
+function openInCourseEditor(series: CourseSeries, course: Pick<CourseSeriesProject, 'owner' | 'name'>) {
+  return router.push({ path: getProjectEditorRoute(course.owner, course.name), query: { series: series.id } })
 }
 
 const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
-  // The course is added to the series as the server has it then, which edits still being written would overwrite.
-  if (series.kind === 'guided') {
-    await openAfterEdits(() => invokeGuidedCourseDrawer({ course: null, courseSeriesID: series.id, unitID }))
-    refetch()
-    return
-  }
-  const { course } = await openAfterEdits(() =>
-    invokePlaygroundCourseDrawer({ course: null, courseSeriesID: series.id, unitID })
-  )
+  const course = await openAfterEdits(() => invokeCourseDrawer({ course: null, series, unitID }))
   await openInCourseEditor(series, course)
 }).fn
 
-const handleOpenCourse = useMessageHandle(async (series: CourseSeries, course: Course) => {
-  if (isGuidedCourse(course)) {
-    await keepPageFor(invokeGuidedCourseDrawer({ course, courseSeriesID: series.id }))
-    refetch()
-    return
-  }
-  const { openEditor } = await keepPageFor(invokePlaygroundCourseDrawer({ course, courseSeriesID: series.id }))
-  if (openEditor) await openInCourseEditor(series, course)
-  else refetch()
+const handleEditCourseInfo = useMessageHandle(async (series: CourseSeries, course: CourseSeriesProject) => {
+  await keepPageFor(invokeCourseDrawer({ course, series }))
+  await refetch()
 }).fn
 
 const handleRemoveCourse = useMessageHandle(
-  async (course: Course) => {
+  async (course: CourseSeriesProject) => {
     await keepPageFor(
       confirm({
         type: 'warning',
         title: i18n.t({ en: 'Delete course', zh: '删除课程' }),
         content: i18n.t({
-          en: `Delete "${course.title}"? This cannot be undone.`,
-          zh: `确定删除“${course.title}”吗？此操作不可撤销。`
+          en: `Delete "${course.displayName || course.name}"? This cannot be undone.`,
+          zh: `确定删除“${course.displayName || course.name}”吗？此操作不可撤销。`
         }),
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    await m.withLoading(deleteCourse(course.id), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
+    await m.withLoading(deleteProject(course.owner, course.name), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
     refetch()
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -399,24 +380,6 @@ const handleEditSeries = useMessageHandle(async (series: CourseSeries) => {
   await openAfterEdits(() => invokeSeriesDrawer({ courseSeries: series, kind: series.kind, order: series.order }))
   refetch()
 }).fn
-
-const handleExport = useMessageHandle(
-  // The series is read again once the edits are written, as the one shown may be from before them.
-  (series: CourseSeries) => openAfterEdits(async () => fileActions.exportSeries(await getCourseSeries(series.id))),
-  { en: 'Failed to export course series file', zh: '导出课程系列文件失败' }
-).fn
-
-const handleImport = useMessageHandle(
-  async (series: CourseSeries) => {
-    try {
-      // An import replaces the courses and units of the series, which edits still being written would overwrite.
-      await openAfterEdits(() => fileActions.importIntoSeries(series))
-    } finally {
-      refetch()
-    }
-  },
-  { en: 'Failed to import course series file', zh: '导入课程系列文件失败' }
-).fn
 
 const handleRemoveSeries = useMessageHandle(
   async (series: CourseSeries) => {
@@ -434,7 +397,7 @@ const handleRemoveSeries = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(series.id, { deleteCourse, deleteCourseSeries }),
+        deleteCourseSeriesWithCourses(series.id, deleteCourseSeries),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } catch (e) {
@@ -467,13 +430,9 @@ const handleRemoveSeries = useMessageHandle(
       </template>
     </header>
 
-    <UILoading v-if="seriesWithCoursesQuery.isLoading.value" class="h-80" :mask="false" />
-    <UIError
-      v-else-if="seriesWithCoursesQuery.error.value != null"
-      class="h-80"
-      :retry="seriesWithCoursesQuery.refetch"
-    >
-      {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
+    <UILoading v-if="seriesQuery.isLoading.value" class="h-80" :mask="false" />
+    <UIError v-else-if="seriesQuery.error.value != null" class="h-80" :retry="seriesQuery.refetch">
+      {{ $t(seriesQuery.error.value.userMessage) }}
     </UIError>
     <UIError v-else-if="courseSeries != null && !isOwnSeries" class="h-80">
       {{ $t({ en: 'This course series is not yours', zh: '这个课程系列不属于你' }) }}
@@ -496,24 +455,6 @@ const handleRemoveSeries = useMessageHandle(
             >
               <template #icon><UIIcon type="edit" /></template>
               {{ $t({ en: 'Edit series', zh: '编辑系列' }) }}
-            </UIButton>
-            <UIButton
-              v-radar="{ name: 'export-button', desc: 'Click to export the series to a course series file' }"
-              type="neutral"
-              @click="handleExport(courseSeries)"
-            >
-              {{ $t({ en: 'Export to file', zh: '导出到文件' }) }}
-            </UIButton>
-            <UIButton
-              v-radar="{
-                name: 'import-button',
-                desc: 'Click to replace the courses with those of a course series file'
-              }"
-              type="neutral"
-              @click="handleImport(courseSeries)"
-            >
-              <template #icon><UIIcon type="upload" /></template>
-              {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}
             </UIButton>
             <UIButton
               v-radar="{ name: 'delete-series-button', desc: 'Click to delete the series and its courses' }"
@@ -573,16 +514,19 @@ const handleRemoveSeries = useMessageHandle(
               <CourseItem
                 v-for="course in section.items"
                 :key="course.id"
-                v-radar="{ name: 'course-item', desc: 'Click to edit the course', attrs: { name: course.title } }"
+                v-radar="{
+                  name: 'course-item',
+                  desc: 'Click to edit the course',
+                  attrs: { name: course.displayName || course.name }
+                }"
                 :course="course"
-                @click="handleOpenCourse(courseSeries, course)"
+                @click="openInCourseEditor(courseSeries, course)"
               >
                 <CourseItemCornerMenu
-                  :course="course"
                   :move-targets="getMoveTargets(course.id)"
                   :can-split="canSplitAt(course.id)"
-                  @edit="handleOpenCourse(courseSeries, course)"
-                  @open-editor="openInCourseEditor(courseSeries, course)"
+                  @edit="openInCourseEditor(courseSeries, course)"
+                  @edit-info="handleEditCourseInfo(courseSeries, course)"
                   @split="handleSplitUnit(courseSeries, course)"
                   @move-to-unit="handleMoveCourseToUnit(courseSeries, course, $event)"
                   @remove="handleRemoveCourse(course)"
@@ -619,16 +563,19 @@ const handleRemoveSeries = useMessageHandle(
             />
             <CourseItem
               v-else
-              v-radar="{ name: 'course-item', desc: 'Click to edit the course', attrs: { name: item.course.title } }"
+              v-radar="{
+                name: 'course-item',
+                desc: 'Click to edit the course',
+                attrs: { name: item.course.displayName || item.course.name }
+              }"
               :course="item.course"
-              @click="handleOpenCourse(courseSeries, item.course)"
+              @click="openInCourseEditor(courseSeries, item.course)"
             >
               <CourseItemCornerMenu
-                :course="item.course"
                 :move-targets="getMoveTargets(item.course.id)"
                 :can-split="canSplitAt(item.course.id)"
-                @edit="handleOpenCourse(courseSeries, item.course)"
-                @open-editor="openInCourseEditor(courseSeries, item.course)"
+                @edit="openInCourseEditor(courseSeries, item.course)"
+                @edit-info="handleEditCourseInfo(courseSeries, item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"
                 @move-to-unit="handleMoveCourseToUnit(courseSeries, item.course, $event)"
                 @remove="handleRemoveCourse(item.course)"
@@ -645,14 +592,17 @@ const handleRemoveSeries = useMessageHandle(
           <CourseItem
             v-for="course in shownCourses"
             :key="course.id"
-            v-radar="{ name: 'course-item', desc: 'Click to edit the course', attrs: { name: course.title } }"
+            v-radar="{
+              name: 'course-item',
+              desc: 'Click to edit the course',
+              attrs: { name: course.displayName || course.name }
+            }"
             :course="course"
-            @click="handleOpenCourse(courseSeries, course)"
+            @click="openInCourseEditor(courseSeries, course)"
           >
             <CourseItemCornerMenu
-              :course="course"
-              @edit="handleOpenCourse(courseSeries, course)"
-              @open-editor="openInCourseEditor(courseSeries, course)"
+              @edit="openInCourseEditor(courseSeries, course)"
+              @edit-info="handleEditCourseInfo(courseSeries, course)"
               @remove="handleRemoveCourse(course)"
             />
           </CourseItem>

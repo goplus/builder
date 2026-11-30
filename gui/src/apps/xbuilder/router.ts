@@ -18,6 +18,11 @@ export function getProjectPageRoute(owner: string, name: string) {
   return `/project/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
 }
 
+export function getProjectStartRoute(owner: string, name: string, seriesID: string | null = null) {
+  const route = `${getProjectPageRoute(owner, name)}/start`
+  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
+}
+
 export type UserTab = 'overview' | 'projects' | 'likes' | 'followers' | 'following'
 
 export function getUserPageRoute(name: string, tab: UserTab = 'overview') {
@@ -50,12 +55,6 @@ export function getCourseStartRoute(courseSeriesID: string, courseID: string) {
 export function getCourseSeriesPageRoute(courseSeriesID: string, courseID: string | null = null) {
   const route = `/course-series/${encodeURIComponent(courseSeriesID)}`
   return courseID == null ? route : `${route}#course-${encodeURIComponent(courseID)}`
-}
-
-export function getCourseEditorRoute(courseSeriesID: string, courseID: string, inCourseEditorPath: string[] = []) {
-  const base = `/course-editor/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/edit`
-  if (inCourseEditorPath.length === 0) return base
-  return `${base}/${inCourseEditorPath.map(encodeURIComponent).join('/')}`
 }
 
 /** Course management, at the series of `courseSeriesID` or at the list of series when it is omitted. */
@@ -172,11 +171,6 @@ const routes: Array<RouteRecordRaw> = [
   {
     path: '/course-series/:courseSeriesIdInput',
     component: () => import('./pages/tutorials/course-series.vue'),
-    props: true
-  },
-  {
-    path: '/course-editor/:courseSeriesIdInput/:courseIdInput/:inEditorPath*',
-    component: () => import('./pages/course-editor/index.vue'),
     props: true
   },
   {

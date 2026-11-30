@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 import {
   addCourseSeries,
   courseSeriesDescriptionMaxLength,

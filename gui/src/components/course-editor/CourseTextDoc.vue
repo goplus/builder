@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
-import { mainCourseFilePath } from '@/models/tutorial/course'
+import { mainCourseFilePath } from '@/models/playground-course/project'
 import { CodeEditorUI, getTextDocumentId, useCodeEditor } from '@/components/xgo-code-editor'
 import { UIButton } from '@/components/ui'
 

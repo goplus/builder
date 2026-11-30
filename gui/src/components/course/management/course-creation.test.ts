@@ -1,17 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AddCourseParams, Course } from '@/apis/course'
+import { ProjectType, Visibility, type AddProjectParams } from '@/apis/project'
 import type { CourseSeries } from '@/apis/course-series'
 import { appendCourseToSeries, CourseCreation } from './course-creation'
 
-const { addCourse, deleteCourse, getCourseSeries, updateCourseSeries } = vi.hoisted(() => ({
-  addCourse: vi.fn(),
-  deleteCourse: vi.fn(),
+const { addProject, deleteProject, getCourseSeries, updateCourseSeries } = vi.hoisted(() => ({
+  addProject: vi.fn(),
+  deleteProject: vi.fn(),
   getCourseSeries: vi.fn(),
   updateCourseSeries: vi.fn()
 }))
 
-vi.mock('@/apis/course', () => ({ addCourse, deleteCourse }))
+vi.mock('@/apis/project', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/apis/project')>()),
+  addProject,
+  deleteProject
+}))
 vi.mock('@/apis/course-series', () => ({ getCourseSeries }))
 
 function makeSeries(id: string, courseIDs: string[], units: CourseSeries['units'] = []): CourseSeries {
@@ -30,17 +34,19 @@ function makeSeries(id: string, courseIDs: string[], units: CourseSeries['units'
   }
 }
 
-const course = { id: '2345', kind: 'guided', title: 'New course' } as Course
-const params: AddCourseParams = {
-  kind: 'guided',
-  title: 'New course',
+const course = { id: '2345', owner: 'curator', name: 'lesson', displayName: 'New course' }
+const params: AddProjectParams = {
+  type: ProjectType.GuidedCourse,
+  visibility: Visibility.Private,
+  name: course.name,
+  displayName: course.displayName,
   thumbnail: 'kodo://bucket/thumbnail',
-  content: { entrypoint: '/', prompt: 'Prompt' }
+  files: { 'index.json': 'kodo://bucket/index', 'prompt.md': 'kodo://bucket/prompt' }
 }
 
 beforeEach(() => {
-  addCourse.mockReset().mockResolvedValue(course)
-  deleteCourse.mockReset().mockResolvedValue(undefined)
+  addProject.mockReset().mockResolvedValue(course)
+  deleteProject.mockReset().mockResolvedValue(undefined)
   getCourseSeries.mockReset().mockResolvedValue(makeSeries('39', ['2337']))
   updateCourseSeries
     .mockReset()
@@ -53,7 +59,7 @@ describe('CourseCreation', () => {
 
     const result = await creation.run(async () => params)
 
-    expect(addCourse).toHaveBeenCalledWith(params)
+    expect(addProject).toHaveBeenCalledWith(params)
     expect(updateCourseSeries).toHaveBeenCalledWith('39', { courseIDs: ['2337', '2345'] })
     expect(result.course).toBe(course)
     expect(result.courseSeries.courseIDs).toEqual(['2337', '2345'])
@@ -73,20 +79,20 @@ describe('CourseCreation', () => {
     // Clicking "Create" again only repeats what is left.
     await creation.run(getParams)
     expect(getParams).toHaveBeenCalledTimes(1)
-    expect(addCourse).toHaveBeenCalledTimes(1)
+    expect(addProject).toHaveBeenCalledTimes(1)
     expect(updateCourseSeries).toHaveBeenCalledTimes(2)
   })
 
   it('starts over when creating the course itself failed', async () => {
     const creation = new CourseCreation('39', updateCourseSeries)
-    addCourse.mockRejectedValueOnce(new Error('quota'))
+    addProject.mockRejectedValueOnce(new Error('quota'))
 
     await expect(creation.run(async () => params)).rejects.toThrow('quota')
     expect(creation.createdCourse).toBeNull()
     expect(updateCourseSeries).not.toHaveBeenCalled()
 
     await creation.run(async () => params)
-    expect(addCourse).toHaveBeenCalledTimes(2)
+    expect(addProject).toHaveBeenCalledTimes(2)
   })
 
   it('deletes a course it could not add to the series when given up', async () => {
@@ -96,7 +102,7 @@ describe('CourseCreation', () => {
 
     await creation.abandon()
 
-    expect(deleteCourse).toHaveBeenCalledWith('2345')
+    expect(deleteProject).toHaveBeenCalledWith('curator', 'lesson')
     expect(creation.createdCourse).toBeNull()
   })
 
@@ -106,7 +112,7 @@ describe('CourseCreation', () => {
 
     await creation.abandon()
 
-    expect(deleteCourse).not.toHaveBeenCalled()
+    expect(deleteProject).not.toHaveBeenCalled()
   })
 })
 

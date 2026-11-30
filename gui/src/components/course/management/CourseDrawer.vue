@@ -1,13 +1,20 @@
 <script lang="ts" setup>
-/**
- * Create a Guided Course in a series, or edit one. A Guided Course has no editor of its own: this form is all of it.
- */
 import { computed, onUnmounted } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import { coursePromptMaxLength, courseTitleMaxLength, type Course, type GuidedCourse } from '@/apis/course'
-import { useUpdateCourse } from '@/stores/course'
+import type { CourseSeries, CourseSeriesProject } from '@/apis/course-series'
+import {
+  ProjectType,
+  Visibility,
+  projectNameMaxLength,
+  projectDisplayNameMaxLength,
+  updateProject
+} from '@/apis/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
+import { saveFiles } from '@/models/common/cloud'
 import { useUpdateCourseSeries } from '@/stores/course-series'
+import { createStarterCourseFiles } from '@/components/course-editor/starter'
+import { createDefaultProject } from '@/components/project/default-project'
 import { UIButton, UIDrawer, UIForm, UIFormItem, UITextInput, useForm, useMessage } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
 import { CourseCreation } from './course-creation'
@@ -16,42 +23,56 @@ import { useDrawerFormChanges } from './drawer-form'
 const props = defineProps<{
   visible: boolean
   /** The course to edit, or null to create one. */
-  course: GuidedCourse | null
+  course: CourseSeriesProject | null
   /** The series the course is in, or is created in. */
-  courseSeriesID: string
+  series: CourseSeries
   /** The unit a new course is created in, in a series divided into units; the last one if not given. */
   unitID?: string | null
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [course: Course]
+  resolved: [course: Pick<CourseSeriesProject, 'owner' | 'name'>]
 }>()
 
 const i18n = useI18n()
 const m = useMessage()
-const updateCourse = useUpdateCourse()
 
 const isEditMode = computed(() => props.course != null)
 
 const form = useForm({
-  title: [
-    props.course?.title ?? '',
-    (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please enter course title', zh: '请输入课程标题' })
-      if (v.length > courseTitleMaxLength)
+  name: [
+    props.course?.name ?? '',
+    (value: string) => {
+      if (!/^[\w-]+$/.test(value))
         return i18n.t({
-          en: `Title too long (max ${courseTitleMaxLength} chars)`,
-          zh: `标题过长（最多 ${courseTitleMaxLength} 字符）`
+          en: 'Use only A–Z, a–z, 0–9, hyphens (-), and underscores (_).',
+          zh: '仅限英文字母、数字、连字符（-）和下划线（_）。'
+        })
+      if (value.length > projectNameMaxLength)
+        return i18n.t({
+          en: `The project name must be ${projectNameMaxLength} characters or fewer.`,
+          zh: `项目名不能超过 ${projectNameMaxLength} 个字符。`
         })
       return null
     }
   ],
   entrypoint: [
-    props.course?.content.entrypoint ?? '',
+    '/',
+    (value: string) => {
+      if (!value.startsWith('/')) return i18n.t({ en: 'Entrypoint must start with /', zh: '起始地址必须以 / 开头' })
+      return null
+    }
+  ],
+  title: [
+    props.course?.displayName || props.course?.name || '',
     (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please enter entrypoint', zh: '请输入起始地址' })
-      if (!/^\/.*$/.test(v)) return i18n.t({ en: 'URL must start with /', zh: 'URL 必须以 / 开头' })
+      if (v === '') return i18n.t({ en: 'Please enter course title', zh: '请输入课程标题' })
+      if (v.length > projectDisplayNameMaxLength)
+        return i18n.t({
+          en: `Title too long (max ${projectDisplayNameMaxLength} chars)`,
+          zh: `标题过长（最多 ${projectDisplayNameMaxLength} 字符）`
+        })
       return null
     }
   ],
@@ -61,27 +82,34 @@ const form = useForm({
       if (v === '') return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
       return null
     }
-  ],
-  prompt: [
-    props.course?.content.prompt ?? '',
-    (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please enter Copilot prompt', zh: '请输入 Copilot 提示词' })
-      if (v.length > coursePromptMaxLength)
-        return i18n.t({
-          en: `Copilot prompt too long (max ${coursePromptMaxLength} chars)`,
-          zh: `Copilot 提示词过长（最多 ${coursePromptMaxLength} 字符）`
-        })
-      return null
-    }
   ]
 })
 
 const { confirmDiscard } = useDrawerFormChanges(() => form.value)
 
 // Outlives a failed submit, so submitting again finishes what is left instead of creating a second course.
-const creation = new CourseCreation(props.courseSeriesID, useUpdateCourseSeries(), props.unitID ?? null)
+const creation = new CourseCreation(props.series.id, useUpdateCourseSeries(), props.unitID ?? null)
 // A course created but not added to the series would be in no series, so it does not outlive the drawer.
 onUnmounted(() => creation.abandon())
+
+async function buildStarterContent() {
+  if (props.series.kind === 'guided') {
+    const project = new GuidedCourseProject()
+    try {
+      project.setEntrypoint(form.value.entrypoint)
+      return (await saveFiles(project.exportFiles())).fileCollection
+    } finally {
+      project.dispose()
+    }
+  }
+  const project = await createDefaultProject('', '', [])
+  try {
+    const { fileCollection } = await saveFiles(createStarterCourseFiles(project.exportFiles()))
+    return fileCollection
+  } finally {
+    project.dispose()
+  }
+}
 
 const handleClose = useMessageHandle(async () => {
   // Closing unmounts the drawer, which abandons the creation; a creation still under way would not be cleaned up.
@@ -92,11 +120,10 @@ const handleClose = useMessageHandle(async () => {
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const { title, thumbnail, entrypoint, prompt } = form.value
-    const content = { entrypoint, prompt }
+    const { name, title, thumbnail } = form.value
     if (props.course != null) {
       const updated = await m.withLoading(
-        updateCourse(props.course.id, { title, thumbnail, content }),
+        updateProject(props.course.owner, props.course.name, { displayName: title, thumbnail }),
         i18n.t({ en: 'Updating course', zh: '更新课程中' })
       )
       m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
@@ -104,7 +131,14 @@ const handleSubmit = useMessageHandle(
       return
     }
     const { course } = await m.withLoading(
-      creation.run(async () => ({ kind: 'guided', title, thumbnail, content })),
+      creation.run(async () => ({
+        type: props.series.kind === 'guided' ? ProjectType.GuidedCourse : ProjectType.PlaygroundCourse,
+        visibility: Visibility.Private,
+        name,
+        displayName: title,
+        thumbnail,
+        files: await buildStarterContent()
+      })),
       i18n.t({ en: 'Creating course', zh: '创建课程中' })
     )
     m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
@@ -129,13 +163,18 @@ async function submit() {
 
 <template>
   <UIDrawer
-    :radar="{ name: 'guided-course-drawer', desc: 'Drawer for creating or editing a Guided Course' }"
+    :radar="{ name: 'course-drawer', desc: 'Create a course project or edit its information' }"
     :visible="visible"
-    size="large"
-    :title="isEditMode ? $t({ en: 'Edit course', zh: '编辑课程' }) : $t({ en: 'Create course', zh: '新建课程' })"
+    :title="isEditMode ? $t({ en: 'Course info', zh: '课程信息' }) : $t({ en: 'Create course', zh: '新建课程' })"
     @update:visible="handleClose"
   >
     <UIForm :form="form" @submit="submitIfIdle">
+      <UIFormItem v-if="!isEditMode" path="name" :label="$t({ en: 'Project name', zh: '项目名' })">
+        <UITextInput
+          v-model:value="form.value.name"
+          v-radar="{ name: 'project-name-input', desc: 'Project name in the course URL' }"
+        />
+      </UIFormItem>
       <UIFormItem class="mt-0" path="title" :label="$t({ en: 'Title', zh: '标题' })">
         <UITextInput
           v-model:value="form.value.title"
@@ -144,31 +183,18 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="entrypoint" :label="$t({ en: 'Entrypoint', zh: '起始地址' })">
+      <UIFormItem
+        v-if="!isEditMode && series.kind === 'guided'"
+        path="entrypoint"
+        :label="$t({ en: 'Entrypoint', zh: '起始地址' })"
+      >
         <UITextInput
           v-model:value="form.value.entrypoint"
-          v-radar="{ name: 'entrypoint-input', desc: 'Input for the URL the course starts at' }"
-          :placeholder="$t({ en: 'e.g., / or /editor/owner/project', zh: '例如：/ 或 /editor/owner/project' })"
+          v-radar="{ name: 'entrypoint-input', desc: 'Starting path for the learner' }"
         />
       </UIFormItem>
-
       <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
         <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" class="h-50 w-full" />
-      </UIFormItem>
-
-      <UIFormItem path="prompt" :label="$t({ en: 'Prompt for Copilot', zh: 'Copilot 提示词' })">
-        <UITextInput
-          v-model:value="form.value.prompt"
-          v-radar="{ name: 'prompt-input', desc: 'Input for the instructions Copilot follows in the course' }"
-          type="textarea"
-          :rows="12"
-          :placeholder="
-            $t({
-              en: 'Enter instructions for Copilot to guide users through this course',
-              zh: '请输入 Copilot 引导用户完成课程的指令'
-            })
-          "
-        />
       </UIFormItem>
     </UIForm>
 

@@ -36,17 +36,17 @@ function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>,
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
+import type { CourseSeriesProject } from '@/apis/course-series'
+import { getProjectStartRoute } from '@/apps/xbuilder/router'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import TextView from '@/components/community/TextView.vue'
 import CourseItem from '@/components/tutorials/CourseItem.vue'
 import PagedCourseList from '@/components/tutorials/PagedCourseList.vue'
 import UnitCourseList from '@/components/tutorials/UnitCourseList.vue'
-import { useTutorial } from '@/components/tutorials/tutorial'
 import { UICard, UIError, UIImg, UILoading, useResponsive } from '@/components/ui'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { useSeriesWithCourses } from '@/stores/course-series'
+import { useSeries } from '@/stores/course-series'
 import { useEnsureSignedIn } from '@/utils/user'
 import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
@@ -58,19 +58,15 @@ const props = defineProps<{
   courseSeriesIdInput: string
 }>()
 
-const tutorial = useTutorial()
+const router = useRouter()
 const ensureSignedIn = useEnsureSignedIn()
 
-const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput)
-
 const {
-  data: seriesWithCourses,
+  data: courseSeries,
   error: courseSeriesError,
   refetch: courseSeriesRefetch,
   isLoading: courseSeriesIsLoading
-} = seriesWithCoursesQuery
-const courseSeries = computed(() => seriesWithCourses.value?.series ?? null)
-const courses = computed(() => seriesWithCourses.value?.courses ?? [])
+} = useSeries(() => props.courseSeriesIdInput)
 
 usePageTitle(() => {
   const parts = []
@@ -93,20 +89,21 @@ const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
 useCourseHashNavigation(courseSeries, numInRow)
 
 const { fn: handleCourseClick } = useMessageHandle(
-  async (event: MouseEvent, course: Course, courseSeries: CourseSeries) => {
+  async (event: MouseEvent, course: CourseSeriesProject, courseSeries: CourseSeries) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
     }
 
     event.preventDefault()
+    const destination = getProjectStartRoute(course.owner, course.name, courseSeries.id)
     await ensureSignedIn({
-      returnTo: tutorial.getCourseStartRoute(courseSeries.id, course.id),
+      returnTo: destination,
       content: {
         en: 'Sign in to start learning this course.',
         zh: '登录后即可开始学习这节课程。'
       }
     })
-    return tutorial.startCourse(courseSeries.id, course.id)
+    return router.push(destination)
   },
   {
     en: 'Failed to start course',
@@ -160,12 +157,12 @@ const { fn: handleCourseClick } = useMessageHandle(
           class="mt-7"
           :course-series="courseSeries"
           :num-in-row="numInRow"
-          :courses="courses"
+          :courses="courseSeries.courses"
         >
           <template #course="{ course }">
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->
             <a
-              :href="tutorial.getCourseStartRoute(courseSeries.id, course.id)"
+              :href="getProjectStartRoute(course.owner, course.name, courseSeries.id)"
               class="no-underline"
               @click="handleCourseClick($event, course, courseSeries)"
             >

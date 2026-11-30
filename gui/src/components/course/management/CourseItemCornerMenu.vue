@@ -1,11 +1,9 @@
 <script lang="ts" setup>
-import { isPlaygroundCourse, type Course } from '@/apis/course'
 import type { LocaleMessage } from '@/utils/i18n'
 import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
 
 withDefaults(
   defineProps<{
-    course: Course
     /** In a series divided into units, the other units the course can be moved to. */
     moveTargets?: Array<{ unitIndex: number; label: LocaleMessage }>
     /** Whether a new unit can start at the course, which is then not the first of its unit. */
@@ -18,10 +16,8 @@ withDefaults(
 )
 
 const emit = defineEmits<{
-  /** Edit a Guided Course, whose form is all of it. */
   edit: []
-  /** Open a Playground Course in the Course Editor. */
-  openEditor: []
+  editInfo: []
   /** Start a new unit at the course. */
   split: []
   moveToUnit: [unitIndex: number]
@@ -42,12 +38,8 @@ const emit = defineEmits<{
     </template>
     <UIMenu>
       <UIMenuGroup>
-        <UIMenuItem v-if="isPlaygroundCourse(course)" @click="emit('openEditor')">
-          {{ $t({ en: 'Edit course', zh: '编辑课程' }) }}
-        </UIMenuItem>
-        <UIMenuItem v-else @click="emit('edit')">
-          {{ $t({ en: 'Edit', zh: '编辑' }) }}
-        </UIMenuItem>
+        <UIMenuItem @click="emit('edit')">{{ $t({ en: 'Edit course', zh: '编辑课程' }) }}</UIMenuItem>
+        <UIMenuItem @click="emit('editInfo')">{{ $t({ en: 'Course info', zh: '课程信息' }) }}</UIMenuItem>
       </UIMenuGroup>
 
       <UIMenuGroup v-if="canSplit || moveTargets.length > 0">

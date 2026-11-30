@@ -9,7 +9,7 @@ import { Backdrop } from '@/models/spx/backdrop'
 import { Costume } from '@/models/spx/costume'
 import { SpxProject } from '@/models/spx/project'
 import { Sprite } from '@/models/spx/sprite'
-import { getCourseEditorRoute } from '@/apps/xbuilder/router'
+import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 import { EditMode, type EditorState } from '@/components/editor/editor-state'
 import { History } from '@/components/editor/history'
 import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
@@ -52,7 +52,7 @@ vi.mock('@/stores/user', async (importOriginal) => {
 
 /** A Course Editor path, e.g. `('project', 'stage')`. */
 function coursePath(...segments: string[]) {
-  return getCourseEditorRoute('40', '2338', segments)
+  return [getProjectEditorRoute('curator', 'first-course'), ...segments.map(encodeURIComponent)].join('/')
 }
 
 /** A learner project with no owner, as a course embeds it: two sprites and a stage. */
@@ -71,7 +71,7 @@ async function mountInCourseEditor(at: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/course-editor/:courseSeriesIdInput/:courseIdInput/:inEditorPath*', component: { render: () => null } }
+      { path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }
     ]
   })
   await router.push(at)
@@ -79,13 +79,13 @@ async function mountInCourseEditor(at: string) {
   const project = makeProject()
   const state = shallowRef<EditorState | null>(null)
   const history = new History(project)
-  // What `CourseEditor.vue` does: the project is open while the route's path is inside its root.
+  // What `PlaygroundCourseFields.vue` does: the project is open while the route's path is inside its root.
   const CourseEditorStandIn = defineComponent({
     setup() {
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
-      const projectRouter = makeChildScopedRouter(inEditorRouter, ['edit', 'project'])
+      const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
       const active = computed(
-        () => inEditorRouter.currentPath.value[0] === 'edit' && inEditorRouter.currentPath.value[1] === 'project'
+        () => inEditorRouter.currentPath.value[0] === 'project'
       )
       return () =>
         h(SpxProjectEditorHost, {
@@ -147,9 +147,9 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   it('keeps project selection while a learner preview navigates', async () => {
     const { wrapper, router, state } = await mountInCourseEditor(coursePath('project', 'stage', 'code'))
     const editor = state.value
-    await go(router, '/course-editor/40/2338/preview/sprites/Bird/code')
+    await go(router, '/editor/curator/first-course/preview/sprites/Bird/code')
     expect(state.value?.selected.type).toBe('stage')
-    await go(router, '/course-editor/40/2338/preview/map/sprites/Lita/code')
+    await go(router, '/editor/curator/first-course/preview/map/sprites/Lita/code')
     await go(router, coursePath('project'))
     expect(router.currentRoute.value.path).toBe(coursePath('project', 'stage', 'code'))
     expect(state.value).toBe(editor)

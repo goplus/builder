@@ -18,7 +18,6 @@ import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import type { UserCapabilities } from '@/apis/user'
-import * as courseApis from '@/apis/course'
 import * as courseSeriesApis from '@/apis/course-series'
 import type { CourseSeries as CourseSeriesData } from '@/apis/course-series'
 import { cloudHelpers } from '@/models/common/cloud'
@@ -37,7 +36,6 @@ import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
-import CourseStart from './tutorials/course-start.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -214,7 +212,6 @@ export async function mountPages(path: string) {
       props: true
     },
     { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
-    { path: '/course/:courseSeriesIdInput/:courseIdInput/start', component: CourseStart, props: true },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Destination</div>' } }
   ]
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -379,22 +376,13 @@ export function setupPageTests() {
       updatedAt: '2026-01-01T00:00:00Z'
     }
     vi.mocked(courseSeriesApis.listCourseSeries).mockResolvedValue({ total: 1, data: [series] })
-    vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue(series)
-    vi.mocked(courseApis.listAllSeriesCourses).mockImplementation(async () => (await courseApis.listCourses()).data)
-    vi.mocked(courseApis.listCourses).mockResolvedValue({
-      total: 1,
-      data: [
-        {
-          id: 'first-flight',
-          owner: 'alice',
-          kind: 'guided',
-          title: 'First flight',
-          thumbnail: '',
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z',
-          content: { entrypoint: '/editor/alice/first-flight', prompt: 'Build a spaceship' }
-        }
+    vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
+      ...series,
+      courses: [
+        { ...makeProject('project-first-flight'), id: 'first-flight', displayName: 'First flight', type: ProjectType.GuidedCourse },
+        { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
       ]
     })
+
   })
 }

@@ -5,8 +5,7 @@ export const courseListRowsPerPage = 2
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
+import type { CourseSeries, CourseSeriesProject } from '@/apis/course-series'
 import { courseItemHeight } from '@/components/tutorials/CourseItem.vue'
 import { UIEmpty, UIPagination } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
@@ -18,11 +17,11 @@ const props = defineProps<{
   /** A series not divided into units, whose courses are shown a page at a time. */
   courseSeries: CourseSeries
   numInRow: number
-  courses: Course[]
+  courses: CourseSeriesProject[]
 }>()
 
 defineSlots<{
-  course(props: { course: Course }): unknown
+  course(props: { course: CourseSeriesProject }): unknown
 }>()
 
 const requestedPage = useRouteQueryParamInt('p', 1)

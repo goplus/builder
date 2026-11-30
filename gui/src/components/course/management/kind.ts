@@ -1,5 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 
 export const courseKindNames: Record<CourseKind, LocaleMessage> = {
   guided: { en: 'Guided', zh: '引导式' },

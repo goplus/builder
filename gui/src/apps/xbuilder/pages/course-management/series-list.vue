@@ -6,9 +6,8 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 import { listSignedInUserCourseSeries, type CourseSeries } from '@/apis/course-series'
-import { useDeleteCourse } from '@/stores/course'
 import { useDeleteCourseSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import {
   UIButton,
@@ -24,7 +23,6 @@ import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CourseSeriesItem from '@/components/course/management/CourseSeriesItem.vue'
 import CourseSeriesItemCornerMenu from '@/components/course/management/CourseSeriesItemCornerMenu.vue'
 import CourseSeriesDrawer from '@/components/course/management/CourseSeriesDrawer.vue'
-import { useCourseSeriesFileActions } from '@/components/course/management/series-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
 import { deleteCourseSeriesWithCourses } from '@/components/course/management/series-deletion'
 import {
@@ -52,9 +50,7 @@ const confirm = useConfirmDialog()
 const route = useRoute()
 const router = useRouter()
 const updateCourseSeries = useUpdateCourseSeries()
-const deleteCourse = useDeleteCourse()
 const deleteCourseSeries = useDeleteCourseSeries()
-const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const { keepPageFor } = usePageModals()
 
@@ -164,15 +160,6 @@ const handleEdit = useMessageHandle(async (courseSeries: CourseSeries) => {
   seriesQueryRet.refetch()
 }).fn
 
-const handleImport = useMessageHandle(async () => {
-  try {
-    await keepPageFor(fileActions.importAsNewSeries(getNextSeriesOrder(allSeries.value)))
-  } finally {
-    // A cancelled or failed import may have left something its undoing could not.
-    seriesQueryRet.refetch()
-  }
-}).fn
-
 const handleRemove = useMessageHandle(
   async (courseSeries: CourseSeries) => {
     const courseCount = courseSeries.courseIDs.length
@@ -189,7 +176,7 @@ const handleRemove = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(courseSeries.id, { deleteCourse, deleteCourseSeries }),
+        deleteCourseSeriesWithCourses(courseSeries.id, deleteCourseSeries),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } finally {
@@ -214,15 +201,6 @@ const handleRemove = useMessageHandle(
         <UITabRadio value="guided">{{ $t({ en: 'Guided', zh: '引导式' }) }}</UITabRadio>
         <UITabRadio value="playground">{{ $t({ en: 'Playground', zh: '目标式' }) }}</UITabRadio>
       </UITabRadioGroup>
-      <UIButton
-        v-radar="{ name: 'import-button', desc: 'Click to create a course series from a course series file' }"
-        type="neutral"
-        :disabled="!canAddSeries"
-        @click="handleImport"
-      >
-        <template #icon><UIIcon type="upload" /></template>
-        {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}
-      </UIButton>
       <UIButton
         v-radar="{ name: 'create-button', desc: 'Click to create a course series' }"
         type="primary"

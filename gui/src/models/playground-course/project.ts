@@ -11,7 +11,7 @@ import { Image } from './image'
 import { Video } from './video'
 
 export const configFilePath = 'index.json'
-const mainCourseFilePath = 'main_course.gox'
+export const mainCourseFilePath = 'main_course.gox'
 
 const playgroundCourseProjectConfigSchema = z.object({
   /** The embedded learner project. */

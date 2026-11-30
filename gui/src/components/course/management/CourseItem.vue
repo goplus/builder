@@ -1,15 +1,15 @@
 <script lang="ts" setup>
-import type { Course } from '@/apis/course'
+import type { CourseSeriesProject } from '@/apis/course-series'
 import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIImg } from '@/components/ui'
 
 const props = defineProps<{
-  course: Course
+  course: CourseSeriesProject
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (props.course.thumbnail == null) return null
+  if (!props.course.thumbnail) return null
   const file = await createFileWithUniversalUrl(props.course.thumbnail)
   return file.url(onCleanup)
 })
@@ -22,9 +22,9 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
     <UIImg class="h-full w-full" :src="thumbnailUrl" size="cover" />
     <div
       class="absolute bottom-0 w-full box-border overflow-hidden bg-grey-1000/30 px-4 text-lg/10 text-grey-100 text-ellipsis whitespace-nowrap"
-      :title="course.title"
+      :title="course.displayName || course.name"
     >
-      {{ course.title }}
+      {{ course.displayName || course.name }}
     </div>
     <div class="action-section absolute top-2 right-2">
       <slot />

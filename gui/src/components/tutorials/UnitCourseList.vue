@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
+import type { CourseSeries, CourseSeriesProject } from '@/apis/course-series'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
 import { getSeriesUnits, getUnitLabel } from './units'
@@ -11,11 +10,11 @@ const props = defineProps<{
   /** A series divided into units, which is shown one unit at a time, all its courses at once. */
   courseSeries: CourseSeries
   numInRow: number
-  courses: Course[]
+  courses: CourseSeriesProject[]
 }>()
 
 defineSlots<{
-  course(props: { course: Course }): unknown
+  course(props: { course: CourseSeriesProject }): unknown
 }>()
 
 const units = computed(() => getSeriesUnits(props.courseSeries))
