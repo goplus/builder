@@ -2,7 +2,7 @@
 
 [打开 PDF](https://xbuilder-writing-guide-2026.anniemuse.chatgpt.site/XBuilder-writing-guide.pdf?v=9c7430c8865b) · [课程文案审核提示词](#review-prompt-dialog) · [编辑器场景文案审核提示词](#ide-review-prompt-template)
 
-**仓库版文案 Skill**　在已收录此 Skill 的分支中，AI 制作新课或开发含界面文字的功能时，会按对应场景撰写文案。也可以用 `$xbuilder-ui-writing` 指定要撰写或审核的内容。仓库入口见[开发文档](./index.md#frontend-development)。下文两处 ZIP 安装说明保留了网站 v343 发布时的试用包名称。
+**仓库版文案 Skill**　备课时，`$xbuilder-course-writing` 可以根据课程大纲和本课知识点起草文案，也可以检查作者已有的稿件。设计编辑器功能时，`$xbuilder-editor-writing` 可以根据产品需求起草或检查界面文字。仓库入口见[开发文档](./index.md#frontend-development)。下文两处 ZIP 安装说明保留了网站 v343 发布时的试用包名称。
 
 <details open>
 <summary>章节目录</summary>
