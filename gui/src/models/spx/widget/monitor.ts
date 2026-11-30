@@ -12,6 +12,7 @@ export type MonitorStyle = 'default' | 'scratch'
 export type MonitorInits = BaseWidgetInits & {
   mode?: MonitorMode
   style?: MonitorStyle
+  fontPreferences?: string[] | null
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -28,6 +29,7 @@ export type RawMonitorConfig = BaseRawWidgetConfig & {
   type: 'monitor'
   mode?: number
   style?: string
+  fontPreferences?: string[] | null
   sliderMin?: number
   sliderMax?: number
   isDiscrete?: boolean
@@ -53,6 +55,12 @@ const legacyValPrefix = 'getVar:'
 export class Monitor extends BaseWidget {
   mode: MonitorMode
   style: MonitorStyle
+  /**
+   * Ordered font family names, including the reserved `default`.
+   * Null inherits the project's Font Preferences; an explicit list replaces them.
+   * Font renames and removals must account for names referenced here.
+   */
+  fontPreferences: string[] | null
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
   /** Mode 3 slider upper bound; defaults to 100. */
@@ -86,33 +94,20 @@ export class Monitor extends BaseWidget {
     this.variableName = name
   }
 
-  constructor(
-    name: string,
-    {
-      mode,
-      style,
-      sliderMin,
-      sliderMax,
-      isDiscrete,
-      width,
-      height,
-      label,
-      target,
-      variableName,
-      ...extraInits
-    }: MonitorInits
-  ) {
-    super(name, 'monitor', extraInits)
-    this.mode = mode ?? 1
-    this.style = style ?? defaultMonitorStyle
-    this.sliderMin = sliderMin ?? 0
-    this.sliderMax = sliderMax ?? 100
-    this.isDiscrete = isDiscrete ?? true
-    this.width = width ?? 0
-    this.height = height ?? 0
-    this.label = label ?? ''
-    this.target = target ?? ''
-    this.variableName = variableName ?? ''
+  constructor(name: string, inits: MonitorInits) {
+    super(name, 'monitor', inits)
+    const { fontPreferences } = inits
+    this.mode = inits.mode ?? 1
+    this.style = inits.style ?? defaultMonitorStyle
+    this.fontPreferences = fontPreferences == null ? null : [...fontPreferences]
+    this.sliderMin = inits.sliderMin ?? 0
+    this.sliderMax = inits.sliderMax ?? 100
+    this.isDiscrete = inits.isDiscrete ?? true
+    this.width = inits.width ?? 0
+    this.height = inits.height ?? 0
+    this.label = inits.label ?? ''
+    this.target = inits.target ?? ''
+    this.variableName = inits.variableName ?? ''
     return reactive(this) as this
   }
 
@@ -132,11 +127,18 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  static load({ builder_id: id, type, name, mode, style, target, val, ...inits }: RawMonitorConfig) {
+  static load({ builder_id: id, type, name, mode, style, val, ...inits }: RawMonitorConfig) {
     if (type !== 'monitor') throw new Error(`unexpected type ${type}`)
     if (name == null) throw new Error('name expected for monitor')
     if (mode == null || !isMonitorMode(mode)) {
       throw new Error(`unsupported mode: ${mode} for monitor ${name}`)
+    }
+    const { fontPreferences } = inits
+    if (
+      fontPreferences != null &&
+      (!Array.isArray(fontPreferences) || fontPreferences.some((family) => typeof family !== 'string'))
+    ) {
+      throw new Error(`fontPreferences must be an array of strings for monitor ${name}`)
     }
     if (val == null) throw new Error(`val expected for monitor ${name}`)
     const variableName = val.startsWith(legacyValPrefix) ? val.slice(legacyValPrefix.length) : val
@@ -145,7 +147,6 @@ export class Monitor extends BaseWidget {
       id,
       mode,
       style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
-      target: target ?? '',
       variableName
     })
   }
@@ -159,6 +160,7 @@ export class Monitor extends BaseWidget {
       visible: this.visible,
       mode: this.mode,
       style: this.style,
+      fontPreferences: this.fontPreferences,
       sliderMin: this.sliderMin,
       sliderMax: this.sliderMax,
       isDiscrete: this.isDiscrete,
@@ -179,6 +181,7 @@ export class Monitor extends BaseWidget {
       label: this.label,
       mode: this.mode,
       style: this.style,
+      ...(this.fontPreferences != null ? { fontPreferences: [...this.fontPreferences] } : {}),
       target: this.target,
       val: this.variableName,
       ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
