@@ -162,16 +162,18 @@ onScopeDispose(() => {
       <svg
         v-if="game != null && layout != null"
         ref="board"
+        v-radar="{
+          name: 'maze-board',
+          label: $t({ en: 'Maze game', zh: '迷宫躲避' }),
+          desc: $t({
+            en: 'Use arrow keys or WASD to move, Escape to exit.',
+            zh: '方向键或 WASD 移动，Esc 退出。'
+          })
+        }"
         class="absolute inset-0 h-full w-full pointer-events-auto focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
         :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
         role="application"
         tabindex="0"
-        :aria-label="
-          $t({
-            en: 'Maze game. Use arrow keys or WASD to move, Escape to exit.',
-            zh: '迷宫躲避。方向键或 WASD 移动，Esc 退出。'
-          })
-        "
       >
         <g :transform="`translate(${layout.x} ${layout.y}) scale(${layout.scale})`">
           <path

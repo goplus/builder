@@ -6,6 +6,7 @@ export type LoadingDot = { x: number; y: number; radius: number; alpha: number }
 const mazeBlendMs = 240
 const pelletFadeMs = 160
 const dotFramesPerSecond = 30
+const alphaBuckets = 20
 
 /** Prepares the backing store at device pixel ratio, or returns null when there is nothing to draw on. */
 function prepareCanvas(el: HTMLCanvasElement, { width, height }: { width: number; height: number }) {
@@ -20,11 +21,21 @@ function prepareCanvas(el: HTMLCanvasElement, { width, height }: { width: number
 }
 
 function paintDots(ctx: CanvasRenderingContext2D, color: string, dots: LoadingDot[]) {
-  ctx.fillStyle = color
+  const buckets: LoadingDot[][] = Array.from({ length: alphaBuckets + 1 }, () => [])
   for (const dot of dots) {
-    ctx.globalAlpha = dot.alpha
+    const level = Math.round(dot.alpha * alphaBuckets)
+    if (level > 0) buckets[Math.min(alphaBuckets, level)].push(dot)
+  }
+  ctx.fillStyle = color
+  for (let level = 1; level <= alphaBuckets; level++) {
+    const group = buckets[level]
+    if (group.length === 0) continue
+    ctx.globalAlpha = level / alphaBuckets
     ctx.beginPath()
-    ctx.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2)
+    for (const dot of group) {
+      ctx.moveTo(dot.x + dot.radius, dot.y)
+      ctx.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2)
+    }
     ctx.fill()
   }
 }

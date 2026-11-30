@@ -57,11 +57,7 @@ const videoPreviewKey = computed(() => {
         $t({ en: 'Save animation', zh: '保存动画' })
       }}</UIButton>
     </template>
-    <GenLoading v-if="gen.generateVideoState.status === 'running'" playable footer>
-      {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
-      {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
-    </GenLoading>
-    <GenStateFailed v-else-if="gen.generateVideoState.status === 'failed'" :state-failed="gen.generateVideoState" />
+    <GenStateFailed v-if="gen.generateVideoState.status === 'failed'" :state-failed="gen.generateVideoState" />
     <PreviewWithCheckerboardBg v-else>
       <AnimationVideoPreview
         v-if="gen.video != null"
@@ -82,6 +78,20 @@ const videoPreviewKey = computed(() => {
         {{ $t(gen.finishState.error.userMessage) }}
       </UIError>
     </PreviewWithCheckerboardBg>
+    <GenLoading
+      cover
+      playable
+      footer
+      :visible="gen.generateVideoState.status === 'running'"
+      :completed="gen.generateVideoState.status === 'finished'"
+    >
+      {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+      {{
+        gen.generateVideoState.status === 'running' && gen.generateVideoState.timeLeft != null
+          ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft))
+          : ''
+      }}
+    </GenLoading>
   </GenPreview>
   <AnimationDetail
     v-else

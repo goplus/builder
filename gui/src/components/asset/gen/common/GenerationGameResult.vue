@@ -13,11 +13,12 @@ onMounted(() => {
   const ctx = el.getContext('2d')
   if (ctx == null) return
   const { width, height } = el.getBoundingClientRect()
+  if (width === 0 || height === 0) return
   const ratio = window.devicePixelRatio
-  el.width = width * ratio
-  el.height = height * ratio
+  el.width = Math.round(width * ratio)
+  el.height = Math.round(height * ratio)
   ctx.scale(ratio, ratio)
-  // Two short side bursts, inspired by Magic UI's Confetti side cannons.
+  // Two short side bursts from the left and right edges.
   const colors = [ui.color.primary.main, ui.color.primary[300], ui.color.yellow.main]
   const particles = Array.from({ length: 64 }, (_, i) => {
     const side = i % 2 === 0 ? 1 : -1

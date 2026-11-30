@@ -14,7 +14,7 @@ function setup(reduced = false) {
   vi.stubGlobal('matchMedia', () => ({ matches: reduced }))
   vi.stubGlobal('requestAnimationFrame', requestFrame)
   vi.stubGlobal('cancelAnimationFrame', cancelFrame)
-  vi.stubGlobal('devicePixelRatio', 2)
+  vi.stubGlobal('devicePixelRatio', 1.5)
   const context = {
     globalAlpha: 1,
     scale: vi.fn(),
@@ -26,7 +26,7 @@ function setup(reduced = false) {
     restore: vi.fn()
   }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
-  vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+  vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 201, 101))
   const wrapper = shallowMount(GenerationGameResult, {
     props: { score: 3 },
     global: { plugins: [createI18n({ lang: 'en' })] }
@@ -41,11 +41,11 @@ function setup(reduced = false) {
 }
 
 describe('GenerationGameResult', () => {
-  it('paints a DPR-scaled confetti burst and stops after 1.6 seconds', () => {
+  it('paints a rounded DPR-scaled confetti burst and stops after 1.6 seconds', () => {
     const { wrapper, requestFrame, cancelFrame, context } = setup()
     const canvas = wrapper.get('canvas').element as HTMLCanvasElement
-    expect([canvas.width, canvas.height]).toEqual([400, 200])
-    expect(context.scale).toHaveBeenCalledExactlyOnceWith(2, 2)
+    expect([canvas.width, canvas.height]).toEqual([302, 152])
+    expect(context.scale).toHaveBeenCalledExactlyOnceWith(1.5, 1.5)
     requestFrame.mock.lastCall![0](0)
     expect(context.fillRect).toHaveBeenCalledTimes(64)
     requestFrame.mock.lastCall![0](1600)

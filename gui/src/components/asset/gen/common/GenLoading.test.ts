@@ -44,6 +44,7 @@ async function setup({ reduced = false, mountGame = false, playable = true } = {
     scale: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
+    moveTo: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn()
   }
@@ -111,12 +112,13 @@ describe('loadingDots', () => {
 })
 
 describe('GenLoading', () => {
-  it('paints a DPR-scaled field and stops scheduling while hidden', async () => {
+  it('paints a DPR-scaled field in batched alpha buckets and stops scheduling while hidden', async () => {
     const { wrapper, requestFrame, cancelFrame, context } = await setup()
     const canvas = wrapper.get('canvas').element as HTMLCanvasElement
     expect([canvas.width, canvas.height]).toEqual([720, 720])
     expect(context.scale).toHaveBeenCalledExactlyOnceWith(2, 2)
     expect(context.arc).toHaveBeenCalled()
+    expect(context.fill.mock.calls.length).toBeLessThanOrEqual(20)
     expect(requestFrame).toHaveBeenCalledOnce()
     await wrapper.setProps({ visible: false })
     expect(cancelFrame).toHaveBeenCalledExactlyOnceWith(1)
@@ -141,14 +143,19 @@ describe('GenLoading', () => {
     const { wrapper, context, requestFrame } = await setup({ playable: false })
     expect(wrapper.findComponent(GenerationGame).exists()).toBe(false)
     await wrapper.setProps({ playable: true })
-    const before = context.arc.mock.calls.map(([x, y, radius]) => [x, y, radius])
+    const before = new Set(context.arc.mock.calls.map(([x, y, radius]) => `${x},${y},${radius}`))
     const { columns, rows } = gameGrid(360, 360)
-    wrapper.getComponent(GenerationGame).vm.$emit('change', createGame('ArrowRight', columns, rows, 0))
+    const game = createGame('ArrowRight', columns, rows, 0)
+    wrapper.getComponent(GenerationGame).vm.$emit('change', game)
     // Wait for the maze dots to replace the loading field.
     await nextTick()
     context.arc.mockClear()
+    context.fill.mockClear()
     requestFrame.mock.lastCall![0](240)
-    expect(context.arc.mock.calls.map(([x, y, radius]) => [x, y, radius])).toEqual(before)
+    const pelletCoords = context.arc.mock.calls.map(([x, y, radius]) => `${x},${y},${radius}`)
+    expect(pelletCoords).toHaveLength(game.pellets.size)
+    expect(pelletCoords.every((coord) => before.has(coord))).toBe(true)
+    expect(context.fill).toHaveBeenCalledOnce()
   })
 
   it('keeps a win visible until its celebration finishes', async () => {

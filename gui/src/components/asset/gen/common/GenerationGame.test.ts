@@ -16,10 +16,11 @@ function setup() {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 320, 320))
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  const radar = createRadar()
   const wrapper = mount(GenerationGame, {
     attachTo: document.body,
     props: { enabled: true, viewport: { width: 320, height: 320 } },
-    global: { plugins: [createI18n({ lang: 'en' }), createRadar()] }
+    global: { plugins: [createI18n({ lang: 'en' }), radar] }
   })
   onTestFinished(() => {
     wrapper.unmount()
@@ -34,7 +35,7 @@ function setup() {
     await nextTick()
     return event
   }
-  return { wrapper, press }
+  return { wrapper, press, radar }
 }
 
 describe('GenerationGame', () => {
@@ -80,8 +81,8 @@ describe('GenerationGame', () => {
     expect(wrapper.emitted('change')).toBeUndefined()
   })
 
-  it('supports WASD, keeps the board tabbable, and exits with Escape', async () => {
-    const { wrapper, press } = setup()
+  it('supports WASD, exposes board accessibility via v-radar, and exits with Escape', async () => {
+    const { wrapper, press, radar } = setup()
     await press('w')
     const [game] = wrapper.emitted('change')![0] as [Game]
     expect(game.direction).toBe('ArrowUp')
@@ -94,8 +95,12 @@ describe('GenerationGame', () => {
       expect(game.turn).toBe(direction)
     }
     expect(wrapper.attributes('tabindex')).toBe('-1')
-    expect(wrapper.get('svg').attributes('tabindex')).toBe('0')
-    await press('Escape', wrapper.get('svg').element)
+    const svg = wrapper.get('svg')
+    expect(svg.attributes('tabindex')).toBe('0')
+    expect(radar.select('maze-game maze-board')?.getElement()).toBe(svg.element)
+    expect(svg.attributes('aria-label')).toBe('Maze game')
+    expect(svg.attributes('aria-description')).toBe('Use arrow keys or WASD to move, Escape to exit.')
+    await press('Escape', svg.element)
     expect(wrapper.find('svg').exists()).toBe(false)
     expect(wrapper.emitted('change')?.at(-1)).toEqual([null])
   })
