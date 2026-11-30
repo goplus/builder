@@ -17,6 +17,12 @@ Keep the voice consistent. Adjust the tone and level of guidance to the situatio
 - **Respectful:** Leave decisions and choices to the user.
 - **Useful:** Give users what they need for the task at hand. When guidance is needed, say what they can check or do next.
 
+## Confirmation dialogs
+
+- **Title:** State what the user needs to confirm.
+- **Body:** Don’t repeat the title. Explain what will happen if the user continues. If they need to troubleshoot, tell them where to look.
+- **Buttons:** Name what happens when the user selects each button.
+
 ## Examples
 
 ### Editor: Import a project file
@@ -24,7 +30,7 @@ Keep the voice consistent. Adjust the tone and level of guidance to the situatio
 | UI element | Before | After |
 | --- | --- | --- |
 | Title | 导入项目文件 / Import project file | Unchanged |
-| Body | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / The imported file will replace the current project’s contents. |
+| Body | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / Importing a file will replace the contents of the current project. |
 | Primary button | 继续 / Continue | 选择文件 / Choose a file |
 | Secondary button | 取消 / Cancel | Unchanged |
 

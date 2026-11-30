@@ -19,6 +19,12 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 - **尊重**：把判断和选择留给用户。
 - **实用**：提供用户当前任务需要的信息。需要引导时，说清可以检查什么，或接下来可以做什么。
 
+## 确认弹窗
+
+- **标题：** 写用户需要确认的信息。
+- **正文：** 不重复标题，说清继续操作的后果；需要排查时，指出从哪里查。
+- **按钮：** 写点击后的实际动作。
+
 ## 案例
 
 ### 编辑器：导入项目文件
@@ -26,7 +32,7 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 | 界面位置 | 修改前 | 修改后 |
 | --- | --- | --- |
 | 标题 | 导入项目文件 / Import project file | 不变 |
-| 正文 | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / The imported file will replace the current project’s contents. |
+| 正文 | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / Importing a file will replace the contents of the current project. |
 | 主按钮 | 继续 / Continue | 选择文件 / Choose a file |
 | 次按钮 | 取消 / Cancel | 不变 |
 
