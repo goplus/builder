@@ -295,6 +295,50 @@ describe('AnimationGen', () => {
     gen.resetFinishState()
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
+
+    // Regenerating video after finish must clear the stale finished animation
+    await gen.finish()
+    expect(gen.result).toBeDefined()
+    await gen.generateVideo()
+    expect(gen.finishState.status).toBe('initial')
+    expect(gen.result).toBeUndefined()
+  })
+
+  it('rejects regenerating video while frame extraction is running', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const defaultCostume = new Costume('default', mockFile())
+    sprite.addCostume(defaultCostume)
+    project.addSprite(sprite)
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'A test animation' },
+      referenceCostumeId: defaultCostume.id
+    })
+    await gen.generateVideo()
+    const originalVideo = gen.video
+    gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
+
+    let resumeExtract!: () => void
+    const extractPaused = new Promise<void>((resolve) => {
+      resumeExtract = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
+      await extractPaused
+      yield* defaultHandler()
+    })
+
+    const finishing = gen.finish()
+    await flushPromises()
+    expect(gen.finishState.status).toBe('running')
+
+    await expect(gen.generateVideo()).rejects.toThrow('cannot regenerate video while extracting frames')
+    expect(gen.finishState.status).toBe('running')
+    expect(gen.video).toBe(originalVideo)
+
+    resumeExtract()
+    const animation = await finishing
+    expect(gen.finishState.status).toBe('finished')
+    expect(gen.result).toBe(animation)
   })
 
   it('should cancel running animation tasks', async () => {

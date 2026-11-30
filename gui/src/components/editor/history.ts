@@ -17,6 +17,8 @@ export type Action = {
    * Adjacent **same** (reference-equal) mergeable actions will be merged into one history item.
    */
   mergeable?: boolean
+  onUndo?: () => void
+  onRedo?: () => void
 }
 
 export type State = {
@@ -63,11 +65,15 @@ export class History {
 
   private async goto(index: number) {
     if (index < 0 || index >= this.states.length) throw new Error(`invalid index ${index}`)
+    const previousIndex = this.index
+    const previousAction = this.action
     this.saveCurrentState()
     const { action, files } = this.states[index]
     this.index = index
     this.action = action
     await this.project.loadFiles(files)
+    if (index < previousIndex) previousAction?.onUndo?.()
+    else if (index > previousIndex) action?.onRedo?.()
   }
 
   getRedoAction() {

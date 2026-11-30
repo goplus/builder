@@ -69,10 +69,12 @@ class SpxProjectWithGens implements IProject {
     return this.filesComputed.value
   }
   async loadFiles(files: Files): Promise<void> {
-    await Promise.all([this.project.loadFiles(files), this.genState.load(files)])
+    await this.project.loadFiles(files)
+    await this.genState.load(files)
   }
   async load({ metadata, files }: ProjectSerialized) {
-    await Promise.all([this.project.load({ metadata, files }), this.genState.load(files)])
+    await this.project.load({ metadata, files })
+    await this.genState.load(files)
   }
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     const files: Files = {}
@@ -112,8 +114,6 @@ export class EditorState extends Disposable {
         () => project.sounds
       ))
     )
-
-    this.addDisposer(() => this.spriteState?.dispose())
 
     this.addDisposer(
       watch(
@@ -213,18 +213,14 @@ export class EditorState extends Disposable {
       case 'sprite':
         this.selectedTypeRef.value = 'sprite'
         if (target.id != null && target.id !== this.selectedSpriteIdRef.value) {
-          let prevSelected: SpriteEditorSelected | undefined
-          if (this.spriteState != null) {
-            prevSelected = this.spriteState?.selected
-            this.spriteState.dispose()
-          }
+          const prevSelected = this.spriteState?.selected ?? null
           this.selectedSpriteIdRef.value = target.id
           if (this.selectedSprite == null) {
             this.spriteState = null
             return
           }
           const getSprite = () => this.project.sprites.find((s) => s.id === target.id) ?? null
-          this.spriteState = new SpriteEditorState(getSprite, prevSelected)
+          this.spriteState = new SpriteEditorState(getSprite, this.genState.spriteResources, prevSelected)
         }
         break
       default:

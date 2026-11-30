@@ -229,6 +229,45 @@ describe('CostumeGen', () => {
     gen.resetFinishState()
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
+
+    // Regenerating after finish must also clear the stale finished result
+    const finishedFirst = await gen.finish()
+    expect(gen.result).toBe(finishedFirst)
+    gen.setSettings({ name: 'regenerated-costume' })
+    await gen.generate()
+    expect(gen.finishState.status).toBe('initial')
+    expect(gen.result).toBeUndefined()
+    const finishedSecond = await gen.finish()
+    expect(finishedSecond).not.toBe(finishedFirst)
+    expect(finishedSecond.name).toBe('regenerated-costume')
+  })
+
+  it('rejects regenerating while saving costume without corrupting finish state', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    project.addSprite(sprite)
+    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'cape', description: 'A test costume' } })
+    await gen.generate()
+
+    let finishCreate!: (costume: Costume) => void
+    vi.spyOn(Costume, 'create').mockImplementationOnce(
+      () =>
+        new Promise<Costume>((resolve) => {
+          finishCreate = resolve
+        })
+    )
+    const saving = gen.finish()
+    expect(gen.finishState.status).toBe('running')
+    await expect(gen.generate()).rejects.toThrow('cannot regenerate costume while saving')
+    expect(gen.finishState.status).toBe('running')
+    expect(gen.image).not.toBeNull()
+
+    const created = new Costume('cape', mockFile('cape.png'))
+    vi.spyOn(created, 'autoFit').mockResolvedValue()
+    finishCreate(created)
+    await expect(saving).resolves.toBe(created)
+    expect(gen.finishState.status).toBe('finished')
+    expect(gen.result).toBe(created)
   })
 
   it('should cancel running costume generation', async () => {
