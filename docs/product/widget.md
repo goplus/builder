@@ -66,8 +66,6 @@ The Advanced Config of a Monitor includes:
 
   Currently, only specifying the name of a global variable as the source of the value is supported. The value of this global variable will be used as the value of the Monitor, and non-string types will be converted to strings before being displayed.
 
-The project configuration can also set the monitor's `font` field. See [Monitor font selection](./font.md#monitors).
-
 ### Stage
 
 On top of [XBuilder Product](./index.md), the Stage is extended as follows:

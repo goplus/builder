@@ -78,7 +78,7 @@ The fallback granularity should be as close as possible to browser text renderin
 
 A project has one global Font Preferences. By default, all text in the project uses this global Font Preferences.
 
-Monitors and SVG text can each specify which font to try first.
+Specific UI elements in a project may also define their own Font Preferences. For example, a `<text>` element in SVG can use `font-family` to specify its own Font Preferences; in the future, content such as monitors may also be allowed to configure their own Font Preferences.
 
 Names in Font Preferences can reference two kinds of objects:
 
@@ -127,21 +127,15 @@ Editor preview and final runtime should share the same Font Collection and Font 
 
 ### Font Preferences Override
 
-#### Monitors
+The global Font Preferences of a project can be overridden by more granular text settings.
 
-In `assets/index.json`, a `monitor` entry in `zorder` can set `"font": "Helvetica Neue"` to use that Font Family for all its text, in any display mode. The field accepts a single name from the project's Font Collection or the reserved name `"default"` for the spx Default Font.
-
-If the selected font lacks a glyph, spx looks for that glyph in the project's global Font Preferences in order. If `font` is omitted, is an empty string, or names an unavailable family, the monitor uses the global Font Preferences for all its text.
-
-#### SVG text
-
-An SVG `<text>` element can use `font-family` to specify its own Font Preferences.
+For example, a `<text>` element in SVG can use `font-family` to specify its own Font Preferences:
 
 ```svg
 <text font-family="Scratch, basic-chinese">Hello 你好</text>
 ```
 
-When an SVG text element specifies its own font list, that list overrides the inherited global Font Preferences. The parsing rules are:
+When an element specifies its own font list, that list overrides the inherited global Font Preferences. The parsing rules are:
 
 1. Look up available Font Families in list order
 2. Keep only available Font Families

@@ -67,8 +67,6 @@ Monitor 的 Advanced Config 包括：
 
 	目前只支持通过指定一个全局变量的名字作为值的来源；该全局变量的值会被使用作为 Monitor 的值，非字符串类型的值会被转为字符串后再用于展示
 
-项目配置还可以通过 `font` 字段指定 Monitor 的字体。详见 [Monitor 字体配置](./font.zh.md#monitor)。
-
 ### 舞台 Stage
 
 在 [XBuilder Product](./index.zh.md) 基础上，对 Stage 进行扩充如下：

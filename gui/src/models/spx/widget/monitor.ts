@@ -12,6 +12,7 @@ export type MonitorStyle = 'default' | 'scratch'
 export type MonitorInits = BaseWidgetInits & {
   mode?: MonitorMode
   style?: MonitorStyle
+  fontPreferences?: string[] | null
   font?: string | null
   sliderMin?: number
   sliderMax?: number
@@ -29,6 +30,7 @@ export type RawMonitorConfig = BaseRawWidgetConfig & {
   type: 'monitor'
   mode?: number
   style?: string
+  fontPreferences?: string[] | null
   font?: string
   sliderMin?: number
   sliderMax?: number
@@ -56,10 +58,12 @@ export class Monitor extends BaseWidget {
   mode: MonitorMode
   style: MonitorStyle
   /**
-   * A single project font family name or `default` (the spx Default Font).
-   * A null value uses the project's Font Preferences.
-   * Renaming or removing a font family must account for monitors that reference its name.
+   * Ordered font family names, including the reserved `default`.
+   * An explicit list overrides `font` and the project's Font Preferences.
+   * Font renames and removals must account for names referenced by either field.
    */
+  fontPreferences: string[] | null
+  /** Legacy single-family override used when fontPreferences is null. */
   font: string | null
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
@@ -99,6 +103,7 @@ export class Monitor extends BaseWidget {
     {
       mode,
       style,
+      fontPreferences,
       font,
       sliderMin,
       sliderMax,
@@ -114,6 +119,7 @@ export class Monitor extends BaseWidget {
     super(name, 'monitor', extraInits)
     this.mode = mode ?? 1
     this.style = style ?? defaultMonitorStyle
+    this.fontPreferences = fontPreferences == null ? null : [...fontPreferences]
     this.font = typeof font === 'string' && font !== '' ? font : null
     this.sliderMin = sliderMin ?? 0
     this.sliderMax = sliderMax ?? 100
@@ -142,11 +148,17 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  static load({ builder_id: id, type, name, mode, style, target, val, ...inits }: RawMonitorConfig) {
+  static load({ builder_id: id, type, name, mode, style, fontPreferences, target, val, ...inits }: RawMonitorConfig) {
     if (type !== 'monitor') throw new Error(`unexpected type ${type}`)
     if (name == null) throw new Error('name expected for monitor')
     if (mode == null || !isMonitorMode(mode)) {
       throw new Error(`unsupported mode: ${mode} for monitor ${name}`)
+    }
+    if (
+      fontPreferences != null &&
+      (!Array.isArray(fontPreferences) || fontPreferences.some((family) => typeof family !== 'string'))
+    ) {
+      throw new Error(`fontPreferences must be an array of strings for monitor ${name}`)
     }
     if (val == null) throw new Error(`val expected for monitor ${name}`)
     const variableName = val.startsWith(legacyValPrefix) ? val.slice(legacyValPrefix.length) : val
@@ -155,6 +167,7 @@ export class Monitor extends BaseWidget {
       id,
       mode,
       style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
+      fontPreferences,
       target: target ?? '',
       variableName
     })
@@ -169,6 +182,7 @@ export class Monitor extends BaseWidget {
       visible: this.visible,
       mode: this.mode,
       style: this.style,
+      fontPreferences: this.fontPreferences,
       font: this.font,
       sliderMin: this.sliderMin,
       sliderMax: this.sliderMax,
@@ -190,6 +204,7 @@ export class Monitor extends BaseWidget {
       label: this.label,
       mode: this.mode,
       style: this.style,
+      ...(this.fontPreferences != null ? { fontPreferences: [...this.fontPreferences] } : {}),
       ...(this.font != null ? { font: this.font } : {}),
       target: this.target,
       val: this.variableName,

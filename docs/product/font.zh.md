@@ -78,7 +78,7 @@ open-sans, basic-chinese, basic-emoji
 
 Project 拥有一份全局 Font Preferences。默认情况下，Project 中所有文本都使用这份全局 Font Preferences。
 
-Monitor 和 SVG 文本都可以指定优先使用的字体。
+Project 中具体的 UI 元素也可以定义自己的 Font Preferences。例如 SVG 中的 `<text>` 元素可以通过 `font-family` 指定自己的 Font Preferences；未来 Monitor 等内容也可能允许配置自己的 Font Preferences。
 
 Font Preferences 中的名字可以引用两类对象：
 
@@ -127,21 +127,15 @@ Font Collection 与 Font Preferences 影响 Project 中所有文本内容，包�
 
 ### Font Preferences 的覆盖
 
-#### Monitor
+Project 的全局 Font Preferences 可以被更细粒度的文本设置覆盖。
 
-在 `assets/index.json` 的 `zorder` 中，给某个 `monitor` 对象设置 `"font": "Helvetica Neue"`，该 Monitor 在所有显示模式下都会优先用这个字体族渲染全部文本。`font` 接受项目 Font Collection 中的单个字体族名，也可以填写保留名 `"default"` 来选用 spx 内置字体。
-
-指定字体缺少某个字形时，spx 会按项目全局 Font Preferences 的顺序查找该字形。省略 `font`、设为空字符串或填写不可用的字体族名时，Monitor 的全部文本都使用全局 Font Preferences。
-
-#### SVG 文本
-
-SVG 中的 `<text>` 元素可以通过 `font-family` 指定自己的 Font Preferences。
+例如，SVG 中的 `<text>` 元素可以通过 `font-family` 指定自己的 Font Preferences：
 
 ```svg
 <text font-family="Scratch, basic-chinese">Hello 你好</text>
 ```
 
-当 SVG 文本元素指定了自己的字体列表后，该列表覆盖继承到的全局 Font Preferences。解析规则如下：
+当某个元素指定了自己的字体列表后，该列表覆盖继承到的全局 Font Preferences。解析规则如下：
 
 1. 按列表顺序查找可用 Font Family
 2. 只保留可用 Font Family

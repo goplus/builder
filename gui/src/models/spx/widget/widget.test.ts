@@ -53,6 +53,36 @@ describe('Widget', () => {
 })
 
 describe('Monitor.load', () => {
+  it('preserves the order of monitor font preferences without sharing arrays', () => {
+    const fontPreferences = ['Unknown Family', 'Helvetica Neue', 'default']
+    const monitor = Monitor.load({ type: 'monitor', name: 'score', val: 'score', mode: 1, fontPreferences })
+    const clone = monitor.clone()
+    const exported = clone.export()
+    expect(exported.fontPreferences).toEqual(fontPreferences)
+    expect(Monitor.load(exported).fontPreferences).toEqual(fontPreferences)
+    expect(exported).not.toHaveProperty('font')
+
+    fontPreferences.reverse()
+    clone.fontPreferences!.pop()
+    exported.fontPreferences!.shift()
+    expect(monitor.fontPreferences).toEqual(['Unknown Family', 'Helvetica Neue', 'default'])
+    expect(clone.fontPreferences).toEqual(['Unknown Family', 'Helvetica Neue'])
+  })
+
+  it('preserves an explicit empty list alongside a legacy font', () => {
+    const config = { type: 'monitor' as const, name: 'score', val: 'score', mode: 1, font: 'Arial' }
+    const monitor = Monitor.load({ ...config, fontPreferences: [] })
+    expect(monitor.clone().export()).toMatchObject({ fontPreferences: [], font: 'Arial' })
+    const inherited = Monitor.load({ ...config, fontPreferences: null }).export()
+    expect(inherited).not.toHaveProperty('fontPreferences')
+    expect(inherited.font).toBe('Arial')
+  })
+
+  it.each(['"Arial"', '["Arial",42]'])('rejects malformed fontPreferences %s', (json) => {
+    const config = { type: 'monitor' as const, name: 'score', val: 'score', mode: 1, fontPreferences: JSON.parse(json) }
+    expect(() => Monitor.load(config)).toThrow('fontPreferences must be an array of strings')
+  })
+
   it.each(['Helvetica Neue', 'default'])('preserves the explicit font %s through clone and export', (font) => {
     const monitor = Monitor.load({ type: 'monitor', name: 'score', val: 'score', mode: 1, font })
     expect(monitor.font).toBe(font)
@@ -85,9 +115,11 @@ describe('Monitor.load', () => {
   it.each([1, 2, 3, 4])('should default missing fields for mode %i', (mode) => {
     const monitor = Monitor.load({ type: 'monitor', name: 'monitor1', val: 'value', mode })
     expect(monitor.font).toBeNull()
+    expect(monitor.fontPreferences).toBeNull()
     expect(monitor).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true, width: 0, height: 0 })
     const exported = monitor.export()
     expect(exported).not.toHaveProperty('font')
+    expect(exported).not.toHaveProperty('fontPreferences')
     if (mode === 3) {
       expect(exported).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true })
     } else {
