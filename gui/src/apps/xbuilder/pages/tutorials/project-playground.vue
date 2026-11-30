@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+
+import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { QueryMode, useQuery } from '@/utils/query'
+import { path2PathSegments, useScopedRouterWithPathParam } from '@/utils/route'
+import { usePageTitle } from '@/utils/utils'
+import { cloudHelpers } from '@/models/common/cloud'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { useSignedIn } from '@/stores/user'
+import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
+import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
+import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
+import { useTutorial } from '@/components/tutorials/tutorial'
+import { useModal } from '@/components/ui'
+
+const props = defineProps<{
+  ownerInput: string
+  nameInput: string
+  inPlaygroundPath: string | string[]
+}>()
+
+const signedIn = useSignedIn()
+const tutorial = useTutorial()
+const openCompletion = useModal(CoursePlaygroundCompletionModal)
+const inPlaygroundRouter = useScopedRouterWithPathParam('inPlaygroundPath', () => props.inPlaygroundPath)
+const sessionQuery = useQuery({
+  queryKey: () => [props.ownerInput, props.nameInput, signedIn.username],
+  queryFn: async ({ signal, reporter }) => {
+    if (!signedIn.isSignedIn) {
+      await signedIn.signIn()
+      throw new Cancelled('redirected to sign in')
+    }
+    reporter.startAutoReport(1000, { signal })
+    const serialized = await cloudHelpers.load(props.ownerInput, props.nameInput, true, signal)
+    signal.throwIfAborted()
+
+    const project = new PlaygroundCourseProject()
+    project.disposeOnSignal(signal)
+    await project.load(serialized, signal)
+    signal.throwIfAborted()
+    if (inPlaygroundRouter.currentPath.value.length === 0) {
+      const path = path2PathSegments(project.config.inEditorPath)
+      if (path.length > 0) await inPlaygroundRouter.push(path, { replace: true })
+    }
+
+    signal.throwIfAborted()
+    const course = serialized.metadata
+    tutorial.notifyPlaygroundProjectStarted(course)
+    signal.addEventListener('abort', () => tutorial.notifyPlaygroundCourseEnded(course.id), { once: true })
+    reporter.report(1)
+    return { course, project }
+  },
+  mode: QueryMode.BlockingRefresh,
+  failureSummaryMessage: { en: 'Failed to start course', zh: '启动课程失败' }
+})
+
+const session = sessionQuery.data
+const projectQueryRet = { ...sessionQuery, data: computed(() => session.value?.project ?? null) }
+usePageTitle(() => {
+  const title = session.value?.course.displayName
+  const page = { en: 'Course', zh: '课程' }
+  return title == null ? page : [{ en: title, zh: title }, page]
+})
+
+function handleProgressed() {
+  if (session.value != null) tutorial.notifyPlaygroundCourseProgressed(session.value.course.id)
+}
+
+const { fn: handleRestart } = useMessageHandle(() => tutorial.restartCurrentCourse(), {
+  en: 'Failed to restart course',
+  zh: '重新开始课程失败'
+})
+
+const { fn: handleCompleted } = useMessageHandle(
+  async ({ feedback }: PlaygroundCourseCompletion) => {
+    const completed = session.value
+    if (completed == null) return
+    const { id, displayName } = completed.course
+    tutorial.notifyPlaygroundCourseCompleted(id)
+    const action = await openCompletion(
+      { course: { id, title: displayName }, feedback },
+      { signal: completed.project.getSignal() }
+    )
+    if (completed.project.isDisposed) return
+    if (action === 'retry') await tutorial.restartCurrentCourse()
+    if (action === 'exit') await tutorial.endCurrentCourse()
+  },
+  { en: 'Failed to handle course completion', zh: '处理课程完成失败' }
+)
+</script>
+
+<template>
+  <CoursePlayground
+    :project-query-ret="projectQueryRet"
+    :router="inPlaygroundRouter"
+    @course-progressed="handleProgressed"
+    @course-completed="handleCompleted"
+    @course-restart="handleRestart"
+  />
+</template>

@@ -1,6 +1,7 @@
 <script lang="ts">
 import { computed } from 'vue'
 import { useUserSessionStorage } from '@/utils/user-storage'
+import type { CourseIdentity } from './tutorial'
 
 function useStoredID(key: string) {
   const stored = useUserSessionStorage<string | { id: string } | null>(key, null)
@@ -16,10 +17,22 @@ function useStoredID(key: string) {
 }
 
 export function useGuidedTutorialStorage() {
-  return {
-    courseID: useStoredID('spx-gui-tutorial-course'),
-    seriesID: useStoredID('spx-gui-tutorial-series')
-  }
+  const current = useUserSessionStorage<CourseIdentity | null>('builder-guided-course', null)
+  const legacyCourseID = useStoredID('spx-gui-tutorial-course')
+  const legacySeriesID = useStoredID('spx-gui-tutorial-series')
+  return computed<CourseIdentity | null>({
+    get() {
+      if (current.value != null) return current.value
+      const id = legacyCourseID.value
+      const seriesID = legacySeriesID.value
+      return id != null && seriesID != null ? { id, seriesID } : null
+    },
+    set(course) {
+      current.value = course
+      legacyCourseID.value = null
+      legacySeriesID.value = null
+    }
+  })
 }
 </script>
 
@@ -37,8 +50,7 @@ const props = defineProps<{ routeReadiness: ReadinessScope }>()
 
 const copilot = useCopilot()
 const router = useRouter()
-const { courseID, seriesID } = useGuidedTutorialStorage()
-const guidedTutorial = new GuidedTutorial(copilot, router, props.routeReadiness, courseID, seriesID)
+const guidedTutorial = new GuidedTutorial(copilot, router, props.routeReadiness, useGuidedTutorialStorage())
 const tutorial = new Tutorial(guidedTutorial, router)
 
 provideTutorial(tutorial)

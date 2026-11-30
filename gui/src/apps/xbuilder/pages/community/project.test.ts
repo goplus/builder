@@ -8,6 +8,44 @@ import * as userApis from '@/apis/user'
 describe('community project', () => {
   setupPageTests()
 
+  it.each([projectApis.ProjectType.GuidedCourse, projectApis.ProjectType.PlaygroundCourse])(
+    'shows the current title and published cover of a %s and links to learning',
+    async (type) => {
+      await signIn()
+      const project = makeProject('First lesson')
+      vi.mocked(projectApis.getProject).mockResolvedValue({
+        ...project,
+        type,
+        displayName: 'Meet the sprites',
+        description: 'Learn to move a sprite.',
+        thumbnail: 'data:text/plain,draft-cover',
+        latestRelease: {
+          id: 'release-1',
+          name: '1.0.0',
+          projectFullName: 'alice/First lesson',
+          createdAt: project.createdAt,
+          updatedAt: project.updatedAt,
+          description: '',
+          thumbnail: 'data:text/plain,published-cover',
+          files: {},
+          remixCount: 0
+        }
+      })
+      const { wrapper, router } = await mountPages('/project/alice/First%20lesson')
+      await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('Meet the sprites'))
+      expect(wrapper.text()).toContain('Alice')
+      expect(wrapper.text()).toContain('Learn to move a sprite.')
+      await vi.waitFor(async () => {
+        const url = wrapper.get<HTMLImageElement>('img[src^="blob:"]').element.src
+        expect(await (await fetch(url)).text()).toBe('published-cover')
+      })
+
+      const navigate = vi.spyOn(router, 'push').mockResolvedValue()
+      await wrapper.get('button[aria-label="Start learning button"]').trigger('click')
+      expect(navigate).toHaveBeenCalledWith('/project/alice/First%20lesson/start')
+    }
+  )
+
   it('records views using local identity while user information is still loading', async () => {
     await signIn()
     vi.mocked(userApis.getSignedInUser).mockReturnValue(new Promise(() => {}))

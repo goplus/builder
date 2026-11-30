@@ -3,7 +3,7 @@ import { defineComponent, ref } from 'vue'
 import type { Router } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionException } from '@/utils/exception'
-import { createReadinessScope } from '@/utils/readiness'
+import { useProvideReadiness } from '@/utils/readiness'
 import { useGuidedTutorialStorage } from '../TutorialRoot.vue'
 import type { GuidedCourse } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
@@ -23,6 +23,7 @@ const course = {
 } as GuidedCourse
 const series = { id: 'series' } as CourseSeries
 let tutorial: GuidedTutorial
+let replace: ReturnType<typeof vi.fn>
 let auth: ReturnType<typeof makeSignedInUserQuery>
 let username = ref<string | null>('alice')
 let copilot: {
@@ -46,17 +47,15 @@ beforeEach(() => {
     open: vi.fn(),
     close: vi.fn()
   }
-  const router = { replace: vi.fn().mockResolvedValue(null) }
+  replace = vi.fn().mockResolvedValue(null)
   mount(
     defineComponent({
       setup() {
-        const { courseID, seriesID } = useGuidedTutorialStorage()
         tutorial = new GuidedTutorial(
           copilot as unknown as Copilot,
-          router as unknown as Router,
-          createReadinessScope(),
-          courseID,
-          seriesID
+          { replace } as unknown as Router,
+          useProvideReadiness(),
+          useGuidedTutorialStorage()
         )
         return () => null
       }
@@ -93,14 +92,27 @@ describe('Guided Tutorial persistence and identity', () => {
     await tutorial.enterCourse(course, series)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
-    expect(JSON.parse(sessionStorage.getItem('spx-gui-tutorial-course')!)).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-course')!)).toEqual({
       __user__: 'alice',
-      __value__: course.id
+      __value__: { id: course.id, seriesID: series.id }
     })
-    expect(JSON.parse(sessionStorage.getItem('spx-gui-tutorial-series')!)).toEqual({
-      __user__: 'alice',
-      __value__: series.id
-    })
+  })
+
+  it('starts a standalone course at its entrypoint with the authored prompt and current project title', async () => {
+    const project = { id: 'p', owner: 'alice', name: 'my-course', displayName: 'Getting started' }
+    const content = { entrypoint: '/editor/alice/sample', prompt: 'Help the learner explore the stage.' }
+    await tutorial.enterCourseProject(project, content)
+    expect(replace).toHaveBeenCalledWith(content.entrypoint)
+    expect(copilot.startSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: { en: project.displayName, zh: project.displayName },
+        description: expect.stringContaining(content.prompt)
+      })
+    )
+    expect(tutorial.currentCourse).toEqual({ ...project, seriesID: null })
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-course')!).__value__).toEqual(tutorial.currentCourse)
+    tutorial.endCurrentCourse()
+    expect(tutorial.currentCourse).toBeNull()
   })
 
   it.each(['course', 'series'])('ignores a stored legacy %s record with a non-string ID', (invalidRecord) => {
@@ -119,6 +131,7 @@ describe('Guided Tutorial persistence and identity', () => {
     await tutorial.enterCourse(course, series)
     tutorial.endCurrentCourse()
     expect(tutorial.currentCourse).toBeNull()
+    expect(sessionStorage.getItem('builder-guided-course')).toBeNull()
     expect(sessionStorage.getItem('spx-gui-tutorial-course')).toBeNull()
     expect(sessionStorage.getItem('spx-gui-tutorial-series')).toBeNull()
   })
