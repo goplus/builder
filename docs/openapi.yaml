@@ -316,6 +316,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -1159,6 +1164,11 @@ paths:
                   $ref: "#/components/schemas/User/properties/displayName"
                 description:
                   $ref: "#/components/schemas/User/properties/description"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Successfully updated the authenticated user.
@@ -5298,6 +5308,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -7453,6 +7468,15 @@ components:
       examples:
         - private
 
+    UILanguage:
+      description: Supported UI language.
+      type: string
+      enum:
+        - en
+        - zh
+      examples:
+        - en
+
     AccountUser:
       description: User fields exposed by XBuilder Account.
       type: object
@@ -7463,6 +7487,7 @@ components:
         - username
         - displayName
         - avatar
+        - preferredLanguage
       properties:
         id:
           $ref: "#/components/schemas/Model/properties/id"
@@ -7481,6 +7506,11 @@ components:
           pattern: "^https?://"
           examples:
             - https://avatars.example.com/users/10137.png
+        preferredLanguage:
+          description: Preferred UI language of the user, or `null` when unset.
+          oneOf:
+            - $ref: "#/components/schemas/UILanguage"
+            - type: "null"
 
     AccountManagedPassword:
       description: Administrator-managed password using printable ASCII characters with no leading or trailing spaces.
@@ -8441,6 +8471,10 @@ components:
         - type: object
           required:
             - capabilities
+          properties:
+            preferredLanguage:
+              description: Preferred UI language of the user when explicitly set. Omitted when unset.
+              $ref: "#/components/schemas/UILanguage"
 
     UserCapabilities:
       type: object
