@@ -9,13 +9,13 @@ XBuilder supports two Course kinds with separate runtime behavior:
 - A **Guided Course** is driven by Copilot and may guide the learner across Builder routes.
 - A **Playground Course** embeds an SPX project and an XGo Tutorial program. The learner edits a session-local project model while the Tutorial program controls the course flow and completion.
 
-This design introduces neither Course draft/published revisions nor persisted runtime sessions or unfinished-course progress. Saving a Course makes it available for learning. Course Preview runs directly from the Course Editor's unsaved in-memory state. Course package import/export and linting remain internal Course Editor concerns for now.
+Courses use Project visibility and releases. Learning follows the same version selection as the Project detail page. Course Preview runs directly from the Course Editor's unsaved in-memory state. Course package import/export and linting remain internal Course Editor concerns for now.
 
 ## Modules
 
 ### Course APIs
 
-Course APIs own the persistent Course and Course Series contracts. They distinguish Guided and Playground Courses, while keeping Playground-specific content opaque outside the modules that interpret it. They also provide the Course-authoring operations needed by Course Editor.
+Project APIs store course files, metadata and releases. Course Series APIs manage ordered membership and resolve the course projects visible to the caller. Playground Copilot context generation accepts the current files from the editor.
 
 See [Course APIs](./module_CourseApis.ts) and [Course storage](./course-storage.md).
 
@@ -63,7 +63,7 @@ See [Copilot](./module_Copilot.ts).
 
 ### Course Editor
 
-Course Editor owns authoring and validating Course content, then saving it through Course APIs. It also provides Preview by using the same learning capabilities with an isolated representation of the author's current work.
+Course Editor owns authoring and validating Course content, then saving it through Project APIs. It also provides Preview by using the same learning capabilities with an isolated representation of the author's current work.
 
 The Course program uses the generic XGo Code Editor with a Tutorial project adapter and a session-local language
 server Worker. Its classfile registration matches `tools/tutorial/gox.mod`; `tools/spxls` packages the Tutorial SDK's
@@ -87,7 +87,7 @@ See [Course Editor](./module_CourseEditor.ts).
 
 ```mermaid
 flowchart LR
-    Tutorial["Tutorial"] --> CourseApis["Course APIs"]
+    Tutorial["Tutorial"] --> CourseApis["Project and Course Series APIs"]
     Tutorial --> CoursePlayground["Course playground"]
     CoursePlayground --> ProjectEditor["SPX Project Editor"]
 

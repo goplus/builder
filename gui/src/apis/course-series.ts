@@ -1,5 +1,7 @@
 import { client, type ByPage, type PaginationParams } from './common'
-import type { CourseKind } from './course'
+import type { ProjectData, ProjectType } from './project'
+
+export type CourseKind = 'guided' | 'playground'
 
 export const courseSeriesTitleMaxLength = 200
 export const courseSeriesDescriptionMaxLength = 400
@@ -11,7 +13,7 @@ export type CourseSeriesUnit = {
   id: string
   /** Title of the unit */
   title: string
-  /** IDs of the courses in the unit, in order */
+  /** Course project IDs in unit order */
   courseIDs: string[]
 }
 
@@ -20,7 +22,7 @@ export type CourseSeries = {
   id: string
   /** Username of the course series's owner */
   owner: string
-  /** Selects the Course kinds included in this series. */
+  /** Selects the required project type for courses in this series. */
   kind: CourseKind
   /** Title of the course series */
   title: string
@@ -28,7 +30,7 @@ export type CourseSeries = {
   thumbnail: string
   /** Description of the course series */
   description: string
-  /** Array of course IDs that included in this series */
+  /** Course project IDs in lesson order, filtered by project visibility on read */
   courseIDs: string[]
   /**
    * Units the series is divided into, empty if it is not. Their course IDs, joined in unit order, are `courseIDs`.
@@ -41,9 +43,21 @@ export type CourseSeries = {
   updatedAt: string
 }
 
+export type CourseSeriesProject = Pick<
+  ProjectData,
+  'id' | 'createdAt' | 'updatedAt' | 'owner' | 'name' | 'displayName' | 'thumbnail'
+> & {
+  type: ProjectType.GuidedCourse | ProjectType.PlaygroundCourse
+}
+
+export type CourseSeriesDetail = CourseSeries & {
+  /** Accessible course projects in lesson order. */
+  courses: CourseSeriesProject[]
+}
+
 /** Get a course series by ID */
 export function getCourseSeries(id: string, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeries>
+  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeriesDetail>
 }
 
 export type AddCourseSeriesParams = Pick<

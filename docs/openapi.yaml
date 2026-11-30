@@ -3032,194 +3032,6 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /courses:
-    get:
-      operationId: listCourses
-      tags:
-        - Courses
-      summary: List courses
-      description: Retrieve a list of courses visible to the request.
-      security:
-        - {}
-        - bearerAuth: []
-      parameters:
-        - name: kind
-          description: Filter courses by kind.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Course/properties/kind"
-        - name: courseSeriesID
-          description: Filter courses by the course series ID.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-        - name: orderBy
-          description: Field by which to order the results.
-          in: query
-          schema:
-            type: string
-            enum:
-              - createdAt
-              - updatedAt
-              - sequenceInCourseSeries
-            default: createdAt
-            examples:
-              - createdAt
-        - $ref: "#/components/parameters/SortOrder"
-        - $ref: "#/components/parameters/PageIndex"
-        - $ref: "#/components/parameters/PageSize"
-      responses:
-        "200":
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - total
-                  - data
-                properties:
-                  total:
-                    $ref: "#/components/schemas/ByPage/properties/total"
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Course"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-
-  /user/courses:
-    get:
-      operationId: listAuthenticatedUserCourses
-      tags:
-        - Courses
-      summary: List courses owned by the authenticated user
-      description: Retrieve a list of courses owned by the authenticated user.
-      parameters:
-        - name: kind
-          description: Filter courses by kind.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Course/properties/kind"
-        - name: courseSeriesID
-          description: Filter courses by the course series ID.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-        - name: orderBy
-          description: Field by which to order the results.
-          in: query
-          schema:
-            type: string
-            enum:
-              - createdAt
-              - updatedAt
-              - sequenceInCourseSeries
-            default: createdAt
-            examples:
-              - createdAt
-        - $ref: "#/components/parameters/SortOrder"
-        - $ref: "#/components/parameters/PageIndex"
-        - $ref: "#/components/parameters/PageSize"
-      responses:
-        "200":
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - total
-                  - data
-                properties:
-                  total:
-                    $ref: "#/components/schemas/ByPage/properties/total"
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Course"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-    post:
-      operationId: createCourse
-      tags:
-        - Courses
-      summary: Create a course
-      description: |
-        Create a new course owned by the authenticated user.
-
-        `content` must match `kind`: `GuidedCourseContent` for a `guided` course, `PlaygroundCourseContent` for a
-        `playground` course.
-
-        Permission requirements:
-
-        - Only users with the `courseAdmin` role can create courses.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - kind
-                - title
-                - thumbnail
-                - content
-              allOf:
-                - if:
-                    required:
-                      - kind
-                    properties:
-                      kind:
-                        const: guided
-                  then:
-                    properties:
-                      content:
-                        $ref: "#/components/schemas/GuidedCourseContent"
-                - if:
-                    required:
-                      - kind
-                    properties:
-                      kind:
-                        const: playground
-                  then:
-                    properties:
-                      content:
-                        $ref: "#/components/schemas/PlaygroundCourseContent"
-              properties:
-                kind:
-                  $ref: "#/components/schemas/Course/properties/kind"
-                title:
-                  $ref: "#/components/schemas/Course/properties/title"
-                thumbnail:
-                  $ref: "#/components/schemas/Course/properties/thumbnail"
-                content:
-                  $ref: "#/components/schemas/Course/properties/content"
-      responses:
-        "201":
-          description: Successfully created the course.
-          headers:
-            Location:
-              description: Canonical route of the created course.
-              schema:
-                type: string
-                format: uri-reference
-                minLength: 1
-                examples:
-                  - /courses/1
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Course"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-
   /user/courses/playground/copilot-context:
     post:
       operationId: generatePlaygroundCourseCopilotContext
@@ -3252,12 +3064,16 @@ paths:
                 - content
               properties:
                 title:
-                  $ref: "#/components/schemas/Course/properties/title"
+                  type: string
+                  minLength: 1
+                  maxLength: 200
                 thumbnail:
-                  $ref: "#/components/schemas/Course/properties/thumbnail"
+                  type: string
+                  format: uri-reference
+                  minLength: 1
                 content:
                   description: Current, possibly unsaved, playground course content.
-                  $ref: "#/components/schemas/PlaygroundCourseContent"
+                  $ref: "#/components/schemas/Project/properties/files"
                   minProperties: 1
       responses:
         "200":
@@ -3280,203 +3096,6 @@ paths:
           $ref: "#/components/responses/ForbiddenOrQuotaExceeded"
         "429":
           $ref: "#/components/responses/RateLimitExceeded"
-
-  /courses/{courseID}:
-    get:
-      operationId: getCourse
-      tags:
-        - Courses
-      summary: Get a course
-      description: Retrieve details of a specific course.
-      security:
-        - {}
-        - bearerAuth: []
-      parameters:
-        - name: courseID
-          description: ID of the course to get.
-          in: path
-          required: true
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-      responses:
-        "200":
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Course"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
-    patch:
-      operationId: updateCourse
-      tags:
-        - Courses
-      summary: Update a course
-      description: |
-        Update the details of a specific course.
-
-        The course kind is immutable: a `kind` field is accepted only when it matches the course's current kind. `content`
-        is validated against the course's kind (`GuidedCourseContent` or `PlaygroundCourseContent`) and replaced as a
-        whole, never merged.
-
-        Permission requirements:
-
-        - Only users with the `courseAdmin` role can update courses.
-      parameters:
-        - name: courseID
-          description: ID of the course to update.
-          in: path
-          required: true
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              minProperties: 1
-              allOf:
-                - if:
-                    required:
-                      - kind
-                    properties:
-                      kind:
-                        const: guided
-                  then:
-                    properties:
-                      content:
-                        $ref: "#/components/schemas/GuidedCourseContent"
-                - if:
-                    required:
-                      - kind
-                    properties:
-                      kind:
-                        const: playground
-                  then:
-                    properties:
-                      content:
-                        $ref: "#/components/schemas/PlaygroundCourseContent"
-              properties:
-                kind:
-                  $ref: "#/components/schemas/Course/properties/kind"
-                title:
-                  $ref: "#/components/schemas/Course/properties/title"
-                thumbnail:
-                  $ref: "#/components/schemas/Course/properties/thumbnail"
-                content:
-                  $ref: "#/components/schemas/Course/properties/content"
-      responses:
-        "200":
-          description: Successfully updated the course.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Course"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-    delete:
-      operationId: deleteCourse
-      tags:
-        - Courses
-      summary: Delete a course
-      description: |
-        Permanently delete a specific course. The course is also taken out of every course series, and unit, that
-        holds it.
-
-        Permission requirements:
-
-        - Only users with the `courseAdmin` role can delete courses.
-      parameters:
-        - name: courseID
-          description: ID of the course to delete.
-          in: path
-          required: true
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-      responses:
-        "204":
-          description: Successfully deleted the course.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-
-  /users/{username}/courses:
-    get:
-      operationId: listUserCourses
-      tags:
-        - Courses
-      summary: List courses owned by a user
-      description: Retrieve a list of courses owned by the specified user.
-      security: []
-      parameters:
-        - name: username
-          description: Username of the course owner.
-          in: path
-          required: true
-          schema:
-            $ref: "#/components/schemas/User/properties/username"
-        - name: kind
-          description: Filter courses by kind.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Course/properties/kind"
-        - name: courseSeriesID
-          description: Filter courses by the course series ID.
-          in: query
-          schema:
-            $ref: "#/components/schemas/Model/properties/id"
-        - name: orderBy
-          description: Field by which to order the results.
-          in: query
-          schema:
-            type: string
-            enum:
-              - createdAt
-              - updatedAt
-              - sequenceInCourseSeries
-            default: createdAt
-            examples:
-              - createdAt
-        - $ref: "#/components/parameters/SortOrder"
-        - $ref: "#/components/parameters/PageIndex"
-        - $ref: "#/components/parameters/PageSize"
-      responses:
-        "200":
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                  - total
-                  - data
-                properties:
-                  total:
-                    $ref: "#/components/schemas/ByPage/properties/total"
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Course"
-        "301":
-          $ref: "#/components/responses/MovedPermanently"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "404":
-          $ref: "#/components/responses/NotFound"
 
   /course-series:
     get:
@@ -3586,7 +3205,8 @@ paths:
       description: |
         Create a new course series owned by the authenticated user.
 
-        Every course named in `courseIDs` must have the series' `kind`.
+        Every project named in `courseIDs` must belong to the series owner, have the course project type matching
+        the series kind, and be available for membership in this series.
 
         A nonempty `units` divides the series into units. `courseIDs` must then be the course IDs of the units joined in
         order.
@@ -3655,7 +3275,7 @@ paths:
       tags:
         - Course Series
       summary: Get a course series
-      description: Retrieve details of a specific course series.
+      description: Retrieve the series with its accessible course projects in lesson order.
       security:
         - {}
         - bearerAuth: []
@@ -3672,7 +3292,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CourseSeries"
+                $ref: "#/components/schemas/CourseSeriesDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
@@ -3686,7 +3306,8 @@ paths:
         Update the details of a specific course series.
 
         The course series kind is immutable: a `kind` field is accepted only when it matches the series' current kind.
-        Every course named in `courseIDs` must have that kind.
+        Every project named in `courseIDs` must belong to the series owner, have the course project type matching
+        that kind, and belong to at most this series.
 
         `units` replaces the units of the series, each with the `id` it is given. `units` and `courseIDs` each change
         only themselves, and one left out keeps its value: an empty `units` leaves the series undivided, with its
@@ -8911,110 +8532,6 @@ components:
       examples:
         - guided
 
-    Course:
-      description: Educational course with learning content.
-      type: object
-      required:
-        - id
-        - createdAt
-        - updatedAt
-        - owner
-        - kind
-        - title
-        - thumbnail
-        - content
-      allOf:
-        - if:
-            required:
-              - kind
-            properties:
-              kind:
-                const: guided
-          then:
-            properties:
-              content:
-                $ref: "#/components/schemas/GuidedCourseContent"
-        - if:
-            required:
-              - kind
-            properties:
-              kind:
-                const: playground
-          then:
-            properties:
-              content:
-                $ref: "#/components/schemas/PlaygroundCourseContent"
-      properties:
-        id:
-          $ref: "#/components/schemas/Model/properties/id"
-        createdAt:
-          $ref: "#/components/schemas/Model/properties/createdAt"
-        updatedAt:
-          $ref: "#/components/schemas/Model/properties/updatedAt"
-        owner:
-          description: Username of the course's owner.
-          $ref: "#/components/schemas/User/properties/username"
-        kind:
-          description: Kind of the course. Immutable after creation.
-          $ref: "#/components/schemas/CourseKind"
-        title:
-          description: Title of the course.
-          type: string
-          minLength: 1
-          maxLength: 200
-          examples:
-            - Introduction to XGo
-        thumbnail:
-          description: Thumbnail reference of the course.
-          type: string
-          format: uri-reference
-          minLength: 1
-          examples:
-            - kodo://xbuilder-usercontent-test/files/FvYyHLNrtx8qFHSwnLjEe57UA2fF-2824936
-        content:
-          description: |
-            Kind-specific course content, selected by `kind`: `GuidedCourseContent` for a `guided` course,
-            `PlaygroundCourseContent` for a `playground` course. The API validates only the top-level shape; internals
-            follow the [Tutorial content-format contract](./develop/tutorial-v2/course-storage.md) and stay opaque to
-            the API and storage.
-          type: object
-
-    GuidedCourseContent:
-      description: Content of a `guided` course, driven by Copilot.
-      type: object
-      required:
-        - entrypoint
-        - prompt
-      properties:
-        entrypoint:
-          description: Starting entrypoint of the course.
-          type: string
-          format: uri-reference
-          minLength: 1
-          examples:
-            - /editor/john/loop
-        prompt:
-          description: Prompt text for the course (used for copilot assistance).
-          type: string
-          maxLength: 12000
-          examples:
-            - Learn the basics of XGo programming language
-
-    PlaygroundCourseContent:
-      description: |
-        Content of a `playground` course, driven by course code: a file collection mapping file paths to universal URLs.
-        The referenced files form the Tutorial project; its layout is owned by the
-        [Tutorial Class Framework contract](./develop/tutorial-v2/tutorial-class-framework.go). An empty collection is
-        valid, so a course can be created before its files are uploaded.
-      type: object
-      additionalProperties:
-        type: string
-        format: uri-reference
-      examples:
-        - main_course.gox: kodo://xbuilder-usercontent-test/files/FvYyHLNrtx8qFHSwnLjEe57UA2fF-2824936
-          project/Lita.spx: kodo://xbuilder-usercontent-test/files/FoSC8ngQn_jzAIPBqCp9VZLBVkSq-52661
-          assets/videos/step-to/index.json: data:application/json,%7B%22path%22%3A%22step-to.mp4%22%7D
-
     CourseSeries:
       description: Collection of related courses.
       type: object
@@ -9066,7 +8583,7 @@ components:
           examples:
             - A series of courses on XBuilder programming.
         courseIDs:
-          description: Array of course IDs included in this series.
+          description: Ordered course Project IDs. Reads omit deleted projects and projects the caller cannot access.
           type: array
           uniqueItems: true
           items:
@@ -9086,6 +8603,40 @@ components:
           format: int32
           examples:
             - 1
+
+    CourseSeriesDetail:
+      allOf:
+        - $ref: "#/components/schemas/CourseSeries"
+        - type: object
+          required: [courses]
+          properties:
+            courses:
+              description: Accessible course projects, in the same order as courseIDs.
+              type: array
+              items:
+                $ref: "#/components/schemas/CourseSeriesProject"
+
+    CourseSeriesProject:
+      type: object
+      required: [id, createdAt, updatedAt, owner, name, displayName, thumbnail, type]
+      properties:
+        id:
+          $ref: "#/components/schemas/Project/properties/id"
+        createdAt:
+          $ref: "#/components/schemas/Project/properties/createdAt"
+        updatedAt:
+          $ref: "#/components/schemas/Project/properties/updatedAt"
+        owner:
+          $ref: "#/components/schemas/Project/properties/owner"
+        name:
+          $ref: "#/components/schemas/Project/properties/name"
+        displayName:
+          $ref: "#/components/schemas/Project/properties/displayName"
+        thumbnail:
+          $ref: "#/components/schemas/Project/properties/thumbnail"
+        type:
+          type: string
+          enum: [guided-course, playground-course]
 
     CourseSeriesUnit:
       description: A unit of a course series, a titled run of its courses.
@@ -9112,7 +8663,7 @@ components:
           examples:
             - Running, moving and planning routes
         courseIDs:
-          description: IDs of the courses in the unit, in order.
+          description: Accessible course Project IDs in unit order.
           type: array
           uniqueItems: true
           items:

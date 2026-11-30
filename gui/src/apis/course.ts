@@ -1,3 +1,4 @@
+import type { CourseKind } from './course-series'
 import { client, type ByPage, type FileCollection, type PaginationParams } from './common'
 
 export const courseTitleMaxLength = 200
@@ -9,7 +10,7 @@ export const courseTitleMaxLength = 200
 export const coursePromptMaxLength = 12000
 
 /** The way a Course is delivered to the learner. */
-export type CourseKind = 'guided' | 'playground'
+export type { CourseKind } from './course-series'
 
 export type CourseBase = {
   /** Unique identifier */

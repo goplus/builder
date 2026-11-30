@@ -2,41 +2,27 @@ import type { FileCollection } from "./base";
 
 export type CourseKind = "guided" | "playground";
 
-export type CourseBase = {
+export type CourseSeriesProject = {
   id: string;
   owner: string;
-  kind: CourseKind;
-  title: string;
+  name: string;
+  type: "guided-course" | "playground-course";
+  displayName: string;
   thumbnail: string;
   createdAt: string;
   updatedAt: string;
 };
 
-export type GuidedCourse = CourseBase & {
-  kind: "guided";
-  content: {
-    entrypoint: string;
-    prompt: string;
-  };
+/** Current unsaved Playground project content used to generate its Copilot context. */
+export type GeneratePlaygroundCourseCopilotContextParams = {
+  title: string;
+  thumbnail: string;
+  content: FileCollection;
 };
-
-/** Current unsaved Playground Course content used to generate its Copilot context. */
-export type GeneratePlaygroundCourseCopilotContextParams = Pick<
-  PlaygroundCourse,
-  "title" | "thumbnail" | "content"
->;
 
 export type GeneratePlaygroundCourseCopilotContextResult = {
   copilotContext: string;
 };
-
-export type PlaygroundCourse = CourseBase & {
-  kind: "playground";
-  /** An opaque Tutorial-project file collection. */
-  content: FileCollection;
-};
-
-export type Course = GuidedCourse | PlaygroundCourse;
 
 export type CourseSeries = {
   id: string;
@@ -56,6 +42,10 @@ export type CourseSeries = {
   updatedAt: string;
 };
 
+export type CourseSeriesDetail = CourseSeries & {
+  courses: CourseSeriesProject[];
+};
+
 /** A unit of a course series: a titled run of its courses. */
 export type CourseSeriesUnit = {
   /** Identifier of the unit within its series, chosen by the client that creates it. */
@@ -64,12 +54,6 @@ export type CourseSeriesUnit = {
   courseIDs: string[];
 };
 
-export type AddCourseParams =
-  | Pick<GuidedCourse, "kind" | "title" | "thumbnail" | "content">
-  | Pick<PlaygroundCourse, "kind" | "title" | "thumbnail" | "content">;
-export type UpdateCourseParams =
-  | Pick<GuidedCourse, "title" | "thumbnail" | "content">
-  | Pick<PlaygroundCourse, "title" | "thumbnail" | "content">;
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
   "kind" | "title" | "thumbnail" | "description" | "courseIDs" | "order"
@@ -87,15 +71,6 @@ export type UpdateCourseSeriesParams = Partial<
   }
 >;
 
-export type ListCoursesParams = {
-  kind?: CourseKind;
-  courseSeriesID?: string;
-  pageIndex: number;
-  pageSize: number;
-  orderBy?: "createdAt" | "updatedAt" | "sequenceInCourseSeries";
-  sortOrder?: "asc" | "desc";
-};
-
 export type ListCourseSeriesParams = {
   kind?: CourseKind;
   pageIndex: number;
@@ -109,7 +84,7 @@ export type ByPage<T> = {
   data: T[];
 };
 
-/** HTTP APIs provided by builder-backend for Course and Course Series data. */
+/** HTTP APIs provided by builder-backend for course series and Playground Copilot context. */
 export interface CourseApis {
   /** `POST /user/courses/playground/copilot-context`. Generates an editable context. */
   generatePlaygroundCourseCopilotContext(
@@ -117,36 +92,8 @@ export interface CourseApis {
     signal?: AbortSignal,
   ): Promise<GeneratePlaygroundCourseCopilotContextResult>;
 
-  /** `GET /courses/{courseID}` */
-  getCourse(id: string, signal?: AbortSignal): Promise<Course>;
-
-  /** `GET /courses` */
-  listCourses(
-    params: ListCoursesParams,
-    signal?: AbortSignal,
-  ): Promise<ByPage<Course>>;
-
-  /** `GET /user/courses` */
-  listSignedInUserCourses(
-    params: ListCoursesParams,
-    signal?: AbortSignal,
-  ): Promise<ByPage<Course>>;
-
-  /** `POST /user/courses` */
-  addCourse(params: AddCourseParams, signal?: AbortSignal): Promise<Course>;
-
-  /** `PATCH /courses/{courseID}`. Course kind cannot be changed. */
-  updateCourse(
-    id: string,
-    params: UpdateCourseParams,
-    signal?: AbortSignal,
-  ): Promise<Course>;
-
-  /** `DELETE /courses/{courseID}` */
-  deleteCourse(id: string, signal?: AbortSignal): Promise<void>;
-
   /** `GET /course-series/{courseSeriesID}` */
-  getCourseSeries(id: string, signal?: AbortSignal): Promise<CourseSeries>;
+  getCourseSeries(id: string, signal?: AbortSignal): Promise<CourseSeriesDetail>;
 
   /** `GET /course-series` */
   listCourseSeries(
