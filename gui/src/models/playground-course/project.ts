@@ -58,7 +58,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   /** The embedded SPX game that the learner edits and runs. */
-  project = new SpxProject()
+  project = new SpxProject(undefined, undefined, this.mutex)
 
   /** Course settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundCourseProjectConfig = {
@@ -134,20 +134,25 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     if (index == null) throw new Error(`file ${configFilePath} not found`)
     const courseFile = files[mainCourseFilePath]
     if (courseFile == null) throw new Error(`file ${mainCourseFilePath} not found`)
-    const courseCode = await toText(courseFile, signal)
-    const config = playgroundCourseProjectConfigSchema.parse(await toConfig(index, signal))
+    const [rawConfig, courseCode, loadedVideos, loadedImages] = await Promise.all([
+      toConfig(index, signal),
+      toText(courseFile, signal),
+      Video.loadAll(files, signal),
+      Image.loadAll(files, signal)
+    ])
+    const config = playgroundCourseProjectConfigSchema.parse(rawConfig)
     const videos: Video[] = []
-    for (const video of await Video.loadAll(files, signal)) {
+    for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
       videos.push(video)
     }
     const images: Image[] = []
-    for (const image of await Image.loadAll(files, signal)) {
+    for (const image of loadedImages) {
       image.setName(ensureValidImageName(image.name, images))
       images.push(image)
     }
 
-    const project = new SpxProject()
+    const project = new SpxProject(undefined, undefined, this.mutex)
     try {
       await project.loadFiles(unprefixFiles(files, config.project.root))
       signal?.throwIfAborted()
@@ -188,11 +193,9 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(() =>
-      this.project.mutex.runExclusive(() => {
-        signal?.throwIfAborted()
-        return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
-      })
-    )
+    return this.mutex.runExclusive(() => {
+      signal?.throwIfAborted()
+      return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
+    })
   }
 }

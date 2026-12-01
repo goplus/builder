@@ -350,7 +350,7 @@ export class SpxProject extends Disposable implements IProject {
    * Mutex for transaction operations on the project.
    * Use this to ensure transactional operations atomicity.
    */
-  mutex = new Mutex()
+  readonly mutex: Mutex
 
   // In project editor, we use `bindScreenshotTaker` to register a screenshot taker and
   // update thumbnail automatically. That way, the thumbnail will always reflect the latest changes
@@ -394,8 +394,9 @@ export class SpxProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
-  constructor(owner?: string, name?: string) {
+  constructor(owner?: string, name?: string, mutex = new Mutex()) {
     super()
+    this.mutex = mutex
     const reactiveThis = reactive(this) as this
     this.owner = owner
     this.name = name
@@ -594,6 +595,7 @@ export class SpxProject extends Disposable implements IProject {
   /** Export metadata & game files */
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
+      this.getSignal().throwIfAborted()
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
       // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
       // For more details, see https://github.com/goplus/builder/issues/1807 .

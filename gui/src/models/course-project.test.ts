@@ -58,17 +58,19 @@ describe('course project models', () => {
         copilotContext: '',
         inEditorPath: ''
       }),
-      'main_course.gox': fromText('main_course.gox', 'playVideo "story"'),
+      'main_course.gox': fromText('main_course.gox', 'playVideo "story%25"'),
       'exercise/assets/index.json': fromConfig('index.json', { fontPreferences: ['default'] }),
       'exercise/main.spx': fromText('main.spx', 'println "Hello"'),
-      'assets/videos/story/index.json': fromConfig('index.json', { path: 'original.webm' }),
-      'assets/videos/story/original.webm': fromText('original.webm', 'video')
+      'assets/images/封面%2F.1/index.json': fromConfig('index.json', { path: 'media/original.svg' }),
+      'assets/images/封面%2F.1/media/original.svg': fromText('original.svg', '<svg/>'),
+      'assets/videos/story%25/index.json': fromConfig('index.json', { path: 'original.webm' }),
+      'assets/videos/story%25/original.webm': fromText('original.webm', 'video')
     }
     await project.load({ metadata, files: { ...files, 'README.md': fromText('README.md', 'Repository notes') } })
     const learnerProject = project.project
     const originalVideo = project.videos[0]
     await expect(
-      project.loadFiles({ ...files, 'assets/images/cover/index.json': fromConfig('index.json', {}) })
+      project.loadFiles({ ...files, 'assets/images/封面%2F.1/index.json': fromConfig('index.json', {}) })
     ).rejects.toThrow()
     expect(project.project).toBe(learnerProject)
     expect(learnerProject.isDisposed).toBe(false)
@@ -77,10 +79,10 @@ describe('course project models', () => {
     expect(loaded['README.md']).toBeUndefined()
     expect(loaded['exercise/assets/index.json']).toBeDefined()
     expect(await toText(loaded['exercise/main.spx']!)).toBe('println "Hello"')
-    expect(await toText(loaded['main_course.gox']!)).toBe('playVideo "story"')
+    expect(await toText(loaded['main_course.gox']!)).toBe('playVideo "story%25"')
     const edit = project.project.mutex.runExclusive(async () => {
       await Promise.resolve()
-      project.setCourseCode('playVideo "story"\n')
+      project.setCourseCode('playVideo "story%25"\n')
     })
     const exported = await project.export()
     await edit
@@ -91,20 +93,44 @@ describe('course project models', () => {
     expect(decoded.metadata.type).toBe(project.type)
     const imported = new PlaygroundCourseProject()
     await imported.load(decoded)
-    expect(imported.courseCode).toBe('playVideo "story"\n')
-    expect(imported.videos[0].file.name).toBe('original.webm')
-    expect(await toConfig(imported.exportFiles()['assets/videos/story/index.json']!)).toEqual({
-      path: 'original.webm',
+    expect(imported.courseCode).toBe('playVideo "story%25"\n')
+    expect(imported.images[0].name).toBe('封面%2F.1')
+    expect(imported.videos[0].name).toBe('story%25')
+    expect(imported.images[0].file.name).toBe('image.svg')
+    expect(await toText(imported.images[0].file)).toBe('<svg/>')
+    expect(imported.videos[0].file.name).toBe('video.webm')
+    expect(await toText(imported.videos[0].file)).toBe('video')
+    expect(await toConfig(imported.exportFiles()['assets/videos/story%25/index.json']!)).toEqual({
+      path: 'video.webm',
       builder_id: project.videos[0].id
     })
     imported.removeVideo(imported.videos[0].id)
-    expect(imported.exportFiles()['assets/videos/story/index.json']).toBeUndefined()
-    expect(imported.exportFiles()['assets/videos/story/original.webm']).toBeUndefined()
+    expect(imported.exportFiles()['assets/videos/story%25/index.json']).toBeUndefined()
+    expect(imported.exportFiles()['assets/videos/story%25/video.webm']).toBeUndefined()
     imported.dispose()
     const video = project.videos[0]
     project.dispose()
     expect(video._project).toBeNull()
     expect(project.project.isDisposed).toBe(true)
+  })
+
+  it('serializes learner exports with course edits and cancels exports queued behind a reload', async () => {
+    const course = new PlaygroundCourseProject()
+    const game = course.project
+    expect(game.mutex).toBe(course.mutex)
+
+    const edit = course.mutex.runExclusive(() => game.stage.setCode('println "updated"'))
+    const exported = await game.export()
+    await edit
+    expect(await toText(exported.files['main.spx']!)).toBe('println "updated"')
+
+    const reload = course.mutex.runExclusive(() => course.loadFiles(course.exportFiles()))
+    const staleExport = game.export()
+    await expect(staleExport).rejects.toThrow()
+    await reload
+    expect(course.project).not.toBe(game)
+    expect(course.project.mutex).toBe(course.mutex)
+    course.dispose()
   })
 
   it('keeps a loaded project intact after an invalid import', async () => {

@@ -47,7 +47,6 @@ export class Video {
   setName(name: string) {
     const error = validateVideoName(name, this._project)
     if (error != null) throw new Error(`invalid video name ${name}: ${error.en}`)
-    if (name !== this.name) this.loadedPath = null
     this.name = name
   }
 
@@ -84,13 +83,10 @@ export class Video {
   /** The source file for this video. */
   file!: File
   setFile(file: File) {
-    if (file !== this.file) this.loadedPath = null
     this.file = file
     const size = file.meta.videoSize
     this.setDimensions(size?.width ?? null, size?.height ?? null)
   }
-
-  private loadedPath: string | null = null
 
   constructor(name: string, file: File, inits?: VideoInits) {
     this.id = inits?.id ?? nanoid()
@@ -109,9 +105,7 @@ export class Video {
     if (file.meta.videoSize == null && isValidVideoDimensions(width, height)) {
       file.meta.videoSize = { width: width!, height: height! }
     }
-    const video = new Video(name, file, { id })
-    video.loadedPath = path
-    return video
+    return new Video(name, file, { id })
   }
 
   static async loadAll(files: Files, signal?: AbortSignal) {
@@ -124,15 +118,15 @@ export class Video {
 
   export(): Files {
     const assetPath = getVideoAssetPath(this.name)
-    const path = this.loadedPath ?? this.name + extname(this.file.name)
-    const config: RawVideoConfig = { path: path, builder_id: this.id }
+    const path = `video${extname(this.file.name)}`
+    const config: RawVideoConfig = { path, builder_id: this.id }
     if (this.width != null && this.height != null) {
       config.width = this.width
       config.height = this.height
     }
     return {
       [join(assetPath, videoConfigFileName)]: fromConfig(videoConfigFileName, config),
-      [resolve(assetPath, path)]: this.file
+      [join(assetPath, path)]: this.file
     }
   }
 }

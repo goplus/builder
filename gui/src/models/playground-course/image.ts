@@ -42,18 +42,14 @@ export class Image {
   setName(name: string) {
     const error = validateImageName(name, this._project)
     if (error != null) throw new Error(`invalid image name ${name}: ${error.en}`)
-    if (name !== this.name) this.loadedPath = null
     this.name = name
   }
 
   /** The source file for this image. */
   file: File
   setFile(file: File) {
-    if (file !== this.file) this.loadedPath = null
     this.file = file
   }
-
-  private loadedPath: string | null = null
 
   constructor(name: string, file: File, inits?: ImageInits) {
     this.id = inits?.id ?? nanoid()
@@ -69,9 +65,7 @@ export class Image {
     const { builder_id: id, path } = rawImageConfigSchema.parse(await toConfig(configFile, signal))
     const file = files[resolve(pathPrefix, path)]
     if (file == null) throw new Error(`file ${path} for image ${name} not found`)
-    const image = new Image(name, file, { id })
-    image.loadedPath = path
-    return image
+    return new Image(name, file, { id })
   }
 
   static async loadAll(files: Files, signal?: AbortSignal) {
@@ -84,11 +78,11 @@ export class Image {
 
   export(): Files {
     const assetPath = getImageAssetPath(this.name)
-    const path = this.loadedPath ?? this.name + extname(this.file.name)
-    const config: RawImageConfig = { path: path, builder_id: this.id }
+    const path = `image${extname(this.file.name)}`
+    const config: RawImageConfig = { path, builder_id: this.id }
     return {
       [join(assetPath, imageConfigFileName)]: fromConfig(imageConfigFileName, config),
-      [resolve(assetPath, path)]: this.file
+      [join(assetPath, path)]: this.file
     }
   }
 }

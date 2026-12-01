@@ -15,7 +15,9 @@ export const projectInstructionsMaxLength = 400
 export enum ProjectType {
   /** 2D game project based on spx. */
   Game = 'game',
+  /** Copilot guides learners step by step through tasks in the XBuilder UI. */
   GuidedCourse = 'guided-course',
+  /** Course code sets goals that learners work toward by editing the course project. */
   PlaygroundCourse = 'playground-course'
 }
 
