@@ -54,7 +54,140 @@ function fixture(): EditingDiagnosticPresentationOptions {
   }
 }
 
+function finalBlockFixture(parenthesized: boolean, suffix = '\n'): EditingDiagnosticPresentationOptions {
+  const command = parenthesized ? 'glide(\n\t\t100,\n\t\t200,\n\t\t1,\n\t)' : 'glide 100,\n\t\t200,\n\t\t1'
+  const baselineSource = `onStart => {\n\t${command}\n\tprintln unknownName\n}${suffix}`
+  const start = baselineSource.indexOf(parenthesized ? '\t\t1,' : '\t\t200,') + 2
+  const width = parenthesized ? 1 : 3
+  const source = baselineSource.slice(0, start) + baselineSource.slice(start + width)
+  const baselineCall = {
+    start: baselineSource.indexOf('glide'),
+    end: parenthesized
+      ? baselineSource.indexOf('\t)') + 2
+      : baselineSource.indexOf('\n', baselineSource.indexOf('\t\t1'))
+  }
+  const call = { start: baselineCall.start, end: baselineCall.end - width }
+  const block = { start: source.indexOf('{'), end: source.indexOf('}') + 1 }
+  const point = position(source, start)
+  const eof = position(source, source.length)
+  const messages = [
+    ...(parenthesized ? ["expected ')', found 'EOF'"] : []),
+    "expected ';', found 'EOF'",
+    "expected '}', found 'EOF'",
+    "missing ',' in argument list"
+  ]
+  return {
+    baselineSource,
+    source,
+    baselineCall,
+    call,
+    block,
+    edits: [{ start, end: start + width, text: '' }],
+    baseline: [problem(baselineSource, 'unknownName', 'undefined: unknownName')],
+    diagnostics: [
+      problem(source, ',', "expected operand, found ','", {
+        sourceRange: { start: point, end: point },
+        range: { start: point, end: position(source, start + 1) }
+      }),
+      ...messages.map((message) =>
+        problem(source, '}', message, {
+          sourceRange: { start: eof, end: eof },
+          range: { start: eof, end: eof }
+        })
+      ),
+      problem(source, ',', 'compileExpr failed: unknown - *ast.BadExpr', {
+        sourceRange: { start: point, end: eof },
+        range: { start: point, end: eof }
+      })
+    ]
+  }
+}
+
 describe('Diagnostics during an isolated call edit', () => {
+  it('defers zero-width parser recovery at final EOF after a trailing newline', () => {
+    const input = fixture()
+    const baselineSource = input.baselineSource.slice(0, input.baselineSource.indexOf('\nprintln afterBlock')) + '\n'
+    const source = input.source.slice(0, input.source.indexOf('\nprintln afterBlock')) + '\n'
+    const eof = position(source, source.length)
+    const recovery = problem(source, '}', "expected ';', found 'EOF'", {
+      sourceRange: { start: eof, end: eof },
+      range: { start: eof, end: eof }
+    })
+    const result = presentEditingDiagnostics({
+      ...input,
+      baselineSource,
+      source,
+      diagnostics: [input.diagnostics[0], recovery]
+    })
+    expect(result.map((item) => item.message)).toEqual(['undefined: unknownName'])
+  })
+
+  it.each([
+    ['bare', false, '\n'],
+    ['bare with trailing blank lines', false, '\n\n\t \r\n  '],
+    ['parenthesized', true, '\n'],
+    ['parenthesized with trailing blank lines', true, '\n\n\t \r\n  ']
+  ] as const)('defers final EOF cascades for %s while keeping the independent error', (_, parenthesized, suffix) => {
+    const input = finalBlockFixture(parenthesized, suffix)
+    expect(presentEditingDiagnostics(input).map((item) => item.message)).toEqual(['undefined: unknownName'])
+    const revealed = presentEditingDiagnostics({ ...input, defer: false })
+    expect(revealed.slice(0, input.diagnostics.length)).toEqual(input.diagnostics)
+    expect(revealed.filter((item) => item.message === 'undefined: unknownName')).toHaveLength(1)
+  })
+
+  it.each([
+    ['a following statement', '\nprintln "after"\n'],
+    ['another block', '\nonStart => {\n\tprintln "other"\n}\n'],
+    ['a trailing comment', '\n// a later comment\n']
+  ])('does not extend EOF recovery through %s', (_, suffix) => {
+    const input = finalBlockFixture(false, suffix)
+    const eofErrors = input.diagnostics.slice(1, -1)
+    const result = presentEditingDiagnostics(input)
+    expect(result.slice(0, eofErrors.length)).toEqual(eofErrors)
+    expect(result.filter((item) => item.message === 'undefined: unknownName')).toHaveLength(1)
+  })
+
+  it('keeps runtime, unrecognized and pre-existing parser diagnostics at final EOF', () => {
+    const input = finalBlockFixture(false, '\n\n\t ')
+    const existing = input.diagnostics[1]
+    const baselineEof = position(input.baselineSource, input.baselineSource.length)
+    const baselineExisting = {
+      ...existing,
+      sourceRange: { start: baselineEof, end: baselineEof },
+      range: { start: baselineEof, end: baselineEof }
+    }
+    const runtime = { ...existing, origin: 'runtime' as const }
+    const unrecognized = { ...existing, message: 'unrecognized parser failure at EOF' }
+    const result = presentEditingDiagnostics({
+      ...input,
+      baseline: [...input.baseline, baselineExisting],
+      diagnostics: [...input.diagnostics, runtime, unrecognized]
+    })
+    expect(result.slice(0, 3)).toEqual([existing, runtime, unrecognized])
+    expect(result[0]).toBe(existing)
+    expect(result.filter((item) => item.message === 'undefined: unknownName')).toHaveLength(1)
+  })
+
+  it('keeps a nonzero diagnostic spanning the last trailing whitespace before EOF', () => {
+    const input = finalBlockFixture(false, '\n\n\t ')
+    const end = position(input.source, input.source.length)
+    const nonzero = {
+      ...input.diagnostics[1],
+      sourceRange: { start: position(input.source, input.source.length - 1), end },
+      range: { start: position(input.source, input.source.length - 1), end }
+    }
+    const result = presentEditingDiagnostics({ ...input, diagnostics: [...input.diagnostics, nonzero] })
+    expect(result).toContain(nonzero)
+    expect(result.filter((item) => item.message === 'undefined: unknownName')).toHaveLength(1)
+  })
+
+  it('keeps final EOF errors visible without a current local syntax anchor', () => {
+    const input = finalBlockFixture(false)
+    const independent = problem(input.source, 'unknownName', 'undefined: unknownName')
+    const diagnostics = [...input.diagnostics.slice(1, -1), independent]
+    expect(presentEditingDiagnostics({ ...input, diagnostics })).toEqual(diagnostics)
+  })
+
   it.each([false, true])(
     'handles actual SPX zero-width parser cascades immediately after the closing brace (independent=%s)',
     (independent) => {

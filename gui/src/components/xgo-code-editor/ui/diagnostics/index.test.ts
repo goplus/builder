@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, shallowRef } from 'vue'
 import { fromText, type Files } from '@/models/common/file'
 import { DiagnosticSeverity, type Diagnostic, type Position } from '../../common'
+import type { ProvidedDiagnostic } from '../../diagnostics'
 import type { CodeEditorUIController } from '../code-editor-ui'
 import { DiagnosticsController } from '.'
 
@@ -36,6 +37,24 @@ function problemAt(source: string, target: string, message: string, options: Par
 function problemAtOffset(source: string, offset: number, message: string, length = 1): Diagnostic {
   const range = { start: positionAt(source, offset), end: positionAt(source, offset + length) }
   return { ...problem(message), range, sourceRange: range }
+}
+
+function providedProblem(diagnostic: Diagnostic, token: string): ProvidedDiagnostic {
+  const range = diagnostic.sourceRange ?? diagnostic.range
+  return {
+    ...diagnostic,
+    lspDiagnostic: {
+      range: {
+        start: { line: range.start.line - 1, character: range.start.column - 1 },
+        end: { line: range.end.line - 1, character: range.end.column - 1 }
+      },
+      severity: 1,
+      message: diagnostic.message,
+      code: 'missing-argument',
+      source: 'xgols',
+      data: { token, fixes: [{ title: 'Complete argument', edit: { text: '100' } }], opaque: { version: 2 } }
+    }
+  }
 }
 
 function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initialSource = 'onStart {\n\tstep 10\n}\n') {
@@ -187,6 +206,113 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     }
   }
 }
+
+describe('Current diagnostics for quickfixes', () => {
+  it.each([true, false])(
+    'keeps the latest complete LSP payload and object identities (simpleMode=%s)',
+    async (simpleMode) => {
+      const diagnostic = providedProblem(problem(), 'current-report')
+      const report = [diagnostic]
+      const test = setup(simpleMode, report)
+      expect(test.controller.currentDiagnostics).toBeNull()
+      await test.settle()
+      expect(test.controller.currentDiagnostics).toBe(report)
+      expect(test.controller.currentDiagnostics?.[0]).toBe(diagnostic)
+      expect(test.controller.currentDiagnostics?.[0].lspDiagnostic).toBe(diagnostic.lspDiagnostic)
+      expect(test.controller.currentDiagnostics?.[0].lspDiagnostic?.data).toBe(diagnostic.lspDiagnostic?.data)
+      expect(test.controller.currentDiagnostics?.[0].lspDiagnostic?.data).toEqual({
+        token: 'current-report',
+        fixes: [{ title: 'Complete argument', edit: { text: '100' } }],
+        opaque: { version: 2 }
+      })
+      expect(test.controller.currentDiagnostics).toBe(test.controller.currentDiagnostics)
+    }
+  )
+
+  it.each([true, false])(
+    'does not offer retained raw results before the current code and project are checked (simpleMode=%s)',
+    async (simpleMode) => {
+      const source = 'onStart {\n\tstep 10\n}\n'
+      const edited = source.replace('step 10', 'step')
+      const previous = providedProblem(problem('Previous report'), 'before-edit')
+      const current = providedProblem(problem('Current report'), 'after-edit')
+      const test = setup(simpleMode, [previous], source)
+      await test.settle()
+      expect(test.controller.currentDiagnostics?.[0]).toBe(previous)
+
+      let finish!: (value: Diagnostic[]) => void
+      test.provideDiagnostics.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve
+          })
+      )
+      test.edit(edited)
+      expect(test.controller.currentDiagnostics).toBeNull()
+      expect(test.controller.diagnostics?.[0]).toBe(previous)
+      await test.settle()
+      expect(test.controller.currentDiagnostics).toBeNull()
+      expect(test.controller.diagnostics?.[0]).toBe(previous)
+      const currentReport = [current]
+      test.diagnostics.value = currentReport
+      finish(currentReport)
+      await test.settle()
+      expect(test.controller.currentDiagnostics).toBe(currentReport)
+
+      test.setOwnerSource('project writes have not caught up')
+      expect(test.controller.currentDiagnostics).toBeNull()
+      expect(test.controller.diagnostics?.[0]).toBe(current)
+      test.setOwnerSource(edited)
+      expect(test.controller.currentDiagnostics).toBe(currentReport)
+
+      let finishExternalChange!: (value: Diagnostic[]) => void
+      test.provideDiagnostics.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishExternalChange = resolve
+          })
+      )
+      test.changeOtherFile()
+      expect(test.controller.currentDiagnostics).toBeNull()
+      await test.settle()
+      expect(test.controller.currentDiagnostics).toBeNull()
+      const checkedExternalChange = [providedProblem(problem('Context changed'), 'after-project-change')]
+      test.diagnostics.value = checkedExternalChange
+      finishExternalChange(checkedExternalChange)
+      await test.settle()
+      expect(test.controller.currentDiagnostics).toBe(checkedExternalChange)
+      test.switchDocument()
+      expect(test.controller.currentDiagnostics).toBeNull()
+    }
+  )
+
+  it('keeps a visible current provided diagnostic intact while excluding mapped decoration clones from quickfixes', async () => {
+    const source = 'onStart {\n\tglide 100,50,1\n\tprintln unknownName\n}\n'
+    const edited = source.replace('50', '')
+    const baseline = providedProblem(problemAt(source, 'unknownName', 'undefined: unknownName'), 'baseline')
+    const independent = providedProblem(problemAt(edited, 'unknownName', 'undefined: unknownName'), 'current')
+    const local = providedProblem(problemAt(edited, ',,', "expected operand, found ','"), 'current-local')
+    const report = [local, independent]
+    const test = setup(true, [baseline], source)
+    await test.settle()
+    test.diagnostics.value = report
+    test.edit(edited)
+    expect(test.controller.currentDiagnostics).toBeNull()
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    expect(test.controller.diagnostics?.[0]).toBe(independent)
+    expect(test.controller.diagnostics?.[0].lspDiagnostic).toBe(independent.lspDiagnostic)
+    expect(test.controller.currentDiagnostics).toBe(report)
+    expect(test.controller.currentDiagnostics?.[1]).toBe(independent)
+
+    test.edit(edited.replace('100,', '100,\n\t\t'))
+    const displayed = test.controller.diagnostics?.find((diagnostic) => diagnostic.message === independent.message)
+    expect(displayed?.range.start.line).toBe(4)
+    expect(displayed).not.toBe(independent)
+    expect(displayed?.lspDiagnostic).toBe(independent.lspDiagnostic)
+    expect(test.controller.currentDiagnostics).toBeNull()
+  })
+})
 
 describe('Simple Mode diagnostic feedback', () => {
   it.each([true, false])(

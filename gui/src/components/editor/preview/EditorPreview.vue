@@ -304,6 +304,7 @@ async function checkAndNotifyCodeError() {
   const r = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, async (signal) => {
     if (props.simpleMode) {
       await editorCtx.project.mutex.runExclusive(async () => {})
+      // Wait for the synchronized project to reach the language-service context.
       await nextTick()
       signal.throwIfAborted()
     }
@@ -363,6 +364,7 @@ async function executeRun(action: 'run' | 'rerun') {
   exitGuard.value = 'idle'
   runnerState.value = 'loading'
   lastPanicOutput.value = null
+  // Wait for the runner surface to mount after entering the loading state.
   await nextTick()
   const surface = await untilNotNull(projectRunnerSurfaceRef)
   runtime.value.clearOutputs()

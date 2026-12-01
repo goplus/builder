@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Position } from '../../common'
 import { InlayHintKind, type InlayHintItem } from '../../inlay-hint'
+import { findCalls } from '../call-context'
 import {
   callHasMissingArguments,
   createCallParameterBinding,
@@ -108,6 +109,147 @@ describe('call-bound parameter labels', () => {
     })
     expect(next.source).toBe('glide 100, 200, \n')
   })
+
+  it('keeps a deleted terminal argument before a following println statement', () => {
+    const source = 'glide 100, 200, 1\nprintln "done"\n'
+    const terminal = source.indexOf('1\n')
+    const hints = [
+      hintAt(source, source.indexOf('100'), 'x'),
+      hintAt(source, source.indexOf('200'), 'y'),
+      hintAt(source, terminal, 'secs')
+    ]
+    const next = replaceArgument(source, hints, terminal, 1)
+    const recovered = [
+      hintAt(next.source, next.source.indexOf('100'), 'target'),
+      hintAt(next.source, next.source.indexOf('println'), 'secs')
+    ]
+    const merged = mergeCallParameterHints(next.binding, recovered)
+    expect(merged).toHaveLength(3)
+    expect(labelsByPosition(merged)).toEqual({
+      x: positionAt(next.source, next.source.indexOf('100')),
+      y: positionAt(next.source, next.source.indexOf('200')),
+      secs: positionAt(next.source, terminal)
+    })
+    expect(next.source).toBe('glide 100, 200, \nprintln "done"\n')
+  })
+
+  it('keeps the bounded empty tail and remaps anchors after another edit in an earlier argument', () => {
+    const source = 'glide 100, 200, 1\nprintln "done"\n'
+    const terminal = source.indexOf('1\n')
+    const hints = [
+      hintAt(source, source.indexOf('100'), 'x'),
+      hintAt(source, source.indexOf('200'), 'y'),
+      hintAt(source, terminal, 'secs')
+    ]
+    const empty = replaceArgument(source, hints, terminal, 1)
+    const change = edit(empty.source, empty.source.indexOf('100'), 3, '12345')
+    const updated = updateCallParameterBinding(empty.binding, change.source, change.changes)
+    expect(updated).not.toBeNull()
+    expect(callHasMissingArguments(updated!)).toBe(true)
+    expect(labelsByPosition(getRetainedParameters(updated!))).toEqual({
+      x: positionAt(change.source, change.source.indexOf('12345')),
+      y: positionAt(change.source, change.source.indexOf('200')),
+      secs: positionAt(change.source, change.source.indexOf('\n'))
+    })
+    expect(change.source.slice(change.source.indexOf('\n'))).toBe(source.slice(source.indexOf('\n')))
+  })
+
+  it('keeps the fifth empty slot before comments and a following bare multiline call', () => {
+    const source = 'five 1, 2, 3, 4, 5\n// keep this separate\nfour 10,\n  20,\n  30,\n  40\n'
+    const terminal = source.indexOf('5\n')
+    const hints = ['1', '2', '3', '4', '5'].map((value, slot) =>
+      hintAt(source, source.indexOf(value), String.fromCharCode(97 + slot))
+    )
+    const next = replaceArgument(source, hints, terminal, 1)
+    const recovered = [hintAt(next.source, next.source.indexOf('four'), 'e')]
+    const merged = mergeCallParameterHints(next.binding, recovered)
+    expect(merged).toHaveLength(5)
+    expect(merged.filter(({ label }) => label === 'e')).toEqual([
+      { ...hints[4], position: positionAt(next.source, terminal), retained: true }
+    ])
+    expect(merged.every(({ position }) => position.line === 1)).toBe(true)
+    expect(next.source.slice(next.source.indexOf('\n'))).toBe(source.slice(source.indexOf('\n')))
+  })
+
+  it('removes a recovery label beyond the bound call while retaining independently parsed following-call labels', () => {
+    const prefix = 'five 1, 2, 3, 4, 5\n'
+    const terminal = prefix.indexOf('5\n')
+    const hints = ['1', '2', '3', '4', '5'].map((value, slot) =>
+      hintAt(prefix, prefix.indexOf(value), String.fromCharCode(97 + slot))
+    )
+    const isolated = replaceArgument(prefix, hints, terminal, 1)
+    const source = isolated.source + '// following call\nfour(\n  10,\n  20,\n  30,\n  40,\n)\n'
+    // The confirmed bound range ends before this suffix, even if recovery consumes it.
+    const binding = { ...isolated.binding, source }
+    const following = ['10', '20', '30', '40'].map((value, slot) =>
+      hintAt(source, source.indexOf(value), `four${slot + 1}`)
+    )
+    const merged = mergeCallParameterHints(binding, [hintAt(source, source.indexOf('four('), 'e'), ...following])
+    expect(merged).toHaveLength(9)
+    expect(merged.filter(({ label }) => label === 'e')).toEqual([
+      { ...hints[4], position: positionAt(source, terminal), retained: true }
+    ])
+    expect(merged).toEqual(expect.arrayContaining(following))
+  })
+
+  it('drops an ownerless recovery label beyond the bound empty tail when following source is malformed', () => {
+    const prefix = 'five 1, 2, 3, 4, 5\n'
+    const terminal = prefix.indexOf('5\n')
+    const hints = ['1', '2', '3', '4', '5'].map((value, slot) =>
+      hintAt(prefix, prefix.indexOf(value), String.fromCharCode(97 + slot))
+    )
+    const isolated = replaceArgument(prefix, hints, terminal, 1)
+    const source = isolated.source + '// incomplete following call\nfour(10,'
+    const binding = { ...isolated.binding, source }
+    const strayOffset = source.indexOf('four')
+    expect(strayOffset).toBeGreaterThan(binding.call.end)
+    expect(findCalls(source).some((call) => call.arguments.some((argument) => argument.start === strayOffset))).toBe(
+      false
+    )
+    const merged = mergeCallParameterHints(binding, [hintAt(source, strayOffset, 'e')])
+    expect(merged).toEqual(getRetainedParameters(binding))
+    expect(merged.filter(({ label }) => label === 'e')).toEqual([
+      { ...hints[4], position: positionAt(source, terminal), retained: true }
+    ])
+  })
+
+  it('rejects a terminal-argument event if the following source also changed', () => {
+    const source = 'glide 100, 200, 1\nprintln "done"\n'
+    const terminal = source.indexOf('1\n')
+    const hints = [
+      hintAt(source, source.indexOf('100'), 'x'),
+      hintAt(source, source.indexOf('200'), 'y'),
+      hintAt(source, terminal, 'secs')
+    ]
+    const binding = bind(source, hints, terminal, 1)
+    const change = edit(source, terminal, 1)
+    expect(updateCallParameterBinding(binding, change.source.replace('done', 'changed'), change.changes)).toBeNull()
+  })
+
+  it.each(['comma', 'callee', 'newline', 'argument and newline'])(
+    'rejects terminal fallback when deleting %s',
+    (target) => {
+      const source = 'glide 100, 200, 1\nprintln "done"\n'
+      const terminal = source.indexOf('1\n')
+      const hints = [
+        hintAt(source, source.indexOf('100'), 'x'),
+        hintAt(source, source.indexOf('200'), 'y'),
+        hintAt(source, terminal, 'secs')
+      ]
+      const binding = bind(source, hints, terminal, 1)
+      const offset =
+        target === 'comma'
+          ? source.lastIndexOf(',')
+          : target === 'callee'
+            ? 0
+            : target === 'newline'
+              ? source.indexOf('\n')
+              : terminal
+      const length = target === 'callee' ? 'glide'.length : target === 'argument and newline' ? 2 : 1
+      const change = edit(source, offset, length)
+      expect(updateCallParameterBinding(binding, change.source, change.changes)).toBeNull()
+    }
+  )
 
   it('retains both slots when the first argument is empty', () => {
     const source = 'step 100, 1'

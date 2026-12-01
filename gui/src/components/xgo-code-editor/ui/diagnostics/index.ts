@@ -4,7 +4,7 @@ import { Disposable } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import { TaskManager } from '@/utils/task'
 import type { Files } from '@/models/common/file'
-import { DiagnosticSeverity, getCodeFilePath, type Diagnostic, type Position } from '../../common'
+import { DiagnosticSeverity, getCodeFilePath, type Position } from '../../common'
 import type { ProvidedDiagnostic } from '../../diagnostics'
 import type { TextDocument } from '../../text-document'
 import type { monaco } from '../../monaco'
@@ -126,7 +126,7 @@ export class DiagnosticsController extends Disposable {
       return report.diagnostics
     }
     const source = document.getValue()
-    let diagnostics: Diagnostic[] = report.diagnostics
+    let diagnostics = report.diagnostics
     if (report.source !== source) {
       const edits = editsAfterSource(session.baseline.source, report.source, session.edits)
       diagnostics =

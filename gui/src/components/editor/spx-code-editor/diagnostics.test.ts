@@ -6,7 +6,10 @@ import { SpxDiagnosticsProvider } from './diagnostics'
 vi.mock('@/models/common/hash', () => ({ hashFiles: async () => 'current-files' }))
 
 describe('SPX diagnostic origins', () => {
-  it('keeps runtime failures separate from static errors for presentation deferral', async () => {
+  it.each([
+    { start: 0, end: 4, renderedStart: 1 },
+    { start: 4, end: 4, renderedStart: 4 }
+  ])('preserves origins, source ranges and raw quick-fix data ($start:$end)', async ({ start, end, renderedStart }) => {
     const id = { uri: 'file:///Lita.spx' }
     const runtime = {
       on: () => () => {},
@@ -21,24 +24,33 @@ describe('SPX diagnostic origins', () => {
     } as unknown as Runtime
     const files = {}
     const project = { exportFiles: () => files } as IXGoProject
+    const lspDiagnostic = {
+      range: { start: { line: 0, character: start }, end: { line: 0, character: end } },
+      severity: 1,
+      message: 'missing step argument',
+      code: 'missing-step-argument',
+      source: 'spxls',
+      data: { fixId: 'add-step-argument', context: { uri: id.uri } }
+    }
+    const originalDiagnostic = structuredClone(lspDiagnostic)
     const lspClient = {
       workspaceDiagnostic: async () => ({
         items: [
           {
             uri: id.uri,
             kind: 'full',
-            items: [
-              {
-                range: { start: { line: 0, character: 0 }, end: { line: 0, character: 4 } },
-                severity: 1,
-                message: 'missing step argument'
-              }
-            ]
+            items: [lspDiagnostic]
           }
         ]
       })
     } as unknown as ILSPClient
-    const textDocument = { id, getLineContent: () => 'step' } as unknown as ITextDocument
+    const textDocument = {
+      id,
+      getLineContent: () => 'step',
+      getValue: () => 'step\n',
+      getOffsetAt: ({ column }: { column: number }) => column - 1,
+      getPositionAt: (offset: number) => ({ line: 1, column: offset + 1 })
+    } as unknown as ITextDocument
     const provider = new SpxDiagnosticsProvider(runtime, lspClient, project)
     try {
       const diagnostics = await provider.provideDiagnostics({ textDocument, signal: new AbortController().signal })
@@ -47,16 +59,21 @@ describe('SPX diagnostic origins', () => {
           range: { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } },
           severity: DiagnosticSeverity.Error,
           message: 'runtime failure',
-          origin: 'runtime'
+          origin: 'runtime',
+          lspDiagnostic: null
         },
         {
-          range: { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } },
+          range: { start: { line: 1, column: renderedStart }, end: { line: 1, column: 5 } },
           severity: DiagnosticSeverity.Error,
           message: 'missing step argument',
           origin: 'static',
-          sourceRange: { start: { line: 1, column: 1 }, end: { line: 1, column: 5 } }
+          sourceRange: { start: { line: 1, column: start + 1 }, end: { line: 1, column: end + 1 } },
+          lspDiagnostic
         }
       ])
+      expect(diagnostics[1].lspDiagnostic).toBe(lspDiagnostic)
+      expect(diagnostics[1].lspDiagnostic?.data).toBe(lspDiagnostic.data)
+      expect(lspDiagnostic).toEqual(originalDiagnostic)
     } finally {
       provider.dispose()
     }

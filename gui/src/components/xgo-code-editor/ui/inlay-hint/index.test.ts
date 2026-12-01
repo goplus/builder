@@ -19,6 +19,11 @@ const hint: InlayHintItem = {
 }
 const controllers: InlayHintController[] = []
 
+function hintAt(source: string, offset: number, label: string): InlayHintItem {
+  const lines = source.slice(0, offset).split('\n')
+  return { ...hint, label, position: { line: lines.length, column: lines[lines.length - 1].length + 1 } }
+}
+
 function setup(
   simpleMode = true,
   initialSource = 'step 10',
@@ -95,6 +100,84 @@ afterEach(() => {
 })
 
 describe('Simple Mode inlay hint stability', () => {
+  it('retains the empty final glide slot when recovery consumes a later println statement', async () => {
+    vi.useFakeTimers()
+    const original = 'onStart => {\n\tglide 100, 200, 1\n\tprintln "done"\n}\n'
+    const last = original.indexOf(', 1\n') + 2
+    const labels = [
+      hintAt(original, original.indexOf('100'), 'x'),
+      hintAt(original, original.indexOf('200'), 'y'),
+      hintAt(original, last, 'secs')
+    ]
+    const { controller, provider, tick, change, source } = setup(true, original, labels)
+    await tick()
+    expect(controller.items).toEqual(labels)
+    await change(last, last + 1)
+    expect(controller.items?.map((item) => [item.label, item.position])).toEqual(
+      labels.map((item) => [item.label, item.position])
+    )
+    provider.provideInlayHints.mockResolvedValue([
+      hintAt(source.value, source.value.indexOf('100'), 'target'),
+      hintAt(source.value, source.value.indexOf('200'), 'secs')
+    ])
+    await tick()
+    expect(controller.items?.map((item) => [item.label, item.position])).toEqual(
+      labels.map((item) => [item.label, item.position])
+    )
+    expect(source.value).toBe(original.slice(0, last) + original.slice(last + 1))
+  })
+
+  it('reconfirms a partial replacement before retaining a subsequently emptied final slot again', async () => {
+    vi.useFakeTimers()
+    const original = 'onStart => {\n\tglide 100, 200, 1\n\tprintln "done"\n}\n'
+    const last = original.indexOf(', 1\n') + 2
+    const labels = [
+      hintAt(original, original.indexOf('100'), 'x'),
+      hintAt(original, original.indexOf('200'), 'y'),
+      hintAt(original, last, 'secs')
+    ]
+    const { controller, provider, tick, change, source } = setup(true, original, labels)
+    await tick()
+    await change(last, last + 1)
+    await tick()
+    expect(controller.items?.map((item) => item.label)).toEqual(['x', 'y', 'secs'])
+    await change(last, last, '2')
+    const fresh = labels.map((item) => ({ ...item, label: `confirmed-${item.label}` }))
+    provider.provideInlayHints.mockResolvedValue(fresh)
+    await tick()
+    expect(controller.items).toEqual(fresh)
+    await change(last, last + 1)
+    provider.provideInlayHints.mockResolvedValue([
+      hintAt(source.value, source.value.indexOf('100'), 'target'),
+      hintAt(source.value, source.value.indexOf('200'), 'secs')
+    ])
+    await tick()
+    expect(controller.items?.map((item) => [item.label, item.position])).toEqual(
+      fresh.map((item) => [item.label, item.position])
+    )
+  })
+
+  it('keeps five.e at its empty slot instead of accepting a recovered label on the following four call', async () => {
+    vi.useFakeTimers()
+    const original =
+      'onStart => {\n\tfive 1, 2, 3, 4, 5\n\n\t// Continue with another call.\n\tfour 1,\n\t\t2,\n\t\t3,\n\t\t4\n}\n'
+    const offsets = ['1,', '2,', '3,', '4,', '5\n'].map((value) => original.indexOf(value))
+    const labels = offsets.map((offset, slot) => hintAt(original, offset, 'abcde'[slot]))
+    const { controller, provider, tick, change, source } = setup(true, original, labels)
+    await tick()
+    await change(offsets[4], offsets[4] + 1)
+    provider.provideInlayHints.mockResolvedValue([
+      ...labels.slice(0, 4),
+      hintAt(source.value, source.value.indexOf('four 1'), 'e')
+    ])
+    await tick()
+    expect(controller.items?.map((item) => [item.label, item.position])).toEqual(
+      labels.map((item) => [item.label, item.position])
+    )
+    expect(controller.items?.filter((item) => item.label === 'e')).toHaveLength(1)
+    expect(source.value).toBe(original.slice(0, offsets[4]) + original.slice(offsets[4] + 1))
+  })
+
   it('does not display or cache recovered wrong labels when an incomplete call is loaded initially', async () => {
     vi.useFakeTimers()
     const original = 'step 10\nglide 100, 200, \n'

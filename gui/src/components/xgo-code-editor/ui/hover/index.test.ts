@@ -86,6 +86,7 @@ describe('Hover Controller actions', () => {
       project,
       activeTextDocument: {
         id: { uri },
+        monacoTextModel: { getVersionId: () => 1 },
         getValue: () => source,
         getOffsetAt: ({ column }: Position) => column - 1,
         getPositionAt: (offset: number) => ({ line: 1, column: offset + 1 })

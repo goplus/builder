@@ -3,9 +3,9 @@ import { DiagnosticSeverity, type Diagnostic, type Position, type Range } from '
 type OffsetRange = { start: number; end: number }
 type Edit = OffsetRange & { text: string }
 
-export type EditingDiagnosticPresentationOptions = {
-  diagnostics: Diagnostic[]
-  baseline: Diagnostic[]
+export type EditingDiagnosticPresentationOptions<T extends Diagnostic = Diagnostic> = {
+  diagnostics: T[]
+  baseline: T[]
   baselineSource: string
   source: string
   call: OffsetRange
@@ -96,12 +96,12 @@ function inside(offset: number, range: OffsetRange) {
 
 function insideRecoveryBlock(range: OffsetRange, block: OffsetRange, source: string) {
   if (range.start < block.end) return range.start >= block.start
-  // Recovery at EOF can point immediately after the unchanged closing brace.
+  // Recovery may point after the closing brace or at EOF beyond trailing whitespace.
   return (
-    range.start === block.end &&
     range.end === range.start &&
     source[block.end - 1] === '}' &&
-    /^[\t \r]*(?:\n|$)/.test(source.slice(block.end))
+    ((range.start === block.end && /^[\t \r]*(?:\n|$)/.test(source.slice(block.end))) ||
+      (range.start === source.length && /^[\t \r\n]*$/.test(source.slice(block.end))))
   )
 }
 
@@ -118,7 +118,12 @@ function matchesEdits(baselineSource: string, source: string, edits: Edit[]) {
   return edited === source
 }
 
-function mapBaselineDiagnostic(diagnostic: Diagnostic, baselineSource: string, source: string, edits: Edit[]) {
+function mapBaselineDiagnostic<T extends Diagnostic>(
+  diagnostic: T,
+  baselineSource: string,
+  source: string,
+  edits: Edit[]
+) {
   const original = offsets(baselineSource, diagnostic.sourceRange ?? diagnostic.range)
   if (original == null) return null
   const mapped = mapOffsets(original, edits, source)
@@ -129,9 +134,14 @@ function mapBaselineDiagnostic(diagnostic: Diagnostic, baselineSource: string, s
 }
 
 /** Remap intact baseline spans while a new background check is pending. */
-export function mapBaselineDiagnostics(baseline: Diagnostic[], baselineSource: string, source: string, edits: Edit[]) {
+export function mapBaselineDiagnostics<T extends Diagnostic>(
+  baseline: T[],
+  baselineSource: string,
+  source: string,
+  edits: Edit[]
+) {
   if (!matchesEdits(baselineSource, source, edits)) return []
-  const result: Diagnostic[] = []
+  const result: T[] = []
   for (const diagnostic of baseline) {
     const mapped = mapBaselineDiagnostic(diagnostic, baselineSource, source, edits)
     if (mapped != null) result.push(mapped)
@@ -139,7 +149,7 @@ export function mapBaselineDiagnostics(baseline: Diagnostic[], baselineSource: s
   return result
 }
 
-export function presentEditingDiagnostics({
+export function presentEditingDiagnostics<T extends Diagnostic>({
   diagnostics,
   baseline,
   baselineSource,
@@ -149,14 +159,14 @@ export function presentEditingDiagnostics({
   block,
   edits,
   defer = true
-}: EditingDiagnosticPresentationOptions): Diagnostic[] {
+}: EditingDiagnosticPresentationOptions<T>): T[] {
   if (
     !validRange(call, source) ||
     !validRange(baselineCall, baselineSource) ||
     !matchesEdits(baselineSource, source, edits)
   )
     return diagnostics
-  const mappedBaseline: Array<{ diagnostic: Diagnostic; outsideCall: boolean }> = []
+  const mappedBaseline: Array<{ diagnostic: T; outsideCall: boolean }> = []
   for (const diagnostic of baseline) {
     if (diagnostic.origin !== 'static') continue
     const original = offsets(baselineSource, diagnostic.sourceRange ?? diagnostic.range)

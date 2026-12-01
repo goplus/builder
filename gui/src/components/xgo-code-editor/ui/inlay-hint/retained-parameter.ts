@@ -63,6 +63,50 @@ function bindingForCall(source: string, call: CallContext, hints: InlayHintItem[
   return mapped.length === 0 ? null : { source, call, hints: mapped, requiredSlots }
 }
 
+function boundedEmptyTail(
+  binding: CallParameterBinding,
+  source: string,
+  start: number,
+  end: number,
+  text: string,
+  expectedEnd: number
+): CallContext | null {
+  if (binding.call.parenthesized) return null
+  const lastSlot = binding.call.arguments.length - 1
+  const last = binding.call.arguments[lastSlot]
+  if (last == null || !binding.requiredSlots.includes(lastSlot)) return null
+  const alreadyEmpty = last.start === last.end
+  if (!alreadyEmpty && (text !== '' || start === end || start < last.start || end > last.end)) return null
+  // A retained comma can make recovery consume later statements. The original boundary is still unchanged.
+  const base = binding.call.start
+  const fragment = source.slice(base, expectedEnd)
+  const delta = text.length - (end - start)
+  const local = findCalls(fragment).find(
+    (call) =>
+      !call.parenthesized &&
+      call.calleeStart + base === binding.call.calleeStart &&
+      call.calleeEnd + base === binding.call.calleeEnd &&
+      call.callee === binding.call.callee &&
+      call.end === fragment.length &&
+      call.arguments.length === binding.call.arguments.length &&
+      call.arguments[lastSlot].start === call.arguments[lastSlot].end &&
+      call.commas.length === binding.call.commas.length &&
+      call.commas.every(
+        (comma, slot) => comma + base === binding.call.commas[slot] + (binding.call.commas[slot] >= end ? delta : 0)
+      )
+  )
+  if (local == null) return null
+  return {
+    ...local,
+    start: local.start + base,
+    end: expectedEnd,
+    calleeStart: local.calleeStart + base,
+    calleeEnd: local.calleeEnd + base,
+    arguments: local.arguments.map((argument) => ({ start: argument.start + base, end: argument.end + base })),
+    commas: local.commas.map((comma) => comma + base)
+  }
+}
+
 /** Bind observed labels to lexical argument slots, including slots whose labels the provider omitted. */
 export function createCallParameterBinding(
   source: string,
@@ -94,21 +138,22 @@ export function updateCallParameterBinding(
   if (source !== binding.source.slice(0, start) + change.text + binding.source.slice(end)) return null
   const delta = change.text.length - (end - start)
   const expectedEnd = binding.call.end + delta
-  const next = findCalls(source).find(
-    (call) =>
-      call.calleeStart === binding.call.calleeStart &&
-      call.calleeEnd === binding.call.calleeEnd &&
-      call.callee === binding.call.callee &&
-      call.parenthesized === binding.call.parenthesized &&
-      (call.end === expectedEnd ||
-        (!call.parenthesized &&
-          source.slice(Math.min(call.end, expectedEnd), Math.max(call.end, expectedEnd)).trim() === '')) &&
-      call.arguments.length === binding.call.arguments.length &&
-      call.commas.length === binding.call.commas.length &&
-      call.commas.every(
-        (comma, index) => comma === binding.call.commas[index] + (binding.call.commas[index] >= end ? delta : 0)
-      )
-  )
+  const next =
+    findCalls(source).find(
+      (call) =>
+        call.calleeStart === binding.call.calleeStart &&
+        call.calleeEnd === binding.call.calleeEnd &&
+        call.callee === binding.call.callee &&
+        call.parenthesized === binding.call.parenthesized &&
+        (call.end === expectedEnd ||
+          (!call.parenthesized &&
+            source.slice(Math.min(call.end, expectedEnd), Math.max(call.end, expectedEnd)).trim() === '')) &&
+        call.arguments.length === binding.call.arguments.length &&
+        call.commas.length === binding.call.commas.length &&
+        call.commas.every(
+          (comma, index) => comma === binding.call.commas[index] + (binding.call.commas[index] >= end ? delta : 0)
+        )
+    ) ?? boundedEmptyTail(binding, source, start, end, change.text, expectedEnd)
   if (next == null) return null
   const hints = binding.hints.map((hint) => {
     const argument = next.arguments[hint.slot]
@@ -178,14 +223,19 @@ export function mergeCallParameterHints(
 ): PresentedInlayHintItem[] {
   if (!callHasMissingArguments(binding)) return items
   const calls = findCalls(binding.source)
+  const lastSlot = binding.call.arguments.length - 1
+  const last = binding.call.arguments[lastSlot]
+  const emptyTail = !binding.call.parenthesized && binding.requiredSlots.includes(lastSlot) && last?.start === last?.end
   const remaining = items.filter((item) => {
     if (item.kind !== InlayHintKind.Parameter) return true
     const offset = offsetAt(binding.source, item.position)
-    if (offset == null || offset < binding.call.calleeEnd || offset > binding.call.end) return true
+    if (offset == null) return false
     const owner = calls.find((call) =>
       call.arguments.some((argument) => argument.start < argument.end && argument.start === offset)
     )
-    return owner != null && owner.calleeStart !== binding.call.calleeStart
+    if (owner != null) return owner.calleeStart !== binding.call.calleeStart
+    if (offset < binding.call.calleeEnd) return true
+    return !emptyTail && offset > binding.call.end
   })
   return [...remaining, ...getRetainedParameters(binding)]
 }
