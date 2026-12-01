@@ -11,6 +11,7 @@ export type MonitorStyle = 'default' | 'scratch'
 
 export type MonitorInits = BaseWidgetInits & {
   mode?: MonitorMode
+  color?: number | string | null
   style?: MonitorStyle
   sliderMin?: number
   sliderMax?: number
@@ -27,6 +28,7 @@ export type MonitorInits = BaseWidgetInits & {
 export type RawMonitorConfig = BaseRawWidgetConfig & {
   type: 'monitor'
   mode?: number
+  color?: number | string
   style?: string
   sliderMin?: number
   sliderMax?: number
@@ -52,6 +54,8 @@ const legacyValPrefix = 'getVar:'
 
 export class Monitor extends BaseWidget {
   mode: MonitorMode
+  /** SPX color value, or null to use the runtime default for this appearance. */
+  color: number | string | null
   style: MonitorStyle
   /** Mode 3 slider lower bound; defaults to 0. */
   sliderMin: number
@@ -90,6 +94,7 @@ export class Monitor extends BaseWidget {
     name: string,
     {
       mode,
+      color,
       style,
       sliderMin,
       sliderMax,
@@ -104,6 +109,7 @@ export class Monitor extends BaseWidget {
   ) {
     super(name, 'monitor', extraInits)
     this.mode = mode ?? 1
+    this.color = color ?? null
     this.style = style ?? defaultMonitorStyle
     this.sliderMin = sliderMin ?? 0
     this.sliderMax = sliderMax ?? 100
@@ -158,6 +164,7 @@ export class Monitor extends BaseWidget {
       size: this.size,
       visible: this.visible,
       mode: this.mode,
+      color: this.color,
       style: this.style,
       sliderMin: this.sliderMin,
       sliderMax: this.sliderMax,
@@ -176,6 +183,7 @@ export class Monitor extends BaseWidget {
     return {
       ...super.export(),
       type: 'monitor',
+      ...(this.color != null ? { color: this.color } : {}),
       label: this.label,
       mode: this.mode,
       style: this.style,
