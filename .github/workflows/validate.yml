@@ -19,6 +19,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Test WASM build scripts
+        run: python3 ../tools/ispx/build_test.py
+
       - name: Enable Corepack
         run: corepack enable
 

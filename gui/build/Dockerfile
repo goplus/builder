@@ -9,6 +9,7 @@ ARG NGINX_BASE_IMAGE=nginx:1.27
 FROM ${GO_BASE_IMAGE} AS go-builder
 
 ARG GOPROXY
+ARG SPX_PATCH_GOROOT
 
 WORKDIR /app
 COPY tools ./tools
