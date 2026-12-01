@@ -8,13 +8,14 @@ describe('admin app grant', () => {
 
   it('creates and copies a test access token, then filters the app grant token list', async () => {
     await signIn({ canManageAccount: true })
-    const user = {
+    const user: accountAdminApis.AccountUser = {
       id: 'pilot',
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z',
       username: 'pilot',
       displayName: 'Space pilot',
-      avatar: ''
+      avatar: '',
+      preferredLanguage: null
     }
     const app: accountAdminApis.AccountApp = {
       id: 'flight',
@@ -113,7 +114,11 @@ describe('admin app grant', () => {
       )
     )
     await vi.waitFor(() => expect(wrapper.text()).toContain('No active tokens'))
-    await wrapper.get('select').setValue('accessToken')
+    const tokenFilter = wrapper.get('select')
+    tokenFilter.element.value = 'accessToken'
+    // Happy DOM caches selectedOptions across value assignments until a DOM mutation invalidates it.
+    tokenFilter.element.setAttribute('data-test-refresh-selection', '')
+    await tokenFilter.trigger('change')
     await vi.waitFor(() => expect(wrapper.get('tbody').text()).toContain('Test automation'))
     let rejectTokenRevoke: (error: Error) => void = () => {}
     vi.mocked(accountAdminApis.revokeAccountAppGrantToken)

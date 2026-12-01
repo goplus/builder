@@ -5,6 +5,7 @@ import { Cancelled } from '@/utils/exception'
 import { TaskManager } from '@/utils/task'
 import type { Files } from '@/models/common/file'
 import { DiagnosticSeverity, getCodeFilePath, type Diagnostic, type Position } from '../../common'
+import type { ProvidedDiagnostic } from '../../diagnostics'
 import type { TextDocument } from '../../text-document'
 import type { monaco } from '../../monaco'
 import type { CodeEditorUIController } from '../code-editor-ui'
@@ -16,7 +17,13 @@ export type { IDiagnosticsProvider, DiagnosticsContext } from '../../diagnostics
 
 type Edit = { start: number; end: number; text: string }
 type OffsetRange = { start: number; end: number }
-type Report = { diagnostics: Diagnostic[]; textDocument: TextDocument; source: string; version: number; files: Files }
+type Report = {
+  diagnostics: ProvidedDiagnostic[]
+  textDocument: TextDocument
+  source: string
+  version: number
+  files: Files
+}
 type EditingSession = {
   baseline: Report
   baselineCall: OffsetRange
@@ -119,7 +126,7 @@ export class DiagnosticsController extends Disposable {
       return report.diagnostics
     }
     const source = document.getValue()
-    let diagnostics = report.diagnostics
+    let diagnostics: Diagnostic[] = report.diagnostics
     if (report.source !== source) {
       const edits = editsAfterSource(session.baseline.source, report.source, session.edits)
       diagnostics =
@@ -148,6 +155,17 @@ export class DiagnosticsController extends Disposable {
       edits: session.edits,
       defer: session.defer
     })
+  }
+
+  /** Excludes the previous results retained for decorations while diagnostics refresh. */
+  get currentDiagnostics() {
+    const result = this.diagnosticsMgr.result.data
+    if (result == null || result.textDocument !== this.ui.activeTextDocument) return null
+    const { textDocument, files, source, diagnostics } = result
+    const { project } = this.ui
+    if (files !== project.exportFiles() || source !== textDocument.getValue()) return null
+    const owner = project.getCodeOwner(getCodeFilePath(textDocument.id.uri))
+    return owner?.getCode() === source ? diagnostics : null
   }
 
   reveal() {

@@ -112,6 +112,7 @@
             :on-stop="handleStop.fn"
             :stop-loading="handleStop.isLoading.value"
             :inline-anchor="getStageInlineAnchor"
+            @start="handleStart"
             @log="handleLog"
             @execution-locations="handleExecutionLocations"
             @update:fullscreen="handleFullscreenChange"
@@ -258,6 +259,10 @@ function keepRunnerHostVisibleForOverlay() {
   }, 450)
 }
 
+function handleStart() {
+  runtime.value.emit('didStart')
+}
+
 function handleLog(log: SpxLog) {
   const { file, line } = log
   const column = log.level === 'ERROR' ? log.column : 1
@@ -292,6 +297,8 @@ function handleExit(code: number) {
   runnerState.value = shouldRestore ? 'running' : 'loading'
 }
 
+const runAnywayText = { en: 'Run anyway', zh: '仍要运行' }
+
 async function checkAndNotifyCodeError() {
   if (props.simpleMode) codeEditor.getAttachedUI()?.revealDiagnostics()
   const r = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, async (signal) => {
@@ -310,11 +317,12 @@ async function checkAndNotifyCodeError() {
   if (codeFilesWithError.length === 0) return
   const codeFileNamesWithError = humanizeListWithLimit(codeFilesWithError)
   await confirm({
-    title: i18n.t({ en: 'Error exists in code', zh: '代码中存在错误' }),
+    title: i18n.t({ en: 'Code errors', zh: '代码中存在错误' }),
     content: i18n.t({
-      en: `There are stills errors in the project code (${codeFileNamesWithError.en}). The project may not run correctly. Are you sure to continue?`,
-      zh: `当前项目代码（${codeFileNamesWithError.zh}文件）中存在错误，项目可能无法正常运行，确定继续吗？`
-    })
+      en: `The project may not run correctly. Check the code in ${codeFileNamesWithError.en} first.`,
+      zh: `项目可能无法正常运行。建议先检查相关文件：${codeFileNamesWithError.zh}。`
+    }),
+    confirmText: i18n.t(runAnywayText)
   })
 }
 
@@ -323,16 +331,20 @@ async function checkAndNotifyMonitorError() {
   const monitors = stage.widgets.filter((w) => w.type === 'monitor')
   const spriteNames = new Set(sprites.map((s) => s.name))
   const invalidMonitors = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, (signal) =>
-    getInvalidMonitors(monitors, spriteNames, (target, s) => codeEditor.getProperties(target, s), signal)
+    getInvalidMonitors(monitors, spriteNames, (target, signal) => codeEditor.getProperties(target, { signal }), signal)
   )
   if (invalidMonitors.length === 0) return
   const monitorNames = humanizeListWithLimit(invalidMonitors.map((m) => ({ en: m.name, zh: m.name })))
   await confirm({
     title: i18n.t({ en: 'Invalid monitor configuration', zh: '监视器配置无效' }),
     content: i18n.t({
-      en: `Monitor ${monitorNames.en} has no valid variable configured and will not display correctly. Are you sure to continue?`,
-      zh: `监视器 ${monitorNames.zh} 未配置有效的变量，运行时将无法正常显示，确定继续吗？`
-    })
+      en:
+        invalidMonitors.length === 1
+          ? `The monitor ${monitorNames.en} won’t display values correctly when you run the project. Check its Target and Value settings.`
+          : `These monitors won’t display values correctly when you run the project: ${monitorNames.en}. Check their Target and Value settings.`,
+      zh: `以下监视器在运行时无法正常显示：${monitorNames.zh}。请检查“对象”和“值”设置。`
+    }),
+    confirmText: i18n.t(runAnywayText)
   })
 }
 
@@ -360,7 +372,6 @@ async function executeRun(action: 'run' | 'rerun') {
     runnerState.value = 'running'
     lastFilesHash.value = filesHash
     runtime.value.setRunning({ mode: 'debug', initializing: false }, filesHash)
-    runtime.value.emit('didStart')
   } catch (error) {
     runnerState.value = 'running'
     runtime.value.setRunning({ mode: 'debug', initializing: false, initializingError: error })

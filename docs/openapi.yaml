@@ -316,6 +316,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -1159,6 +1164,11 @@ paths:
                   $ref: "#/components/schemas/User/properties/displayName"
                 description:
                   $ref: "#/components/schemas/User/properties/description"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Successfully updated the authenticated user.
@@ -1823,7 +1833,7 @@ paths:
                   description: Defaults to `name` if not provided.
                   $ref: "#/components/schemas/Project/properties/displayName"
                 type:
-                  description: Defaults to `game` if not provided.
+                  description: A remix always inherits the source project's type. For other projects, this defaults to `game` when omitted.
                   $ref: "#/components/schemas/Project/properties/type"
                 files:
                   description: |
@@ -3868,6 +3878,89 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /api-reference-searches:
+    post:
+      operationId: createAPIReferenceSearch
+      tags:
+        - API Reference
+      summary: Create an API Reference search
+      description: |
+        Compute cosine similarities between a query and the supplied API Reference candidate texts.
+        Returns one score per candidate in request order. The scores array has the same length as the
+        candidates array, and scores[i] corresponds to candidates[i]. Scores are not probabilities.
+        This is a synchronous computation; no persistent search resource is created.
+        The request body is limited to 2 MiB. String length limits count Unicode code points.
+        The search deadline is 12 seconds. Rate limits apply to anonymous and authenticated requests.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query, candidates]
+              properties:
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+                candidates:
+                  type: array
+                  minItems: 1
+                  maxItems: 512
+                  description: Total candidate text is limited to 262144 Unicode code points.
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 4096
+                    description: Candidate text to compare with the query.
+      responses:
+        "200":
+          description: Similarity scores for the supplied candidates, in request order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scores]
+                properties:
+                  scores:
+                    type: array
+                    minItems: 1
+                    maxItems: 512
+                    items:
+                      type: number
+                      minimum: -1
+                      maximum: 1
+                      description: Cosine similarity between the query and candidate embeddings.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "429":
+          description: The anonymous caller's IP or the authenticated user exceeded the request rate limit (code 42901).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+
+        "503":
+          description: Search service or its dependencies are unavailable (code 50300).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+        "504":
+          description: Search exceeded its deadline (code 50400).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+
   /file-url-signatures:
     post:
       operationId: createFileURLSignatures
@@ -5022,73 +5115,6 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimitExceeded"
 
-  /aigc/asset-adoptions:
-    post:
-      operationId: createAIGCAssetAdoption
-      tags:
-        - AIGC
-      summary: Adopt an AIGC-generated asset
-      description: |
-        Record that an AIGC-generated asset has been adopted.
-
-        The backend verifies task ownership and file provenance and may publish the adopted asset to the public library.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - taskIds
-                - asset
-              properties:
-                taskIds:
-                  description: IDs of relevant AIGC tasks that produced the asset.
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/Model/properties/id"
-                  examples:
-                    - - "1"
-                      - "2"
-                  minItems: 1
-                  maxItems: 100
-                asset:
-                  description: Asset data.
-                  type: object
-                  required:
-                    - displayName
-                    - type
-                    - description
-                    - extraSettings
-                    - filesHash
-                    - files
-                  properties:
-                    displayName:
-                      $ref: "#/components/schemas/Asset/properties/displayName"
-                    type:
-                      $ref: "#/components/schemas/Asset/properties/type"
-                    description:
-                      allOf:
-                        - $ref: "#/components/schemas/Asset/properties/description"
-                      minLength: 1
-                    extraSettings:
-                      $ref: "#/components/schemas/Asset/properties/extraSettings"
-                    filesHash:
-                      $ref: "#/components/schemas/Asset/properties/filesHash"
-                    files:
-                      allOf:
-                        - $ref: "#/components/schemas/Asset/properties/files"
-                      minProperties: 1
-      responses:
-        "204":
-          description: Asset adoption recorded.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-
   /user/feedback:
     post:
       operationId: createFeedback
@@ -5282,6 +5308,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -7256,6 +7287,8 @@ components:
         | 42901 | 429 | Rate limit exceeded | A short-window rate limit was exceeded. |
         | 50000 | 500 | Internal server error | An unexpected server-side failure occurred. |
         | 50101 | 501 | Unsupported scratch feature | Scratch conversion hit an unsupported feature. |
+        | 50300 | 503 | Service unavailable | The service or a dependency is unavailable. |
+        | 50400 | 504 | Gateway timeout | The request exceeded its deadline. |
       type: integer
       format: int32
       enum:
@@ -7272,6 +7305,8 @@ components:
         - 42901
         - 50000
         - 50101
+        - 50300
+        - 50400
       examples:
         - 40001
 
@@ -7433,6 +7468,15 @@ components:
       examples:
         - private
 
+    UILanguage:
+      description: Supported UI language.
+      type: string
+      enum:
+        - en
+        - zh
+      examples:
+        - en
+
     AccountUser:
       description: User fields exposed by XBuilder Account.
       type: object
@@ -7443,6 +7487,7 @@ components:
         - username
         - displayName
         - avatar
+        - preferredLanguage
       properties:
         id:
           $ref: "#/components/schemas/Model/properties/id"
@@ -7461,6 +7506,11 @@ components:
           pattern: "^https?://"
           examples:
             - https://avatars.example.com/users/10137.png
+        preferredLanguage:
+          description: Preferred UI language of the user, or `null` when unset.
+          oneOf:
+            - $ref: "#/components/schemas/UILanguage"
+            - type: "null"
 
     AccountManagedPassword:
       description: Administrator-managed password using printable ASCII characters with no leading or trailing spaces.
@@ -8421,6 +8471,10 @@ components:
         - type: object
           required:
             - capabilities
+          properties:
+            preferredLanguage:
+              description: Preferred UI language of the user when explicitly set. Omitted when unset.
+              $ref: "#/components/schemas/UILanguage"
 
     UserCapabilities:
       type: object
@@ -8563,6 +8617,8 @@ components:
           type: string
           enum:
             - game
+            - guided-course
+            - playground-course
           examples:
             - game
         displayName:

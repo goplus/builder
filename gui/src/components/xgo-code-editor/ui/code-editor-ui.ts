@@ -44,6 +44,7 @@ import {
   type ICopilot
 } from '../copilot'
 import type { CodeEditor } from '../code-editor'
+import type { CodeAction } from '../code-action'
 
 export * from './hover'
 export * from './completion'
@@ -85,7 +86,7 @@ export interface ICodeEditorUIController {
   dispose(): void
 }
 
-export const builtInCommandCopilotInspire: Command<[problem: string], void> = 'xgo.copilot.inspire'
+export const builtInCommandCopilotAsk: Command<[question: string], void> = 'xgo.copilot.inspire'
 export const builtInCommandCopilotExplain: Command<[target: CopilotExplainTarget], void> = 'xgo.copilot.explain'
 export const builtInCommandCopilotReview: Command<[target: CopilotReviewTarget], void> = 'xgo.copilot.review'
 export const builtInCommandCopilotFixProblem: Command<[target: CopilotFixProblemTarget], void> =
@@ -99,9 +100,12 @@ export const builtInCommandGoToResource: Command<[ResourceIdentifier], void> = '
 export const builtInCommandRename: Command<[TextDocumentPosition & TextDocumentRange], void> = 'xgo.rename'
 export const builtInCommandRenameResource: Command<[ResourceIdentifier], void> = 'xgo.renameResource'
 export const builtInCommandInvokeInputHelper: Command<[InternalInputSlot], void> = 'xgo.invokeInputHelper'
+export const builtInCommandApplyCodeAction: Command<[CodeAction], void> = 'xgo.applyCodeAction'
+
+export const fixProblemTitle: LocaleMessage = { en: 'Fix problem', zh: '修复问题' }
 
 export type InternalAction<A extends any[] = any, R = any> = {
-  title: string
+  title: LocaleMessage
   command: Command<A, R>
   commandInfo: CommandInfo<A, R>
   arguments: A
@@ -134,7 +138,7 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
     const info = this.getCommandInfo(action.command)
     if (info == null) return null
     return {
-      title: action.title ?? this.i18n.t(info.title),
+      title: action.title ?? info.title,
       command: action.command,
       commandInfo: info,
       arguments: action.arguments
@@ -314,6 +318,10 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
     const contribution = editor.getContribution('snippetController2')
     if (contribution == null) throw new Error('Snippet contribution not found')
     ;(contribution as any).insert(snippet) // About `contribution.insert`: https://github.com/microsoft/vscode/blob/942d11fff1a3a4f0faa918b59803f699ec61b9b6/src/vs/editor/contrib/snippet/browser/snippetController2.ts#L104
+    // Tab-stop interaction can confuse beginners and requires Escape to exit, so disable it in Simple Mode.
+    // Passing true clears secondary selections while keeping the primary placeholder selected for easy replacement.
+    // See https://github.com/goplus/builder/issues/3750.
+    if (this.options.simpleMode) (contribution as any).cancel(true)
     this.editor.focus()
   }
 
@@ -492,12 +500,13 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
   }
 
   private registerCopilotCommands(copilot: ICopilot) {
-    this.registerCommand(builtInCommandCopilotInspire, {
+    const askCopilotTitle = { en: 'Ask Copilot', zh: '问问 Copilot' }
+    this.registerCommand(builtInCommandCopilotAsk, {
       icon: 'copilot',
-      title: { en: 'Ask copilot', zh: '向 Copilot 提问' },
-      handler: (problem) => {
-        copilot.addUserTextMessage(problem, {
-          title: { en: 'Ask copilot', zh: '向 Copilot 提问' },
+      title: askCopilotTitle,
+      handler: (question) => {
+        copilot.addUserTextMessage(question, {
+          title: askCopilotTitle,
           description: '',
           reactToEvents: false
         })
@@ -564,7 +573,7 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
 
     this.registerCommand(builtInCommandCopilotFixProblem, {
       icon: 'fix',
-      title: { en: 'Fix problem', zh: '修复问题' },
+      title: fixProblemTitle,
       handler: ({ textDocument, problem }) => {
         const codeLink = makeCodeLinkWithRange(textDocument, problem.range)
         const message = this.i18n.t({
@@ -572,7 +581,7 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
           zh: `如何修复这个问题：\n\n${codeLink}\n\n> ${problem.message}`
         })
         copilot.addUserTextMessage(message, {
-          title: { en: 'Fix problem', zh: '修复问题' },
+          title: fixProblemTitle,
           description: '',
           reactToEvents: false
         })
@@ -648,6 +657,12 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
       })
     }
 
+    this.registerCommand(builtInCommandApplyCodeAction, {
+      icon: 'fix',
+      title: { en: 'Quick fix', zh: '快速修复' },
+      handler: (action) => this.codeEditor.applyCodeAction(action)
+    })
+
     this.registerCommand(builtInCommandInvokeInputHelper, {
       icon: 'modify',
       title: { en: 'Modify', zh: '修改' },
@@ -674,7 +689,7 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
           if (!this.options.simpleMode && adapter.openResource != null) {
             this.registerCommand(builtInCommandGoToResource, {
               icon: 'goto',
-              title: { en: 'View detail', zh: '查看详情' },
+              title: { en: 'View details', zh: '查看详情' },
               handler: adapter.openResource.bind(adapter)
             })
             onCleanup(() => {

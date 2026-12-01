@@ -88,7 +88,7 @@ describe('editor', () => {
         expect.objectContaining({ keyword: 'grass', type: AssetType.Backdrop })
       )
     )
-    await vi.waitFor(() => expect(modal.text()).toContain('No data'))
+    await vi.waitFor(() => expect(modal.text()).toContain('No matching assets'))
     await modal
       .findAll('button')
       .find((button) => button.text() === 'Public library')!
@@ -100,7 +100,7 @@ describe('editor', () => {
       .findAll('[title]')
       .find((item) => item.attributes('title') === 'Grassland')!
       .trigger('click')
-    await modal.get('[aria-label="Confirm button"]').trigger('click')
+    await modal.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset library modal"]').exists()).toBe(false))
     const project = wrapper.getComponent(EditorContextProvider).props('project')
     expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toContain('Grassland')
@@ -159,7 +159,7 @@ describe('editor', () => {
     const library = wrapper.get('[aria-label="Asset library modal"]')
     await vi.waitFor(() => expect(library.text()).toContain('Spaceship'))
     await library.get('[title="Spaceship"]').trigger('click')
-    await library.get('[aria-label="Confirm button"]').trigger('click')
+    await library.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Costumes tab"]').exists()).toBe(true))
     const project = wrapper.getComponent(EditorContextProvider).props('project')
     expect(project.sprites[0].name).toBe('Spaceship')
@@ -307,7 +307,7 @@ describe('editor', () => {
     const library = wrapper.get('[aria-label="Asset library modal"]')
     await vi.waitFor(() => expect(library.text()).toContain('Beep'))
     await library.get('[title="Beep"]').trigger('click')
-    await library.get('[aria-label="Confirm button"]').trigger('click')
+    await library.get('[aria-label="Add"]').trigger('click')
     const project = wrapper.getComponent(EditorContextProvider).props('project')
     await vi.waitFor(() => expect(project.sounds.map((sound) => sound.name)).toEqual(['Beep']))
     await vi.waitFor(() => expect(wrapper.find('.volume-slider').exists()).toBe(true))
