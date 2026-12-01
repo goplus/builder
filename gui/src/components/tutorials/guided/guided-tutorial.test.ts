@@ -50,13 +50,14 @@ beforeEach(() => {
   mount(
     defineComponent({
       setup() {
-        const { courseID, seriesID } = useGuidedTutorialStorage()
+        const { courseID, seriesID, previewTitle } = useGuidedTutorialStorage()
         tutorial = new GuidedTutorial(
           copilot as unknown as Copilot,
           router as unknown as Router,
           createReadinessScope(),
           courseID,
-          seriesID
+          seriesID,
+          previewTitle
         )
         return () => null
       }

@@ -61,7 +61,8 @@ vi.mock('@/apis/project', async (importOriginal) => ({
   deleteProject: vi.fn()
 }))
 
-vi.mock('@/apis/project-release', () => ({
+vi.mock('@/apis/project-release', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/apis/project-release')>()),
   createProjectRelease: vi.fn()
 }))
 

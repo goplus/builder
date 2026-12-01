@@ -3,7 +3,6 @@
  * Editor for one Playground Course: the course's views, switched from an activity bar, with the embedded project's
  * editor kept mounted throughout, plus saving, unsaved-change tracking, the leave guards and the learner preview.
  */
-import { isEqual } from 'lodash'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
@@ -14,13 +13,12 @@ import { getCourse, type PlaygroundCourse } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
 import { getCourseManagementRoute } from '@/apps/xbuilder/router'
 import { saveFiles } from '@/models/common/cloud'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { Files } from '@/models/common/file'
 import { TutorialProject } from '@/models/tutorial/project'
 import { useUpdateCourse } from '@/stores/course'
 import { useCopilot } from '@/components/copilot/context'
 import type { SessionExported } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/editor-state'
-import { History } from '@/components/editor/history'
 import EditorHistoryButtons from '@/components/editor/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '@/components/editor/navbar/EditorModeSwitch.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
@@ -30,7 +28,6 @@ import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/C
 import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
 import {
   UIButton,
-  UICard,
   UIDetailedLoading,
   UIDropdownWithTooltip,
   UIError,
@@ -41,20 +38,15 @@ import {
   useMessage,
   useModal
 } from '@/components/ui'
-import CourseActivityBar from './CourseActivityBar.vue'
-import CourseConfigDoc from './CourseConfigDoc.vue'
-import CourseResourceGrid from './CourseResourceGrid.vue'
-import CourseTextDoc from './CourseTextDoc.vue'
-import { useCourseCodeEditor } from './code-editor'
-import { useCourseEditorCopilot } from './copilot'
-import { getProjectEditorHost } from './project'
-import { getChangedPaths, getDirtyViews, getViewPath, resolveView, type CourseView } from './course-views'
+import PlaygroundCourseFields from './PlaygroundCourseFields.vue'
+import { getChangedPaths, getDirtyViews } from './course-views'
+import { legacyCourseMetadata } from './legacy-course'
 
 const props = defineProps<{
   course: PlaygroundCourse
   series: CourseSeries
   /** The author's working copy, already loaded. Its owner disposes it, not the editor. */
-  project: TutorialProject
+  project: PlaygroundCourseProject
   /** Navigation scoped to this Course Editor. */
   router: IScopedRouter
 }>()
@@ -73,57 +65,18 @@ const updateCourse = useUpdateCourse()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
 
-const config = computed(() => {
-  const config = props.project.config
-  if (config == null) throw new Error('Tutorial project has not been loaded')
-  return config
-})
-const projectEditorHost = computed(() => getProjectEditorHost(config.value.project.type))
-
-/** Reported by the project editor host; null until the host has initialized it. */
-const editorState = shallowRef<EditorState | null>(null)
-
-// One history for the whole course, the embedded project included, which the project's editor records into too: an
-// edit touching both (importing a project, say) is one step, and undoing never leaves them out of step.
-const history = new History({
-  mutex: { runExclusive: (job) => props.project.runExclusive(job) },
-  exportFiles: () => props.project.exportFiles(),
-  loadFiles: (files) => props.project.loadFiles(files)
-})
-
-const codeEditorQuery = useCourseCodeEditor(() => props.project, history)
-
 const editPathPrefix = 'edit'
 const previewPathPrefix = 'preview'
 
 const isPreviewRoute = computed(() => props.router.currentPath.value[0] === previewPathPrefix)
 const inEditorRouter = makeChildScopedRouter(props.router, [editPathPrefix])
-const resolved = computed(() => resolveView(inEditorRouter.currentPath.value))
-const open = computed(() => resolved.value.open)
-const inProjectEditorRouter = makeChildScopedRouter(inEditorRouter, ['project'])
 const inPreviewRouter = makeChildScopedRouter(props.router, [previewPathPrefix])
 
-// Silent while previewing: there the Copilot belongs to the learner's session and must see what a learner's would.
-useCourseEditorCopilot(
-  () => props.project,
-  () => open.value,
-  () => isPreviewRoute.value
-)
-
-function openView(view: CourseView) {
-  return props.router.push([editPathPrefix, ...getViewPath(view)])
-}
-
-// Keep the URL saying what is on screen: a path inside a view (a single video, as earlier versions addressed one) or
-// one no view edits is replaced by the path of the view that shows it. Not on the preview route, whose path belongs
-// to the playground.
 watch(
-  () =>
-    isPreviewRoute.value || isEqual([editPathPrefix, ...resolved.value.path], props.router.currentPath.value)
-      ? null
-      : resolved.value.path,
-  (target) => {
-    if (target != null) void props.router.push([editPathPrefix, ...target], { replace: true })
+  () => props.router.currentPath.value[0],
+  (prefix) => {
+    if (prefix !== editPathPrefix && prefix !== previewPathPrefix)
+      void props.router.push([editPathPrefix], { replace: true })
   },
   { immediate: true }
 )
@@ -144,7 +97,7 @@ watch(exportedFiles, () => {
 // unchanged, so comparing `File` instances is enough.
 const filesBaseline = shallowRef<Files>(exportedFiles.value)
 const changedPaths = computed(() => getChangedPaths(filesBaseline.value, exportedFiles.value))
-const dirtyViews = computed(() => getDirtyViews(changedPaths.value, config.value.project.root))
+const dirtyViews = computed(() => getDirtyViews(changedPaths.value, props.project.config.project.root))
 
 // Saving blocks the editor (mask + route guards) so nothing changes underneath the upload. The abort
 // controller is the safety net for the paths that bypass the guards (programmatic session end, page close):
@@ -152,7 +105,7 @@ const dirtyViews = computed(() => getDirtyViews(changedPaths.value, config.value
 let saveController: AbortController | null = null
 
 async function save(signal: AbortSignal) {
-  await props.project.runExclusive(() =>
+  await props.project.mutex.runExclusive(() =>
     Promise.all(props.project.videos.map((video) => video.ensureDimensions(signal)))
   )
   signal.throwIfAborted()
@@ -166,7 +119,7 @@ async function save(signal: AbortSignal) {
   if (revision.value === savedRevision) dirty.value = false
   filesBaseline.value = files
   // Pick up metadata edited elsewhere in the meantime, and the time of this save.
-  props.project.setMetadata({ title: saved.title, thumbnail: saved.thumbnail, updatedAt: saved.updatedAt })
+  props.project.setMetadata(legacyCourseMetadata(saved))
   emit('saved', saved)
 }
 
@@ -232,7 +185,8 @@ function isCurrentPreview(generation: number) {
 async function loadPreviewSnapshot(generation: number) {
   const snapshot = new TutorialProject()
   try {
-    await snapshot.load(await props.project.export())
+    const { files } = await props.project.export()
+    await snapshot.load({ metadata: props.course, files })
   } catch (error) {
     snapshot.dispose()
     throw error
@@ -513,151 +467,131 @@ onUnmounted(() => {
       cover
       :visible="saving"
     />
-    <header class="flex-none">
-      <div
-        v-if="isPreviewRoute"
-        v-radar="{
-          name: 'preview-banner',
-          desc: 'Shows that the course is being previewed, with a button to go back to the editor'
-        }"
-        class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
-      >
-        <span class="flex-1 truncate">{{ $t(previewBannerText) }}</span>
-        <UIButton
-          v-radar="{ name: 'back-to-editor-button', desc: 'Click to stop previewing and return to the course editor' }"
-          type="secondary"
-          size="small"
-          @click="exitPreview"
-        >
-          {{ $t({ en: 'Back to editor', zh: '返回编辑器' }) }}
-        </UIButton>
-      </div>
-      <NavbarWrapper v-else>
-        <template #left>
-          <EditorHistoryButtons :history="history" />
-          <UIDropdownWithTooltip placement="bottom-start">
-            <template #trigger="{ dropdownVisible }">
-              <button
-                ref="courseListTrigger"
-                v-radar="{
-                  name: 'course-list-button',
-                  desc: 'Open the course list to switch to another course in the series'
-                }"
-                type="button"
-                class="h-full flex flex-none cursor-pointer items-center gap-1 border-none bg-transparent px-3 text-inherit hover:bg-grey-400 focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
-                :class="{ 'bg-grey-400': dropdownVisible }"
-                :aria-expanded="dropdownVisible"
-                :aria-controls="courseListID"
-                :disabled="saving"
-              >
-                <UIIcon class="h-5 w-5" type="list" aria-hidden="true" />
-                <UIIcon class="h-2 w-2" type="arrowMini" aria-hidden="true" />
-              </button>
-            </template>
-            <template #dropdown-content>
-              <TutorialControlPanel
-                :id="courseListID"
-                :editing-course="{ id: course.id, seriesID: series.id }"
-                @keydown.esc="courseListTrigger?.focus()"
-              />
-            </template>
-            <template #tooltip-content>{{ $t({ en: 'Switch course', zh: '切换课程' }) }}</template>
-          </UIDropdownWithTooltip>
-        </template>
-        <template #center>
+    <PlaygroundCourseFields
+      :project="project"
+      :router="inEditorRouter"
+      :active="!isPreviewRoute"
+      :dirty-views="dirtyViews"
+    >
+      <template #toolbar="{ history, editorState }">
+        <header class="flex-none">
           <div
+            v-if="isPreviewRoute"
             v-radar="{
-              name: 'course-title',
-              desc: 'Title of the course being edited, its series and unsaved state'
+              name: 'preview-banner',
+              desc: 'Shows that the course is being previewed, with a button to go back to the editor'
             }"
-            class="flex min-w-0 items-center gap-2"
+            class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
           >
-            <span class="truncate font-semibold">{{ project.title }}</span>
-            <RouterLink
-              v-radar="{ name: 'series-link', desc: 'Link to the series in course management' }"
-              class="max-w-40 truncate text-sm text-grey-700 hover:text-primary-main"
-              :title="series.title"
-              :to="getCourseManagementRoute(series.id)"
+            <span class="flex-1 truncate">{{ $t(previewBannerText) }}</span>
+            <UIButton
+              v-radar="{
+                name: 'back-to-editor-button',
+                desc: 'Click to stop previewing and return to the course editor'
+              }"
+              type="secondary"
+              size="small"
+              @click="exitPreview"
             >
-              {{ series.title }}
-            </RouterLink>
-            <UITag v-if="dirty">{{ $t({ en: 'Unsaved', zh: '未保存' }) }}</UITag>
+              {{ $t({ en: 'Back to editor', zh: '返回编辑器' }) }}
+            </UIButton>
           </div>
-        </template>
-        <template #right>
-          <EditorModeSwitch v-if="open.view === 'project' && editorState != null" :state="editorState" />
-          <UIButton
-            v-radar="{ name: 'preview-button', desc: 'Click to preview the course as a learner' }"
-            class="mr-2"
-            type="secondary"
-            size="small"
-            :disabled="saving"
-            :loading="handlePreview.isLoading.value"
-            @click="handlePreview.fn"
-          >
-            {{ $t({ en: 'Preview', zh: '预览' }) }}
-          </UIButton>
-          <UIButton
-            v-radar="{ name: 'save-button', desc: 'Click to save the course' }"
-            class="mr-3"
-            type="primary"
-            size="small"
-            :disabled="!dirty"
-            :loading="saving"
-            @click="handleSave.fn"
-          >
-            {{ $t({ en: 'Save', zh: '保存' }) }}
-          </UIButton>
-        </template>
-      </NavbarWrapper>
-    </header>
-    <!-- No left padding when editing, so the activity bar meets the window's edge. -->
-    <main class="flex-[1_1_0] flex" :class="isPreviewRoute ? 'flex-col' : 'gap-xl p-4 pt-2 pl-0'">
-      <CourseActivityBar v-if="!isPreviewRoute" :open="open.view" :dirty-views="dirtyViews" @select="openView" />
-      <template v-if="isPreviewRoute">
-        <UIError v-if="previewError != null" class="flex-1" :retry="retryPreview">
-          {{ previewError.message }}
-        </UIError>
-        <CoursePlayground
-          v-else-if="preview != null"
-          class="flex-1"
-          :project-query-ret="previewProjectQueryRet"
-          :router="inPreviewRouter"
-          @course-completed="handlePreviewCompleted"
-          @course-restart="restartPreview"
-        />
-        <UIDetailedLoading v-else class="flex-1" :percentage="0">
-          <span>{{ $t({ en: 'Preparing preview...', zh: '准备预览中...' }) }}</span>
-        </UIDetailedLoading>
+          <NavbarWrapper v-else>
+            <template #left>
+              <EditorHistoryButtons :history="history" />
+              <UIDropdownWithTooltip placement="bottom-start">
+                <template #trigger="{ dropdownVisible }">
+                  <button
+                    ref="courseListTrigger"
+                    v-radar="{
+                      name: 'course-list-button',
+                      desc: 'Open the course list to switch to another course in the series'
+                    }"
+                    type="button"
+                    class="h-full flex flex-none cursor-pointer items-center gap-1 border-none bg-transparent px-3 text-inherit hover:bg-grey-400 focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
+                    :class="{ 'bg-grey-400': dropdownVisible }"
+                    :aria-expanded="dropdownVisible"
+                    :aria-controls="courseListID"
+                    :disabled="saving"
+                  >
+                    <UIIcon class="h-5 w-5" type="list" aria-hidden="true" />
+                    <UIIcon class="h-2 w-2" type="arrowMini" aria-hidden="true" />
+                  </button>
+                </template>
+                <template #dropdown-content>
+                  <TutorialControlPanel
+                    :id="courseListID"
+                    :editing-course="{ id: course.id, seriesID: series.id }"
+                    @keydown.esc="courseListTrigger?.focus()"
+                  />
+                </template>
+                <template #tooltip-content>{{ $t({ en: 'Switch course', zh: '切换课程' }) }}</template>
+              </UIDropdownWithTooltip>
+            </template>
+            <template #center>
+              <div
+                v-radar="{
+                  name: 'course-title',
+                  desc: 'Title of the course being edited, its series and unsaved state'
+                }"
+                class="flex min-w-0 items-center gap-2"
+              >
+                <span class="truncate font-semibold">{{ project.metadata.displayName }}</span>
+                <RouterLink
+                  v-radar="{ name: 'series-link', desc: 'Link to the series in course management' }"
+                  class="max-w-40 truncate text-sm text-grey-700 hover:text-primary-main"
+                  :title="series.title"
+                  :to="getCourseManagementRoute(series.id)"
+                >
+                  {{ series.title }}
+                </RouterLink>
+                <UITag v-if="dirty">{{ $t({ en: 'Unsaved', zh: '未保存' }) }}</UITag>
+              </div>
+            </template>
+            <template #right>
+              <EditorModeSwitch v-if="editorState != null" :state="editorState" />
+              <UIButton
+                v-radar="{ name: 'preview-button', desc: 'Click to preview the course as a learner' }"
+                class="mr-2"
+                type="secondary"
+                size="small"
+                :disabled="saving"
+                :loading="handlePreview.isLoading.value"
+                @click="handlePreview.fn"
+              >
+                {{ $t({ en: 'Preview', zh: '预览' }) }}
+              </UIButton>
+              <UIButton
+                v-radar="{ name: 'save-button', desc: 'Click to save the course' }"
+                class="mr-3"
+                type="primary"
+                size="small"
+                :disabled="!dirty"
+                :loading="saving"
+                @click="handleSave.fn"
+              >
+                {{ $t({ en: 'Save', zh: '保存' }) }}
+              </UIButton>
+            </template>
+          </NavbarWrapper>
+        </header>
       </template>
-      <UICard v-else-if="open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
-        <CourseConfigDoc v-if="open.view === 'course'" :project="project" :history="history" />
-        <!-- Keyed so each page starts fresh. -->
-        <CourseResourceGrid
-          v-else-if="open.view === 'videos' || open.view === 'images'"
-          :key="open.view"
-          :project="project"
-          :view="open.view"
-          :history="history"
-        />
-        <template v-else>
-          <UILoading v-if="codeEditorQuery.isLoading.value" />
-          <UIError v-else-if="codeEditorQuery.error.value != null" :retry="codeEditorQuery.refetch">
-            {{ $t(codeEditorQuery.error.value.userMessage) }}
-          </UIError>
-          <CourseTextDoc v-else-if="codeEditorQuery.data.value != null" />
-        </template>
-      </UICard>
-      <!-- Always mounted, so the author's editor state outlives view switches and the preview; the host renders the
-           Project Editor UI only while `active`. -->
-      <component
-        :is="projectEditorHost"
-        v-model:editor-state="editorState"
-        :project="project.project"
-        :router="inProjectEditorRouter"
-        :history="history"
-        :active="!isPreviewRoute && open.view === 'project'"
+    </PlaygroundCourseFields>
+    <main v-if="isPreviewRoute" class="flex flex-1 flex-col">
+      <UIError v-if="previewError != null" class="flex-1" :retry="retryPreview">
+        {{ previewError.message }}
+      </UIError>
+      <CoursePlayground
+        v-else-if="preview != null"
+        class="flex-1"
+        :project-query-ret="previewProjectQueryRet"
+        :router="inPreviewRouter"
+        @course-completed="handlePreviewCompleted"
+        @course-restart="restartPreview"
       />
+      <UIDetailedLoading v-else class="flex-1" :percentage="0">
+        <span>{{ $t({ en: 'Preparing preview...', zh: '准备预览中...' }) }}</span>
+      </UIDetailedLoading>
     </main>
   </section>
 </template>

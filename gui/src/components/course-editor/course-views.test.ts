@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { TutorialProject } from '@/models/tutorial/project'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { courseViews, getChangedPaths, getDirtyViews, getViewPath, resolveView } from './course-views'
+import { createCourseHistory } from './history'
 
 const root = 'project'
 
@@ -51,18 +51,36 @@ describe('resolveView', () => {
 
 describe('unsaved changes', () => {
   it('marks the views whose records changed since the baseline', async () => {
-    const project = new TutorialProject()
+    const project = new PlaygroundCourseProject()
     await project.loadFiles(makeFiles())
     const baseline = project.exportFiles()
 
     expect(getChangedPaths(baseline, project.exportFiles()).size).toBe(0)
 
-    project.mainCourse.setCode('onStart => { showVideo "step-to" }')
+    project.setCourseCode('onStart => { showVideo "step-to" }')
     project.setConfig({ copilotContext: 'Changed.' })
     project.videos[0].setName('step-back')
     const changed = getChangedPaths(baseline, project.exportFiles())
 
     expect([...getDirtyViews(changed, root)].sort()).toEqual(['course', 'program', 'videos'])
+  })
+
+  it('keeps the learner editor and unchanged resource files when restoring only the course program', async () => {
+    const project = new PlaygroundCourseProject()
+    await project.loadFiles(makeFiles())
+    const learnerProject = project.project
+    const video = project.videos[0]
+    const baseline = project.exportFiles()
+    const history = createCourseHistory(project)
+    await history.doAction({ name: { en: 'Edit program', zh: '编辑程序' } }, () => {
+      project.setCourseCode('onStart => { showVideo "step-to" }')
+    })
+    await history.undo()
+    expect(project.project).toBe(learnerProject)
+    expect(learnerProject.isDisposed).toBe(false)
+    expect(project.videos[0]).toBe(video)
+    expect([...getChangedPaths(baseline, project.exportFiles())]).toEqual([mainCourseFilePath])
+    project.dispose()
   })
 
   it('marks no view for records no view shows', () => {

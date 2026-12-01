@@ -1,5 +1,16 @@
 <template>
-  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
+  <UIButton
+    v-if="guidedTutorial.previewTitle != null"
+    v-radar="{ name: 'end-preview-button', desc: 'End the Guided course preview' }"
+    type="secondary"
+    size="small"
+    :title="guidedTutorial.previewTitle"
+    @click="guidedTutorial.endCurrentCourse()"
+  >
+    {{ $t({ en: 'End preview', zh: '结束预览' }) }}
+  </UIButton>
+
+  <UIDropdownWithTooltip v-else-if="currentCourse != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
@@ -51,11 +62,13 @@
 import { computed } from 'vue'
 
 import { useCourse } from '@/stores/course'
-import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { UIButton, UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { useGuidedTutorial } from '@/components/tutorials/guided/guided-tutorial'
 import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
 const tutorial = useTutorial()
+const guidedTutorial = useGuidedTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
 const { data: course } = useCourse(() => currentCourse.value?.id ?? null)
 </script>

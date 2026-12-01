@@ -12,7 +12,8 @@ import { usePageTitle } from '@/utils/utils'
 import { getCourse, type PlaygroundCourse } from '@/apis/course'
 import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
 import { useSignedIn } from '@/stores/user'
-import { TutorialProject } from '@/models/tutorial/project'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { loadLegacyCourse } from '@/components/course-editor/legacy-course'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 import CourseEditor from '@/components/course-editor/CourseEditor.vue'
 
@@ -39,7 +40,7 @@ onBeforeRouteUpdate((to, from) => {
 type EditingSession = {
   course: PlaygroundCourse
   series: CourseSeries
-  project: TutorialProject
+  project: PlaygroundCourseProject
 }
 
 /** The session on screen, or `null` while loading, after a failure, or while switching courses. */
@@ -83,9 +84,7 @@ const entryQueryRet = useQuery({
       })
     }
 
-    // `TutorialProject.load` takes no signal, so check for an abort afterwards. `useQuery` discards a superseded
-    // result, so the project must be disposed here.
-    const project = await TutorialProject.load(course)
+    const project = await loadLegacyCourse(course, ctx.signal)
     if (ctx.signal.aborted) {
       project.dispose()
       throw new Cancelled('superseded')

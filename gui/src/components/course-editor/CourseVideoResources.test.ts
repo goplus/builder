@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { File, fromBlob } from '@/models/common/file'
-import { Video } from '@/models/tutorial/video'
+import { Video as LearnerVideo } from '@/models/tutorial/video'
+import { Video } from '@/models/playground-course/video'
 import { cloudHelpers } from '@/models/common/cloud'
 import CoursePlaygroundVideoModal from '@/components/tutorials/playground/CoursePlaygroundVideoModal.vue'
 import CourseResourceCard from './CourseResourceCard.vue'
@@ -47,8 +48,9 @@ describe('Course video resources', () => {
       const resource = remoteVideo()
       if (dimensions != null) resource.setDimensions(dimensions.width, dimensions.height)
       const preview = mount(CourseResourcePreviewModal, { props: { visible: true, resource }, global })
+      const learnerVideo = new LearnerVideo(resource.name, resource.file)
       const player = mount(CoursePlaygroundVideoModal, {
-        props: { visible: true, video: resource, buttonText: null },
+        props: { visible: true, video: learnerVideo, buttonText: null },
         global
       })
       await flushPromises()

@@ -14,8 +14,9 @@ import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
-  courseID: string
-  seriesID: string
+  courseID: string | null
+  seriesID: string | null
+  previewTitle?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -30,9 +31,10 @@ const courseQueryRet = useCourse(() => props.courseID)
 const seriesQueryRet = useSeries(() => props.seriesID)
 
 const courseCompleteMessage = computed(() => {
+  const title = props.previewTitle ?? courseQueryRet.data.value?.title
   return i18n.t({
-    en: `${courseQueryRet.data.value?.title} course completed`,
-    zh: `${courseQueryRet.data.value?.title}课程已完成`
+    en: `${title} course completed`,
+    zh: `${title}课程已完成`
   })
 })
 
@@ -47,7 +49,7 @@ function handleBrowseTutorials() {
 
 const hasNextCourse = computed(() => {
   const currentSeries = seriesQueryRet.data.value
-  if (currentSeries == null) return false
+  if (currentSeries == null || props.courseID == null) return false
   const index = currentSeries.courseIDs.indexOf(props.courseID)
   return index !== -1 && index + 1 < currentSeries.courseIDs.length
 })
@@ -55,7 +57,7 @@ const hasNextCourse = computed(() => {
 const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
     const currentSeries = seriesQueryRet.data.value
-    if (currentSeries == null) return
+    if (currentSeries == null || props.courseID == null) return
     const findIndex = currentSeries.courseIDs.indexOf(props.courseID)
     if (findIndex === -1 || findIndex + 1 >= currentSeries.courseIDs.length) {
       throw new DefaultException({

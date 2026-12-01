@@ -136,6 +136,12 @@ export type Files = {
   [path: string]: File | undefined
 }
 
+/** Whether both collections contain the same immutable file instances at the same paths. */
+export function isSameFiles(a: Files, b: Files) {
+  const paths = Object.keys(a)
+  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path])
+}
+
 function str2Ab(str: string) {
   const encoder = new TextEncoder()
   const view = encoder.encode(str)
@@ -178,8 +184,8 @@ export function fromConfig(name: string, config: unknown, options?: Options) {
   return fromText(name, JSON.stringify(config), options)
 }
 
-export async function toConfig(file: File) {
-  const text = await toText(file)
+export async function toConfig(file: File, signal?: AbortSignal) {
+  const text = await toText(file, signal)
   return JSON.parse(text) as unknown
 }
 

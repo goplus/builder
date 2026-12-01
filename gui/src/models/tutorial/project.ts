@@ -6,7 +6,15 @@ import Mutex from '@/utils/mutex'
 import type { PlaygroundCourse } from '@/apis/course'
 import { getFiles } from '@/models/common/cloud'
 import { assign } from '@/models/common'
-import { fromConfig, prefixFiles, toConfig, unprefixFiles, type File, type Files } from '@/models/common/file'
+import {
+  fromConfig,
+  isSameFiles,
+  prefixFiles,
+  toConfig,
+  unprefixFiles,
+  type File,
+  type Files
+} from '@/models/common/file'
 import { SpxProject } from '@/models/spx/project'
 
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
@@ -218,9 +226,4 @@ function keepExisting<T extends Video | Image>(loaded: T[], existing: T[]) {
     kept.setFile(item.file)
     return kept
   })
-}
-
-function isSameFiles(a: Files, b: Files) {
-  const paths = Object.keys(a)
-  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path])
 }

@@ -25,7 +25,6 @@ export default defineComponent<Props>(
     const tutorial = useGuidedTutorial()
     const handleClick = useMessageHandle(
       () => {
-        if (tutorial.currentCourse == null) throw new Error('No course in progress')
         tutorial.endCurrentCourse()
       },
       {

@@ -1,16 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { fromConfig, fromText, toText } from '@/models/common/file'
-import { TutorialProject } from '@/models/tutorial/project'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { History } from '@/components/editor/history'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
 import { TutorialCodeEditorProject } from './code-editor'
+import { createCourseHistory } from './history'
 
 async function setup() {
-  const project = new TutorialProject()
+  const project = new PlaygroundCourseProject()
   await project.loadFiles({
     'index.json': fromConfig('index.json', {
       project: { type: 'spx', root: 'project' },
@@ -19,7 +18,7 @@ async function setup() {
     }),
     [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}')
   })
-  const history = new History(project)
+  const history = createCourseHistory(project)
   const adapter = new TutorialCodeEditorProject(project, history)
   return { project, history, adapter }
 }
@@ -33,7 +32,7 @@ describe('Tutorial code editor', () => {
     expect(adapter.exportFiles()).toBe(initial)
     const owner = adapter.getCodeOwner(mainCourseFilePath)!
     owner.setCode('onStart => { showMessage "hello" }', CodeChangeKind.User)
-    await project.runExclusive(() => {})
+    await project.mutex.runExclusive(() => {})
     expect(await toText(adapter.exportFiles()[mainCourseFilePath]!)).toContain('hello')
     expect(adapter.exportFiles()).not.toBe(initial)
     await history.undo()
@@ -66,7 +65,7 @@ describe('Tutorial code editor', () => {
     vi.stubGlobal('Worker', LanguageWorker)
     const client = new XGoLSPClient(adapter)
     client.init()
-    project.mainCourse.setCode('onStart => { showMessage "current" }')
+    project.setCourseCode('onStart => { showMessage "current" }')
     await client.textDocumentHover(
       {},
       { textDocument: getTextDocumentId(mainCourseFilePath), position: { line: 0, character: 15 } }

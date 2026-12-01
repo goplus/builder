@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { client, type ByPage, type FileCollection, type PaginationParams } from './common'
 
 export const projectReleaseDescriptionMaxLength = 400
@@ -28,6 +29,13 @@ export type CreateProjectReleaseParams = Pick<ProjectRelease, 'name' | 'descript
   thumbnail?: ProjectRelease['thumbnail']
   /** Expected revision of the project state from which to create the release. */
   projectRevision: number
+}
+
+/** Creates a semver release name for a user-initiated publication. */
+export function generateReleaseName() {
+  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
+  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
+  return `v0.0.0+${build}`
 }
 
 export function createProjectRelease(

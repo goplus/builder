@@ -4,11 +4,12 @@ import { flushPromises } from '@vue/test-utils'
 import { timeout } from '@/utils/utils'
 import { Cancelled } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
-import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
+import { ProjectType, Visibility } from '@/apis/project'
 import { type Files } from '@/models/common/file'
-import type { PreferPublishedContent } from '@/models/common/cloud'
 import { mockFile, MockProject } from '@/models/common/test'
 import type { IProject, Metadata, ProjectSerialized } from '@/models/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import {
   Editing,
@@ -90,7 +91,6 @@ function makeSavedSerialized({ metadata, files }: ProjectSerialized) {
 
 function makeCloudHelpers(): CloudHelpers {
   return {
-    load: vi.fn().mockResolvedValue(makeCloudSerialized('owner', 'project')),
     save: vi.fn().mockImplementation(async (serialized) => makeSavedSerialized(serialized))
   }
 }
@@ -123,17 +123,6 @@ function makeEditing({
   return new Editing(project, cloudHelpers, localCacheHelper, isOnline, makeSignedInMock(userQuery))
 }
 
-// Extract the latest preferPublishedContent argument passed to cloudHelpers.load.
-function getLatestPreferPublishedContent(
-  load: CloudHelpers['load']
-): Exclude<NonNullable<Parameters<CloudHelpers['load']>[2]>, boolean> {
-  const preferPublishedContent = vi.mocked(load).mock.lastCall?.[2]
-  if (typeof preferPublishedContent !== 'function') {
-    throw new Error('preferPublishedContent function expected')
-  }
-  return preferPublishedContent
-}
-
 describe('Editing', () => {
   const autoSaveToCloudDelay = 1500 + 1 // 1.5s + 1ms
   const retryAutoSaveToCloudDelay = 5000 + 1 // 5s + 1ms
@@ -145,6 +134,30 @@ describe('Editing', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it.each([GuidedCourseProject, PlaygroundCourseProject])('autosaves course model %s', async (Model) => {
+    const project = new Model()
+    project.setMetadata({ owner: 'teacher', name: 'lesson' })
+    const localCacheHelper = makeLocalCache()
+    const cloudHelpers = makeCloudHelpers()
+    const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
+    editing.startEditing()
+    if (project.type === ProjectType.GuidedCourse) project.setPrompt('Updated prompt')
+    else project.setCourseCode('onStart => {}')
+    await flushPromises()
+    expect(editing.dirty).toBe(true)
+    await vi.advanceTimersByTimeAsync(autoSaveToCloudDelay)
+    const expected = expect.objectContaining({
+      metadata: expect.objectContaining({ type: project.type }),
+      files: project.exportFiles()
+    })
+    expect(localCacheHelper.save).toHaveBeenCalledWith(expected, expect.any(AbortSignal))
+    expect(cloudHelpers.save).toHaveBeenCalledWith(expected, expect.any(AbortSignal))
+    expect(project.metadata.id).toBe('project-id')
+    expect(editing.dirty).toBe(false)
+    editing.dispose()
+    project.dispose()
   })
 
   it('should do auto-save correctly', async () => {
@@ -479,34 +492,28 @@ describe('Editing.loadProject', () => {
 
   it('should load project from cloud when no local cache exists', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache()
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
     const ac = new AbortController()
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), ac.signal)
 
-    expect(cloudHelpers.load).toHaveBeenCalledWith('alice', 'my-project', expect.any(Function), ac.signal)
     expect(project.load).toHaveBeenCalledWith(cloudData, ac.signal)
   })
 
   it('should load project from cloud and clear local cache when local cache loading fails', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache()
     vi.mocked(localCacheHelper.load).mockRejectedValue(new Error('Local cache load failed'))
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
     const ac = new AbortController()
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), ac.signal)
 
-    expect(cloudHelpers.load).toHaveBeenCalledWith('alice', 'my-project', expect.any(Function), ac.signal)
     expect(project.load).toHaveBeenCalledWith(cloudData, ac.signal)
     expect(localCacheHelper.clear).toHaveBeenCalled()
   })
@@ -514,14 +521,12 @@ describe('Editing.loadProject', () => {
   it('should prefer local cache when local revision is newer than cloud revision', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'my-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
 
     expect(project.load).toHaveBeenCalledWith(localData, expect.anything())
   })
@@ -529,14 +534,12 @@ describe('Editing.loadProject', () => {
   it('should prefer cloud data and clear cache when cloud revision is newer', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 3)
     const localData = makeLocalSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
 
     expect(project.load).toHaveBeenCalledWith(cloudData, expect.anything())
     expect(localCacheHelper.clear).toHaveBeenCalled()
@@ -545,14 +548,12 @@ describe('Editing.loadProject', () => {
   it('should clear cache and load from cloud when cache owner mismatches', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('bob', 'my-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
 
     expect(localCacheHelper.clear).toHaveBeenCalled()
     expect(project.load).toHaveBeenCalledWith(cloudData, expect.anything())
@@ -561,36 +562,32 @@ describe('Editing.loadProject', () => {
   it('should clear cache and load from cloud when cache name mismatches', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'other-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
     const helpers = makeUIHelpers()
     vi.mocked(helpers.confirmOpenTargetWithAnotherInCache).mockResolvedValue(true)
 
-    await editing.loadProject('alice', 'my-project', helpers, makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, helpers, makeReporter(), new AbortController().signal)
 
     expect(helpers.confirmOpenTargetWithAnotherInCache).toHaveBeenCalledWith('my-project', 'other-project')
     expect(localCacheHelper.clear).toHaveBeenCalled()
     expect(project.load).toHaveBeenCalledWith(cloudData, expect.anything())
   })
 
-  it('should treat project name input with different casing as the same project after cloud resolution', async () => {
+  it('restores cached work for the canonical project name', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'my-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
     const helpers = makeUIHelpers()
 
-    await editing.loadProject('alice', 'My-Project', helpers, makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, helpers, makeReporter(), new AbortController().signal)
 
     expect(helpers.confirmOpenTargetWithAnotherInCache).not.toHaveBeenCalled()
     expect(localCacheHelper.clear).not.toHaveBeenCalled()
@@ -600,19 +597,17 @@ describe('Editing.loadProject', () => {
   it('should open cached project and throw Cancelled when user chooses cached project over target', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'cached-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
     const helpers = makeUIHelpers()
     vi.mocked(helpers.confirmOpenTargetWithAnotherInCache).mockResolvedValue(false)
 
-    await expect(
-      editing.loadProject('alice', 'my-project', helpers, makeReporter(), new AbortController().signal)
-    ).rejects.toThrow(Cancelled)
+    await expect(editing.loadProject(cloudData, helpers, makeReporter(), new AbortController().signal)).rejects.toThrow(
+      Cancelled
+    )
     expect(localCacheHelper.clear).not.toHaveBeenCalled()
     expect(helpers.openProject).toHaveBeenCalledWith('alice', 'cached-project')
     expect(project.load).not.toHaveBeenCalled()
@@ -620,120 +615,33 @@ describe('Editing.loadProject', () => {
 
   it('should load project when the model starts without owner or name', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const project = new MockProject(undefined, undefined, makeFiles())
     const editing = makeEditing({
       project,
-      cloudHelpers,
       userQuery: makeSignedInUserQuery(makeSignedInUser('alice'))
     })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
 
     expect(project.load).toHaveBeenCalledWith(cloudData, expect.anything())
     expect(editing.mode).toBe(EditingMode.AutoSave)
   })
 
-  it('should set preferPublishedContent to false when signed-in user is the owner', async () => {
-    const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
-    const localCacheHelper = makeLocalCache()
-
-    const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = new Editing(
-      project,
-      cloudHelpers,
-      localCacheHelper,
-      () => true,
-      makeSignedInMock(makeSignedInUserQuery(makeSignedInUser('alice')))
-    )
-
-    const ac = new AbortController()
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
-
-    expect(cloudHelpers.load).toHaveBeenCalledWith('alice', 'my-project', expect.any(Function), ac.signal)
-    const preferPublishedContent = getLatestPreferPublishedContent(cloudHelpers.load)
-    await expect(preferPublishedContent({ owner: 'alice' } as ProjectData)).resolves.toBe(false)
-  })
-
-  it('should set preferPublishedContent to true when signed-in user is not the owner', async () => {
-    const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
-    const localCacheHelper = makeLocalCache()
-
-    const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = new Editing(
-      project,
-      cloudHelpers,
-      localCacheHelper,
-      () => true,
-      makeSignedInMock(makeSignedInUserQuery(makeSignedInUser('bob')))
-    )
-
-    const ac = new AbortController()
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
-
-    expect(cloudHelpers.load).toHaveBeenCalledWith('alice', 'my-project', expect.any(Function), ac.signal)
-    const preferPublishedContent = getLatestPreferPublishedContent(cloudHelpers.load)
-    await expect(preferPublishedContent({ owner: 'alice' } as ProjectData)).resolves.toBe(true)
-  })
-
-  it('loads the owner project using local identity before user information resolves', async () => {
-    const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockImplementation(async (_owner, _name, preferPublishedContent) => {
-      expect(preferPublishedContent).toBeTypeOf('function')
-      await (preferPublishedContent as Exclude<PreferPublishedContent, boolean>)({ owner: 'alice' } as ProjectData)
-      return cloudData
-    })
-    const localCacheHelper = makeLocalCache()
-    const userQuery = makeSignedInUserQuery(null, true)
-    const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = new Editing(
-      project,
-      cloudHelpers,
-      localCacheHelper,
-      () => true,
-      makeSignedInMock(userQuery, ref('alice'))
-    )
-
-    const ac = new AbortController()
-    const loadPromise = editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
-    await flushPromises()
-
-    expect(cloudHelpers.load).toHaveBeenCalledWith('alice', 'my-project', expect.any(Function), ac.signal)
-    await loadPromise
-    expect(userQuery.data.value).toBeNull()
-    expect(project.load).toHaveBeenCalled()
-
-    const preferPublishedContent = getLatestPreferPublishedContent(cloudHelpers.load)
-    await expect(preferPublishedContent({ owner: 'alice' } as ProjectData)).resolves.toBe(false)
-  })
-
-  it('should treat owner input with different casing as the same owner', async () => {
+  it('uses the canonical owner of a restored project to enable autosave', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'my-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = new MockProject(undefined, undefined, makeFiles())
     const editing = makeEditing({
       project,
-      cloudHelpers,
       localCacheHelper,
       userQuery: makeSignedInUserQuery(makeSignedInUser('alice'))
     })
 
     const ac = new AbortController()
-    await editing.loadProject('Alice', 'my-project', makeUIHelpers(), makeReporter(), ac.signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), ac.signal)
 
-    expect(cloudHelpers.load).toHaveBeenCalledWith('Alice', 'my-project', expect.any(Function), ac.signal)
-    const preferPublishedContent = getLatestPreferPublishedContent(cloudHelpers.load)
-    await expect(preferPublishedContent({ owner: 'alice' } as ProjectData)).resolves.toBe(false)
     expect(localCacheHelper.clear).not.toHaveBeenCalled()
     expect(project.load).toHaveBeenCalledWith(localData, expect.anything())
     expect(editing.mode).toBe(EditingMode.AutoSave)
@@ -742,14 +650,12 @@ describe('Editing.loadProject', () => {
   it('should prefer local cache when cloud and local revisions are equal', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
 
     // Equal revisions keep the local cache to preserve unsaved local work.
     expect(project.load).toHaveBeenCalledWith(localData, expect.anything())
@@ -758,13 +664,11 @@ describe('Editing.loadProject', () => {
   it('should treat a restored local cache as unsaved', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
     const localData = makeLocalSerialized('alice', 'my-project', 1)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
     const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
     editing.startEditing()
     await flushPromises()
 

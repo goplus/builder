@@ -7,7 +7,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { readVideoDimensions } from '@/utils/video'
 import { createI18n } from '@/utils/i18n'
 import { fromConfig, fromText, toConfig, type Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { legacyCourseMetadata } from './legacy-course'
 import { Sprite } from '@/models/spx/sprite'
 import { TutorialProject } from '@/models/tutorial/project'
 import { Copilot } from '@/components/copilot/copilot'
@@ -180,6 +181,12 @@ async function loadProject(course: PlaygroundCourse, inEditorPath = '') {
   return project
 }
 
+async function loadAuthorProject(course: PlaygroundCourse, inEditorPath = '') {
+  const project = new PlaygroundCourseProject()
+  await project.load({ metadata: legacyCourseMetadata(course), files: makeFiles(inEditorPath) })
+  return project
+}
+
 type TestRouter = ReturnType<typeof createRouter>
 
 /** Go to the preview of `course`, the way the Preview button or browser history does. */
@@ -233,7 +240,7 @@ async function mountPreviewing(
     })
   }
   await router.isReady()
-  const project = await loadProject(course, options?.inEditorPath)
+  const project = await loadAuthorProject(course, options?.inEditorPath)
   const shown = ref(true)
   const Page = defineComponent(() => {
     const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
@@ -485,7 +492,7 @@ describe('CourseEditor preview', () => {
     })
     const finished = wrapper.findComponent({ name: 'CoursePlayground' }).props('projectQueryRet').data
       .value as TutorialProject
-    project.mainCourse.setCode('onStart => { completeWith "Again" }')
+    project.setCourseCode('onStart => { completeWith "Again" }')
     // The learner wandered off before finishing.
     await router.replace({
       name: courseEditorRouteName,
@@ -592,7 +599,7 @@ describe('CourseEditor preview, entered again', () => {
   it('keeps the running preview when a snapshot it walked away from fails later', async () => {
     const first = makeCourse('2338', 'First')
     const { wrapper, router, project } = await mountPreviewing(first, makeSeries(['2338']), { editing: true })
-    const abandoned = deferred<Awaited<ReturnType<TutorialProject['export']>>>()
+    const abandoned = deferred<Awaited<ReturnType<PlaygroundCourseProject['export']>>>()
     // The first preview's snapshot hangs; the one after it is taken as usual.
     vi.spyOn(project, 'export').mockReturnValueOnce(abandoned.promise)
 
@@ -662,7 +669,7 @@ describe('CourseEditor unsaved changes', () => {
     expect(activityBar.props('dirtyViews')).toEqual(new Set())
     const exportFiles = vi.spyOn(project, 'exportFiles')
 
-    project.mainCourse.setCode('onStart => { completeWith "Well done" }')
+    project.setCourseCode('onStart => { completeWith "Well done" }')
     await flushPromises()
 
     expect(holdsPageClose()).toBe(true)
@@ -681,7 +688,7 @@ describe('CourseEditor saving', () => {
       else vi.mocked(readVideoDimensions).mockResolvedValue(dimensions)
       const course = makeCourse('2338', 'First')
       const { project } = await mountPreviewing(course, makeSeries(['2338']), { editing: true })
-      const { Video } = await import('@/models/tutorial/video')
+      const { Video } = await import('@/models/playground-course/video')
       project.addVideo(new Video('legacy', fromText('legacy.mp4', 'video')))
       mocks.saveFiles.mockResolvedValue({ fileCollection: {}, fileCollectionHash: 'hash' })
       mocks.updateCourse.mockResolvedValue(course)
@@ -690,7 +697,7 @@ describe('CourseEditor saving', () => {
       await flushPromises()
       const files = mocks.saveFiles.mock.calls.at(-1)![0]
       const manifest = await toConfig(files['assets/videos/legacy/index.json'])
-      expect(manifest).toMatchObject(dimensions ?? { path: 'legacy.mp4' })
+      expect(manifest).toMatchObject(dimensions ?? { path: 'video.mp4' })
       expect(mocks.updateCourse).toHaveBeenCalled()
     }
   )
@@ -702,13 +709,17 @@ describe('CourseEditor saving', () => {
     mocks.saveFiles.mockResolvedValue({ fileCollection: {}, fileCollectionHash: 'hash' })
     mocks.updateCourse.mockResolvedValue(saved)
 
-    project.mainCourse.setCode('onStart => { completeWith "Well done" }')
+    project.setCourseCode('onStart => { completeWith "Well done" }')
     await flushPromises()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
     await flushPromises()
 
     expect(mocks.updateCourse).toHaveBeenCalledTimes(1)
-    expect({ title: project.title, thumbnail: project.thumbnail, updatedAt: project.updatedAt }).toEqual({
+    expect({
+      title: project.metadata.displayName,
+      thumbnail: project.metadata.thumbnail?.meta.universalUrl,
+      updatedAt: project.metadata.updatedAt
+    }).toEqual({
       title: 'Renamed',
       thumbnail: 'kodo://bucket/new',
       updatedAt: '2026-10-22T08:00:00Z'
@@ -731,7 +742,7 @@ describe('CourseEditor history', () => {
       }
     })
     await router.isReady()
-    const project = await loadProject(course)
+    const project = await loadAuthorProject(course)
     const wrapper = mount(CourseEditor, {
       props: {
         course,
@@ -786,13 +797,13 @@ describe('CourseEditor history', () => {
 
     await history.undo()
     expect(project.project.sprites).toEqual([])
-    expect(project.mainCourse.code).toBe('onStart => { completeWith "Well done" }')
+    expect(project.courseCode).toBe('onStart => { completeWith "Well done" }')
     await history.undo()
-    expect(project.mainCourse.code).toBe('onStart => {}')
+    expect(project.courseCode).toBe('onStart => {}')
 
     await history.redo()
     await history.redo()
-    expect(project.mainCourse.code).toBe('onStart => { completeWith "Well done" }')
+    expect(project.courseCode).toBe('onStart => { completeWith "Well done" }')
     expect(project.project.sprites.map((sprite) => sprite.name)).toEqual(['Lita'])
   })
 
@@ -805,7 +816,7 @@ describe('CourseEditor history', () => {
 
     expect(buttonsHistory().getUndoAction()?.name.en).toBe('Update program')
     await buttonsHistory().undo()
-    expect(project.mainCourse.code).toBe('onStart => {}')
+    expect(project.courseCode).toBe('onStart => {}')
     expect(buttonsHistory().getUndoAction()).toBeNull()
   })
 

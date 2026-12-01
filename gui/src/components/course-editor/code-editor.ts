@@ -3,8 +3,7 @@ import { useI18n } from '@/utils/i18n'
 import { QueryMode, useQuery } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import type { TutorialProject } from '@/models/tutorial/project'
+import { mainCourseFilePath, type PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { History } from '@/components/editor/history'
 import {
   CodeChangeKind,
@@ -22,24 +21,24 @@ import { tutorialClassFramework } from './class-framework'
 export class TutorialCodeEditorProject implements IXGoProject {
   readonly classFramework = tutorialClassFramework
 
-  private files = computed(() => this.project.mainCourse.export())
+  private files = computed(() => ({ [mainCourseFilePath]: this.project.courseFile }))
   private editAction = { name: { en: 'Update program', zh: '修改程序' }, mergeable: true }
   private codeOwner: ICodeOwner = {
     id: mainCourseFilePath,
     name: { en: 'Program', zh: '程序' },
     getTextDocumentId: () => getTextDocumentId(mainCourseFilePath),
-    getCode: () => this.project.mainCourse.code,
+    getCode: () => this.project.courseCode,
     setCode: (code, kind) => {
       if (kind === CodeChangeKind.User) {
-        void this.history.doAction(this.editAction, () => this.project.mainCourse.setCode(code))
+        void this.history.doAction(this.editAction, () => this.project.setCourseCode(code))
       } else {
-        this.project.mainCourse.setCode(code)
+        this.project.setCourseCode(code)
       }
     }
   }
 
   constructor(
-    private project: TutorialProject,
+    private project: PlaygroundCourseProject,
     private history: History
   ) {}
 
@@ -57,7 +56,7 @@ export class TutorialCodeEditorProject implements IXGoProject {
 }
 
 /** The Course Editor owns this session; program views only attach their UI to it. */
-export function useCourseCodeEditor(projectSource: WatchSource<TutorialProject>, history: History) {
+export function useCourseCodeEditor(projectSource: WatchSource<PlaygroundCourseProject>, history: History) {
   const lang = useI18n().lang.value
   const query = useQuery({
     queryFn: async ({ signal }) => {

@@ -18,7 +18,8 @@ function useStoredID(key: string) {
 export function useGuidedTutorialStorage() {
   return {
     courseID: useStoredID('spx-gui-tutorial-course'),
-    seriesID: useStoredID('spx-gui-tutorial-series')
+    seriesID: useStoredID('spx-gui-tutorial-series'),
+    previewTitle: useUserSessionStorage<string | null>('builder-guided-course-preview-title', null)
   }
 }
 </script>
@@ -37,8 +38,8 @@ const props = defineProps<{ routeReadiness: ReadinessScope }>()
 
 const copilot = useCopilot()
 const router = useRouter()
-const { courseID, seriesID } = useGuidedTutorialStorage()
-const guidedTutorial = new GuidedTutorial(copilot, router, props.routeReadiness, courseID, seriesID)
+const { courseID, seriesID, previewTitle } = useGuidedTutorialStorage()
+const guidedTutorial = new GuidedTutorial(copilot, router, props.routeReadiness, courseID, seriesID, previewTitle)
 const tutorial = new Tutorial(guidedTutorial, router)
 
 provideTutorial(tutorial)

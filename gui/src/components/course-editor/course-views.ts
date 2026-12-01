@@ -5,10 +5,9 @@
 
 import type { LocaleMessage } from '@/utils/i18n'
 import type { Files } from '@/models/common/file'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { configFilePath } from '@/models/tutorial/project'
-import { imageAssetPath } from '@/models/tutorial/image'
-import { videoAssetPath } from '@/models/tutorial/video'
+import { configFilePath, mainCourseFilePath } from '@/models/playground-course/project'
+import { imageAssetPath } from '@/models/playground-course/image'
+import { videoAssetPath } from '@/models/playground-course/video'
 import type { IconType } from '@/components/ui'
 import type { PathSegments } from '@/utils/route'
 

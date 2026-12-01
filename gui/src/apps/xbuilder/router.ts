@@ -137,8 +137,12 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/editor/:ownerNameInput/:projectNameInput/:inEditorPath*',
-    component: () => import('./pages/editor/index.vue'),
+    component: () => import('./pages/editor/project.vue'),
     props: true
+  },
+  {
+    path: '/course-preview/guided',
+    component: () => import('./pages/course-editor/guided-preview.vue')
   },
   {
     path: '/tutorials',
