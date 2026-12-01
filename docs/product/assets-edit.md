@@ -55,7 +55,7 @@ Once new media content is generated, the configuration coupled to it updates as 
 ### Draft Saving
 
 * Until the user applies or discards them, Drafts and ongoing AI editing tasks are saved with the [Project](./index.md#project), and the project owner gets them back when reopening the Project.
-* If the owning Sprite is deleted, its Drafts and ongoing tasks are cleared as well, and undoing the deletion does not bring them back.
+* If the target object is deleted (for example, by deleting a Costume or Animation, or its owning Sprite), the corresponding Drafts and ongoing tasks are cleared as well, and undoing the deletion does not bring them back.
 
 ### Draft Rollback
 
@@ -68,7 +68,7 @@ Users can replace the original object with Selected (which can be undone), or di
 
 ### Asset Setting Synchronization
 
-After an object's content is modified (by saving a direct edit or applying a Draft), we update the corresponding [Asset Setting](./assets-gen.md#asset-setting) in the background, so that the description used by follow-up generation and by assets saved to the library stays consistent with the current content:
+After an object's content is modified (by saving a direct edit or applying a Draft), we keep the corresponding [Asset Setting](./assets-gen.md#asset-setting) updated so that the description used by follow-up generation and by assets saved to the library stays consistent with the current content:
 
 * Backdrop and Sound: Update to reflect the current content; if the asset had no Asset Setting yet (such as an uploaded local file), one is added.
 * Sprite: Asset Setting only records traits shared across its Costume and Animation items. After those items are edited, added, or removed:

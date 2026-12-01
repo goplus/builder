@@ -55,7 +55,7 @@ AI 编辑的输入包括：
 ### 草稿保存
 
 * 采用或放弃之前，Draft 和进行中的 AI 编辑任务随 [Project](./index.zh.md#项目-project) 保存，项目拥有者再次打开 Project 时可以恢复
-* 所属 Sprite 被删除时，其中的 Draft 和进行中的任务一并清除，撤销删除也不会恢复
+* 目标对象被删除时（如删除某个 Costume、Animation，或删除其所属 Sprite），对应的 Draft 和进行中的任务一并清除，撤销删除也不会恢复
 
 ### 草稿回退
 
@@ -68,7 +68,7 @@ AI 编辑的输入包括：
 
 ### Asset Setting 同步
 
-对象内容被修改后（直接编辑保存或采用 Draft），我们会在后台更新对应的 [Asset Setting](./assets-gen.zh.md#素材设定-asset-setting)，使后续生成和保存到素材库时使用的描述与当前内容一致：
+对象内容被修改后（直接编辑保存或采用 Draft），我们会保持对应的 [Asset Setting](./assets-gen.zh.md#素材设定-asset-setting) 更新，保证后续生成和保存到素材库时使用的描述与当前内容一致：
 
 * Backdrop、Sound：按当前内容更新；原本没有 Asset Setting 的（如本地上传的文件）补充一份
 * Sprite：Asset Setting 只记录其下各 Costume 和 Animation 共有的特征，在子项被编辑或增删后：
