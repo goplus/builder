@@ -189,6 +189,142 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
 }
 
 describe('Simple Mode diagnostic feedback', () => {
+  it.each([true, false])(
+    'reveals a missing last bare multiline argument after moving to the following statement (simpleMode=%s)',
+    async (simpleMode) => {
+      const source = 'onStart => {\n\tglide 100,\n\t\t200,\n\t\t1\n\tprintln unknownName\n}\n'
+      const edited = source.replace('\t\t1\n', '\t\t\n')
+      const independent = problemAt(source, 'unknownName', 'undefined: unknownName')
+      const missingCommaPosition = positionAt(edited, edited.indexOf('unknownName'))
+      const missingComma = {
+        ...problemAt(edited, 'unknownName', "missing ',' in argument list"),
+        range: {
+          start: missingCommaPosition,
+          end: { ...missingCommaPosition, column: missingCommaPosition.column + 1 }
+        },
+        sourceRange: { start: missingCommaPosition, end: missingCommaPosition }
+      }
+      const wrongArgument = problemAt(
+        edited,
+        'println',
+        'cannot use println (type func(a ...any) (n int, err error)) as type github.com/goplus/spx/v4.Seconds in argument to glide'
+      )
+      const raw = [missingComma, wrongArgument]
+      const test = setup(simpleMode, [independent], source)
+      await test.settle()
+      expect(test.controller.diagnostics).toEqual([independent])
+
+      test.diagnostics.value = raw
+      test.edit(edited)
+      await test.settle()
+      const duringEdit = simpleMode ? [independent] : raw
+      expect(test.controller.diagnostics).toEqual(duringEdit)
+      test.emit('cursor', { position: { lineNumber: 2, column: 9 } })
+      expect(test.controller.diagnostics).toEqual(duringEdit)
+      test.emit('cursor', { position: { lineNumber: 3, column: 3 } })
+      expect(test.controller.diagnostics).toEqual(duringEdit)
+
+      test.emit('cursor', { position: { lineNumber: 5, column: 2 } })
+      const afterLeaving = simpleMode ? [...raw, independent] : raw
+      expect(test.controller.diagnostics).toEqual(afterLeaving)
+      test.controller.reveal()
+      await test.settle()
+      expect(test.controller.diagnostics).toEqual(afterLeaving)
+
+      test.setCursor({ line: 4, column: 3 })
+      test.diagnostics.value = [independent]
+      test.edit(source)
+      await test.settle()
+      expect(test.controller.diagnostics).toEqual([independent])
+    }
+  )
+
+  it('keeps a genuinely appended argument line editable after adding a trailing comma and newline', async () => {
+    const source = 'func record(values ...float64) {}\nonStart => {\n\trecord 1,\n\t\t2\n\tprintln unknownName\n}\n'
+    const continued = source.replace('\t\t2\n', '\t\t2,\n\t\t\n')
+    const completed = continued.replace('\t\t\n', '\t\t3\n')
+    const editing = completed.replace('\t\t3\n', '\t\tnewValue\n')
+    const baseline = problemAt(source, 'unknownName', 'undefined: unknownName')
+    const continuedIndependent = problemAt(continued, 'unknownName', 'undefined: unknownName')
+    const independent = problemAt(editing, 'unknownName', 'undefined: unknownName')
+    const local = problemAt(editing, 'newValue', 'undefined: newValue')
+    const test = setup(true, [baseline], source)
+    await test.settle()
+
+    test.diagnostics.value = [problemAt(continued, 'println', "missing ',' in argument list")]
+    test.edit(continued)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([continuedIndependent])
+
+    test.diagnostics.value = [problemAt(completed, 'unknownName', 'undefined: unknownName')]
+    test.edit(completed)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.diagnostics.value = [local, independent]
+    test.edit(editing)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('cursor', { position: { lineNumber: 5, column: 5 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('cursor', { position: { lineNumber: 3, column: 10 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('cursor', { position: { lineNumber: 6, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([local, independent])
+  })
+
+  it('does not absorb the next statement after refilling and extending the emptied last argument', async () => {
+    const source = 'onStart => {\n\tglide 100,\n\t\t200,\n\t\t1\n\tprintln unknownName\n}\n'
+    const empty = source.replace('\t\t1\n', '\t\t\n')
+    const expression = source.replace('\t\t1\n', '\t\t1 + 2\n')
+    const editing = expression.replace('1 + 2', '1 + newSeconds')
+    const independent = problemAt(source, 'unknownName', 'undefined: unknownName')
+    const local = problemAt(editing, 'newSeconds', 'undefined: newSeconds')
+    const test = setup(true, [independent], source)
+    await test.settle()
+
+    test.diagnostics.value = [problemAt(empty, 'println', "missing ',' in argument list")]
+    test.edit(empty)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.diagnostics.value = [independent]
+    test.edit(source)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.edit(expression)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+
+    test.diagnostics.value = [local, independent]
+    test.edit(editing)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('cursor', { position: { lineNumber: 4, column: 8 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('cursor', { position: { lineNumber: 5, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([local, independent])
+  })
+
+  it('does not widen the editable area when a clean report accepts the following seconds call as an argument', async () => {
+    const source = 'func seconds() float64 { return 1 }\nonStart => {\n\tglide 100,\n\t\t200,\n\t\t1\n\tseconds()\n}\n'
+    const empty = source.replace('\t\t1\n', '\t\t\n')
+    const faulty = empty.replace('glide 100,', 'glide "wrong",')
+    const local = problemAt(faulty, '"wrong"', 'cannot use "wrong" as type float64 in argument to glide')
+    const test = setup(true, [], source)
+    await test.settle()
+
+    // With the last value removed, seconds() can supply the third argument without a diagnostic.
+    test.edit(empty)
+    await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.diagnostics.value = [local]
+    test.edit(faulty)
+    await test.settle()
+    expect(test.provideDiagnostics).toHaveBeenCalledTimes(3)
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('cursor', { position: { lineNumber: 6, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([local])
+  })
+
   it('keeps a newly typed call deferred as its callee grows and required arguments are entered', async () => {
     const source = 'func four(a, b, c, d float64) {}\nonStart {\n\t\n}\n'
     const test = setup(true, [], source)

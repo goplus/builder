@@ -20,6 +20,8 @@ type Report = { diagnostics: Diagnostic[]; textDocument: TextDocument; source: s
 type EditingSession = {
   baseline: Report
   baselineCall: OffsetRange
+  /** Follow actual edits; recovery parsing can extend `call` into an untouched next statement. */
+  editingRange: OffsetRange
   call: CallContext
   block: OffsetRange | null
   edits: Edit[]
@@ -208,14 +210,16 @@ export class DiagnosticsController extends Disposable {
       previous != null &&
       previous.baseline.textDocument === document &&
       sameFilesOutsideDocument(previous.baseline.files, this.ui.project.exportFiles(), document) &&
-      start >= (previous.creating ? previous.call.calleeStart : previous.call.calleeEnd) &&
-      end <= previous.call.end &&
+      start >= (previous.creating ? previous.editingRange.start : previous.call.calleeEnd) &&
+      end <= previous.editingRange.end &&
       (previous.creating || newCall.callee === previous.call.callee)
     ) {
-      const mapped = mapRange(previous.call, edit)
+      const mapped = mapRange(previous.editingRange, edit)
+      const editingRange = { start: Math.min(mapped.start, newCall.start), end: mapped.end }
       this.session.value = {
         ...previous,
-        call: { ...newCall, start: mapped.start, end: Math.max(mapped.end, newCall.end) },
+        editingRange,
+        call: { ...newCall, start: editingRange.start, end: Math.max(editingRange.end, newCall.end) },
         block: previous.block == null ? null : mapRange(previous.block, edit),
         edits: [...previous.edits, edit]
       }
@@ -246,13 +250,15 @@ export class DiagnosticsController extends Disposable {
       return
     const block = findEnclosingBlock(oldSource, start)
     const trackedCall = mapRange(baselineCall, edit)
+    const editingRange = { start: Math.min(trackedCall.start, newCall.start), end: trackedCall.end }
     this.session.value = {
       baseline,
       baselineCall,
+      editingRange,
       call: {
         ...newCall,
-        start: Math.min(trackedCall.start, newCall.start),
-        end: Math.max(trackedCall.end, newCall.end)
+        start: editingRange.start,
+        end: Math.max(editingRange.end, newCall.end)
       },
       block: block == null ? null : mapRange(block, edit),
       edits: [edit],
@@ -316,7 +322,7 @@ export class DiagnosticsController extends Disposable {
         const session = this.session.value
         if (session == null || !session.defer) return
         const cursor = offsetAt(editor.getValue(), { line: position.lineNumber, column: position.column })
-        if (cursor < session.call.start || cursor > session.call.end) this.reveal()
+        if (cursor < session.editingRange.start || cursor > session.editingRange.end) this.reveal()
       })
     )
     this.addDisposable(
