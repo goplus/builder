@@ -1,16 +1,18 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import type { Metadata } from '@/models/project'
+import type { Metadata, ProjectSerialized } from '@/models/project'
 import { getProjectStartRoute } from '@/apps/xbuilder/router'
 import { UIButton, UICard, UIImg } from '@/components/ui'
 import OwnerInfo from '@/components/community/project/OwnerInfo.vue'
 import TextView from '@/components/community/TextView.vue'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 
-const props = defineProps<{ project: Metadata }>()
+const props = defineProps<{ projectData: ProjectSerialized<Metadata> }>()
+const metadata = computed(() => props.projectData.metadata)
 const router = useRouter()
-const [cover, loading] = useRenderableImageUrl(() => props.project.thumbnail)
+const [cover, loading] = useRenderableImageUrl(() => metadata.value.thumbnail)
 </script>
 
 <template>
@@ -23,14 +25,14 @@ const [cover, loading] = useRenderableImageUrl(() => props.project.thumbnail)
       size="cover"
     />
     <div class="flex min-w-0 flex-1 flex-col items-start gap-4">
-      <h1 class="text-2xl text-title wrap-anywhere">{{ project.displayName }}</h1>
-      <OwnerInfo :owner="project.owner" />
-      <TextView v-if="project.description" :text="project.description" />
+      <h1 class="text-2xl text-title wrap-anywhere">{{ metadata.displayName }}</h1>
+      <OwnerInfo :owner="metadata.owner" />
+      <TextView v-if="metadata.description" :text="metadata.description" />
       <UIButton
         v-radar="{ name: 'start-learning-button', desc: 'Start this course' }"
         type="primary"
         size="large"
-        @click="router.push(getProjectStartRoute(project.owner, project.name))"
+        @click="router.push(getProjectStartRoute(metadata.owner, metadata.name))"
       >
         {{ $t({ en: 'Start learning', zh: '开始学习' }) }}
       </UIButton>

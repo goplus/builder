@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
 import { DefaultException } from '@/utils/exception'
 import type { IScopedRouter } from '@/utils/route'
 import { ProjectType } from '@/apis/project'
@@ -29,14 +30,8 @@ export async function openCourseProjectPreview(
   }
 
   const entrypoint = project.entrypoint
-  if (
-    entrypoint !== '' &&
-    (!entrypoint.startsWith('/') || new URL(entrypoint, window.location.origin).origin !== window.location.origin)
-  )
-    throw new DefaultException({
-      en: 'enter an XBuilder path starting with /',
-      zh: '请输入以 / 开头的 XBuilder 站内路径'
-    })
+  const error = validateGuidedCourseEntrypoint(entrypoint)
+  if (error != null) throw new DefaultException(error)
   const { owner, name, id, displayName } = project.metadata
   const snapshot = {
     owner,

@@ -24,10 +24,10 @@ describe('Video', () => {
 
     const exported = video.export()
     expect(await toConfig(exported['assets/videos/step-to/index.json']!)).toEqual({
-      path: 'step-to.mp4',
+      path: 'video.mp4',
       builder_id: 'video-id'
     })
-    expect(await toText(exported['assets/videos/step-to/step-to.mp4']!)).toBe('video')
+    expect(await toText(exported['assets/videos/step-to/video.mp4']!)).toBe('video')
   })
 
   it('loads every declared video', async () => {
@@ -43,8 +43,8 @@ describe('Video', () => {
     video.setName('intro')
 
     const exported = video.export()
-    expect(Object.keys(exported).sort()).toEqual(['assets/videos/intro/index.json', 'assets/videos/intro/intro.mp4'])
-    expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'intro.mp4' })
+    expect(Object.keys(exported).sort()).toEqual(['assets/videos/intro/index.json', 'assets/videos/intro/video.mp4'])
+    expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'video.mp4' })
   })
 
   it('keeps its manifest file while unchanged', () => {

@@ -88,8 +88,6 @@ export class Video {
     this.setDimensions(size?.width ?? null, size?.height ?? null)
   }
 
-  private loadedPath: string | null = null
-
   private files: ComputedRef<Files>
 
   constructor(name: string, file: File, inits?: VideoInits) {

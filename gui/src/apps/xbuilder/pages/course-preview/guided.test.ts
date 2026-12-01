@@ -28,8 +28,14 @@ describe('standalone Guided preview', () => {
     expect(tab.opener).toBeNull()
     author.setPrompt('New author edit after opening the preview')
     author.dispose()
-    return mountPages(tab.location.replace.mock.calls[0][0])
+    return mountPages(tab.location.replace.mock.calls[0][0], { showTutorialsEntry: false })
   }
+
+  it('rejects a missing entrypoint before opening a preview tab', async () => {
+    await expect(openPreview('')).rejects.toThrow()
+    expect(window.open).not.toHaveBeenCalled()
+    expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
+  })
 
   it('guides the in-memory snapshot without fetching the saved project or a series', async () => {
     const { router, wrapper } = await openPreview('/')
@@ -45,6 +51,9 @@ describe('standalone Guided preview', () => {
     )
     expect(projectApis.getProject).not.toHaveBeenCalled()
     expect(getCourseSeries).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="End preview button"]').trigger('click')
+    expect(wrapper.find('[aria-label="End preview button"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Navbar tutorials link"]').exists()).toBe(false)
   })
 
   it('validates series membership before starting the Guided preview session', async () => {
@@ -53,6 +62,53 @@ describe('standalone Guided preview', () => {
     expect(getCourseSeries).toHaveBeenCalledWith('other-series', expect.any(AbortSignal))
     expect(projectApis.getProject).not.toHaveBeenCalled()
     expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
+  })
+
+  it('resets the practice copy when restarting or switching a series preview on the same sample page', async () => {
+    const entrypoint = '/editor/alice/sample/stage/code'
+    const series = await getCourseSeries('space')
+    const first = { ...series.courses[0], id: 'course-id', name: 'course' }
+    const second = series.courses[1]
+    vi.mocked(getCourseSeries).mockResolvedValue({
+      ...series,
+      courseIDs: [first.id, second.id],
+      courses: [first, second]
+    })
+    const sample = { ...makeProject('sample'), files: { 'main.spx': 'data:text/plain,Original' } }
+    vi.mocked(projectApis.getProject).mockImplementation(async (_owner, name) =>
+      name === sample.name
+        ? sample
+        : {
+            ...makeProject(second.name),
+            ...second,
+            files: {
+              'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint })),
+              'prompt.md': 'data:text/plain,Instructions%20for%20the%20next%20lesson'
+            }
+          }
+    )
+    const { router, wrapper } = await openPreview(entrypoint, series.id)
+    const practice = () => wrapper.getComponent(EditorContextProvider).props('project')
+    await vi.waitFor(() => expect(practice().stage.code).toBe('Original'), { timeout: 5000 })
+
+    for (const [selector, label] of [
+      ['li button', 'Restart course'],
+      ['li', second.displayName]
+    ]) {
+      const previous = practice()
+      previous.stage.setCode('My practice edits')
+      await wrapper.get('[aria-label="Tutorial course entry"]').trigger('click')
+      const menuItem = () =>
+        [...document.querySelectorAll<HTMLElement>(selector)].find((item) => item.textContent?.includes(label))
+      await vi.waitFor(() => expect(menuItem()).toBeDefined())
+      menuItem()!.click()
+      await vi.waitFor(() => expect(practice().stage.code).toBe('Original'))
+      expect(practice()).not.toBe(previous)
+      expect(router.currentRoute.value.fullPath).toBe(entrypoint)
+    }
+    expect(projectApis.getProject).toHaveBeenCalledWith(second.owner, second.name, undefined)
+    expect(localHelpers.load).not.toHaveBeenCalled()
+    expect(projectApis.updateProject).not.toHaveBeenCalled()
   })
 
   it('opens a practice copy of the sample release even when the author owns it', async () => {

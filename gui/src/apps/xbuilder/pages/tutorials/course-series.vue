@@ -45,10 +45,10 @@ import CourseItem from '@/components/tutorials/CourseItem.vue'
 import PagedCourseList from '@/components/tutorials/PagedCourseList.vue'
 import UnitCourseList from '@/components/tutorials/UnitCourseList.vue'
 import { UICard, UIError, UIImg, UILoading, useResponsive } from '@/components/ui'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { useSeries } from '@/stores/course-series'
 import { useEnsureSignedIn } from '@/utils/user'
-import { useAsyncComputed, usePageTitle } from '@/utils/utils'
+import { usePageTitle } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
 import CommunityFooter from '@/components/community/footer/CommunityFooter.vue'
 // TODO: Temporary background, replace with the latest assets
@@ -77,12 +77,7 @@ usePageTitle(() => {
   return parts
 })
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = courseSeries.value?.thumbnail
-  if (thumbnailUniversalUrl == null || thumbnailUniversalUrl === '') return null
-  const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
-  return thumbnail.url(onCleanup)
-})
+const thumbnailUrl = useCourseThumbnailUrl(() => courseSeries.value?.thumbnail)
 
 const isDesktopLarge = useResponsive('desktop-large')
 const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))

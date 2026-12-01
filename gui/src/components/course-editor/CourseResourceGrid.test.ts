@@ -8,9 +8,9 @@ import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { Video } from '@/models/playground-course/video'
 import { Cancelled } from '@/utils/exception'
-import { History } from '@/components/editor/history'
 import type { ResourceView } from './course-views'
 import CourseResourceGrid from './CourseResourceGrid.vue'
+import { createCourseHistory } from './history'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -74,11 +74,7 @@ function makeFiles(): Files {
 async function makeCourse() {
   const project = new PlaygroundCourseProject()
   await project.loadFiles(makeFiles())
-  const history = new History({
-    mutex: { runExclusive: (job) => project.runExclusive(job) },
-    exportFiles: () => project.exportFiles(),
-    loadFiles: (files) => project.loadFiles(files)
-  })
+  const history = createCourseHistory(project)
   return { project, history }
 }
 

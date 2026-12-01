@@ -23,6 +23,7 @@ import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CourseSeriesItem from '@/components/course/management/CourseSeriesItem.vue'
 import CourseSeriesItemCornerMenu from '@/components/course/management/CourseSeriesItemCornerMenu.vue'
 import CourseSeriesDrawer from '@/components/course/management/CourseSeriesDrawer.vue'
+import { useCourseSeriesFileActions } from '@/components/course/management/series-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
 import { deleteCourseSeriesWithCourses } from '@/components/course/management/series-deletion'
 import {
@@ -51,6 +52,7 @@ const route = useRoute()
 const router = useRouter()
 const updateCourseSeries = useUpdateCourseSeries()
 const deleteCourseSeries = useDeleteCourseSeries()
+const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const { keepPageFor } = usePageModals()
 
@@ -160,6 +162,18 @@ const handleEdit = useMessageHandle(async (courseSeries: CourseSeries) => {
   seriesQueryRet.refetch()
 }).fn
 
+const importing = useMessageHandle(
+  async () => {
+    try {
+      const created = await keepPageFor(fileActions.importAsNewSeries(getNextSeriesOrder(allSeries.value)))
+      handleOpen(created)
+    } finally {
+      seriesQueryRet.refetch()
+    }
+  },
+  { en: 'Failed to import course series file', zh: '导入课程系列文件失败' }
+)
+
 const handleRemove = useMessageHandle(
   async (courseSeries: CourseSeries) => {
     const courseCount = courseSeries.courseIDs.length
@@ -201,6 +215,15 @@ const handleRemove = useMessageHandle(
         <UITabRadio value="guided">{{ $t({ en: 'Guided', zh: '引导式' }) }}</UITabRadio>
         <UITabRadio value="playground">{{ $t({ en: 'Playground', zh: '目标式' }) }}</UITabRadio>
       </UITabRadioGroup>
+      <UIButton
+        v-radar="{ name: 'import-button', desc: 'Click to create a course series from a course series file' }"
+        type="neutral"
+        :disabled="!canAddSeries || importing.isLoading.value"
+        @click="importing.fn"
+      >
+        <template #icon><UIIcon type="upload" /></template>
+        {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}
+      </UIButton>
       <UIButton
         v-radar="{ name: 'create-button', desc: 'Click to create a course series' }"
         type="primary"

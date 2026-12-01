@@ -41,7 +41,7 @@ import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { useSignedIn } from '@/stores/user'
 import { useGuidedTutorial } from '@/components/tutorials/guided/guided-tutorial'
-import { getProjectEditorRoute } from '../../router'
+import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 import { useRegisterLoading } from '@/utils/readiness'
 import {
   getProjectEditorRouteParams,
@@ -77,8 +77,9 @@ const props = defineProps<{
 const localCache = new LocalCache(localHelpers)
 
 const signedIn = useSignedIn()
+const guidedTutorial = useGuidedTutorial()
 // A sample opened in a preview stays a practice copy for this editor's lifetime.
-const isGuidedPreview = useGuidedTutorial().previewTitle != null
+const isGuidedPreview = guidedTutorial.previewTitle != null
 
 const router = useRouter()
 const routeProjectIdentifier = computed<ProjectIdentifier>(() => ({
@@ -124,7 +125,11 @@ function confirmDiscardStaleCache() {
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const stateQueryRet = useQuery({
-  queryKey: () => [routeProjectIdentifier.value.owner, routeProjectIdentifier.value.name],
+  queryKey: () => [
+    routeProjectIdentifier.value.owner,
+    routeProjectIdentifier.value.name,
+    isGuidedPreview ? guidedTutorial.previewSessionKey : null
+  ],
   queryFn: async (ctx) => {
     const project = new SpxProject()
     project.disposeOnSignal(ctx.signal)

@@ -51,8 +51,6 @@ export class Image {
     this.file = file
   }
 
-  private loadedPath: string | null = null
-
   private files: ComputedRef<Files>
 
   constructor(name: string, file: File, inits?: ImageInits) {

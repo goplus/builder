@@ -13,7 +13,8 @@ const templateAssetUrls = import.meta.glob('./default-project/assets/**/*', {
   query: '?url'
 }) as Record<string, string>
 
-const thumbnailUrl = new URL('./default-project/thumbnail.jpeg', import.meta.url).href
+export const defaultProjectThumbnailUrl = new URL('./default-project/thumbnail.jpeg', import.meta.url).href
+export const defaultProjectThumbnail = createFileWithWebUrl(defaultProjectThumbnailUrl, 'thumbnail.jpeg')
 const templateAssetPrefix = './default-project/'
 
 function getTemplateAssets(): Files {
@@ -39,7 +40,7 @@ export async function createDefaultProject(owner: string, name: string, fontPref
   if (sprite == null) throw new Error('default sprite not found')
   project.addSprite(sprite)
 
-  project.setThumbnail(createFileWithWebUrl(thumbnailUrl, 'thumbnail.jpeg'))
+  project.setThumbnail(defaultProjectThumbnail)
   project.setFontPreferences(fontPreferences)
   if (fontPreferences.includes(basicChineseFontFamilyName)) {
     project.addFont(createBasicChineseFontFamily())

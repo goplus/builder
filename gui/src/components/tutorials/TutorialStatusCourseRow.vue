@@ -2,9 +2,8 @@
 import { useTemplateRef } from 'vue'
 
 import type { CourseSeriesProject } from '@/apis/course-series'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIButton, UIImg } from '@/components/ui'
-import { useFileUrl } from '@/utils/file'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { CourseState } from './tutorial'
 
@@ -25,9 +24,7 @@ const emit = defineEmits<{
   restart: []
 }>()
 
-const [thumbnailUrl] = useFileUrl(() =>
-  props.course.thumbnail === '' ? null : createFileWithUniversalUrl(props.course.thumbnail)
-)
+const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)
 
 const row = useTemplateRef<HTMLLIElement>('row')
 

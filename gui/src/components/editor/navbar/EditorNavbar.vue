@@ -68,20 +68,23 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials v-if="showTutorialsEntry" />
+      <NavbarTutorials />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
     </template>
     <template #center>
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
-        <EditorAutoSaveStateIcon :editing="state?.editing ?? null" />
+        <EditorProjectDisplayName v-else :project="project" />
+        <EditorAutoSaveStateIcon
+          v-if="state?.editing.mode === EditingMode.AutoSave"
+          :saving="state.editing.dirty ? state.editing.saving : null"
+        />
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
     </template>
     <template #right>
-      <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+      <EditorModeSwitch v-if="state != null" :state="state" />
     </template>
   </NavbarWrapper>
 </template>
@@ -101,19 +104,19 @@ import { Visibility } from '@/apis/common'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
 import { useModifyProjectName, usePublishProject, useRemoveProject, useUnpublishProject } from '@/components/project'
 import { useLoadFromScratchModal } from '@/components/asset'
-import { useCommunityConfig } from '@/components/community/config'
 import { xbpHelpers } from '@/models/common/xbp'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
 import NavbarTutorials from '@/components/navbar/NavbarTutorials.vue'
+import { EditingMode } from '../editing'
 import EditorAutoSaveStateIcon from './EditorAutoSaveStateIcon.vue'
 import EditorProjectDisplayName from './EditorProjectDisplayName.vue'
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
 import EditorHistoryButtons from './EditorHistoryButtons.vue'
 import EditorModeSwitch from './EditorModeSwitch.vue'
-import { EditMode, type EditorState } from '../editor-state'
+import type { EditorState } from '../editor-state'
 import { isDeveloperMode } from '@/utils/developer-mode'
 import importProjectSvg from './icons/import-project.svg'
 import NavbarExportProjectItem from './NavbarExportProjectItem.vue'
@@ -125,8 +128,6 @@ import importAssetsScratchSvg from './icons/import-assets-scratch.svg'
 import publishSvg from './icons/publish.svg'
 import unpublishSvg from './icons/unpublish.svg'
 import projectPageSvg from './icons/project-page.svg'
-
-const { showTutorialsEntry } = useCommunityConfig()
 
 const props = defineProps<{
   project: SpxProject | null
@@ -144,8 +145,6 @@ const isOwnProject = computed(() => {
   if (signedInUsername == null || props.project == null) return false
   return props.project.owner === signedInUsername
 })
-
-const isSimpleMode = computed(() => props.state?.selectedEditMode === EditMode.Simple)
 
 const importProjectFileMessage = { en: 'Import project file', zh: '导入项目文件' }
 

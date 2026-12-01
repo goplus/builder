@@ -5,11 +5,16 @@ import { QueryMode } from '@/utils/query'
 import { useI18n } from '@/utils/i18n'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { getCleanupSignal } from '@/utils/disposable'
-import { useAsyncComputed, usePageTitle } from '@/utils/utils'
+import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import { deleteProject } from '@/apis/project'
-import type { CourseSeries, CourseSeriesProject, CourseSeriesUnit } from '@/apis/course-series'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { deleteProject, updateProject } from '@/apis/project'
+import {
+  getCourseSeries,
+  type CourseSeries,
+  type CourseSeriesProject,
+  type CourseSeriesUnit
+} from '@/apis/course-series'
+import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { useDeleteCourseSeries, useSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import {
@@ -46,6 +51,7 @@ import {
 import { getUnitLabel } from '@/components/tutorials/units'
 import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 import { courseKindNames } from '@/components/course/management/kind'
+import { useCourseSeriesFileActions } from '@/components/course/management/series-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
 import { deleteCourseSeriesWithCourses } from '@/components/course/management/series-deletion'
 import ListControls from '@/components/course/management/ListControls.vue'
@@ -72,6 +78,7 @@ const router = useRouter()
 const signedIn = useSignedIn()
 const updateCourseSeries = useUpdateCourseSeries()
 const deleteCourseSeries = useDeleteCourseSeries()
+const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const invokeCourseDrawer = useModal(CourseDrawer)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
@@ -88,11 +95,7 @@ usePageTitle(() => {
   return title == null ? page : [{ en: title, zh: title }, page]
 })
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnail = courseSeries.value?.thumbnail
-  if (thumbnail == null || thumbnail === '') return null
-  return createFileWithUniversalUrl(thumbnail).url(onCleanup)
-})
+const thumbnailUrl = useCourseThumbnailUrl(() => courseSeries.value?.thumbnail)
 
 // The course order and the units are both written to the order of the series' courses, so they share a queue.
 const seriesWrites = new WriteQueue()
@@ -348,12 +351,21 @@ function openInCourseEditor(series: CourseSeries, course: Pick<CourseSeriesProje
 }
 
 const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
-  const course = await openAfterEdits(() => invokeCourseDrawer({ course: null, series, unitID }))
-  await openInCourseEditor(series, course)
+  const name = await openAfterEdits(() => invokeCourseDrawer({ action: { series, unitID } }))
+  await openInCourseEditor(series, { owner: series.owner, name })
 }).fn
 
-const handleEditCourseInfo = useMessageHandle(async (series: CourseSeries, course: CourseSeriesProject) => {
-  await keepPageFor(invokeCourseDrawer({ course, series }))
+const handleEditCourseInfo = useMessageHandle(async (course: CourseSeriesProject) => {
+  await keepPageFor(
+    invokeCourseDrawer({
+      action: {
+        initial: course,
+        save: async (info) => {
+          await updateProject(course.owner, course.name, info)
+        }
+      }
+    })
+  )
   await refetch()
 }).fn
 
@@ -380,6 +392,23 @@ const handleEditSeries = useMessageHandle(async (series: CourseSeries) => {
   await openAfterEdits(() => invokeSeriesDrawer({ courseSeries: series, kind: series.kind, order: series.order }))
   refetch()
 }).fn
+
+const exporting = useMessageHandle(
+  (series: CourseSeries) =>
+    openAfterEdits(async () => fileActions.exportSeries(await getCourseSeries(series.id, pageSignal))),
+  { en: 'Failed to export course series file', zh: '导出课程系列文件失败' }
+)
+
+const importing = useMessageHandle(
+  async (series: CourseSeries) => {
+    try {
+      await openAfterEdits(() => fileActions.importIntoSeries(series, pageSignal))
+    } finally {
+      refetch()
+    }
+  },
+  { en: 'Failed to import course series file', zh: '导入课程系列文件失败' }
+)
 
 const handleRemoveSeries = useMessageHandle(
   async (series: CourseSeries) => {
@@ -457,6 +486,26 @@ const handleRemoveSeries = useMessageHandle(
               {{ $t({ en: 'Edit series', zh: '编辑系列' }) }}
             </UIButton>
             <UIButton
+              v-radar="{ name: 'export-button', desc: 'Click to export the series to a course series file' }"
+              type="neutral"
+              :disabled="exporting.isLoading.value || importing.isLoading.value"
+              @click="exporting.fn(courseSeries)"
+            >
+              {{ $t({ en: 'Export to file', zh: '导出到文件' }) }}
+            </UIButton>
+            <UIButton
+              v-radar="{
+                name: 'import-button',
+                desc: 'Click to replace the courses with those of a course series file'
+              }"
+              type="neutral"
+              :disabled="exporting.isLoading.value || importing.isLoading.value"
+              @click="importing.fn(courseSeries)"
+            >
+              <template #icon><UIIcon type="upload" /></template>
+              {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}
+            </UIButton>
+            <UIButton
               v-radar="{ name: 'delete-series-button', desc: 'Click to delete the series and its courses' }"
               type="red"
               @click="handleRemoveSeries(courseSeries)"
@@ -526,7 +575,7 @@ const handleRemoveSeries = useMessageHandle(
                   :move-targets="getMoveTargets(course.id)"
                   :can-split="canSplitAt(course.id)"
                   @edit="openInCourseEditor(courseSeries, course)"
-                  @edit-info="handleEditCourseInfo(courseSeries, course)"
+                  @edit-info="handleEditCourseInfo(course)"
                   @split="handleSplitUnit(courseSeries, course)"
                   @move-to-unit="handleMoveCourseToUnit(courseSeries, course, $event)"
                   @remove="handleRemoveCourse(course)"
@@ -575,7 +624,7 @@ const handleRemoveSeries = useMessageHandle(
                 :move-targets="getMoveTargets(item.course.id)"
                 :can-split="canSplitAt(item.course.id)"
                 @edit="openInCourseEditor(courseSeries, item.course)"
-                @edit-info="handleEditCourseInfo(courseSeries, item.course)"
+                @edit-info="handleEditCourseInfo(item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"
                 @move-to-unit="handleMoveCourseToUnit(courseSeries, item.course, $event)"
                 @remove="handleRemoveCourse(item.course)"
@@ -602,7 +651,7 @@ const handleRemoveSeries = useMessageHandle(
           >
             <CourseItemCornerMenu
               @edit="openInCourseEditor(courseSeries, course)"
-              @edit-info="handleEditCourseInfo(courseSeries, course)"
+              @edit-info="handleEditCourseInfo(course)"
               @remove="handleRemoveCourse(course)"
             />
           </CourseItem>

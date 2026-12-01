@@ -36,7 +36,9 @@ const { data, error, isLoading, progress, refetch } = useQuery({
       signal
     )
     const { default: editor } =
-      cloudData.metadata.type === ProjectType.Game ? await import('./index.vue') : await import('./course.vue')
+      cloudData.metadata.type === ProjectType.Game
+        ? await import('@/components/editor/GameEditor.vue')
+        : await import('@/components/course-editor/CourseProjectEditorLoader.vue')
     return { editor, cloudData }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }

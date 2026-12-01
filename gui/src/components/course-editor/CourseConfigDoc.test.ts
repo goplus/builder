@@ -7,9 +7,9 @@ import { Cancelled, DefaultException } from '@/utils/exception'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { fromConfig, fromText, toText, type Files } from '@/models/common/file'
 import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
-import { History } from '@/components/editor/history'
 import { UITextInput } from '@/components/ui'
 import CourseConfigDoc from './CourseConfigDoc.vue'
+import { createCourseHistory } from './history'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -96,11 +96,7 @@ async function mountDoc() {
     },
     files: makeFiles()
   })
-  const history = new History({
-    mutex: { runExclusive: (job) => project.runExclusive(job) },
-    exportFiles: () => project.exportFiles(),
-    loadFiles: (files) => project.loadFiles(files)
-  })
+  const history = createCourseHistory(project)
   const shown = ref(true)
   // Rendered by a parent, as in the editor, which also lets a test take it away.
   const Page = defineComponent(() => () => (shown.value ? h(CourseConfigDoc, { project, history }) : null))

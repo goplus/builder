@@ -52,6 +52,31 @@ describe('standalone course start', () => {
     )
   })
 
+  it('keeps the learner on Start until a Guided course has a valid entrypoint', async () => {
+    await signIn()
+    const project = { ...makeProject('lesson'), type: ProjectType.GuidedCourse }
+    let entrypoint = ''
+    vi.mocked(projectApis.getProject).mockImplementation(async () => ({
+      ...project,
+      files: {
+        'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint })),
+        'prompt.md': 'data:text/plain,Welcome'
+      }
+    }))
+    vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
+      yield { type: 'done', data: { finishReason: 'stop' } }
+    })
+    const start = '/project/alice/lesson/start'
+    const { router, wrapper } = await mountPages(start)
+    const retry = () => wrapper.findAll('button').find((button) => button.text() === 'Retry')
+    await vi.waitFor(() => expect(retry()).toBeDefined())
+    expect(router.currentRoute.value.fullPath).toBe(start)
+    expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
+    entrypoint = '/explore'
+    await retry()!.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe(entrypoint))
+  })
+
   it('preserves the series while Guided opens the project it teaches', async () => {
     await signIn()
     const course = {

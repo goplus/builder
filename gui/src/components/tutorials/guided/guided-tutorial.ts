@@ -2,8 +2,10 @@ import { inject, provide, ref } from 'vue'
 import type { InjectionKey, WritableComputedRef } from 'vue'
 import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
 
+import { DefaultException } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
 import { cloudHelpers } from '@/models/common/cloud'
+import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
 import type { GuidedDraftPreview } from '@/components/course-editor/preview'
 import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
@@ -45,6 +47,12 @@ export class GuidedTutorial {
 
   get currentCourse() {
     return this.storedCourse.value
+  }
+
+  // Restarting a preview can open the same sample and route again.
+  private previewSessionKeyRef = ref(0)
+  get previewSessionKey() {
+    return this.previewSessionKeyRef.value
   }
 
   /** Identifies a draft preview to editors opened from its Guided entrypoint. */
@@ -95,19 +103,17 @@ export class GuidedTutorial {
   }
 
   private async startSession(course: CourseIdentity, content: GuidedContent) {
+    const error = validateGuidedCourseEntrypoint(content.entrypoint)
+    if (error != null) throw new DefaultException(error)
     try {
       this.copilot.endCurrentSession()
       this.storedCourse.value = course
       this.abandonPredictionCountRef.value = 0
 
-      const entrypoint = content.entrypoint || (course.preview == null ? '' : '/')
-
-      if (entrypoint) {
-        const failure = await this.router.replace(entrypoint)
-        if (isNavigationFailure(failure) && !isNavigationFailure(failure, NavigationFailureType.duplicated))
-          throw failure
-        await this.routeReadiness.untilReady()
-      }
+      const failure = await this.router.replace(content.entrypoint)
+      if (isNavigationFailure(failure) && !isNavigationFailure(failure, NavigationFailureType.duplicated)) throw failure
+      if (course.preview != null) this.previewSessionKeyRef.value++
+      await this.routeReadiness.untilReady()
 
       this.copilot.open()
       await this.copilot.startSession(this.generateTopic(course.id, course.displayName, content))

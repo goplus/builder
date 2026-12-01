@@ -23,17 +23,8 @@ const props = defineProps<{
 }>()
 const signedIn = useSignedIn()
 const appRouter = useRouter()
-const seriesID = computed(() => getStringParam(appRouter, 'series'))
+const seriesID = computed(() => getStringParam(appRouter, 'series') || null)
 const router = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
-
-usePageTitle(() => {
-  const title = props.cloudData.metadata.displayName
-  const page =
-    router.currentPath.value[0] === 'preview'
-      ? { en: 'Course preview', zh: '课程预览' }
-      : { en: 'Course editor', zh: '课程编辑器' }
-  return [{ en: title, zh: title }, page]
-})
 
 const {
   data: project,
@@ -62,6 +53,16 @@ const {
   },
   failureSummaryMessage: { en: 'Failed to open course editor', zh: '打开课程编辑器失败' }
 })
+
+usePageTitle(() => {
+  const title = project.value?.metadata.displayName ?? props.cloudData.metadata.displayName
+  const page =
+    router.currentPath.value[0] === 'preview'
+      ? { en: 'Course preview', zh: '课程预览' }
+      : { en: 'Course editor', zh: '课程编辑器' }
+  return [{ en: title, zh: title }, page]
+})
+
 const series = useQuery({
   queryKey: () => [props.cloudData.metadata.id, seriesID.value, signedIn.username],
   queryFn: async ({ signal }) => {

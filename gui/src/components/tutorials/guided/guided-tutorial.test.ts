@@ -14,7 +14,7 @@ vi.mock('@/stores/user', () => ({ useSignedIn: () => makeSignedInMock(auth, user
 enableAutoUnmount(afterEach)
 
 const course = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First' }
-const content = { prompt: 'Learn Builder', entrypoint: '' }
+const content = { prompt: 'Learn Builder', entrypoint: '/explore' }
 const series = { id: 'series' }
 let tutorial: GuidedTutorial
 let replace: ReturnType<typeof vi.fn>
@@ -96,6 +96,7 @@ describe('Guided Tutorial persistence and identity', () => {
     }
     const other = { ...course, id: 'other-id', name: 'other', displayName: 'Saved neighbor' }
     const neighbor = new GuidedCourseProject()
+    neighbor.setEntrypoint('/tutorials')
     neighbor.setPrompt('Saved neighbor prompt')
     const serialized = await neighbor.export()
     const load = vi

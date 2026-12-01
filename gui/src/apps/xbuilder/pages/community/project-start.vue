@@ -9,7 +9,8 @@ import { GuidedCourseProject } from '@/models/guided-course/project'
 import { useSignedIn } from '@/stores/user'
 import { useGuidedTutorial } from '@/components/tutorials/guided/guided-tutorial'
 import { getProjectPlaygroundRoute } from '@/apps/xbuilder/router'
-import CourseStartView from './CourseStartView.vue'
+import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
+import { UIDetailedLoading, UIError } from '@/components/ui'
 
 const props = defineProps<{ ownerInput: string; nameInput: string; seriesID: string | null }>()
 const router = useRouter()
@@ -46,5 +47,19 @@ const query = useQuery({
 </script>
 
 <template>
-  <CourseStartView :query="query" />
+  <section class="h-full w-full flex flex-col bg-grey-300">
+    <header class="flex-none">
+      <EditorNavbar :project="null" :state="null">
+        <template #project-menu />
+      </EditorNavbar>
+    </header>
+    <main class="flex-[1_1_0] flex items-center justify-center">
+      <UIDetailedLoading v-if="query.isLoading.value" :percentage="query.progress.value.percentage">
+        <span>{{ $t(query.progress.value.desc ?? { zh: '跳转中...', en: 'Redirecting...' }) }}</span>
+      </UIDetailedLoading>
+      <UIError v-else-if="query.error.value != null" :retry="query.refetch">
+        {{ $t(query.error.value.userMessage) }}
+      </UIError>
+    </main>
+  </section>
 </template>

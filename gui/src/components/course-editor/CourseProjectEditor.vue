@@ -1,17 +1,40 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, useId, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId, useTemplateRef } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
+import { selectFile } from '@/utils/file'
 import { useI18n } from '@/utils/i18n'
+import { useNetwork } from '@/utils/network'
+import { useQueryCache } from '@/utils/query'
 import { makeChildScopedRouter, type IScopedRouter } from '@/utils/route'
-import { getCourseManagementRoute } from '@/apps/xbuilder/router'
+import { getCourseManagementRoute, getProjectPageRoute } from '@/apps/xbuilder/router'
 import type { CourseSeriesDetail } from '@/apis/course-series'
 import { ProjectType, Visibility } from '@/apis/project'
+import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
+import EditorAutoSaveStateIcon from '@/components/editor/navbar/EditorAutoSaveStateIcon.vue'
 import EditorHistoryButtons from '@/components/editor/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '@/components/editor/navbar/EditorModeSwitch.vue'
+import NavbarExportProjectItem from '@/components/editor/navbar/NavbarExportProjectItem.vue'
+import importFileIcon from '@/components/editor/navbar/icons/import-project.svg'
+import editInfoIcon from '@/components/editor/navbar/icons/modify-project-name.svg'
+import projectPageIcon from '@/components/editor/navbar/icons/project-page.svg'
+import makePrivateIcon from '@/components/editor/navbar/icons/unpublish.svg'
+import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
-import { UIButton, UIDropdownWithTooltip, UIIcon, useConfirmDialog, useConfirmDialogWithResult } from '@/components/ui'
+import {
+  UIButton,
+  UIDropdownWithTooltip,
+  UIIcon,
+  UIMenu,
+  UIMenuGroup,
+  UIMenuItem,
+  useConfirmDialog,
+  useConfirmDialogWithResult,
+  useMessage,
+  useModal
+} from '@/components/ui'
+import CoursePublishModal from './CoursePublishModal.vue'
 import GuidedCourseFields from './GuidedCourseFields.vue'
 import PlaygroundCourseFields from './PlaygroundCourseFields.vue'
 import PlaygroundDraftPreview from './PlaygroundDraftPreview.vue'
@@ -22,15 +45,58 @@ const props = defineProps<{ project: CourseProject; router: IScopedRouter; serie
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
 const draft = useCourseProjectDraft(props.project)
-const { dirty, failed } = draft
+const { dirty, saving } = draft
 const { t } = useI18n()
+const message = useMessage()
+const { isOnline } = useNetwork()
+const queryCache = useQueryCache()
 const confirm = useConfirmDialog()
+const openCourseDrawer = useModal(CourseDrawer)
+const openPublishModal = useModal(CoursePublishModal)
 const confirmLeave = useConfirmDialogWithResult()
 const inPreview = computed(
   () => props.project.type === ProjectType.PlaygroundCourse && props.router.currentPath.value[0] === 'preview'
 )
 const previewRouter = makeChildScopedRouter(props.router, ['preview'])
 let returnPath: string[] = []
+const importCount = ref(0)
+
+function refreshSeries() {
+  if (props.series != null) queryCache.invalidate(['course-series', props.series.id])
+}
+
+const importCourse = useMessageHandle(
+  async () => {
+    const file = await selectFile({ accept: ['xbp'] })
+    await confirm({
+      title: t({ en: 'Replace course draft?', zh: '替换课程草稿？' }),
+      content: t({
+        en: `"${file.name}" will replace this course’s content, title, cover and settings.`,
+        zh: `“${file.name}”将替换这门课的内容、标题、封面和设置。`
+      }),
+      confirmText: t({ en: 'Replace draft', zh: '替换草稿' }),
+      cancelText: t({ en: 'Cancel', zh: '取消' })
+    })
+    await message.withLoading(draft.replaceFromXbp(file), t({ en: 'Importing course file', zh: '正在导入课程文件' }))
+    // Start a fresh editing history for the replacement draft.
+    importCount.value++
+    refreshSeries()
+  },
+  { en: 'Failed to import course file', zh: '导入课程文件失败' },
+  { en: 'Course imported', zh: '课程已导入' }
+)
+
+const editInfo = useMessageHandle(async () => {
+  const { name, displayName, thumbnail } = props.project.metadata
+  if (name == null) throw new Error('Expected a saved course project')
+  await openCourseDrawer({
+    action: {
+      initial: { name, displayName: displayName || name, thumbnail: thumbnail?.meta.universalUrl ?? '' },
+      save: draft.updateInfo
+    }
+  })
+  refreshSeries()
+})
 
 const preview = useMessageHandle(
   async () => {
@@ -40,30 +106,34 @@ const preview = useMessageHandle(
   { en: 'Failed to open course preview', zh: '打开课程预览失败' }
 )
 const publish = useMessageHandle(
-  async () => {
-    await confirm({
-      title: t({ en: 'Publish course?', zh: '发布课程？' }),
-      content:
-        props.project.metadata.visibility === Visibility.Private
-          ? t({
-              en: 'Publishing will make this private course public. Learners will see the version you publish.',
-              zh: '发布后，此私有课程将公开。学习者将看到本次发布的版本。'
-            })
-          : t({
-              en: 'Learners will see this version of the course. Later edits will stay in your draft until you publish again.',
-              zh: '学习者将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
-            }),
-      confirmText: t({ en: 'Publish', zh: '发布' })
-    })
-    await draft.publish()
-  },
+  () => openPublishModal({ project: props.project, publish: draft.publish }),
   { en: 'Failed to publish course', zh: '发布课程失败' },
   { en: 'Course published', zh: '课程已发布' }
 )
-const retry = useMessageHandle(draft.flush, { en: 'Failed to save course', zh: '保存课程失败' })
+const makePrivate = useMessageHandle(
+  async () => {
+    await confirm({
+      title: t({ en: 'Make course private?', zh: '将课程转为私有？' }),
+      content: t({
+        en: 'Only you will be able to see this course in a series or open its learning link.',
+        zh: '转为私有后，只有你能在系列中看到这门课或通过学习链接打开它。'
+      }),
+      confirmText: t({ en: 'Make private', zh: '转为私有' }),
+      cancelText: t({ en: 'Keep public', zh: '保持公开' })
+    })
+    await draft.makePrivate()
+  },
+  { en: 'Failed to make course private', zh: '课程转为私有失败' },
+  { en: 'Course is now private', zh: '课程已转为私有' }
+)
+const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value || makePrivate.isLoading.value)
+const busy = computed(
+  () =>
+    importCourse.isLoading.value || editInfo.isLoading.value || publish.isLoading.value || makePrivate.isLoading.value
+)
 
 async function beforeLeaving() {
-  if (publish.isLoading.value) return false
+  if (busy.value) return false
   try {
     while (dirty.value) await draft.flush()
     return true
@@ -81,6 +151,7 @@ async function beforeLeaving() {
 }
 onBeforeRouteLeave(beforeLeaving)
 onBeforeRouteUpdate((to, from) => {
+  if (editInfo.isLoading.value || importCourse.isLoading.value) return false
   if (
     to.params.ownerNameInput === from.params.ownerNameInput &&
     to.params.projectNameInput === from.params.projectNameInput &&
@@ -90,110 +161,162 @@ onBeforeRouteUpdate((to, from) => {
   return beforeLeaving()
 })
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (dirty.value || publish.isLoading.value) event.preventDefault()
+  if (dirty.value || busy.value) event.preventDefault()
 }
 onMounted(() => window.addEventListener('beforeunload', beforeUnload))
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
 
-const fields = computed(() =>
-  props.project.type === ProjectType.PlaygroundCourse
-    ? {
-        component: PlaygroundCourseFields,
-        props: { project: props.project, router: props.router, active: !inPreview.value }
-      }
-    : { component: GuidedCourseFields, props: { project: props.project } }
-)
+const playgroundFields = useTemplateRef<InstanceType<typeof PlaygroundCourseFields>>('playgroundFields')
 </script>
 
 <template>
-  <section class="flex h-full min-h-0 w-full flex-col bg-grey-300">
-    <component :is="fields.component" v-bind="fields.props">
-      <template #toolbar="{ history, editorState }">
-        <NavbarWrapper v-if="!inPreview">
-          <template #left>
-            <EditorHistoryButtons v-if="history != null" :history="history" />
-            <UIDropdownWithTooltip v-if="series != null && project.metadata.id != null" placement="bottom-start">
-              <template #trigger="{ dropdownVisible }">
-                <button
-                  ref="courseListTrigger"
-                  v-radar="{
-                    name: 'course-list-button',
-                    desc: 'Open the course list to switch to another course in the series'
-                  }"
-                  type="button"
-                  class="h-full flex flex-none cursor-pointer items-center gap-1 border-none bg-transparent px-3 text-inherit hover:bg-grey-400 focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
-                  :class="{ 'bg-grey-400': dropdownVisible }"
-                  :aria-expanded="dropdownVisible"
-                  :aria-controls="courseListID"
-                >
-                  <UIIcon class="h-5 w-5" type="list" aria-hidden="true" />
-                  <UIIcon class="h-2 w-2" type="arrowMini" aria-hidden="true" />
-                </button>
-              </template>
-              <template #dropdown-content>
-                <TutorialControlPanel
-                  :id="courseListID"
-                  :editing-course="{ id: project.metadata.id, seriesID: series.id }"
-                  @keydown.esc="courseListTrigger?.focus()"
-                />
-              </template>
-              <template #tooltip-content>{{ $t({ en: 'Switch course', zh: '切换课程' }) }}</template>
-            </UIDropdownWithTooltip>
+  <section class="flex h-full min-h-0 w-full flex-col bg-grey-300" :inert="importCourse.isLoading.value">
+    <NavbarWrapper v-if="!inPreview">
+      <template #left>
+        <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open course project options' }">
+          <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>
+          <UIMenu>
+            <UIMenuGroup :disabled="infoDisabled">
+              <UIMenuItem
+                v-radar="{ name: 'course-info-button', desc: 'Edit the course title and cover' }"
+                as="button"
+                @click="editInfo.fn"
+              >
+                <template #icon><img :src="editInfoIcon" alt="" /></template>
+                {{ $t({ en: 'Course info', zh: '课程信息' }) }}
+              </UIMenuItem>
+              <UIMenuItem
+                v-if="project.owner != null && project.name != null"
+                v-radar="{ name: 'course-details-link', desc: 'Open the course details in a new tab' }"
+                as="a"
+                :href="getProjectPageRoute(project.owner, project.name)"
+                target="_blank"
+                rel="noopener"
+              >
+                <template #icon><img :src="projectPageIcon" alt="" /></template>
+                {{ $t({ en: 'Open course details', zh: '打开课程详情' }) }}
+              </UIMenuItem>
+              <UIMenuItem
+                v-if="project.metadata.visibility === Visibility.Public"
+                v-radar="{ name: 'make-private-button', desc: 'Make the course private' }"
+                as="button"
+                @click="makePrivate.fn"
+              >
+                <template #icon><img :src="makePrivateIcon" alt="" /></template>
+                {{ $t({ en: 'Make private', zh: '转为私有' }) }}
+              </UIMenuItem>
+            </UIMenuGroup>
+            <UIMenuGroup>
+              <UIMenuItem
+                v-radar="{ name: 'import-course-button', desc: 'Replace the draft with a course XBP file' }"
+                as="button"
+                :disabled="infoDisabled"
+                @click="importCourse.fn"
+              >
+                <template #icon><img :src="importFileIcon" alt="" /></template>
+                {{ $t({ en: 'Import course file…', zh: '导入课程文件…' }) }}
+              </UIMenuItem>
+              <NavbarExportProjectItem
+                v-radar="{ name: 'export-course-button', desc: 'Download the current course draft as an XBP file' }"
+                :project="project"
+                >{{ $t({ en: 'Export course file', zh: '导出课程文件' }) }}</NavbarExportProjectItem
+              >
+            </UIMenuGroup>
+          </UIMenu>
+        </NavbarDropdown>
+        <EditorHistoryButtons
+          v-if="playgroundFields != null && !playgroundFields.activeEditorState?.codeReadOnly"
+          :history="playgroundFields.history"
+        />
+        <UIDropdownWithTooltip v-if="series != null && project.metadata.id != null" placement="bottom-start">
+          <template #trigger="{ dropdownVisible }">
+            <button
+              ref="courseListTrigger"
+              v-radar="{
+                name: 'course-list-button',
+                desc: 'Open the course list to switch to another course in the series'
+              }"
+              type="button"
+              class="h-full flex flex-none cursor-pointer items-center gap-1 border-none bg-transparent px-3 text-inherit hover:bg-grey-400 focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
+              :class="{ 'bg-grey-400': dropdownVisible }"
+              :aria-expanded="dropdownVisible"
+              :aria-controls="courseListID"
+            >
+              <UIIcon class="h-5 w-5" type="list" aria-hidden="true" />
+              <UIIcon class="h-2 w-2" type="arrowMini" aria-hidden="true" />
+            </button>
           </template>
-          <template #center>
-            <RouterLink
-              v-if="series != null"
-              class="mr-2 truncate text-link"
-              :to="getCourseManagementRoute(series.id)"
-              >{{ series.title }}</RouterLink
-            >
-            <span class="truncate font-semibold">{{ project.metadata.displayName }}</span>
-            <span class="ml-2 shrink-0 text-xs text-grey-700" role="status">{{
-              $t(
-                failed
-                  ? { en: 'Save failed', zh: '保存失败' }
-                  : dirty
-                    ? { en: 'Saving...', zh: '保存中...' }
-                    : { en: 'Saved', zh: '已保存' }
-              )
-            }}</span>
-            <UIButton
-              v-if="failed"
-              v-radar="{ name: 'retry-save-button', desc: 'Retry saving the draft' }"
-              size="small"
-              @click="retry.fn"
-              >{{ $t({ en: 'Retry', zh: '重试' }) }}</UIButton
-            >
+          <template #dropdown-content>
+            <TutorialControlPanel
+              :id="courseListID"
+              :editing-course="{ id: project.metadata.id, seriesID: series.id }"
+              @keydown.esc="courseListTrigger?.focus()"
+            />
           </template>
-          <template #right>
-            <EditorModeSwitch v-if="editorState != null" :state="editorState" />
-            <UIButton
-              v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
-              size="small"
-              type="secondary"
-              :loading="preview.isLoading.value"
-              @click="preview.fn"
-              >{{ $t({ en: 'Preview', zh: '预览' }) }}</UIButton
-            >
-            <UIButton
-              v-radar="{ name: 'publish-button', desc: 'Publish a release of this course' }"
-              class="mx-2"
-              size="small"
-              type="primary"
-              :loading="publish.isLoading.value"
-              @click="publish.fn"
-              >{{ $t({ en: 'Publish', zh: '发布' }) }}</UIButton
-            >
-          </template>
-        </NavbarWrapper>
+          <template #tooltip-content>{{ $t({ en: 'Switch course', zh: '切换课程' }) }}</template>
+        </UIDropdownWithTooltip>
       </template>
-    </component>
-    <PlaygroundDraftPreview
-      v-if="inPreview && project.type === ProjectType.PlaygroundCourse"
-      :project="project"
-      :router="previewRouter"
-      :series="series"
-      @exit="router.push(returnPath)"
-    />
+      <template #center>
+        <RouterLink v-if="series != null" class="mr-2 truncate text-link" :to="getCourseManagementRoute(series.id)">{{
+          series.title
+        }}</RouterLink>
+        <button
+          v-radar="{
+            name: 'course-title-button',
+            attrs: { name: project.metadata.displayName },
+            desc: 'Edit the course title and cover'
+          }"
+          type="button"
+          class="truncate rounded-md border-none bg-transparent px-2 py-1 font-semibold text-inherit enabled:cursor-pointer enabled:hover:bg-grey-400"
+          :disabled="infoDisabled"
+          :title="$t({ en: 'Edit course info', zh: '编辑课程信息' })"
+          @click="editInfo.fn"
+        >
+          {{ project.metadata.displayName }}
+        </button>
+        <EditorAutoSaveStateIcon :saving="saving" />
+      </template>
+      <template #right>
+        <EditorModeSwitch
+          v-if="playgroundFields?.activeEditorState != null"
+          :state="playgroundFields.activeEditorState"
+        />
+        <UIButton
+          v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
+          size="small"
+          type="secondary"
+          :loading="preview.isLoading.value"
+          @click="preview.fn"
+          >{{ $t({ en: 'Preview', zh: '预览' }) }}</UIButton
+        >
+        <UIButton
+          v-radar="{ name: 'publish-button', desc: 'Publish a release of this course' }"
+          class="mx-2"
+          size="small"
+          type="primary"
+          :disabled="makePrivate.isLoading.value"
+          :loading="publish.isLoading.value"
+          @click="publish.fn"
+          >{{ $t({ en: 'Publish', zh: '发布' }) }}</UIButton
+        >
+      </template>
+    </NavbarWrapper>
+    <GuidedCourseFields v-if="project.type === ProjectType.GuidedCourse" :key="importCount" :project="project" />
+    <template v-else>
+      <PlaygroundCourseFields
+        :key="importCount"
+        ref="playgroundFields"
+        :project="project"
+        :router="router"
+        :active="!inPreview"
+      />
+      <PlaygroundDraftPreview
+        v-if="inPreview"
+        :project="project"
+        :router="previewRouter"
+        :series="series"
+        @exit="router.push(returnPath)"
+      />
+    </template>
   </section>
 </template>

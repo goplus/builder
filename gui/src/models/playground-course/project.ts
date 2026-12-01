@@ -147,7 +147,22 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     Object.assign(this.metadata, metadata)
   }
 
-  async loadFiles(files: Files, signal?: AbortSignal) {
+  /** Keep the current learner project and its editor usable until the replacement has been validated and saved. */
+  loadFiles(files: Files, signal?: AbortSignal, beforeApply?: () => Promise<void>) {
+    return this.applyFiles(files, 'reload', signal, beforeApply)
+  }
+
+  /** Keep the learner's editor and selection when undo or redo changes only course files. */
+  restoreHistoryFiles(files: Files) {
+    return this.applyFiles(files, 'restore')
+  }
+
+  private async applyFiles(
+    files: Files,
+    mode: 'reload' | 'restore',
+    signal?: AbortSignal,
+    beforeApply?: () => Promise<void>
+  ) {
     signal?.throwIfAborted()
     const index = files[configFilePath]
     if (index == null) throw new Error(`file ${configFilePath} not found`)
@@ -172,12 +187,18 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     }
 
     const projectFiles = unprefixFiles(files, config.project.root)
-    // Undoing a course setting or program edit must keep the learner editor and its selection alive.
-    const project = isSameFiles(projectFiles, this.project.exportFiles()) ? this.project : new SpxProject()
+    const project =
+      mode === 'restore' && isSameFiles(projectFiles, this.project.exportFiles())
+        ? this.project
+        : new SpxProject(undefined, undefined, this.mutex)
     try {
       if (project !== this.project) await project.loadFiles(projectFiles)
       signal?.throwIfAborted()
       this.getSignal().throwIfAborted()
+      if (beforeApply != null) {
+        await beforeApply()
+        signal?.throwIfAborted()
+      }
     } catch (error) {
       if (project !== this.project) project.dispose()
       throw error
@@ -215,13 +236,8 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     return toValue(this.files)
   }
 
-  /** Coordinate operations spanning the course and the embedded project with both editors. */
-  runExclusive<T>(job: () => T | Promise<T>): Promise<T> {
-    return this.mutex.runExclusive(() => this.project.mutex.runExclusive(job))
-  }
-
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.runExclusive(() => {
+    return this.mutex.runExclusive(() => {
       signal?.throwIfAborted()
       return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
     })

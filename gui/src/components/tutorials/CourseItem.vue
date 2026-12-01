@@ -4,8 +4,7 @@ export const courseItemHeight = 230
 
 <script lang="ts" setup>
 import type { CourseSeriesProject } from '@/apis/course-series'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { useAsyncComputed } from '@/utils/utils'
+import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 
@@ -13,12 +12,7 @@ const props = defineProps<{
   course: CourseSeriesProject
 }>()
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = props.course.thumbnail
-  if (thumbnailUniversalUrl === '') return null
-  const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
-  return thumbnail.url(onCleanup)
-})
+const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)
 </script>
 
 <template>

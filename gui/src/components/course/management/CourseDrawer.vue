@@ -1,48 +1,57 @@
 <script lang="ts" setup>
-import { computed, onUnmounted } from 'vue'
+import { onUnmounted, useTemplateRef } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseSeries, CourseSeriesProject } from '@/apis/course-series'
-import {
-  ProjectType,
-  Visibility,
-  projectNameMaxLength,
-  projectDisplayNameMaxLength,
-  updateProject
-} from '@/apis/project'
+import type { CourseKind, CourseSeries } from '@/apis/course-series'
+import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength, type ProjectData } from '@/apis/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
-import { saveFiles } from '@/models/common/cloud'
+import { saveFile, saveFiles } from '@/models/common/cloud'
 import { useUpdateCourseSeries } from '@/stores/course-series'
+import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
 import { createStarterCourseFiles } from '@/components/course-editor/starter'
-import { createDefaultProject } from '@/components/project/default-project'
+import {
+  createDefaultProject,
+  defaultProjectThumbnail,
+  defaultProjectThumbnailUrl
+} from '@/components/project/default-project'
 import { UIButton, UIDrawer, UIForm, UIFormItem, UITextInput, useForm, useMessage } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
 import { CourseCreation } from './course-creation'
 import { useDrawerFormChanges } from './drawer-form'
+import { courseProjectTypes } from './kind'
+
+type CourseInfo = Pick<ProjectData, 'displayName' | 'thumbnail'>
 
 const props = defineProps<{
   visible: boolean
-  /** The course to edit, or null to create one. */
-  course: CourseSeriesProject | null
-  /** The series the course is in, or is created in. */
-  series: CourseSeries
-  /** The unit a new course is created in, in a series divided into units; the last one if not given. */
-  unitID?: string | null
+  action:
+    | { initial: CourseInfo & { name: string }; save: (info: CourseInfo) => Promise<void> }
+    | { series: CourseSeries; unitID?: string | null }
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [course: Pick<CourseSeriesProject, 'owner' | 'name'>]
+  resolved: [projectName: string]
 }>()
 
 const i18n = useI18n()
 const m = useMessage()
 
-const isEditMode = computed(() => props.course != null)
+const action =
+  'series' in props.action
+    ? {
+        ...props.action,
+        creation: new CourseCreation(props.action.series.id, useUpdateCourseSeries(), props.action.unitID)
+      }
+    : props.action
+// A failed creation stays available for retry until the author closes the drawer.
+if ('creation' in action) onUnmounted(() => action.creation.abandon())
+const initial = 'initial' in action ? action.initial : null
+const isEditMode = initial != null
 
 const form = useForm({
   name: [
-    props.course?.name ?? '',
+    initial?.name ?? '',
     (value: string) => {
       if (!/^[\w-]+$/.test(value))
         return i18n.t({
@@ -60,12 +69,12 @@ const form = useForm({
   entrypoint: [
     '/',
     (value: string) => {
-      if (!value.startsWith('/')) return i18n.t({ en: 'Entrypoint must start with /', zh: '起始地址必须以 / 开头' })
-      return null
+      const error = validateGuidedCourseEntrypoint(value)
+      return error && i18n.t(error)
     }
   ],
   title: [
-    props.course?.displayName || props.course?.name || '',
+    initial?.displayName || initial?.name || '',
     (v: string) => {
       if (v === '') return i18n.t({ en: 'Please enter course title', zh: '请输入课程标题' })
       if (v.length > projectDisplayNameMaxLength)
@@ -76,24 +85,14 @@ const form = useForm({
       return null
     }
   ],
-  thumbnail: [
-    props.course?.thumbnail ?? '',
-    (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
-      return null
-    }
-  ]
+  thumbnail: [initial?.thumbnail ?? '']
 })
 
+const thumbnailUploader = useTemplateRef('thumbnailUploader')
 const { confirmDiscard } = useDrawerFormChanges(() => form.value)
 
-// Outlives a failed submit, so submitting again finishes what is left instead of creating a second course.
-const creation = new CourseCreation(props.series.id, useUpdateCourseSeries(), props.unitID ?? null)
-// A course created but not added to the series would be in no series, so it does not outlive the drawer.
-onUnmounted(() => creation.abandon())
-
-async function buildStarterContent() {
-  if (props.series.kind === 'guided') {
+async function buildStarterContent(kind: CourseKind) {
+  if (kind === 'guided') {
     const project = new GuidedCourseProject()
     try {
       project.setEntrypoint(form.value.entrypoint)
@@ -121,38 +120,38 @@ const handleClose = useMessageHandle(async () => {
 const handleSubmit = useMessageHandle(
   async () => {
     const { name, title, thumbnail } = form.value
-    if (props.course != null) {
-      const updated = await m.withLoading(
-        updateProject(props.course.owner, props.course.name, { displayName: title, thumbnail }),
+    if ('initial' in action) {
+      await m.withLoading(
+        action.save({ displayName: title, thumbnail }),
         i18n.t({ en: 'Updating course', zh: '更新课程中' })
       )
       m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
-      emit('resolved', updated)
+      emit('resolved', action.initial.name)
       return
     }
     const { course } = await m.withLoading(
-      creation.run(async () => ({
-        type: props.series.kind === 'guided' ? ProjectType.GuidedCourse : ProjectType.PlaygroundCourse,
+      action.creation.run(async () => ({
+        type: courseProjectTypes[action.series.kind],
         visibility: Visibility.Private,
         name,
         displayName: title,
-        thumbnail,
-        files: await buildStarterContent()
+        thumbnail: thumbnail || (await saveFile(defaultProjectThumbnail)),
+        files: await buildStarterContent(action.series.kind)
       })),
       i18n.t({ en: 'Creating course', zh: '创建课程中' })
     )
     m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
-    emit('resolved', course)
+    emit('resolved', course.name)
   },
   {
-    en: isEditMode.value ? 'Failed to update course' : 'Failed to create course',
-    zh: isEditMode.value ? '更新课程失败' : '创建课程失败'
+    en: isEditMode ? 'Failed to update course' : 'Failed to create course',
+    zh: isEditMode ? '更新课程失败' : '创建课程失败'
   }
 )
 
 /** Submit unless a submission is under way, which pressing Enter or clicking again would start a second time. */
 function submitIfIdle() {
-  if (!handleSubmit.isLoading.value) void handleSubmit.fn()
+  if (!handleSubmit.isLoading.value && !thumbnailUploader.value?.uploading) void handleSubmit.fn()
 }
 
 async function submit() {
@@ -184,7 +183,7 @@ async function submit() {
       </UIFormItem>
 
       <UIFormItem
-        v-if="!isEditMode && series.kind === 'guided'"
+        v-if="'series' in action && action.series.kind === 'guided'"
         path="entrypoint"
         :label="$t({ en: 'Entrypoint', zh: '起始地址' })"
       >
@@ -194,7 +193,12 @@ async function submit() {
         />
       </UIFormItem>
       <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
-        <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" class="h-50 w-full" />
+        <ThumbnailUploader
+          ref="thumbnailUploader"
+          v-model:thumbnail="form.value.thumbnail"
+          :fallback-url="isEditMode ? undefined : defaultProjectThumbnailUrl"
+          class="h-50 w-full"
+        />
       </UIFormItem>
     </UIForm>
 
@@ -206,6 +210,7 @@ async function submit() {
         v-radar="{ name: 'submit-button', desc: 'Click to save the course' }"
         type="primary"
         :loading="handleSubmit.isLoading.value"
+        :disabled="thumbnailUploader?.uploading"
         @click="submit"
       >
         {{ isEditMode ? $t({ en: 'Save', zh: '保存' }) : $t({ en: 'Create', zh: '创建' }) }}

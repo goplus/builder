@@ -4,14 +4,14 @@ import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
-import { createProjectRelease, generateReleaseName, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
+import { createProjectRelease, generateReleaseName } from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
 import type { SpxProject } from '@/models/spx/project'
 import { isProjectUsingAIInteraction } from '@/utils/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
-import { updateProjectMetadata, writeProject } from './write'
+import ReleaseDescriptionField, { useReleaseDescriptionField } from './ReleaseDescriptionField.vue'
 
 const props = defineProps<{
   project: SpxProject
@@ -27,19 +27,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => props.project.thumbnail)
 
-/** If this is the first time the project is published */
-const firstTime = props.project.releaseCount === 0
-
-let defaultDescription = ''
-if (firstTime) {
-  defaultDescription = t({
-    en: '🎉 First release!',
-    zh: '🎉 第一版正式发布！'
-  })
-}
-
 const form = useForm({
-  releaseDescription: [defaultDescription, validateReleaseDescription],
+  releaseDescription: useReleaseDescriptionField(props.project.releaseCount === 0),
   projectDescription: [
     props.project.description ?? '',
     (val: string) => validateText(val, projectDescriptionMaxLength)
@@ -57,11 +46,6 @@ function validateText(val: string, maxLength: number) {
       zh: `输入不能超过 ${maxLength} 个字符。`
     })
   return null
-}
-
-function validateReleaseDescription(val: string) {
-  if (val.trim() === '') return t({ en: 'Enter a release description.', zh: '请填写本次发布内容。' })
-  return validateText(val, projectReleaseDescriptionMaxLength)
 }
 
 function handleCancel() {
@@ -121,14 +105,7 @@ const handleSubmit = useMessageHandle(
       >
         <UIImg class="h-full w-full" :src="thumbnailUrl" :loading="thumbnailUrlLoading" size="contain" />
       </div>
-      <UIFormItem :label="$t({ en: 'Release description', zh: '发布内容' })" path="releaseDescription">
-        <UITextInput
-          v-model:value="form.value.releaseDescription"
-          v-radar="{ name: 'release-description-input', desc: 'Input field for release description' }"
-          type="textarea"
-          :placeholder="$t({ en: 'What is new in this release?', zh: '这次发布有什么新内容？' })"
-        />
-      </UIFormItem>
+      <ReleaseDescriptionField v-model:value="form.value.releaseDescription" />
       <UIFormItem :label="$t({ en: 'Project description', zh: '项目描述' })" path="projectDescription">
         <UITextInput
           ref="aboutProjectInput"

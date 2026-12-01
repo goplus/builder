@@ -8,9 +8,9 @@ import { cloudHelpers } from '@/models/common/cloud'
 import { useSignedIn, useUser } from '@/stores/user'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
 import { UIError, UILoading } from '@/components/ui'
-import CourseDetails from './course.vue'
+import CourseDetails from '@/components/community/project/CourseDetails.vue'
 
-const GameDetails = defineAsyncComponent(() => import('./game.vue'))
+const GameDetails = defineAsyncComponent(() => import('@/components/community/project/GameDetails.vue'))
 
 const props = defineProps<{
   ownerInput: string
@@ -51,7 +51,7 @@ usePageTitle(() => {
   <UILoading v-if="isLoading" />
   <UIError v-else-if="error != null" :retry="refetch">{{ $t(error.userMessage) }}</UIError>
   <template v-else-if="data != null">
-    <GameDetails v-if="data.metadata.type === ProjectType.Game" :serialized="data" :reload="refetch" />
-    <CourseDetails v-else :project="data.metadata" />
+    <GameDetails v-if="data.metadata.type === ProjectType.Game" :project-data="data" :reload="refetch" />
+    <CourseDetails v-else :project-data="data" />
   </template>
 </template>

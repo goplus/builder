@@ -1,8 +1,12 @@
-import { effectScope } from 'vue'
+import { effectScope, nextTick } from 'vue'
+import * as cloud from '@/models/common/cloud'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Visibility, updateProject, type ProjectData } from '@/apis/project'
+import { ProjectType, Visibility, updateProject, type ProjectData } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
+import { fromConfig, fromText } from '@/models/common/file'
+import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedCourseProject } from '@/models/guided-course/project'
+import { SavingState } from '@/components/editor/editing'
 import { useCourseProjectDraft } from './course-project-draft'
 
 vi.mock('@/apis/project', async (original) => ({
@@ -16,7 +20,8 @@ describe('course draft persistence', () => {
 
   function setup(visibility: Visibility) {
     const project = new GuidedCourseProject()
-    project.setMetadata({ owner: 'alice', name: 'lesson', revision: 1, visibility })
+    project.setEntrypoint('/tutorials')
+    project.setMetadata({ owner: 'alice', name: 'lesson', revision: 1, releaseCount: 0, visibility })
     const scope = effectScope()
     const draft = scope.run(() => useCourseProjectDraft(project))!
     return {
@@ -28,6 +33,65 @@ describe('course draft persistence', () => {
       }
     }
   }
+
+  it('automatically retries a failed save and stops retrying when the editor closes', async () => {
+    vi.useFakeTimers()
+    const upload = vi.spyOn(cloud, 'saveFiles').mockResolvedValue({ fileCollection: {}, fileCollectionHash: '' })
+    const { project, draft, dispose } = setup(Visibility.Private)
+    try {
+      vi.mocked(updateProject)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({
+          owner: 'alice',
+          name: 'lesson',
+          visibility: Visibility.Private,
+          revision: 2
+        } as ProjectData)
+      project.setPrompt('New instructions')
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(draft.saving.value.state).toBe(SavingState.Failed)
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(updateProject).toHaveBeenCalledTimes(2)
+      expect(draft.saving.value.state).toBe(SavingState.Completed)
+      expect(draft.dirty.value).toBe(false)
+
+      vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
+      project.setPrompt('More instructions')
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(draft.saving.value.state).toBe(SavingState.Failed)
+      dispose()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(updateProject).toHaveBeenCalledTimes(3)
+    } finally {
+      if (!project.isDisposed) dispose()
+      upload.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('saves an incomplete Guided draft and rejects publication before making it public', async () => {
+    const { project, draft, dispose } = setup(Visibility.Private)
+    try {
+      project.setEntrypoint('')
+      vi.mocked(updateProject).mockResolvedValue({
+        owner: 'alice',
+        name: 'lesson',
+        visibility: Visibility.Private,
+        revision: 2
+      } as ProjectData)
+      await draft.flush()
+      expect(draft.dirty.value).toBe(false)
+      expect(updateProject).toHaveBeenCalledOnce()
+      await expect(draft.publish('New instructions')).rejects.toThrow()
+      expect(updateProject).toHaveBeenCalledOnce()
+      expect(project.metadata.visibility).toBe(Visibility.Private)
+      expect(createProjectRelease).not.toHaveBeenCalled()
+    } finally {
+      dispose()
+    }
+  })
 
   it('publishes the edited snapshot even when an older autosave is in flight', async () => {
     const { project, draft, dispose } = setup(Visibility.Public)
@@ -50,7 +114,7 @@ describe('course draft persistence', () => {
       const saving = draft.flush()
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce())
       project.setPrompt('draft B')
-      const publishing = draft.publish()
+      const publishing = draft.publish('Explain the landing step')
       expect(createProjectRelease).not.toHaveBeenCalled()
       finishAutosave({ owner: 'alice', name: 'lesson', visibility: Visibility.Public, revision: 2 } as ProjectData)
       await Promise.all([saving, publishing])
@@ -60,7 +124,7 @@ describe('course draft persistence', () => {
       expect(createProjectRelease).toHaveBeenCalledWith(
         'alice',
         'lesson',
-        expect.objectContaining({ projectRevision: 3 }),
+        expect.objectContaining({ projectRevision: 3, description: 'Explain the landing step' }),
         expect.any(AbortSignal)
       )
       expect(draft.dirty.value).toBe(false)
@@ -74,17 +138,17 @@ describe('course draft persistence', () => {
     try {
       project.setPrompt('unpublished draft')
       vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
-      await expect(draft.publish()).rejects.toThrow('offline')
+      await expect(draft.publish('New instructions')).rejects.toThrow('offline')
       expect(createProjectRelease).not.toHaveBeenCalled()
       expect(draft.dirty.value).toBe(true)
-      expect(draft.failed.value).toBe(true)
+      expect(draft.saving.value.state).toBe(SavingState.Failed)
       vi.mocked(updateProject).mockResolvedValueOnce({
         owner: 'alice',
         name: 'lesson',
         visibility: Visibility.Public,
         revision: 2
       } as ProjectData)
-      await draft.publish()
+      await draft.publish('New instructions')
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
@@ -98,7 +162,145 @@ describe('course draft persistence', () => {
         expect.any(AbortSignal)
       )
       expect(draft.dirty.value).toBe(false)
-      expect(draft.failed.value).toBe(false)
+      expect(draft.saving.value.state).toBe(SavingState.Completed)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('updates only changed course details after success and leaves unsaved files alone', async () => {
+    const { project, draft, dispose } = setup(Visibility.Private)
+    try {
+      const oldUrl = 'kodo://bucket/old.png'
+      const newUrl = 'kodo://bucket/new.webp'
+      project.setMetadata({ displayName: 'Lesson', thumbnail: cloud.createFileWithUniversalUrl(oldUrl) })
+      const oldThumbnail = project.metadata.thumbnail
+      project.setPrompt('Unfinished edits')
+      const editedFiles = project.exportFiles()
+      await draft.updateInfo({ displayName: 'Lesson', thumbnail: oldUrl })
+      expect(updateProject).not.toHaveBeenCalled()
+      vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
+      await expect(draft.updateInfo({ displayName: 'Lesson', thumbnail: newUrl })).rejects.toThrow('offline')
+      expect(project.metadata.thumbnail).toBe(oldThumbnail)
+      expect(project.metadata.revision).toBe(1)
+      const saved = { visibility: Visibility.Private, releaseCount: 0, revision: 2, thumbnail: newUrl } as ProjectData
+      vi.mocked(updateProject).mockResolvedValueOnce(saved)
+      await draft.updateInfo({ displayName: 'Lesson', thumbnail: newUrl })
+      expect(vi.mocked(updateProject).mock.lastCall?.[2]).toEqual({ thumbnail: newUrl })
+      expect(project.metadata.thumbnail?.meta.universalUrl).toBe(newUrl)
+      expect(project.metadata.thumbnail?.type).toBe('image/webp')
+      expect(project.metadata.displayName).toBe('Lesson')
+      expect(project.metadata.revision).toBe(2)
+      expect(draft.dirty.value).toBe(true)
+      expect(project.exportFiles()).toBe(editedFiles)
+      vi.mocked(updateProject).mockResolvedValueOnce({ ...saved, thumbnail: '', revision: 3 })
+      await draft.updateInfo({ displayName: 'Lesson', thumbnail: '' })
+      expect(project.metadata.thumbnail).toBeNull()
+    } finally {
+      dispose()
+    }
+  })
+
+  it('saves a title after an in-flight file save and publishes the resulting revision', async () => {
+    const { project, draft, dispose } = setup(Visibility.Public)
+    try {
+      project.setMetadata({ displayName: 'Lesson' })
+      const saved = {
+        owner: 'alice',
+        name: 'lesson',
+        visibility: Visibility.Public,
+        releaseCount: 0,
+        revision: 2
+      } as ProjectData
+      let finishSave!: (value: ProjectData) => void
+      vi.mocked(updateProject)
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              finishSave = resolve
+            })
+        )
+        .mockResolvedValueOnce({ ...saved, displayName: 'Landing', revision: 3 })
+      project.setPrompt('Ready to land')
+      const saving = draft.flush()
+      await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce())
+      const renaming = draft.updateInfo({ displayName: 'Landing', thumbnail: '' })
+      const publishing = draft.publish('Updated lesson')
+      expect(updateProject).toHaveBeenCalledOnce()
+      expect(createProjectRelease).not.toHaveBeenCalled()
+      finishSave(saved)
+      await Promise.all([saving, renaming, publishing])
+      expect(updateProject).toHaveBeenCalledTimes(2)
+      expect(vi.mocked(updateProject).mock.lastCall?.[2]).toEqual({ displayName: 'Landing' })
+      expect(project.metadata.displayName).toBe('Landing')
+      expect(createProjectRelease).toHaveBeenCalledWith(
+        'alice',
+        'lesson',
+        expect.objectContaining({ projectRevision: 3 }),
+        expect.any(AbortSignal)
+      )
+      expect(draft.dirty.value).toBe(false)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('makes the course private without saving pending edits and retries a failed visibility change', async () => {
+    const { project, draft, dispose } = setup(Visibility.Public)
+    try {
+      project.setPrompt('Work in progress')
+      vi.mocked(updateProject)
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({ visibility: Visibility.Private, revision: 2, releaseCount: 4 } as ProjectData)
+      await expect(draft.makePrivate()).rejects.toThrow('offline')
+      expect(project.metadata).toMatchObject({ visibility: Visibility.Public, revision: 1 })
+      await Promise.all([draft.makePrivate(), draft.makePrivate()])
+      expect(updateProject).toHaveBeenCalledTimes(2)
+      expect(updateProject).toHaveBeenLastCalledWith(
+        'alice',
+        'lesson',
+        { visibility: Visibility.Private },
+        expect.any(AbortSignal)
+      )
+      expect(project.metadata).toMatchObject({ visibility: Visibility.Private, revision: 2, releaseCount: 4 })
+      expect(draft.dirty.value).toBe(true)
+      vi.mocked(updateProject).mockResolvedValueOnce({
+        visibility: Visibility.Private,
+        revision: 3,
+        releaseCount: 4
+      } as ProjectData)
+      await draft.flush()
+      expect(vi.mocked(updateProject).mock.lastCall?.[2]).toEqual({ files: expect.any(Object) })
+      expect(draft.dirty.value).toBe(false)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('waits for the release before applying a requested visibility change', async () => {
+    const { project, draft, dispose } = setup(Visibility.Public)
+    try {
+      let finishRelease!: () => void
+      const release = new Promise<void>((resolve) => {
+        finishRelease = resolve
+      })
+      vi.mocked(createProjectRelease).mockImplementationOnce(async () => {
+        await release
+        return { id: 'first' } as Awaited<ReturnType<typeof createProjectRelease>>
+      })
+      vi.mocked(updateProject).mockResolvedValueOnce({
+        visibility: Visibility.Private,
+        revision: 2,
+        releaseCount: 1
+      } as ProjectData)
+      const publishing = draft.publish('First release')
+      const makingPrivate = draft.makePrivate()
+      await vi.waitFor(() => expect(createProjectRelease).toHaveBeenCalledOnce())
+      expect(updateProject).not.toHaveBeenCalled()
+      expect(project.metadata.releaseCount).toBe(0)
+      finishRelease()
+      await Promise.all([publishing, makingPrivate])
+      expect(project.metadata).toMatchObject({ visibility: Visibility.Private, revision: 2, releaseCount: 1 })
     } finally {
       dispose()
     }
@@ -111,20 +313,133 @@ describe('course draft persistence', () => {
         owner: 'alice',
         name: 'lesson',
         visibility: Visibility.Public,
-        revision: 8
+        revision: 8,
+        releaseCount: 0
       } as ProjectData)
       vi.mocked(createProjectRelease).mockRejectedValueOnce(new Error('service unavailable'))
-      await expect(draft.publish()).rejects.toThrow('the course is now public')
+      await expect(draft.publish('New instructions')).rejects.toThrow('the course is now public')
       expect(project.metadata.visibility).toBe(Visibility.Public)
       expect(project.metadata.revision).toBe(8)
-      await draft.publish()
+      expect(project.metadata.releaseCount).toBe(0)
+      await draft.publish('Updated instructions after retry')
       expect(updateProject).toHaveBeenCalledOnce()
       expect(createProjectRelease).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
-        expect.objectContaining({ projectRevision: 8 }),
+        expect.objectContaining({ projectRevision: 8, description: 'Updated instructions after retry' }),
         expect.any(AbortSignal)
       )
+      expect(project.metadata.releaseCount).toBe(1)
+    } finally {
+      dispose()
+    }
+  })
+  it('leaves the working copy editable after a rejected, malformed, or interrupted replacement', async () => {
+    const { draft, project, dispose } = setup(Visibility.Public)
+    try {
+      project.setPrompt('Unsaved work')
+      project.setMetadata({ displayName: 'Original', description: 'Original summary', releaseCount: 3 })
+      const info = { displayName: 'Imported', type: ProjectType.GuidedCourse }
+      const validFiles = {
+        'index.json': fromConfig('index.json', { entrypoint: '/' }),
+        'prompt.md': fromText('prompt.md', 'Imported prompt')
+      }
+      const wrongType = await xbpHelpers.save({
+        metadata: { ...info, type: ProjectType.PlaygroundCourse },
+        files: validFiles
+      })
+      await expect(draft.replaceFromXbp(wrongType)).rejects.toThrow('same course type')
+      const incomplete = await xbpHelpers.save({ metadata: info, files: { 'index.json': validFiles['index.json'] } })
+      await expect(draft.replaceFromXbp(incomplete)).rejects.toThrow('prompt.md')
+      expect(updateProject).not.toHaveBeenCalled()
+
+      const file = await xbpHelpers.save({ metadata: info, files: validFiles })
+      vi.mocked(updateProject).mockRejectedValueOnce(new Error('Server rejected the update'))
+      await expect(draft.replaceFromXbp(file)).rejects.toThrow('Server rejected')
+      expect(project.metadata).toMatchObject({
+        name: 'lesson',
+        displayName: 'Original',
+        description: 'Original summary',
+        visibility: Visibility.Public,
+        releaseCount: 3,
+        revision: 1
+      })
+      expect(project.prompt).toBe('Unsaved work')
+      expect(draft.dirty.value).toBe(true)
+      vi.mocked(updateProject).mockResolvedValueOnce({
+        visibility: Visibility.Public,
+        releaseCount: 3,
+        revision: 2
+      } as ProjectData)
+      await draft.flush()
+      expect(vi.mocked(updateProject).mock.lastCall?.[2].files?.['prompt.md']).toContain('Unsaved')
+    } finally {
+      dispose()
+    }
+  })
+
+  it('applies a confirmed replacement ahead of a queued save and preserves the current release state', async () => {
+    const { draft, project, dispose } = setup(Visibility.Private)
+    try {
+      project.setPrompt('Pending changes before import')
+      const info = {
+        type: ProjectType.GuidedCourse,
+        displayName: 'Flight',
+        aiDescription: 'AI summary',
+        aiDescriptionHash: 'hash'
+      }
+      const file = await xbpHelpers.save({
+        metadata: info,
+        files: {
+          'index.json': fromConfig('index.json', { entrypoint: '/tutorials' }),
+          'prompt.md': fromText('prompt.md', 'Take off')
+        }
+      })
+      let resolveWrite!: (value: ProjectData) => void
+      vi.mocked(updateProject).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveWrite = resolve
+          })
+      )
+      const replacing = draft.replaceFromXbp(file)
+      await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce())
+      const flushing = draft.flush()
+      expect(project.prompt).toBe('Pending changes before import')
+      resolveWrite({
+        owner: 'alice',
+        name: 'lesson',
+        displayName: 'Flight',
+        visibility: Visibility.Private,
+        revision: 2,
+        releaseCount: 0,
+        extraSettings: {},
+        instructions: '',
+        description: ''
+      } as ProjectData)
+      await Promise.all([replacing, flushing])
+      expect(updateProject).toHaveBeenCalledOnce()
+      expect(project.prompt).toBe('Take off')
+      expect(draft.dirty.value).toBe(false)
+      expect(project.metadata).toMatchObject({
+        owner: 'alice',
+        name: 'lesson',
+        displayName: 'Flight',
+        visibility: Visibility.Private,
+        releaseCount: 0,
+        revision: 2
+      })
+      project.setPrompt('Take off again')
+      vi.mocked(updateProject).mockResolvedValueOnce({
+        visibility: Visibility.Private,
+        releaseCount: 0,
+        revision: 3
+      } as ProjectData)
+      await draft.flush()
+      expect(vi.mocked(updateProject).mock.lastCall?.[2].files).toMatchObject({
+        'builder-ai-description.md': expect.any(String),
+        'builder-ai-description.hash': expect.any(String)
+      })
     } finally {
       dispose()
     }

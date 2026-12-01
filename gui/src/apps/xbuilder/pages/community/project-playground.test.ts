@@ -55,7 +55,7 @@ describe('standalone course Playground', () => {
     const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
     await signIn()
     const start = projectPath + '/start'
-    const { router, wrapper } = await mountPages(start)
+    const { router, wrapper } = await mountPages(start, { showTutorialsEntry: false })
 
     async function checkSession(visit: number, version: string) {
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(visit), { timeout: 4000 })
@@ -66,6 +66,7 @@ describe('standalone course Playground', () => {
     }
 
     await checkSession(1, 'A')
+    expect(wrapper.find('[aria-label="Tutorial course entry"]').exists()).toBe(true)
     publish(course, '1.0.0')
     await router.push(start)
     await checkSession(2, 'A')

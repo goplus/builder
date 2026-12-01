@@ -44,7 +44,7 @@
     </template>
   </UIDropdownWithTooltip>
 
-  <UITooltip v-else placement="bottom">
+  <UITooltip v-else-if="showTutorialsEntry" placement="bottom">
     <template #trigger>
       <router-link
         v-radar="{ name: 'navbar-tutorials-link', desc: 'Click to open the tutorials page' }"
@@ -62,9 +62,11 @@
 import { computed } from 'vue'
 
 import { UIButton, UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { useCommunityConfig } from '@/components/community/config'
 import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
+const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
 </script>

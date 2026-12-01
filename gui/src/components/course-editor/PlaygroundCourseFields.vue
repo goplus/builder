@@ -4,7 +4,6 @@ import { computed, shallowRef, watch } from 'vue'
 import { makeChildScopedRouter, type IScopedRouter } from '@/utils/route'
 import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { EditorState } from '@/components/editor/editor-state'
-import { History } from '@/components/editor/history'
 import { UICard, UIError, UILoading } from '@/components/ui'
 import CourseActivityBar from './CourseActivityBar.vue'
 import CourseConfigDoc from './CourseConfigDoc.vue'
@@ -12,29 +11,23 @@ import CourseResourceGrid from './CourseResourceGrid.vue'
 import CourseTextDoc from './CourseTextDoc.vue'
 import { useCourseCodeEditor } from './code-editor'
 import { useCourseEditorCopilot } from './copilot'
-import { getViewPath, resolveView, type CourseView } from './course-views'
+import { getViewPath, resolveView } from './course-views'
 import { getProjectEditorHost } from './project'
+import { createCourseHistory } from './history'
 
-const props = withDefaults(
-  defineProps<{
-    project: PlaygroundCourseProject
-    router: IScopedRouter
-    active?: boolean
-    dirtyViews?: Set<CourseView>
-  }>(),
-  { active: true, dirtyViews: () => new Set<CourseView>() }
-)
+const props = defineProps<{
+  project: PlaygroundCourseProject
+  router: IScopedRouter
+  active: boolean
+}>()
 
-const history = new History({
-  mutex: { runExclusive: (job) => props.project.runExclusive(job) },
-  exportFiles: () => props.project.exportFiles(),
-  loadFiles: (files) => props.project.loadFiles(files)
-})
+const history = createCourseHistory(props.project)
 const resolved = computed(() => resolveView(props.router.currentPath.value))
 const open = computed(() => resolved.value.open)
 const inProjectEditorRouter = makeChildScopedRouter(props.router, ['project'])
 const projectEditorHost = computed(() => getProjectEditorHost(props.project.config.project.type))
 const editorState = shallowRef<EditorState | null>(null)
+const activeEditorState = computed(() => (props.active && open.value.view === 'project' ? editorState.value : null))
 const codeEditorQuery = useCourseCodeEditor(() => props.project, history)
 useCourseEditorCopilot(
   () => props.project,
@@ -49,12 +42,13 @@ watch(
   },
   { immediate: true }
 )
+
+defineExpose({ history, activeEditorState })
 </script>
 
 <template>
-  <slot name="toolbar" :history="history" :editor-state="open.view === 'project' ? editorState : null" />
   <main v-show="active" class="flex flex-[1_1_0] gap-xl p-4 pt-2 pl-0">
-    <CourseActivityBar :open="open.view" :dirty-views="dirtyViews" @select="(view) => router.push(getViewPath(view))" />
+    <CourseActivityBar :open="open.view" @select="(view) => router.push(getViewPath(view))" />
     <UICard v-if="active && open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
       <CourseConfigDoc v-if="open.view === 'course'" :project="project" :history="history" />
       <!-- Keyed so each page starts fresh. -->

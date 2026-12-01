@@ -69,7 +69,7 @@ The Course program uses the generic XGo Code Editor with a Tutorial project adap
 server Worker. Its classfile registration matches `tools/tutorial/gox.mod`; `tools/spxls` packages the Tutorial SDK's
 type data alongside the SPX SDK. The embedded SPX editor retains its own workspace and language server.
 
-Unsaved program edits update `TutorialProject.mainCourse` through the Course History. As in the SPX editor, the
+Unsaved program edits update `PlaygroundCourseProject.courseCode` through the Course History. As in the SPX editor, the
 language client watches model file exports and waits for file synchronization before issuing requests. The Tutorial
 workspace contains the Course program, without the embedded SPX sources or binary media. No parallel LSP document
 overlay is maintained. The adapter keeps the exported file map stable while the program is unchanged.

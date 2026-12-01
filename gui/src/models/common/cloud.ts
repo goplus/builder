@@ -244,11 +244,17 @@ function getUniversalUrl(file: File): UniversalUrl | null {
 }
 
 export function createFileWithUniversalUrl(url: UniversalUrl, name = getUniversalUrlFilename(url)) {
-  const file = new File(name, async (signal) => {
-    const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
-    signal?.throwIfAborted()
-    return fetchFile(webUrl, signal)
-  })
+  // Inline thumbnails have no filename from which to infer their original image type.
+  const type = name === '' ? /^data:([^;,]+)/i.exec(url)?.[1] : undefined
+  const file = new File(
+    name,
+    async (signal) => {
+      const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
+      signal?.throwIfAborted()
+      return fetchFile(webUrl, signal)
+    },
+    { type }
+  )
   setUniversalUrl(file, url)
   return file
 }

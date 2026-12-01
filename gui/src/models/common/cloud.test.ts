@@ -49,6 +49,10 @@ describe('CloudHelpers.getFileWebUrl', () => {
     }
   )
 
+  it('preserves the image type of an inline cover when it is exported', () => {
+    expect(createFileWithUniversalUrl('data:image/png;base64,AA==').type).toBe('image/png')
+  })
+
   it('returns null for an unsaved Web URL file without marking it as saved', async () => {
     const file = createFileWithWebUrl('https://example.com/video.mp4')
     await expect(cloudHelpers.getFileWebUrl(file, new AbortController().signal)).resolves.toBeNull()

@@ -5,7 +5,6 @@ import { courseViews, getViewIcon, getViewLabel, type CourseView } from './cours
 defineProps<{
   /** The view on screen. */
   open: CourseView
-  dirtyViews?: Set<CourseView>
 }>()
 
 const emit = defineEmits<{
@@ -36,10 +35,6 @@ const emit = defineEmits<{
               class="absolute top-2.5 bottom-2.5 left-0 w-0.5 rounded-r bg-primary-main"
             ></span>
             <UIIcon class="h-6 w-6" :type="getViewIcon(view)" />
-            <span
-              v-if="dirtyViews?.has(view)"
-              class="absolute top-2.5 right-3 h-2 w-2 rounded-full bg-primary-main"
-            ></span>
           </button>
         </template>
         {{ $t(getViewLabel(view)) }}

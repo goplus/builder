@@ -1,18 +1,13 @@
 <script lang="ts" setup>
 import type { CourseSeriesProject } from '@/apis/course-series'
-import { useAsyncComputed } from '@/utils/utils'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIImg } from '@/components/ui'
 
 const props = defineProps<{
   course: CourseSeriesProject
 }>()
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (!props.course.thumbnail) return null
-  const file = await createFileWithUniversalUrl(props.course.thumbnail)
-  return file.url(onCleanup)
-})
+const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)
 </script>
 
 <template>

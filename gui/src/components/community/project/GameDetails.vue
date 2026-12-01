@@ -40,7 +40,7 @@ import TextView from '@/components/community/TextView.vue'
 import { cloudHelpers } from '@/models/common/cloud'
 
 const props = defineProps<{
-  serialized: ProjectSerialized<Metadata>
+  projectData: ProjectSerialized<Metadata>
   reload: () => void
 }>()
 
@@ -51,12 +51,12 @@ const {
   isLoading,
   error
 } = useQuery({
-  queryKey: () => [props.serialized.metadata.id, props.serialized.metadata.revision],
+  queryKey: () => [props.projectData.metadata.id, props.projectData.metadata.revision],
   queryFn: async ({ signal }) => {
     const p = new SpxProject()
     p.disposeOnSignal(signal)
     ;(window as any).project = p // for debug purpose, TODO: remove me
-    await p.load(props.serialized)
+    await p.load(props.projectData)
     return p as CloudProject
   },
   failureSummaryMessage: {
@@ -72,7 +72,7 @@ const isOwner = computed(() => {
   if (signedInUsername == null || projectOwner == null) return false
   return projectOwner === signedInUsername
 })
-const { data: liking } = useIsLikingProject(() => props.serialized.metadata)
+const { data: liking } = useIsLikingProject(() => props.projectData.metadata)
 
 const projectRunnerRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
 const isFullScreenRunning = ref(false)
@@ -164,7 +164,7 @@ const handleRerun = useMessageHandle(
 
 const handleEdit = useMessageHandle(
   async () => {
-    const projectEditorRoute = getProjectEditorRoute(props.serialized.metadata.owner, props.serialized.metadata.name)
+    const projectEditorRoute = getProjectEditorRoute(props.projectData.metadata.owner, props.projectData.metadata.name)
     await router.push(projectEditorRoute)
   },
   { en: 'Failed to open editor', zh: '打开编辑器失败' }
@@ -174,7 +174,7 @@ const likeProject = useLikeProject()
 const handleLike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await likeProject(props.serialized.metadata.owner, props.serialized.metadata.name)
+    await likeProject(props.projectData.metadata.owner, props.projectData.metadata.name)
     if (project.value != null) {
       // refresh project info (likeCount)
       const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
@@ -188,7 +188,7 @@ const unlikeProject = useUnlikeProject()
 const handleUnlike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await unlikeProject(props.serialized.metadata.owner, props.serialized.metadata.name)
+    await unlikeProject(props.projectData.metadata.owner, props.projectData.metadata.name)
     if (project.value != null) {
       // refresh project info (likeCount)
       const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
@@ -207,7 +207,7 @@ function handleToggleLike() {
 const shareProject = useShareProject()
 
 const handleShare = useMessageHandle(
-  () => shareProject(props.serialized.metadata.owner, props.serialized.metadata.name),
+  () => shareProject(props.projectData.metadata.owner, props.projectData.metadata.name),
   {
     en: 'Failed to share project',
     zh: '分享项目失败'
@@ -220,7 +220,7 @@ const handleRemix = useMessageHandle(
   async () => {
     await ensureSignedIn()
     const name = await createProject(
-      stringifyRemixSource(props.serialized.metadata.owner, props.serialized.metadata.name)
+      stringifyRemixSource(props.projectData.metadata.owner, props.projectData.metadata.name)
     )
     router.push(getOwnProjectEditorRoute(name))
   },
@@ -229,7 +229,7 @@ const handleRemix = useMessageHandle(
 
 const releasesRet = useQuery({
   queryFn: async () => {
-    const { owner, name } = props.serialized.metadata
+    const { owner, name } = props.projectData.metadata
     const { data } = await listProjectReleases(owner, name, {
       orderBy: 'createdAt',
       sortOrder: 'desc',
@@ -260,14 +260,14 @@ const handleUnpublish = useMessageHandle(
 const handlePublish = useMessageHandle(
   // there may be no thumbnail for some projects (see details in https://github.com/goplus/builder/issues/1025),
   // to ensure thumbnail for project-release, we jump to editor where we are able to generate thumbnails and then finish publishing
-  async () => router.push(getOwnProjectEditorRoute(props.serialized.metadata.name, true)),
+  async () => router.push(getOwnProjectEditorRoute(props.projectData.metadata.name, true)),
   { en: 'Failed to publish project', zh: '发布项目失败' }
 )
 
 const removeProject = useRemoveProject()
 const handleRemove = useMessageHandle(
   async () => {
-    await removeProject(props.serialized.metadata.owner, props.serialized.metadata.name, project.value!.displayName)
+    await removeProject(props.projectData.metadata.owner, props.projectData.metadata.name, project.value!.displayName)
     const username = signedIn.username
     if (username != null) await router.push(getUserPageRoute(username, 'projects'))
   },
@@ -283,7 +283,7 @@ const remixesRet = useQuery({
     const { data: projects } = await listProjects({
       type: ProjectType.Game,
       visibility: Visibility.Public,
-      remixedFrom: stringifyRemixSource(props.serialized.metadata.owner, props.serialized.metadata.name),
+      remixedFrom: stringifyRemixSource(props.projectData.metadata.owner, props.projectData.metadata.name),
       pageIndex: 1,
       pageSize: remixNumInRow.value,
       orderBy: 'likeCount',

@@ -127,19 +127,19 @@ const routes: Array<RouteRecordRaw> = [
       },
       {
         path: '/project/:ownerInput/:nameInput',
-        component: () => import('./pages/community/project/index.vue'),
+        component: () => import('./pages/community/project-details.vue'),
         props: true
       }
     ]
   },
   {
     path: '/project/:ownerInput/:nameInput/start',
-    component: () => import('./pages/tutorials/project-start.vue'),
+    component: () => import('./pages/community/project-start.vue'),
     props: getCourseRouteProps
   },
   {
     path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
-    component: () => import('./pages/tutorials/project-playground.vue'),
+    component: () => import('./pages/community/project-playground.vue'),
     props: getCourseRouteProps
   },
   {
@@ -153,7 +153,7 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/course-preview/guided',
-    component: () => import('./pages/course-editor/guided-preview.vue')
+    component: () => import('./pages/course-preview/guided.vue')
   },
   {
     path: '/tutorials',

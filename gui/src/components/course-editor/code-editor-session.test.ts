@@ -5,7 +5,6 @@ import { createI18n } from '@/utils/i18n'
 import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { fromConfig, fromText } from '@/models/common/file'
 import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
-import { History } from '@/components/editor/history'
 import {
   getTextDocumentId,
   loadMonaco,
@@ -16,6 +15,7 @@ import {
 } from '@/components/xgo-code-editor'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
 import { useCourseCodeEditor } from './code-editor'
+import { createCourseHistory } from './history'
 
 vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -43,7 +43,7 @@ describe('Course Code Editor session', () => {
 
   it('retains the authoring workspace across views and preview, then disposes it with the Course Editor', async () => {
     const project = await createProject()
-    const history = new History(project)
+    const history = createCourseHistory(project)
     const modelDispose = vi.fn()
     const monaco = {
       editor: {
@@ -149,7 +149,7 @@ describe('Course Code Editor session', () => {
     let query!: ReturnType<typeof useCourseCodeEditor>
     const wrapper = mount(
       defineComponent(() => {
-        query = useCourseCodeEditor(() => project, new History(project))
+        query = useCourseCodeEditor(() => project, createCourseHistory(project))
         return () => null
       }),
       { global: { plugins: [createI18n({ lang: 'en' })] } }

@@ -30,16 +30,16 @@ import App from '../App.vue'
 import { getCourseRouteProps } from '../router'
 import Editor from './editor/project.vue'
 import OwnProject from './editor/own-project.vue'
-import Project from './community/project/index.vue'
+import Project from './community/project-details.vue'
 import Community from './community/index.vue'
 import Home from './community/home.vue'
 import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
-import ProjectPlayground from './tutorials/project-playground.vue'
-import ProjectStart from './tutorials/project-start.vue'
-import GuidedPreview from './course-editor/guided-preview.vue'
+import ProjectPlayground from './community/project-playground.vue'
+import ProjectStart from './community/project-start.vue'
+import GuidedPreview from './course-preview/guided.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -72,7 +72,6 @@ vi.mock('@/apis/project', { spy: true })
 vi.mock('@/apis/user', { spy: true })
 vi.mock('@/apis/project-release', { spy: true })
 vi.mock('@/apis/course-series', { spy: true })
-vi.mock('@/apis/course', { spy: true })
 vi.mock('@/apis/copilot', { spy: true })
 vi.mock('@/apis/admin/account', { spy: true })
 vi.mock('@/apis/admin/audit', { spy: true })
@@ -164,7 +163,7 @@ export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
   window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
 }
 
-export async function mountPages(path: string) {
+export async function mountPages(path: string, { showTutorialsEntry = true } = {}) {
   const routes: RouteRecordRaw[] = [
     {
       path: '/',
@@ -256,7 +255,7 @@ export async function mountPages(path: string) {
           },
           {
             install(app) {
-              provideCommunityConfig(app, { showLicense: true, showTutorialsEntry: true })
+              provideCommunityConfig(app, { showLicense: true, showTutorialsEntry })
               provideProjectConfig(app, { defaultFontPreferences: [] })
             }
           }

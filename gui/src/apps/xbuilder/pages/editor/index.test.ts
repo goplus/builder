@@ -3,57 +3,41 @@ import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
 import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
-import { Visibility } from '@/apis/project'
-import * as projectApis from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
-import { toText } from '@/models/common/file'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
+import { getProject, ProjectType, Visibility } from '@/apis/project'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 describe('editor', () => {
   setupPageTests()
 
-  it('saves edits made during a rename before loading the new project route', async () => {
+  it('respects simple mode and read-only debugging in a Playground course’s embedded SPX editor', async () => {
     await signIn()
-    let stored = makeProject('First flight')
-    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
-
-    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
-      const main = files['main.spx']
-      if (main == null) throw new Error('Expected the stage code')
-      expect(metadata).toMatchObject({ name: 'flight', revision: 2 })
-      stored = {
-        ...stored,
-        revision: 3,
-        files: { 'main.spx': `data:text/plain,${encodeURIComponent(await toText(main))}` }
+    const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '', copilotContext: '' }
+    vi.mocked(getProject).mockResolvedValue({
+      ...makeProject('lesson'),
+      type: ProjectType.PlaygroundCourse,
+      files: {
+        'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify(config)),
+        'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
+        'practice/assets/index.json': 'data:application/json,%7B%7D'
       }
-      const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
-      return { metadata: { ...savedMetadata, thumbnail: null }, files }
     })
-
-    const { wrapper, router } = await mountPages('/editor/alice/First%20flight')
-    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
-    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
-    const editor = getEditor()
-    const code = 'onStart => {\n  println("during rename")\n}\n'
-    vi.mocked(projectApis.updateProject).mockImplementationOnce(async () => {
-      editor.project.stage.setCode(code)
-      stored = { ...stored, name: 'flight', revision: 2 }
-      return stored
-    })
-    await writeProject(editor.project, editor.editing, async (applyWriteMetadata) => {
-      applyWriteMetadata(await updateProjectMetadata(editor.project, { name: 'flight' }))
-    })
-    expect(projectApis.updateProject).toHaveBeenCalledWith('alice', 'First flight', {
-      name: 'flight',
-      expectedRevision: 1
-    })
-
-    await vi.waitFor(() => expect(router.currentRoute.value.params.projectNameInput).toBe('flight'))
-    await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
-    expect(getEditor().project.stage.code).toBe(code)
-    expect(save).toHaveBeenCalledTimes(1)
+    const { router, wrapper } = await mountPages('/editor/alice/lesson/project/simple/sprites')
+    const undo = () => wrapper.find('[aria-label="Undo button"]').exists()
+    const modes = () => wrapper.find('[aria-label="Editor mode menu"]').exists()
+    await vi.waitFor(
+      () => expect(wrapper.getComponent(EditorContextProvider).props('state').selectedEditMode).toBe('simple'),
+      { timeout: 4000 }
+    )
+    const { state } = wrapper.getComponent(EditorContextProvider).props()
+    expect(modes()).toBe(false)
+    expect(undo()).toBe(true)
+    state.runtime.setRunning({ mode: 'debug', initializing: true })
+    await vi.waitFor(() => expect(undo()).toBe(false))
+    state.runtime.setRunning({ mode: 'none' })
+    await vi.waitFor(() => expect(undo()).toBe(true))
+    await router.push('/editor/alice/lesson/project/stage/code')
+    await vi.waitFor(() => expect(modes()).toBe(true))
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {
@@ -158,10 +142,9 @@ describe('editor', () => {
     await rename.get('[aria-label="Name input"] input').setValue('Landing')
     await rename.get('form').trigger('submit')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
-    const history = wrapper.getComponent(EditorNavbar).findAll('button')
-    await history[0].trigger('click')
+    await wrapper.get('[aria-label="Undo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Grassland']))
-    await history[1].trigger('click')
+    await wrapper.get('[aria-label="Redo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
     await wrapper.get('[aria-label="Backdrop mode selector"] [aria-label="Scale"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.mapMode).toBe('fillRatio'))
