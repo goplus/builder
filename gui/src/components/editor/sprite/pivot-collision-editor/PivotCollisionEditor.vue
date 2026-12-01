@@ -13,13 +13,20 @@ import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
 import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
+import { isDeveloperMode } from '@/utils/developer-mode'
 import { CollisionShapeType, type Sprite } from '@/models/spx/sprite'
 import type { Pivot as CostumePivot } from '@/models/spx/costume'
-import { UIButton } from '@/components/ui'
+import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import type { CustomTransformer, CustomTransformerConfig } from '../../common/viewer/custom-transformer'
 import { getPivotMarkerConfigs } from '../../common/pivot-marker'
-import { applyPivotCollisionEdit, getColliderGeometry, isColliderEditable } from './collider'
+import {
+  applyPivotCollisionEdit,
+  getAutomaticColliderBounds,
+  getColliderGeometry,
+  isColliderEditable,
+  type ColliderBounds
+} from './collider'
 import CheckerboardBackground from '../CheckerboardBackground.vue'
 
 const props = defineProps<{
@@ -52,10 +59,15 @@ const canvasSize = computed(() => {
 /** Whether the values have been modified */
 const dirty = ref(false)
 const colliderDirty = ref(false)
+const collisionShapeType = ref(props.sprite.collisionShapeType)
+const showCollisionShapeControl = computed(() => isDeveloperMode.value && props.collisionEditingEnabled)
 const canEditCollider = computed(
-  () => props.collisionEditingEnabled && isColliderEditable(props.sprite.collisionShapeType)
+  () =>
+    props.collisionEditingEnabled &&
+    isColliderEditable(collisionShapeType.value) &&
+    !(showCollisionShapeControl.value && collisionShapeType.value === CollisionShapeType.Auto)
 )
-const isCircle = computed(() => props.sprite.collisionShapeType === CollisionShapeType.Circle)
+const isCircle = computed(() => collisionShapeType.value === CollisionShapeType.Circle)
 const polygonPoints = ref<number[]>([])
 /** Position of the pivot in the layer */
 const pivotPos = ref<CostumePivot>({ x: 0, y: 0 })
@@ -63,6 +75,41 @@ const pivotPos = ref<CostumePivot>({ x: 0, y: 0 })
 const colliderSize = ref({ width: 0, height: 0 })
 /** Position of collider bounding box in the layer */
 const colliderPos = ref({ x: 0, y: 0 })
+let automaticBounds: ColliderBounds | null = null
+
+const collisionShapeOptions = [
+  { type: CollisionShapeType.Auto, icon: 'colliderAuto', label: { en: 'Automatic', zh: '自动' } },
+  { type: CollisionShapeType.Rect, icon: 'colliderRect', label: { en: 'Rectangle', zh: '矩形' } },
+  { type: CollisionShapeType.Circle, icon: 'colliderCircle', label: { en: 'Circle', zh: '圆形' } },
+  { type: CollisionShapeType.Capsule, icon: 'colliderCapsule', label: { en: 'Capsule', zh: '胶囊形' } }
+] as const
+
+const { fn: changeCollisionShape, isLoading: changingCollisionShape } = useMessageHandle(
+  async (value: string) => {
+    if (!showCollisionShapeControl.value) return
+    const option = collisionShapeOptions.find((option) => option.type === value)
+    if (option == null || option.type === collisionShapeType.value) return
+    if (option.type === CollisionShapeType.Auto) {
+      automaticBounds ??= await getAutomaticColliderBounds(props.sprite)
+      const { x, y, width, height } = automaticBounds
+      colliderPos.value = { x, y }
+      colliderSize.value = { width, height }
+    } else {
+      const centerX = colliderPos.value.x + colliderSize.value.width / 2
+      const centerY = colliderPos.value.y + colliderSize.value.height / 2
+      let { width, height } = colliderSize.value
+      if (option.type === CollisionShapeType.Circle) {
+        width = height = Math.max(width, height)
+      } else if (option.type === CollisionShapeType.Capsule) {
+        width = Math.min(width, height / 2)
+      }
+      colliderSize.value = { width, height }
+      colliderPos.value = { x: centerX - width / 2, y: centerY - height / 2 }
+    }
+    collisionShapeType.value = option.type
+  },
+  { en: 'Failed to change collision shape', zh: '切换碰撞体形状失败' }
+)
 
 async function resetValues() {
   const sprite = props.sprite
@@ -71,12 +118,14 @@ async function resetValues() {
   colliderSize.value = { width: bounds?.width ?? 0, height: bounds?.height ?? 0 }
   colliderPos.value = { x: bounds?.x ?? 0, y: bounds?.y ?? 0 }
   polygonPoints.value = points
+  collisionShapeType.value = sprite.collisionShapeType
+  automaticBounds = sprite.collisionShapeType === CollisionShapeType.Auto ? bounds : null
   colliderDirty.value = false
   dirty.value = false
 }
 
 watch(
-  [pivotPos, colliderSize, colliderPos],
+  [pivotPos, colliderSize, colliderPos, collisionShapeType],
   () => {
     dirty.value = true
   },
@@ -183,7 +232,7 @@ const colliderConfig = computed(
       stroke: '#0080ff',
       strokeWidth: 1,
       strokeScaleEnabled: false,
-      cornerRadius: props.sprite.collisionShapeType === CollisionShapeType.Capsule ? colliderSize.value.width / 2 : 0
+      cornerRadius: collisionShapeType.value === CollisionShapeType.Capsule ? colliderSize.value.width / 2 : 0
     }) satisfies RectConfig
 )
 
@@ -221,7 +270,7 @@ watchEffect(() => {
   transformerNode.nodes([node])
   transformerNode.boundBoxFunc((oldBounds, newBounds) => {
     if (
-      props.sprite.collisionShapeType === CollisionShapeType.Capsule &&
+      collisionShapeType.value === CollisionShapeType.Capsule &&
       Math.abs(newBounds.width) > Math.abs(newBounds.height)
     ) {
       return oldBounds
@@ -268,7 +317,12 @@ async function save() {
       applyPivotCollisionEdit(
         props.sprite,
         pivotPos.value,
-        props.collisionEditingEnabled && colliderDirty.value ? { ...colliderPos.value, ...colliderSize.value } : null
+        props.collisionEditingEnabled &&
+          colliderDirty.value &&
+          !(showCollisionShapeControl.value && collisionShapeType.value === CollisionShapeType.Auto)
+          ? { ...colliderPos.value, ...colliderSize.value }
+          : null,
+        props.collisionEditingEnabled ? collisionShapeType.value : props.sprite.collisionShapeType
       )
   )
   dirty.value = false
@@ -291,12 +345,42 @@ const { fn: savePivotAndCollision } = useMessageHandle(
 
 <template>
   <div class="h-full w-full flex flex-col items-center gap-xl">
+    <div v-if="showCollisionShapeControl" class="w-full flex flex-none items-center gap-4">
+      <div class="whitespace-nowrap">{{ $t({ en: 'Collision area', zh: '碰撞体范围' }) }}</div>
+      <UIButtonGroup
+        v-radar="{ name: 'collision-shape-control', desc: 'Select the sprite collision shape' }"
+        role="group"
+        :value="collisionShapeType"
+        @update:value="(value) => !changingCollisionShape && changeCollisionShape(value)"
+      >
+        <UITooltip v-for="option in collisionShapeOptions" :key="option.type">
+          {{ $t(option.label) }}
+          <template #trigger>
+            <UIButtonGroupItem
+              v-radar="{
+                name: 'collision-shape-option',
+                attrs: { name: option.type },
+                label: $t(option.label),
+                desc:
+                  option.type === CollisionShapeType.Auto
+                    ? 'Use the bounding box of non-transparent pixels in the default costume'
+                    : 'Use an adjustable collision shape'
+              }"
+              class="focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary-400"
+              :value="option.type"
+            >
+              <UIIcon :type="option.icon" aria-hidden="true" />
+            </UIButtonGroupItem>
+          </template>
+        </UITooltip>
+      </UIButtonGroup>
+    </div>
     <div ref="wrapper" class="relative h-full w-full flex-1 overflow-hidden rounded-md">
       <CheckerboardBackground class="absolute inset-0" />
       <v-stage v-if="stageConfig != null" :config="stageConfig">
         <v-layer v-if="layerConfig != null" :config="layerConfig">
           <v-image v-if="imgConfig != null" :config="imgConfig" />
-          <template v-if="collisionEditingEnabled && sprite.collisionShapeType !== CollisionShapeType.None">
+          <template v-if="collisionEditingEnabled && collisionShapeType !== CollisionShapeType.None">
             <v-text ref="colliderTitle" :config="colliderTitleConfig" />
             <v-circle
               v-if="isCircle"
@@ -313,7 +397,7 @@ const { fn: savePivotAndCollision } = useMessageHandle(
               @transformend="handleColliderTransformEnd"
             />
             <v-line
-              v-else-if="sprite.collisionShapeType === CollisionShapeType.Polygon"
+              v-else-if="collisionShapeType === CollisionShapeType.Polygon"
               :config="{
                 points: polygonPoints,
                 closed: true,
@@ -356,7 +440,7 @@ const { fn: savePivotAndCollision } = useMessageHandle(
         desc: collisionEditingEnabled ? 'Save sprite pivot and collision' : 'Save sprite pivot'
       }"
       type="green"
-      :disabled="!dirty"
+      :disabled="!dirty || changingCollisionShape"
       @click="collisionEditingEnabled ? savePivotAndCollision() : savePivot()"
     >
       {{ $t({ en: 'Save', zh: '保存' }) }}

@@ -87,6 +87,29 @@ describe('physical collider geometry', () => {
 })
 
 describe('saving pivot and collider edits', () => {
+  it.each([
+    [CollisionShapeType.Rect, [20, 40]],
+    [CollisionShapeType.Circle, [10]],
+    [CollisionShapeType.Capsule, [10, 40]]
+  ])('switches an existing collider to %s through export/load', async (type, params) => {
+    const sprite = makeSprite(CollisionShapeType.Polygon, [-10, -5, 10, -5, 0, 15])
+    applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 20, height: 40 }, type)
+    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    expect(loaded.collisionShapeType).toBe(type)
+    expect(loaded.collisionShapeParams).toEqual(params)
+    expect(loaded.collisionPivot).toEqual({ x: 0, y: -15 })
+  })
+
+  it('switches back to Automatic while saving a pivot edit', async () => {
+    const sprite = makeSprite(CollisionShapeType.Circle, [10])
+    applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, null, CollisionShapeType.Auto)
+    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    expect(loaded.collisionShapeType).toBe(CollisionShapeType.Auto)
+    expect(loaded.collisionShapeParams).toEqual([])
+    expect(loaded.collisionPivot).toEqual({ x: 0, y: 0 })
+    expect(loaded.defaultCostume!.pivot).toEqual({ x: 30, y: 20 })
+  })
+
   it('preserves separate trigger configuration on physical collider edits', async () => {
     const sprite = makeSprite(CollisionShapeType.Circle, [10])
     const trigger = {

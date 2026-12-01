@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
+import { isDeveloperMode } from '@/utils/developer-mode'
 import { File } from '@/models/common/file'
 import { Costume } from '@/models/spx/costume'
 import { CollisionShapeType, Sprite } from '@/models/spx/sprite'
@@ -17,6 +18,10 @@ vi.mock('@/components/ui', async (importOriginal) => ({
 }))
 vi.mock('@/utils/img-rendering', () => ({ useRenderableImage: () => [ref(null)] }))
 vi.mock('@/utils/dom', () => ({ useContentSize: () => ref({ width: 640, height: 320 }) }))
+vi.mock('@/utils/img', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getContentBoundingRect: vi.fn(async () => ({ x: 20, y: 12, width: 120, height: 80 }))
+}))
 
 const shapeStub = (name: string) =>
   defineComponent({
@@ -54,6 +59,7 @@ function makeEditor(type: CollisionShapeType, params: number[], collisionEditing
         directives: { radar: {} },
         stubs: {
           UIButton: { props: ['disabled'], template: '<button :disabled="disabled"><slot /></button>' },
+          UITooltip: { template: '<slot name="trigger" />' },
           'v-stage': shapeStub('v-stage'),
           'v-layer': shapeStub('v-layer'),
           'v-circle': shapeStub('v-circle'),
@@ -71,7 +77,91 @@ function makeEditor(type: CollisionShapeType, params: number[], collisionEditing
 }
 
 describe('PivotCollisionEditor', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    isDeveloperMode.value = false
+  })
+
+  it.each([
+    [false, true, 0],
+    [true, false, 0],
+    [true, true, 4]
+  ])('gates shape selection by developer mode=%s and collision editing=%s', async (developerMode, enabled, count) => {
+    isDeveloperMode.value = developerMode
+    const { sprite, wrapper } = makeEditor(CollisionShapeType.Auto, [], enabled)
+    try {
+      await flushPromises()
+      const options = wrapper.findAll('[role="button"][aria-pressed]')
+      expect(options).toHaveLength(count)
+      if (count > 0) {
+        expect(options.map((option) => option.attributes('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
+        expect(wrapper.findComponent({ name: 'v-custom-transformer' }).exists()).toBe(false)
+        expect(wrapper.get('button:last-child').attributes('disabled')).toBeDefined()
+      }
+    } finally {
+      wrapper.unmount()
+      sprite.dispose()
+    }
+  })
+
+  it.each([
+    [1, CollisionShapeType.Rect, [30, 20]],
+    [2, CollisionShapeType.Circle, [15]],
+    [3, CollisionShapeType.Capsule, [5, 20]]
+  ] as const)('previews and saves a shape switch from Automatic (option %s)', async (index, type, params) => {
+    isDeveloperMode.value = true
+    const { sprite, wrapper } = makeEditor(CollisionShapeType.Auto, [])
+    try {
+      await flushPromises()
+      await wrapper.findAll('[role="button"][aria-pressed]')[index].trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(sprite.collisionShapeType).toBe(CollisionShapeType.Auto)
+      expect(wrapper.findComponent({ name: 'v-custom-transformer' }).exists()).toBe(true)
+      expect(wrapper.findAll('[role="button"][aria-pressed]')[index].attributes('aria-pressed')).toBe('true')
+      await wrapper.get('button:last-child').trigger('click')
+      await flushPromises()
+      expect(sprite.collisionShapeType).toBe(type)
+      expect(sprite.collisionShapeParams).toEqual(params)
+    } finally {
+      wrapper.unmount()
+      sprite.dispose()
+    }
+  })
+
+  it('restores Automatic from a circle without keeping explicit shape parameters', async () => {
+    isDeveloperMode.value = true
+    const { sprite, wrapper } = makeEditor(CollisionShapeType.Circle, [10])
+    try {
+      await flushPromises()
+      expect(wrapper.findAll('[role="button"][aria-pressed]')[2].attributes('aria-pressed')).toBe('true')
+      await wrapper.findAll('[role="button"][aria-pressed]')[0].trigger('click')
+      await flushPromises()
+      expect(sprite.collisionShapeType).toBe(CollisionShapeType.Circle)
+      expect(wrapper.findComponent({ name: 'v-custom-transformer' }).exists()).toBe(false)
+      await wrapper.get('button:last-child').trigger('click')
+      await flushPromises()
+      expect(sprite.collisionShapeType).toBe(CollisionShapeType.Auto)
+      expect(sprite.collisionShapeParams).toEqual([])
+    } finally {
+      wrapper.unmount()
+      sprite.dispose()
+    }
+  })
+
+  it('discards an unsaved shape switch when the editor closes', async () => {
+    isDeveloperMode.value = true
+    const { sprite, wrapper } = makeEditor(CollisionShapeType.Rect, [30, 20])
+    try {
+      await flushPromises()
+      await wrapper.findAll('[role="button"][aria-pressed]')[2].trigger('click')
+      await flushPromises()
+      wrapper.unmount()
+      expect(sprite.collisionShapeType).toBe(CollisionShapeType.Rect)
+      expect(sprite.collisionShapeParams).toEqual([30, 20])
+    } finally {
+      sprite.dispose()
+    }
+  })
 
   it.each([true, false])('preserves circle parameters on a pivot-only save (collision editing=%s)', async (enabled) => {
     const { sprite, wrapper } = makeEditor(CollisionShapeType.Circle, [10], enabled)
