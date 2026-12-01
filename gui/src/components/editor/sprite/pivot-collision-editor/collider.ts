@@ -89,6 +89,10 @@ export function applyPivotCollisionEdit(
   sprite: Sprite,
   newPivot: Pivot,
   editedBounds: ColliderBounds | null,
+  /**
+   * Shape to apply to edited bounds (Auto becomes Rect). With null bounds, only Auto
+   * can change the type, also resetting collisionPivot.
+   */
   shapeType = sprite.collisionShapeType
 ) {
   const costume = sprite.defaultCostume
