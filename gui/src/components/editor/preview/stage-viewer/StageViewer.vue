@@ -531,9 +531,9 @@ const handleSpriteDragMove = throttle(
 // quick config
 const localConfigRef = computed(() => {
   const sprite = editorCtx.state.selectedSprite
-  if (sprite != null) return visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id)
+  if (sprite != null) return visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id) ?? null
   const widget = editorCtx.state.selectedWidget
-  if (widget != null) return visibleWidgetLocalConfigs.value.find(({ id }) => id === widget.id)
+  if (widget != null) return visibleWidgetLocalConfigs.value.find(({ id }) => id === widget.id) ?? null
   return null
 })
 

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import NodeTransformer from './NodeTransformer.vue'
 
 describe('NodeTransformer', () => {
-  it('restores the selection before the thumbnail finishes encoding', async () => {
+  it('shows the transformer again before the returned promise resolves', async () => {
     const transformer = new Transformer()
     const wrapper = shallowMount(NodeTransformer, {
       props: { target: null, nodeReadyMap: new Map() },
