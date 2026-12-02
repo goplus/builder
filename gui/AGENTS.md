@@ -200,6 +200,13 @@ When working with backend unique string identifiers such as `username`, project 
 
 When writing or reviewing interface text, read and follow both the [Shared Writing Principles](../docs/writing/principles.md) and the [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md).
 
+For copy-only drafting or review requests, present the results as a table with one row per UI string and its display condition. Keep the Chinese and English versions together.
+
+- **Drafting:** UI location | Display condition | Chinese copy | English copy | Open questions
+- **Reviewing:** UI location and display condition | Current Chinese and English copy | Suggested replacement and rationale | Status
+
+Check the feature implementation before describing what users see or can do. Put unverified behavior in the open questions, or mark the review item as needing confirmation; do not present it as fact in user-facing copy. Do not edit product files unless the requester asks you to apply the copy.
+
 ## Browser Compatibility
 
 This section describes how we handle browser compatibility in the GUI project.
