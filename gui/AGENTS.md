@@ -198,14 +198,14 @@ When working with backend unique string identifiers such as `username`, project 
 
 ### XBuilder UI Writing Guidelines
 
-When writing or reviewing interface text, read and follow both the [Shared Writing Principles](../docs/writing/principles.md) and the [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md).
+Read the [Shared Writing Principles](../docs/writing/principles.md) and [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md) before writing or reviewing interface copy.
 
-For copy-only drafting or review requests, present the results as a table with one row per UI string and its display condition. Keep the Chinese and English versions together.
-
-- **Drafting:** UI location | Display condition | Chinese copy | English copy | Open questions
-- **Reviewing:** UI location and display condition | Current Chinese and English copy | Suggested replacement and rationale | Status
-
-Check the feature implementation before describing what users see or can do. Put unverified behavior in the open questions, or mark the review item as needing confirmation; do not present it as fact in user-facing copy. Do not edit product files unless the requester asks you to apply the copy.
+* For copy-only tasks, return a table with one row per string and display condition. Keep Chinese and English together.
+  * Draft: UI location | Display condition | Chinese copy | English copy | Open questions
+  * Review: UI location | Display condition | Current Chinese and English copy | Recommendation and rationale | Status
+* Verify behavior against the implementation. Put unverified behavior in Open questions or Recommendation and rationale, not in user-facing copy.
+* Status records requester approval: Not reviewed (未审核) by default, Accepted (审核采纳) only when the requester confirms. Put recommendations to keep or change copy in Recommendation and rationale.
+* Edit product files only when explicitly asked to apply the copy.
 
 ## Browser Compatibility
 
