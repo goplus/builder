@@ -15,6 +15,17 @@ export type RequestContext = {
   traceOptions?: { command?: string }
 }
 
+export type LSPCompletionList = lsp.CompletionList & {
+  /**
+   * Resolves documentation using the session that supplied this list.
+   * Pass the original completion item to preserve its `data`.
+   * Returns `null` if documentation is unavailable or the original session is no longer usable.
+   */
+  documentationResolver:
+    | ((ctx: RequestContext, item: lsp.CompletionItem) => Promise<string | lsp.MarkupContent | null>)
+    | null
+}
+
 export type { DefinitionIdentifier }
 
 export type GetPropertiesOptions = {
@@ -55,10 +66,6 @@ export interface ILSPClient {
   textDocumentFormatting(ctx: RequestContext, params: lsp.DocumentFormattingParams): Promise<lsp.TextEdit[] | null>
   textDocumentInlayHint(ctx: RequestContext, params: lsp.InlayHintParams): Promise<lsp.InlayHint[] | null>
   textDocumentDocumentLink(ctx: RequestContext, params: lsp.DocumentLinkParams): Promise<lsp.DocumentLink[] | null>
-  textDocumentCompletion(
-    ctx: RequestContext,
-    params: lsp.CompletionParams
-  ): Promise<lsp.CompletionList | lsp.CompletionItem[] | null>
   workspaceDiagnostic(
     ctx: RequestContext,
     params: lsp.WorkspaceDiagnosticParams
@@ -75,7 +82,7 @@ export interface ILSPClient {
     position: Position
   ): Promise<DefinitionIdentifier | null>
   getResourceReferences(ctx: RequestContext, textDocument: TextDocumentIdentifier): Promise<ResourceReference[]>
-  getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<lsp.CompletionList>
+  getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<LSPCompletionList>
   getInputSlots(ctx: RequestContext, textDocument: TextDocumentIdentifier): Promise<InputSlot[]>
   getProperties(ctx: RequestContext, target: string, options?: GetPropertiesOptions): Promise<Property[]>
   onPropertyRenamed(handler: (event: PropertyRenamedEvent) => void): Disposer

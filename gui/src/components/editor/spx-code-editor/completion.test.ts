@@ -22,7 +22,8 @@ function item(label: string, definition: DefinitionIdentifier | null = null): Co
     insertText: label,
     insertTextFormat: InsertTextFormat.PlainText,
     textEdit: null,
-    documentation: null
+    documentation: null,
+    resolveDocumentation: null
   }
 }
 
