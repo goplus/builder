@@ -198,7 +198,7 @@ When working with backend unique string identifiers such as `username`, project 
 
 ### XBuilder UI Writing Guidelines
 
-Follow the [XBuilder UI Writing Guidelines](../docs/develop/ui-writing-guidelines.md) when writing or reviewing interface text.
+Follow the [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md) when writing or reviewing interface text.
 
 ## Browser Compatibility
 
