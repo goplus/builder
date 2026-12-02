@@ -1,3 +1,14 @@
+<script lang="ts">
+import { CollisionShapeType } from '@/models/spx/sprite'
+
+const collisionShapeOptions = [
+  { type: CollisionShapeType.Auto, icon: 'colliderAuto', label: { en: 'Automatic', zh: '自动' } },
+  { type: CollisionShapeType.Rect, icon: 'colliderRect', label: { en: 'Rectangle', zh: '矩形' } },
+  { type: CollisionShapeType.Circle, icon: 'colliderCircle', label: { en: 'Circle', zh: '圆形' } },
+  { type: CollisionShapeType.Capsule, icon: 'colliderCapsule', label: { en: 'Capsule', zh: '胶囊形' } }
+] as const
+</script>
+
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
 import type { Circle } from 'konva/lib/shapes/Circle'
@@ -14,7 +25,7 @@ import { useRenderableImage } from '@/utils/img-rendering'
 import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { isDeveloperMode } from '@/utils/developer-mode'
-import { CollisionShapeType, type Sprite } from '@/models/spx/sprite'
+import type { Sprite } from '@/models/spx/sprite'
 import type { Pivot as CostumePivot } from '@/models/spx/costume'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
@@ -77,13 +88,6 @@ const colliderSize = ref({ width: 0, height: 0 })
 const colliderPos = ref({ x: 0, y: 0 })
 let automaticBounds: ColliderBounds | null = null
 let lastManualCollider: { type: CollisionShapeType; bounds: ColliderBounds } | null = null
-
-const collisionShapeOptions = [
-  { type: CollisionShapeType.Auto, icon: 'colliderAuto', label: { en: 'Automatic', zh: '自动' } },
-  { type: CollisionShapeType.Rect, icon: 'colliderRect', label: { en: 'Rectangle', zh: '矩形' } },
-  { type: CollisionShapeType.Circle, icon: 'colliderCircle', label: { en: 'Circle', zh: '圆形' } },
-  { type: CollisionShapeType.Capsule, icon: 'colliderCapsule', label: { en: 'Capsule', zh: '胶囊形' } }
-] as const
 
 const { fn: changeCollisionShape, isLoading: changingCollisionShape } = useMessageHandle(
   async (value: string) => {
@@ -333,14 +337,14 @@ async function save() {
         : { en: 'Update sprite pivot', zh: '更新精灵参考点' }
     },
     () =>
-      applyPivotCollisionEdit(
-        props.sprite,
-        pivotPos.value,
-        props.collisionEditingEnabled && colliderDirty.value && !isAutoShapeSelected.value
-          ? { ...colliderPos.value, ...colliderSize.value }
-          : null,
-        props.collisionEditingEnabled ? collisionShapeType.value : props.sprite.collisionShapeType
-      )
+      applyPivotCollisionEdit(props.sprite, {
+        shapeType: props.collisionEditingEnabled ? collisionShapeType.value : props.sprite.collisionShapeType,
+        pivot: pivotPos.value,
+        bounds:
+          props.collisionEditingEnabled && colliderDirty.value && !isAutoShapeSelected.value
+            ? { ...colliderPos.value, ...colliderSize.value }
+            : null
+      })
   )
   dirty.value = false
   colliderDirty.value = false

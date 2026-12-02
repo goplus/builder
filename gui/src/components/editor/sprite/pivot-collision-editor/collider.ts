@@ -84,17 +84,19 @@ export function isColliderEditable(type: CollisionShapeType) {
   return shapeSetters[type] != null
 }
 
-/** A null edited bounds preserves the configured shape unless explicitly switching to Auto. */
-export function applyPivotCollisionEdit(
-  sprite: Sprite,
-  newPivot: Pivot,
-  editedBounds: ColliderBounds | null,
+type PivotCollisionEdit = {
   /**
    * Shape to apply to edited bounds (Auto becomes Rect). With null bounds, only Auto
    * can change the type, also resetting collisionPivot.
    */
-  shapeType = sprite.collisionShapeType
-) {
+  shapeType: CollisionShapeType
+  pivot: Pivot
+  bounds: ColliderBounds | null
+}
+
+/** A null edited bounds preserves the configured shape unless explicitly switching to Auto. */
+export function applyPivotCollisionEdit(sprite: Sprite, edit: PivotCollisionEdit) {
+  const { shapeType, pivot: newPivot, bounds: editedBounds } = edit
   const costume = sprite.defaultCostume
   if (costume == null) throw new Error('Sprite has no default costume')
   const delta = { x: newPivot.x - costume.pivot.x, y: newPivot.y - costume.pivot.y }
