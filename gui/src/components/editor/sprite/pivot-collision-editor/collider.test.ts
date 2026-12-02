@@ -87,6 +87,33 @@ describe('physical collider geometry', () => {
 })
 
 describe('saving pivot and collider edits', () => {
+  it.each([
+    [CollisionShapeType.Rect, [20, 40]],
+    [CollisionShapeType.Circle, [10]],
+    [CollisionShapeType.Capsule, [10, 40]]
+  ])('switches an existing collider to %s through export/load', async (type, params) => {
+    const sprite = makeSprite(CollisionShapeType.Polygon, [-10, -5, 10, -5, 0, 15])
+    applyPivotCollisionEdit(sprite, {
+      shapeType: type,
+      pivot: { x: 30, y: 20 },
+      bounds: { x: 20, y: 15, width: 20, height: 40 }
+    })
+    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    expect(loaded.collisionShapeType).toBe(type)
+    expect(loaded.collisionShapeParams).toEqual(params)
+    expect(loaded.collisionPivot).toEqual({ x: 0, y: -15 })
+  })
+
+  it('switches back to Automatic while saving a pivot edit', async () => {
+    const sprite = makeSprite(CollisionShapeType.Circle, [10])
+    applyPivotCollisionEdit(sprite, { shapeType: CollisionShapeType.Auto, pivot: { x: 30, y: 20 }, bounds: null })
+    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    expect(loaded.collisionShapeType).toBe(CollisionShapeType.Auto)
+    expect(loaded.collisionShapeParams).toEqual([])
+    expect(loaded.collisionPivot).toEqual({ x: 0, y: 0 })
+    expect(loaded.defaultCostume!.pivot).toEqual({ x: 30, y: 20 })
+  })
+
   it('preserves separate trigger configuration on physical collider edits', async () => {
     const sprite = makeSprite(CollisionShapeType.Circle, [10])
     const trigger = {
@@ -97,7 +124,11 @@ describe('saving pivot and collider edits', () => {
       triggerMask: 4
     }
     sprite.setExtraConfig(trigger)
-    applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 30, height: 30 })
+    applyPivotCollisionEdit(sprite, {
+      shapeType: sprite.collisionShapeType,
+      pivot: { x: 30, y: 20 },
+      bounds: { x: 20, y: 15, width: 30, height: 30 }
+    })
     const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
     expect(loaded.extraConfig).toMatchObject(trigger)
   })
@@ -112,7 +143,7 @@ describe('saving pivot and collider edits', () => {
   ])('preserves %s parameters when only the pivot moves, including export/load', async (type, params) => {
     const sprite = makeSprite(type, params)
     const geometry = await getColliderGeometry(sprite)
-    applyPivotCollisionEdit(sprite, { x: 30, y: 20.75 }, null)
+    applyPivotCollisionEdit(sprite, { shapeType: type, pivot: { x: 30, y: 20.75 }, bounds: null })
     const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(type)
     expect(loaded.collisionShapeParams).toEqual(params)
@@ -123,7 +154,11 @@ describe('saving pivot and collider edits', () => {
 
   it('edits circle center and radius without changing its type', () => {
     const sprite = makeSprite(CollisionShapeType.Circle, [10])
-    applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 30, height: 30 })
+    applyPivotCollisionEdit(sprite, {
+      shapeType: sprite.collisionShapeType,
+      pivot: { x: 30, y: 20 },
+      bounds: { x: 20, y: 15, width: 30, height: 30 }
+    })
     expect(sprite.collisionShapeType).toBe(CollisionShapeType.Circle)
     expect(sprite.collisionShapeParams).toEqual([15])
     expect(sprite.collisionPivot).toEqual({ x: 5, y: -10 })
@@ -133,7 +168,11 @@ describe('saving pivot and collider edits', () => {
     'saves an explicitly edited %s as a rectangle',
     (type) => {
       const sprite = makeSprite(type, type === CollisionShapeType.Rect ? [20, 30] : [])
-      applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 40, height: 30 })
+      applyPivotCollisionEdit(sprite, {
+        shapeType: type,
+        pivot: { x: 30, y: 20 },
+        bounds: { x: 20, y: 15, width: 40, height: 30 }
+      })
       expect(sprite.collisionShapeType).toBe(CollisionShapeType.Rect)
       expect(sprite.collisionShapeParams).toEqual([40, 30])
       expect(sprite.collisionPivot).toEqual({ x: 10, y: -10 })
@@ -155,7 +194,11 @@ describe('collider bounds editing', () => {
 
   it('saves capsule center, radius and total height through export/load', async () => {
     const sprite = makeSprite(CollisionShapeType.Capsule, [4, 20])
-    applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 16, height: 30 })
+    applyPivotCollisionEdit(sprite, {
+      shapeType: sprite.collisionShapeType,
+      pivot: { x: 30, y: 20 },
+      bounds: { x: 20, y: 15, width: 16, height: 30 }
+    })
     const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(CollisionShapeType.Capsule)
     expect(loaded.collisionShapeParams).toEqual([8, 30])
@@ -165,9 +208,13 @@ describe('collider bounds editing', () => {
 
   it('rejects polygon bounds edits before changing the model', () => {
     const sprite = makeSprite(CollisionShapeType.Polygon, [-10, -5, 10, -5, 0, 15])
-    expect(() => applyPivotCollisionEdit(sprite, { x: 30, y: 20 }, { x: 20, y: 15, width: 40, height: 30 })).toThrow(
-      'not editable'
-    )
+    expect(() =>
+      applyPivotCollisionEdit(sprite, {
+        shapeType: sprite.collisionShapeType,
+        pivot: { x: 30, y: 20 },
+        bounds: { x: 20, y: 15, width: 40, height: 30 }
+      })
+    ).toThrow('not editable')
     expect(sprite.defaultCostume!.pivot).toEqual({ x: 25, y: 18.75 })
     expect(sprite.collisionPivot).toEqual({ x: 3, y: 5 })
     expect(sprite.collisionShapeType).toBe(CollisionShapeType.Polygon)
