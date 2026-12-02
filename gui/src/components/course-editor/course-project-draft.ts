@@ -44,6 +44,9 @@ export function useCourseProjectDraft(project: CourseProject) {
   }
 
   async function save(makePublic = false) {
+    if (project.type === ProjectType.PlaygroundCourse) {
+      await Promise.all(project.videos.map((video) => video.ensureDimensions(signal)))
+    }
     // Check the same revision of the files that will be made public.
     const { files, metadata } = await project.mutex.runExclusive(() => {
       signal.throwIfAborted()

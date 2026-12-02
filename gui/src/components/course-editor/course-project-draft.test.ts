@@ -3,17 +3,21 @@ import * as cloud from '@/models/common/cloud'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProjectType, Visibility, updateProject, type ProjectData } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
-import { fromConfig, fromText } from '@/models/common/file'
+import { fromConfig, fromText, toConfig } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedCourseProject } from '@/models/guided-course/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { SavingState } from '@/components/editor/editing'
+import { readVideoDimensions } from '@/utils/video'
 import { useCourseProjectDraft } from './course-project-draft'
+import { createStarterCourseFiles } from './starter'
 
 vi.mock('@/apis/project', async (original) => ({
   ...(await original<typeof import('@/apis/project')>()),
   updateProject: vi.fn()
 }))
 vi.mock('@/apis/project-release', () => ({ createProjectRelease: vi.fn(), generateReleaseName: () => 'v1.0.0' }))
+vi.mock('@/utils/video', () => ({ readVideoDimensions: vi.fn() }))
 
 describe('course draft persistence', () => {
   afterEach(() => vi.resetAllMocks())
@@ -66,6 +70,43 @@ describe('course draft persistence', () => {
       expect(updateProject).toHaveBeenCalledTimes(3)
     } finally {
       if (!project.isDisposed) dispose()
+      upload.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    { result: 'available', dimensions: { width: 640, height: 360 } },
+    { result: 'unavailable', dimensions: null }
+  ])('autosaves an existing Playground video when its dimensions are $result', async ({ dimensions }) => {
+    const project = new PlaygroundCourseProject()
+    const scope = effectScope()
+    const manifestPath = 'assets/videos/intro/index.json'
+    const manifest = { path: 'video.mp4', builder_id: 'intro' }
+    const upload = vi.spyOn(cloud, 'saveFiles').mockResolvedValue({ fileCollection: {}, fileCollectionHash: '' })
+    try {
+      await project.loadFiles({
+        ...createStarterCourseFiles({ 'assets/index.json': fromConfig('index.json', {}) }),
+        [manifestPath]: fromConfig('index.json', manifest),
+        'assets/videos/intro/video.mp4': fromText('video.mp4', 'video')
+      })
+      project.setMetadata({ owner: 'alice', name: 'lesson', revision: 1 })
+      scope.run(() => useCourseProjectDraft(project))
+      if (dimensions) vi.mocked(readVideoDimensions).mockResolvedValue(dimensions)
+      else vi.mocked(readVideoDimensions).mockRejectedValue(new Error('Video metadata unavailable'))
+      vi.mocked(updateProject).mockResolvedValue({ revision: 2 } as ProjectData)
+
+      vi.useFakeTimers()
+      project.setCourseCode('onStart => { showVideo "intro" }')
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1000)
+
+      expect(readVideoDimensions).toHaveBeenCalledOnce()
+      expect(updateProject).toHaveBeenCalledOnce()
+      expect(await toConfig(upload.mock.calls[0][0][manifestPath]!)).toEqual({ ...manifest, ...dimensions })
+    } finally {
+      scope.stop()
+      project.dispose()
       upload.mockRestore()
       vi.useRealTimers()
     }
