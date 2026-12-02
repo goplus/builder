@@ -1,6 +1,6 @@
 # XBuilder 界面文案规范
 
-[English](../writing/ui-writing-guidelines.md) · [公共写作原则](../writing/principles.md)
+[English](./ui-writing-guidelines.md) · [公共写作原则](./principles.md)
 
 本规范适用于 XBuilder 的所有界面文案，包括编辑器、课程和社区页面。
 
