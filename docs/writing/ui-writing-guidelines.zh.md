@@ -24,6 +24,12 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 - **按钮：** 写清这一次点击实际做的事，不用后续步骤的结果给当前按钮命名。同一个按钮用在不同流程时，共用文案要在各处都成立。例如，点击只改写描述，就写“完善描述”；如果声音也可能只加到预览，就写“添加声音”，而不是“添加到项目”。
 - **操作反馈：** 说清哪一步没完成。声音生成成功但添加失败，不写“生成失败”。如果再次操作会清空或替换已有结果，在用户点击前说清楚。如果实现还区分不了失败阶段，在审核中标为待确认，不在界面文案里猜测。
 
+## 确认弹窗
+
+- **标题：** 写用户需要确认的信息。
+- **正文：** 不重复标题，说清继续操作的后果；需要排查时，指出从哪里查。
+- **按钮：** 写点击后的实际动作。
+
 ## 案例
 
 ### 编辑器：导入项目文件
@@ -31,7 +37,7 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 | 界面位置 | 修改前 | 修改后 |
 | --- | --- | --- |
 | 标题 | 导入项目文件 / Import project file | 不变 |
-| 正文 | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / The imported file will replace the current project’s contents. |
+| 正文 | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / Importing a file will replace the contents of the current project. |
 | 主按钮 | 继续 / Continue | 选择文件 / Choose a file |
 | 次按钮 | 取消 / Cancel | 不变 |
 
@@ -45,8 +51,6 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 
 **中文：** 蘑菇收集到了。本课还需要用成熟判断控制收集。检查判断条件和收集动作。
 
-**英文示例：** You collected the mushrooms. This lesson also asks you to use a ripeness check to control when the squirrel collects them. Check the condition and the collection action.
-
 先写课程已确认的结果，再指出未满足的要求。告诉学员检查哪段代码，把怎么修改留给学员。
 
 ## 标点
@@ -57,10 +61,10 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 
 ## 菜单项文案规则
 
-**加三个半角点（...）：** 选中菜单项后，还需要输入、选择或确认。比如「新建项目...」「打开项目...」「导入项目文件...」「发布项目...」「删除项目...」。
+**加三个半角点（...）：** 选中菜单项后，还需要输入、选择或确认。
 
-**不加三个点：** 选中后立即执行、跳转或只显示信息。比如「导出项目文件」「打开项目页面」「我的项目」「退出登录」，以及打开语言或素材管理界面的入口。
+**不加三个点：** 选中后立即执行、跳转或只显示信息。
 
-使用 `$t()` 提供中英文文案，例如 `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`。
+使用 `$t()` 提供中英文文案。
 
 参考：[Microsoft UX 指南](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses)、[Apple 人机界面指南](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)。

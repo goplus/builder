@@ -22,6 +22,12 @@ Keep the voice consistent. Adjust the tone and level of guidance to the situatio
 - **Buttons:** Label what this click does, not the end result of a later step. If a button is reused in different flows, use a label that's accurate in all of them. For example, use “Refine description” if clicking only rewrites the description, and “Add sound” rather than “Add to project” if it can add the sound to a preview.
 - **Feedback:** Name the step that failed. If sound generation succeeded but adding the sound failed, don't say generation failed. Before a repeat action that clears or replaces earlier results, tell the user what will happen to those results. If the implementation doesn't distinguish between failure stages, flag that for review rather than guessing in the UI copy.
 
+## Confirmation dialogs
+
+- **Title:** State what the user needs to confirm.
+- **Body:** Don’t repeat the title. Explain what will happen if the user continues. If they need to troubleshoot, tell them where to look.
+- **Buttons:** Name what happens when the user selects each button.
+
 ## Examples
 
 ### Editor: Import a project file
@@ -29,7 +35,7 @@ Keep the voice consistent. Adjust the tone and level of guidance to the situatio
 | UI element | Before | After |
 | --- | --- | --- |
 | Title | 导入项目文件 / Import project file | Unchanged |
-| Body | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / The imported file will replace the current project’s contents. |
+| Body | 当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？ / Existing content of current project will be replaced with imported content. Are you sure to continue? | 导入的文件内容将替换当前项目内容。 / Importing a file will replace the contents of the current project. |
 | Primary button | 继续 / Continue | 选择文件 / Choose a file |
 | Secondary button | 取消 / Cancel | Unchanged |
 
@@ -55,21 +61,10 @@ Start with the result the course verified, then explain what is still missing. P
 
 ## Menu Item Text Guidelines
 
-When creating or modifying menu items, follow these UI guidelines for ellipses:
+**Add three periods (`...`)** when selecting the menu item requires the user to enter information, make a selection, or confirm before the action completes.
 
-**Use ellipsis (...)** when the action requires additional user input before completing (opens dialog/modal for input):
-- "New project..." - Opens dialog for project details
-- "Open project..." - Opens dialog to select project
-- "Import project file..." - Opens file picker
-- "Publish project..." - Opens dialog for settings
-- "Delete project..." - Opens confirmation dialog
+**Do not add trailing periods** when selecting the item immediately performs the action, navigates directly to another page, or only displays information.
 
-**No ellipsis** when the action executes immediately or only displays information:
-- "Export project file" - Exports directly
-- "Open project page" - Navigates directly
-- "Profile", "My projects", "Sign out" - Direct actions
-- "Language", "Manage sprites/sounds/backdrops" - Settings/info windows
-
-Use `$t()` for i18n: `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`
+Use `$t()` for i18n.
 
 Refs: [MS UX](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses), [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)
