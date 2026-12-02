@@ -9,6 +9,8 @@ import { type Files } from '@/models/common/file'
 import type { PreferPublishedContent } from '@/models/common/cloud'
 import { mockFile, MockProject } from '@/models/common/test'
 import type { IProject, Metadata, ProjectSerialized } from '@/models/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import {
   Editing,
@@ -145,6 +147,30 @@ describe('Editing', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it.each([GuidedCourseProject, PlaygroundCourseProject])('autosaves course model %s', async (Model) => {
+    const project = new Model()
+    project.setMetadata({ owner: 'teacher', name: 'lesson' })
+    const localCacheHelper = makeLocalCache()
+    const cloudHelpers = makeCloudHelpers()
+    const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
+    editing.startEditing()
+    if (project.type === ProjectType.GuidedCourse) project.setPrompt('Updated prompt')
+    else project.setCourseCode('onStart => {}')
+    await flushPromises()
+    expect(editing.dirty).toBe(true)
+    await vi.advanceTimersByTimeAsync(autoSaveToCloudDelay)
+    const expected = expect.objectContaining({
+      metadata: expect.objectContaining({ type: project.type }),
+      files: project.exportFiles()
+    })
+    expect(localCacheHelper.save).toHaveBeenCalledWith(expected, expect.any(AbortSignal))
+    expect(cloudHelpers.save).toHaveBeenCalledWith(expected, expect.any(AbortSignal))
+    expect(project.metadata.id).toBe('project-id')
+    expect(editing.dirty).toBe(false)
+    editing.dispose()
+    project.dispose()
   })
 
   it('should do auto-save correctly', async () => {

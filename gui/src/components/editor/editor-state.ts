@@ -45,6 +45,9 @@ class SpxProjectWithGens implements IProject {
     private project: SpxProject,
     private genState: GenState
   ) {}
+  get type() {
+    return this.project.type
+  }
   get mutex() {
     return this.project.mutex
   }

@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { shallowRef } from 'vue'
+import { ProjectType } from '@/apis/project'
 import Mutex from '@/utils/mutex'
 import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import { File, fromText, type Files } from '../common/file'
@@ -10,6 +11,7 @@ export function mockFile(name = 'mocked') {
 }
 
 export class MockProject implements IProject {
+  readonly type = ProjectType.Game
   mutex = new Mutex()
 
   private filesRef = shallowRef<Files>({})
