@@ -1,44 +1,46 @@
-# XBuilder 文案公共原则
+# XBuilder Shared Writing Principles
 
-## 指南的制定与使用
+[简体中文](./principles.zh.md)
 
-本指南借鉴 Apple UX Writing 区分表达风格与语气的方法，结合 XBuilder 的产品人格、使用情境和实际能力制定。它适用于 XBuilder 的界面文案。写新文案或审核现有文案时，先确认交互事实，再决定需要说什么、说到什么程度。
+## How this guide was developed and how to use it
 
-1. **确认事实**：用户正在做什么？实际发生了什么？产品能确认哪些信息？
-2. **明确需要**：用户此时需要知道什么，才能理解结果、作出选择或继续操作？
-3. **调整语气**：决定信息详略、引导深度、情绪表达和提示方式。
-4. **检查表达**：文案是否清楚、可靠、尊重、实用？是否给用户留出判断和选择的空间？
-5. **精简文字**：保留必要信息，删除重复或无关的表达，统一动作表述。
-6. **统一名称**：同一对象或功能沿用同一名称。提到按钮或菜单项时，使用界面上的实际名称；需要区分对象时，说清对象和范围。
+This guide draws on Apple’s distinction between voice and tone and adapts it to XBuilder’s product personality, the situations users encounter, and what the product can actually do. It applies to XBuilder interface copy. When writing or reviewing copy, first confirm what happens in the interface. Then decide what to say and how much detail to give.
 
-## 文案指南框架
+1. **Confirm the facts.** What is the user doing? What actually happened? What can the product verify?
+2. **Identify what the user needs.** What do they need to know now to understand the result, make a choice, or keep going?
+3. **Adapt the tone.** Decide how much detail and guidance to give, how to express emotion, and how to deliver the message.
+4. **Check the wording.** Is it clear, reliable, respectful, and useful? Does it leave room for the user to make their own judgments and choices?
+5. **Keep it concise.** Keep the information the user needs, remove repetition and irrelevant details, and describe the same actions consistently.
+6. **Use consistent names.** Use the same name for the same object or feature. Refer to buttons and menu items by their actual labels. When similar objects can be confused, specify which one and what the action affects.
 
-**表达方针 → 语气调整 → 场景应用与验证**
+## Writing framework
 
-### 表达方针
+**Product voice → Tone → Apply and verify in context**
 
-XBuilder 的产品人格是“亦师亦友”：可靠的创作伙伴，也是引导学习的老师。它平等沟通，尊重用户的想法和选择；需要引导时解释问题，也给用户留出自己尝试的空间。
+### Product voice
 
-表达风格在各个场景中保持一致：
+XBuilder is both a reliable creative partner and a teacher who guides learning. It speaks to users as equals and respects their ideas and choices. When guidance is needed, it explains the problem while giving users room to try things for themselves.
 
-| 原则 | 写作判断 |
+The same writing principles apply in every situation:
+
+| Principle | What to do |
 | --- | --- |
-| 清楚 | 具体说清任务、状态、问题或操作后果，删掉重复和无关的信息。 |
-| 可靠 | 只陈述已经确认的事实，不把推测当成结论。 |
-| 尊重 | 把判断和选择留给用户。 |
-| 实用 | 提供当前任务需要的信息；需要引导时，说清可以检查什么，或接下来可以做什么。 |
+| Clear | State the task, status, problem, or consequence of an action in concrete terms. Remove repetition and irrelevant details. |
+| Reliable | State only confirmed facts. Do not present assumptions as conclusions. |
+| Respectful | Leave judgments and choices to the user. |
+| Useful | Give the information the user needs for the current task. When guidance is needed, say what they can check or do next. |
 
-### 语气调整
+### Tone
 
-| 维度 | 写作时要判断的事 |
+| Dimension | What to consider |
 | --- | --- |
-| 信息详略 | 用户已经知道什么？为理解当前状态或判断操作后果，还需要哪些信息？ |
-| 引导深度 | 给出结果就够，还是要补充检查方向或下一步？ |
-| 情绪表达 | 这个结果对用户有多重要？语气是否与实际影响相称？ |
-| 提示方式 | 界面、声音或状态变化已经传达了什么？需要补充什么，是否值得打断当前操作？ |
+| Level of detail | What does the user already know? What else do they need to understand the current state or the consequences of an action? |
+| Amount of guidance | Is stating the result enough, or should the message say what to check or do next? |
+| Emotional expression | How much does this outcome matter to the user? Is the tone proportionate to its impact? |
+| Delivery | What have the interface, sound, or state changes already communicated? What still needs to be said, and is it worth interrupting the current task? |
 
-### 场景应用与验证
+### Apply and verify in context
 
-把原则放回文字实际出现的地方检查：它是否符合表达方针？用户能否理解此刻的任务、状态或后果？如果还需要操作，用户是否知道接下来可以做什么？
+Check the copy where it appears. Does it reflect the product voice? Can users understand the current task, state, or consequence? If they need to act, do they know what they can do next?
 
-具体界面规则见 [XBuilder 界面文案规范](./ui-writing-guidelines.md)。
+For specific interface rules, see the [XBuilder UI Writing Guidelines](./ui-writing-guidelines.md).
