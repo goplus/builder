@@ -5,21 +5,47 @@ import { useContentSize } from '@/utils/dom'
 import type { SpxProject } from '@/models/spx/project'
 import SoundDotLoading from './SoundDotLoading.vue'
 import SoundGenModal from './SoundGenModal.vue'
-import SoundParamOption from './SoundParamOption.vue'
 import SoundTakeCard from './SoundTakeCard.vue'
+import SpeechGenModal from './SpeechGenModal.vue'
 import type { Sample } from './samples'
 
-const mockLoadSample = vi.fn()
+const mockGenerateSoundTakes = vi.fn()
+const mockGetVoicePreview = vi.fn()
+const mockEnrichDemoSoundSettings = vi.fn()
+const mockEnrichSoundSettings = vi.fn()
 const mockConfirm = vi.fn()
 const mockCreateSound = vi.fn()
 const mockRegisterPlayer = vi.fn()
-const mockDropdownSetVisible = vi.fn()
 
 vi.mock('./samples', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./samples')>()
   return {
     ...actual,
-    loadSample: (...args: unknown[]) => mockLoadSample(...args)
+    enrichDemoSoundSettings: (...args: Parameters<typeof actual.enrichDemoSoundSettings>) =>
+      mockEnrichDemoSoundSettings(...args),
+    generateSoundTakes: (...args: unknown[]) => mockGenerateSoundTakes(...args),
+    getVoicePreview: (...args: unknown[]) => mockGetVoicePreview(...args)
+  }
+})
+
+vi.mock('@/apis/aigc', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/apis/aigc')>()
+  return {
+    ...actual,
+    enrichSoundSettings: (...args: unknown[]) => mockEnrichSoundSettings(...args)
+  }
+})
+
+vi.mock('@/models/spx/gen/common', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/models/spx/gen/common')>()
+  return {
+    ...actual,
+    getProjectSettings: vi.fn(() => ({
+      name: 'demo',
+      description: '',
+      artStyle: 'unspecified',
+      perspective: 'unspecified'
+    }))
   }
 })
 
@@ -33,6 +59,7 @@ vi.mock('@/utils/dom', async (importOriginal) => {
 
 vi.mock('@/utils/i18n', () => ({
   useI18n: () => ({
+    lang: ref('zh' as const),
     t: (msg: { zh?: string; en?: string }) => msg.zh ?? msg.en ?? ''
   })
 }))
@@ -64,10 +91,6 @@ vi.mock('@/models/spx/sound', () => ({
   }
 }))
 
-vi.mock('@/components/ui/UIDropdown.vue', () => ({
-  useDropdown: () => ({ setVisible: mockDropdownSetVisible })
-}))
-
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui')>()
   const UIModalStub = defineComponent({
@@ -78,14 +101,45 @@ vi.mock('@/components/ui', async (importOriginal) => {
     }
   })
 
+  const UIDropdownStub = defineComponent({
+    props: {
+      visible: Boolean,
+      disabled: Boolean,
+      trigger: { type: String, default: 'click' },
+      placement: { type: String, default: 'bottom' }
+    },
+    emits: ['update:visible'],
+    setup(props, { slots, emit }) {
+      return () =>
+        h('div', { 'data-test': 'ui-dropdown', 'data-open': String(props.visible) }, [
+          h(
+            'div',
+            {
+              'data-test': 'dropdown-trigger-wrap',
+              onClick: () => {
+                if (!props.disabled) emit('update:visible', !props.visible)
+              }
+            },
+            slots.trigger?.()
+          ),
+          props.visible ? h('div', { 'data-test': 'dropdown-panel' }, slots.default?.()) : null
+        ])
+    }
+  })
+
+  const UITooltipStub = defineComponent({
+    props: { visible: Boolean },
+    emits: ['update:visible'],
+    setup(_props, { slots }) {
+      return () => h('div', { 'data-test': 'ui-tooltip' }, slots.trigger?.())
+    }
+  })
+
   return {
     ...actual,
     UIModal: UIModalStub,
-    UIDropdownWithTooltip: defineComponent({
-      setup(_, { slots }) {
-        return () => h('div', { 'data-test': 'param-dropdown' }, [slots.trigger?.(), slots['dropdown-content']?.()])
-      }
-    }),
+    UIDropdown: UIDropdownStub,
+    UITooltip: UITooltipStub,
     UICornerIcon: defineComponent({
       props: { type: { type: String, default: '' } },
       setup(props) {
@@ -144,35 +198,71 @@ vi.mock('../common/SettingsInput.vue', () => {
     default: defineComponent({
       props: {
         description: { type: String, required: true },
+        placeholder: { type: String, default: undefined },
         disabled: Boolean,
-        enrichable: Boolean
+        enrichable: { type: Boolean, default: true },
+        enriching: Boolean
       },
-      emits: ['update:description'],
+      emits: ['update:description', 'enrich'],
       setup(props, { slots, emit }) {
         return () =>
-          h('div', { 'data-test': 'settings-input' }, [
-            h('textarea', {
-              value: props.description,
-              disabled: props.disabled,
-              onInput: (e: Event) => emit('update:description', (e.target as HTMLTextAreaElement).value)
-            }),
-            slots.extra?.(),
-            slots.submit?.()
-          ])
+          h(
+            'div',
+            {
+              'data-test': 'settings-input',
+              'data-enrichable': String(props.enrichable)
+            },
+            [
+              h('textarea', {
+                value: props.description,
+                placeholder: props.placeholder,
+                disabled: props.disabled,
+                onInput: (e: Event) => emit('update:description', (e.target as HTMLTextAreaElement).value)
+              }),
+              props.enrichable
+                ? h(
+                    'button',
+                    {
+                      type: 'button',
+                      'data-test': 'inline-enrich',
+                      disabled: props.enriching || props.disabled,
+                      onClick: () => emit('enrich')
+                    },
+                    '丰富细节'
+                  )
+                : null,
+              h('div', { 'data-test': 'extra-slot' }, slots.extra?.()),
+              slots.submit?.()
+            ]
+          )
       }
     })
   }
 })
 
-function makeSample(seconds = 15): Sample {
+function makeSample(seconds = 3, mimeType = 'audio/mpeg'): Sample {
   return {
-    blob: new Blob(['wav'], { type: 'audio/wav' }),
+    blob: new Blob(['mp3'], { type: mimeType }),
     seconds
   }
 }
 
-function mountModal(project: SpxProject | null = null) {
+function mountSoundModal(project: SpxProject | null = null) {
   return mount(SoundGenModal, {
+    props: { visible: true, project },
+    global: {
+      mocks: {
+        $t: (msg: { zh?: string; en?: string }) => msg.zh ?? msg.en ?? ''
+      },
+      directives: {
+        radar: () => undefined
+      }
+    }
+  })
+}
+
+function mountSpeechModal(project: SpxProject | null = null) {
+  return mount(SpeechGenModal, {
     props: { visible: true, project },
     global: {
       mocks: {
@@ -260,35 +350,11 @@ describe('SoundDotLoading', () => {
   })
 })
 
-describe('SoundParamOption', () => {
-  beforeEach(() => {
-    mockDropdownSetVisible.mockReset()
-  })
-
-  it('emits select without closing the parent popover', async () => {
-    const wrapper = mount(SoundParamOption, {
-      props: {
-        label: '轻快流行',
-        active: false,
-        clearable: true,
-        play: vi.fn().mockResolvedValue(undefined)
-      },
-      global: {
-        directives: { radar: () => undefined }
-      }
-    })
-
-    await wrapper.trigger('click')
-    expect(wrapper.emitted('select')).toEqual([[]])
-    expect(mockDropdownSetVisible).not.toHaveBeenCalled()
-  })
-})
-
 describe('SoundTakeCard', () => {
   it('renders SoundDotLoading while generating and transitions to UISoundItem with large PlayControl and static duration', async () => {
     const wrapper = mount(SoundTakeCard, {
       props: {
-        name: '森林探险 1',
+        name: '拾取金币 1',
         sample: null,
         play: vi.fn().mockResolvedValue(undefined)
       },
@@ -307,10 +373,9 @@ describe('SoundTakeCard', () => {
     expect(wrapper.find('.sound-dot-loading').exists()).toBe(false)
     expect(wrapper.get('[data-test="play-control"]').attributes('data-size')).toBe('large')
     expect(wrapper.attributes('role')).toBe('button')
-    expect(wrapper.text()).toContain('森林探险 1')
+    expect(wrapper.text()).toContain('拾取金币 1')
     expect(wrapper.text()).toContain('15.0s')
 
-    // Keep duration static during playback (no live elapsed seconds) and show check badge on active
     await wrapper.setProps({ playing: true, progress: 0.4, active: true })
     expect(wrapper.text()).toContain('15.0s')
     expect(wrapper.text()).not.toContain('0:06')
@@ -318,7 +383,7 @@ describe('SoundTakeCard', () => {
   })
 })
 
-describe('SoundGenModal', () => {
+describe('SoundGenModal (AI Sound Generation)', () => {
   let audioInstances: Array<{
     play: ReturnType<typeof vi.fn>
     pause: ReturnType<typeof vi.fn>
@@ -333,11 +398,12 @@ describe('SoundGenModal', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     audioInstances = []
-    mockLoadSample.mockReset()
+    mockGenerateSoundTakes.mockReset()
+    mockEnrichDemoSoundSettings.mockReset()
+    mockEnrichSoundSettings.mockReset()
     mockConfirm.mockReset()
     mockCreateSound.mockReset()
     mockRegisterPlayer.mockReset()
-    mockDropdownSetVisible.mockReset()
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-audio')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
     vi.stubGlobal(
@@ -349,7 +415,7 @@ describe('SoundGenModal', () => {
           paused: false,
           ended: false,
           currentTime: 0,
-          duration: 15,
+          duration: 3,
           ontimeupdate: null,
           onended: null
         }
@@ -365,57 +431,76 @@ describe('SoundGenModal', () => {
     vi.unstubAllGlobals()
   })
 
-  it('progressively generates 4 side-by-side single-select cards without preview panel and deduplicates sound name on adopt', async () => {
-    let resolveFirst: ((sample: Sample) => void) | null = null
-    mockLoadSample
-      .mockImplementationOnce(
-        () =>
-          new Promise<Sample>((resolve) => {
-            resolveFirst = resolve
-          })
-      )
-      .mockImplementation(async (_kind, _version, seconds) => makeSample(seconds))
+  it('has no parameter selectors, auto-enriches prompt on first submit click, and generates 4 takes on second submit click', async () => {
+    mockEnrichSoundSettings.mockResolvedValue({
+      name: '拾取金币',
+      description: '清脆明亮的金属碰撞叮咚声，带有轻快上扬尾音，时长约1.2秒。'
+    })
+
+    let finishGeneration: (() => void) | null = null
+    mockGenerateSoundTakes.mockImplementation(
+      (
+        _settings: unknown,
+        count: number,
+        _signal: AbortSignal,
+        onTakeReady?: (index: number, sample: Sample) => void
+      ) =>
+        new Promise<Sample[]>((resolve) => {
+          finishGeneration = () => {
+            const takes = Array.from({ length: count }, () => makeSample(1.2))
+            takes.forEach((sample, idx) => onTakeReady?.(idx, sample))
+            resolve(takes)
+          }
+        })
+    )
 
     const fakeProject = {
-      sounds: [{ name: '森林探险 2' }]
+      sounds: [{ name: '拾取金币 2' }]
     } as unknown as SpxProject
-    const fakeSound = { id: 'sound-1', name: '森林探险 3' }
+    const fakeSound = { id: 'sound-1', name: '拾取金币 3' }
     mockCreateSound.mockResolvedValue(fakeSound)
 
-    const wrapper = mountModal(fakeProject)
-    expect(wrapper.get('.layout-with-preview').classes()).not.toContain('has-preview')
+    const wrapper = mountSoundModal(fakeProject)
+    expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('true')
+    expect(wrapper.get('[data-test="extra-slot"]').element.children).toHaveLength(0)
 
+    await wrapper.get('textarea').setValue('吃金币的声音')
+    await flushPromises()
+
+    // First click on 生成 enriches prompt without starting generation
     const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
     await submitBtn.trigger('click')
     await flushPromises()
 
-    // While in flight: 4 loading cards in a single row with dot-matrix overlay and loading tip
-    const cardsWhileLoading = wrapper.findAllComponents(SoundTakeCard)
-    expect(cardsWhileLoading).toHaveLength(4)
-    expect(wrapper.findAll('.sound-dot-loading')).toHaveLength(4)
-    expect(wrapper.text()).toContain('正在生成音乐...')
+    expect(mockEnrichSoundSettings).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes).not.toHaveBeenCalled()
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe(
+      '清脆明亮的金属碰撞叮咚声，带有轻快上扬尾音，时长约1.2秒。'
+    )
 
-    resolveFirst!(makeSample(15))
+    // Second click on 生成 starts generating 4 takes
+    await submitBtn.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAllComponents(SoundTakeCard)).toHaveLength(4)
+    expect(wrapper.findAll('.sound-dot-loading')).toHaveLength(4)
+    expect(wrapper.text()).toContain('正在生成声音...')
+
+    finishGeneration!()
     await vi.runAllTimersAsync()
     await flushPromises()
 
-    expect(mockLoadSample).toHaveBeenCalledTimes(4)
-    expect(wrapper.findAll('.sound-dot-loading')).toHaveLength(0)
-    expect(wrapper.text()).toContain('选择你最喜欢的一段音乐，或者重新生成。')
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][0]).toEqual({
+      kind: 'sound',
+      prompt: '清脆明亮的金属碰撞叮咚声，带有轻快上扬尾音，时长约1.2秒。'
+    })
 
     const cards = wrapper.findAllComponents(SoundTakeCard)
-    await cards[0].trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('[data-test="corner-icon"]')).toHaveLength(1)
-    expect(cards[0].props('active')).toBe(true)
+    expect(cards.map((c) => c.props('name'))).toEqual(['拾取金币 1', '拾取金币 2', '拾取金币 3', '拾取金币 4'])
 
-    // Single-select only: selecting card 2 replaces card 1, and preview panel never opens
     await cards[1].trigger('click')
     await flushPromises()
-    expect(wrapper.findAll('[data-test="corner-icon"]')).toHaveLength(1)
-    expect(cards[0].props('active')).toBe(false)
-    expect(cards[1].props('active')).toBe(true)
-    expect(wrapper.get('.layout-with-preview').classes()).not.toContain('has-preview')
 
     // Playing via PlayControl does not alter card selection
     await cards[0].get('[data-test="play-control"]').trigger('click')
@@ -424,88 +509,48 @@ describe('SoundGenModal', () => {
     expect(cards[1].props('active')).toBe(true)
 
     const useBtn = wrapper.findAll('button').find((b) => b.text() === '采用')!
-    expect(useBtn.attributes('disabled')).toBeUndefined()
     await useBtn.trigger('click')
     await flushPromises()
 
     expect(mockCreateSound).toHaveBeenCalledTimes(1)
-    // Since '森林探险 2' already exists in project.sounds, ensureValidSoundName increments to '森林探险 3'
-    expect(mockCreateSound.mock.calls[0][0]).toBe('森林探险 3')
+    expect(mockCreateSound.mock.calls[0][0]).toBe('拾取金币 3')
     expect(wrapper.emitted('resolved')).toEqual([[fakeSound]])
   })
 
-  it('keeps independent drafts and parameter options when switching between music, effect, and speech', async () => {
-    const wrapper = mountModal()
-    const dropdowns = wrapper.findAll('[data-test="param-dropdown"]')
-    expect(dropdowns).toHaveLength(3)
+  it('generates immediately on first submit click when user already clicked inline enrich', async () => {
+    mockEnrichSoundSettings.mockResolvedValue({
+      name: '森林风声',
+      description: '轻柔吹拂树叶的森林环境风声，夹杂远处清脆鸟鸣，时长约8秒。'
+    })
+    mockGenerateSoundTakes.mockResolvedValue([makeSample(8), makeSample(8), makeSample(8), makeSample(8)])
 
-    await dropdowns[1].get('button[aria-label="电子合成"]').trigger('click')
+    const wrapper = mountSoundModal()
+    await wrapper.get('textarea').setValue('森林风声')
+    await wrapper.get('[data-test="inline-enrich"]').trigger('click')
     await flushPromises()
-    expect(dropdowns[1].text()).toContain('电子合成')
-    expect(mockDropdownSetVisible).not.toHaveBeenCalled()
 
-    await dropdowns[0].get('button[aria-label="音效"]').trigger('click')
+    expect(mockEnrichSoundSettings).toHaveBeenCalledTimes(1)
+
+    const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
+    await submitBtn.trigger('click')
     await flushPromises()
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toContain('金币')
 
-    const styleLabels = wrapper
-      .findAll('[data-test="param-dropdown"]')[1]
-      .findAll('.ui-block-item span')
-      .map((el) => el.text())
-    expect(styleLabels).toContain('卡通趣味')
-
-    const durationLabels = wrapper
-      .findAll('[data-test="param-dropdown"]')[2]
-      .findAll('.ui-block-item')
-      .map((el) => el.text())
-    expect(durationLabels).toEqual(['1 秒', '3 秒', '5 秒'])
-
-    await wrapper.findAll('[data-test="param-dropdown"]')[0].get('button[aria-label="配音"]').trigger('click')
-    await flushPromises()
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toContain('宝藏')
-
-    const voiceLabels = wrapper
-      .findAll('[data-test="param-dropdown"]')[1]
-      .findAll('.ui-block-item span')
-      .map((el) => el.text())
-    expect(voiceLabels).toContain('温暖旁白')
-
-    const speedLabels = wrapper
-      .findAll('[data-test="param-dropdown"]')[2]
-      .findAll('.ui-block-item')
-      .map((el) => el.text())
-    expect(speedLabels).toEqual(['0.8x 慢速', '1.0x 正常', '1.25x 较快'])
-
-    await wrapper.findAll('[data-test="param-dropdown"]')[0].get('button[aria-label="音乐"]').trigger('click')
-    await flushPromises()
-    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toContain('森林探险')
-    expect(wrapper.findAll('[data-test="param-dropdown"]')[1].text()).toContain('电子合成')
+    expect(mockEnrichSoundSettings).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
   })
 
-  it('allows auditioning style previews without changing selection', async () => {
-    const wrapper = mountModal()
-    const styleDropdown = wrapper.findAll('[data-test="param-dropdown"]')[1]
-    const triggerButton = styleDropdown.get('button')
-    expect(triggerButton.text()).toBe('曲风')
-
-    const playButtons = styleDropdown.findAll('[data-test="play-control"]')
-    expect(playButtons).toHaveLength(6)
-
-    await playButtons[1].trigger('click')
+  it('closes immediately when untouched, and confirms + aborts when closing with unsaved work', async () => {
+    const emptyWrapper = mountSoundModal()
+    await emptyWrapper.get('.close').trigger('click')
     await flushPromises()
-    expect(playButtons[1].text()).toBe('stop')
-    expect(triggerButton.text()).toBe('曲风')
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(emptyWrapper.emitted('cancelled')).toEqual([[]])
 
-    await playButtons[1].trigger('click')
-    await flushPromises()
-    expect(playButtons[1].text()).toBe('play')
-  })
-
-  it('prompts confirmation and aborts in-flight generation when closing', async () => {
     let aborted = false
     mockConfirm.mockResolvedValue(undefined)
-    mockLoadSample.mockImplementation(
-      (_kind: string, _version: number, _seconds: number, signal: AbortSignal) =>
+    mockEnrichSoundSettings.mockResolvedValue({ name: '爆炸音效', description: '低沉有力的爆炸声' })
+    mockGenerateSoundTakes.mockImplementation(
+      (_settings: unknown, _count: number, signal: AbortSignal) =>
         new Promise((_resolve, reject) => {
           signal.addEventListener('abort', () => {
             aborted = true
@@ -514,7 +559,10 @@ describe('SoundGenModal', () => {
         })
     )
 
-    const wrapper = mountModal()
+    const wrapper = mountSoundModal()
+    await wrapper.get('textarea').setValue('爆炸')
+    await wrapper.get('[data-test="inline-enrich"]').trigger('click')
+    await flushPromises()
     const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
     await submitBtn.trigger('click')
     await flushPromises()
@@ -525,5 +573,262 @@ describe('SoundGenModal', () => {
     expect(mockConfirm).toHaveBeenCalledTimes(1)
     expect(aborted).toBe(true)
     expect(wrapper.emitted('cancelled')).toEqual([[]])
+  })
+})
+
+describe('SpeechGenModal (Text to Speech)', () => {
+  let audioInstances: Array<{
+    play: ReturnType<typeof vi.fn>
+    pause: ReturnType<typeof vi.fn>
+    paused: boolean
+    ended: boolean
+    currentTime: number
+    duration: number
+    ontimeupdate: (() => void) | null
+    onended: (() => void) | null
+  }> = []
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    audioInstances = []
+    mockGenerateSoundTakes.mockReset()
+    mockEnrichDemoSoundSettings.mockReset()
+    mockEnrichSoundSettings.mockReset()
+    mockGetVoicePreview.mockReset()
+    mockConfirm.mockReset()
+    mockCreateSound.mockReset()
+    mockRegisterPlayer.mockReset()
+    mockGetVoicePreview.mockResolvedValue({
+      blob: new Blob(['preview'], { type: 'audio/mpeg' }),
+      seconds: 3.8
+    })
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-audio')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    vi.stubGlobal(
+      'Audio',
+      vi.fn(function () {
+        const instance = {
+          play: vi.fn().mockResolvedValue(undefined),
+          pause: vi.fn(),
+          paused: false,
+          ended: false,
+          currentTime: 0,
+          duration: 3.8,
+          ontimeupdate: null,
+          onended: null
+        }
+        audioInstances.push(instance)
+        return instance
+      })
+    )
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('renders pure-text triggers without icons, cascades voice categories + inline audition, selects speed, and synthesizes 4 emotions', async () => {
+    mockGenerateSoundTakes.mockImplementation(
+      (
+        _settings: unknown,
+        count: number,
+        _signal: AbortSignal,
+        onTakeReady?: (index: number, sample: Sample) => void
+      ) => {
+        const takes = Array.from({ length: count }, () => makeSample(3.2))
+        takes.forEach((sample, idx) => onTakeReady?.(idx, sample))
+        return Promise.resolve(takes)
+      }
+    )
+
+    const fakeSound = { id: 'speech-1', name: '勇敢的小松鼠 愤怒' }
+    mockCreateSound.mockResolvedValue(fakeSound)
+
+    const wrapper = mountSpeechModal()
+    expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('false')
+
+    const dropdowns = wrapper.findAll('[data-test="ui-dropdown"]')
+    expect(dropdowns).toHaveLength(2)
+
+    // Triggers are pure text without leading SVG icons
+    const voiceTrigger = dropdowns[0].get('[data-test="dropdown-trigger-wrap"] button')
+    const speedTrigger = dropdowns[1].get('[data-test="dropdown-trigger-wrap"] button')
+    expect(voiceTrigger.text()).toBe('女声 · 温柔女声')
+    expect(voiceTrigger.find('svg').exists()).toBe(false)
+    expect(speedTrigger.text()).toBe('1.0x 正常')
+    expect(speedTrigger.find('svg').exists()).toBe(false)
+
+    // Open 2-column cascading voice selector
+    await dropdowns[0].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
+    expect(dropdowns[0].text()).toContain('人声类型')
+    expect(dropdowns[0].text()).toContain('音色')
+
+    // Inline audition button plays preview without changing selected voice or closing cascader
+    const previewButtons = dropdowns[0].findAll('[data-test="play-control"]')
+    expect(previewButtons).toHaveLength(4)
+    await previewButtons[1].trigger('click')
+    await flushPromises()
+    expect(mockGetVoicePreview).toHaveBeenCalledWith('longanhuan_v3.1')
+    expect(audioInstances).toHaveLength(1)
+    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
+    expect(voiceTrigger.text()).toBe('女声 · 温柔女声')
+
+    // Switch left column category to 童声 -> right column updates while keeping cascader open
+    const childBtn = dropdowns[0].findAll('button').find((b) => b.text() === '童声')!
+    await childBtn.trigger('click')
+    await flushPromises()
+    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
+    expect(dropdowns[0].text()).toContain('软糯女童')
+
+    // Clicking concrete voice row selects it and closes cascader
+    const sweetChildBtn = dropdowns[0].findAll('button').find((b) => b.text() === '软糯女童')!
+    await sweetChildBtn.trigger('click')
+    await flushPromises()
+    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(false)
+    expect(voiceTrigger.text()).toBe('童声 · 软糯女童')
+
+    // Open speed selector and choose 1.25x 较快
+    await dropdowns[1].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    const fastSpeedBtn = dropdowns[1].findAll('button').find((b) => b.text() === '1.25x 较快')!
+    await fastSpeedBtn.trigger('click')
+    await flushPromises()
+    expect(dropdowns[1].find('[data-test="dropdown-panel"]').exists()).toBe(false)
+    expect(speedTrigger.text()).toBe('1.25x 较快')
+
+    // Enter lines and synthesize 4 emotions
+    await wrapper.get('textarea').setValue('勇敢的小松鼠，准备好一起去森林里寻找宝藏了吗？')
+    const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
+    await submitBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][0]).toEqual({
+      kind: 'speech',
+      prompt: '勇敢的小松鼠，准备好一起去森林里寻找宝藏了吗？',
+      speed: 1.25,
+      style: 'longpaopao_v3.1'
+    })
+
+    const cards = wrapper.findAllComponents(SoundTakeCard)
+    expect(cards.map((c) => c.props('name'))).toEqual(['喜悦', '愤怒', '悲伤', '平静'])
+
+    await cards[1].trigger('click')
+    await flushPromises()
+    const useBtn = wrapper.findAll('button').find((b) => b.text() === '采用')!
+    await useBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockCreateSound).toHaveBeenCalledTimes(1)
+    expect(mockCreateSound.mock.calls[0][0]).toBe('勇敢的小松鼠 愤怒')
+    expect(wrapper.emitted('resolved')).toEqual([[fakeSound]])
+  })
+
+  it('uses local demo mode when opened inside the unauthenticated ~demo/sound-lab project', async () => {
+    const demoProject = {
+      owner: undefined,
+      name: 'sound-lab',
+      sounds: []
+    } as unknown as SpxProject
+
+    mockEnrichDemoSoundSettings.mockResolvedValue({
+      name: '魔法跳跃',
+      description: '魔法跳跃，起音干脆利落，尾音短促干净，时长约1.5秒。'
+    })
+    mockGenerateSoundTakes.mockResolvedValue([makeSample(1.5), makeSample(1.5), makeSample(1.5), makeSample(1.5)])
+
+    const soundWrapper = mountSoundModal(demoProject)
+    await soundWrapper.get('textarea').setValue('魔法跳跃')
+    const soundSubmit = soundWrapper.findAll('button').find((b) => b.text() === '生成')!
+    await soundSubmit.trigger('click')
+    await flushPromises()
+
+    expect(mockEnrichDemoSoundSettings).toHaveBeenCalledTimes(1)
+    expect(mockEnrichSoundSettings).not.toHaveBeenCalled()
+
+    await soundSubmit.trigger('click')
+    await flushPromises()
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][4]).toEqual({ demo: true })
+
+    mockGenerateSoundTakes.mockClear()
+    const speechWrapper = mountSpeechModal(demoProject)
+    await speechWrapper.get('textarea').setValue('你好，欢迎来到森林探险！')
+    const speechSubmit = speechWrapper.findAll('button').find((b) => b.text() === '生成')!
+    await speechSubmit.trigger('click')
+    await flushPromises()
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][4]).toEqual({ demo: true })
+  })
+})
+
+describe('samples demo helpers', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('identifies only unauthenticated sound-lab projects as demo and enriches music/ambience/effect prompts locally', async () => {
+    const actualSamples = await vi.importActual<typeof import('./samples')>('./samples')
+    vi.useFakeTimers()
+    expect(actualSamples.isSoundDemoProject(null)).toBe(false)
+    expect(actualSamples.isSoundDemoProject({ owner: 'alice', name: 'sound-lab' } as unknown as SpxProject)).toBe(false)
+    expect(actualSamples.isSoundDemoProject({ owner: undefined, name: 'other' } as unknown as SpxProject)).toBe(false)
+    expect(actualSamples.isSoundDemoProject({ owner: undefined, name: 'sound-lab' } as unknown as SpxProject)).toBe(
+      true
+    )
+
+    const ctrl = new AbortController()
+    const pMusic = actualSamples.enrichDemoSoundSettings('欢快的森林背景音乐', 'zh', ctrl.signal)
+    const pAmb = actualSamples.enrichDemoSoundSettings('夜晚森林微风声', 'zh', ctrl.signal)
+    const pSfx = actualSamples.enrichDemoSoundSettings('吃金币音效', 'en', ctrl.signal)
+    await vi.runAllTimersAsync()
+
+    const [musicRes, ambRes, sfxRes] = await Promise.all([pMusic, pAmb, pSfx])
+    expect(musicRes.description).toContain('旋律')
+    expect(ambRes.description).toContain('空间感')
+    expect(sfxRes.description).toContain('crisp immediate attack')
+  })
+
+  it('generates 4 staggered demo takes for both sound and speech without calling backend task APIs', async () => {
+    const actualSamples = await vi.importActual<typeof import('./samples')>('./samples')
+    vi.useFakeTimers()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(new Blob(['mp3-bytes'], { type: 'audio/mpeg' }))
+      })
+    )
+
+    const ctrl = new AbortController()
+    const readyIndices: number[] = []
+    const soundPromise = actualSamples.generateSoundTakes(
+      { kind: 'sound', prompt: '跳跃音效' },
+      4,
+      ctrl.signal,
+      (idx) => readyIndices.push(idx),
+      { demo: true }
+    )
+    await vi.runAllTimersAsync()
+    const soundTakes = await soundPromise
+    expect(soundTakes).toHaveLength(4)
+    expect(readyIndices).toEqual([0, 1, 2, 3])
+
+    const speechPromise = actualSamples.generateSoundTakes(
+      { kind: 'speech', prompt: '出发吧', style: 'longanlingxin_v3.1', speed: 1.25 },
+      4,
+      ctrl.signal,
+      undefined,
+      { demo: true }
+    )
+    await vi.runAllTimersAsync()
+    const speechTakes = await speechPromise
+    expect(speechTakes).toHaveLength(4)
   })
 })

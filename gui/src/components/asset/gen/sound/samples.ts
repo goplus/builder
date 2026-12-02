@@ -1,333 +1,320 @@
 import { trimAndApplyGainToWavBlob } from '@/utils/audio'
+import { TaskType, type Lang, type SoundAssetSettings, type SoundKind, type SoundSettings } from '@/apis/aigc'
+import { cloudHelpers } from '@/models/common/cloud'
+import { Task } from '@/models/spx/gen/common'
+import type { SpxProject } from '@/models/spx/project'
+import { derivePromptBaseName } from './audio-preview'
 
-export type SoundKind = 'music' | 'effect' | 'speech'
+export type { SoundKind }
 
 export type Sample = {
   blob: Blob
   seconds: number
 }
 
-export async function loadSample(
-  kind: SoundKind,
-  version: number,
-  lengthOrSpeed: number,
-  signal: AbortSignal,
-  style: string | null = null
-): Promise<Sample> {
-  if (kind === 'speech') {
-    signal.throwIfAborted()
-    return synthesizeSpeechTake(version, lengthOrSpeed, style ?? 'narrator')
-  }
-
-  const file = `${kind}-${version}`
-  const url = new URL(`./samples/${file}.mp3`, import.meta.url).href
-  const response = await fetch(url, { signal })
-  if (!response.ok) throw new Error(`Could not load sample ${file}: ${response.status}`)
-
-  const decoder = new OfflineAudioContext(1, 1, 24000)
-  const audio = await decoder.decodeAudioData(await response.arrayBuffer())
-  signal.throwIfAborted()
-
-  const end = Math.min(Math.round(lengthOrSpeed * audio.sampleRate), audio.length)
-  // Fade out the tail across all channels so shorter excerpts end cleanly without clicks.
-  const fade = Math.min(end, Math.round(0.03 * audio.sampleRate))
-  for (let channel = 0; channel < audio.numberOfChannels; channel++) {
-    const pcm = audio.getChannelData(channel)
-    for (let i = 0; i < fade; i++) {
-      pcm[end - fade + i] *= 1 - i / fade
-    }
-  }
-
-  const blob = await trimAndApplyGainToWavBlob(audio, 0, end / audio.length, 1)
-
-  return {
-    blob,
-    seconds: end / audio.sampleRate
-  }
-}
-
-export type StylePreview = {
+export type VoicePreview = {
   blob: Blob
   seconds: number
 }
 
+export type GenerateSoundOptions = {
+  /** When true, generates candidates locally from bundled audio assets without calling backend APIs. */
+  demo?: boolean
+}
+
+const DEFAULT_DEMO_VOICE_ID = 'longanlingxin_v3.1'
+
+const VOICE_PREVIEW_DURATIONS: Record<string, number> = {
+  'xunanchuan_v3.1': 4.06,
+  'longanyang_v3.1': 3.89,
+  'longanlang_v3.1': 3.74,
+  'longsanshu_v3.1': 5.09,
+  'longanlingxin_v3.1': 3.65,
+  'longanhuan_v3.1': 4.37,
+  'longanfengyue_v3.1': 3.89,
+  'longanlingxi_v3.1': 3.65,
+  'longjielidou_v3.1': 3.82,
+  'longpaopao_v3.1': 4.61,
+  'longniuniu_v3.1': 3.17,
+  'longhuohuo_v3.1': 3.98
+}
+
 const PREVIEW_SAMPLE_RATE = 24000
-const stylePreviewCache = new Map<string, StylePreview>()
+const DEMO_MUSIC_DURATION_SECONDS = 12
+const DEMO_EFFECT_FALLBACK_SECONDS = 1.6
+const DEMO_ENRICH_DELAY_MS = 500
+const DEMO_TAKE_BASE_DELAY_MS = 520
+const DEMO_TAKE_STEP_DELAY_MS = 260
 
-function encodeMonoWav(samples: Float32Array, sampleRate: number): Blob {
-  const byteLength = 44 + samples.length * 2
-  const buffer = new ArrayBuffer(byteLength)
-  const view = new DataView(buffer)
+// Emotion cadence multipliers for Happy, Angry, Sad, Calm demo takes.
+const DEMO_SPEECH_RATE_FACTORS = [1.06, 1.12, 0.9, 1.0]
+const DEMO_SPEECH_GAINS = [1.0, 1.05, 0.9, 0.96]
 
-  const writeStr = (offset: number, str: string) => {
-    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i))
-  }
+const MUSIC_PROMPT_PATTERN = /音乐|配乐|背景乐|旋律|曲|节奏|伴奏|music|bgm|melody|theme|song|ost|loop/i
+const AMBIENCE_PROMPT_PATTERN = /风|雨|森林|海浪|环境|氛围|鸟|溪|夜|篝火|wind|rain|forest|ocean|ambient|nature|fire/i
 
-  writeStr(0, 'RIFF')
-  view.setUint32(4, byteLength - 8, true)
-  writeStr(8, 'WAVE')
-  writeStr(12, 'fmt ')
-  view.setUint32(16, 16, true)
-  view.setUint16(20, 1, true)
-  view.setUint16(22, 1, true)
-  view.setUint32(24, sampleRate, true)
-  view.setUint32(28, sampleRate * 2, true)
-  view.setUint16(32, 2, true)
-  view.setUint16(34, 16, true)
-  writeStr(36, 'data')
-  view.setUint32(40, samples.length * 2, true)
+const voicePreviewCache = new Map<string, VoicePreview>()
 
-  for (let i = 0; i < samples.length; i++) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]))
-    view.setInt16(44 + i * 2, clamped < 0 ? clamped * 32768 : clamped * 32767, true)
-  }
-
-  return new Blob([buffer], { type: 'audio/wav' })
+/** Returns true when `project` is the unauthenticated `/editor/~demo/sound-lab` preview project. */
+export function isSoundDemoProject(project: SpxProject | null | undefined): boolean {
+  return project != null && project.owner == null && project.name === 'sound-lab'
 }
 
-function addPluckNote(
-  out: Float32Array,
-  sampleRate: number,
-  startSec: number,
-  durationSec: number,
-  freq: number,
-  gain: number,
-  waveform: 'sine' | 'square' | 'saw' | 'triangle' = 'sine'
-) {
-  const start = Math.max(0, Math.floor(startSec * sampleRate))
-  const count = Math.floor(durationSec * sampleRate)
-  const attack = Math.max(1, Math.floor(0.008 * sampleRate))
-  const end = Math.min(out.length, start + count)
-
-  for (let i = start; i < end; i++) {
-    const local = i - start
-    const t = local / sampleRate
-    const env = Math.min(1, local / attack) * Math.exp(-3.6 * (local / count))
-    const phase = (t * freq) % 1
-    let osc = 0
-    if (waveform === 'sine') osc = Math.sin(2 * Math.PI * t * freq)
-    else if (waveform === 'square') osc = phase < 0.5 ? 1 : -1
-    else if (waveform === 'saw') osc = 2 * phase - 1
-    else osc = 1 - 4 * Math.abs(Math.round(phase - 0.25) - (phase - 0.25))
-    out[i] += osc * env * gain
+function delayWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
   }
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new DOMException('Aborted', 'AbortError'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
-function renderVoiceCadence(
-  pcm: Float32Array,
-  sampleRate: number,
-  voice: string,
-  syllables: ReadonlyArray<{ start: number; dur: number; pitchMul: number; vowel: number }>,
-  speed = 1
-) {
-  const basePitchMap: Record<string, { f0: number; formantShift: number; robotic?: boolean }> = {
-    narrator: { f0: 145, formantShift: 1.0 },
-    hero: { f0: 225, formantShift: 1.18 },
-    fairy: { f0: 340, formantShift: 1.38 },
-    elder: { f0: 105, formantShift: 0.84 },
-    robot: { f0: 165, formantShift: 1.05, robotic: true }
-  }
-  const profile = basePitchMap[voice] ?? basePitchMap.narrator
-
-  for (const s of syllables) {
-    const startIdx = Math.max(0, Math.floor((s.start / speed) * sampleRate))
-    const len = Math.max(1, Math.floor((s.dur / speed) * sampleRate))
-    const endIdx = Math.min(pcm.length, startIdx + len)
-
-    let phase = 0
-    for (let i = startIdx; i < endIdx; i++) {
-      const u = (i - startIdx) / len
-      const t = (i - startIdx) / sampleRate
-      const env =
-        Math.sin(Math.min(1, u / 0.16) * (Math.PI / 2)) * Math.sin(Math.min(1, (1 - u) / 0.22) * (Math.PI / 2))
-      const contour = profile.robotic ? 1 : 1 + 0.08 * Math.sin(Math.PI * u)
-      const freq = profile.f0 * s.pitchMul * contour
-      phase += (2 * Math.PI * freq) / sampleRate
-
-      // Blend vowel formants (F1/F2-like harmonic emphasis)
-      const f1 = (520 + s.vowel * 240) * profile.formantShift
-      const f2 = (1350 + (1 - s.vowel) * 550) * profile.formantShift
-      let wave =
-        0.55 * Math.sin(phase) +
-        0.28 * Math.sin(2 * phase) * (0.6 + 0.4 * Math.sin(2 * Math.PI * (f1 / 400) * t)) +
-        0.17 * Math.sin(3 * phase) * Math.sin(2 * Math.PI * (f2 / 700) * t)
-
-      if (profile.robotic) {
-        wave = Math.tanh(wave * 1.8) * (0.65 + 0.35 * Math.sin(2 * Math.PI * 52 * t))
+async function measureAudioDuration(blob: Blob, fallbackSeconds: number): Promise<number> {
+  if (typeof OfflineAudioContext !== 'undefined') {
+    try {
+      const decoder = new OfflineAudioContext(1, 1, PREVIEW_SAMPLE_RATE)
+      const audioBuffer = await decoder.decodeAudioData(await blob.arrayBuffer())
+      if (Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0) {
+        return audioBuffer.duration
       }
-      pcm[i] += wave * env * 0.48
+    } catch {
+      // Fall back to caller duration below when browser audio decoding fails.
     }
   }
+  return fallbackSeconds
 }
 
-function synthesizeSpeechTake(version: number, speed: number, voice: string): Sample {
-  const safeSpeed = speed > 0 ? speed : 1
-  const baseSeconds = 2.6
-  const seconds = Math.round((baseSeconds / safeSpeed) * 100) / 100
-  const pcm = new Float32Array(Math.floor(seconds * PREVIEW_SAMPLE_RATE))
+/** Locally enriches a sound prompt for the unauthenticated `/editor/~demo/sound-lab` preview. */
+export async function enrichDemoSoundSettings(
+  input: string,
+  lang: Lang,
+  signal: AbortSignal
+): Promise<SoundAssetSettings> {
+  await delayWithAbort(DEMO_ENRICH_DELAY_MS, signal)
+  const trimmed = input.trim()
+  const name = derivePromptBaseName(trimmed, lang === 'zh' ? '声音' : 'sound')
 
-  const pitchShift = [1.0, 1.06, 0.95, 1.1][Math.max(0, Math.min(3, version - 1))]
-  const syllables = [
-    { start: 0.06, dur: 0.22, pitchMul: 1.0 * pitchShift, vowel: 0.2 },
-    { start: 0.31, dur: 0.19, pitchMul: 1.12 * pitchShift, vowel: 0.7 },
-    { start: 0.54, dur: 0.26, pitchMul: 1.04 * pitchShift, vowel: 0.4 },
-    { start: 0.92, dur: 0.2, pitchMul: 1.16 * pitchShift, vowel: 0.85 },
-    { start: 1.16, dur: 0.18, pitchMul: 1.08 * pitchShift, vowel: 0.3 },
-    { start: 1.38, dur: 0.28, pitchMul: 1.2 * pitchShift, vowel: 0.6 },
-    { start: 1.78, dur: 0.22, pitchMul: 1.02 * pitchShift, vowel: 0.5 },
-    { start: 2.04, dur: 0.38, pitchMul: version % 2 === 0 ? 1.18 * pitchShift : 0.92 * pitchShift, vowel: 0.75 }
-  ]
+  if (MUSIC_PROMPT_PATTERN.test(trimmed)) {
+    return {
+      name,
+      description:
+        lang === 'zh'
+          ? `${trimmed}，主旋律层次清晰，配器轻巧饱满，节奏稳定富有律动感，收尾自然干净，时长约12秒。`
+          : `${trimmed}, with a clear melodic lead, balanced game instrumentation, steady rhythmic pulse, and a clean tail fade, around 12 seconds.`
+    }
+  }
 
-  renderVoiceCadence(pcm, PREVIEW_SAMPLE_RATE, voice, syllables, safeSpeed)
-  const fadeSamples = Math.floor(0.025 * PREVIEW_SAMPLE_RATE)
-  for (let i = 0; i < fadeSamples && i < pcm.length; i++) {
-    pcm[i] *= i / fadeSamples
-    pcm[pcm.length - 1 - i] *= i / fadeSamples
+  if (AMBIENCE_PROMPT_PATTERN.test(trimmed)) {
+    return {
+      name,
+      description:
+        lang === 'zh'
+          ? `${trimmed}，空间感自然柔和，远近环境细节层次分明，听感舒缓沉浸且无杂音，时长约6秒。`
+          : `${trimmed}, with gentle spatial depth, layered natural ambient textures, and a smooth clean tail, around 6 seconds.`
+    }
   }
 
   return {
-    blob: encodeMonoWav(pcm, PREVIEW_SAMPLE_RATE),
-    seconds
+    name,
+    description:
+      lang === 'zh'
+        ? `${trimmed}，起音干脆利落，中频质感清晰饱满，尾音短促干净不拖沓，适合游戏即时反馈，时长约1.5秒。`
+        : `${trimmed}, with a crisp immediate attack, clear focused timbre, and a tight clean decay suited for responsive game feedback, around 1.5 seconds.`
   }
 }
 
-function synthesizeStyleSamples(style: string, sampleRate: number): { pcm: Float32Array; seconds: number } {
-  const isEffect = ['cartoon', 'retro', 'scifi', 'realistic', 'ui'].includes(style)
-  const isVoice = ['narrator', 'hero', 'fairy', 'elder', 'robot'].includes(style)
-  const seconds = isEffect || isVoice ? 1.4 : 2.2
-  const pcm = new Float32Array(Math.floor(seconds * sampleRate))
+async function loadDemoSoundSample(prompt: string, takeIndex: number, signal: AbortSignal): Promise<Sample> {
+  const isMusic = MUSIC_PROMPT_PATTERN.test(prompt)
+  const variant = (takeIndex % 4) + 1
+  const file = `${isMusic ? 'music' : 'effect'}-${variant}`
+  const fallbackSeconds = isMusic ? DEMO_MUSIC_DURATION_SECONDS : DEMO_EFFECT_FALLBACK_SECONDS
 
-  if (isVoice) {
-    renderVoiceCadence(pcm, sampleRate, style, [
-      { start: 0.08, dur: 0.22, pitchMul: 1.0, vowel: 0.25 },
-      { start: 0.34, dur: 0.24, pitchMul: 1.15, vowel: 0.7 },
-      { start: 0.64, dur: 0.2, pitchMul: 1.06, vowel: 0.45 },
-      { start: 0.9, dur: 0.36, pitchMul: 1.18, vowel: 0.8 }
-    ])
-    const fadeSamples = Math.floor(0.025 * sampleRate)
-    for (let i = 0; i < fadeSamples && i < pcm.length; i++) {
-      pcm[i] *= i / fadeSamples
-      pcm[pcm.length - 1 - i] *= i / fadeSamples
-    }
-    return { pcm, seconds }
+  const url = new URL(`./samples/${file}.mp3`, import.meta.url).href
+  const response = await fetch(url, { signal })
+  if (!response.ok) {
+    throw new Error(`Could not load demo sound sample ${file}: ${response.status}`)
   }
 
-  switch (style) {
-    case 'pop': {
-      const melody = [523.25, 659.25, 783.99, 880, 783.99, 659.25, 523.25, 587.33]
-      melody.forEach((f, idx) => addPluckNote(pcm, sampleRate, idx * 0.25, 0.32, f, 0.28, 'sine'))
-      melody.forEach((f, idx) => addPluckNote(pcm, sampleRate, idx * 0.25, 0.2, f * 2, 0.08, 'triangle'))
-      addPluckNote(pcm, sampleRate, 0, 1.0, 130.81, 0.25, 'sine')
-      addPluckNote(pcm, sampleRate, 1.0, 1.1, 196.0, 0.25, 'sine')
-      break
-    }
-    case 'electronic': {
-      const arp = [440, 523.25, 659.25, 783.99, 880, 659.25, 523.25, 659.25, 783.99, 880, 1046.5, 880]
-      arp.forEach((f, idx) => addPluckNote(pcm, sampleRate, idx * 0.17, 0.15, f, 0.22, 'saw'))
-      for (let beat = 0; beat < 4; beat++) {
-        addPluckNote(pcm, sampleRate, beat * 0.5, 0.22, 110, 0.34, 'triangle')
+  const rawBlob = await response.blob()
+  signal.throwIfAborted()
+  const mp3Blob = rawBlob.type === '' ? new Blob([rawBlob], { type: 'audio/mpeg' }) : rawBlob
+
+  if (typeof OfflineAudioContext === 'undefined') {
+    return { blob: mp3Blob, seconds: fallbackSeconds }
+  }
+
+  try {
+    const decoder = new OfflineAudioContext(1, 1, PREVIEW_SAMPLE_RATE)
+    const audio = await decoder.decodeAudioData(await mp3Blob.arrayBuffer())
+    signal.throwIfAborted()
+
+    const maxSamples = isMusic
+      ? Math.min(Math.round(DEMO_MUSIC_DURATION_SECONDS * audio.sampleRate), audio.length)
+      : audio.length
+    const fade = Math.min(maxSamples, Math.round(0.03 * audio.sampleRate))
+    for (let channel = 0; channel < audio.numberOfChannels; channel++) {
+      const pcm = audio.getChannelData(channel)
+      for (let i = 0; i < fade; i++) {
+        pcm[maxSamples - fade + i] *= 1 - i / fade
       }
-      break
     }
-    case 'orchestral': {
-      const chord1 = [261.63, 329.63, 392.0, 523.25]
-      const chord2 = [293.66, 369.99, 440.0, 587.33]
-      for (let i = 0; i < pcm.length; i++) {
-        const t = i / sampleRate
-        const chord = t < 1.1 ? chord1 : chord2
-        const localT = t < 1.1 ? t : t - 1.1
-        const swell = Math.sin(Math.min(1, localT / 1.1) * Math.PI)
-        let sample = 0
-        for (const f of chord) {
-          sample += Math.sin(2 * Math.PI * f * t + 0.15 * Math.sin(2 * Math.PI * 5 * t))
+
+    const wavBlob = await trimAndApplyGainToWavBlob(audio, 0, maxSamples / audio.length, 1)
+    signal.throwIfAborted()
+    return {
+      blob: wavBlob,
+      seconds: maxSamples / audio.sampleRate
+    }
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { blob: mp3Blob, seconds: fallbackSeconds }
+  }
+}
+
+async function loadDemoSpeechSample(
+  voiceId: string | undefined,
+  speed: number | undefined,
+  takeIndex: number,
+  signal: AbortSignal
+): Promise<Sample> {
+  const resolvedVoiceId = voiceId != null && VOICE_PREVIEW_DURATIONS[voiceId] != null ? voiceId : DEFAULT_DEMO_VOICE_ID
+  const safeSpeed = speed != null && speed > 0 ? speed : 1
+  const rateFactor = DEMO_SPEECH_RATE_FACTORS[takeIndex % DEMO_SPEECH_RATE_FACTORS.length]
+  const gain = DEMO_SPEECH_GAINS[takeIndex % DEMO_SPEECH_GAINS.length]
+  const effectiveRate = Math.max(0.5, Math.min(2.0, safeSpeed * rateFactor))
+  const fallbackSeconds = Math.round((VOICE_PREVIEW_DURATIONS[resolvedVoiceId] / effectiveRate) * 100) / 100
+
+  const preview = await getVoicePreview(resolvedVoiceId)
+  signal.throwIfAborted()
+
+  if (typeof OfflineAudioContext === 'undefined') {
+    return { blob: preview.blob, seconds: fallbackSeconds }
+  }
+
+  try {
+    const decoder = new OfflineAudioContext(1, 1, PREVIEW_SAMPLE_RATE)
+    const decoded = await decoder.decodeAudioData(await preview.blob.arrayBuffer())
+    signal.throwIfAborted()
+
+    const renderedLength = Math.max(1, Math.ceil(decoded.length / effectiveRate))
+    const renderCtx = new OfflineAudioContext(decoded.numberOfChannels, renderedLength, decoded.sampleRate)
+    const source = renderCtx.createBufferSource()
+    source.buffer = decoded
+    source.playbackRate.value = effectiveRate
+    source.connect(renderCtx.destination)
+    source.start(0)
+    const rendered = await renderCtx.startRendering()
+    signal.throwIfAborted()
+
+    const wavBlob = await trimAndApplyGainToWavBlob(rendered, 0, 1, gain)
+    signal.throwIfAborted()
+    return {
+      blob: wavBlob,
+      seconds: rendered.duration
+    }
+  } catch (error) {
+    if (signal.aborted) throw error
+    return { blob: preview.blob, seconds: fallbackSeconds }
+  }
+}
+
+async function generateDemoTakes(
+  settings: SoundSettings,
+  count: number,
+  signal: AbortSignal,
+  onTakeReady?: (index: number, sample: Sample) => void
+): Promise<Sample[]> {
+  signal.throwIfAborted()
+  return Promise.all(
+    Array.from({ length: count }, async (_, index) => {
+      await delayWithAbort(DEMO_TAKE_BASE_DELAY_MS + index * DEMO_TAKE_STEP_DELAY_MS, signal)
+      const sample =
+        settings.kind === 'speech'
+          ? await loadDemoSpeechSample(settings.style, settings.speed, index, signal)
+          : await loadDemoSoundSample(settings.prompt, index, signal)
+      signal.throwIfAborted()
+      onTakeReady?.(index, sample)
+      return sample
+    })
+  )
+}
+
+export async function generateSoundTakes(
+  settings: SoundSettings,
+  count: number,
+  signal: AbortSignal,
+  onTakeReady?: (index: number, sample: Sample) => void,
+  options?: GenerateSoundOptions
+): Promise<Sample[]> {
+  if (options?.demo === true) {
+    return generateDemoTakes(settings, count, signal, onTakeReady)
+  }
+
+  signal.throwIfAborted()
+
+  const task = new Task(TaskType.GenerateSound)
+  const onAbort = () => {
+    void task.tryCancel()
+    task.dispose()
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+
+  try {
+    await task.start({ settings, n: count })
+    signal.throwIfAborted()
+    const result = await task.untilCompleted()
+    signal.throwIfAborted()
+
+    const fallbackSeconds = settings.kind === 'speech' ? 3 : settings.duration ?? 3
+    const takes = await Promise.all(
+      result.audioUrls.map(async (universalUrl, index) => {
+        const webUrl = await cloudHelpers.universalUrlToWebUrl(universalUrl)
+        signal.throwIfAborted()
+        const response = await fetch(webUrl, { signal })
+        if (!response.ok) {
+          throw new Error(`Failed to fetch generated sound (${response.status})`)
         }
-        pcm[i] += (sample / chord.length) * swell * 0.34
-      }
-      break
-    }
-    case 'chiptune': {
-      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.5, 1046.5, 783.99, 659.25, 523.25, 783.99]
-      notes.forEach((f, idx) => addPluckNote(pcm, sampleRate, idx * 0.16, 0.13, f, 0.2, 'square'))
-      break
-    }
-    case 'ambient': {
-      const pad = [220, 329.63, 440, 493.88, 659.25]
-      for (let i = 0; i < pcm.length; i++) {
-        const t = i / sampleRate
-        const env = Math.sin((t / seconds) * Math.PI)
-        let sample = 0
-        for (const f of pad) {
-          sample += Math.sin(2 * Math.PI * f * t)
-        }
-        pcm[i] += (sample / pad.length) * env * 0.32
-      }
-      break
-    }
-    case 'rock': {
-      const roots = [164.81, 164.81, 196.0, 220.0, 146.83, 146.83, 196.0, 164.81]
-      roots.forEach((f, idx) => {
-        addPluckNote(pcm, sampleRate, idx * 0.26, 0.24, f, 0.26, 'saw')
-        addPluckNote(pcm, sampleRate, idx * 0.26, 0.24, f * 1.5, 0.22, 'saw')
+        const rawBlob = await response.blob()
+        signal.throwIfAborted()
+        const blob = rawBlob.type === '' ? new Blob([rawBlob], { type: 'audio/mpeg' }) : rawBlob
+        const seconds = await measureAudioDuration(blob, fallbackSeconds)
+        signal.throwIfAborted()
+        const sample: Sample = { blob, seconds }
+        onTakeReady?.(index, sample)
+        return sample
       })
-      break
-    }
-    case 'cartoon': {
-      for (let i = 0; i < pcm.length; i++) {
-        const t = i / sampleRate
-        if (t > 0.75) break
-        const freq = 260 + 620 * (t / 0.75) * (t / 0.75) + 35 * Math.sin(2 * Math.PI * 18 * t)
-        const env = Math.sin((t / 0.75) * Math.PI)
-        pcm[i] += Math.sin(2 * Math.PI * freq * t) * env * 0.42
-      }
-      addPluckNote(pcm, sampleRate, 0.8, 0.35, 1046.5, 0.32, 'triangle')
-      break
-    }
-    case 'retro': {
-      addPluckNote(pcm, sampleRate, 0.05, 0.12, 987.77, 0.28, 'square')
-      addPluckNote(pcm, sampleRate, 0.17, 0.55, 1318.51, 0.28, 'square')
-      addPluckNote(pcm, sampleRate, 0.82, 0.1, 1046.5, 0.24, 'square')
-      addPluckNote(pcm, sampleRate, 0.92, 0.4, 1567.98, 0.26, 'square')
-      break
-    }
-    case 'scifi': {
-      for (let i = 0; i < pcm.length; i++) {
-        const t = i / sampleRate
-        if (t > 1.1) break
-        const sweep = 1200 * Math.exp(-2.2 * t) + 180
-        const fm = Math.sin(2 * Math.PI * 28 * t) * 90
-        const env = Math.min(1, t / 0.02) * Math.exp(-2.4 * t)
-        pcm[i] += Math.sin(2 * Math.PI * (sweep + fm) * t) * env * 0.38
-      }
-      break
-    }
-    case 'realistic': {
-      const partials = [185, 372, 540, 810]
-      partials.forEach((f, idx) => addPluckNote(pcm, sampleRate, 0.04, 0.32 / (idx + 1), f, 0.24 / (idx + 1), 'sine'))
-      partials.forEach((f, idx) =>
-        addPluckNote(pcm, sampleRate, 0.52, 0.45 / (idx + 1), f * 1.12, 0.26 / (idx + 1), 'sine')
-      )
-      break
-    }
-    case 'ui':
-    default: {
-      addPluckNote(pcm, sampleRate, 0.08, 0.28, 783.99, 0.3, 'sine')
-      addPluckNote(pcm, sampleRate, 0.24, 0.55, 1174.66, 0.32, 'sine')
-      break
-    }
+    )
+    return takes
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    task.dispose()
   }
-
-  return { pcm, seconds }
 }
 
-export function getStylePreview(style: string): StylePreview {
-  const cached = stylePreviewCache.get(style)
+export async function getVoicePreview(voiceId: string): Promise<VoicePreview> {
+  const cached = voicePreviewCache.get(voiceId)
   if (cached != null) return cached
 
-  const { pcm, seconds } = synthesizeStyleSamples(style, PREVIEW_SAMPLE_RATE)
-  const preview = {
-    blob: encodeMonoWav(pcm, PREVIEW_SAMPLE_RATE),
-    seconds
+  const fallbackDuration = VOICE_PREVIEW_DURATIONS[voiceId]
+  if (fallbackDuration == null) {
+    throw new Error(`Unknown speech voice preview: ${voiceId}`)
   }
-  stylePreviewCache.set(style, preview)
+
+  const url = new URL(`./samples/voice-${voiceId}.mp3`, import.meta.url).href
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`Could not load voice preview ${voiceId}: ${response.status}`)
+  const rawBlob = await response.blob()
+  const blob = rawBlob.type === '' ? new Blob([rawBlob], { type: 'audio/mpeg' }) : rawBlob
+  const seconds = await measureAudioDuration(blob, fallbackDuration)
+  const preview: VoicePreview = { blob, seconds }
+  voicePreviewCache.set(voiceId, preview)
   return preview
 }

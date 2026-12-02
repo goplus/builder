@@ -43,7 +43,7 @@ import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useAddSoundByGeneration } from '@/components/asset'
+import { useAddSoundByGeneration, useAddSoundBySpeechSynthesis } from '@/components/asset'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import { SoundsEditorState } from './sounds-editor-state'
 import EditorList from '../../common/EditorList.vue'
@@ -67,15 +67,30 @@ const handleGenerate = useMessageHandle(
   { en: 'Failed to generate sound', zh: '生成声音失败' }
 ).fn
 
+const addSoundBySpeechSynthesis = useAddSoundBySpeechSynthesis()
+const handleSpeechSynthesis = useMessageHandle(
+  async () => {
+    const sound = await addSoundBySpeechSynthesis(editorCtx.project)
+    props.state.select(sound.id)
+  },
+  { en: 'Failed to synthesize speech', zh: '语音合成失败' }
+).fn
+
 const router = useRouter()
 onMounted(async () => {
   const { params, query } = router.currentRoute.value
-  if (params.ownerNameInput !== '~demo' || params.projectNameInput !== 'sound-lab' || query.generateSound == null)
-    return
-  const nextQuery = { ...query }
-  delete nextQuery.generateSound
-  await router.replace({ query: nextQuery })
-  await handleGenerate()
+  if (params.ownerNameInput !== '~demo' || params.projectNameInput !== 'sound-lab') return
+  if (query.generateSound != null) {
+    const nextQuery = { ...query }
+    delete nextQuery.generateSound
+    await router.replace({ query: nextQuery })
+    await handleGenerate()
+  } else if (query.synthesizeSpeech != null) {
+    const nextQuery = { ...query }
+    delete nextQuery.synthesizeSpeech
+    await router.replace({ query: nextQuery })
+    await handleSpeechSynthesis()
+  }
 })
 
 const handleSorted = useMessageHandle(
