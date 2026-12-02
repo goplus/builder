@@ -24,6 +24,4 @@ Read other content in [product docs directory](./docs/product/) to learn more ab
 
 For information like project structure, environment requirements, etc., refer to [Develop XBuilder](./docs/develop/index.md).
 
-Use the [course writing skill](./skills/xbuilder-course-writing/SKILL.md) to draft lesson copy from an outline and learning objectives, or to review an author's draft. For editor features, use the [editor writing skill](./skills/xbuilder-editor-writing/SKILL.md) to draft or review interface text against the product requirements.
-
-Open the checkout in Codex and describe the writing task, or select `$xbuilder-course-writing` or `$xbuilder-editor-writing` explicitly. The [full writing guide](./docs/develop/ui-writing-guidelines-full.zh.md) is included in the checkout.
+Use the [course writing skill](./skills/xbuilder-course-writing/SKILL.md) to draft lesson copy from an outline and learning objectives, or to review an author's draft. In Codex, describe the task or select `$xbuilder-course-writing` explicitly. The [full writing guide](./docs/develop/ui-writing-guidelines-full.zh.md) is included in the checkout.

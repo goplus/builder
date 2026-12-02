@@ -1,6 +1,6 @@
 # XBuilder UI Writing Guidelines
 
-[简体中文](./ui-writing-guidelines.zh.md)
+[简体中文](./ui-writing-guidelines.zh.md) · [Full guide with examples (Chinese)](./ui-writing-guidelines-full.zh.md)
 
 Use these guidelines for all XBuilder interface text, including the editor, courses, and community pages.
 
