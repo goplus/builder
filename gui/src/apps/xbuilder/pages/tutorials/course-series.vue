@@ -152,7 +152,6 @@ const { fn: handleCourseClick } = useMessageHandle(
           class="mt-7"
           :course-series="courseSeries"
           :num-in-row="numInRow"
-          :courses="courseSeries.courses"
         >
           <template #course="{ course }">
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->

@@ -9,10 +9,7 @@ import { importCourseSeriesFile } from './course-series-import'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
 
 vi.mock('./course-series-file', () => ({ readCourseSeriesFile: vi.fn() }))
-vi.mock('./course-series-import', () => ({
-  CourseSeriesImportCleanupError: class extends Error {},
-  importCourseSeriesFile: vi.fn()
-}))
+vi.mock('./course-series-import', () => ({ importCourseSeriesFile: vi.fn() }))
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
 vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() }) }))
 
@@ -20,7 +17,8 @@ function archive(): SeriesArchive {
   return {
     series: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
     courses: [{ project: { metadata: { type: ProjectType.GuidedCourse }, files: {} } }],
-    units: [{ title: 'Basics', courseCount: 1 }]
+    units: [{ title: 'Basics', courseCount: 1 }],
+    projects: []
   }
 }
 
@@ -78,7 +76,7 @@ describe('course series import confirmation', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(readCourseSeriesFile).mockResolvedValue(archive())
-    vi.mocked(importCourseSeriesFile).mockResolvedValue(series())
+    vi.mocked(importCourseSeriesFile).mockResolvedValue({ series: series(), retainedProjects: [] })
   })
 
   it('previews the import as private drafts and allows cancellation before writing', async () => {
@@ -147,7 +145,7 @@ describe('course series import confirmation', () => {
   )
 
   it('prevents cancellation once the series write starts', async () => {
-    let finish!: (value: CourseSeriesDetail) => void
+    let finish!: (value: Awaited<ReturnType<typeof importCourseSeriesFile>>) => void
     vi.mocked(importCourseSeriesFile).mockImplementation(async (_archive, options) => {
       options.onCommit?.()
       return new Promise((resolve) => {
@@ -162,10 +160,29 @@ describe('course series import confirmation', () => {
     wrapper.getComponent({ name: 'UIModal' }).vm.$emit('update:visible', false)
     expect(vi.mocked(importCourseSeriesFile).mock.calls[0][2]!.aborted).toBe(false)
     expect(wrapper.emitted('cancelled')).toBeUndefined()
-    finish(series())
+    finish({ series: series(), retainedProjects: [] })
     await flushPromises()
     await wrapper.get('button').trigger('click')
     expect(wrapper.emitted('resolved')).toEqual([[series()]])
+    wrapper.unmount()
+  })
+
+  it('lists the retained projects and returns the successfully replaced series on Done', async () => {
+    const target = series()
+    const imported = { ...target, title: 'New lessons' }
+    vi.mocked(importCourseSeriesFile).mockResolvedValue({ series: imported, retainedProjects: ['alice/old-course'] })
+    const wrapper = await open(target)
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === 'Replace series contents')!
+      .trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="status"]').text()).toContain('New lessons')
+    expect(wrapper.get('[role="alert"]').text()).toContain('alice/old-course')
+    const done = wrapper.get('button')
+    expect(done.text()).toBe('Done')
+    await done.trigger('click')
+    expect(wrapper.emitted('resolved')).toEqual([[imported]])
     wrapper.unmount()
   })
 

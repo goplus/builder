@@ -33,20 +33,13 @@ const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const seriesQuery = useSeries(() => activeCourse.value?.seriesID ?? null)
-const courseSeries = seriesQuery.data
-
-const standaloneCourse = computed(() => {
-  const current = tutorial.currentCourse
-  return props.editingCourse == null && current?.seriesID === null ? current : null
-})
-const heading = computed(() => standaloneCourse.value?.displayName ?? courseSeries.value?.title)
-const units = computed(() => (courseSeries.value == null ? [] : getSeriesUnits(courseSeries.value)))
+const { data: series, isLoading, error, refetch } = useSeries(() => activeCourse.value?.seriesID ?? null)
+const standalone = computed(() => activeCourse.value?.seriesID === null)
+const heading = computed(() => (standalone.value ? tutorial.currentCourse?.displayName : series.value?.title))
 const courseGroups = computed(() => {
-  const coursesByID = new Map(
-    (seriesQuery.data.value?.courses ?? []).map((course, index) => [course.id, { course, sequence: index + 1 }])
-  )
-  return units.value.map((unit) => ({
+  if (series.value == null) return []
+  const coursesByID = new Map(series.value.courses.map((course, index) => [course.id, { course, sequence: index + 1 }]))
+  return getSeriesUnits(series.value).map((unit) => ({
     title: unit.title,
     courses: unit.courseIDs.flatMap((id) => coursesByID.get(id) ?? [])
   }))
@@ -58,7 +51,7 @@ const signal = getCleanupSignal(onBeforeUnmount)
 onMounted(async () => {
   try {
     const activeCourseID = activeCourse.value?.id
-    if (activeCourseID == null || standaloneCourse.value != null) return
+    if (activeCourseID == null || standalone.value) return
     const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseID === activeCourseID), signal)
     if (!signal.aborted) row.scrollIntoView()
   } catch (error) {
@@ -210,10 +203,10 @@ const { fn: handleRestartCourse } = useMessageHandle(
 
     <div class="mx-2 my-1 h-px flex-none bg-dividing-line-2"></div>
 
-    <div v-if="standaloneCourse == null" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
-      <UILoading v-if="seriesQuery.isLoading.value" class="h-24" />
-      <UIError v-else-if="seriesQuery.error.value != null" :retry="seriesQuery.refetch">
-        {{ $t(seriesQuery.error.value.userMessage) }}
+    <div v-if="!standalone" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
+      <UILoading v-if="isLoading" class="h-24" />
+      <UIError v-else-if="error != null" :retry="refetch">
+        {{ $t(error.userMessage) }}
       </UIError>
       <template v-for="(group, index) in courseGroups" v-else :key="index">
         <h3 v-if="group.title != null" class="m-0 flex-none truncate px-1 py-2 text-base font-medium text-text">
@@ -238,7 +231,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
 
     <footer class="flex-none p-2">
       <UIButton
-        v-if="standaloneCourse != null"
+        v-if="standalone"
         v-radar="{ name: 'restart-course-button', desc: 'Restart the current course' }"
         class="w-full"
         type="secondary"

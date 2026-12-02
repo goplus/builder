@@ -16,7 +16,7 @@ import { ActionException, Cancelled, DefaultException } from '@/utils/exception'
 import { getExtFromMime } from '@/utils/file'
 import { extname, filename, validatePathSegment } from '@/utils/path'
 import { unzip, zip, type Unzipped, type Zippable } from '@/utils/zip'
-import { getGuidedExample } from './course-series-examples'
+import { exampleKey, getGuidedExample, type ProjectAddress } from './course-series-examples'
 import { courseProjectTypes } from './kind'
 
 const manifestFile = 'course-series.json'
@@ -54,18 +54,13 @@ const manifestSchema = z.object({
   projects: z.array(exampleEntry).default([])
 })
 type Manifest = z.infer<typeof manifestSchema>
-type ProjectAddress = { owner: string; name: string }
 
 export type SeriesArchive = {
   series: Omit<Manifest['courseSeries'], 'thumbnail'> & { thumbnail: LazyFile | null }
   courses: Array<{ name?: string; project: ProjectSerialized }>
   units: Manifest['units']
   /** Sample Game projects opened by Guided lessons, identified by the address in the original entrypoint. */
-  projects?: Array<ProjectAddress & { project: ProjectSerialized }>
-}
-
-function addressKey({ owner, name }: ProjectAddress) {
-  return (owner + '/' + name).toLowerCase()
+  projects: Array<ProjectAddress & { project: ProjectSerialized }>
 }
 
 function checkType(project: ProjectSerialized, expected: ProjectType, label: string) {
@@ -78,7 +73,7 @@ function checkType(project: ProjectSerialized, expected: ProjectType, label: str
 
 function addExample(examples: Map<string, ProjectAddress>, entrypoint: string) {
   const address = getGuidedExample(entrypoint)
-  if (address != null && !examples.has(addressKey(address))) examples.set(addressKey(address), address)
+  if (address != null && !examples.has(exampleKey(address))) examples.set(exampleKey(address), address)
 }
 
 export async function exportCourseSeriesFile(
@@ -200,9 +195,9 @@ export async function readCourseSeriesFile(file: globalThis.File, signal?: Abort
       }
       serializedCourses.push({ name: course.name, project })
     }
-    const serializedExamples: NonNullable<SeriesArchive['projects']> = []
+    const serializedExamples: SeriesArchive['projects'] = []
     for (const { owner, name, path } of projects) {
-      if (!expectedExamples.delete(addressKey({ owner, name })))
+      if (!expectedExamples.delete(exampleKey({ owner, name })))
         throw new DefaultException({
           en: `Unexpected sample project ${owner}/${name}`,
           zh: `课程未引用此示例项目，或清单中重复列出了它：${owner}/${name}`

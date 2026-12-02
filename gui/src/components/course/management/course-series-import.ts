@@ -29,22 +29,9 @@ import { saveFile, saveFiles } from '@/models/common/cloud'
 import { readGuidedCourseConfig } from '@/models/guided-course/project'
 import type { ProjectSerialized } from '@/models/project'
 import { ActionException, capture, DefaultException } from '@/utils/exception'
-import { rewriteGuidedExample } from './course-series-examples'
+import { exampleKey, rewriteGuidedExample } from './course-series-examples'
 import type { SeriesArchive } from './course-series-file'
 import { courseProjectTypes } from './kind'
-
-/** The replacement was committed. Only the old projects listed in this warning still need attention. */
-export class CourseSeriesImportCleanupError extends DefaultException {
-  constructor(
-    public series: CourseSeries,
-    projects: string[]
-  ) {
-    super({
-      en: `The series was imported. These old projects could not be removed: ${projects.join(', ')}.`,
-      zh: `课程系列已导入。以下旧项目未能删除：${projects.join('、')}。`
-    })
-  }
-}
 
 function apiError(error: unknown, code: ApiExceptionCode) {
   return error instanceof ApiException && error.code === code
@@ -64,7 +51,7 @@ function unchanged(before: CourseSeries, after: CourseSeries) {
 
 type ImportedProject = Pick<ProjectData, 'owner' | 'name' | 'id' | 'revision' | 'releaseCount'>
 
-/** Only delete the same project, still unmodified and outside every series owned by this account. */
+/** Check identity, edits, and series membership before cleanup. The subsequent delete is unconditional. */
 async function removeProjects(projects: (ImportedProject | CourseSeriesProject)[]) {
   if (projects.length === 0) return []
   const referenced = new Set<string>()
@@ -113,7 +100,7 @@ export async function importCourseSeriesFile(
   archive: SeriesArchive,
   options: ImportOptions,
   signal?: AbortSignal
-): Promise<CourseSeries> {
+): Promise<{ series: CourseSeries; retainedProjects: string[] }> {
   const { target, owner, createReleases } = options
   const { kind, title, description } = archive.series
   if (target != null && (target.owner !== owner || target.kind !== kind)) {
@@ -123,7 +110,7 @@ export async function importCourseSeriesFile(
     })
   }
   signal?.throwIfAborted()
-  const total = (archive.projects?.length ?? 0) + archive.courses.length
+  const total = archive.projects.length + archive.courses.length
   let completed = 0
   options.onProgress?.(completed, total)
   if (createReleases && kind === 'guided') {
@@ -145,7 +132,7 @@ export async function importCourseSeriesFile(
   let unconfirmedCourse: string | null = null
   // A suffix chosen for a collision should not take a name explicitly requested later in the file.
   const requestedNames = new Set([
-    ...(archive.projects ?? []).map(({ name }) => name.toLowerCase()),
+    ...archive.projects.map(({ name }) => name.toLowerCase()),
     ...archive.courses.flatMap(({ name }) => (name == null ? [] : [name.toLowerCase()]))
   ])
   async function create(
@@ -246,20 +233,15 @@ export async function importCourseSeriesFile(
   let commitUncertain = false
   try {
     const examples = new Map<string, ImportedProject>()
-    const exampleKey = (owner: string, name: string) => `${owner}/${name}`.toLowerCase()
-    for (const item of archive.projects ?? []) {
+    for (const item of archive.projects) {
       signal?.throwIfAborted()
-      const key = exampleKey(item.owner, item.name)
-      if (!examples.has(key)) examples.set(key, await create(item.project, ProjectType.Game, item.name, true))
+      examples.set(exampleKey(item), await create(item.project, ProjectType.Game, item.name, true))
       options.onProgress?.(++completed, total)
     }
     const courseIDs: string[] = []
     for (const course of archive.courses) {
       signal?.throwIfAborted()
-      const project =
-        kind === 'guided'
-          ? await rewriteGuidedExample(course.project, (owner, name) => examples.get(exampleKey(owner, name)), signal)
-          : course.project
+      const project = kind === 'guided' ? await rewriteGuidedExample(course.project, examples, signal) : course.project
       const type = courseProjectTypes[kind]
       const name = course.name ?? `course-${destination.id}-${courseIDs.length + 1}`
       courseIDs.push((await create(project, type, name, createReleases, course.name == null)).id)
@@ -326,7 +308,5 @@ export async function importCourseSeriesFile(
       zh: `导入已停止。以下内容已保留：${kept.join('、')}。请先检查再决定是否重新导入。`
     })
   }
-  const kept = await removeProjects(target?.courses ?? [])
-  if (kept.length > 0) throw new CourseSeriesImportCleanupError(imported, kept)
-  return imported
+  return { series: imported, retainedProjects: await removeProjects(target?.courses ?? []) }
 }

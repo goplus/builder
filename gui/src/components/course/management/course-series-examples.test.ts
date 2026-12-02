@@ -11,13 +11,15 @@ describe('Guided example projects', () => {
       'prompt.md': fromText('prompt.md', entrypoint)
     }
     const project = { metadata: {}, files }
-    const moved = await rewriteGuidedExample(project, () => ({ owner: 'reader', name: 'Moon Game-2' }))
+    const moved = await rewriteGuidedExample(
+      project,
+      new Map([['author/moon game', { owner: 'reader', name: 'Moon Game-2' }]])
+    )
     expect(await toConfig(moved.files['index.json']!)).toEqual({
       entrypoint: '/editor/reader/Moon%20Game-2/sprites/Lita/code?tab=1#intro',
       other: 3
     })
     expect(moved.files['prompt.md']).toBe(files['prompt.md'])
-    expect(await rewriteGuidedExample(project, () => undefined)).toBe(project)
   })
 
   it.each([

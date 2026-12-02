@@ -7,7 +7,7 @@ import type { CourseSeries, CourseSeriesDetail } from '@/apis/course-series'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIModal } from '@/components/ui'
 import { readCourseSeriesFile, type SeriesArchive } from './course-series-file'
-import { CourseSeriesImportCleanupError, importCourseSeriesFile } from './course-series-import'
+import { importCourseSeriesFile } from './course-series-import'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{ visible: boolean; file: File; target: CourseSeriesDetail | null; newSeriesOrder: number }>()
@@ -60,7 +60,7 @@ async function submit() {
   }
   phase.value = 'importing'
   try {
-    result.value = await importCourseSeriesFile(
+    const { series, retainedProjects } = await importCourseSeriesFile(
       archive.value,
       {
         owner,
@@ -76,13 +76,16 @@ async function submit() {
       },
       ctrl.signal
     )
+    result.value = series
+    if (retainedProjects.length > 0) {
+      message.value = {
+        en: `These old projects could not be removed: ${retainedProjects.join(', ')}.`,
+        zh: `以下旧项目未能删除：${retainedProjects.join('、')}。`
+      }
+    }
     phase.value = 'done'
   } catch (error) {
-    if (error instanceof CourseSeriesImportCleanupError) {
-      result.value = error.series
-      message.value = error.userMessage
-      phase.value = 'done'
-    } else if (ctrl.signal.aborted && error === ctrl.signal.reason) {
+    if (ctrl.signal.aborted && error === ctrl.signal.reason) {
       emit('cancelled')
     } else fail(error)
   } finally {
@@ -170,7 +173,7 @@ onUnmounted(() => {
               </ul>
             </div>
           </template>
-          <p v-if="archive.projects?.length">
+          <p v-if="archive.projects.length > 0">
             {{
               $t({
                 en: 'Sample games will be copied into your account and published so learners can use them. The courses will link to those copies.',

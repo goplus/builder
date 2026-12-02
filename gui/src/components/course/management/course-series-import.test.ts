@@ -6,7 +6,7 @@ import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
 import { createProjectRelease, type ProjectRelease } from '@/apis/project-release'
 import { saveFile, saveFiles } from '@/models/common/cloud'
 import { fromConfig, fromText, toText } from '@/models/common/file'
-import { importCourseSeriesFile, CourseSeriesImportCleanupError } from './course-series-import'
+import { importCourseSeriesFile } from './course-series-import'
 import type { SeriesArchive } from './course-series-file'
 
 vi.mock('@/apis/course-series')
@@ -26,27 +26,28 @@ vi.mock('@/models/common/cloud', async (original) => ({
 
 const owner = 'curator'
 const options = { owner, target: null, newSeriesOrder: 70, createReleases: false }
-const archivedCourse = {
-  metadata: {
-    type: ProjectType.GuidedCourse,
-    displayName: 'Walk on the moon',
-    description: 'A lesson',
-    instructions: 'Use arrows',
-    extraSettings: {},
-    owner: 'source',
-    name: 'ignore-this',
-    id: 'old-id'
-  },
-  files: {
-    'index.json': fromConfig('index.json', { entrypoint: '/editor/source/moon/sprites/Lita/code?view=2#part' }),
-    'prompt.md': fromText('prompt.md', 'Take a step')
+function archive(entrypoint = '/tutorials'): SeriesArchive {
+  const project = {
+    metadata: {
+      type: ProjectType.GuidedCourse,
+      displayName: 'Walk on the moon',
+      description: 'A lesson',
+      instructions: 'Use arrows',
+      extraSettings: {},
+      owner: 'source',
+      name: 'ignore-this',
+      id: 'old-id'
+    },
+    files: {
+      'index.json': fromConfig('index.json', { entrypoint }),
+      'prompt.md': fromText('prompt.md', 'Take a step')
+    }
   }
-}
-function archive(): SeriesArchive {
   return {
     series: { kind: 'guided', title: 'Space', description: 'Into orbit', order: 34, thumbnail: null },
-    courses: [{ project: archivedCourse }],
-    units: []
+    courses: [{ project }],
+    units: [],
+    projects: []
   }
 }
 function fail(code: ApiExceptionCode) {
@@ -162,18 +163,16 @@ describe('importing a course series', () => {
     const server = mockServer()
     const original = server.addProject('orbit')
     const file = archive()
-    file.courses = [
-      { name: 'orbit', project: archivedCourse },
-      { name: 'orbit-2', project: archivedCourse },
-      { project: archivedCourse }
-    ]
+    const { project } = file.courses[0]
+    file.courses = [{ name: 'orbit', project }, { name: 'orbit-2', project }, { project }]
     file.units = [
       { title: 'Empty', courseCount: 0 },
       { title: 'First chapter', courseCount: 2 },
       { title: 'Last chapter', courseCount: 1 }
     ]
     const onCommit = vi.fn(() => expect(seriesAPI.updateCourseSeries).not.toHaveBeenCalled())
-    const imported = await importCourseSeriesFile(file, { ...options, onCommit })
+    const { series: imported, retainedProjects } = await importCourseSeriesFile(file, { ...options, onCommit })
+    expect(retainedProjects).toEqual([])
     expect(onCommit).toHaveBeenCalledOnce()
     const created = ['orbit-3', 'orbit-2', 'course-41-3'].map((name) => server.projects.get(name)!)
     expect(server.projects.get('orbit')).toBe(original)
@@ -196,7 +195,8 @@ describe('importing a course series', () => {
       instructions: 'Use arrows',
       extraSettings: {},
       type: ProjectType.GuidedCourse,
-      visibility: Visibility.Private
+      visibility: Visibility.Private,
+      files: { 'index.json': expect.stringContaining('/tutorials') }
     })
     expect(createProjectRelease).not.toHaveBeenCalled()
   })
@@ -206,7 +206,7 @@ describe('importing a course series', () => {
     async (createReleases) => {
       const server = mockServer()
       const original = server.addProject('moon', { type: ProjectType.Game })
-      const file = archive()
+      const file = archive('/editor/source/moon/sprites/Lita/code?view=2#part')
       file.projects = [
         {
           owner: 'SOURCE',
@@ -214,8 +214,8 @@ describe('importing a course series', () => {
           project: { metadata: { type: ProjectType.Game }, files: { 'main.spx': fromText('main.spx', 'onStart') } }
         }
       ]
-      file.courses.push({ project: archivedCourse })
-      const imported = await importCourseSeriesFile(file, { ...options, createReleases })
+      file.courses.push(file.courses[0])
+      const { series: imported } = await importCourseSeriesFile(file, { ...options, createReleases })
       expect(server.projects.get('moon')).toBe(original)
       expect(server.projects.get('moon-2')).toMatchObject({
         type: ProjectType.Game,
@@ -242,7 +242,7 @@ describe('importing a course series', () => {
       server.patch(id, params)
       throw new Error('lost response')
     })
-    const imported = await importCourseSeriesFile(archive(), { ...options, target: server.detail('41') })
+    const { series: imported } = await importCourseSeriesFile(archive(), { ...options, target: server.detail('41') })
     expect(imported.order).toBe(17)
     expect(server.projects.has('orbit')).toBe(false)
     expect(imported.courseIDs).toEqual([server.projects.get('course-41-1')!.id])
@@ -288,15 +288,15 @@ describe('importing a course series', () => {
     server.addSeries([old.id])
     const target = server.detail('41')
     server.projects.set('orbit', { ...old, updatedAt: 'modified during import' })
-    const error = await importCourseSeriesFile(archive(), { ...options, target }).catch((error: unknown) => error)
-    expect(error).toBeInstanceOf(CourseSeriesImportCleanupError)
-    expect((error as CourseSeriesImportCleanupError).series.title).toBe('Space')
+    const { series, retainedProjects } = await importCourseSeriesFile(archive(), { ...options, target })
+    expect(series.title).toBe('Space')
+    expect(retainedProjects).toEqual(['curator/orbit'])
     expect(server.projects.has('orbit')).toBe(true)
   })
 
   it('retains the example when the server may have created a Guided course but lost its receipt', async () => {
     const server = mockServer()
-    const file = archive()
+    const file = archive('/editor/source/moon')
     file.projects = [{ owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } }]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
       const result = server.addProject(params.name, params as Partial<ProjectData>)
@@ -321,7 +321,7 @@ describe('importing a course series', () => {
         }
       }
     ]
-    const imported = await importCourseSeriesFile(file, { ...options, createReleases: true })
+    const { series: imported } = await importCourseSeriesFile(file, { ...options, createReleases: true })
     expect(imported.order).toBe(options.newSeriesOrder)
     expect(server.projects.get('course-41-1')).toMatchObject({
       type: ProjectType.PlaygroundCourse,
@@ -335,7 +335,7 @@ describe('importing a course series', () => {
     async (cleanupFails) => {
       const server = mockServer()
       const file = archive()
-      file.courses.push({ project: archivedCourse })
+      file.courses.push(file.courses[0])
       const ctrl = new AbortController()
       const onProgress = vi.fn((done: number) => {
         if (done === 1) ctrl.abort()
@@ -376,11 +376,7 @@ describe('importing a course series', () => {
 
   it('rejects a draft with no Guided starting path before creating published projects', async () => {
     mockServer()
-    const file = archive()
-    file.courses[0].project = {
-      ...archivedCourse,
-      files: { ...archivedCourse.files, 'index.json': fromConfig('index.json', { entrypoint: '' }) }
-    }
+    const file = archive('')
     await expect(importCourseSeriesFile(file, { ...options, createReleases: true })).rejects.toThrow('starting path')
     expect(seriesAPI.addCourseSeries).not.toHaveBeenCalled()
   })

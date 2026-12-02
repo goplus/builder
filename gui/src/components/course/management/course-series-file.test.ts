@@ -166,7 +166,7 @@ describe('v4 course series archive', () => {
     expect(await toConfig(course.files['index.json']!)).toEqual({ entrypoint, futureField: 17 })
     expect(await toText(course.files['prompt.md']!)).toBe(prompt)
     expect(collection.projects).toHaveLength(1)
-    expect(await toText(collection.projects![0].project.files['main.spx']!)).toBe('published game')
+    expect(await toText(collection.projects[0].project.files['main.spx']!)).toBe('published game')
     expect(getProject).toHaveBeenCalledTimes(3)
     expect(collection.units).toEqual([
       { title: 'Empty', courseCount: 0 },
@@ -225,6 +225,22 @@ describe('v4 course series archive', () => {
     expect(archive.series).toEqual({ kind: 'guided', title: 'Migrated', description: '', thumbnail: null })
     expect(archive.units).toEqual([])
     expect(archive.projects).toEqual([])
+  })
+  it('rejects a second copy of the same referenced sample game', async () => {
+    const entries = await guidedEntry('/editor/alice/Lita')
+    const game = await xbpHelpers.save({ metadata: { type: ProjectType.Game }, files: {} })
+    const bytes = new Uint8Array(await game.arrayBuffer())
+    const projects = [
+      { owner: 'alice', name: 'Lita', path: 'projects/0.xbp' },
+      { owner: 'ALICE', name: 'lita', path: 'projects/1.xbp' }
+    ]
+    const file = await makeArchive(
+      { ...seriesManifest, projects },
+      { ...entries, 'projects/0.xbp': bytes, 'projects/1.xbp': bytes }
+    )
+    await expect(readCourseSeriesFile(file)).rejects.toMatchObject({
+      userMessage: { en: expect.stringContaining('Unexpected sample project ALICE/lita') }
+    })
   })
   it('rejects missing sample games, mismatched course types, and inconsistent unit counts', async () => {
     const entries = await guidedEntry('/editor/alice/Lita/stage/code')
