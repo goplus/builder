@@ -41,4 +41,4 @@ XBuilder 的产品人格是“亦师亦友”：可靠的创作伙伴，也是�
 
 把原则放回文字实际出现的地方检查：它是否符合表达方针？用户能否理解此刻的任务、状态或后果？如果还需要操作，用户是否知道接下来可以做什么？
 
-具体界面规则见 [XBuilder 界面文案规范](./ui-writing-guidelines.md)。本文件提炼自 [XBuilder 文案指南完整版](https://xbuilder-writing-guide-2026.anniemuse.chatgpt.site/)。
+具体界面规则见 [XBuilder 界面文案规范](./ui-writing-guidelines.md)。
