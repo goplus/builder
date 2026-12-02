@@ -17,6 +17,11 @@ Keep the voice consistent. Adjust the tone and level of guidance to the situatio
 - **Respectful:** Leave decisions and choices to the user.
 - **Useful:** Give users what they need for the task at hand. When guidance is needed, say what they can check or do next.
 
+## Buttons and feedback
+
+- **Buttons:** Label what this click does, not the end result of a later step. If a button is reused in different flows, use a label that's accurate in all of them. For example, use “Refine description” if clicking only rewrites the description, and “Add sound” rather than “Add to project” if it can add the sound to a preview.
+- **Feedback:** Name the step that failed. If sound generation succeeded but adding the sound failed, don't say generation failed. Before a repeat action that clears or replaces earlier results, tell the user what will happen to those results. If the implementation doesn't distinguish between failure stages, flag that for review rather than guessing in the UI copy.
+
 ## Examples
 
 ### Editor: Import a project file
