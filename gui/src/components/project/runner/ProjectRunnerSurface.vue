@@ -518,23 +518,33 @@ defineExpose({
             </UIButton>
             <UIButton
               v-else
-              v-radar="{ name: 'rerun-button', desc: 'Click to rerun the project in overlay' }"
+              v-radar="{
+                name: 'rerun-button',
+                label: $t({ en: 'Rerun', zh: '重新运行' }),
+                desc: 'Click to rerun the project in overlay'
+              }"
+              class="fullscreen-compact-action"
               icon="rotate"
               :disabled="runnerState !== 'running' || stopButtonLoading"
               :loading="rerunButtonLoading && !stopButtonLoading"
               @click="handleRerunClick"
             >
-              {{ $t({ en: 'Rerun', zh: '重新运行' }) }}
+              <span class="fullscreen-action-text">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
             </UIButton>
             <UIButton
               v-if="runnerState !== 'initial'"
-              v-radar="{ name: 'stop-button', desc: 'Click to stop the project' }"
+              v-radar="{
+                name: 'stop-button',
+                label: $t({ en: 'Stop', zh: '停止' }),
+                desc: 'Click to stop the project'
+              }"
+              class="fullscreen-compact-action"
               type="neutral"
               icon="end"
               :loading="stopButtonLoading"
               @click="handleStopClick"
             >
-              {{ $t({ en: 'Stop', zh: '停止' }) }}
+              <span class="fullscreen-action-text">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
             </UIButton>
             <UITooltip>
               <template #trigger>
@@ -721,6 +731,18 @@ defineExpose({
   background-color: #fff;
   box-sizing: border-box;
   overflow: hidden;
+}
+
+@container (max-width: 440px) {
+  .header .fullscreen-compact-action {
+    width: 32px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .fullscreen-action-text {
+    display: none;
+  }
 }
 
 .runner-area {

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SpxProject } from '@/models/spx/project'
+import { createRadar } from '@/utils/radar'
 import ProjectRunnerSurface from './ProjectRunnerSurface.vue'
 
 vi.mock('./ProjectRunner.vue', () => ({
@@ -37,7 +38,7 @@ async function finishTransition() {
   await nextTick()
 }
 
-function mountSurface() {
+function mountSurface(locale: 'en' | 'zh' = 'en') {
   const project = new SpxProject()
   const fullscreen = ref(false)
   const runnerState = ref<'initial' | 'loading' | 'running'>('running')
@@ -82,8 +83,8 @@ function mountSurface() {
     {
       attachTo: document.body,
       global: {
-        directives: { radar: {} },
-        mocks: { $t: (message: { en: string }) => message.en },
+        plugins: [createRadar()],
+        mocks: { $t: (message: { en: string; zh: string }) => message[locale] },
         stubs: { UITooltip: { template: '<slot name="trigger" />' } }
       }
     }
@@ -156,6 +157,20 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
     await enter(1)
     await finishTransition()
     expect(surface.get('.toolbar-zone').classes()).not.toContain('pinned')
+  })
+
+  it.each([
+    { locale: 'en', rerun: 'Rerun', stop: 'Stop' },
+    { locale: 'zh', rerun: '重新运行', stop: '停止' }
+  ] as const)('keeps localized accessible names for compact actions in $locale', async ({ locale, rerun, stop }) => {
+    const { surface, enter } = mountSurface(locale)
+    await enter(1)
+    await finishTransition()
+    await surface.get('.toolbar-reveal').trigger('click')
+    const actions = surface.findAll('.fullscreen-compact-action')
+    expect(actions.map((action) => action.attributes('aria-label'))).toEqual([rerun, stop])
+    expect(actions.map((action) => action.get('.fullscreen-action-text').text())).toEqual([rerun, stop])
+    expect(surface.get('.fullscreen-exit').element).toBe(actions[1].element.nextElementSibling)
   })
 
   it('preserves game focus acquired before the opening animation finishes', async () => {
