@@ -16,7 +16,7 @@ import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'writeToCloud'>
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'project' | 'writeToCloud'>
   visible: boolean
 }>()
 
@@ -79,12 +79,16 @@ const handleSubmit = useMessageHandle(
   async () => {
     const { project, editing } = props
     const { projectDescription, projectInstructions, releaseDescription } = form.value
-    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, project.getSignal())
+    await editing?.flushSaving()
+    const usesAI = isProjectUsingAIInteraction(project)
+    if (usesAI) await project.ensureAIDescription(true, project.getSignal())
     await writeProject(project, editing, async (applyWriteMetadata) => {
-      // Use the game export for the release. Autosave also persists in-progress generation tasks.
-      const serialized = await project.export()
-      const { metadata } = await cloudHelpers.save(serialized)
-      applyWriteMetadata(metadata)
+      if (usesAI) {
+        // Persist updated AI description files while keeping editor generation drafts.
+        const serialized = await (editing?.project ?? project).export()
+        const { metadata } = await cloudHelpers.save(serialized)
+        applyWriteMetadata(metadata)
+      }
       const updated = await updateProjectMetadata(project, {
         visibility: Visibility.Public,
         description: projectDescription,

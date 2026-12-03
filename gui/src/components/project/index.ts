@@ -1,6 +1,7 @@
 import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
 import { Visibility, deleteProject } from '@/apis/project'
+import { capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { SpxProject } from '@/models/spx/project'
 import type { ProjectSerialized } from '@/models/project'
@@ -111,7 +112,7 @@ export function usePublishProject() {
     editing?: Editing
   ) {
     await invokePublishModal({ project, editing })
-    invokePublishedModal({ project })
+    invokePublishedModal({ project }).catch(capture)
   }
 }
 

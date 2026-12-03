@@ -5,8 +5,11 @@ import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
+import * as releaseApis from '@/apis/project-release'
+import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
+import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
@@ -54,6 +57,101 @@ describe('editor', () => {
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
     expect(getEditor().project.stage.code).toBe(code)
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('preserves saved unfinished sprite generation drafts across publishing and reopening from cloud', async () => {
+    await signIn()
+    let stored = { ...makeProject('First flight'), visibility: Visibility.Private }
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const storedFiles: Record<string, string> = {}
+      for (const [path, file] of Object.entries(files)) {
+        if (file == null || path.startsWith('assets/fonts/')) continue
+        storedFiles[path] = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+      }
+      stored = {
+        ...stored,
+        revision: (metadata.revision ?? stored.revision) + 1,
+        files: storedFiles
+      }
+      const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
+      return { metadata: { ...savedMetadata, thumbnail: null }, files }
+    })
+    vi.mocked(projectApis.updateProject).mockImplementation(async (_owner, _name, params) => {
+      expect(params.expectedRevision).toBe(stored.revision)
+      stored = {
+        ...stored,
+        visibility: params.visibility ?? stored.visibility,
+        description: params.description ?? stored.description,
+        instructions: params.instructions ?? stored.instructions,
+        revision: stored.revision + 1
+      }
+      return stored
+    })
+    vi.mocked(releaseApis.createProjectRelease).mockImplementation(async (_owner, _name, params) => {
+      expect(params.expectedProjectRevision).toBe(stored.revision)
+      stored = {
+        ...stored,
+        releaseCount: stored.releaseCount + 1,
+        revision: stored.revision + 1
+      }
+      return {
+        id: 'rel-1',
+        projectFullName: 'alice/First flight',
+        name: params.name,
+        description: params.description,
+        files: {},
+        thumbnail: stored.thumbnail,
+        projectRevision: stored.revision,
+        remixCount: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
+      }
+    })
+
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    const editor = getEditor()
+
+    editor.genState.addSprite(
+      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+        settings: { name: 'Hero', description: 'Brave knight' }
+      })
+    )
+    await vi.waitFor(() => expect(editor.editing.dirty).toBe(true))
+    await editor.editing.flushSaving()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(stored.revision).toBe(2)
+
+    await wrapper.get('[aria-label="Project menu"]').trigger('click')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Publish project...'))
+    const publishMenuItem = Array.from(document.body.querySelectorAll('.ui-menu-item')).find((el) =>
+      el.textContent?.includes('Publish project...')
+    ) as HTMLElement | undefined
+    publishMenuItem!.click()
+
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
+
+    await vi.waitFor(() => expect(editor.project.revision).toBe(4))
+    expect(editor.project.visibility).toBe(Visibility.Public)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+
+    wrapper.unmount()
+
+    const { wrapper: reopenedWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getReopenedEditor = () => reopenedWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getReopenedEditor().project.revision).toBe(4), { timeout: 4000 })
+    expect(getReopenedEditor().genState.sprites.map((gen) => gen.settings)).toEqual([
+      expect.objectContaining({ name: 'Hero', description: 'Brave knight' })
+    ])
+    await vi.waitFor(() =>
+      expect(reopenedWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
+    )
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {
