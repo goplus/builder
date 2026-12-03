@@ -11,6 +11,8 @@ import { Backdrop } from '@/models/spx/backdrop'
 import { Monitor } from '@/models/spx/widget/monitor'
 import { Costume } from '@/models/spx/costume'
 import { Animation } from '@/models/spx/animation'
+import { CostumeGen } from '@/models/spx/gen/costume-gen'
+import { ProgressReporter } from '@/utils/progress'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import type * as editing from './editing'
@@ -693,6 +695,94 @@ describe('EditorState', () => {
         editor.dispose()
       }
     })
+
+    it('preserves costume draft selection through router-synced apply, undo and redo', async () => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      const router = {
+        currentPath: ref<string[]>([]),
+        push: vi.fn(async (path: string[]) => {
+          router.currentPath.value = [...path]
+        })
+      } satisfies IScopedRouter
+      try {
+        editor.syncWithRouter(router)
+        await flushPromises()
+        const sprite = project.sprites[0]
+        const draft = editor.genState.spriteResources.addCostume(sprite)
+        expect.assert(draft.gen instanceof CostumeGen)
+        draft.gen.setImage(mockFile('cape.png'))
+        editor.selectCostume(sprite.id, draft.id)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedDraft?.id).toBe(draft.id)
+
+        const adopted = new Costume(draft.gen.name, mockFile('cape.png'))
+        vi.spyOn(draft.gen, 'finish').mockResolvedValue(adopted)
+        await editor.genState.spriteResources.adopt(draft, editor.history)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(draft.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', adopted.name])
+
+        await editor.history.undo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedDraft?.id).toBe(draft.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', 'drafts', draft.id])
+
+        await editor.history.redo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(draft.id)
+        expect(editor.spriteState?.costumesState.selectedDraft).toBeNull()
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it.each([
+      { username: 'test-owner', shouldLoad: true },
+      { username: 'other-user', shouldLoad: false }
+    ])(
+      'loads persisted sprite resource drafts only for the project owner ($username)',
+      async ({ username, shouldLoad }) => {
+        const source = makeProjectWithResources()
+        const sourceEditor = makeEditorState(source, ref(true), makeSignedInUserQuery(makeSignedInUser('test-owner')))
+        const draft = sourceEditor.genState.spriteResources.addCostume(source.sprites[0])
+        const persistedFiles = { ...source.exportFiles(), ...sourceEditor.genState.export() }
+        sourceEditor.dispose()
+
+        const loaded = new SpxProject()
+        loaded.bindScreenshotTaker(async () => mockFile())
+        const cloudHelpers: editing.CloudHelpers = {
+          load: vi.fn().mockResolvedValue({
+            metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
+            files: persistedFiles
+          }),
+          save: vi.fn()
+        }
+        const editor = makeEditorState(
+          loaded,
+          ref(true),
+          makeSignedInUserQuery(makeSignedInUser(username)),
+          cloudHelpers
+        )
+        try {
+          await editor.editing.loadProject(
+            'test-owner',
+            'test-project',
+            {
+              confirmOpenTargetWithAnotherInCache: vi.fn().mockResolvedValue(true),
+              confirmDiscardStaleCache: vi.fn().mockResolvedValue(true),
+              openProject: vi.fn()
+            },
+            new ProgressReporter(() => {}),
+            new AbortController().signal
+          )
+          expect(editor.genState.spriteResources.drafts.map((d) => d.id)).toEqual(shouldLoad ? [draft.id] : [])
+        } finally {
+          editor.dispose()
+          loaded.dispose()
+        }
+      }
+    )
 
     it('should select the focused sprite for a Simple Mode route', async () => {
       const project = makeProjectWithResources()

@@ -330,7 +330,7 @@ export class CostumeGen extends Disposable {
       )
     }
     const gen = new CostumeGen(i18n, parent, project, inits)
-    gen.restoreGenerateTask()
+    void gen.restoreGenerateTask().catch(() => {})
     return gen
   }
 }

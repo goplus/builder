@@ -1,5 +1,5 @@
 import { isEqual } from 'lodash'
-import { shallowReactive } from 'vue'
+import { shallowReactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { Cancelled, capture, DefaultException } from '@/utils/exception'
 import type { I18n } from '@/utils/i18n'
@@ -48,6 +48,18 @@ export class SpriteResourceGens extends Disposable {
     private project: SpxProject
   ) {
     super()
+    this.addDisposer(
+      watch(
+        () => new Set(this.project.sprites.map((sprite) => sprite.id)),
+        (spriteIds, previousSpriteIds) => {
+          for (const draft of this.allDrafts) {
+            if (previousSpriteIds.has(draft.spriteId) && !spriteIds.has(draft.spriteId)) {
+              void draft.gen.cancel()
+            }
+          }
+        }
+      )
+    )
     this.addDisposer(() => this.clear())
   }
 
@@ -222,7 +234,7 @@ export class SpriteResourceGens extends Disposable {
     draft.dispose()
   }
 
-  private clear() {
+  clear() {
     this.allDrafts.splice(0).forEach((d) => d.dispose())
   }
 
@@ -243,18 +255,40 @@ export class SpriteResourceGens extends Disposable {
     this.clear()
     const index = files[indexPath]
     if (index == null) return
-    const configs = (await toConfig(index)) as StoredSpriteResourceGen[]
+    let configs: unknown
+    try {
+      configs = await toConfig(index)
+    } catch (err) {
+      capture(err, 'Failed to load sprite resource drafts')
+      return
+    }
+    if (!Array.isArray(configs)) {
+      capture(new Error('Invalid sprite resource drafts index'))
+      return
+    }
     for (const config of configs) {
-      const sprite = this.project.sprites.find((s) => s.id === config.spriteId)
-      if (sprite == null) continue
-      const owner = this.owner(sprite)
-      const draft = SpriteResourceGen.load(this.i18n, owner, this.project, config, files)
-      const validName =
-        draft.gen instanceof CostumeGen
-          ? ensureValidCostumeName(draft.gen.name, owner)
-          : ensureValidAnimationName(draft.gen.name, owner)
-      if (validName !== draft.gen.name) draft.gen.setName(validName)
-      this.allDrafts.push(draft)
+      try {
+        if (
+          config == null ||
+          typeof config !== 'object' ||
+          typeof (config as StoredSpriteResourceGen).spriteId !== 'string'
+        ) {
+          throw new Error('Invalid sprite resource draft config')
+        }
+        const stored = config as StoredSpriteResourceGen
+        const sprite = this.project.sprites.find((s) => s.id === stored.spriteId)
+        if (sprite == null) continue
+        const owner = this.owner(sprite)
+        const draft = SpriteResourceGen.load(this.i18n, owner, this.project, stored, files)
+        const validName =
+          draft.gen instanceof CostumeGen
+            ? ensureValidCostumeName(draft.gen.name, owner)
+            : ensureValidAnimationName(draft.gen.name, owner)
+        if (validName !== draft.gen.name) draft.gen.setName(validName)
+        this.allDrafts.push(draft)
+      } catch (err) {
+        capture(err, 'Failed to load sprite resource draft')
+      }
     }
   }
 }

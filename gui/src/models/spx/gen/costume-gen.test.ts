@@ -536,4 +536,32 @@ describe('CostumeGen', () => {
     loaded.dispose()
     project.dispose()
   })
+
+  it('handles restored generate task failure without unhandled rejections', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'cape', description: 'Cape' } })
+
+    let failTask!: () => void
+    const paused = new Promise<void>((resolve) => {
+      failTask = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.GenerateCostume, async function* () {
+      await paused
+      throw new Error('restored costume failure')
+    })
+
+    const original = gen.generate().catch(() => {})
+    await flushPromises()
+    const [rawConfig, rawFiles] = gen.export()
+    const loaded = CostumeGen.load(i18n, sprite, project, sndConfig(rawConfig), sndFiles(rawFiles))
+    failTask()
+    await original
+    await flushPromises()
+
+    expect(loaded.generateState.status).toBe('failed')
+    gen.dispose()
+    loaded.dispose()
+    project.dispose()
+  })
 })

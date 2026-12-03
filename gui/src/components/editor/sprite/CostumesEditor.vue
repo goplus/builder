@@ -76,13 +76,21 @@ export class CostumesEditorState {
   get selected() {
     return this.selectedDraft == null ? this.getSprite()?.defaultCostume ?? null : null
   }
-  /** Select a costume by its ID */
+  /** Select a costume or draft by its ID */
   select(id: string) {
     const draft = this.drafts.find((d) => d.id === id)
-    this.draftId.value = draft?.id ?? null
-    if (draft == null) {
-      const sprite = this.getSprite()
-      if (sprite != null && sprite.costumes.some((c) => c.id === id)) sprite.setDefaultCostume(id)
+    if (draft != null) {
+      this.draftId.value = draft.id
+      return
+    }
+    const sprite = this.getSprite()
+    if (sprite != null && sprite.costumes.some((c) => c.id === id)) {
+      // Preserve draftId when router sync selects the adopted costume sharing the same ID,
+      // so undoing adoption returns selection to the restored draft.
+      if (this.draftId.value !== id) this.draftId.value = null
+      sprite.setDefaultCostume(id)
+    } else {
+      this.draftId.value = null
     }
   }
   /** Select a costume by its name */
@@ -92,7 +100,7 @@ export class CostumesEditorState {
       capture(new Error(`Costume with name "${name}" not found`))
       return
     }
-    this.select(costume.id)
+    if (this.selected?.id !== costume.id) this.select(costume.id)
   }
 }
 </script>

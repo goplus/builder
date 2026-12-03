@@ -70,7 +70,11 @@ export function useBackdropGenModal() {
 export function useAddAssetFromLibrary() {
   const editorCtx = useEditorCtx()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
-  return async function addAssetFromLibrary<T extends AssetType>(project: SpxProject, type: T) {
+  return async function addAssetFromLibrary<T extends AssetType>(
+    project: SpxProject,
+    type: T,
+    options?: { onGenerated?: (sprite: Sprite) => void }
+  ) {
     const generated = new Set<Sprite>()
     const models = (await invokeAssetLibraryModal({
       project,
@@ -98,6 +102,7 @@ export function useAddAssetFromLibrary() {
     for (const model of models) {
       if (model instanceof Sprite && generated.has(model)) {
         void editorCtx.state.genState.spriteResources.suggest(model)
+        options?.onGenerated?.(model)
       }
     }
     return models
@@ -166,9 +171,7 @@ export function useAddCostumeFromLocalFile() {
       confirmText: { en: 'Add', zh: '添加' }
     })
     await editorCtx.state.history.doAction({ name: actionMessage }, async () => {
-      const owner = editorCtx.state.genState.spriteResources.owner(sprite)
       for (const costume of costumes) {
-        costume.setName(assetName.ensureValidCostumeName(costume.name, owner))
         sprite.addCostume(costume)
       }
     })
@@ -235,9 +238,7 @@ export function useAddAnimationByGroupingCostumes() {
     const action = { name: { en: 'Group costumes as animation', zh: '合并造型为动画' } }
     return editorCtx.state.history.doAction(action, () => {
       const costumes = selectedCostumes.map((costume) => costume.clone())
-      const owner = editorCtx.state.genState.spriteResources.owner(sprite)
-      const name = assetName.ensureValidAnimationName(i18n.t(resourceAnimationName) + '1', owner)
-      const animation = Animation.create(name, costumes)
+      const animation = Animation.create(i18n.t(resourceAnimationName) + '1', costumes)
       sprite.addAnimation(animation)
       if (removeCostumes) {
         for (let i = selectedCostumes.length - 1; i >= 0; i--) {
@@ -329,11 +330,7 @@ export function useRenameCostume() {
       target: {
         name: costume.name,
         validateName(name) {
-          const owner =
-            costume.parent instanceof Sprite
-              ? editorCtx.state.genState.spriteResources.owner(costume.parent)
-              : costume.parent
-          return assetName.validateCostumeName(name, owner)
+          return assetName.validateCostumeName(name, costume.parent)
         },
         async applyName(newName) {
           const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
@@ -383,9 +380,7 @@ export function useRenameAnimation() {
       target: {
         name: animation.name,
         validateName(name) {
-          const owner =
-            animation.sprite != null ? editorCtx.state.genState.spriteResources.owner(animation.sprite) : null
-          return assetName.validateAnimationName(name, owner)
+          return assetName.validateAnimationName(name, animation.sprite)
         },
         async applyName(newName) {
           const action = { name: { en: 'Rename animation', zh: '重命名动画' } }

@@ -9,6 +9,7 @@ export type PhaseStateFailed<R> = Extract<PhaseState<R>, { status: 'failed' }>
 
 const props = defineProps<{
   stateFailed: PhaseStateFailed<unknown>
+  back?: () => void
 }>()
 
 const quotaExceededMeta = computed(() => {
@@ -21,7 +22,7 @@ const quotaExceededMeta = computed(() => {
 </script>
 
 <template>
-  <UIError>
+  <UIError :back="back">
     <div>{{ $t(stateFailed.error.userMessage) }}</div>
     <template v-if="quotaExceededMeta != null" #sub-message>
       <QuotaExceededCountdown :quota-exceeded-meta="quotaExceededMeta" />

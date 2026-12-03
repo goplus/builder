@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { CostumeGen } from '@/models/spx/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/spx/gen/sprite-resource-gen'
@@ -18,11 +18,26 @@ const props = defineProps<{ draft: SpriteResourceGen }>()
 const adoptResource = useAdoptSpriteResourceGen()
 const gen = computed(() => props.draft.gen)
 const phase = computed(() => (gen.value instanceof CostumeGen ? gen.value.generateState : gen.value.generateVideoState))
+const generationFailed = computed(() => phase.value.status === 'failed' && !(phase.value.error instanceof Cancelled))
+const finishFailed = computed(
+  () => gen.value.finishState.status === 'failed' && !(gen.value.finishState.error instanceof Cancelled)
+)
 const [image, loadingImage] = useRenderableImageUrl(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
-const adopt = useMessageHandle(() => adoptResource(props.draft), {
-  en: 'Failed to add resource',
-  zh: '添加资源失败'
-})
+const adopt = useMessageHandle(
+  async () => {
+    try {
+      await adoptResource(props.draft)
+    } catch (err) {
+      // `gen.finishState` already renders an inline cover error with Retry/Back.
+      if (gen.value.finishState.status === 'failed') return
+      throw err
+    }
+  },
+  {
+    en: 'Failed to add resource',
+    zh: '添加资源失败'
+  }
+)
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const discard = useMessageHandle(async () => {
@@ -41,6 +56,16 @@ const discard = useMessageHandle(async () => {
 const canAdopt = computed(
   () => props.draft.hasMedia && (gen.value instanceof CostumeGen || gen.value.framesConfig != null)
 )
+const versionLabel = computed(() => {
+  if (generationFailed.value) return { en: 'Generation failed', zh: '生成失败' }
+  if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
+  return props.draft.index < 0
+    ? { en: 'Not generated', zh: '未生成' }
+    : { en: `Version ${props.draft.index + 1}`, zh: `第 ${props.draft.index + 1} 版` }
+})
+const backToCurrentVersion = computed(() =>
+  props.draft.versions.length > 0 && props.draft.index >= 0 ? () => props.draft.select(props.draft.index) : undefined
+)
 </script>
 
 <template>
@@ -53,23 +78,19 @@ const canAdopt = computed(
             type="white"
             shape="square"
             size="medium"
+            :title="$t({ en: 'Previous version', zh: '上一版' })"
             :disabled="draft.busy || draft.index < 0"
             @click="draft.previousVersion()"
           >
             <template #icon><UIIcon type="angleLeft" /></template>
           </UIButton>
-          <span class="text-sm text-text tabular-nums" aria-live="polite">{{
-            $t(
-              draft.index < 0
-                ? { en: 'Not generated', zh: '未生成' }
-                : { en: `Version ${draft.index + 1}`, zh: `第 ${draft.index + 1} 版` }
-            )
-          }}</span>
+          <span class="text-sm text-text tabular-nums" aria-live="polite">{{ $t(versionLabel) }}</span>
           <UIButton
             v-radar="{ name: 'next-version', desc: 'Show the next generation' }"
             type="white"
             shape="square"
             size="medium"
+            :title="$t({ en: 'Next version', zh: '下一版' })"
             :disabled="draft.busy || draft.index >= draft.versions.length - 1"
             @click="draft.nextVersion()"
           >
@@ -99,10 +120,14 @@ const canAdopt = computed(
       </template>
     </div>
     <div class="relative w-full max-w-160 min-h-32 flex-1 overflow-hidden rounded-md">
-      <GenStateFailed v-if="phase.status === 'failed'" :state-failed="phase" />
+      <GenStateFailed
+        v-if="generationFailed && phase.status === 'failed'"
+        :state-failed="phase"
+        :back="backToCurrentVersion"
+      />
       <template v-else>
         <UIImg
-          v-if="gen instanceof CostumeGen && image != null"
+          v-if="gen instanceof CostumeGen && gen.image != null"
           class="h-full w-full"
           :src="image"
           :loading="loadingImage"
@@ -116,7 +141,9 @@ const canAdopt = computed(
           :frames-config="gen.framesConfig"
           @update:frames-config="gen.setFramesConfig($event)"
         />
-        <UIEmpty v-else-if="phase.status === 'initial'" size="large" img="box"><template #default /></UIEmpty>
+        <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
+          <template #default />
+        </UIEmpty>
         <GenLoading v-if="phase.status === 'running'" cover>
           {{
             $t(
@@ -135,7 +162,7 @@ const canAdopt = computed(
           )
         }}</GenLoading>
         <UIError
-          v-else-if="gen.finishState.status === 'failed'"
+          v-else-if="finishFailed && gen.finishState.status === 'failed'"
           cover
           :retry="adopt.fn"
           :back="() => gen.resetFinishState()"
@@ -143,7 +170,7 @@ const canAdopt = computed(
         >
       </template>
     </div>
-    <div class="w-full max-w-160 shrink-0" :inert="adopt.isLoading.value">
+    <div class="w-full max-w-160 shrink-0" :inert="adopt.isLoading.value || gen.finishState.status === 'running'">
       <p
         v-if="draft.suggested && draft.versions.length === 0 && phase.status === 'initial'"
         class="mb-2 text-center text-sm text-hint-2"

@@ -442,4 +442,86 @@ describe('sprite generation in the editor', () => {
     expect(names).toHaveLength(2)
     expect(new Set(names).size).toBe(2)
   })
+
+  it('skips corrupted drafts on load without blocking project loading or sibling drafts', async () => {
+    const { project, state, gen } = await setup()
+    const sprite = await gen.finishWithDefaultCostume()
+    project.addSprite(sprite)
+    const report = vi.spyOn(exception, 'capture')
+
+    // Invalid JSON in index.json
+    await state.spriteResources.load({
+      'gen/sprite-resources/index.json': files.fromText('index.json', '{not-json')
+    })
+    expect(state.spriteResources.drafts).toHaveLength(0)
+    expect(report).toHaveBeenCalled()
+
+    // Non-array index.json
+    report.mockClear()
+    await state.spriteResources.load({
+      'gen/sprite-resources/index.json': files.fromConfig('index.json', { unexpected: true })
+    })
+    expect(state.spriteResources.drafts).toHaveLength(0)
+    expect(report).toHaveBeenCalled()
+
+    // One corrupt entry alongside one valid entry
+    report.mockClear()
+    const valid = state.spriteResources.addCostume(sprite)
+    const exported = state.spriteResources.export()
+    const validConfigs = (await files.toConfig(exported['gen/sprite-resources/index.json']!)) as unknown[]
+    exported['gen/sprite-resources/index.json'] = files.fromConfig('index.json', [
+      { id: 'broken', spriteId: sprite.id, current: { type: 'costume', config: {} }, versions: [], index: -1 },
+      ...validConfigs
+    ])
+    await state.spriteResources.load(exported)
+    expect(state.spriteResources.drafts.map((d) => d.id)).toEqual([valid.id])
+    expect(report).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels in-flight generation tasks when their sprite is removed while keeping completed versions for undo', async () => {
+    const { project, state, gen } = await setup()
+    const sprite = await gen.finishWithDefaultCostume()
+    project.addSprite(sprite)
+    const draft = state.spriteResources.addCostume(sprite)
+    expect.assert(draft.gen instanceof CostumeGen)
+    await draft.gen.generate()
+    expect(draft.versions).toHaveLength(1)
+
+    let resumeTask!: () => void
+    const paused = new Promise<void>((resolve) => {
+      resumeTask = resolve
+    })
+    api.registerTaskHandler(aigc.TaskType.GenerateCostume, async function* (_task, _params, defaultHandler) {
+      await paused
+      yield* defaultHandler()
+    })
+
+    const running = draft.gen.generate().catch((err) => err)
+    await api.waitForTaskCount(2)
+    const history = new History(project)
+    await history.doAction({ name: { en: 'Remove', zh: '删除' } }, () => project.removeSprite(sprite.id))
+    resumeTask()
+    expect(await running).toBeInstanceOf(Cancelled)
+    expect([...api.tasks.values()].at(-1)?.task.status).toBe(aigc.TaskStatus.Cancelled)
+
+    await history.undo()
+    expect(state.spriteResources.drafts.find((d) => d.id === draft.id)?.versions).toHaveLength(1)
+  })
+
+  it('resolves name collisions automatically when adopting a draft whose name was taken by an ordinary resource', async () => {
+    const { project, state, gen } = await setup()
+    const sprite = await gen.finishWithDefaultCostume()
+    project.addSprite(sprite)
+    const draft = state.spriteResources.addCostume(sprite)
+    draft.gen.setName('Cape')
+    expect.assert(draft.gen instanceof CostumeGen)
+    await draft.gen.generate()
+    // An ordinary costume takes the same name before adoption.
+    sprite.addCostume(new Costume('Cape', files.fromText('cape.png', 'img')))
+
+    const adopted = await state.spriteResources.adopt(draft, new History(project))
+    expect(adopted.name).not.toBe('Cape')
+    expect(sprite.costumes.map((c) => c.name)).toContain('Cape')
+    expect(sprite.costumes.map((c) => c.name)).toContain(adopted.name)
+  })
 })

@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid'
 import { cloneDeep } from 'lodash'
 import { shallowReactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
+import { capture } from '@/utils/exception'
 import type { I18n } from '@/utils/i18n'
 import { encodePathSegment } from '@/utils/path'
 import type { Files } from '../../common/file'
@@ -25,6 +26,16 @@ export type StoredSpriteResourceGen = {
   current: Generation
   versions: Version[]
   index: number
+}
+
+function isValidGeneration(value: unknown): value is Generation {
+  if (value == null || typeof value !== 'object') return false
+  const generation = value as Partial<Generation>
+  return (
+    (generation.type === 'costume' || generation.type === 'animation') &&
+    generation.config != null &&
+    typeof generation.config === 'object'
+  )
 }
 
 function omitResultFiles(files: Files, resultPrefix: string): Files {
@@ -66,17 +77,23 @@ function restore(
 
 /** Generation and selectable results for one pending resource of an adopted sprite. */
 export class SpriteResourceGen extends Disposable {
+  /** Completed generation snapshots available for version switching, ordered oldest to newest. */
   versions = shallowReactive<Array<Version & { files: Files }>>([])
+  /** ID of the sprite this draft belongs to. */
   readonly spriteId: string
-  /** A selection of -1 restores the initial input without a generated result. */
+  /** Index of the currently selected version in `versions`, or `-1` for the ungenerated initial input. */
   index = -1
 
   constructor(
     private i18n: I18n,
     private project: SpxProject,
+    /** Active generation model backing the current view and settings form. */
     public gen: Gen,
+    /** Whether this draft was auto-suggested after sprite creation. */
     readonly suggested = false,
+    /** Sprite animation states to bind automatically when an animation draft is adopted. */
     readonly boundStates: State[] = [],
+    /** Stable draft identifier used for storage paths, routing, and undo/redo selection continuity. */
     readonly id = nanoid()
   ) {
     super()
@@ -87,6 +104,7 @@ export class SpriteResourceGen extends Disposable {
     return self
   }
 
+  /** Whether any enrichment, generation, or adoption-finish work is currently running. */
   get busy() {
     const gen = this.gen
     return (
@@ -96,10 +114,12 @@ export class SpriteResourceGen extends Disposable {
     )
   }
 
+  /** Whether the active generation currently has a previewable image or video. */
   get hasMedia() {
     return this.gen instanceof CostumeGen ? this.gen.image != null : this.gen.video != null
   }
 
+  /** Reference costume recorded on the currently selected version, used for pivot alignment on adoption. */
   get versionReferenceCostume() {
     const version = this.versions[this.index]
     if (version == null) return null
@@ -150,6 +170,7 @@ export class SpriteResourceGen extends Disposable {
     )
   }
 
+  /** Moves to the previous version, or restores the current version after a failed regeneration. */
   previousVersion() {
     if (this.index < 0) return
     if (!this.hasMedia) {
@@ -160,10 +181,12 @@ export class SpriteResourceGen extends Disposable {
     this.select(this.index - 1)
   }
 
+  /** Moves to the next generated version when available. */
   nextVersion() {
     this.select(this.index + 1)
   }
 
+  /** Selects a version by index (`-1` restores the initial input without media). */
   select(index: number) {
     const version = this.versions[index === -1 ? 0 : index]
     if (this.busy || version == null) return
@@ -197,12 +220,14 @@ export class SpriteResourceGen extends Disposable {
     this.observe(gen)
   }
 
+  /** Discards all generated versions and resets to the initial input. */
   discard() {
     if (this.busy || this.versions.length === 0) return
     this.select(-1)
     this.versions.splice(0)
   }
 
+  /** Serializes the draft state and all version snapshots into config and project files. */
   export(): [StoredSpriteResourceGen, Files] {
     const [current, files] = snapshot(this.gen, this.path)
     const versions = this.versions.map(({ path, generation, files: media }) => {
@@ -223,6 +248,7 @@ export class SpriteResourceGen extends Disposable {
     ]
   }
 
+  /** Restores a `SpriteResourceGen` draft from stored config and files. */
   static load(
     i18n: I18n,
     owner: Sprite | SpriteResourceOwner,
@@ -230,13 +256,28 @@ export class SpriteResourceGen extends Disposable {
     stored: StoredSpriteResourceGen,
     files: Files
   ) {
-    const gen = restore(i18n, owner, project, stored.current, files, `gen/sprite-resources/${stored.id}`)
-    const draft = new SpriteResourceGen(i18n, project, gen, stored.suggested, stored.boundStates, stored.id)
-    for (const version of stored.versions) {
-      const media = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(version.path + '/')))
-      draft.versions.push({ ...version, files: media })
+    if (typeof stored.id !== 'string' || stored.id === '') {
+      throw new Error('id expected in sprite resource draft config')
     }
-    draft.index = Math.min(Math.max(stored.index, -1), draft.versions.length - 1)
+    if (!isValidGeneration(stored.current)) {
+      throw new Error(`invalid current generation in sprite resource draft ${stored.id}`)
+    }
+    const gen = restore(i18n, owner, project, stored.current, files, `gen/sprite-resources/${stored.id}`)
+    const suggested = Boolean(stored.suggested)
+    const boundStates = Array.isArray(stored.boundStates) ? stored.boundStates : []
+    const draft = new SpriteResourceGen(i18n, project, gen, suggested, boundStates, stored.id)
+    const versions = Array.isArray(stored.versions) ? stored.versions : []
+    for (const version of versions) {
+      if (version == null || typeof version.path !== 'string' || !isValidGeneration(version.generation)) {
+        capture(new Error(`Invalid version entry in sprite resource draft ${stored.id}`))
+        continue
+      }
+      const media = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(version.path + '/')))
+      draft.versions.push({ path: version.path, generation: version.generation, files: media })
+    }
+    const storedIndex =
+      typeof stored.index === 'number' && Number.isFinite(stored.index) ? Math.trunc(stored.index) : -1
+    draft.index = Math.min(Math.max(storedIndex, -1), draft.versions.length - 1)
     return draft
   }
 }

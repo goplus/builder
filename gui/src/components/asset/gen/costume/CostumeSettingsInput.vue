@@ -18,10 +18,12 @@ const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
   en: 'Failed to enrich costume details',
   zh: '丰富造型细节失败'
 }).fn
+const isGenerating = computed(() => props.gen.generateState.status === 'running')
+const isFinishing = computed(() => props.gen.finishState.status === 'running')
+const disabled = computed(() => isGenerating.value || isFinishing.value)
 const buttonDisabled = computed(
-  () => props.gen.enrichState.status === 'running' || props.gen.settings.description === ''
+  () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
 )
-const submitting = computed(() => props.gen.generateState.status === 'running')
 const submitText = computed(() => {
   if (props.gen.generateState.status === 'initial') return { en: 'Generate', zh: '生成' }
   return { en: 'Regenerate', zh: '重新生成' }
@@ -37,7 +39,7 @@ const submitText = computed(() => {
     :description="gen.settings.description"
     :enriching="gen.enrichState.status === 'running'"
     :readonly="readonly"
-    :disabled="submitting"
+    :disabled="disabled"
     @update:description="gen.setSettings({ description: $event })"
     @enrich="handleEnrich"
   >
@@ -60,7 +62,7 @@ const submitText = computed(() => {
           desc: 'Click to generate a costume'
         }"
         :disabled="buttonDisabled"
-        :loading="submitting"
+        :loading="isGenerating"
         @click="gen.generate()"
       >
         {{ $t(submitText) }}

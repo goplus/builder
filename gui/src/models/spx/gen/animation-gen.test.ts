@@ -732,4 +732,71 @@ describe('AnimationGen', () => {
     loaded.dispose()
     project.dispose()
   })
+
+  it.each(['cancel', 'dispose'] as const)(
+    'aborts video upload and does not start frame extraction after %s during finish',
+    async (action) => {
+      let resolveUpload!: (url: string) => void
+      const upload = new Promise<string>((resolve) => {
+        resolveUpload = resolve
+      })
+      const saveFile = mockSaveFile()
+      const project = makeSpxProject()
+      const sprite = Sprite.create('TestSprite', '')
+      const costume = new Costume('default', mockFile('default.png'))
+      sprite.addCostume(costume)
+      const gen = new AnimationGen(i18n, sprite, project, {
+        settings: { name: 'walk' },
+        referenceCostumeId: costume.id,
+        video: mockFile('video.mp4'),
+        framesConfig: { startTime: 0, duration: 1000, interval: 200 }
+      })
+      saveFile.mockReturnValueOnce(upload)
+
+      const pending = gen.finish().catch((err) => err)
+      await flushPromises()
+      if (action === 'cancel') await gen.cancel()
+      else gen.dispose()
+
+      expect(saveFile.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true)
+      resolveUpload('kodo://mock-bucket/video.mp4')
+      expect(await pending).toBeInstanceOf(Error)
+      expect(aigcMock.tasks.size).toBe(0)
+      gen.dispose()
+      project.dispose()
+    }
+  )
+
+  it('handles restored video and extraction task failures without unhandled rejections', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const costume = new Costume('default', mockFile('default.png'))
+    sprite.addCostume(costume)
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk' },
+      referenceCostumeId: costume.id
+    })
+
+    let failVideo!: () => void
+    const paused = new Promise<void>((resolve) => {
+      failVideo = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* () {
+      await paused
+      throw new Error('restored video failure')
+    })
+
+    const original = gen.generateVideo().catch(() => {})
+    await flushPromises()
+    const [rawConfig, rawFiles] = gen.export()
+    const loaded = AnimationGen.load(i18n, sprite, project, sndConfig(rawConfig), sndFiles(rawFiles))
+    failVideo()
+    await original
+    await flushPromises()
+
+    expect(loaded.generateVideoState.status).toBe('failed')
+    gen.dispose()
+    loaded.dispose()
+    project.dispose()
+  })
 })
