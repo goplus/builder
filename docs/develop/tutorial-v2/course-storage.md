@@ -1,56 +1,91 @@
 # Course storage
 
-A course uses the ordinary Project APIs for creation, editing, visibility and releases. Its immutable Project type selects its file format. A `guided-course` project defines a Guided lesson. A `playground-course` project contains an XGo Tutorial program, its assets and the embedded learner project. The backend stores each project's file map and the editor interprets its files. See the [example Playground course](./example-tutorial-course/).
+## Goals
 
-The course detail page is at `/project/:owner/:name`. Its Start button opens `/project/:owner/:name/start`. Guided continues at the XBuilder path in its `index.json`. Playground opens `/project/:owner/:name/playground`, optionally followed by the path within the exercise editor. Learning uses the latest release of a public project when one exists, and otherwise uses the current project if the viewer can access it.
+A Course is persisted as metadata plus an opaque content document. In particular, a Playground Course is an XGo Tutorial project whose internal directory structure, configuration and assets will become more complex and evolve independently of the database schema.
 
-The course editor exports its working draft as a single `.xbp` file. Importing an XBP of the same course type replaces the draft files, title, cover, description, instructions and settings of the open project. A Guided XBP carries the entrypoint that refers to its example Game. To transfer the example Game along with its lessons, export the series archive.
+The database therefore owns Course identity, ownership, kind and display metadata, but does not interpret or validate kind-specific content. The frontend and other consumers load that content into typed models and enforce the applicable content-format contract.
 
-## Series membership
+A Course Series contains courses of exactly one kind. This design does not introduce draft/published revisions, persisted runtime sessions or unfinished-course progress. A saved Course is immediately available for learning.
 
-Series read and write APIs identify each course by its project full name, such as `curator/first-flight`. A series has an ordered `courses` list and optional units. Each unit has an `id`, a title and its own ordered `courses` list. When the series has units, concatenating their lists in order must reproduce the series list. An empty unit keeps its identity and its place in the series.
+## Tables
 
-To edit units or change the courses in a series that already has units, send both `units` and `courses` in the PATCH request. To remove the last unit, send `units: []` and the course names to keep in order. An undivided series accepts `courses` alone. Edits to the series title, cover, description or display order can omit both fields.
+### `course`
 
-Series management requires `canManageCourses`. When assigning members, the server checks that each project exists, belongs to the series owner, matches the series kind and belongs to at most one series. The database stores membership by Project ID, so renaming a project preserves its place in the series. Subsequent reads return its current full name. Course Management creates private projects and adds them to the chosen series.
+Stores both common fields and kind-specific content.
 
-When opened from a series, the editor at `/editor/:owner/:name` and both learning routes take `?series=<seriesID>`. They verify membership before offering series navigation. A Guided session keeps the series as it follows the learner to other pages. Editor preview uses the author's draft and can preview adjacent courses from their working copies.
+| Column       | Type          | Constraint                         |
+| ------------ | ------------- | ---------------------------------- |
+| `id`         | `bigint`      | Primary key                        |
+| `created_at` | `timestamptz` | Not null                           |
+| `updated_at` | `timestamptz` | Not null                           |
+| `owner_id`   | `bigint`      | Not null, foreign key to `user.id` |
+| `kind`       | `text`        | Not null, `guided` or `playground` |
+| `title`      | `text`        | Not null                           |
+| `thumbnail`  | `text`        | Not null, universal URL            |
+| `content`    | `jsonb`       | Not null                           |
 
-Series reads omit deleted projects and projects the viewer cannot access from both the series and unit lists. To retrieve the projects themselves, use `GET /course-series/{courseSeriesID}/courses`. It returns visible projects in lesson order and accepts `pageIndex` and `pageSize`. An ordinary Project deletion may leave a stored ID until membership is edited. When an author deletes a whole series through Course Management, the application deletes its projects first.
+`kind` is immutable after creation. Current Course-listing paths filter by owner or resolve Course IDs from a Course Series, so they do not require a new `kind` index. Existing indexes, including the index on `owner_id`, remain unchanged.
 
-Before deploying this version, export the existing series from the old application. Convert those packages and import them into the new application after deployment. The new application stores series in `course_series_v2`, where member IDs refer to Projects. During the rolling deployment, older instances continue to use `course` and `course_series`. The following release can drop both old tables once all older instances have stopped.
+For a Guided Course, `content` contains the Guided Course data exposed by `GuidedCourse.content` in the HTTP contract.
 
-## Series archives
+For a Playground Course, `content` is a `FileCollection`: a JSON object from file path to universal URL. The referenced files form the Tutorial project. Its directory layout and configuration schemas are owned by the Tutorial Class Framework contract and remain opaque to Course APIs and storage. Binary objects and file bodies remain in the existing file service and Kodo; PostgreSQL stores only the file-path-to-URL collection.
 
-Course Management exports a `.xbcs.zip` file. Its root `course-series.json` describes the series and references files inside the ZIP. The Guided series below has one lesson, one empty unit and one example Game.
+See the [example Tutorial Course project](./example-tutorial-course/) for a concrete directory before its paths are converted into a persisted `FileCollection`.
 
-```json
-{
-  "format": "xbuilder-course-series",
-  "version": 4,
-  "courseSeries": {
-    "kind": "guided",
-    "title": "First steps",
-    "description": "Explore the example game.",
-    "order": 1,
-    "thumbnail": { "path": "thumbnails/course-series.png" }
-  },
-  "courses": [{ "path": "courses/0.xbp" }],
-  "units": [
-    { "title": "Getting started", "courseCount": 1 },
-    { "title": "Next steps", "courseCount": 0 }
-  ],
-  "projects": [{ "owner": "curator", "name": "example", "path": "projects/0.xbp" }]
-}
-```
+Keeping `content` opaque has these consequences:
 
-The order of `courses` is the lesson order. Each unit takes the next `courseCount` lessons. Series with no units can omit `units`. A course XBP contains the course project's working files and display metadata, including its title and cover. Playground assets and the embedded exercise stay at their project-relative paths inside that XBP.
+- changes to the Tutorial project format do not require database migrations;
+- the API can preserve and return evolved content formats without understanding them;
+- consumers must apply the Tutorial Class Framework's format contract and construct their own typed models;
+- relational constraints cannot enforce kind-specific content fields, so validation belongs at API/editor boundaries.
 
-For Guided, `projects` identifies the Games opened by lesson entrypoints such as `/editor/curator/example/sprites/Lita/code`. The archive contains one XBP per referenced Game, using its latest public release when available. On import, the author gets a public, released copy of each example. All lessons that shared an example point to the same copy, keeping the editor subpath, query and fragment.
+### `course_series`
 
-A course entry may include its source `owner` and `name`. The importing account owns the new projects. If a course has no name, import assigns `course-<destinationSeriesID>-<ordinal>`, counting from 1 across all units. A name collision gets a numeric suffix. By default the imported courses are private. Selecting the initial-release option makes all courses in the import public and publishes their first release.
+The existing table keeps its metadata and ordered `course_ids` collection, with added columns:
 
-Importing a new series restores its archived `order` when present. Replacing an existing series preserves its ID and position. After the replacement succeeds, Course Management removes the previous course projects. Example Games are separate projects that their owner can continue to use.
+| Column  | Type    | Constraint                         |
+| ------- | ------- | ---------------------------------- |
+| `kind`  | `text`  | Not null, `guided` or `playground` |
+| `units` | `jsonb` | Not null, a JSON array             |
+
+Kind-filtered Course Series lists retain the existing default ordering by `order` and `id`. Add an index on `(kind, order, id)` for this new query path. Existing indexes, including `(owner_id, order, id)`, remain unchanged.
+
+`units` divides a Course Series into units, in order: each element is `{"id": "...", "title": "...", "courseIDs": [<course ID>, ...]}`. The array is empty for a Series that is not divided. A unit's ID is unique within its Series; the client that creates the unit chooses it, and it is stored as given. A unit is a titled run of the Series' Courses: when `units` is not empty, the course IDs of the units joined in unit order equal `course_ids`, so every Course of the Series is in exactly one unit, and `course_ids` stays the single order learners follow, across units. Units are not referenced on their own and are always read and written with their Series, so they live in its row rather than in a table of their own.
+
+## Write transactions and invariants
+
+Creating or updating a Course writes one `course` row. The API validates only the stable outer contract, including the immutable `kind` and that `content` is valid JSON of the expected top-level type. It does not project Course-content fields into columns or couple writes to a particular content-format version.
+
+Creating or updating a Course Series follows the existing course-locking order:
+
+1. Normalize, sort and deduplicate the requested `courseIDs`.
+2. Lock the referenced `course` rows in ID order.
+3. Verify that every Course exists.
+4. Verify that every Course kind equals `course_series.kind`.
+5. Lock the Course Series row when updating it.
+6. Requested units and `courseIDs` each replace only themselves. If the Series is divided into units after the write, refuse it unless the Courses of its units, joined in order, are its Courses.
+7. Write `course_ids`, `units` and other Series fields.
+
+This prevents a Course deletion or concurrent Series update from invalidating the kind check between validation and write.
+
+Deleting a Course locks the Series that hold it, in ID order, and takes the Course out of their `course_ids` and of their units in the same transaction.
+
+## Migration from the current schema
+
+All existing courses are Guided Courses, so migration can be deterministic:
+
+1. Add `course.kind` as non-null with temporary default `guided`.
+2. Add nullable `course.content`.
+3. Backfill `content` from each row's existing `entrypoint` and `prompt`.
+4. Make `content` non-null.
+5. Add `course_series.kind` as non-null with temporary default `guided`.
+6. Add `course_series.units` as non-null with temporary default `[]`: every existing Series is undivided.
+7. Add the `course_series (kind, order, id)` index.
+8. Remove `course.entrypoint` and `course.prompt` after the application reads Guided Course data from `content`.
+9. Remove the temporary defaults if Course creation must always provide kind explicitly.
+
+No Course IDs or Course Series ordering changes during migration.
 
 ## Optional video dimensions
 

@@ -1,4 +1,42 @@
+import type { FileCollection } from "./base";
+
 export type CourseKind = "guided" | "playground";
+
+export type CourseBase = {
+  id: string;
+  owner: string;
+  kind: CourseKind;
+  title: string;
+  thumbnail: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type GuidedCourse = CourseBase & {
+  kind: "guided";
+  content: {
+    entrypoint: string;
+    prompt: string;
+  };
+};
+
+/** Current unsaved Playground Course content used to generate its Copilot context. */
+export type GeneratePlaygroundCourseCopilotContextParams = Pick<
+  PlaygroundCourse,
+  "title" | "thumbnail" | "content"
+>;
+
+export type GeneratePlaygroundCourseCopilotContextResult = {
+  copilotContext: string;
+};
+
+export type PlaygroundCourse = CourseBase & {
+  kind: "playground";
+  /** An opaque Tutorial-project file collection. */
+  content: FileCollection;
+};
+
+export type Course = GuidedCourse | PlaygroundCourse;
 
 export type CourseSeries = {
   id: string;
@@ -7,11 +45,10 @@ export type CourseSeries = {
   title: string;
   thumbnail: string;
   description: string;
-  /** Project full names in lesson order, such as `curator/first-flight`. */
-  courses: string[];
+  courseIDs: string[];
   /**
-   * Units the series is divided into, empty if it is not. Their course project full names,
-   * joined in unit order, are `courses`.
+   * Units the series is divided into, empty if it is not. Their course IDs,
+   * joined in unit order, are `courseIDs`.
    */
   units: CourseSeriesUnit[];
   order: number;
@@ -24,22 +61,40 @@ export type CourseSeriesUnit = {
   /** Identifier of the unit within its series, chosen by the client that creates it. */
   id: string;
   title: string;
-  /** Project full names in unit order. */
-  courses: string[];
+  courseIDs: string[];
 };
 
+export type AddCourseParams =
+  | Pick<GuidedCourse, "kind" | "title" | "thumbnail" | "content">
+  | Pick<PlaygroundCourse, "kind" | "title" | "thumbnail" | "content">;
+export type UpdateCourseParams =
+  | Pick<GuidedCourse, "title" | "thumbnail" | "content">
+  | Pick<PlaygroundCourse, "title" | "thumbnail" | "content">;
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
-  "kind" | "title" | "thumbnail" | "description" | "courses" | "order"
+  "kind" | "title" | "thumbnail" | "description" | "courseIDs" | "order"
 > & { units?: CourseSeriesUnit[] };
-/** A series that already has units requires both fields when updating its courses. */
 export type UpdateCourseSeriesParams = Partial<
-  Pick<CourseSeries, "title" | "thumbnail" | "description" | "order">
-> &
-  (
-    | { courses?: string[]; units?: never }
-    | Pick<CourseSeries, "courses" | "units">
-  );
+  Pick<
+    CourseSeries,
+    "title" | "thumbnail" | "description" | "courseIDs" | "order"
+  > & {
+    /**
+     * Replaces the units. While the series is divided into units, their courses joined in unit order must be its
+     * courses, whether given in `courseIDs` or kept.
+     */
+    units: CourseSeriesUnit[];
+  }
+>;
+
+export type ListCoursesParams = {
+  kind?: CourseKind;
+  courseSeriesID?: string;
+  pageIndex: number;
+  pageSize: number;
+  orderBy?: "createdAt" | "updatedAt" | "sequenceInCourseSeries";
+  sortOrder?: "asc" | "desc";
+};
 
 export type ListCourseSeriesParams = {
   kind?: CourseKind;
@@ -54,17 +109,44 @@ export type ByPage<T> = {
   data: T[];
 };
 
-/** Series APIs return the standard Project representation defined in OpenAPI. */
-export interface CourseApis<Project> {
+/** HTTP APIs provided by builder-backend for Course and Course Series data. */
+export interface CourseApis {
+  /** `POST /user/courses/playground/copilot-context`. Generates an editable context. */
+  generatePlaygroundCourseCopilotContext(
+    params: GeneratePlaygroundCourseCopilotContextParams,
+    signal?: AbortSignal,
+  ): Promise<GeneratePlaygroundCourseCopilotContextResult>;
+
+  /** `GET /courses/{courseID}` */
+  getCourse(id: string, signal?: AbortSignal): Promise<Course>;
+
+  /** `GET /courses` */
+  listCourses(
+    params: ListCoursesParams,
+    signal?: AbortSignal,
+  ): Promise<ByPage<Course>>;
+
+  /** `GET /user/courses` */
+  listSignedInUserCourses(
+    params: ListCoursesParams,
+    signal?: AbortSignal,
+  ): Promise<ByPage<Course>>;
+
+  /** `POST /user/courses` */
+  addCourse(params: AddCourseParams, signal?: AbortSignal): Promise<Course>;
+
+  /** `PATCH /courses/{courseID}`. Course kind cannot be changed. */
+  updateCourse(
+    id: string,
+    params: UpdateCourseParams,
+    signal?: AbortSignal,
+  ): Promise<Course>;
+
+  /** `DELETE /courses/{courseID}` */
+  deleteCourse(id: string, signal?: AbortSignal): Promise<void>;
+
   /** `GET /course-series/{courseSeriesID}` */
   getCourseSeries(id: string, signal?: AbortSignal): Promise<CourseSeries>;
-
-  /** `GET /course-series/{courseSeriesID}/courses` */
-  listCourseSeriesCourses(
-    id: string,
-    params?: { pageIndex?: number; pageSize?: number },
-    signal?: AbortSignal,
-  ): Promise<ByPage<Project>>;
 
   /** `GET /course-series` */
   listCourseSeries(

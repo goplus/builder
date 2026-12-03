@@ -10,11 +10,8 @@
  * failed.
  */
 export interface Tutorial {
-  /** Starts a course project, validating its membership when opened from a series. */
-  startCourse(
-    course: { owner: string; name: string },
-    seriesID: string | null,
-  ): Promise<void>;
-  /** Ends Guided state or exits the active Playground route to its series or standalone project page. */
+  /** Loads the identified Course and Course Series, then enters the appropriate runtime. */
+  startCourse(courseSeriesID: string, courseID: string): Promise<void>;
+  /** Ends Guided state or exits the active Playground route to its Course Series. */
   endCurrentCourse(): Promise<void>;
 }
