@@ -25,17 +25,17 @@ import {
   Visibility,
   type ProjectData
 } from '@/apis/project'
-import { createProjectRelease, generateReleaseName } from '@/apis/project-release'
-import type { CourseSeriesDetail } from '@/stores/course-series'
+import { createProjectRelease } from '@/apis/project-release'
+import type { SeriesWithCourses } from '@/stores/course-series'
 import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
-import { defaultProjectThumbnail } from '@/components/project/default-project'
+import { defaultProjectThumbnail } from '@/components/project/common/default-project-thumbnail'
 import { createAIDescriptionFiles } from '@/models/common'
 import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
-import { File as LazyFile, fromConfig } from '@/models/common/file'
+import { File as LazyFile } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
-import { GuidedCourseProject, readGuidedCourseConfig } from '@/models/guided-course/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
 import { PlaygroundCourseProject } from '@/models/playground-course/project'
-import type { ProjectSerialized } from '@/models/project'
+import { generateReleaseName, type ProjectSerialized } from '@/models/project'
 import { ActionException, Cancelled, capture, DefaultException } from '@/utils/exception'
 import { getExtFromMime } from '@/utils/file'
 import { extname, filename, validatePathSegment } from '@/utils/path'
@@ -78,14 +78,6 @@ const manifestSchema = z.object({
 })
 type Manifest = z.infer<typeof manifestSchema>
 
-export type SeriesArchive = {
-  series: Omit<Manifest['courseSeries'], 'thumbnail'> & { thumbnail: LazyFile | null }
-  courses: Array<{ name?: string; project: ProjectSerialized }>
-  units: Manifest['units']
-  /** Sample Game projects opened by Guided lessons, identified by the address in the original entrypoint. */
-  projects: Array<ProjectAddress & { project: ProjectSerialized }>
-}
-
 function checkType(project: ProjectSerialized, expected: ProjectType, label: string) {
   if (project.metadata.type !== expected)
     throw new DefaultException({
@@ -95,48 +87,6 @@ function checkType(project: ProjectSerialized, expected: ProjectType, label: str
 }
 
 type ProjectAddress = { owner: string; name: string }
-
-function exampleKey({ owner, name }: ProjectAddress) {
-  return `${owner}/${name}`.toLowerCase()
-}
-
-// Match only the project identity, so the path within the editor, query and hash survive a move.
-const editorProjectPrefix = /^\/editor\/([^/?#]+)\/([^/?#]+)/
-
-export function getGuidedExample(entrypoint: string): ProjectAddress | null {
-  const match = editorProjectPrefix.exec(entrypoint)
-  if (match == null) return null
-  try {
-    return { owner: decodeURIComponent(match[1]), name: decodeURIComponent(match[2]) }
-  } catch {
-    // An unfinished draft can contain an incomplete escape in its starting path.
-    return null
-  }
-}
-
-export async function rewriteGuidedExample(
-  project: ProjectSerialized,
-  copies: ReadonlyMap<string, ProjectAddress>,
-  signal?: AbortSignal
-): Promise<ProjectSerialized> {
-  const config = await readGuidedCourseConfig(project.files, signal)
-  const source = getGuidedExample(config.entrypoint)
-  if (source == null) return project
-  // The archive reader requires a sample for every referenced editor project.
-  const target = copies.get(exampleKey(source))!
-  const prefix = `/editor/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
-  const entrypoint = config.entrypoint.replace(editorProjectPrefix, () => prefix)
-  if (entrypoint === config.entrypoint) return project
-  return { ...project, files: { ...project.files, 'index.json': fromConfig('index.json', { ...config, entrypoint }) } }
-}
-
-function addExample(examples: Map<string, ProjectAddress>, entrypoint: string) {
-  const address = getGuidedExample(entrypoint)
-  if (address != null && !examples.has(exampleKey(address))) examples.set(exampleKey(address), address)
-}
-
-export type CourseSeriesFileStep = 'read' | 'check' | 'download' | 'pack' | 'upload' | 'commit' | 'cleanup' | 'undo'
-export type CourseSeriesFileProgress = { step: CourseSeriesFileStep; done?: number; total?: number }
 
 export async function exportCourseSeriesFile(
   series: CourseSeries,
@@ -182,7 +132,15 @@ export async function exportCourseSeriesFile(
     signal?.throwIfAborted()
     const project = await cloudHelpers.load(owner, name, false, signal)
     checkType(project, courseProjectTypes[series.kind], name)
-    if (series.kind === 'guided') addExample(examples, (await readGuidedCourseConfig(project.files, signal)).entrypoint)
+    if (series.kind === 'guided') {
+      const course = new GuidedCourseProject()
+      try {
+        await course.loadFiles(project.files, signal)
+        addExample(examples, course.entrypoint)
+      } finally {
+        course.dispose()
+      }
+    }
     const path = `courses/${index}.xbp`
     await writeProject(path, project)
     manifest.courses.push({ owner, name, path })
@@ -202,10 +160,15 @@ export async function exportCourseSeriesFile(
   return new globalThis.File([bytes], series.title + '.xbcs.zip', { type: 'application/zip' })
 }
 
-function readEntry(entries: Unzipped, path: string) {
-  if (!Object.hasOwn(entries, path))
-    throw new DefaultException({ en: `Missing file: ${path}`, zh: `缺少文件：${path}` })
-  return entries[path]
+export type CourseSeriesFileStep = 'read' | 'check' | 'download' | 'pack' | 'upload' | 'commit' | 'cleanup' | 'undo'
+export type CourseSeriesFileProgress = { step: CourseSeriesFileStep; done?: number; total?: number }
+
+export type SeriesArchive = {
+  series: Omit<Manifest['courseSeries'], 'thumbnail'> & { thumbnail: LazyFile | null }
+  courses: Array<{ name?: string; project: ProjectSerialized }>
+  units: Manifest['units']
+  /** Sample Game projects opened by Guided lessons, identified by the address in the original entrypoint. */
+  projects: Array<ProjectAddress & { project: ProjectSerialized }>
 }
 
 export async function readCourseSeriesFile(
@@ -345,7 +308,7 @@ async function removeProjects(projects: (ImportedProject & { updatedAt?: string 
 
 type ImportOptions = {
   owner: string
-  target: CourseSeriesDetail | null
+  target: SeriesWithCourses | null
   newSeriesOrder: number
   createReleases: boolean
   onProgress?: (progress: CourseSeriesFileProgress) => void
@@ -383,9 +346,14 @@ export async function importCourseSeriesFile(
   options.onProgress?.({ step: 'upload', done: completed, total })
   if (createReleases && kind === 'guided') {
     for (const { project } of archive.courses) {
-      const { entrypoint } = await readGuidedCourseConfig(project.files, signal)
-      const error = validateGuidedCourseEntrypoint(entrypoint)
-      if (error != null) throw new DefaultException(error)
+      const course = new GuidedCourseProject()
+      try {
+        await course.loadFiles(project.files, signal)
+        const error = validateGuidedCourseEntrypoint(course.entrypoint)
+        if (error != null) throw new DefaultException(error)
+      } finally {
+        course.dispose()
+      }
     }
   }
   const thumbnail = await saveFile(archive.series.thumbnail ?? defaultProjectThumbnail, { signal })
@@ -584,4 +552,55 @@ export async function importCourseSeriesFile(
   }
   if (target?.courseProjects.length) options.onProgress?.({ step: 'cleanup' })
   return { series: imported, retainedProjects: await removeProjects(target?.courseProjects ?? []) }
+}
+
+function exampleKey({ owner, name }: ProjectAddress) {
+  return `${owner}/${name}`.toLowerCase()
+}
+
+// Match only the project identity, so the path within the editor, query and hash survive a move.
+const editorProjectPrefix = /^\/editor\/([^/?#]+)\/([^/?#]+)/
+
+export function getGuidedExample(entrypoint: string): ProjectAddress | null {
+  const match = editorProjectPrefix.exec(entrypoint)
+  if (match == null) return null
+  try {
+    return { owner: decodeURIComponent(match[1]), name: decodeURIComponent(match[2]) }
+  } catch {
+    // An unfinished draft can contain an incomplete escape in its starting path.
+    return null
+  }
+}
+
+export async function rewriteGuidedExample(
+  project: ProjectSerialized,
+  copies: ReadonlyMap<string, ProjectAddress>,
+  signal?: AbortSignal
+): Promise<ProjectSerialized> {
+  const course = new GuidedCourseProject()
+  try {
+    await course.loadFiles(project.files, signal)
+    const source = getGuidedExample(course.entrypoint)
+    if (source == null) return project
+    // The archive reader requires a sample for every referenced editor project.
+    const target = copies.get(exampleKey(source))!
+    const prefix = `/editor/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
+    const entrypoint = course.entrypoint.replace(editorProjectPrefix, () => prefix)
+    if (entrypoint === course.entrypoint) return project
+    course.setEntrypoint(entrypoint)
+    return { ...project, files: { ...project.files, 'index.json': course.exportFiles()['index.json'] } }
+  } finally {
+    course.dispose()
+  }
+}
+
+function addExample(examples: Map<string, ProjectAddress>, entrypoint: string) {
+  const address = getGuidedExample(entrypoint)
+  if (address != null && !examples.has(exampleKey(address))) examples.set(exampleKey(address), address)
+}
+
+function readEntry(entries: Unzipped, path: string) {
+  if (!Object.hasOwn(entries, path))
+    throw new DefaultException({ en: `Missing file: ${path}`, zh: `缺少文件：${path}` })
+  return entries[path]
 }

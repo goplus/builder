@@ -7,11 +7,16 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { getCleanupSignal } from '@/utils/disposable'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { deleteProject, stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { getCourseSeries, type CourseSeries, type CourseSeriesUnit } from '@/apis/course-series'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
-import { useDeleteCourse, useUpdateCourse } from '@/stores/course'
-import { useDeleteCourseSeries, useSeriesWithCourses, useUpdateCourseSeries } from '@/stores/course-series'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import {
+  useCourseChangesInSeries,
+  useDeleteCourseSeries,
+  useSeriesWithCourses,
+  useUpdateCourseSeries
+} from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import {
   UIButton,
@@ -45,7 +50,7 @@ import {
   type UnitListItem
 } from '@/components/course/management/units'
 import { getUnitLabel } from '@/components/tutorials/units'
-import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
+import CourseCreateModal from '@/components/course/management/CourseCreateModal.vue'
 import { courseKindNames } from '@/components/course/management/kind'
 import { useCourseSeriesFileActions } from '@/components/course/management/series-file-actions'
 import { usePageModals } from '@/components/course/management/page-modals'
@@ -73,12 +78,11 @@ const confirm = useConfirmDialog()
 const router = useRouter()
 const signedIn = useSignedIn()
 const updateCourseSeries = useUpdateCourseSeries()
-const updateCourse = useUpdateCourse()
-const deleteCourse = useDeleteCourse()
+const { invalidateCourses } = useCourseChangesInSeries()
 const deleteCourseSeries = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
-const invokeCourseDrawer = useModal(CourseDrawer)
+const invokeCourseCreateModal = useModal(CourseCreateModal)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
 const seriesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
@@ -93,7 +97,10 @@ usePageTitle(() => {
   return title == null ? page : [{ en: title, zh: title }, page]
 })
 
-const thumbnailUrl = useCourseThumbnailUrl(() => courseSeries.value?.thumbnail)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = courseSeries.value?.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
+})
 
 // The course order and the units are both written to the order of the series' courses, so they share a queue.
 const seriesWrites = new WriteQueue()
@@ -357,22 +364,8 @@ function openInCourseEditor(series: CourseSeries, course: Pick<ProjectData, 'own
 }
 
 const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
-  const name = await openAfterEdits(() => invokeCourseDrawer({ action: { series, unitID } }))
+  const name = await openAfterEdits(() => invokeCourseCreateModal({ series, unitID }))
   await openInCourseEditor(series, { owner: series.owner, name })
-}).fn
-
-const handleEditCourseInfo = useMessageHandle(async (course: ProjectData) => {
-  await keepPageFor(
-    invokeCourseDrawer({
-      action: {
-        initial: course,
-        save: async (info) => {
-          await updateCourse(course.owner, course.name, { ...info, expectedRevision: course.revision })
-        }
-      }
-    })
-  )
-  await refetch()
 }).fn
 
 const handleRemoveCourse = useMessageHandle(
@@ -388,10 +381,8 @@ const handleRemoveCourse = useMessageHandle(
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    await m.withLoading(
-      deleteCourse(stringifyProjectFullName(course.owner, course.name)),
-      i18n.t({ en: 'Deleting course', zh: '删除课程中' })
-    )
+    await m.withLoading(deleteProject(course.owner, course.name), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
+    invalidateCourses()
     refetch()
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -435,10 +426,11 @@ const handleRemoveSeries = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(series.id, { deleteCourse, deleteCourseSeries }),
+        deleteCourseSeriesWithCourses(series.id, deleteCourseSeries),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } catch (e) {
+      invalidateCourses()
       refetch()
       throw e
     }
@@ -584,7 +576,6 @@ const handleRemoveSeries = useMessageHandle(
                   :move-targets="getMoveTargets(fullName(course))"
                   :can-split="canSplitAt(fullName(course))"
                   @edit="openInCourseEditor(courseSeries, course)"
-                  @edit-info="handleEditCourseInfo(course)"
                   @split="handleSplitUnit(courseSeries, course)"
                   @move-to-unit="handleMoveCourseToUnit(courseSeries, course, $event)"
                   @remove="handleRemoveCourse(course)"
@@ -633,7 +624,6 @@ const handleRemoveSeries = useMessageHandle(
                 :move-targets="getMoveTargets(fullName(item.course))"
                 :can-split="canSplitAt(fullName(item.course))"
                 @edit="openInCourseEditor(courseSeries, item.course)"
-                @edit-info="handleEditCourseInfo(item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"
                 @move-to-unit="handleMoveCourseToUnit(courseSeries, item.course, $event)"
                 @remove="handleRemoveCourse(item.course)"
@@ -660,7 +650,6 @@ const handleRemoveSeries = useMessageHandle(
           >
             <CourseItemCornerMenu
               @edit="openInCourseEditor(courseSeries, course)"
-              @edit-info="handleEditCourseInfo(course)"
               @remove="handleRemoveCourse(course)"
             />
           </CourseItem>

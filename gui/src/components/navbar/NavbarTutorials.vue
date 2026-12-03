@@ -1,16 +1,5 @@
 <template>
-  <UIButton
-    v-if="currentCourse?.preview != null && currentCourse.seriesID == null"
-    v-radar="{ name: 'end-preview-button', desc: 'End the Guided course preview' }"
-    type="secondary"
-    size="small"
-    :title="currentCourse.displayName"
-    @click="tutorial.endCurrentCourse()"
-  >
-    {{ $t({ en: 'End preview', zh: '结束预览' }) }}
-  </UIButton>
-
-  <UIDropdownWithTooltip v-else-if="currentCourse != null" placement="bottom">
+  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
@@ -31,14 +20,14 @@
     </template>
 
     <template #dropdown-content>
-      <TutorialControlPanel />
+      <TutorialControlPanel :course-title="courseTitle" />
     </template>
 
     <template #tooltip-content>
       {{
         $t({
-          en: `${currentCourse.displayName ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${currentCourse.displayName ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
@@ -61,7 +50,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { UIButton, UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { getProject } from '@/apis/project'
+import { useQuery } from '@/utils/query'
+import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
 import { useCommunityConfig } from '@/components/community/config'
 import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
@@ -69,4 +60,12 @@ import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vu
 const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
+const { data: courseTitle } = useQuery({
+  queryKey: () => [currentCourse.value?.owner, currentCourse.value?.name],
+  queryFn: async ({ signal }) => {
+    const course = currentCourse.value
+    return course == null ? null : (await getProject(course.owner, course.name, signal)).displayName
+  },
+  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+})
 </script>

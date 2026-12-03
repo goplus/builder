@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ProjectType } from '@/apis/project'
 import type { PartialMetadata } from '@/models/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
-import { Sprite } from '@/models/spx/sprite'
+import { Sprite } from '@/models/game/sprite'
 import { mainCourseFilePath, PlaygroundCourseProject } from './project'
 import { Image } from './image'
 import { Video } from './video'
@@ -29,7 +29,12 @@ function makeFiles(): Files {
     }),
     [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}'),
     'project/assets/index.json': fromConfig('index.json', {}),
-    'assets/videos/step-to/index.json': fromConfig('index.json', { path: 'step-to.mp4', builder_id: 'video-id' }),
+    'assets/videos/step-to/index.json': fromConfig('index.json', {
+      path: 'step-to.mp4',
+      builder_id: 'video-id',
+      width: 640,
+      height: 360
+    }),
     'assets/videos/step-to/step-to.mp4': fromText('step-to.mp4', 'video'),
     'assets/images/map/index.json': fromConfig('index.json', { path: 'map.png', builder_id: 'image-id' }),
     'assets/images/map/map.png': fromText('map.png', 'png')

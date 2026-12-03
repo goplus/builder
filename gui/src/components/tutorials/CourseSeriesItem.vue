@@ -7,7 +7,8 @@ import { computed } from 'vue'
 
 import type { CourseSeries } from '@/apis/course-series'
 import { getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg } from '@/components/ui'
 import { humanizeExactTime, humanizeTime } from '@/utils/utils'
@@ -16,7 +17,10 @@ const props = defineProps<{
   courseSeries: CourseSeries
 }>()
 
-const thumbnailUrl = useCourseThumbnailUrl(() => props.courseSeries.thumbnail)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = props.courseSeries.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
+})
 
 const updatedAtTitle = computed(() => {
   const exactTime = humanizeExactTime(props.courseSeries.updatedAt)

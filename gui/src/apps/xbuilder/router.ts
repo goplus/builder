@@ -1,5 +1,5 @@
 import type { App } from 'vue'
-import { createRouter, createWebHistory, type RouteLocationNormalized, type RouteRecordRaw } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import type { ExploreOrder } from '@/apis/project'
 import { searchKeywordQueryParamName } from './pages/community/search.vue'
 
@@ -16,21 +16,6 @@ export function getOwnProjectEditorRoute(projectName: string, publish = false) {
 
 export function getProjectPageRoute(owner: string, name: string) {
   return `/project/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
-}
-
-export function getProjectStartRoute(owner: string, name: string, seriesID: string | null = null) {
-  const route = `${getProjectPageRoute(owner, name)}/start`
-  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
-}
-
-export function getProjectPlaygroundRoute(owner: string, name: string, seriesID: string | null = null) {
-  const route = `${getProjectPageRoute(owner, name)}/playground`
-  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
-}
-
-export function getCourseRouteProps(route: RouteLocationNormalized) {
-  const series = route.query.series
-  return { ...route.params, seriesID: (Array.isArray(series) ? series[0] : series) || null }
 }
 
 export type UserTab = 'overview' | 'projects' | 'likes' | 'followers' | 'following'
@@ -51,6 +36,16 @@ export function getSearchRoute(keyword: string = '') {
 
 export function getExploreRoute(order?: ExploreOrder) {
   return order == null ? '/explore' : `/explore?o=${encodeURIComponent(order)}`
+}
+
+export function getCoursePlaygroundRoute(owner: string, name: string, seriesID: string | null = null) {
+  const route = `${getProjectPageRoute(owner, name)}/playground`
+  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
+}
+
+export function getCourseStartRoute(owner: string, name: string, seriesID: string | null = null) {
+  const route = `${getProjectPageRoute(owner, name)}/start`
+  return seriesID == null ? route : `${route}?series=${encodeURIComponent(seriesID)}`
 }
 
 /** Optionally locate a course within the series page after its data loads. */
@@ -127,20 +122,10 @@ const routes: Array<RouteRecordRaw> = [
       },
       {
         path: '/project/:ownerInput/:nameInput',
-        component: () => import('./pages/community/project-details.vue'),
+        component: () => import('./pages/project/index.vue'),
         props: true
       }
     ]
-  },
-  {
-    path: '/project/:ownerInput/:nameInput/start',
-    component: () => import('./pages/community/project-start.vue'),
-    props: getCourseRouteProps
-  },
-  {
-    path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
-    component: () => import('./pages/community/project-playground.vue'),
-    props: getCourseRouteProps
   },
   {
     path: '/editor',
@@ -148,12 +133,8 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/editor/:ownerNameInput/:projectNameInput/:inEditorPath*',
-    component: () => import('./pages/editor/project.vue'),
+    component: () => import('./pages/project/editor.vue'),
     props: true
-  },
-  {
-    path: '/course-preview/guided',
-    component: () => import('./pages/course-preview/guided.vue')
   },
   {
     path: '/tutorials',
@@ -175,13 +156,23 @@ const routes: Array<RouteRecordRaw> = [
     ]
   },
   {
+    path: '/project/:ownerInput/:nameInput/start',
+    component: () => import('./pages/project/start.vue'),
+    props: true
+  },
+  {
+    path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
+    component: () => import('./pages/project/playground.vue'),
+    props: true
+  },
+  {
     path: '/course-series/:courseSeriesIdInput',
     component: () => import('./pages/tutorials/course-series.vue'),
     props: true
   },
   {
     path: '/editor/:projectNameInput',
-    component: () => import('./pages/editor/own-project.vue'),
+    component: () => import('./pages/project/own-project.vue'),
     props: true
   },
   {

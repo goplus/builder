@@ -4,8 +4,8 @@ import { ActionException, Cancelled, DefaultException, type Exception } from '@/
 import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkHost } from '@/utils/tutorial-framework'
 import { mainCourseFilePath, type PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { Copilot } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/editor-state'
-import { RuntimeOutputKind } from '@/components/editor/runtime'
+import type { EditorState } from '@/components/editor/game/editor-state'
+import { RuntimeOutputKind } from '@/components/editor/game/runtime'
 
 import type { APIWhitelist } from './api-whitelist'
 import type { Ruler } from './ruler'

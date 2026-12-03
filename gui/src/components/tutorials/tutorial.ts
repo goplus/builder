@@ -7,19 +7,18 @@ import { ProjectType, stringifyProjectFullName } from '@/apis/project'
 import type { CourseKind } from '@/apis/course-series'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
-import type { GuidedDraftPreview } from '@/components/course-editor/preview'
 import {
+  getCoursePlaygroundRoute,
   getCourseSeriesPageRoute,
-  getProjectPageRoute,
-  getProjectPlaygroundRoute,
-  getProjectStartRoute
+  getCourseStartRoute,
+  getProjectPageRoute
 } from '@/apps/xbuilder/router'
 import { Cancelled, DefaultException } from '@/utils/exception'
 
 import type { GuidedTutorial } from './guided/guided-tutorial'
 type GuidedTutorialController = Pick<
   GuidedTutorial,
-  'currentCourse' | 'enterCourseProject' | 'previewCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
+  'currentCourse' | 'enterCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
 >
 type TutorialRouter = Pick<Router, 'push' | 'replace'>
 
@@ -30,14 +29,10 @@ export enum CourseState {
   Completed = 'completed'
 }
 
-export type CourseProjectInfo = Pick<Metadata, 'id' | 'owner' | 'name' | 'displayName'>
-export type CourseIdentity = CourseProjectInfo & { seriesID: string | null; preview?: GuidedDraftPreview }
-
-export function courseIdentity(
-  { id, owner, name, displayName }: CourseProjectInfo,
+export type CourseIdentity = {
+  owner: string
+  name: string
   seriesID: string | null
-): CourseIdentity {
-  return { id, owner, name, displayName, seriesID }
 }
 
 export type CurrentCourse = CourseIdentity & {
@@ -71,7 +66,9 @@ export class Tutorial {
     return currentGuidedCourse == null
       ? null
       : {
-          ...currentGuidedCourse,
+          owner: currentGuidedCourse.owner,
+          name: currentGuidedCourse.name,
+          seriesID: currentGuidedCourse.seriesID,
           kind: 'guided',
           state: CourseState.InProgress
         }
@@ -88,31 +85,23 @@ export class Tutorial {
     return !this.playgroundCourseProgressed
   }
 
-  async startCourse(
-    course: Pick<CourseProjectInfo, 'owner' | 'name'>,
-    seriesID: string | null,
-    preview?: GuidedDraftPreview
-  ) {
-    if (preview != null) {
-      await this.guidedTutorial.previewCourse(preview, course)
-      return
-    }
+  async startCourse(course: Pick<CourseIdentity, 'owner' | 'name'>, seriesID: string | null) {
     const current = this.currentCourse
     const restart = current?.owner === course.owner && current.name === course.name && current.seriesID === seriesID
-    const route = getProjectStartRoute(course.owner, course.name, seriesID)
+    const route = getCourseStartRoute(course.owner, course.name, seriesID)
     const failure = await (restart ? this.router.replace(route) : this.router.push(route))
     if (isNavigationFailure(failure)) throw new Cancelled(failure)
   }
 
   async restartCurrentCourse() {
     const course = this.currentCourse
-    if (course != null) await this.startCourse(course, course.seriesID, course.preview)
+    if (course != null) await this.startCourse(course, course.seriesID)
   }
 
   async enterCourse(course: ProjectSerialized<Metadata>, seriesID: string | null, signal: AbortSignal) {
     const { metadata } = course
     if (metadata.type === ProjectType.PlaygroundCourse) {
-      const failure = await this.router.replace(getProjectPlaygroundRoute(metadata.owner, metadata.name, seriesID))
+      const failure = await this.router.replace(getCoursePlaygroundRoute(metadata.owner, metadata.name, seriesID))
       if (isNavigationFailure(failure)) throw failure
       return
     }
@@ -123,7 +112,7 @@ export class Tutorial {
     project.disposeOnSignal(signal)
     await project.load(course, signal)
     signal.throwIfAborted()
-    await this.guidedTutorial.enterCourseProject(metadata, project, seriesID)
+    await this.guidedTutorial.enterCourse(project, seriesID)
   }
 
   async endCurrentCourse(): Promise<void> {
@@ -143,30 +132,36 @@ export class Tutorial {
     }
   }
 
-  notifyPlaygroundProjectStarted(course: CourseProjectInfo, seriesID: string | null = null) {
+  notifyPlaygroundProjectStarted({ owner, name, seriesID }: CourseIdentity) {
     if (this.guidedTutorial.currentCourse != null) this.guidedTutorial.endCurrentCourse()
     this.playgroundCourseProgressed = false
     this.currentPlaygroundCourseRef.value = {
-      ...courseIdentity(course, seriesID),
+      owner,
+      name,
+      seriesID,
       kind: 'playground',
       state: CourseState.InProgress
     }
   }
 
-  notifyPlaygroundCourseProgressed(courseID: string) {
-    if (this.currentPlaygroundCourseRef.value?.id !== courseID) return
+  private getMatchingPlaygroundCourse({ owner, name, seriesID }: CourseIdentity) {
+    const current = this.currentPlaygroundCourseRef.value
+    return current?.owner === owner && current.name === name && current.seriesID === seriesID ? current : null
+  }
+
+  notifyPlaygroundCourseProgressed(course: CourseIdentity) {
+    if (this.getMatchingPlaygroundCourse(course) == null) return
     this.playgroundCourseProgressed = true
   }
 
-  notifyPlaygroundCourseCompleted(courseID: string) {
-    const currentPlaygroundCourse = this.currentPlaygroundCourseRef.value
-    if (currentPlaygroundCourse == null || currentPlaygroundCourse.id !== courseID) return
+  notifyPlaygroundCourseCompleted(course: CourseIdentity) {
+    const currentPlaygroundCourse = this.getMatchingPlaygroundCourse(course)
+    if (currentPlaygroundCourse == null) return
     this.currentPlaygroundCourseRef.value = { ...currentPlaygroundCourse, state: CourseState.Completed }
   }
 
-  notifyPlaygroundCourseEnded(courseID: string) {
-    const currentPlaygroundCourse = this.currentPlaygroundCourseRef.value
-    if (currentPlaygroundCourse == null || currentPlaygroundCourse.id !== courseID) return
+  notifyPlaygroundCourseEnded(course: CourseIdentity) {
+    if (this.getMatchingPlaygroundCourse(course) == null) return
     this.currentPlaygroundCourseRef.value = null
   }
 }

@@ -4,7 +4,8 @@ export const courseItemHeight = 230
 
 <script lang="ts" setup>
 import type { ProjectData } from '@/apis/project'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 
@@ -12,7 +13,10 @@ const props = defineProps<{
   course: ProjectData
 }>()
 
-const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = props.course.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
+})
 </script>
 
 <template>

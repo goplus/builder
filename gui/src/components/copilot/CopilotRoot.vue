@@ -43,11 +43,10 @@ const listProjectsParamsSchema = z.object({
 const listProjectsTool: ToolDefinition = {
   name: 'list_projects',
   description:
-    'List game projects. Omit owner to list projects owned by the signed-in user, including private projects. ' +
+    'List projects. Omit owner to list projects owned by the signed-in user, including private projects. ' +
     'Set allUsers to true to list visible projects across all users. Set owner to a username to list public projects owned by that user.',
   parameters: listProjectsParamsSchema,
-  async implementation({ owner, allUsers, ...filters }: z.infer<typeof listProjectsParamsSchema>) {
-    const params = { ...filters, type: projectApis.ProjectType.Game }
+  async implementation({ owner, allUsers, ...params }: z.infer<typeof listProjectsParamsSchema>) {
     if (allUsers && owner != null) throw new Error('owner cannot be used with allUsers')
     let result: Awaited<ReturnType<typeof projectApis.listProjects>>
     if (allUsers) {

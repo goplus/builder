@@ -3,7 +3,7 @@ import { useRouter } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { getOwnProjectEditorRoute } from '@/apps/xbuilder/router'
 import { UIEmpty, UIButton } from '@/components/ui'
-import { useCreateProject } from '@/components/project'
+import { useCreateProject } from '@/components/project/game'
 
 const router = useRouter()
 const createProject = useCreateProject()

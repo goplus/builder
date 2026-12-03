@@ -49,8 +49,12 @@ describe('CloudHelpers.getFileWebUrl', () => {
     }
   )
 
-  it('preserves the image type of an inline cover when it is exported', () => {
-    expect(createFileWithUniversalUrl('data:image/png;base64,AA==').type).toBe('image/png')
+  it.each(['', 'cover.jpg'])('uses the inline MIME type for a file named "%s"', (name) => {
+    expect(createFileWithUniversalUrl('data:image/png;base64,AA==', name).type).toBe('image/png')
+  })
+
+  it('infers the MIME type from the filename when the URL only specifies binary data', () => {
+    expect(createFileWithUniversalUrl('data:application/octet-stream;base64,AA==', 'cover.png').type).toBe('image/png')
   })
 
   it('returns null for an unsaved Web URL file without marking it as saved', async () => {

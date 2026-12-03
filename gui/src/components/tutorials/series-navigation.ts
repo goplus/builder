@@ -1,4 +1,4 @@
-import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { parseProjectFullName, stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { DefaultException } from '@/utils/exception'
@@ -21,11 +21,13 @@ export function getNextSeriesCourse(series: CourseSeries | null, project: Pick<P
 }
 
 /** Load the project as a learner and verify the optional series before opening a learning session. */
-export async function loadCourseForLearning(owner: string, name: string, seriesID: string | null, signal: AbortSignal) {
-  const [course, series] = await Promise.all([
-    cloudHelpers.load(owner, name, true, signal),
-    seriesID == null ? null : getCourseSeries(seriesID, signal)
-  ])
+export async function loadCourseForLearning(
+  owner: string,
+  name: string,
+  seriesQuery: Promise<CourseSeries | null>,
+  signal: AbortSignal
+) {
+  const [course, series] = await Promise.all([cloudHelpers.load(owner, name, true, signal), seriesQuery])
   signal.throwIfAborted()
   assertCourseInSeries(series, course.metadata)
   return { course, series }

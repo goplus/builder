@@ -9,20 +9,21 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
 import { useSeriesWithCourses } from '@/stores/course-series'
-import { EditingMode } from '@/components/editor/editing'
-import { useEditorCtxRef } from '@/components/editor/EditorContextProvider.vue'
+import { EditingMode } from '@/components/editor/common/editing'
+import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
-import { useTutorial } from './tutorial'
+import { useTutorial, type CourseIdentity } from './tutorial'
 import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
 import { getSeriesUnits, getUnitHeading } from './units'
 
 const props = withDefaults(
   defineProps<{
     /** The course the author is editing; when omitted, use the current learning session. */
-    editingCourse?: { id: string; seriesID: string } | null
+    editingCourse?: (CourseIdentity & { seriesID: string; canManageSeries?: boolean }) | null
+    courseTitle?: string | null
   }>(),
-  { editingCourse: null }
+  { editingCourse: null, courseTitle: null }
 )
 
 const router = useRouter()
@@ -32,17 +33,20 @@ const editorCtxRef = useEditorCtxRef()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
+const activeCourseFullName = computed(() =>
+  activeCourse.value == null ? null : stringifyProjectFullName(activeCourse.value.owner, activeCourse.value.name)
+)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
 const { data: series, isLoading, error, refetch } = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
 const standalone = computed(() => activeCourse.value?.seriesID === null)
-const heading = computed(() => (standalone.value ? tutorial.currentCourse?.displayName : series.value?.title))
+const heading = computed(() => (standalone.value ? props.courseTitle ?? activeCourse.value?.name : series.value?.title))
 const courseGroups = computed(() => {
   if (series.value == null) return []
   const coursesByFullName = new Map(
-    series.value.courseProjects.map((course, index) => [
-      stringifyProjectFullName(course.owner, course.name),
-      { course, sequence: index + 1 }
-    ])
+    series.value.courseProjects.map((course, index) => {
+      const fullName = stringifyProjectFullName(course.owner, course.name)
+      return [fullName, { course, fullName, sequence: index + 1 }]
+    })
   )
   return getSeriesUnits(series.value).map((unit) => ({
     title: unit.title,
@@ -55,9 +59,9 @@ const signal = getCleanupSignal(onBeforeUnmount)
 // The dropdown remounts the panel on each opening; wait for the course rows to render.
 onMounted(async () => {
   try {
-    const activeCourseID = activeCourse.value?.id
-    if (activeCourseID == null || standalone.value) return
-    const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseID === activeCourseID), signal)
+    const fullName = activeCourseFullName.value
+    if (fullName == null || standalone.value) return
+    const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseFullName === fullName), signal)
     if (!signal.aborted) row.scrollIntoView()
   } catch (error) {
     if (!(error instanceof Cancelled)) throw error
@@ -107,7 +111,10 @@ const { fn: handleReturnSeries } = useMessageHandle(
   async () => {
     if (props.editingCourse != null) {
       dropdown?.setVisible(false)
-      await router.push(getCourseManagementRoute(props.editingCourse.seriesID))
+      const { seriesID, canManageSeries } = props.editingCourse
+      await router.push(
+        canManageSeries === false ? getCourseSeriesPageRoute(seriesID) : getCourseManagementRoute(seriesID)
+      )
       return
     }
     const currentCourse = tutorial.currentCourse
@@ -117,13 +124,10 @@ const { fn: handleReturnSeries } = useMessageHandle(
       { leavingPage: true }
     )
     if (!confirmed) return
-    const seriesRoute =
-      currentCourse.preview == null
-        ? getCourseSeriesPageRoute(
-            currentCourse.seriesID,
-            stringifyProjectFullName(currentCourse.owner, currentCourse.name)
-          )
-        : getCourseManagementRoute(currentCourse.seriesID)
+    const seriesRoute = getCourseSeriesPageRoute(
+      currentCourse.seriesID,
+      stringifyProjectFullName(currentCourse.owner, currentCourse.name)
+    )
     dropdown?.setVisible(false)
     if (router.currentRoute.value.fullPath !== seriesRoute) {
       const failure = await router.push(seriesRoute)
@@ -136,8 +140,8 @@ const { fn: handleReturnSeries } = useMessageHandle(
 
 const { fn: handleSelectCourse } = useMessageHandle(
   async (course: ProjectData) => {
+    if (stringifyProjectFullName(course.owner, course.name) === activeCourseFullName.value) return
     if (props.editingCourse != null) {
-      if (course.id === props.editingCourse.id) return
       dropdown?.setVisible(false)
       // The Course Editor route guard handles unsaved work before changing the editing session.
       await router.push({
@@ -147,14 +151,14 @@ const { fn: handleSelectCourse } = useMessageHandle(
       return
     }
     const currentCourse = tutorial.currentCourse
-    if (currentCourse?.seriesID == null || course.id === currentCourse.id) return
+    if (currentCourse?.seriesID == null) return
     const confirmed = await confirmCourseAction(
       { en: `Start course ${course.displayName}`, zh: `开始课程 ${course.displayName}` },
       { leavingPage: true }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(course, currentCourse.seriesID, currentCourse.preview)
+    await tutorial.startCourse(course, currentCourse.seriesID)
   },
   { en: 'Failed to open course', zh: '打开课程失败' }
 )
@@ -199,13 +203,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
         size="small"
         @click="handleExitCourse"
       >
-        {{
-          $t(
-            tutorial.currentCourse?.preview == null
-              ? { en: 'Exit course', zh: '退出课程' }
-              : { en: 'End preview', zh: '结束预览' }
-          )
-        }}
+        {{ $t({ en: 'Exit course', zh: '退出课程' }) }}
       </UIButton>
     </header>
 
@@ -222,13 +220,13 @@ const { fn: handleRestartCourse } = useMessageHandle(
         </h3>
         <ul class="flex flex-none flex-col gap-2">
           <TutorialStatusCourseRow
-            v-for="{ course, sequence } in group.courses"
-            :key="course.id"
+            v-for="{ course, fullName, sequence } in group.courses"
+            :key="fullName"
             ref="courseRows"
             :course="course"
             :sequence="sequence"
-            :active="course.id === activeCourse?.id"
-            :state="course.id === activeCourse?.id ? activeCourseState : null"
+            :active="fullName === activeCourseFullName"
+            :state="fullName === activeCourseFullName ? activeCourseState : null"
             :editing="editingCourse != null"
             @select="handleSelectCourse(course)"
             @restart="handleRestartCourse"
@@ -252,7 +250,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
         v-radar="{
           name: 'back-to-series-courses-button',
           desc:
-            editingCourse != null
+            editingCourse != null && editingCourse.canManageSeries !== false
               ? 'Click to return to the series in course management'
               : 'Click to leave the course and open its series page'
         }"

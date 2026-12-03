@@ -1,17 +1,13 @@
 import { inject, provide, ref } from 'vue'
 import type { InjectionKey, WritableComputedRef } from 'vue'
-import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
+import { isNavigationFailure, type Router } from 'vue-router'
 
-import { DefaultException } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
-import { cloudHelpers } from '@/models/common/cloud'
-import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
-import type { GuidedDraftPreview } from '@/components/course-editor/preview'
-import { GuidedCourseProject } from '@/models/guided-course/project'
+import type { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
-import { courseIdentity, type CourseIdentity, type CourseProjectInfo } from '../tutorial'
+import type { CourseIdentity } from '../tutorial'
 import { tagName as tutorialCourseSuccessTagName } from './TutorialCourseSuccess.vue'
 import { tutorialCourseAbandonDismissal, tutorialCourseAbandonPrediction } from './tutorial-course-abandon'
 
@@ -35,30 +31,16 @@ export function isGuidedTutorialTopic(topic: Topic): topic is GuidedTutorialTopi
   return (topic as GuidedTutorialTopic).isTutorialTopic === true
 }
 
-type GuidedContent = Pick<GuidedCourseProject, 'entrypoint' | 'prompt'>
-
 export class GuidedTutorial {
   constructor(
     private copilot: Copilot,
     private router: Router,
     private routeReadiness: ReadinessScope,
-    private storedCourse: WritableComputedRef<CourseIdentity | null>
+    private currentCourseRef: WritableComputedRef<CourseIdentity | null>
   ) {}
 
   get currentCourse() {
-    return this.storedCourse.value
-  }
-
-  // Restarting a preview can open the same sample and route again.
-  private previewSessionKeyRef = ref(0)
-  get previewSessionKey() {
-    return this.previewSessionKeyRef.value
-  }
-
-  /** Identifies a draft preview to editors opened from its Guided entrypoint. */
-  get previewTitle() {
-    const course = this.currentCourse
-    return course?.preview == null ? null : course.displayName
+    return this.currentCourseRef.value
   }
 
   /** Whether the learner has not interacted in the Copilot session of the current course. */
@@ -75,48 +57,23 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  enterCourseProject(project: CourseProjectInfo, content: GuidedContent, seriesID: string | null = null) {
-    return this.startSession(courseIdentity(project, seriesID), content)
-  }
-
-  /** The originating draft belongs to this preview tab. Other members are previewed from their working copies. */
-  async previewCourse(preview: GuidedDraftPreview, selected?: Pick<CourseProjectInfo, 'owner' | 'name'>) {
-    let identity: CourseProjectInfo = {
-      id: preview.id,
-      name: preview.name,
-      owner: preview.owner,
-      displayName: preview.title
-    }
-    let content = preview.content
-    if (selected != null && (selected.owner !== preview.owner || selected.name !== preview.name)) {
-      const serialized = await cloudHelpers.load(selected.owner, selected.name, false)
-      const project = new GuidedCourseProject()
-      try {
-        await project.load(serialized)
-        identity = serialized.metadata
-        content = { entrypoint: project.entrypoint, prompt: project.prompt }
-      } finally {
-        project.dispose()
-      }
-    }
-    return this.startSession({ ...courseIdentity(identity, preview.seriesID), preview }, content)
-  }
-
-  private async startSession(course: CourseIdentity, content: GuidedContent) {
-    const error = validateGuidedCourseEntrypoint(content.entrypoint)
-    if (error != null) throw new DefaultException(error)
+  async enterCourse(course: GuidedCourseProject, seriesID: string | null = null): Promise<void> {
+    const { owner, name } = course.metadata
+    if (owner == null || name == null) throw new Error('Expected a loaded Guided course project')
+    const topic = this.generateTopic(course)
     try {
       this.copilot.endCurrentSession()
-      this.storedCourse.value = course
+      this.currentCourseRef.value = { owner, name, seriesID }
       this.abandonPredictionCountRef.value = 0
 
-      const failure = await this.router.replace(content.entrypoint)
-      if (isNavigationFailure(failure) && !isNavigationFailure(failure, NavigationFailureType.duplicated)) throw failure
-      if (course.preview != null) this.previewSessionKeyRef.value++
-      await this.routeReadiness.untilReady()
+      if (course.entrypoint) {
+        const failure = await this.router.replace(course.entrypoint)
+        if (isNavigationFailure(failure)) throw failure
+        await this.routeReadiness.untilReady()
+      }
 
       this.copilot.open()
-      await this.copilot.startSession(this.generateTopic(course.id, course.displayName, content))
+      await this.copilot.startSession(topic)
 
       this.copilot.notifyUserEvent(
         {
@@ -132,7 +89,10 @@ export class GuidedTutorial {
     }
   }
 
-  private generateTopic(id: string, title: string, { prompt, entrypoint }: GuidedContent): GuidedTutorialTopic {
+  private generateTopic(course: GuidedCourseProject): GuidedTutorialTopic {
+    const { id, displayName: title } = course.metadata
+    if (id == null || title == null) throw new Error('Expected a loaded Guided course project')
+    const { prompt, entrypoint } = course
     return {
       isTutorialTopic: true,
       title: { en: title, zh: title },
@@ -249,7 +209,7 @@ This is an example for messages between you and the user in a course:
   endCurrentCourse() {
     this.copilot.close()
     this.copilot.endCurrentSession()
-    this.storedCourse.value = null
+    this.currentCourseRef.value = null
     this.abandonPredictionCountRef.value = 0
   }
 }

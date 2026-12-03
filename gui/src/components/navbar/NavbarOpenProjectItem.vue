@@ -8,7 +8,7 @@
 <script setup lang="ts">
 import { UIMenuItem } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useOpenProject } from '@/components/project'
+import { useOpenProject } from '@/components/project/game'
 import openSvg from './icons/open.svg'
 import { useEnsureSignedIn } from '@/utils/user'
 

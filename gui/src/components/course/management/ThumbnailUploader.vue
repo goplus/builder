@@ -1,7 +1,8 @@
 <script lang="ts" setup>
+import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
-import { saveFile, selectFileWithUploadLimit } from '@/models/common/cloud'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl, saveFile, selectFileWithUploadLimit } from '@/models/common/cloud'
 import { fromNativeFile } from '@/models/common/file'
 import { UIIcon, UIImg, UILoading } from '@/components/ui'
 
@@ -16,10 +17,8 @@ const emit = defineEmits<{
 
 const handleUpload = useMessageHandle(
   async () => {
-    const nativeFile = await selectFileWithUploadLimit({ accept: ['.png', '.jpg', '.jpeg', '.gif', '.webp'] })
-    const file = fromNativeFile(nativeFile)
-    const universalUrl = await saveFile(file)
-    emit('update:thumbnail', universalUrl)
+    const file = await selectFileWithUploadLimit({ accept: ['.png', '.jpg', '.jpeg', '.gif', '.webp'] })
+    emit('update:thumbnail', await saveFile(fromNativeFile(file)))
   },
   {
     en: 'Failed to upload image',
@@ -27,10 +26,10 @@ const handleUpload = useMessageHandle(
   }
 )
 
-const thumbnailUrl = useCourseThumbnailUrl(
-  () => props.thumbnail,
-  () => props.fallbackUrl
+const [uploadedThumbnailUrl] = useFileUrl(() =>
+  props.thumbnail === '' ? null : createFileWithUniversalUrl(props.thumbnail)
 )
+const thumbnailUrl = computed(() => (props.thumbnail === '' ? props.fallbackUrl ?? null : uploadedThumbnailUrl.value))
 defineExpose({ uploading: handleUpload.isLoading })
 </script>
 
@@ -46,7 +45,7 @@ defineExpose({ uploading: handleUpload.isLoading })
       <template v-if="thumbnailUrl != null">
         <UIImg :src="thumbnailUrl" class="h-full w-full" size="contain" />
         <span class="absolute right-2 bottom-2 rounded-md bg-white px-2 py-1 text-sm text-title shadow">
-          {{ $t({ en: 'Change thumbnail', zh: '更换封面' }) }}
+          {{ $t({ en: 'Change cover', zh: '更换封面' }) }}
         </span>
       </template>
       <div v-else class="flex flex-col items-center gap-2 text-grey-700">

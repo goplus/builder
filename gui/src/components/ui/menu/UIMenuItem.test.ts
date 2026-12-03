@@ -4,16 +4,13 @@ import { dropdownCtrlKey } from '../UIDropdown.vue'
 import { ctxKey } from './UIMenu.vue'
 import UIMenuItem from './UIMenuItem.vue'
 
-function mountMenuItem(
-  props: { as?: 'button' | 'a'; href?: string; closeOnClick?: boolean; disabled?: boolean } = {},
-  groupDisabled = false
-) {
+function mountMenuItem(props: { closeOnClick?: boolean; disabled?: boolean } = {}) {
   const setVisible = vi.fn()
   const wrapper = mount(UIMenuItem, {
     props,
     global: {
       provide: {
-        [ctxKey as symbol]: { disabled: groupDisabled, inGroup: groupDisabled },
+        [ctxKey as symbol]: { disabled: false, inGroup: false },
         [dropdownCtrlKey as symbol]: { setVisible }
       }
     }
@@ -22,22 +19,6 @@ function mountMenuItem(
 }
 
 describe('UIMenuItem', () => {
-  it('exposes the link destination only while enabled', async () => {
-    const href = '/project/alice/orbit'
-    const { wrapper } = mountMenuItem({ as: 'a', href })
-    expect(wrapper.get('a').attributes('href')).toBe(href)
-    await wrapper.setProps({ disabled: true })
-    expect(wrapper.get('a').attributes('href')).toBeUndefined()
-    wrapper.unmount()
-  })
-
-  it('disables the native button when its menu group is disabled', () => {
-    const { wrapper } = mountMenuItem({ as: 'button' }, true)
-    expect(wrapper.get('button').element.disabled).toBe(true)
-    expect(wrapper.get('button').element.type).toBe('button')
-    wrapper.unmount()
-  })
-
   it('closes the dropdown and emits click by default', async () => {
     const { wrapper, setVisible } = mountMenuItem()
     await wrapper.trigger('click')

@@ -6,8 +6,8 @@ import type { ReadinessScope } from '@/utils/readiness'
 import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/editor-state'
-import type { CodeEditor } from '@/components/editor/spx-code-editor'
+import type { EditorState } from '@/components/editor/game/editor-state'
+import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
 import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
 import { APIWhitelist } from './api-whitelist'
@@ -35,10 +35,6 @@ export class PlaygroundCourseSession extends Emitter<{
   failed: Exception
 }> {
   readonly project: PlaygroundCourseProject
-  get title() {
-    return this.project.metadata.displayName ?? ''
-  }
-
   readonly editorState: EditorState
   readonly apiWhitelist = new APIWhitelist()
   readonly ruler = new Ruler()
@@ -149,7 +145,7 @@ export class PlaygroundCourseSession extends Emitter<{
 
   private async startCopilotSession() {
     const topic = getPlaygroundCopilotTopic({
-      title: this.title,
+      title: this.project.metadata.displayName ?? '',
       copilotContext: this.project.config.copilotContext
     })
     const starting = this.copilot.startSession(topic)

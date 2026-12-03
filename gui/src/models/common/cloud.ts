@@ -31,6 +31,7 @@ import { createAIDescriptionFiles, extractAIDescription } from './'
 import {
   getUniversalUrlFilename,
   getUniversalUrlScheme,
+  parseUniversalUrl,
   stringifyDataUrl,
   stringifyKodoUrl,
   UniversalUrlScheme
@@ -155,6 +156,7 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
           displayName,
           description: metadata.description,
           instructions: metadata.instructions,
+          extraSettings: metadata.extraSettings,
           thumbnail: thumbnailUniversalUrl,
           expectedRevision: revision
         }
@@ -244,8 +246,11 @@ function getUniversalUrl(file: File): UniversalUrl | null {
 }
 
 export function createFileWithUniversalUrl(url: UniversalUrl, name = getUniversalUrlFilename(url)) {
-  // Inline thumbnails have no filename from which to infer their original image type.
-  const type = name === '' ? /^data:([^;,]+)/i.exec(url)?.[1] : undefined
+  const parsed = parseUniversalUrl(url)
+  const type =
+    parsed.scheme === UniversalUrlScheme.Data && parsed.mimeType !== 'application/octet-stream'
+      ? parsed.mimeType
+      : undefined
   const file = new File(
     name,
     async (signal) => {

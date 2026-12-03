@@ -21,9 +21,9 @@ const copilot = useCopilot()
 const tutorialCourseSuccessPattern = new RegExp(`<${tutorialCourseSuccess.tagName.replace('-', '\\-')}\\b`)
 
 watch(
-  () => props.guidedTutorial.currentCourse != null,
-  (active, _, onCleanup) => {
-    if (!active) return
+  () => props.guidedTutorial.currentCourse,
+  (currentCourse, _, onCleanup) => {
+    if (currentCourse == null) return
 
     const disposers = [
       copilot.registerCustomElement({

@@ -17,7 +17,6 @@ withDefaults(
 
 const emit = defineEmits<{
   edit: []
-  editInfo: []
   /** Start a new unit at the course. */
   split: []
   moveToUnit: [unitIndex: number]
@@ -39,7 +38,6 @@ const emit = defineEmits<{
     <UIMenu>
       <UIMenuGroup>
         <UIMenuItem @click="emit('edit')">{{ $t({ en: 'Edit course', zh: '编辑课程' }) }}</UIMenuItem>
-        <UIMenuItem @click="emit('editInfo')">{{ $t({ en: 'Course info', zh: '课程信息' }) }}</UIMenuItem>
       </UIMenuGroup>
 
       <UIMenuGroup v-if="canSplit || moveTargets.length > 0">

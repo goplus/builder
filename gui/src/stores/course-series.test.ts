@@ -350,7 +350,7 @@ describe('course series writes', () => {
 
     const changes = withQueryClient(queryClient, () => useCourseChangesInSeries())
     courses = courses.slice(1)
-    changes.deleted('curator/1')
+    changes.invalidateCourses()
 
     await vi.waitFor(() => expect(list.data.value).toEqual(courses))
   })
@@ -369,19 +369,20 @@ describe('course series writes', () => {
     expect(query.data.value).toEqual({ ...guest, courseProjects: [] })
   })
 
-  it('updates cached projects for the owner and refreshes other viewers when visibility changes', () => {
+  it('invalidates both caches for the owner and other viewers when a course revision changes', () => {
     const owned = coursesKey('40')
     const guest = coursesKey('40', null)
     const guestSeries = seriesKey('40', null)
+    const ownedSeries = seriesKey('40')
     const course = makeCourse('first')
     queryClient.setQueryData(owned, [course])
     queryClient.setQueryData(guest, [course])
     queryClient.setQueryData(guestSeries, makeSeries('40', ['first']))
+    queryClient.setQueryData(ownedSeries, makeSeries('40', ['first']))
     const changes = withQueryClient(queryClient, useCourseChangesInSeries)
-    const updated = { ...course, displayName: 'Updated', visibility: Visibility.Private }
-    changes.updated(updated, true)
-    expect(queryClient.getQueryData(owned)).toEqual([updated])
-    expect(queryClient.getQueryData(guest)).toEqual([course])
+    changes.invalidateCourses()
+    expect(queryClient.getQueryState(owned)?.isInvalidated).toBe(true)
+    expect(queryClient.getQueryState(ownedSeries)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(guest)?.isInvalidated).toBe(true)
     expect(queryClient.getQueryState(guestSeries)?.isInvalidated).toBe(true)
   })

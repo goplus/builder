@@ -28,11 +28,12 @@ describe('Guided course completion', () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   afterEach(() => client.clear())
 
-  it('shows standalone completion with the session title', async () => {
+  it('shows standalone completion with the project title', async () => {
+    mocks.getProject.mockResolvedValue({ displayName: 'First lesson' })
     const wrapper = mount(TutorialCourseSuccessModal, {
       props: {
         visible: true,
-        course: { id: 'project', seriesID: null, owner: 'alice', name: 'course', displayName: 'First lesson' }
+        course: { seriesID: null, owner: 'alice', name: 'course' }
       },
       global: {
         plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
@@ -41,6 +42,7 @@ describe('Guided course completion', () => {
     })
     try {
       await flushPromises()
+      expect(mocks.getProject).toHaveBeenCalledWith('alice', 'course', expect.any(AbortSignal))
       expect(wrapper.text()).toContain('First lesson course completed')
       expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Close', 'Browse all courses'])
     } finally {
@@ -49,7 +51,7 @@ describe('Guided course completion', () => {
   })
 
   it('follows series title and order changes after the Guided session ends', async () => {
-    const project = { id: 'done', owner: 'alice', name: 'lesson-1', displayName: 'Original title' }
+    const project = { owner: 'alice', name: 'lesson-1' }
     const newNext = { owner: 'alice', name: 'new-next-project' }
     mocks.series.mockResolvedValue({ id: 'series', courses: ['alice/lesson-1', 'alice/old-next-project'] })
     mocks.getProject.mockResolvedValue({ ...project, displayName: 'Updated title' })
@@ -73,7 +75,7 @@ describe('Guided course completion', () => {
       const next = wrapper.findAll('button').find((button) => button.text() === 'Learn next course')!
       await next.trigger('click')
       await flushPromises()
-      expect(mocks.startCourse).toHaveBeenCalledWith(newNext, 'series', undefined)
+      expect(mocks.startCourse).toHaveBeenCalledWith(newNext, 'series')
     } finally {
       wrapper.unmount()
     }

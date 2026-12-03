@@ -30,10 +30,9 @@ const tutorial = useTutorial()
 const seriesQueryRet = useSeries(() => props.course.seriesID)
 
 const courseQuery = useQuery({
-  queryKey: () => [props.course.owner, props.course.name, props.course.preview, props.course.seriesID],
+  queryKey: () => [props.course.owner, props.course.name, props.course.seriesID],
   queryFn: async ({ signal }) => {
     const course = props.course
-    if (course.preview != null || course.seriesID == null) return course.displayName
     return (await getProject(course.owner, course.name, signal)).displayName
   },
   failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
@@ -61,7 +60,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
     const next = nextCourse.value
     if (next == null || props.course.seriesID == null) return
     emit('cancelled')
-    await tutorial.startCourse(next, props.course.seriesID, props.course.preview)
+    await tutorial.startCourse(next, props.course.seriesID)
   },
   {
     en: 'Failed to learn next course',

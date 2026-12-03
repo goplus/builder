@@ -7,17 +7,21 @@ import { OAuthFlow } from '@/utils/oauth'
 import { setupPageTests, mountPages, makeProject, signIn } from '@/apps/xbuilder/pages/test'
 import * as cloud from '@/models/common/cloud'
 import { toConfig } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
-import * as defaultProject from '@/components/project/default-project'
+import { GameProject } from '@/models/game/project'
+import {
+  defaultProjectThumbnail,
+  defaultProjectThumbnailUrl
+} from '@/components/project/common/default-project-thumbnail'
+import * as defaultProject from '@/components/project/game/default-project'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
 import * as projectApis from '@/apis/project'
 import * as courseSeriesApis from '@/apis/course-series'
 import type { CourseSeries, CourseSeriesUnit, UpdateCourseSeriesParams } from '@/apis/course-series'
-import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
+import CourseCreateModal from '@/components/course/management/CourseCreateModal.vue'
 import CourseSeriesDrawer from '@/components/course/management/CourseSeriesDrawer.vue'
 
 // These tests verify which editor URL management opens; the editor itself has its own route tests.
-vi.mock('../editor/project.vue', () => ({ default: { template: '<main />' } }))
+vi.mock('../project/editor.vue', () => ({ default: { template: '<main />' } }))
 
 function makeCourse(id: string, displayName: string): projectApis.ProjectData {
   return {
@@ -207,26 +211,24 @@ describe('course management series page', () => {
         fileCollection: Object.fromEntries(Object.keys(files).map((path) => [path, 'data:text/plain,saved'])),
         fileCollectionHash: 'hash'
       }))
-      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new SpxProject())
+      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new GameProject())
       vi.mocked(projectApis.addProject).mockResolvedValue({ ...makeProject('splashdown'), type, id: 'new-project-id' })
       const { wrapper, router } = await mountSeriesPage()
       await click(getUnitHeader('Basics').querySelector('button')!)
-      await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(true))
-      const drawer = wrapper.getComponent(CourseDrawer)
+      await vi.waitFor(() => expect(wrapper.findComponent(CourseCreateModal).exists()).toBe(true))
+      const modal = wrapper.getComponent(CourseCreateModal)
       await getInput('Project name').setValue('splashdown')
       await getInput('Title').setValue('Splashdown')
       if (kind === 'guided') await getInput('Entrypoint').setValue('/editor/alice/sample')
-      const uploader = drawer.getComponent(ThumbnailUploader)
-      await vi.waitFor(() =>
-        expect(uploader.get('img').attributes('src')).toBe(defaultProject.defaultProjectThumbnailUrl)
-      )
+      const uploader = modal.getComponent(ThumbnailUploader)
+      await vi.waitFor(() => expect(uploader.get('img').attributes('src')).toBe(defaultProjectThumbnailUrl))
       const savedUrl = 'kodo://test/cover.jpeg'
       const saveFile = vi.spyOn(cloud, 'saveFile').mockResolvedValue(savedUrl)
       let finishPreview: (() => void) | undefined
       if (thumbnail === 'custom') {
         finishPreview = delayThumbnail(savedUrl)
         vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['custom cover'], 'upload.jpeg'))
-        await click(getByText('button', 'Change thumbnail'))
+        await click(getByText('button', 'Change cover'))
         await vi.waitFor(() => expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(savedUrl))
       }
       await click(getByText('button', 'Create'))
@@ -248,9 +250,7 @@ describe('course management series page', () => {
         thumbnail: savedUrl
       })
       expect(saveFile).toHaveBeenCalledExactlyOnceWith(
-        thumbnail === 'default'
-          ? defaultProject.defaultProjectThumbnail
-          : expect.objectContaining({ name: 'upload.jpeg' })
+        thumbnail === 'default' ? defaultProjectThumbnail : expect.objectContaining({ name: 'upload.jpeg' })
       )
       if (kind === 'guided')
         expect(await toConfig(saveFiles.mock.calls[0][0]['index.json']!)).toEqual({
@@ -263,45 +263,6 @@ describe('course management series page', () => {
       await flushPromises()
     }
   )
-
-  it('edits the title and thumbnail together and keeps both changes when saving fails', async () => {
-    serveSeries()
-    const { wrapper } = await mountSeriesPage()
-    const course = makeCourse('first-flight', 'First flight')
-    vi.mocked(projectApis.updateProject)
-      .mockRejectedValueOnce(new Error('Temporary save failure'))
-      .mockResolvedValue({ ...makeProject(course.name), ...course })
-    await click(document.querySelector('[aria-label^="Course item"] .corner-menu')!)
-    await click(getByText('.ui-menu-item', 'Course info'))
-    const drawer = wrapper.getComponent(CourseDrawer)
-    const title = getInput('Title')
-    const uploader = drawer.getComponent(ThumbnailUploader)
-    expect(title.element.value).toBe(course.displayName)
-    expect(uploader.props('thumbnail')).toBe(course.thumbnail)
-    await title.setValue('')
-    await click(getByText('button', 'Save'))
-    expect(projectApis.updateProject).not.toHaveBeenCalled()
-    await title.setValue('Take off')
-    await vi.waitFor(() => expect(uploader.find('img').exists()).toBe(true))
-    const savedUrl = 'data:image/jpeg;base64,AA=='
-    vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['new cover'], 'new.jpeg'))
-    let finishUpload!: (url: string) => void
-    vi.spyOn(cloud, 'saveFile').mockImplementation(() => new Promise((resolve) => (finishUpload = resolve)))
-    await click(getByText('button', 'Change thumbnail'))
-    expect(getByText<HTMLButtonElement>('button', 'Save').disabled).toBe(true)
-    finishUpload(savedUrl)
-    await vi.waitFor(() => expect(uploader.props('thumbnail')).toBe(savedUrl))
-    await click(getByText('button', 'Save'))
-    await vi.waitFor(() => expect(projectApis.updateProject).toHaveBeenCalledTimes(1))
-    const info = { displayName: 'Take off', thumbnail: savedUrl, expectedRevision: course.revision }
-    expect(projectApis.updateProject).toHaveBeenCalledWith(course.owner, course.name, info, undefined)
-    expect(title.element.value).toBe(info.displayName)
-    expect(uploader.props('thumbnail')).toBe(savedUrl)
-    await click(getByText('button', 'Save'))
-    await vi.waitFor(() => expect(projectApis.updateProject).toHaveBeenCalledTimes(2))
-    expect(projectApis.updateProject).toHaveBeenLastCalledWith(course.owner, course.name, info, undefined)
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(false))
-  })
 
   it('opens an existing project in its series editor while course thumbnails are still loading', async () => {
     serveSeries()
@@ -387,22 +348,6 @@ describe('course management series page', () => {
     expect(headings.filter((title) => title === 'Arrival' || title === 'Basics')).toEqual(['Arrival', 'Basics'])
   })
 
-  it('waits for queued unit writes before reloading after a course edit', async () => {
-    const { writes } = serveSeries()
-    const { wrapper } = await mountSeriesPage()
-    await openUnitMenu('Arrival')
-    await click(getByText('.ui-menu-item', 'Move up'))
-    await click(document.querySelector('[aria-label^="Course item"] .corner-menu')!)
-    await click(getByText('.ui-menu-item', 'Course info'))
-    await vi.waitFor(() => expect(wrapper.findComponent(CourseDrawer).exists()).toBe(true))
-    wrapper.findComponent(CourseDrawer).vm.$emit('resolved', 'landing')
-    await flushPromises()
-    expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledTimes(1)
-    await writes[0].answer()
-    await vi.waitFor(() => expect(vi.mocked(courseSeriesApis.getCourseSeries).mock.calls.length).toBeGreaterThan(1))
-    expect([...document.querySelectorAll('h3')].map((h) => h.textContent?.trim())).toEqual(['Arrival', 'Basics'])
-  })
-
   it('preserves a new flat reorder while removing the final unit is still being saved', async () => {
     const { writes } = serveSeries([
       { id: 'only', title: 'Only unit', courses: ['alice/first-flight', 'alice/landing'] }
@@ -463,7 +408,7 @@ describe('course management series page', () => {
     await vi.waitFor(() => expect(document.querySelector('input[placeholder="Enter course title"]')).not.toBeNull())
   })
 
-  it('opens no drawer once the page is gone, though it was not left', async () => {
+  it('opens no creation modal once the page is gone, though it was not left', async () => {
     const { writes } = serveSeries()
     await mountSeriesPage()
 

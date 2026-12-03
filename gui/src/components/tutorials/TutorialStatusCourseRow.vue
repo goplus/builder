@@ -1,9 +1,10 @@
 <script lang="ts" setup>
 import { useTemplateRef } from 'vue'
 
-import type { ProjectData } from '@/apis/project'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIButton, UIImg } from '@/components/ui'
+import { useFileUrl } from '@/utils/file'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { CourseState } from './tutorial'
 
@@ -24,13 +25,15 @@ const emit = defineEmits<{
   restart: []
 }>()
 
-const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)
+const [thumbnailUrl] = useFileUrl(() =>
+  props.course.thumbnail === '' ? null : createFileWithUniversalUrl(props.course.thumbnail)
+)
 
 const row = useTemplateRef<HTMLLIElement>('row')
 
 defineExpose({
-  get courseID() {
-    return props.course.id
+  get courseFullName() {
+    return stringifyProjectFullName(props.course.owner, props.course.name)
   },
   scrollIntoView() {
     row.value?.scrollIntoView({ block: 'center', inline: 'nearest' })

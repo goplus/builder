@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as seriesAPI from '@/apis/course-series'
-import type { CourseSeriesDetail } from '@/stores/course-series'
+import type { SeriesWithCourses } from '@/stores/course-series'
 import * as projectAPI from '@/apis/project'
 import { createProjectRelease, type ProjectRelease } from '@/apis/project-release'
 import { getProject, ProjectType, Visibility, type ProjectData } from '@/apis/project'
@@ -29,7 +29,8 @@ vi.mock('@/apis/project', async (original) => ({
   isProjectNameTaken: vi.fn(),
   deleteProject: vi.fn()
 }))
-vi.mock('@/apis/project-release', () => ({ createProjectRelease: vi.fn(), generateReleaseName: () => 'v1.0.0' }))
+vi.mock('@/apis/project-release', () => ({ createProjectRelease: vi.fn() }))
+vi.mock('@/models/project', () => ({ generateReleaseName: () => 'v1.0.0' }))
 vi.mock('@/models/common/cloud', async (original) => ({
   ...(await original<typeof import('@/models/common/cloud')>()),
   saveFile: vi.fn(),
@@ -100,7 +101,7 @@ function installProjects(projects: ProjectData[]) {
 
 function makeGuided(name: string, entrypoint: string) {
   return makeProject(name, ProjectType.GuidedCourse, {
-    'index.json': configURL({ entrypoint, futureField: 17 }),
+    'index.json': configURL({ entrypoint }),
     'prompt.md': toURL(prompt)
   })
 }
@@ -187,7 +188,7 @@ describe('v4 course series archive', () => {
     expect(course.metadata.thumbnail?.type).toBe('image/png')
     expect(collection.series.thumbnail?.type).toBe('image/png')
     expect(Array.from(new Uint8Array(await collection.series.thumbnail!.arrayBuffer()))).toEqual(binary)
-    expect(await toConfig(course.files['index.json']!)).toEqual({ entrypoint, futureField: 17 })
+    expect(await toConfig(course.files['index.json']!)).toEqual({ entrypoint })
     expect(await toText(course.files['prompt.md']!)).toBe(prompt)
     expect(collection.projects).toHaveLength(1)
     expect(await toText(collection.projects[0].project.files['main.spx']!)).toBe('published game')
@@ -362,7 +363,7 @@ function mockServer() {
     series.set(row.id, row)
     return row
   }
-  function detail(id: string): CourseSeriesDetail {
+  function detail(id: string): SeriesWithCourses {
     const row = series.get(id)!
     const courseProjects = row.courses.map(
       (fullName) => projects.get(projectAPI.parseProjectFullName(fullName).project)!
@@ -694,7 +695,7 @@ describe('Guided example projects', () => {
     const entrypoint = '/editor/author/Moon%20Game/sprites/Lita/code?tab=1#intro'
     expect(getGuidedExample(entrypoint)).toEqual({ owner: 'author', name: 'Moon Game' })
     const files = {
-      'index.json': fromConfig('index.json', { entrypoint, other: 3 }),
+      'index.json': fromConfig('index.json', { entrypoint }),
       'prompt.md': fromText('prompt.md', entrypoint)
     }
     const project = { metadata: {}, files }
@@ -703,8 +704,7 @@ describe('Guided example projects', () => {
       new Map([['author/moon game', { owner: 'reader', name: 'Moon Game-2' }]])
     )
     expect(await toConfig(moved.files['index.json']!)).toEqual({
-      entrypoint: '/editor/reader/Moon%20Game-2/sprites/Lita/code?tab=1#intro',
-      other: 3
+      entrypoint: '/editor/reader/Moon%20Game-2/sprites/Lita/code?tab=1#intro'
     })
     expect(moved.files['prompt.md']).toBe(files['prompt.md'])
   })

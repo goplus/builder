@@ -38,7 +38,7 @@ function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>,
 import { computed } from 'vue'
 
 import type { ProjectData } from '@/apis/project'
-import { getProjectStartRoute } from '@/apps/xbuilder/router'
+import { getCourseStartRoute } from '@/apps/xbuilder/router'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import TextView from '@/components/community/TextView.vue'
@@ -47,7 +47,8 @@ import { useTutorial } from '@/components/tutorials/tutorial'
 import PagedCourseList from '@/components/tutorials/PagedCourseList.vue'
 import UnitCourseList from '@/components/tutorials/UnitCourseList.vue'
 import { UICard, UIError, UIImg, UILoading, useResponsive } from '@/components/ui'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { useSeriesWithCourses } from '@/stores/course-series'
 import { useEnsureSignedIn } from '@/utils/user'
 import { usePageTitle } from '@/utils/utils'
@@ -79,7 +80,10 @@ usePageTitle(() => {
   return parts
 })
 
-const thumbnailUrl = useCourseThumbnailUrl(() => courseSeries.value?.thumbnail)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = courseSeries.value?.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
+})
 
 const isDesktopLarge = useResponsive('desktop-large')
 const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
@@ -92,7 +96,7 @@ const { fn: handleCourseClick } = useMessageHandle(
     }
 
     event.preventDefault()
-    const destination = getProjectStartRoute(course.owner, course.name, courseSeries.id)
+    const destination = getCourseStartRoute(course.owner, course.name, courseSeries.id)
     await ensureSignedIn({
       returnTo: destination,
       content: {
@@ -159,7 +163,7 @@ const { fn: handleCourseClick } = useMessageHandle(
           <template #course="{ course }">
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->
             <a
-              :href="getProjectStartRoute(course.owner, course.name, courseSeries.id)"
+              :href="getCourseStartRoute(course.owner, course.name, courseSeries.id)"
               class="no-underline"
               @click="handleCourseClick($event, course, courseSeries)"
             >

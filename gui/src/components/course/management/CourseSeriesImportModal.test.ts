@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CourseSeriesDetail } from '@/stores/course-series'
+import type { SeriesWithCourses } from '@/stores/course-series'
 import { makeProject } from '@/apis/project-test'
 import { ProjectType } from '@/apis/project'
 import { ActionException } from '@/utils/exception'
@@ -25,7 +25,7 @@ function archive(): SeriesArchive {
   }
 }
 
-function series(): CourseSeriesDetail {
+function series(): SeriesWithCourses {
   return {
     id: '1',
     owner: 'alice',
@@ -54,7 +54,7 @@ function series(): CourseSeriesDetail {
   }
 }
 
-async function open(target: CourseSeriesDetail | null) {
+async function open(target: SeriesWithCourses | null) {
   const wrapper = mount(CourseSeriesImportModal, {
     props: { visible: true, file: new File([], 'test.xbcs.zip'), target, newSeriesOrder: 3 },
     global: {

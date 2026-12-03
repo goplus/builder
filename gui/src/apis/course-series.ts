@@ -48,29 +48,17 @@ export function getCourseSeries(id: string, signal?: AbortSignal) {
   return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeries>
 }
 
-/** List the visible courses in lesson order. */
-export function listCourseSeriesCourses(id: string, params?: PaginationParams, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}/courses`, params, { signal }) as Promise<
-    ByPage<ProjectData>
-  >
-}
-
-export async function listAllCourseSeriesCourses(id: string, signal?: AbortSignal) {
-  const courses: ProjectData[] = []
-  for (let pageIndex = 1; ; pageIndex++) {
-    const { data, total } = await listCourseSeriesCourses(id, { pageIndex, pageSize: 100 }, signal)
-    courses.push(...data)
-    if (data.length === 0 || courses.length >= total) return courses
-  }
-}
-
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
   'kind' | 'title' | 'thumbnail' | 'description' | 'courses' | 'order'
 > & {
   units?: CourseSeriesUnit[]
 }
-/** Include both membership fields when editing a divided series or replacing its units. */
+/**
+ * Omitted fields keep their stored values. Send `courses` whenever updating `units`.
+ * If the series already has units, updating `courses` also requires `units`.
+ * When `units` is nonempty, concatenating the units' course lists in order must yield `courses`.
+ */
 export type UpdateCourseSeriesParams = Partial<Pick<CourseSeries, 'title' | 'thumbnail' | 'description' | 'order'>> &
   ({ units?: never; courses?: string[] } | Pick<CourseSeries, 'units' | 'courses'>)
 
@@ -103,4 +91,20 @@ export function listCourseSeries(params?: ListCourseSeriesParams, signal?: Abort
 
 export function listSignedInUserCourseSeries(params?: ListCourseSeriesParams, signal?: AbortSignal) {
   return client.get('/user/course-series', params, { signal }) as Promise<ByPage<CourseSeries>>
+}
+
+/** List the visible courses in lesson order. */
+export function listCourseSeriesCourses(id: string, params?: PaginationParams, signal?: AbortSignal) {
+  return client.get(`/course-series/${encodeURIComponent(id)}/courses`, params, { signal }) as Promise<
+    ByPage<ProjectData>
+  >
+}
+
+export async function listAllCourseSeriesCourses(id: string, signal?: AbortSignal) {
+  const courses: ProjectData[] = []
+  for (let pageIndex = 1; ; pageIndex++) {
+    const { data, total } = await listCourseSeriesCourses(id, { pageIndex, pageSize: 100 }, signal)
+    courses.push(...data)
+    if (data.length === 0 || courses.length >= total) return courses
+  }
 }

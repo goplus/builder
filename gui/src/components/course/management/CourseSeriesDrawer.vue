@@ -67,7 +67,7 @@ const form = useForm({
   thumbnail: [
     props.courseSeries?.thumbnail ?? '',
     (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
+      if (v === '') return i18n.t({ en: 'Please upload a cover', zh: '请上传封面' })
       return null
     }
   ],
@@ -169,7 +169,7 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
+      <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
         <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" class="h-50 w-full" />
       </UIFormItem>
 

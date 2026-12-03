@@ -4,16 +4,16 @@ import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useWatchResult } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
-import type { Sprite } from '@/models/spx/sprite'
-import { SpriteGen as SpriteGenModel } from '@/models/spx/gen/sprite-gen'
-import type { SpxProject } from '@/models/spx/project'
+import type { Sprite } from '@/models/game/sprite'
+import { SpriteGen as SpriteGenModel } from '@/models/game/gen/sprite-gen'
+import type { GameProject } from '@/models/game/project'
 import { initSpriteGen, type GenHelpers } from '../modal'
 import SpriteGenComp from './SpriteGen.vue'
 
 const props = withDefaults(
   defineProps<{
     visible: boolean
-    project: SpxProject
+    project: GameProject
     gen?: SpriteGenModel
     helpers: GenHelpers
   }>(),

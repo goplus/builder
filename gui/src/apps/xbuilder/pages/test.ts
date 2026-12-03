@@ -24,23 +24,21 @@ import type { CourseSeries as CourseSeriesData } from '@/apis/course-series'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import { initSignedIn } from '@/stores/user'
-import { provideProjectConfig } from '@/components/project/config'
+import { provideProjectConfig } from '@/components/project/game/config'
 import { provideCommunityConfig } from '@/components/community/config'
 import { loadMonaco } from '@/components/xgo-code-editor/monaco'
 import App from '../App.vue'
-import { getCourseRouteProps } from '../router'
-import Editor from './editor/project.vue'
-import OwnProject from './editor/own-project.vue'
-import Project from './community/project-details.vue'
+import Editor from './project/editor.vue'
+import OwnProject from './project/own-project.vue'
+import Project from './project/index.vue'
 import Community from './community/index.vue'
 import Home from './community/home.vue'
 import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
-import ProjectPlayground from './community/project-playground.vue'
-import ProjectStart from './community/project-start.vue'
-import GuidedPreview from './course-preview/guided.vue'
+import ProjectStart from './project/start.vue'
+import ProjectPlayground from './project/playground.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -194,14 +192,13 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
       component: AdminFeedbackProjectSnapshot,
       props: true
     },
+    { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
+    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: true },
     {
       path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
       component: ProjectPlayground,
-      props: getCourseRouteProps
+      props: true
     },
-    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: getCourseRouteProps },
-    { path: '/course-preview/guided', component: GuidedPreview },
-    { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Destination</div>' } }
   ]
   const router = createRouter({ history: createMemoryHistory(), routes })

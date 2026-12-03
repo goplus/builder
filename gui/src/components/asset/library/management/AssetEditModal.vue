@@ -4,7 +4,7 @@ import { UIForm, UIFormItem, UITextInput, UIButton, UIFormModal, useForm } from 
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { type AssetData, AssetType, updateAsset } from '@/apis/asset'
-import { validateAssetDisplayName } from '@/models/spx/common/asset-name'
+import { validateAssetDisplayName } from '@/models/game/common/asset-name'
 import BackdropPreview from '../BackdropPreview.vue'
 import SpritePreview from '../SpritePreview.vue'
 import SoundPreview from '../SoundPreview.vue'

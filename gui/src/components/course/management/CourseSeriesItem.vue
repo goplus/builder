@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { CourseSeries } from '@/apis/course-series'
-import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
+import { useFileUrl } from '@/utils/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIImg, UITag } from '@/components/ui'
 import { courseKindNames } from './kind'
 
@@ -8,7 +9,10 @@ const props = defineProps<{
   courseSeries: CourseSeries
 }>()
 
-const thumbnailUrl = useCourseThumbnailUrl(() => props.courseSeries.thumbnail)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = props.courseSeries.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
+})
 </script>
 
 <!-- FIXME: `bg-grey-50` is not taking effect (migrated from legacy code `background: var(--ui-color-grey-50)`) -->

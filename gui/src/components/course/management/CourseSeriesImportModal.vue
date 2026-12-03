@@ -7,9 +7,8 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { useQueryCache } from '@/utils/query'
 import type { CourseSeries } from '@/apis/course-series'
-import type { CourseSeriesDetail } from '@/stores/course-series'
+import { useCourseChangesInSeries, type SeriesWithCourses } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIModal } from '@/components/ui'
 import CourseSeriesFileSteps, { type StepStatus } from './CourseSeriesFileSteps.vue'
@@ -26,7 +25,7 @@ const props = defineProps<{
   visible: boolean
   file: File
   /** The series to import into, replacing its courses, or null to import as a new series. */
-  target: CourseSeriesDetail | null
+  target: SeriesWithCourses | null
   /** The `order` of a new series. */
   newSeriesOrder: number
 }>()
@@ -38,13 +37,18 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const signedIn = useSignedIn()
-const queryCache = useQueryCache()
-const archive = shallowRef<SeriesArchive | null>(null)
+const { invalidateCourses } = useCourseChangesInSeries()
+
 type Phase = 'reading' | 'confirming' | 'importing' | 'done' | 'cancelled' | 'failed'
 const phase = ref<Phase>('reading')
 const progress = shallowRef<CourseSeriesFileProgress>({ step: 'read' })
-const interrupted = ref<CourseSeriesFileStep | null>(null)
+const archive = shallowRef<SeriesArchive | null>(null)
+const result = shallowRef<CourseSeries | null>(null)
+const message = shallowRef<LocaleMessage | null>(null)
 const cancelling = ref(false)
+const createReleases = ref(false)
+const ctrl = new AbortController()
+
 const running = computed(() => phase.value === 'reading' || phase.value === 'importing')
 // Once the series may hold the imported courses, stopping would leave the import part done.
 const canCancel = computed(
@@ -61,6 +65,8 @@ const stepLabels = {
   cleanup: { en: 'Delete the old courses', zh: '删除原有课程' },
   undo: { en: 'Undo what was written', zh: '撤销已写入的内容' }
 }
+
+const interrupted = ref<CourseSeriesFileStep | null>(null)
 
 const steps = computed(() => {
   const keys: Array<keyof typeof stepLabels> = ['read', 'check']
@@ -96,10 +102,6 @@ function handleProgress(value: CourseSeriesFileProgress) {
   if (value.step === 'undo') interrupted.value ??= progress.value.step
   progress.value = value
 }
-const createReleases = ref(false)
-const message = shallowRef<LocaleMessage | null>(null)
-const result = shallowRef<CourseSeries | null>(null)
-const ctrl = new AbortController()
 
 function fail(error: unknown) {
   phase.value = 'failed'
@@ -164,10 +166,7 @@ async function handleImport() {
       phase.value = 'cancelled'
     } else fail(error)
   } finally {
-    if (props.target != null) {
-      queryCache.invalidate(['course-series', { seriesID: props.target.id }])
-      queryCache.invalidate(['course-series-courses', { seriesID: props.target.id }])
-    }
+    if (props.target != null) invalidateCourses(props.target.id)
   }
 }
 

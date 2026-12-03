@@ -3,19 +3,18 @@ import { defineComponent, ref } from 'vue'
 import type { Router } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProvideReadiness } from '@/utils/readiness'
+import { GuidedCourseProject } from '@/models/guided-course/project'
 import { useGuidedTutorialStorage } from '../TutorialRoot.vue'
 import { makeSignedInMock, makeSignedInUserQuery } from '@/stores/user/test'
 import type { Copilot, Session, Topic } from '@/components/copilot/copilot'
-import { cloudHelpers } from '@/models/common/cloud'
-import { GuidedCourseProject } from '@/models/guided-course/project'
 import { GuidedTutorial, type GuidedTutorialTopic } from './guided-tutorial'
 
 vi.mock('@/stores/user', () => ({ useSignedIn: () => makeSignedInMock(auth, username) }))
 enableAutoUnmount(afterEach)
 
-const course = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First' }
-const content = { prompt: 'Learn Builder', entrypoint: '/explore' }
+const metadata = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First' }
 const series = { id: 'series' }
+let course: GuidedCourseProject
 let tutorial: GuidedTutorial
 let replace: ReturnType<typeof vi.fn>
 let auth: ReturnType<typeof makeSignedInUserQuery>
@@ -31,6 +30,10 @@ let copilot: {
 
 beforeEach(() => {
   sessionStorage.clear()
+  course = new GuidedCourseProject()
+  course.setMetadata(metadata)
+  course.setEntrypoint('/explore')
+  course.setPrompt('Learn Builder')
   auth = makeSignedInUserQuery(null, true)
   username = ref<string | null>('alice')
   copilot = {
@@ -59,27 +62,27 @@ beforeEach(() => {
 
 describe('Guided Tutorial persistence and identity', () => {
   it('starts and persists a course before user information loads', async () => {
-    await tutorial.enterCourseProject(course, content, series.id)
+    await tutorial.enterCourse(course, series.id)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)).toEqual({
       __user__: 'alice',
-      __value__: { ...course, seriesID: series.id }
+      __value__: { owner: course.owner, name: course.name, seriesID: series.id }
     })
   })
 
   it('starts a standalone course at its entrypoint with the authored prompt and current project title', async () => {
-    const project = { id: 'p', owner: 'alice', name: 'my-course', displayName: 'Getting started' }
-    const content = { entrypoint: '/editor/alice/sample', prompt: 'Help the learner explore the stage.' }
-    await tutorial.enterCourseProject(project, content)
-    expect(replace).toHaveBeenCalledWith(content.entrypoint)
+    course.setEntrypoint('/editor/alice/sample')
+    await tutorial.enterCourse(course)
+    expect(replace).toHaveBeenCalledWith(course.entrypoint)
     expect(copilot.startSession).toHaveBeenCalledWith(
       expect.objectContaining({
-        title: { en: project.displayName, zh: project.displayName },
-        description: expect.stringContaining(content.prompt)
+        title: { en: metadata.displayName, zh: metadata.displayName },
+        description: expect.stringContaining(course.prompt)
       })
     )
-    expect(tutorial.currentCourse).toEqual({ ...project, seriesID: null })
+    expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<course-id>${metadata.id}</course-id>`)
+    expect(tutorial.currentCourse).toEqual({ owner: course.owner, name: course.name, seriesID: null })
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!).__value__).toEqual(
       tutorial.currentCourse
     )
@@ -87,52 +90,15 @@ describe('Guided Tutorial persistence and identity', () => {
     expect(tutorial.currentCourse).toBeNull()
   })
 
-  it('previews adjacent working copies and can return to the original unsaved draft', async () => {
-    const draft = {
-      ...course,
-      title: 'Unsaved title',
-      content: { entrypoint: '/explore', prompt: 'Unsaved prompt' },
-      seriesID: series.id
-    }
-    const other = { ...course, id: 'other-id', name: 'other', displayName: 'Saved neighbor' }
-    const neighbor = new GuidedCourseProject()
-    neighbor.setEntrypoint('/tutorials')
-    neighbor.setPrompt('Saved neighbor prompt')
-    const serialized = await neighbor.export()
-    const load = vi
-      .spyOn(cloudHelpers, 'load')
-      .mockResolvedValue({ ...serialized, metadata: { ...serialized.metadata, ...other } } as Awaited<
-        ReturnType<typeof cloudHelpers.load>
-      >)
-    try {
-      await tutorial.previewCourse(draft)
-      await tutorial.previewCourse(draft, other)
-      expect(load).toHaveBeenCalledExactlyOnceWith(other.owner, other.name, false)
-      expect(copilot.startSession).toHaveBeenLastCalledWith(
-        expect.objectContaining({ description: expect.stringContaining('Saved neighbor prompt') })
-      )
-      expect(tutorial.currentCourse).toMatchObject({ id: other.id, seriesID: series.id, preview: draft })
-      await tutorial.previewCourse(draft, course)
-      expect(load).toHaveBeenCalledOnce()
-      expect(copilot.startSession).toHaveBeenLastCalledWith(
-        expect.objectContaining({ description: expect.stringContaining('Unsaved prompt') })
-      )
-      expect(tutorial.currentCourse).toMatchObject({ id: course.id, displayName: 'Unsaved title', preview: draft })
-    } finally {
-      load.mockRestore()
-      neighbor.dispose()
-    }
-  })
-
   it('clears persisted identities when the course ends', async () => {
-    await tutorial.enterCourseProject(course, content, series.id)
+    await tutorial.enterCourse(course, series.id)
     tutorial.endCurrentCourse()
     expect(tutorial.currentCourse).toBeNull()
     expect(sessionStorage.getItem('builder-guided-course-project')).toBeNull()
   })
 
   it('does not restore another account’s course', async () => {
-    await tutorial.enterCourseProject(course, content, series.id)
+    await tutorial.enterCourse(course, series.id)
     username.value = 'bob'
     expect(tutorial.currentCourse).toBeNull()
   })
@@ -141,7 +107,7 @@ describe('Guided Tutorial persistence and identity', () => {
 describe('Guided Tutorial initial state', () => {
   const courseTopic: GuidedTutorialTopic = {
     isTutorialTopic: true,
-    title: { en: course.displayName, zh: course.displayName },
+    title: { en: metadata.displayName, zh: metadata.displayName },
     description: '',
     reactToEvents: true,
     endable: false

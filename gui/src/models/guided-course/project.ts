@@ -9,19 +9,11 @@ import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
 const configFilePath = 'index.json'
 const promptFilePath = 'prompt.md'
 
-const rawGuidedCourseConfigSchema = z
-  .object({
-    /** XBuilder route opened when the learner starts the course. */
-    entrypoint: z.string()
-  })
-  .passthrough()
+const rawGuidedCourseConfigSchema = z.object({
+  /** XBuilder route opened when the learner starts the course. */
+  entrypoint: z.string()
+})
 type RawGuidedCourseConfig = z.infer<typeof rawGuidedCourseConfigSchema>
-
-export async function readGuidedCourseConfig(files: Files, signal?: AbortSignal) {
-  const index = files[configFilePath]
-  if (index == null) throw new Error(`Guided course requires ${configFilePath}`)
-  return rawGuidedCourseConfigSchema.parse(await toConfig(index, signal))
-}
 
 /** A course in which Copilot guides the learner from an author-selected starting page. */
 export class GuidedCourseProject extends Disposable implements IProject {
@@ -76,12 +68,12 @@ export class GuidedCourseProject extends Disposable implements IProject {
   }
 
   async loadFiles(files: Files, signal?: AbortSignal) {
+    const index = files[configFilePath]
     const promptFile = files[promptFilePath]
-    if (promptFile == null) throw new Error(`Guided course requires ${promptFilePath}`)
-    const [{ entrypoint }, prompt] = await Promise.all([
-      readGuidedCourseConfig(files, signal),
-      toText(promptFile, signal)
-    ])
+    if (index == null || promptFile == null)
+      throw new Error(`Guided course requires ${configFilePath} and ${promptFilePath}`)
+    const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
+    const { entrypoint } = rawGuidedCourseConfigSchema.parse(config)
     signal?.throwIfAborted()
     this.setEntrypoint(entrypoint)
     this.setPrompt(prompt)

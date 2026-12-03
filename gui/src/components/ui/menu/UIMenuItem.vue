@@ -1,17 +1,10 @@
 <template>
-  <component
-    :is="as"
-    :type="as === 'button' ? 'button' : undefined"
-    :disabled="as === 'button' && disabled"
-    :href="as === 'a' && !disabled ? href : undefined"
-    :class="rootClass"
-    @click="handleClick"
-  >
-    <span v-if="hasSlotIcon" class="h-6 w-6 shrink-0 *:h-full *:w-full" :class="disabled ? 'opacity-50' : null">
+  <div :class="rootClass" @click="handleClick">
+    <div v-if="hasSlotIcon" class="h-6 w-6 shrink-0 *:h-full *:w-full" :class="disabled ? 'opacity-50' : null">
       <slot name="icon"></slot>
-    </span>
+    </div>
     <slot></slot>
-  </component>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -22,16 +15,12 @@ import { ctxKey } from './UIMenu.vue'
 
 const props = withDefaults(
   defineProps<{
-    as?: 'div' | 'button' | 'a'
-    href?: string
     interactive?: boolean
     disabled?: boolean
     closeOnClick?: boolean
     class?: ClassValue
   }>(),
   {
-    as: 'div',
-    href: undefined,
     interactive: true,
     disabled: false,
     closeOnClick: true,
@@ -54,8 +43,6 @@ const rootClass = computed(() => {
     'ui-menu-item',
     ctx?.inGroup ? 'in-group' : null,
     'flex items-center gap-2 rounded-sm px-2 py-2 pr-10 text-grey-1000',
-    props.as === 'button' ? 'w-full border-none bg-transparent text-left' : null,
-    props.as === 'a' ? 'no-underline' : null,
     disabled.value ? 'cursor-not-allowed text-grey-600' : null,
     !disabled.value && props.interactive ? 'cursor-pointer hover:bg-grey-300' : null,
     props.class
