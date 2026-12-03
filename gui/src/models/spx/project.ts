@@ -394,7 +394,7 @@ export class SpxProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
-  /** Flush any pending debounced stage screenshot so `thumbnail` reflects the latest content. */
+  /** Flush any pending stage screenshot update so `thumbnail` is up to date. */
   async flushThumbnail() {
     await this.updateThumbnail.flush()
   }
@@ -614,7 +614,7 @@ export class SpxProject extends Disposable implements IProject {
   async ensureAIDescription(
     checkForUpdate = false,
     signal?: AbortSignal,
-    /** Metadata overrides used when generating an updated AI description before committing metadata changes. */
+    /** Optional metadata overrides used instead of the current fields when generating the description. */
     metadata?: Pick<PartialMetadata, 'description' | 'instructions'>
   ) {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription

@@ -2526,7 +2526,7 @@ paths:
       description: |
         Create a new release for a specific project.
 
-        Snapshots the project's current files excluding editor-only asset generation drafts (`assets/sprite-gens/**`, `assets/backdrop-gens/**`, and `gen/**`).
+        Snapshots the project's current files excluding editor-only asset generation drafts.
 
         The request fails with a conflict if the current project revision does not match `expectedProjectRevision`.
       parameters:
@@ -8803,8 +8803,7 @@ components:
           examples:
             - First release.
         files:
-          description: |
-            File paths and their corresponding universal URLs snapshotted for the release, excluding editor-only asset generation draft files.
+          description: File paths and their corresponding universal URLs snapshotted for the release, excluding editor-only asset generation draft files.
           $ref: "#/components/schemas/Project/properties/files"
         thumbnail:
           description: Thumbnail reference of the release.

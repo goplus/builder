@@ -199,7 +199,7 @@ export class Editing extends Disposable {
     })
   }
 
-  /** Export the composed editor project snapshot, including any persisted draft state. */
+  /** Export the editor project snapshot, including any generation draft state. */
   exportProject(signal?: AbortSignal) {
     return this.project.export(signal)
   }
