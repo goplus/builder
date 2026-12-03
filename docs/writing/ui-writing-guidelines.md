@@ -65,6 +65,4 @@ Start with the result the course verified, then explain what is still missing. P
 
 **Do not add trailing periods** when selecting the item immediately performs the action, navigates directly to another page, or only displays information.
 
-Use `$t()` for i18n.
-
 Refs: [MS UX](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses), [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)

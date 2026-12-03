@@ -42,5 +42,3 @@ The same writing principles apply in every situation:
 ### Apply and verify in context
 
 Check the copy where it appears. Does it reflect the product voice? Can users understand the current task, state, or consequence? If they need to act, do they know what they can do next?
-
-For specific interface rules, see the [XBuilder UI Writing Guidelines](./ui-writing-guidelines.md).

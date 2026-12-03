@@ -65,6 +65,4 @@ XBuilder 的产品人格为「亦师亦友」：一位可靠的创作伙伴、�
 
 **不加三个点：** 选中后立即执行、跳转或只显示信息。
 
-使用 `$t()` 提供中英文文案。
-
 参考：[Microsoft UX 指南](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses)、[Apple 人机界面指南](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)。
