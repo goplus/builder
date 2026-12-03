@@ -348,7 +348,7 @@ describe('ProjectPublishModal', () => {
       project.thumbnail = capturedThumbnail
     })
     mocks.saveFile.mockResolvedValue('kodo://test/captured-thumbnail.jpg')
-    const { wrapper } = mountModal(project, true, {
+    const { wrapper, writeToCloud } = mountModal(project, true, {
       'assets/sprite-gens/Hero/index.json': fromText('index.json', '{"phase":"draft"}')
     })
 
@@ -361,6 +361,7 @@ describe('ProjectPublishModal', () => {
     expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith(capturedThumbnail, {
       signal: expect.any(AbortSignal)
     })
+    expect(mocks.saveFile).toHaveBeenCalledBefore(writeToCloud!)
     expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
       visibility: Visibility.Public,
       description: 'Old description',

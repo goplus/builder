@@ -81,18 +81,18 @@ const handleSubmit = useMessageHandle(
     const signal = project.getSignal()
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     await editing?.flushSaving()
-    await project.flushThumbnail()
     const usesAI = isProjectUsingAIInteraction(project)
+    let thumbnail: string | null = null
     if (usesAI) {
       await project.ensureAIDescription(true, signal, {
         description: projectDescription,
         instructions: projectInstructions
       })
+    } else {
+      await project.flushThumbnail()
+      if (project.thumbnail != null) thumbnail = await saveFile(project.thumbnail, { signal })
     }
-    await writeProject(project, editing, async (applyWriteMetadata) => {
-      let owner: string
-      let name: string
-      let revision: number
+    const savePublishedProject = async () => {
       if (usesAI) {
         // Persist updated AI description files alongside any editor generation drafts in one save.
         const serialized = await (editing != null ? editing.exportProject(signal) : project.export(signal))
@@ -105,27 +105,22 @@ const handleSubmit = useMessageHandle(
           },
           files: serialized.files
         })
-        applyWriteMetadata(metadata)
-        owner = metadata.owner
-        name = metadata.name
-        revision = metadata.revision
-      } else {
-        const thumbnail = project.thumbnail != null ? await saveFile(project.thumbnail, { signal }) : null
-        const updated = await updateProjectMetadata(project, {
-          visibility: Visibility.Public,
-          description: projectDescription,
-          instructions: projectInstructions,
-          ...(thumbnail != null && { thumbnail })
-        })
-        applyWriteMetadata(updated)
-        owner = updated.owner
-        name = updated.name
-        revision = updated.revision
+        return metadata
       }
-      const release = await createProjectRelease(owner, name, {
+      return updateProjectMetadata(project, {
+        visibility: Visibility.Public,
+        description: projectDescription,
+        instructions: projectInstructions,
+        ...(thumbnail != null && { thumbnail })
+      })
+    }
+    await writeProject(project, editing, async (applyWriteMetadata) => {
+      const saved = await savePublishedProject()
+      applyWriteMetadata(saved)
+      const release = await createProjectRelease(saved.owner, saved.name, {
         name: generateReleaseName(),
         description: releaseDescription,
-        expectedProjectRevision: revision
+        expectedProjectRevision: saved.revision
       })
       applyWriteMetadata({ revision: release.projectRevision })
     })
