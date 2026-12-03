@@ -62,7 +62,8 @@ describe('editor API filter preset resolution', () => {
             label: definition.name?.split('.').pop() ?? '',
             data: { definition }
           })),
-          isIncomplete: false
+          isIncomplete: false,
+          documentationResolver: null
         })
       },
       documentBase,

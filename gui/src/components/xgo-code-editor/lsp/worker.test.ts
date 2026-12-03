@@ -24,6 +24,35 @@ describe('XGo language server Worker', () => {
     expect(server.handleMessage(message)).toBeNull()
   })
 
+  it('resolves symbol documentation when the client opts in', async () => {
+    const { request, capabilities } = await startWorker(
+      {
+        'main.xgo': `// Pick returns the given value.
+func Pick(value int) int { return value }
+var fn func(int) int = Pick
+`
+      },
+      null,
+      { resolveSupport: { properties: ['documentation'] } }
+    )
+    expect(capabilities.completionProvider?.resolveProvider).toBe(true)
+
+    const result = await request<lsp.CompletionItem[] | lsp.CompletionList>('textDocument/completion', {
+      textDocument: { uri: 'file:///main.xgo' },
+      position: { line: 2, character: 'var fn func(int) int = Pi'.length }
+    })
+    const items = Array.isArray(result) ? result : result.items
+    const item = items.find((item) => item.label === 'Pick')
+    expect(item).toBeDefined()
+    expect(item?.documentation).toBeUndefined()
+
+    const resolved = await request<lsp.CompletionItem>('completionItem/resolve', item!)
+    expect(resolved).toEqual({
+      ...item,
+      documentation: { kind: 'markdown', value: expect.stringContaining('returns the given value') }
+    })
+  })
+
   it('analyzes ordinary XGo without a class framework registration', async () => {
     const { request, command, setFiles } = await startWorker({
       'main.xgo': 'type Counter struct { Value int }\nvar title = "hello"\nprintln title\n'
