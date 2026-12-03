@@ -373,7 +373,7 @@ const canManageProject = computed(() => {
   return true
 })
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(editorCtx.project), {
+const handlePublishProject = useMessageHandle(() => publishProject(editorCtx.project, editorCtx.state.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn

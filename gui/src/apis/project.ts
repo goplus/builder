@@ -65,7 +65,7 @@ export type ProjectData = {
   type: ProjectType
   /** Display name of the project */
   displayName: string
-  /** Monotonically increasing identifier of the project's editable state */
+  /** Monotonically increasing revision of the project's editable state and releases */
   revision: number
   /** File paths and their corresponding universal URLs associated with the project */
   files: FileCollection
@@ -111,7 +111,10 @@ export type UpdateProjectParams = Prettify<
       ProjectData,
       'files' | 'visibility' | 'name' | 'displayName' | 'description' | 'instructions' | 'thumbnail' | 'extraSettings'
     >
-  >
+  > & {
+    /** Revision of the project state on which this update is based. */
+    expectedRevision: number
+  }
 >
 
 export function updateProject(owner: string, name: string, params: UpdateProjectParams, signal?: AbortSignal) {

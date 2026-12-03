@@ -42,6 +42,9 @@ export interface IProject {
   /** Name of the project. */
   name?: string
 
+  /** Cloud revision the project state is based on, if available. */
+  readonly revision?: number
+
   /** Set metadata fields of the project. */
   setMetadata(metadata: PartialMetadata): void
 

@@ -57,6 +57,9 @@ class SpxProjectWithGens implements IProject {
   get name() {
     return this.project.name
   }
+  get revision() {
+    return this.project.revision
+  }
   setMetadata(metadata: PartialMetadata) {
     return this.project.setMetadata(metadata)
   }

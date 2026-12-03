@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { timeout } from '@/utils/utils'
 import { Cancelled } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
 import { type Files } from '@/models/common/file'
 import type { PreferPublishedContent } from '@/models/common/cloud'
@@ -322,7 +323,7 @@ describe('Editing', () => {
     expect(cloudHelpers.save).toHaveBeenCalledTimes(0)
   })
 
-  it('should abort previous saveToCloud call when a new one is initiated', async () => {
+  it('should only save the latest edit when a save is still pending', async () => {
     const project = makeProject()
     const cloudHelpers = makeCloudHelpers()
     const localCacheHelper = makeLocalCache()
@@ -344,6 +345,81 @@ describe('Editing', () => {
     expect(editing.saving?.state).toBe(SavingState.Completed)
     expect(localCacheHelper.save).toHaveBeenCalledTimes(1)
     expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([false, true])('should use the committed revision of a superseded save (cached: %s)', async (cached) => {
+    const project = makeProject()
+    project.revision = 1
+    const cloudHelpers = makeCloudHelpers()
+    const localCacheHelper = makeLocalCache()
+    let finish!: () => void
+    const inFlight = new Promise<void>((resolve) => (finish = resolve))
+    vi.mocked(cloudHelpers.save).mockImplementationOnce(async ({ metadata, files }) => {
+      await inFlight
+      return makeSavedSerialized({ metadata: { ...metadata, revision: 2 }, files })
+    })
+    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    editing.startEditing()
+    project.setFile('file1.txt', mockFile())
+    await flushPromises()
+    vi.advanceTimersByTime(autoSaveToCloudDelay)
+    await flushPromises()
+    const latestFile = mockFile()
+    project.setFile('file1.txt', latestFile)
+    await flushPromises()
+    if (cached) {
+      vi.advanceTimersByTime(autoSaveToLocalCacheDelay)
+      await flushPromises()
+    }
+    expect((await localCacheHelper.load())?.metadata.revision).toBe(1)
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+
+    finish()
+    await flushPromises()
+    const draft = await localCacheHelper.load()
+    expect(draft?.metadata.revision).toBe(2)
+    expect(draft?.files['file1.txt']).toBe(latestFile)
+    vi.mocked(cloudHelpers.load).mockResolvedValue(makeCloudSerialized('owner', 'project', 2))
+    const reopened = makeEditing({ cloudHelpers, localCacheHelper })
+    const confirmDiscardStaleCache = vi.fn().mockResolvedValue(false)
+    await reopened.loadProject(
+      'owner',
+      'project',
+      { confirmDiscardStaleCache, confirmOpenTargetWithAnotherInCache: vi.fn(), openProject: vi.fn() },
+      new ProgressReporter(() => {}),
+      new AbortController().signal
+    )
+    expect(confirmDiscardStaleCache).not.toHaveBeenCalled()
+    expect(reopened.dirty).toBe(true)
+    await editing.flushSaving()
+    expect(vi.mocked(cloudHelpers.save).mock.calls.map(([snapshot]) => snapshot.metadata.revision)).toEqual([1, 2])
+    expect(vi.mocked(cloudHelpers.save).mock.lastCall?.[0].files['file1.txt']).toBe(latestFile)
+    expect(editing.dirty).toBe(false)
+  })
+
+  it('should stop retrying after a revision conflict and keep backing up edits', async () => {
+    const project = makeProject()
+    const cloudHelpers = makeCloudHelpers()
+    const localCacheHelper = makeLocalCache()
+    const error = new ApiException(ApiExceptionCode.errorProjectStateMismatch, 'Project state mismatch', {
+      req: new Request('https://api.example.com/projects/owner/project', { method: 'PATCH' })
+    })
+    vi.mocked(cloudHelpers.save).mockRejectedValue(error)
+    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    editing.startEditing()
+    project.setFile('file1.txt', mockFile())
+    await flushPromises()
+    await expect(editing.flushSaving()).rejects.toBe(error)
+
+    const latestFile = mockFile()
+    project.setFile('file1.txt', latestFile)
+    await flushPromises()
+    vi.advanceTimersByTime(retryAutoSaveToCloudDelay)
+    await flushPromises()
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+    expect(editing.saving?.state).toBe(SavingState.Failed)
+    expect(editing.dirty).toBe(true)
+    expect((await localCacheHelper.load())?.files['file1.txt']).toBe(latestFile)
   })
 
   it('should not trigger auto-save for effect-free mode', async () => {
@@ -498,6 +574,7 @@ describe('Editing.loadProject', () => {
   function makeUIHelpers(overrides?: Partial<UIHelpersForLoadingProject>): UIHelpersForLoadingProject {
     return {
       confirmOpenTargetWithAnotherInCache: vi.fn().mockResolvedValue(true),
+      confirmDiscardStaleCache: vi.fn().mockResolvedValue(true),
       openProject: vi.fn(),
       ...overrides
     }
@@ -537,24 +614,13 @@ describe('Editing.loadProject', () => {
     expect(localCacheHelper.clear).toHaveBeenCalled()
   })
 
-  it('should prefer local cache when local revision is newer than cloud revision', async () => {
-    const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
-    const cloudHelpers = makeCloudHelpers()
-    vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
-    const localCacheHelper = makeLocalCache(localData)
-
-    const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
-
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
-
-    expect(project.load).toHaveBeenCalledWith(localData, expect.anything())
-  })
-
-  it('should prefer cloud data and clear cache when cloud revision is newer', async () => {
+  it.each([
+    { revision: 1, discard: true },
+    { revision: 1, discard: false },
+    { revision: 4, discard: false }
+  ])('should honor the choice to discard a stale draft ($revision, $discard)', async ({ revision, discard }) => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 3)
-    const localData = makeLocalSerialized('alice', 'my-project', 1)
+    const localData = makeLocalSerialized('alice', 'my-project', revision)
     const cloudHelpers = makeCloudHelpers()
     vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
@@ -562,10 +628,18 @@ describe('Editing.loadProject', () => {
     const project = makeProject({ owner: 'alice', name: 'my-project' })
     const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
 
-    await editing.loadProject('alice', 'my-project', makeUIHelpers(), makeReporter(), new AbortController().signal)
+    const helpers = makeUIHelpers({ confirmDiscardStaleCache: vi.fn().mockResolvedValue(discard) })
+    await editing.loadProject('alice', 'my-project', helpers, makeReporter(), new AbortController().signal)
 
-    expect(project.load).toHaveBeenCalledWith(cloudData, expect.anything())
-    expect(localCacheHelper.clear).toHaveBeenCalled()
+    expect(project.load).toHaveBeenCalledWith(discard ? cloudData : localData, expect.anything())
+    expect(helpers.confirmDiscardStaleCache).toHaveBeenCalledOnce()
+    expect(localCacheHelper.clear).toHaveBeenCalledTimes(discard ? 1 : 0)
+    expect(editing.conflict != null).toBe(!discard)
+    if (!discard) {
+      const write = vi.fn()
+      await expect(editing.writeToCloud(write)).rejects.toBe(editing.conflict)
+      expect(write).not.toHaveBeenCalled()
+    }
   })
 
   it('should clear cache and load from cloud when cache owner mismatches', async () => {
@@ -606,7 +680,7 @@ describe('Editing.loadProject', () => {
 
   it('should treat project name input with different casing as the same project after cloud resolution', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
+    const localData = makeLocalSerialized('alice', 'my-project', 1)
     const cloudHelpers = makeCloudHelpers()
     vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)
@@ -741,7 +815,7 @@ describe('Editing.loadProject', () => {
 
   it('should treat owner input with different casing as the same owner', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
+    const localData = makeLocalSerialized('alice', 'my-project', 1)
     const cloudHelpers = makeCloudHelpers()
     vi.mocked(cloudHelpers.load).mockResolvedValue(cloudData)
     const localCacheHelper = makeLocalCache(localData)

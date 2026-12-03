@@ -573,14 +573,14 @@ function describeProblems(problems: CourseSeriesFileProblem[]): LocaleMessage {
 
 /**
  * What an import may have written before its series held the imported courses, which a failure undoes. Projects are
- * recorded before they are written, as an answer can be lost after the write took effect; undoing finds out what
- * actually changed.
+ * recorded before they are overwritten, as an answer can be lost after the write took effect.
  */
 type ImportChanges = {
   courseIDs: string[]
   createdProjects: Array<{ owner: string; name: string }>
+  unconfirmedProject: { owner: string; name: string } | null
   /** Projects the import may have overwritten, as they were before. */
-  overwrittenProjects: ProjectData[]
+  overwrittenProjects: Array<{ backup: ProjectData; revision: number | null }>
 }
 
 /**
@@ -599,7 +599,12 @@ async function importCourseSeriesFileData(
 ): Promise<CourseSeriesImportResult> {
   const into = 'courseSeries' in target ? target : null
   const courseSeries = into?.courseSeries ?? null
-  const changes: ImportChanges = { courseIDs: [], createdProjects: [], overwrittenProjects: [] }
+  const changes: ImportChanges = {
+    courseIDs: [],
+    createdProjects: [],
+    unconfirmedProject: null,
+    overwrittenProjects: []
+  }
   let params: AddCourseSeriesParams
   // Other files of a course whose upload failed go on saving, and report after the upload step has ended.
   let uploading = true
@@ -797,10 +802,10 @@ async function undoImport(changes: ImportChanges, manifest: CourseSeriesFileMani
       notUndone.push({ en: `course ${courseID}`, zh: `课程 ${courseID}` })
     }
   }
-  for (const backup of changes.overwrittenProjects) {
+  for (const { backup, revision } of changes.overwrittenProjects) {
     const fullName = `${backup.owner}/${backup.name}`
     try {
-      if (!(await restoreProject(backup, manifest))) {
+      if (!(await restoreProject(backup, revision, manifest))) {
         notUndone.push({
           en: `the release the import made of project ${fullName}`,
           zh: `导入为项目 ${fullName} 创建的发布版本`
@@ -815,10 +820,26 @@ async function undoImport(changes: ImportChanges, manifest: CourseSeriesFileMani
     try {
       await deleteProject(owner, name)
     } catch (e) {
-      // Not found: the import failed before creating it.
+      // The project has already been removed.
       if (e instanceof ApiException && e.code === ApiExceptionCode.errorNotFound) continue
       capture(e, 'failed to delete an imported project while undoing the import')
       notUndone.push({ en: `project ${owner}/${name}`, zh: `项目 ${owner}/${name}` })
+    }
+  }
+  if (changes.unconfirmedProject != null) {
+    const { owner, name } = changes.unconfirmedProject
+    const mayExist = await getSignedInUserProject(owner, name).then(
+      (project) => project != null,
+      (e) => {
+        capture(e, 'failed to check whether an imported project was created')
+        return true
+      }
+    )
+    if (mayExist) {
+      notUndone.push({
+        en: `project ${owner}/${name} (creation could not be confirmed)`,
+        zh: `项目 ${owner}/${name}（无法确认是否已创建）`
+      })
     }
   }
   if (notUndone.length === 0) throw error
@@ -834,21 +855,33 @@ async function undoImport(changes: ImportChanges, manifest: CourseSeriesFileMani
  * what the import actually changed. Returns false when the import published a project that had no release before:
  * a release cannot be removed, so that one stays.
  */
-async function restoreProject(backup: ProjectData, manifest: CourseSeriesFileManifest) {
+async function restoreProject(
+  backup: ProjectData,
+  expectedRevision: number | null,
+  manifest: CourseSeriesFileManifest
+) {
   const { owner, name } = backup
   const current = await getProject(owner, name)
-  if (current.revision === backup.revision) return true
+  if (current.id === backup.id && current.revision === backup.revision) return true
+  if (current.id !== backup.id || current.revision !== expectedRevision) {
+    throw new Error('Project no longer matches the last confirmed import write')
+  }
 
   const published = backup.latestRelease
   const releasedByImport = (current.latestRelease?.id ?? null) !== (published?.id ?? null)
   if (releasedByImport && published != null) {
     // A release is made of the project as it is, so its published content goes back first, the rest over it.
-    const { revision } = await updateProject(owner, name, { files: published.files, thumbnail: published.thumbnail })
-    await createProjectRelease(owner, name, {
+    const { revision } = await updateProject(owner, name, {
+      files: published.files,
+      thumbnail: published.thumbnail,
+      expectedRevision
+    })
+    const release = await createProjectRelease(owner, name, {
       name: generateReleaseName(),
       description: `Restored after a failed import of course series "${manifest.courseSeries.title}"`,
-      projectRevision: revision
+      expectedProjectRevision: revision
     })
+    expectedRevision = release.projectRevision
   }
   const { files, visibility, displayName, description, instructions, extraSettings, thumbnail } = backup
   await updateProject(owner, name, {
@@ -858,7 +891,8 @@ async function restoreProject(backup: ProjectData, manifest: CourseSeriesFileMan
     description,
     instructions,
     extraSettings,
-    thumbnail
+    thumbnail,
+    expectedRevision
   })
   return !releasedByImport || published != null
 }
@@ -944,16 +978,12 @@ async function importProject(
   signal?: AbortSignal
 ) {
   const existingProject = await getSignedInUserProject(signedInUsername, project.name, signal)
-  let created: { owner: string; name: string } | null = null
-  if (existingProject != null) {
-    changes.overwrittenProjects.push(existingProject)
-  } else {
-    created = { owner: signedInUsername, name: project.name }
-    changes.createdProjects.push(created)
-  }
+  const overwritten: ImportChanges['overwrittenProjects'][number] | null =
+    existingProject == null ? null : { backup: existingProject, revision: null }
   const metadata: PartialMetadata = {
     ...serialized.metadata,
     id: existingProject?.id,
+    revision: existingProject?.revision,
     owner: existingProject?.owner ?? signedInUsername,
     name: existingProject?.name ?? project.name,
     displayName: serialized.metadata.displayName ?? project.name,
@@ -961,29 +991,44 @@ async function importProject(
     visibility: Visibility.Public
   }
 
-  const saved = await cloudHelpers.save({ metadata, files: serialized.files }, signal)
+  if (overwritten != null) changes.overwrittenProjects.push(overwritten)
+  const saved = await cloudHelpers.save({ metadata, files: serialized.files }, signal).catch((error) => {
+    if (
+      overwritten != null &&
+      error instanceof ApiException &&
+      error.code === ApiExceptionCode.errorProjectStateMismatch
+    ) {
+      changes.overwrittenProjects.pop()
+    } else if (overwritten == null && !(error instanceof ApiException && error.code >= 40000 && error.code < 50000)) {
+      changes.unconfirmedProject = { owner: signedInUsername, name: project.name }
+    }
+    throw error
+  })
   let { owner, name, revision } = saved.metadata
-  if (created != null) Object.assign(created, { owner, name })
-  const metadataUpdates: UpdateProjectParams = {}
+  if (overwritten == null) {
+    changes.createdProjects.push({ owner, name })
+  } else {
+    overwritten.revision = revision
+  }
+  signal?.throwIfAborted()
+  const metadataUpdates: Omit<UpdateProjectParams, 'expectedRevision'> = {}
   if (serialized.metadata.description != null) metadataUpdates.description = serialized.metadata.description
   if (serialized.metadata.instructions != null) metadataUpdates.instructions = serialized.metadata.instructions
   if (serialized.metadata.extraSettings != null) metadataUpdates.extraSettings = serialized.metadata.extraSettings
   if (Object.keys(metadataUpdates).length > 0) {
-    const updated = await updateProject(owner, name, metadataUpdates, signal)
+    const updated = await updateProject(owner, name, { ...metadataUpdates, expectedRevision: revision })
     owner = updated.owner
     name = updated.name
     revision = updated.revision
+    if (overwritten != null) overwritten.revision = revision
   }
-  await createProjectRelease(
-    owner,
-    name,
-    {
-      name: generateReleaseName(),
-      description: `Imported from course series "${manifest.courseSeries.title}"`,
-      projectRevision: revision
-    },
-    signal
-  )
+  signal?.throwIfAborted()
+  const release = await createProjectRelease(owner, name, {
+    name: generateReleaseName(),
+    description: `Imported from course series "${manifest.courseSeries.title}"`,
+    expectedProjectRevision: revision
+  })
+  if (overwritten != null) overwritten.revision = release.projectRevision
   return `${owner}/${name}`
 }
 
