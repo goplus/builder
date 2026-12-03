@@ -7,7 +7,8 @@ import { isProjectUsingAIInteraction } from '@/utils/project'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
 import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
-import { cloudHelpers, saveFile } from '@/models/common/cloud'
+import { createAIDescriptionFiles } from '@/models/common'
+import { saveFile, saveFiles } from '@/models/common/cloud'
 import type { SpxProject } from '@/models/spx/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/editing'
@@ -16,7 +17,7 @@ import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'exportProject' | 'flushSaving' | 'writeToCloud'>
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'writeToCloud'>
   visible: boolean
 }>()
 
@@ -81,46 +82,33 @@ const handleSubmit = useMessageHandle(
     const signal = project.getSignal()
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     await editing?.flushSaving()
-    const usesAI = isProjectUsingAIInteraction(project)
-    let thumbnail: string | null = null
-    if (usesAI) {
+    if (isProjectUsingAIInteraction(project)) {
       await project.ensureAIDescription(true, signal, {
         description: projectDescription,
         instructions: projectInstructions
       })
-    } else {
-      await project.flushThumbnail()
-      if (project.thumbnail != null) thumbnail = await saveFile(project.thumbnail, { signal })
     }
-    const savePublishedProject = async () => {
-      if (usesAI) {
-        // Persist updated AI description files alongside any editor generation drafts in one save.
-        const serialized = await (editing != null ? editing.exportProject(signal) : project.export(signal))
-        const { metadata } = await cloudHelpers.save({
-          metadata: {
-            ...serialized.metadata,
-            visibility: Visibility.Public,
-            description: projectDescription,
-            instructions: projectInstructions
-          },
-          files: serialized.files
-        })
-        return metadata
-      }
-      return updateProjectMetadata(project, {
+    // Export game-only files for the release so saved editor generation drafts in cloud remain intact.
+    const serialized = await project.export(signal)
+    const aiDescriptionFiles = createAIDescriptionFiles(serialized.metadata)
+    const [{ fileCollection }, thumbnail] = await Promise.all([
+      saveFiles({ ...serialized.files, ...aiDescriptionFiles }, signal),
+      serialized.metadata.thumbnail != null ? saveFile(serialized.metadata.thumbnail, { signal }) : null
+    ])
+    signal.throwIfAborted()
+    await writeProject(project, editing, async (applyWriteMetadata) => {
+      const updated = await updateProjectMetadata(project, {
         visibility: Visibility.Public,
         description: projectDescription,
         instructions: projectInstructions,
         ...(thumbnail != null && { thumbnail })
       })
-    }
-    await writeProject(project, editing, async (applyWriteMetadata) => {
-      const saved = await savePublishedProject()
-      applyWriteMetadata(saved)
-      const release = await createProjectRelease(saved.owner, saved.name, {
+      applyWriteMetadata(updated)
+      const release = await createProjectRelease(updated.owner, updated.name, {
         name: generateReleaseName(),
         description: releaseDescription,
-        expectedProjectRevision: saved.revision
+        files: fileCollection,
+        expectedProjectRevision: updated.revision
       })
       applyWriteMetadata({ revision: release.projectRevision })
     })

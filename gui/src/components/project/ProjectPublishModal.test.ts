@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import Mutex from '@/utils/mutex'
 import { Visibility } from '@/apis/common'
 import { ProjectType } from '@/apis/project'
-import { fromText, type Files } from '@/models/common/file'
+import { fromText, toText, type Files } from '@/models/common/file'
 import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import type { SpxProject } from '@/models/spx/project'
 import { Editing } from '@/components/editor/editing'
@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   updateProject: vi.fn(),
   save: vi.fn(),
   saveFile: vi.fn(),
+  saveFiles: vi.fn(),
   usesAI: vi.fn(),
   handledError: null as unknown
 }))
@@ -68,7 +69,8 @@ vi.mock('@/apis/project-release', async (importOriginal) => ({
 vi.mock('@/models/common/cloud', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/models/common/cloud')>()),
   cloudHelpers: { save: mocks.save },
-  saveFile: mocks.saveFile
+  saveFile: mocks.saveFile,
+  saveFiles: mocks.saveFiles
 }))
 
 vi.mock('@/components/ui', () => {
@@ -114,20 +116,20 @@ function makeProject() {
     revision: 6,
     releaseCount: 2,
     getSignal: () => new AbortController().signal,
-    flushThumbnail: vi.fn().mockResolvedValue(undefined),
     ensureAIDescription: vi.fn(),
     exportFiles: vi.fn(() => ({ 'main.spx': gameFile })),
-    export: vi.fn().mockResolvedValue({
+    export: vi.fn().mockImplementation(async () => ({
       metadata: {
         owner: 'alice',
         name: 'project',
-        revision: 6,
-        visibility: Visibility.Private,
-        description: 'Old description',
-        instructions: 'Old instructions'
+        revision: project.revision,
+        visibility: project.visibility,
+        description: project.description,
+        instructions: project.instructions,
+        thumbnail: project.thumbnail
       },
       files: { 'main.spx': gameFile }
-    }),
+    })),
     setMetadata: vi.fn((metadata: PartialMetadata) => {
       Object.assign(project, metadata)
     })
@@ -211,6 +213,14 @@ describe('ProjectPublishModal', () => {
     mocks.handledError = null
     mocks.usesAI.mockReturnValue(false)
     mocks.saveFile.mockResolvedValue('kodo://test/thumbnail.jpg')
+    mocks.saveFiles.mockImplementation(async (files: Files) => {
+      const fileCollection: Record<string, string> = {}
+      for (const [path, file] of Object.entries(files)) {
+        if (file == null) continue
+        fileCollection[path] = `data:,${await toText(file)}`
+      }
+      return { fileCollection }
+    })
     mocks.save.mockImplementation(async ({ metadata, files }: ProjectSerialized) => ({
       metadata: {
         owner: 'alice',
@@ -246,18 +256,23 @@ describe('ProjectPublishModal', () => {
   })
 
   it.each([true, false])(
-    'publishes metadata and release without overwriting saved generation drafts (in editor: %s)',
+    'publishes game-only release files without overwriting saved generation drafts (in editor: %s)',
     async (inEditor) => {
       const project = makeProject()
       const draftFile = fromText('index.json', '{"phase":"draft"}')
-      const { wrapper } = mountModal(project, inEditor, { 'assets/sprite-gens/Hero/index.json': draftFile })
+      const { wrapper, writeToCloud } = mountModal(project, inEditor, {
+        'assets/sprite-gens/Hero/index.json': draftFile
+      })
 
       await wrapper.get('textarea').setValue('Release notes')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(project.export).not.toHaveBeenCalled()
       expect(mocks.save).not.toHaveBeenCalled()
+      expect(project.export).toHaveBeenCalledTimes(1)
+      if (writeToCloud != null) {
+        expect(mocks.saveFiles).toHaveBeenCalledBefore(writeToCloud)
+      }
       expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
         visibility: Visibility.Public,
         description: 'Old description',
@@ -268,6 +283,7 @@ describe('ProjectPublishModal', () => {
       expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
         name: expect.stringMatching(/^v0\.0\.0\+/),
         description: 'Release notes',
+        files: { 'main.spx': 'data:,onStart => {}' },
         expectedProjectRevision: 7
       })
       expect(project.revision).toBe(8)
@@ -310,6 +326,7 @@ describe('ProjectPublishModal', () => {
     expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
       name: expect.stringMatching(/^v0\.0\.0\+/),
       description: 'Release notes',
+      files: { 'main.spx': 'data:,onStart => {}' },
       expectedProjectRevision: 8
     })
     expect(editing!.dirty).toBe(false)
@@ -341,11 +358,23 @@ describe('ProjectPublishModal', () => {
     editing!.dispose()
   })
 
-  it('flushes and uploads the editor thumbnail when publishing without file edits', async () => {
+  it('uploads the exported thumbnail when publishing without file edits', async () => {
     const project = makeProject()
     const capturedThumbnail = fromText('thumbnail.jpg', 'captured-stage')
-    vi.mocked(project.flushThumbnail).mockImplementation(async () => {
+    vi.mocked(project.export).mockImplementationOnce(async () => {
       project.thumbnail = capturedThumbnail
+      return {
+        metadata: {
+          owner: 'alice',
+          name: 'project',
+          revision: 6,
+          visibility: Visibility.Private,
+          description: 'Old description',
+          instructions: 'Old instructions',
+          thumbnail: capturedThumbnail
+        },
+        files: { 'main.spx': fromText('main.spx', 'onStart => {}') }
+      }
     })
     mocks.saveFile.mockResolvedValue('kodo://test/captured-thumbnail.jpg')
     const { wrapper, writeToCloud } = mountModal(project, true, {
@@ -356,7 +385,6 @@ describe('ProjectPublishModal', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(project.flushThumbnail).toHaveBeenCalledTimes(1)
     expect(mocks.save).not.toHaveBeenCalled()
     expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith(capturedThumbnail, {
       signal: expect.any(AbortSignal)
@@ -374,14 +402,19 @@ describe('ProjectPublishModal', () => {
   })
 
   it.each([true, false])(
-    'saves updated AI description and public metadata in a single save while preserving drafts (in editor: %s)',
+    'includes updated AI description files in the release without overwriting saved drafts (in editor: %s)',
     async (inEditor) => {
       mocks.usesAI.mockReturnValue(true)
       const project = makeProject()
       const gameFile = fromText('main.spx', 'onStart => {}')
       const draftFile = fromText('index.json', '{"phase":"draft"}')
       const serialized = {
-        metadata: { revision: 6, visibility: Visibility.Private, aiDescription: 'Updated AI description' },
+        metadata: {
+          revision: 6,
+          visibility: Visibility.Private,
+          aiDescription: 'Updated AI description',
+          aiDescriptionHash: 'hash-123'
+        },
         files: { 'main.spx': gameFile }
       }
       const { wrapper, writeToCloud } = mountModal(project, inEditor, {
@@ -391,7 +424,7 @@ describe('ProjectPublishModal', () => {
       await releaseDescription.setValue('Release notes')
       await projectDescription.setValue('New description')
       await projectInstructions.setValue('New instructions')
-      vi.mocked(project.export).mockImplementation(async () => {
+      vi.mocked(project.export).mockImplementationOnce(async () => {
         await projectDescription.setValue('Unsubmitted description')
         return serialized
       })
@@ -403,26 +436,27 @@ describe('ProjectPublishModal', () => {
         description: 'New description',
         instructions: 'New instructions'
       })
-      expect(project.ensureAIDescription).toHaveBeenCalledBefore(mocks.save)
       if (writeToCloud != null) {
         expect(writeToCloud).toHaveBeenCalledTimes(1)
         expect(project.ensureAIDescription).toHaveBeenCalledBefore(writeToCloud)
-        expect(writeToCloud).toHaveBeenCalledBefore(mocks.save)
+        expect(mocks.saveFiles).toHaveBeenCalledBefore(writeToCloud)
       }
-      expect(mocks.save).toHaveBeenCalledExactlyOnceWith({
-        metadata: {
-          ...serialized.metadata,
-          visibility: Visibility.Public,
-          description: 'New description',
-          instructions: 'New instructions'
-        },
-        files: inEditor ? { ...serialized.files, 'assets/sprite-gens/Hero/index.json': draftFile } : serialized.files
+      expect(mocks.save).not.toHaveBeenCalled()
+      expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
+        visibility: Visibility.Public,
+        description: 'New description',
+        instructions: 'New instructions',
+        expectedRevision: 6
       })
-      expect(mocks.updateProject).not.toHaveBeenCalled()
-      expect(mocks.save).toHaveBeenCalledBefore(mocks.createProjectRelease)
+      expect(mocks.updateProject).toHaveBeenCalledBefore(mocks.createProjectRelease)
       expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
         name: expect.stringMatching(/^v0\.0\.0\+/),
         description: 'Release notes',
+        files: {
+          'main.spx': 'data:,onStart => {}',
+          'builder-ai-description.md': 'data:,Updated AI description',
+          'builder-ai-description.hash': 'data:,hash-123'
+        },
         expectedProjectRevision: 7
       })
       expect(project.visibility).toBe(Visibility.Public)

@@ -199,11 +199,6 @@ export class Editing extends Disposable {
     })
   }
 
-  /** Export the editor project snapshot, including any generation draft state. */
-  exportProject(signal?: AbortSignal) {
-    return this.project.export(signal)
-  }
-
   /** Apply committed metadata and refresh any pending local draft when its base revision advances. */
   applyWriteMetadata(metadata: PartialMetadata & { revision: number }) {
     const revision = this.project.revision

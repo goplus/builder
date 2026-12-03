@@ -67,8 +67,14 @@ describe('editor', () => {
     const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
       const storedFiles: Record<string, string> = {}
       for (const [path, file] of Object.entries(files)) {
-        if (file == null || path.startsWith('assets/fonts/')) continue
-        storedFiles[path] = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+        if (file == null) continue
+        if (path.startsWith('assets/fonts/')) {
+          file.meta.universalUrl = `kodo://test/${path}`
+          continue
+        }
+        const url = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+        file.meta.universalUrl = url
+        storedFiles[path] = url
       }
       stored = {
         ...stored,
@@ -90,8 +96,10 @@ describe('editor', () => {
       }
       return stored
     })
+    let releasedFiles: Record<string, string> | undefined
     vi.mocked(releaseApis.createProjectRelease).mockImplementation(async (_owner, _name, params) => {
       expect(params.expectedProjectRevision).toBe(stored.revision)
+      releasedFiles = params.files
       stored = {
         ...stored,
         releaseCount: stored.releaseCount + 1,
@@ -102,7 +110,7 @@ describe('editor', () => {
         projectFullName: 'alice/First flight',
         name: params.name,
         description: params.description,
-        files: {},
+        files: params.files ?? stored.files,
         thumbnail: stored.thumbnail,
         projectRevision: stored.revision,
         remixCount: 0,
@@ -146,6 +154,9 @@ describe('editor', () => {
     expect(stored.thumbnail).toBe('data:;,stage-snapshot')
     expect(save).toHaveBeenCalledTimes(1)
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(releasedFiles).toBeDefined()
+    expect(Object.keys(releasedFiles!)).toContain('main.spx')
+    expect(Object.keys(releasedFiles!)).not.toContain('assets/sprite-gens/Hero/index.json')
 
     wrapper.unmount()
 

@@ -394,11 +394,6 @@ export class SpxProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
-  /** Flush any pending stage screenshot update so `thumbnail` is up to date. */
-  async flushThumbnail() {
-    await this.updateThumbnail.flush()
-  }
-
   constructor(owner?: string, name?: string, mutex = new Mutex()) {
     super()
     this.mutex = mutex
@@ -604,7 +599,7 @@ export class SpxProject extends Disposable implements IProject {
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
       // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
       // For more details, see https://github.com/goplus/builder/issues/1807 .
-      await this.flushThumbnail()
+      await this.updateThumbnail.flush()
       if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
       return { metadata: this.exportMetadata(), files: this.exportFiles() }
     })

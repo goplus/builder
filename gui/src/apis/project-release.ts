@@ -29,6 +29,8 @@ export type CreatedProjectRelease = ProjectRelease & {
 }
 
 export type CreateProjectReleaseParams = Pick<ProjectRelease, 'name' | 'description'> & {
+  /** Defaults to the project's files if not provided. */
+  files?: ProjectRelease['files']
   /** Defaults to the project's thumbnail if not provided. */
   thumbnail?: ProjectRelease['thumbnail']
   /** Expected revision of the project state from which to create the release. */

@@ -892,16 +892,4 @@ describe('Editing.loadProject', () => {
     expect(editing.dirty).toBe(false)
     editing.dispose()
   })
-
-  it('exports the composed project snapshot via exportProject', async () => {
-    const project = makeProject()
-    const editing = makeEditing({ project })
-    const ac = new AbortController()
-
-    const exported = await editing.exportProject(ac.signal)
-
-    expect(project.export).toHaveBeenCalledWith(ac.signal)
-    expect(exported.files).toEqual(project.exportFiles())
-    editing.dispose()
-  })
 })

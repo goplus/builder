@@ -517,20 +517,6 @@ describe('Project', () => {
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
   })
 
-  it('flushes pending screenshot updates via flushThumbnail', async () => {
-    vi.useFakeTimers()
-    try {
-      const captured = mockFile('captured-thumbnail.jpg')
-      const project = makeProject(async () => captured)
-      expect(project.thumbnail).toBeUndefined()
-
-      await project.flushThumbnail()
-      expect(project.thumbnail).toBe(captured)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it('uses metadata overrides in ensureAIDescription without mutating project metadata', async () => {
     const generateSpy = vi.spyOn(aigcApis, 'generateProjectDescription').mockResolvedValue('Generated AI summary')
     try {

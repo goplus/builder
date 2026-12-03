@@ -2526,8 +2526,6 @@ paths:
       description: |
         Create a new release for a specific project.
 
-        Snapshots the project's current files excluding editor-only asset generation drafts.
-
         The request fails with a conflict if the current project revision does not match `expectedProjectRevision`.
       parameters:
         - name: owner
@@ -2557,6 +2555,9 @@ paths:
                   $ref: "#/components/schemas/ProjectRelease/properties/name"
                 description:
                   $ref: "#/components/schemas/ProjectRelease/properties/description"
+                files:
+                  description: Defaults to the project's files if not provided.
+                  $ref: "#/components/schemas/ProjectRelease/properties/files"
                 thumbnail:
                   description: Defaults to the project's thumbnail if not provided.
                   allOf:
@@ -8675,9 +8676,7 @@ components:
           $ref: "#/components/schemas/ProjectRevision"
           readOnly: true
         files:
-          description: |
-            File paths and their corresponding universal URLs associated with the project.
-            Editor-only asset generation draft files (`assets/sprite-gens/**`, `assets/backdrop-gens/**`, and `gen/**`) are returned only to the project's owner.
+          description: File paths and their corresponding universal URLs associated with the project.
           type: object
           additionalProperties:
             type: string
@@ -8803,7 +8802,7 @@ components:
           examples:
             - First release.
         files:
-          description: File paths and their corresponding universal URLs snapshotted for the release, excluding editor-only asset generation draft files.
+          description: File paths and their corresponding universal URLs associated with the release.
           $ref: "#/components/schemas/Project/properties/files"
         thumbnail:
           description: Thumbnail reference of the release.
