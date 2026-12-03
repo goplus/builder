@@ -54,9 +54,9 @@ export function getExploreRoute(order?: ExploreOrder) {
 }
 
 /** Optionally locate a course within the series page after its data loads. */
-export function getCourseSeriesPageRoute(courseSeriesID: string, courseID: string | null = null) {
+export function getCourseSeriesPageRoute(courseSeriesID: string, courseFullName: string | null = null) {
   const route = `/course-series/${encodeURIComponent(courseSeriesID)}`
-  return courseID == null ? route : `${route}#course-${encodeURIComponent(courseID)}`
+  return courseFullName == null ? route : `${route}#course-${courseFullName}`
 }
 
 /** Course management, at the series of `courseSeriesID` or at the list of series when it is omitted. */

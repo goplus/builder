@@ -3,13 +3,13 @@ export const courseItemHeight = 230
 </script>
 
 <script lang="ts" setup>
-import type { CourseSeriesProject } from '@/apis/course-series'
+import type { ProjectData } from '@/apis/project'
 import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 
 const props = defineProps<{
-  course: CourseSeriesProject
+  course: ProjectData
 }>()
 
 const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)

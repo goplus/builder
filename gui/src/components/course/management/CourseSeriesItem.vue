@@ -42,8 +42,8 @@ const thumbnailUrl = useCourseThumbnailUrl(() => props.courseSeries.thumbnail)
       >
         {{
           $t({
-            en: `${courseSeries.courseIDs.length} course${courseSeries.courseIDs.length !== 1 ? 's' : ''}`,
-            zh: `${courseSeries.courseIDs.length} 个课程`
+            en: `${courseSeries.courses.length} course${courseSeries.courses.length !== 1 ? 's' : ''}`,
+            zh: `${courseSeries.courses.length} 个课程`
           })
         }}
       </div>

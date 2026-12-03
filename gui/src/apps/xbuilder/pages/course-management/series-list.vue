@@ -8,6 +8,7 @@ import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { CourseKind } from '@/apis/course-series'
 import { listSignedInUserCourseSeries, type CourseSeries } from '@/apis/course-series'
+import { useDeleteCourse } from '@/stores/course'
 import { useDeleteCourseSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import {
   UIButton,
@@ -51,6 +52,7 @@ const confirm = useConfirmDialog()
 const route = useRoute()
 const router = useRouter()
 const updateCourseSeries = useUpdateCourseSeries()
+const deleteCourse = useDeleteCourse()
 const deleteCourseSeries = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
@@ -162,21 +164,18 @@ const handleEdit = useMessageHandle(async (courseSeries: CourseSeries) => {
   seriesQueryRet.refetch()
 }).fn
 
-const importing = useMessageHandle(
-  async () => {
-    try {
-      const created = await keepPageFor(fileActions.importAsNewSeries(getNextSeriesOrder(allSeries.value)))
-      handleOpen(created)
-    } finally {
-      seriesQueryRet.refetch()
-    }
-  },
-  { en: 'Failed to import course series file', zh: '导入课程系列文件失败' }
-)
+const handleImport = useMessageHandle(async () => {
+  try {
+    await keepPageFor(fileActions.importAsNewSeries(getNextSeriesOrder(allSeries.value)))
+  } finally {
+    // A cancelled or failed import may have left something its undoing could not.
+    seriesQueryRet.refetch()
+  }
+}).fn
 
 const handleRemove = useMessageHandle(
   async (courseSeries: CourseSeries) => {
-    const courseCount = courseSeries.courseIDs.length
+    const courseCount = courseSeries.courses.length
     await keepPageFor(
       confirm({
         type: 'warning',
@@ -190,7 +189,7 @@ const handleRemove = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(courseSeries.id, deleteCourseSeries),
+        deleteCourseSeriesWithCourses(courseSeries.id, { deleteCourse, deleteCourseSeries }),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } finally {
@@ -218,8 +217,8 @@ const handleRemove = useMessageHandle(
       <UIButton
         v-radar="{ name: 'import-button', desc: 'Click to create a course series from a course series file' }"
         type="neutral"
-        :disabled="!canAddSeries || importing.isLoading.value"
-        @click="importing.fn"
+        :disabled="!canAddSeries"
+        @click="handleImport"
       >
         <template #icon><UIIcon type="upload" /></template>
         {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}

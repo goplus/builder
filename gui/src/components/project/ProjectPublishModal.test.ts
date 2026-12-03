@@ -116,13 +116,9 @@ function makeProject() {
 
 function mountModal(project: SpxProject, inEditor = true) {
   const editing = inEditor
-    ? new Editing(
-        project,
-        { load: vi.fn(), save: vi.fn() },
-        { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
-        () => true,
-        { username: 'alice' }
-      )
+    ? new Editing(project, { save: vi.fn() }, { load: vi.fn(), save: vi.fn(), clear: vi.fn() }, () => true, {
+        username: 'alice'
+      })
     : undefined
   const writeToCloud = editing == null ? null : vi.spyOn(editing, 'writeToCloud')
   const wrapper = mount(ProjectPublishModal, {

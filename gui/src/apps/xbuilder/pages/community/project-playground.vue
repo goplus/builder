@@ -81,16 +81,16 @@ const { fn: handleCompleted } = useMessageHandle(
   async ({ feedback }: PlaygroundCourseCompletion) => {
     const completed = session.value
     if (completed == null) return
-    const { id, displayName } = completed.course
+    const { id, owner, name, displayName } = completed.course
     tutorial.notifyPlaygroundCourseCompleted(id)
     const action = await openCompletion(
-      { course: { id, title: displayName }, series: completed.series ?? undefined, feedback },
+      { course: { owner, name, title: displayName }, series: completed.series ?? undefined, feedback },
       { signal: completed.project.getSignal() }
     )
     if (completed.project.isDisposed) return
     if (action === 'retry') await tutorial.restartCurrentCourse()
     if (action === 'next' && completed.series != null) {
-      const next = getNextSeriesCourse(completed.series, id)
+      const next = getNextSeriesCourse(completed.series, completed.course)
       if (next != null) await tutorial.startCourse(next, completed.series.id)
     }
     if (action === 'exit') await tutorial.endCurrentCourse()

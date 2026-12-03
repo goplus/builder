@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { getCourseSeries } from '@/apis/course-series'
+import { getCourseSeriesWithCourses } from '@/stores/course-series'
 import { assertCourseInSeries } from '@/components/tutorials/series-navigation'
 import { DefaultException } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
@@ -68,8 +68,8 @@ const series = useQuery({
   queryFn: async ({ signal }) => {
     const id = seriesID.value
     if (id == null) return null
-    const detail = await getCourseSeries(id, signal)
-    assertCourseInSeries(detail, props.cloudData.metadata.id)
+    const detail = await getCourseSeriesWithCourses(id, signal)
+    assertCourseInSeries(detail, props.cloudData.metadata)
     return detail
   },
   failureSummaryMessage: { en: 'Failed to open course series', zh: '打开课程系列失败' }

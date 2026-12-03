@@ -37,6 +37,10 @@ export class GuidedCourseProject extends Disposable implements IProject {
     return this.metadata.name
   }
 
+  get revision() {
+    return this.metadata.revision
+  }
+
   private checkType(type: PartialMetadata['type']) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }
@@ -71,16 +75,13 @@ export class GuidedCourseProject extends Disposable implements IProject {
     Object.assign(this.metadata, metadata)
   }
 
-  /** A replacement may persist the validated contents before making them visible in the editor. */
-  async loadFiles(files: Files, signal?: AbortSignal, beforeApply?: () => Promise<void>) {
+  async loadFiles(files: Files, signal?: AbortSignal) {
     const promptFile = files[promptFilePath]
     if (promptFile == null) throw new Error(`Guided course requires ${promptFilePath}`)
     const [{ entrypoint }, prompt] = await Promise.all([
       readGuidedCourseConfig(files, signal),
       toText(promptFile, signal)
     ])
-    signal?.throwIfAborted()
-    await beforeApply?.()
     signal?.throwIfAborted()
     this.setEntrypoint(entrypoint)
     this.setPrompt(prompt)

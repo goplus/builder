@@ -5,7 +5,7 @@ import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } f
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
 import { TutorialCodeEditorProject } from './code-editor'
-import { createCourseHistory } from './history'
+import { History } from '@/components/editor/history'
 
 async function setup() {
   const project = new PlaygroundCourseProject()
@@ -17,7 +17,7 @@ async function setup() {
     }),
     [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}')
   })
-  const history = createCourseHistory(project)
+  const history = new History(project)
   const adapter = new TutorialCodeEditorProject(project, history)
   return { project, history, adapter }
 }
@@ -25,15 +25,13 @@ async function setup() {
 describe('Tutorial code editor', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('exports current unsaved code with stable identity and participates in course undo and redo', async () => {
+  it('exports current unsaved code and participates in course undo and redo', async () => {
     const { project, history, adapter } = await setup()
-    const initial = adapter.exportFiles()
-    expect(adapter.exportFiles()).toBe(initial)
+    expect(adapter.exportFiles()).toBe(adapter.exportFiles())
     const owner = adapter.getCodeOwner(mainCourseFilePath)!
     owner.setCode('onStart => { showMessage "hello" }', CodeChangeKind.User)
     await project.mutex.runExclusive(() => {})
     expect(await toText(adapter.exportFiles()[mainCourseFilePath]!)).toContain('hello')
-    expect(adapter.exportFiles()).not.toBe(initial)
     await history.undo()
     expect(owner.getCode()).toBe('onStart => {}')
     await history.redo()

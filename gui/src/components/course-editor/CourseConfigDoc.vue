@@ -1,14 +1,14 @@
 <script setup lang="ts">
 /** The course root's document: the course settings stored in `index.json`. */
 import { computed, onUnmounted } from 'vue'
+import { withTimeout } from '@/utils/disposable'
 import { Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { generatePlaygroundCourseCopilotContext } from '@/apis/course'
-import { saveFile, saveFiles } from '@/models/common/cloud'
 import type { PlaygroundCourseProject } from '@/models/playground-course/project'
-import { useSignedIn } from '@/stores/user'
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
+import { useCopilot } from '@/components/copilot/context'
 import type { Action, History } from '@/components/editor/history'
+import { buildCourseCopilotContextPrompt } from './copilot/course-context'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */
@@ -27,11 +27,18 @@ const editCopilotContextAction: Action = {
   mergeable: true
 }
 
-// The generation API requires a cover URL even for projects displayed with the default background.
-const defaultCover = new URL('../../assets/images/stage-bg.svg', import.meta.url).href
 const { t } = useI18n()
 const m = useMessage()
-const signedIn = useSignedIn()
+const copilot = useCopilot()
+
+async function generateCopilotContext(signal: AbortSignal) {
+  const { metadata, files } = await props.project.export(signal)
+  const prompt = await buildCourseCopilotContextPrompt(metadata.displayName || metadata.name || '', files, signal)
+  const result = await copilot.generateTextResponse(prompt, signal)
+  const context = result.trim()
+  if (context === '') throw new DefaultException({ en: 'Copilot returned no text', zh: 'Copilot 未返回文本' })
+  return context
+}
 
 // Aborted on unmount: the result of a request that outlives this document must never be written into the course.
 let generateController: AbortController | null = null
@@ -44,22 +51,8 @@ const handleGenerateCopilotContext = useMessageHandle(
     // Remember what the author had when the request started; a result only replaces that exact text.
     const contextBefore = props.project.config.copilotContext
     try {
-      // The endpoint reads the author's current (unsaved) work, so the working copy is uploaded first. This does
-      // not save the course.
-      const { metadata, files } = await props.project.export()
-      const { fileCollection } = await m.withLoading(
-        saveFiles(files, signal),
-        t({ en: 'Uploading course files...', zh: '上传课程文件中...' })
-      )
-      const { copilotContext } = await m.withLoading(
-        generatePlaygroundCourseCopilotContext(
-          {
-            title: metadata.displayName || metadata.name || '',
-            thumbnail: metadata.thumbnail == null ? defaultCover : await saveFile(metadata.thumbnail, { signal }),
-            content: fileCollection
-          },
-          signal
-        ),
+      const copilotContext = await m.withLoading(
+        withTimeout(2 * 60 * 1000, generateCopilotContext, signal),
         t({ en: 'Generating Copilot context...', zh: '生成 Copilot 上下文中...' })
       )
       // Never write a result that arrived after the document was left (belt and braces next to the abort).
@@ -128,7 +121,6 @@ onUnmounted(() => {
       />
     </label>
     <UIButton
-      v-if="signedIn.user?.capabilities.canManageCourses"
       v-radar="{
         name: 'generate-copilot-context-button',
         desc: 'Click to generate the Copilot context from the current course content'

@@ -1,10 +1,10 @@
 <script lang="ts" setup>
-import type { CourseSeriesProject } from '@/apis/course-series'
+import type { ProjectData } from '@/apis/project'
 import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIImg } from '@/components/ui'
 
 const props = defineProps<{
-  course: CourseSeriesProject
+  course: ProjectData
 }>()
 
 const thumbnailUrl = useCourseThumbnailUrl(() => props.course.thumbnail)

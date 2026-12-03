@@ -2,8 +2,10 @@ import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
-import { Cancelled, capture } from '@/utils/exception'
-import type { IProject, Metadata, ProjectSerialized } from '@/models/project'
+import { Cancelled, capture, DefaultException, type Exception } from '@/utils/exception'
+import Mutex from '@/utils/mutex'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
+import type { IProject, Metadata, PartialMetadata, ProjectSerialized } from '@/models/project'
 import type { CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
 import type { SignedIn } from '@/stores/user'
 
@@ -305,7 +307,8 @@ export class Editing extends Disposable {
     cloudData: ProjectSerialized<Metadata>,
     helpers: UIHelpersForLoadingProject,
     reporter: ProgressReporter,
-    signal: AbortSignal
+    signal: AbortSignal,
+    loadedPublished = false
   ) {
     const collector = ProgressCollector.collectorFor(reporter)
     const loadFromLocalCacheReporter = collector.getSubReporter(

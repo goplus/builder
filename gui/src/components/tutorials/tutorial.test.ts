@@ -13,6 +13,7 @@ function makeControllers() {
     guided: {
       currentCourse: null as CourseIdentity | null,
       endCurrentCourse: vi.fn(),
+      enterCourseProject: vi.fn(),
       previewCourse: vi.fn(),
       isCurrentCourseInInitialState: vi.fn().mockReturnValue(true)
     },
@@ -79,7 +80,7 @@ describe('Tutorial', () => {
     await tutorial.endCurrentCourse()
 
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
-    expect(router.push).toHaveBeenCalledWith('/course-series/series-1#course-course-1')
+    expect(router.push).toHaveBeenCalledWith('/course-series/series-1#course-owner/lesson')
   })
 
   it('replaces Guided learning with a standalone Playground and uses its project routes', async () => {

@@ -47,13 +47,12 @@ describe('Video', () => {
     expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'video.mp4' })
   })
 
-  it('keeps its manifest file while unchanged', () => {
+  it('exports the updated file path after replacing a video', async () => {
     const video = new Video('step-to', fromText('step-to.mp4', 'video'))
-    const manifest = video.export()['assets/videos/step-to/index.json']
-
-    expect(video.export()['assets/videos/step-to/index.json']).toBe(manifest)
-    video.setFile(fromText('step-to.webm', 'video'))
-    expect(video.export()['assets/videos/step-to/index.json']).not.toBe(manifest)
+    video.setFile(fromText('step-to.webm', 'replacement'))
+    const files = video.export()
+    expect(await toConfig(files['assets/videos/step-to/index.json']!)).toMatchObject({ path: 'video.webm' })
+    expect(await toText(files['assets/videos/step-to/video.webm']!)).toBe('replacement')
   })
 
   it('rejects names that cannot identify a video directory', () => {

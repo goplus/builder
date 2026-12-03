@@ -136,12 +136,6 @@ export type Files = {
   [path: string]: File | undefined
 }
 
-/** Whether both collections contain the same immutable file instances at the same paths. */
-export function isSameFiles(a: Files, b: Files) {
-  const paths = Object.keys(a)
-  return paths.length === Object.keys(b).length && paths.every((path) => a[path] === b[path])
-}
-
 function str2Ab(str: string) {
   const encoder = new TextEncoder()
   const view = encoder.encode(str)

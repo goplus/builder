@@ -12,6 +12,7 @@ import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm 
 import type { Editing } from '@/components/editor/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
 import ReleaseDescriptionField, { useReleaseDescriptionField } from './ReleaseDescriptionField.vue'
+import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject

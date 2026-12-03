@@ -4,7 +4,7 @@ import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/com
 import { xbpHelpers } from '@/models/common/xbp'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
-import { getCourseSeries } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
 import {
   getProject,
   ProjectExtraSettingsSource,
@@ -59,6 +59,9 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe(code), {
       timeout: 6000
     })
+    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    expect(project.revision).toBe(owner === 'alice' ? sample.revision : undefined)
+    expect(state.editing.conflict != null).toBe(owner !== 'alice')
   })
 
   it('restricts course editing to its owner even for course managers', async () => {
@@ -144,6 +147,7 @@ describe('editor project selection', () => {
     }
     vi.mocked(getProject).mockResolvedValue(course)
     if (type === ProjectType.PlaygroundCourse) {
+      vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([course])
       vi.mocked(getCourseSeries).mockResolvedValue({
         ...course,
         id: 'space',
@@ -151,8 +155,7 @@ describe('editor project selection', () => {
         title: 'Space adventures',
         order: 0,
         units: [],
-        courseIDs: [course.id],
-        courses: [{ ...course, type }]
+        courses: [course.owner + '/' + course.name]
       })
     }
     vi.mocked(updateProject).mockImplementation(async (_owner, _name, changes) => ({
@@ -195,7 +198,8 @@ describe('editor project selection', () => {
       'first-flight',
       {
         displayName: 'Learning to fly',
-        thumbnail: updatedCover
+        thumbnail: updatedCover,
+        expectedRevision: course.revision
       },
       expect.any(AbortSignal)
     )
@@ -225,9 +229,9 @@ describe('editor project selection', () => {
     vi.mocked(updateProject).mockImplementation(async (_owner, _name, params) => ({
       ...course,
       visibility: params.visibility ?? course.visibility,
-      revision: params.visibility === Visibility.Public ? 19 : 20
+      revision: params.visibility === Visibility.Public ? 19 : 21
     }))
-    vi.mocked(createProjectRelease).mockResolvedValue({ id: 'release' } as Awaited<
+    vi.mocked(createProjectRelease).mockResolvedValue({ id: 'release', projectRevision: 20 } as Awaited<
       ReturnType<typeof createProjectRelease>
     >)
     const editorPath = '/editor/alice/lesson?series='
@@ -260,14 +264,14 @@ describe('editor project selection', () => {
       expect(createProjectRelease).toHaveBeenCalledWith(
         'alice',
         'lesson',
-        expect.objectContaining({ description: 'Added a guided stage exercise', projectRevision: 19 }),
+        expect.objectContaining({ description: 'Added a guided stage exercise', expectedProjectRevision: 19 }),
         expect.any(AbortSignal)
       )
     )
     expect(updateProject).toHaveBeenCalledWith(
       'alice',
       'lesson',
-      expect.objectContaining({ visibility: Visibility.Public }),
+      expect.objectContaining({ visibility: Visibility.Public, expectedRevision: course.revision }),
       expect.any(AbortSignal)
     )
     expect(vi.mocked(updateProject).mock.invocationCallOrder[0]).toBeLessThan(
@@ -299,7 +303,7 @@ describe('editor project selection', () => {
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
-        { visibility: Visibility.Private },
+        { visibility: Visibility.Private, expectedRevision: 20 },
         expect.any(AbortSignal)
       )
     )
@@ -435,10 +439,12 @@ describe('editor project selection', () => {
       await replace()!.trigger('click')
       await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('Flight school'))
       expect(router.currentRoute.value.fullPath).toBe('/editor/alice/lesson')
+      await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 3000 })
       expect(vi.mocked(updateProject).mock.lastCall?.slice(0, 3)).toEqual([
         'alice',
         'lesson',
         {
+          expectedRevision: source.revision,
           displayName: 'Flight school',
           description: metadata.description,
           instructions: metadata.instructions,

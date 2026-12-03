@@ -1,5 +1,3 @@
-import type { CourseSeriesProject } from "./module_CourseApis";
-
 /**
  * Enters and ends Courses; kind-specific loading and behavior remain internal.
  *
@@ -14,7 +12,7 @@ import type { CourseSeriesProject } from "./module_CourseApis";
 export interface Tutorial {
   /** Starts a course project, validating its membership when opened from a series. */
   startCourse(
-    course: Pick<CourseSeriesProject, "id" | "owner" | "name" | "displayName">,
+    course: { owner: string; name: string },
     seriesID: string | null,
   ): Promise<void>;
   /** Ends Guided state or exits the active Playground route to its series or standalone project page. */

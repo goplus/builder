@@ -75,9 +75,10 @@
     <template #center>
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
         <EditorAutoSaveStateIcon
           v-if="state?.editing.mode === EditingMode.AutoSave"
+          :conflict="state.editing.conflict"
           :saving="state.editing.dirty ? state.editing.saving : null"
         />
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />

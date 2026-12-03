@@ -106,7 +106,14 @@ const handleSubmit = useMessageHandle(
       return
     }
     const created = await m.withLoading(
-      addCourseSeries({ kind: form.value.kind, title, thumbnail, description, order: props.order, courseIDs: [] }),
+      addCourseSeries({
+        kind: form.value.kind,
+        title,
+        thumbnail,
+        description,
+        order: props.order,
+        courses: []
+      }),
       i18n.t({ en: 'Creating course series', zh: '创建课程系列中' })
     )
     m.success(i18n.t({ en: 'Course series created', zh: '课程系列已创建' }))

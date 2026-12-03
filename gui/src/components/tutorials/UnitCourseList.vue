@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeriesDetail, CourseSeriesProject } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
 import { getSeriesUnits, getUnitLabel } from './units'
 
 const props = defineProps<{
   /** A series divided into units, which is shown one unit at a time, all its courses at once. */
-  courseSeries: CourseSeriesDetail
+  courseSeries: CourseSeries
   numInRow: number
+  courses: ProjectData[]
 }>()
 
 defineSlots<{
-  course(props: { course: CourseSeriesProject }): unknown
+  course(props: { course: ProjectData }): unknown
 }>()
 
 const units = computed(() => getSeriesUnits(props.courseSeries))
@@ -22,8 +24,10 @@ const unitIndex = computed(() => Math.min(Math.max(unitParam.value - 1, 0), unit
 const unit = computed(() => units.value[unitIndex.value] ?? null)
 const unitCourses = computed(() => {
   if (unit.value == null) return []
-  const coursesByID = new Map(props.courseSeries.courses.map((course) => [course.id, course]))
-  return unit.value.courseIDs.flatMap((id) => coursesByID.get(id) ?? [])
+  const coursesByFullName = new Map(
+    props.courses.map((course) => [stringifyProjectFullName(course.owner, course.name), course])
+  )
+  return unit.value.courses.flatMap((name) => coursesByFullName.get(name) ?? [])
 })
 </script>
 

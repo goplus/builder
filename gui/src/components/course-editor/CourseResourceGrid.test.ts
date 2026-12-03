@@ -10,7 +10,7 @@ import { Video } from '@/models/playground-course/video'
 import { Cancelled } from '@/utils/exception'
 import type { ResourceView } from './course-views'
 import CourseResourceGrid from './CourseResourceGrid.vue'
-import { createCourseHistory } from './history'
+import { History } from '@/components/editor/history'
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
@@ -74,7 +74,7 @@ function makeFiles(): Files {
 async function makeCourse() {
   const project = new PlaygroundCourseProject()
   await project.loadFiles(makeFiles())
-  const history = createCourseHistory(project)
+  const history = new History(project)
   return { project, history }
 }
 

@@ -49,7 +49,12 @@ const updatedAtTitle = computed(() => {
           </div>
           <div class="mt-1 inline-flex items-center gap-3 text-sm text-hint-2">
             <span>
-              {{ $t({ en: `${courseSeries.courseIDs.length} Total`, zh: `${courseSeries.courseIDs.length} 节课程` }) }}
+              {{
+                $t({
+                  en: `${courseSeries.courses.length} Total`,
+                  zh: `${courseSeries.courses.length} 节课程`
+                })
+              }}
             </span>
             <span :title="$t(updatedAtTitle)">
               {{ $t(humanizeTime(courseSeries.updatedAt)) }}

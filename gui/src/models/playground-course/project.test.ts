@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { ProjectType } from '@/apis/project'
 import type { PartialMetadata } from '@/models/project'
@@ -161,24 +161,6 @@ describe('PlaygroundCourseProject', () => {
     expect(exported).not.toContain('assets/texts/note/index.json')
   })
 
-  it('keeps the parts that did not change when reloading, the embedded project included', async () => {
-    const tutorial = await loadProject()
-    const files = tutorial.exportFiles()
-    const video = tutorial.videos[0]
-    const loadProjectFiles = vi.spyOn(tutorial.project, 'loadFiles')
-    tutorial.setCourseCode('onStart => { showVideo "step-to" }')
-
-    await tutorial.loadFiles(files)
-
-    expect(tutorial.courseCode).toBe('onStart => {}')
-    const reloaded = tutorial.exportFiles()
-    expect(reloaded['index.json']).toBe(files['index.json'])
-    expect(reloaded['assets/videos/step-to/index.json']).toBe(files['assets/videos/step-to/index.json'])
-    expect(tutorial.videos[0]).toBe(video)
-    expect(video._project).toBe(tutorial)
-    expect(loadProjectFiles).not.toHaveBeenCalled()
-  })
-
   it('reloads the embedded project when its files changed', async () => {
     const tutorial = await loadProject()
     const files = tutorial.exportFiles()
@@ -200,21 +182,11 @@ describe('PlaygroundCourseProject', () => {
     })
   })
 
-  it('keeps the identity of generated files while their source is unchanged', async () => {
+  it('keeps the draft snapshot until an edit changes it', async () => {
     const tutorial = await loadProject()
-    const first = tutorial.exportFiles()
-    const second = tutorial.exportFiles()
-
-    expect(second['index.json']).toBe(first['index.json'])
-    expect(second[mainCourseFilePath]).toBe(first[mainCourseFilePath])
-    expect(second['assets/videos/step-to/index.json']).toBe(first['assets/videos/step-to/index.json'])
-    expect(second['assets/images/map/index.json']).toBe(first['assets/images/map/index.json'])
-
+    const files = tutorial.exportFiles()
+    expect(tutorial.exportFiles()).toBe(files)
     tutorial.setCourseCode('onStart => { showVideo "step-to" }')
-    tutorial.setConfig({ copilotContext: 'Changed.' })
-    const third = tutorial.exportFiles()
-    expect(third[mainCourseFilePath]).not.toBe(first[mainCourseFilePath])
-    expect(third['index.json']).not.toBe(first['index.json'])
-    expect(third['assets/videos/step-to/index.json']).toBe(first['assets/videos/step-to/index.json'])
+    expect(tutorial.exportFiles()).not.toBe(files)
   })
 })

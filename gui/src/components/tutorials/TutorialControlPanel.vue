@@ -3,12 +3,12 @@ import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { isNavigationFailure, useRouter } from 'vue-router'
 
 import { getProjectEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
-import type { CourseSeriesProject } from '@/apis/course-series'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { getCleanupSignal } from '@/utils/disposable'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
-import { useSeries } from '@/stores/course-series'
+import { useSeriesWithCourses } from '@/stores/course-series'
 import { EditingMode } from '@/components/editor/editing'
 import { useEditorCtxRef } from '@/components/editor/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
@@ -33,15 +33,20 @@ const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const { data: series, isLoading, error, refetch } = useSeries(() => activeCourse.value?.seriesID ?? null)
+const { data: series, isLoading, error, refetch } = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
 const standalone = computed(() => activeCourse.value?.seriesID === null)
 const heading = computed(() => (standalone.value ? tutorial.currentCourse?.displayName : series.value?.title))
 const courseGroups = computed(() => {
   if (series.value == null) return []
-  const coursesByID = new Map(series.value.courses.map((course, index) => [course.id, { course, sequence: index + 1 }]))
+  const coursesByFullName = new Map(
+    series.value.courseProjects.map((course, index) => [
+      stringifyProjectFullName(course.owner, course.name),
+      { course, sequence: index + 1 }
+    ])
+  )
   return getSeriesUnits(series.value).map((unit) => ({
     title: unit.title,
-    courses: unit.courseIDs.flatMap((id) => coursesByID.get(id) ?? [])
+    courses: unit.courses.flatMap((name) => coursesByFullName.get(name) ?? [])
   }))
 })
 const courseRows = useTemplateRef<InstanceType<typeof TutorialStatusCourseRow>[]>('courseRows')
@@ -114,7 +119,10 @@ const { fn: handleReturnSeries } = useMessageHandle(
     if (!confirmed) return
     const seriesRoute =
       currentCourse.preview == null
-        ? getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id)
+        ? getCourseSeriesPageRoute(
+            currentCourse.seriesID,
+            stringifyProjectFullName(currentCourse.owner, currentCourse.name)
+          )
         : getCourseManagementRoute(currentCourse.seriesID)
     dropdown?.setVisible(false)
     if (router.currentRoute.value.fullPath !== seriesRoute) {
@@ -127,7 +135,7 @@ const { fn: handleReturnSeries } = useMessageHandle(
 )
 
 const { fn: handleSelectCourse } = useMessageHandle(
-  async (course: CourseSeriesProject) => {
+  async (course: ProjectData) => {
     if (props.editingCourse != null) {
       if (course.id === props.editingCourse.id) return
       dropdown?.setVisible(false)

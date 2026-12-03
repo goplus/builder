@@ -2,8 +2,9 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { nextTick, reactive, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { CourseSeriesDetail, CourseSeriesProject } from '@/apis/course-series'
-import { ProjectType } from '@/apis/project'
+import type { CourseSeriesDetail } from '@/stores/course-series'
+import { ProjectType, type ProjectData } from '@/apis/project'
+import { makeProject } from '@/apis/project-test'
 import { EditingMode } from '@/components/editor/editing'
 import { CourseState } from './tutorial'
 import TutorialControlPanel from './TutorialControlPanel.vue'
@@ -29,7 +30,7 @@ vi.mock('@/apps/xbuilder/router', () => ({
   getProjectEditorRoute: (owner: string, name: string) => `/editor/${owner}/${name}`
 }))
 vi.mock('@/stores/course-series', () => ({
-  useSeries: (source: () => string | null) => {
+  useSeriesWithCourses: (source: () => string | null) => {
     mocks.seriesSource = source
     return mocks.series
   }
@@ -61,17 +62,8 @@ vi.mock('@/components/ui', () => ({
 
 enableAutoUnmount(afterEach)
 
-function makeCourse(id: string): CourseSeriesProject {
-  return {
-    id,
-    name: `project-${id}`,
-    displayName: `Course ${id}`,
-    owner: 'alice',
-    type: ProjectType.GuidedCourse,
-    thumbnail: '',
-    createdAt: '',
-    updatedAt: ''
-  }
+function makeCourse(id: string): ProjectData {
+  return { ...makeProject(`project-${id}`), id, displayName: `Course ${id}`, type: ProjectType.GuidedCourse }
 }
 
 function mountPanel(editingCourse: { id: string; seriesID: string } | null = null) {
@@ -88,20 +80,20 @@ describe('tutorial course dropdown', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(mocks.scrollIntoView)
-    const courses = ['a', 'b', 'c'].map(makeCourse)
+    const courseProjects = ['a', 'b', 'c'].map(makeCourse)
     mocks.series = {
       data: ref({
         id: 'series',
-        courses,
+        courseProjects,
         owner: 'alice',
         kind: 'guided',
         title: 'Learning to code',
         thumbnail: '',
         description: '',
-        courseIDs: ['a', 'b', 'c'],
+        courses: ['alice/project-a', 'alice/project-b', 'alice/project-c'],
         units: [
-          { id: 'u1', title: 'Basics', courseIDs: ['a', 'b'] },
-          { id: 'u2', title: 'Advanced', courseIDs: ['c'] }
+          { id: 'u1', title: 'Basics', courses: ['alice/project-a', 'alice/project-b'] },
+          { id: 'u2', title: 'Advanced', courses: ['alice/project-c'] }
         ],
         order: 0,
         createdAt: '',
@@ -111,7 +103,7 @@ describe('tutorial course dropdown', () => {
       error: ref(null)
     }
     mocks.tutorial = reactive({
-      currentCourse: { id: 'b', seriesID: 'series', kind: 'guided', state: CourseState.InProgress },
+      currentCourse: { ...makeCourse('b'), seriesID: 'series', kind: 'guided', state: CourseState.InProgress },
       startCourse: vi.fn(),
       restartCurrentCourse: vi.fn(),
       endCurrentCourse: vi.fn(),
@@ -216,13 +208,13 @@ describe('tutorial course dropdown', () => {
     const session = mocks.tutorial.currentCourse
     mocks.series.data.value = {
       ...mocks.series.data.value,
-      courseIDs: ['c', 'a', 'b'],
+      courses: ['alice/project-c', 'alice/project-a', 'alice/project-b'],
       units: [
-        { id: 'u2', title: 'Advanced revised', courseIDs: ['c', 'a'] },
-        { id: 'u1', title: 'Basics revised', courseIDs: ['b'] }
+        { id: 'u2', title: 'Advanced revised', courses: ['alice/project-c', 'alice/project-a'] },
+        { id: 'u1', title: 'Basics revised', courses: ['alice/project-b'] }
       ]
     }
-    mocks.series.data.value.courses = ['c', 'a', 'b'].map(makeCourse)
+    mocks.series.data.value.courseProjects = ['c', 'a', 'b'].map(makeCourse)
     await flushPromises()
     expect(wrapper.findAll('h3').map((heading) => heading.text())).toEqual([
       'Unit 1: Advanced revised',
@@ -251,7 +243,7 @@ describe('tutorial course dropdown', () => {
       await flushPromises()
       expect(mocks.tutorial.endCurrentCourse).toHaveBeenCalledExactlyOnceWith()
       if (action === 'Back to series courses') {
-        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-b')
+        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
       }
     }
   )
@@ -302,14 +294,14 @@ describe('tutorial course dropdown', () => {
     const courseIDs = Array.from({ length: 72 }, (_, index) => String(index + 1))
     mocks.series.data.value = {
       ...mocks.series.data.value,
-      courseIDs,
+      courses: courseIDs.map((id) => `alice/project-${id}`),
       units: Array.from({ length: 6 }, (_, index) => ({
         id: `unit-${index + 1}`,
         title: `Unit ${index + 1}`,
-        courseIDs: courseIDs.slice(index * 12, (index + 1) * 12)
+        courses: courseIDs.slice(index * 12, (index + 1) * 12).map((id) => `alice/project-${id}`)
       }))
     }
-    mocks.series.data.value.courses = courseIDs.map(makeCourse)
+    mocks.series.data.value.courseProjects = courseIDs.map(makeCourse)
     mocks.tutorial.currentCourse = null
     const wrapper = mountPanel({ id: '72', seriesID: 'series' })
     await flushPromises()
@@ -361,7 +353,7 @@ describe('tutorial course dropdown', () => {
           .find((button) => button.text() === 'Back to series courses')!
           .trigger('click'),
       done: () => {
-        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-b')
+        expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
         expect(mocks.tutorial.endCurrentCourse).toHaveBeenCalledOnce()
       }
     },
@@ -421,7 +413,7 @@ describe('tutorial course dropdown', () => {
       .find((button) => button.text() === 'Back to series courses')!
       .trigger('click')
     await flushPromises()
-    expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-b')
+    expect(mocks.push).toHaveBeenCalledWith('/course-series/series#course-alice/project-b')
     expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
   })
 })

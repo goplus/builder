@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { XGoExecutor } from '@/utils/xgoexec'
-import { getCourseSeries } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
 import { getProject, ProjectType, type ProjectData } from '@/apis/project'
 import { EditingMode } from '@/components/editor/editing'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
@@ -107,14 +107,14 @@ describe('standalone course Playground', () => {
     const second = { ...first, id: 'next-id', name: 'second', displayName: 'Second lesson' }
     vi.mocked(getProject).mockImplementation(async (_owner, name) => (name === first.name ? first : second))
     const series = await getCourseSeries('space')
+    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([first, second])
     vi.mocked(getCourseSeries).mockResolvedValue({
       ...series,
       kind: 'playground',
-      courses: [first, second].map((course) => ({ ...course, type: ProjectType.PlaygroundCourse })),
-      courseIDs: [first.id, second.id],
+      courses: [first, second].map(({ owner, name }) => owner + '/' + name),
       units: [
-        { id: 'a', title: 'First unit', courseIDs: [first.id] },
-        { id: 'b', title: 'Second unit', courseIDs: [second.id] }
+        { id: 'a', title: 'First unit', courses: [first.owner + '/' + first.name] },
+        { id: 'b', title: 'Second unit', courses: [second.owner + '/' + second.name] }
       ]
     })
     vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()

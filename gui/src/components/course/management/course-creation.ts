@@ -3,7 +3,13 @@
  */
 
 import { capture, DefaultException } from '@/utils/exception'
-import { addProject, deleteProject, type AddProjectParams, type ProjectData } from '@/apis/project'
+import {
+  addProject,
+  deleteProject,
+  stringifyProjectFullName,
+  type AddProjectParams,
+  type ProjectData
+} from '@/apis/project'
 import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
 import type { UpdateCourseSeries } from '@/stores/course-series'
 import { toUnitsParams } from './units'
@@ -35,7 +41,7 @@ export class CourseCreation {
     try {
       const courseSeries = await appendCourseToSeries(
         this.courseSeriesID,
-        course.id,
+        stringifyProjectFullName(course.owner, course.name),
         this.updateCourseSeries,
         this.unitID
       )
@@ -62,7 +68,8 @@ export class CourseCreation {
       // Losing the PATCH response can make a successful add look like a failure.
       // If membership is unknown, keep the project until it is known safe to remove.
       const series = await getCourseSeries(this.courseSeriesID)
-      if (!series.courseIDs.includes(course.id)) await deleteProject(course.owner, course.name)
+      if (!series.courses.includes(stringifyProjectFullName(course.owner, course.name)))
+        await deleteProject(course.owner, course.name)
     } catch (e) {
       capture(e, 'failed to delete a new course that was not added to its series')
     }
@@ -78,18 +85,16 @@ export class CourseCreation {
  */
 export async function appendCourseToSeries(
   courseSeriesID: string,
-  courseID: string,
+  courseFullName: string,
   updateCourseSeries: UpdateCourseSeries,
   unitID: string | null = null
 ): Promise<CourseSeries> {
   const current = await getCourseSeries(courseSeriesID)
-  if (current.courseIDs.includes(courseID)) return current
+  if (current.courses.includes(courseFullName)) return current
   if (current.units.length === 0) {
-    return updateCourseSeries(courseSeriesID, { courseIDs: [...current.courseIDs, courseID] })
+    return updateCourseSeries(courseSeriesID, { courses: [...current.courses, courseFullName] })
   }
   const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
-  return updateCourseSeries(
-    courseSeriesID,
-    toUnitsParams(current.units.map((u) => (u === unit ? { ...u, courseIDs: [...u.courseIDs, courseID] } : u)))
-  )
+  const units = current.units.map((u) => (u === unit ? { ...u, courses: [...u.courses, courseFullName] } : u))
+  return updateCourseSeries(courseSeriesID, toUnitsParams(units, current.units))
 }

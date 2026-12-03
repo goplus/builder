@@ -2,7 +2,7 @@ import { nextTick, ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import * as copilotApis from '@/apis/copilot'
-import { getCourseSeries } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
 import * as projectApis from '@/apis/project'
 import { localHelpers } from '@/models/common/local'
 import { GuidedCourseProject } from '@/models/guided-course/project'
@@ -67,12 +67,12 @@ describe('standalone Guided preview', () => {
   it('resets the practice copy when restarting or switching a series preview on the same sample page', async () => {
     const entrypoint = '/editor/alice/sample/stage/code'
     const series = await getCourseSeries('space')
-    const first = { ...series.courses[0], id: 'course-id', name: 'course' }
-    const second = series.courses[1]
+    const first = { ...makeProject('course'), id: 'course-id', type: projectApis.ProjectType.GuidedCourse }
+    const second = { ...makeProject('landing'), displayName: 'Landing', type: projectApis.ProjectType.GuidedCourse }
+    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([first, second])
     vi.mocked(getCourseSeries).mockResolvedValue({
       ...series,
-      courseIDs: [first.id, second.id],
-      courses: [first, second]
+      courses: ['alice/course', 'alice/landing']
     })
     const sample = { ...makeProject('sample'), files: { 'main.spx': 'data:text/plain,Original' } }
     vi.mocked(projectApis.getProject).mockImplementation(async (_owner, name) =>

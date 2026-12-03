@@ -5,7 +5,8 @@ export const courseListRowsPerPage = 2
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeriesDetail, CourseSeriesProject } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
+import type { ProjectData } from '@/apis/project'
 import { courseItemHeight } from '@/components/tutorials/CourseItem.vue'
 import { UIEmpty, UIPagination } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
@@ -15,12 +16,13 @@ const height = courseListRowsPerPage * (courseItemHeight + coursePadding) - cour
 
 const props = defineProps<{
   /** A series not divided into units, whose courses are shown a page at a time. */
-  courseSeries: CourseSeriesDetail
+  courseSeries: CourseSeries
   numInRow: number
+  courses: ProjectData[]
 }>()
 
 defineSlots<{
-  course(props: { course: CourseSeriesProject }): unknown
+  course(props: { course: ProjectData }): unknown
 }>()
 
 const requestedPage = useRouteQueryParamInt('p', 1)
@@ -29,17 +31,15 @@ const page = computed({
   set: (value) => (requestedPage.value = value)
 })
 const pageSize = computed(() => props.numInRow * courseListRowsPerPage)
-const pageTotal = computed(() => Math.ceil(props.courseSeries.courses.length / pageSize.value))
+const pageTotal = computed(() => Math.ceil(props.courses.length / pageSize.value))
 
-const shownCourses = computed(() =>
-  props.courseSeries.courses.slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
-)
+const shownCourses = computed(() => props.courses.slice((page.value - 1) * pageSize.value, page.value * pageSize.value))
 </script>
 
 <template>
   <div class="flex flex-col">
     <div :style="{ '--num-in-row': numInRow }">
-      <template v-if="courseSeries.courses.length === 0">
+      <template v-if="courses.length === 0">
         <UIEmpty size="large" img="box" :style="{ height: `${height}px` }">
           {{
             $t({

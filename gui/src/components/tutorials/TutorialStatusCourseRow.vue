@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { useTemplateRef } from 'vue'
 
-import type { CourseSeriesProject } from '@/apis/course-series'
+import type { ProjectData } from '@/apis/project'
 import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
 import { UIButton, UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
@@ -9,7 +9,7 @@ import { CourseState } from './tutorial'
 
 const props = withDefaults(
   defineProps<{
-    course: CourseSeriesProject
+    course: ProjectData
     sequence: number
     active: boolean
     state: CourseState | null

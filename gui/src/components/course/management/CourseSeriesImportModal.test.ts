@@ -1,15 +1,18 @@
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CourseSeriesDetail } from '@/apis/course-series'
+import type { CourseSeriesDetail } from '@/stores/course-series'
+import { makeProject } from '@/apis/project-test'
 import { ProjectType } from '@/apis/project'
 import { ActionException } from '@/utils/exception'
-import { readCourseSeriesFile, type SeriesArchive } from './course-series-file'
-import { importCourseSeriesFile } from './course-series-import'
+import { importCourseSeriesFile, readCourseSeriesFile, type SeriesArchive } from './course-series-file'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
 
-vi.mock('./course-series-file', () => ({ readCourseSeriesFile: vi.fn() }))
-vi.mock('./course-series-import', () => ({ importCourseSeriesFile: vi.fn() }))
+vi.mock('./course-series-file', () => ({ readCourseSeriesFile: vi.fn(), importCourseSeriesFile: vi.fn() }))
+vi.mock('@/utils/i18n', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/i18n')>()),
+  useI18n: () => ({ t: (message: { en: string }) => message.en })
+}))
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
 vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() }) }))
 
@@ -33,10 +36,11 @@ function series(): CourseSeriesDetail {
     thumbnail: '',
     createdAt: '',
     updatedAt: '',
-    courseIDs: ['10'],
+    courses: ['alice/old-course'],
     units: [],
-    courses: [
+    courseProjects: [
       {
+        ...makeProject('old-course'),
         id: '10',
         owner: 'alice',
         name: 'old-course',
@@ -81,6 +85,7 @@ describe('course series import confirmation', () => {
 
   it('previews the import as private drafts and allows cancellation before writing', async () => {
     const wrapper = await open(null)
+    expect(wrapper.get('h2').text()).toBe('Import as a new course series')
     expect(wrapper.text()).toContain('New lessons')
     expect(wrapper.text()).toContain('1 course')
     expect(wrapper.text()).toContain('private drafts')
@@ -94,6 +99,7 @@ describe('course series import confirmation', () => {
   it('names the projects to be deleted and publishes all courses only when selected', async () => {
     const target = series()
     const wrapper = await open(target)
+    expect(wrapper.get('h2').text()).toBe('Import into "Old series"')
     expect(wrapper.text()).toContain('alice/old-course')
     await wrapper.get('input').setValue(true)
     expect(wrapper.text()).toContain('will be public')
@@ -113,7 +119,7 @@ describe('course series import confirmation', () => {
     async (outcome) => {
       let failImport!: (error: unknown) => void
       vi.mocked(importCourseSeriesFile).mockImplementation(async (_archive, options) => {
-        options.onProgress?.(1, 2)
+        options.onProgress?.({ step: 'upload', done: 1, total: 2 })
         return new Promise((_resolve, reject) => {
           failImport = reject
         })
@@ -121,16 +127,19 @@ describe('course series import confirmation', () => {
       const wrapper = await open(null)
       const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
       await submit.trigger('click')
-      expect(wrapper.get('[role="status"]').text()).toContain('(1/2)')
+      expect(wrapper.get('ol').text()).toContain('1 / 2')
       const signal = vi.mocked(importCourseSeriesFile).mock.calls[0][2]!
       await wrapper.get('button').trigger('click')
       expect(signal.aborted).toBe(true)
-      expect(wrapper.get('[role="status"]').text()).toContain('cleaning up')
+      expect(wrapper.get('[role="status"]').text()).toContain('undoing what was written')
       expect(wrapper.get('button').element.disabled).toBe(true)
       expect(wrapper.emitted('cancelled')).toBeUndefined()
       if (outcome === 'clean rollback') {
         failImport(signal.reason)
         await flushPromises()
+        expect(wrapper.get('[role="status"]').text()).toContain('what it wrote was undone')
+        expect(wrapper.emitted('cancelled')).toBeUndefined()
+        await wrapper.get('button').trigger('click')
         expect(wrapper.emitted('cancelled')).toHaveLength(1)
       } else {
         failImport(new ActionException(signal.reason, { en: 'Check alice/retained.', zh: '检查 alice/retained。' }))
@@ -147,7 +156,7 @@ describe('course series import confirmation', () => {
   it('prevents cancellation once the series write starts', async () => {
     let finish!: (value: Awaited<ReturnType<typeof importCourseSeriesFile>>) => void
     vi.mocked(importCourseSeriesFile).mockImplementation(async (_archive, options) => {
-      options.onCommit?.()
+      options.onProgress?.({ step: 'commit' })
       return new Promise((resolve) => {
         finish = resolve
       })
@@ -155,7 +164,7 @@ describe('course series import confirmation', () => {
     const wrapper = await open(null)
     const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
     await submit.trigger('click')
-    expect(wrapper.get('[role="status"]').text()).toContain('Finishing')
+    expect(wrapper.get('[role="status"]').text()).toContain('the import can no longer be cancelled')
     expect(wrapper.get('button').element.disabled).toBe(true)
     wrapper.getComponent({ name: 'UIModal' }).vm.$emit('update:visible', false)
     expect(vi.mocked(importCourseSeriesFile).mock.calls[0][2]!.aborted).toBe(false)

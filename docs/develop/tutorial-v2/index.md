@@ -15,7 +15,7 @@ Courses use Project visibility and releases. Learning follows the same version s
 
 ### Course APIs
 
-Project APIs store course files, metadata and releases. Course Series APIs manage ordered membership and resolve the course projects visible to the caller. Playground Copilot context generation accepts the current files from the editor.
+Project APIs store course files, metadata and releases. Course Series APIs manage ordered membership and resolve the course projects visible to the caller.
 
 See [Course APIs](./module_CourseApis.ts) and [Course storage](./course-storage.md).
 
@@ -58,6 +58,8 @@ See [SPX Project Editor](./module_SpxProjectEditor.ts) and the
 ### Copilot
 
 Copilot supplies generic assistant sessions, context, generation, and conversation events. Tutorial and Course Editor configure those generic capabilities for their respective learning and authoring experiences; Copilot itself has no Course-specific behavior.
+
+The Playground Course Editor uses `generateTextResponse` to draft the learner's Copilot briefing from the author's current course title and files, including unsaved edits. The request tells Copilot to ground the briefing in the draft and use relevant teaching preferences from the author's conversation.
 
 See [Copilot](./module_Copilot.ts).
 

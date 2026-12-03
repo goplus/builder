@@ -743,6 +743,7 @@ ${parts.filter((p) => p.trim() !== '').join('\n\n')}
    */
   async generateTextResponse(message: string, signal?: AbortSignal): Promise<string> {
     let content = ''
+    let completed = false
     const ctrl = new AbortController()
     await this.streamOneShotResponse(message, { signal: mergeSignals(ctrl.signal, signal) }, (event) => {
       switch (event.type) {
@@ -753,9 +754,11 @@ ${parts.filter((p) => p.trim() !== '').join('\n\n')}
           ctrl.abort()
           throw new Error('Unexpected tool call in text response')
         case 'done':
+          completed = true
           break
       }
     })
+    if (!completed) throw new Error('Incomplete Copilot response')
     return content
   }
 

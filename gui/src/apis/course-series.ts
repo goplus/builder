@@ -1,5 +1,5 @@
 import { client, type ByPage, type PaginationParams } from './common'
-import type { ProjectData, ProjectType } from './project'
+import type { ProjectData } from './project'
 
 export type CourseKind = 'guided' | 'playground'
 
@@ -13,8 +13,8 @@ export type CourseSeriesUnit = {
   id: string
   /** Title of the unit */
   title: string
-  /** Course project IDs in unit order */
-  courseIDs: string[]
+  /** Course project full names in unit order */
+  courses: string[]
 }
 
 export type CourseSeries = {
@@ -30,11 +30,11 @@ export type CourseSeries = {
   thumbnail: string
   /** Description of the course series */
   description: string
-  /** Course project IDs in lesson order, filtered by project visibility on read */
-  courseIDs: string[]
+  /** Course project full names in lesson order, filtered by project visibility on read */
+  courses: string[]
   /**
-   * Units the series is divided into, empty if it is not. Their course IDs, joined in unit order, are `courseIDs`.
-   * While the series is divided into units, its courses change only through `units`.
+   * Units the series is divided into, empty if it is not. Their project full names, joined in unit order, are `courses`.
+   * A divided series takes course order and units together on update.
    */
   units: CourseSeriesUnit[]
   /** Order/priority of the course series for sorting */
@@ -43,39 +43,36 @@ export type CourseSeries = {
   updatedAt: string
 }
 
-export type CourseSeriesProject = Pick<
-  ProjectData,
-  'id' | 'createdAt' | 'updatedAt' | 'owner' | 'name' | 'displayName' | 'thumbnail'
-> & {
-  type: ProjectType.GuidedCourse | ProjectType.PlaygroundCourse
-}
-
-export type CourseSeriesDetail = CourseSeries & {
-  /** Accessible course projects in lesson order. */
-  courses: CourseSeriesProject[]
-}
-
 /** Get a course series by ID */
 export function getCourseSeries(id: string, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeriesDetail>
+  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeries>
+}
+
+/** List the visible courses in lesson order. */
+export function listCourseSeriesCourses(id: string, params?: PaginationParams, signal?: AbortSignal) {
+  return client.get(`/course-series/${encodeURIComponent(id)}/courses`, params, { signal }) as Promise<
+    ByPage<ProjectData>
+  >
+}
+
+export async function listAllCourseSeriesCourses(id: string, signal?: AbortSignal) {
+  const courses: ProjectData[] = []
+  for (let pageIndex = 1; ; pageIndex++) {
+    const { data, total } = await listCourseSeriesCourses(id, { pageIndex, pageSize: 100 }, signal)
+    courses.push(...data)
+    if (data.length === 0 || courses.length >= total) return courses
+  }
 }
 
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
-  'kind' | 'title' | 'thumbnail' | 'description' | 'courseIDs' | 'order'
+  'kind' | 'title' | 'thumbnail' | 'description' | 'courses' | 'order'
 > & {
   units?: CourseSeriesUnit[]
 }
-/** Fields to update; omitted fields keep their stored values. */
-export type UpdateCourseSeriesParams = Partial<
-  Pick<CourseSeries, 'title' | 'thumbnail' | 'description' | 'courseIDs' | 'order'> & {
-    /**
-     * Replaces the units. While the series is divided into units, their courses joined in unit order must be its
-     * courses, whether given in `courseIDs` or kept.
-     */
-    units: CourseSeriesUnit[]
-  }
->
+/** Include both membership fields when editing a divided series or replacing its units. */
+export type UpdateCourseSeriesParams = Partial<Pick<CourseSeries, 'title' | 'thumbnail' | 'description' | 'order'>> &
+  ({ units?: never; courses?: string[] } | Pick<CourseSeries, 'units' | 'courses'>)
 
 /** Add a new course series */
 export function addCourseSeries(params: AddCourseSeriesParams, signal?: AbortSignal) {

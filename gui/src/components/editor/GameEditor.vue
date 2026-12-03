@@ -73,6 +73,7 @@ const props = defineProps<{
   projectNameInput: string
   inEditorPath: string | string[]
   cloudData: ProjectSerialized<Metadata>
+  loadedPublished: boolean
 }>()
 const localCache = new LocalCache(localHelpers)
 
@@ -146,10 +147,12 @@ const stateQueryRet = useQuery({
         props.cloudData,
         {
           confirmOpenTargetWithAnotherInCache,
+          confirmDiscardStaleCache,
           openProject
         },
         ctx.reporter,
-        ctx.signal
+        ctx.signal,
+        props.loadedPublished
       )
     }
     state.editing.startEditing()
@@ -235,8 +238,7 @@ async function checkBeforeLeavingProject() {
 onBeforeRouteLeave(checkBeforeLeavingProject)
 onBeforeRouteUpdate((to, from) => {
   const { ownerNameInput, projectNameInput } = to.params
-  const current = isGuidedPreview ? routeProjectIdentifier.value : currentProjectIdentifier.value
-  if (current?.owner === ownerNameInput && current?.name === projectNameInput) return true
+  if (ownerNameInput === from.params.ownerNameInput && projectNameInput === from.params.projectNameInput) return true
   return checkBeforeLeavingProject()
 })
 

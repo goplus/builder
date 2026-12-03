@@ -3,6 +3,8 @@ import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getNextSeriesCourse } from '../series-navigation'
+import { getProject } from '@/apis/project'
+import { useQuery } from '@/utils/query'
 import { useSeries } from '@/stores/course-series'
 import { useI18n } from '@/utils/i18n'
 
@@ -27,12 +29,17 @@ const router = useRouter()
 const tutorial = useTutorial()
 const seriesQueryRet = useSeries(() => props.course.seriesID)
 
+const courseQuery = useQuery({
+  queryKey: () => [props.course.owner, props.course.name, props.course.preview, props.course.seriesID],
+  queryFn: async ({ signal }) => {
+    const course = props.course
+    if (course.preview != null || course.seriesID == null) return course.displayName
+    return (await getProject(course.owner, course.name, signal)).displayName
+  },
+  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+})
 const courseCompleteMessage = computed(() => {
-  const title =
-    props.course.preview != null
-      ? props.course.displayName
-      : seriesQueryRet.data.value?.courses.find((course) => course.id === props.course.id)?.displayName ??
-        props.course.displayName
+  const title = courseQuery.data.value
   return i18n.t({
     en: `${title} course completed`,
     zh: `${title}课程已完成`
@@ -48,7 +55,7 @@ function handleBrowseTutorials() {
   router.push('/tutorials')
 }
 
-const nextCourse = computed(() => getNextSeriesCourse(seriesQueryRet.data.value, props.course.id))
+const nextCourse = computed(() => getNextSeriesCourse(seriesQueryRet.data.value, props.course))
 const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
     const next = nextCourse.value
@@ -79,7 +86,10 @@ const { fn: handleStartNextCourse } = useMessageHandle(
         <UIModalClose class="close" @click="handleCancel" />
       </div>
 
-      <UILoading v-if="seriesQueryRet.isLoading.value" class="h-40" />
+      <UILoading v-if="courseQuery.isLoading.value || seriesQueryRet.isLoading.value" class="h-40" />
+      <UIError v-else-if="courseQuery.error.value != null" :retry="courseQuery.refetch">
+        {{ $t(courseQuery.error.value.userMessage) }}
+      </UIError>
       <UIError v-else-if="seriesQueryRet.error.value != null" :retry="seriesQueryRet.refetch">
         {{ $t(seriesQueryRet.error.value.userMessage) }}
       </UIError>

@@ -3,63 +3,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import { createI18n } from '@/utils/i18n'
-import { Cancelled, DefaultException } from '@/utils/exception'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import { fromConfig, fromText, toText, type Files } from '@/models/common/file'
+import { Cancelled } from '@/utils/exception'
+import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { UITextInput } from '@/components/ui'
 import CourseConfigDoc from './CourseConfigDoc.vue'
-import { createCourseHistory } from './history'
+import { History } from '@/components/editor/history'
 
-const { mocks } = vi.hoisted(() => ({
-  mocks: {
-    saveFiles: vi.fn(),
-    generate: vi.fn(),
-    /** What the handlers failed with, as the message handle would report it; cancellations are not reported. */
-    errors: [] as unknown[]
-  }
+const { generateTextResponse, reportError } = vi.hoisted(() => ({
+  generateTextResponse: vi.fn(),
+  reportError: vi.fn()
 }))
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
-  saveFiles: mocks.saveFiles
+vi.mock('@/stores/user', () => ({
+  useSignedIn: () => ({ user: { username: 'alice', capabilities: { canManageCourses: false } } })
 }))
 
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ user: { capabilities: { canManageCourses: true } } }) }))
-
-vi.mock('@/apis/course', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/apis/course')>()),
-  generatePlaygroundCourseCopilotContext: mocks.generate
+vi.mock('@/components/copilot/context', () => ({
+  useCopilot: () => ({ generateTextResponse })
 }))
 
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
-  useMessage: () => ({ withLoading: (promise: Promise<unknown>) => promise })
+  useMessage: () => ({ withLoading: (promise: Promise<unknown>) => promise, error: reportError })
 }))
-
-vi.mock('@/utils/exception', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/utils/exception')>()
-  const { ref } = await import('vue')
-  return {
-    ...original,
-    useMessageHandle: (fn: (...args: unknown[]) => unknown) => {
-      const isLoading = ref(false)
-      return {
-        fn: async (...args: unknown[]) => {
-          isLoading.value = true
-          try {
-            await fn(...args)
-          } catch (error) {
-            if (!(error instanceof original.Cancelled)) mocks.errors.push(error)
-          } finally {
-            isLoading.value = false
-          }
-        },
-        isLoading
-      }
-    }
-  }
-})
 
 enableAutoUnmount(afterEach)
 
@@ -88,15 +55,14 @@ async function mountDoc() {
   await project.load({
     metadata: {
       id: '2338',
-      owner: 'curator',
+      owner: 'alice',
       displayName: 'Move Lita',
-      thumbnail: createFileWithUniversalUrl('kodo://bucket/thumbnail'),
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-02T00:00:00Z'
     },
     files: makeFiles()
   })
-  const history = createCourseHistory(project)
+  const history = new History(project)
   const shown = ref(true)
   // Rendered by a parent, as in the editor, which also lets a test take it away.
   const Page = defineComponent(() => () => (shown.value ? h(CourseConfigDoc, { project, history }) : null))
@@ -132,9 +98,8 @@ function pending<T>() {
 
 describe('CourseConfigDoc', () => {
   beforeEach(() => {
-    mocks.saveFiles.mockReset().mockResolvedValue({ fileCollection: { 'index.json': 'kodo://index' } })
-    mocks.generate.mockReset()
-    mocks.errors.length = 0
+    generateTextResponse.mockReset()
+    reportError.mockClear()
   })
 
   it('records typing in each setting as one step per setting', async () => {
@@ -155,70 +120,98 @@ describe('CourseConfigDoc', () => {
     expect(history.getUndoAction()).toBeNull()
   })
 
-  it('writes the generated context from the unsaved work, in one step that undo takes back', async () => {
+  it('lets a course owner without series management permission generate and undo context from unsaved work', async () => {
     const { project, history, generate } = await mountDoc()
     project.setCourseCode('onStart => { completeWith "Well done" }')
-    mocks.generate.mockResolvedValue({ copilotContext: 'Generated.' })
+    generateTextResponse.mockResolvedValue('  Generated.\n')
 
     await generate()
 
-    const [uploaded] = mocks.saveFiles.mock.calls[0]
-    expect(await toText(uploaded[mainCourseFilePath])).toContain('completeWith "Well done"')
-    expect(mocks.generate).toHaveBeenCalledWith(
-      { title: 'Move Lita', thumbnail: 'kodo://bucket/thumbnail', content: { 'index.json': 'kodo://index' } },
-      expect.any(AbortSignal)
-    )
+    expect(generateTextResponse).toHaveBeenCalledWith(expect.stringContaining('Move Lita'), expect.any(AbortSignal))
+    expect(generateTextResponse.mock.calls[0][0]).toContain('Well done')
     expect(project.config?.copilotContext).toBe('Generated.')
     expect(history.getUndoAction()?.name.en).toBe('Generate Copilot context')
     await history.undo()
     expect(project.config?.copilotContext).toBe('Help the learner.')
   })
 
-  it('locks the settings while generating', async () => {
-    const { inputs, generate } = await mountDoc()
-    const answer = pending<{ copilotContext: string }>()
-    mocks.generate.mockReturnValue(answer.promise)
+  it('locks the settings from reading the working copy until generation finishes', async () => {
+    const { project, inputs, generate } = await mountDoc()
+    const unlock = await project.mutex.lock()
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
 
     await generate()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
 
-    answer.resolve({ copilotContext: 'Generated.' })
+    unlock()
+    await flushPromises()
+    expect(generateTextResponse).toHaveBeenCalledOnce()
+    expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
+
+    answer.resolve('Generated.')
     await flushPromises()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([false, false])
   })
 
   it('does not overwrite a context that changed while generating', async () => {
     const { project, history, generate } = await mountDoc()
-    const answer = pending<{ copilotContext: string }>()
-    mocks.generate.mockReturnValue(answer.promise)
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
 
     await generate()
     // Changed by another path while the inputs are locked, an undo say.
     project.setConfig({ copilotContext: 'Changed meanwhile.' })
-    answer.resolve({ copilotContext: 'Generated.' })
+    answer.resolve('Generated.')
     await flushPromises()
 
     expect(project.config?.copilotContext).toBe('Changed meanwhile.')
-    expect(mocks.errors).toEqual([expect.any(DefaultException)])
+    expect(reportError).toHaveBeenCalledWith(expect.stringContaining('changed while generating'))
     expect(history.getUndoAction()).toBeNull()
+  })
+
+  it('preserves the current instructions when Copilot returns only whitespace', async () => {
+    const { project, history, generate } = await mountDoc()
+    generateTextResponse.mockResolvedValue(' \n ')
+
+    await generate()
+
+    expect(project.config.copilotContext).toBe('Help the learner.')
+    expect(history.getUndoAction()).toBeNull()
+    expect(reportError).toHaveBeenCalledWith(expect.stringContaining('Copilot returned no text'))
+  })
+
+  it('unlocks the editor and keeps the draft if generation stalls', async () => {
+    const { project, inputs, generate } = await mountDoc()
+    generateTextResponse.mockReturnValue(pending<string>().promise)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await generate()
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+      expect(generateTextResponse.mock.calls[0][1].aborted).toBe(true)
+      expect(inputs()[1].props('disabled')).toBe(false)
+      expect(project.config.copilotContext).toBe('Help the learner.')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('drops the request when the document is left while generating', async () => {
     const { project, history, generate, leave } = await mountDoc()
-    const answer = pending<{ copilotContext: string }>()
-    mocks.generate.mockReturnValue(answer.promise)
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
 
     await generate()
     await leave()
-    const signal = mocks.generate.mock.calls[0][1] as AbortSignal
+    const signal = generateTextResponse.mock.calls[0][1] as AbortSignal
     expect(signal.aborted).toBe(true)
     expect(signal.reason).toBeInstanceOf(Cancelled)
-    answer.resolve({ copilotContext: 'Generated.' })
+    answer.resolve('Generated.')
     await flushPromises()
 
     expect(project.config?.copilotContext).toBe('Help the learner.')
     expect(history.getUndoAction()).toBeNull()
     // Leaving is not a failure to report.
-    expect(mocks.errors).toEqual([])
+    expect(reportError).not.toHaveBeenCalled()
   })
 })

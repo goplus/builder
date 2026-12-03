@@ -21,7 +21,7 @@ import { tutorialClassFramework } from './class-framework'
 export class TutorialCodeEditorProject implements IXGoProject {
   readonly classFramework = tutorialClassFramework
 
-  private files = computed(() => ({ [mainCourseFilePath]: this.project.courseFile }))
+  private files = computed(() => ({ [mainCourseFilePath]: this.project.exportFiles()[mainCourseFilePath] }))
   private editAction = { name: { en: 'Update program', zh: '修改程序' }, mergeable: true }
   private codeOwner: ICodeOwner = {
     id: mainCourseFilePath,

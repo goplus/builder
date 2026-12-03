@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { timeout } from '@/utils/utils'
 import { Cancelled } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { ProjectType, Visibility } from '@/apis/project'
 import { type Files } from '@/models/common/file'
 import { mockFile, MockProject } from '@/models/common/test'
@@ -365,12 +366,10 @@ describe('Editing', () => {
     const draft = await localCacheHelper.load()
     expect(draft?.metadata.revision).toBe(2)
     expect(draft?.files['file1.txt']).toBe(latestFile)
-    vi.mocked(cloudHelpers.load).mockResolvedValue(makeCloudSerialized('owner', 'project', 2))
     const reopened = makeEditing({ cloudHelpers, localCacheHelper })
     const confirmDiscardStaleCache = vi.fn().mockResolvedValue(false)
     await reopened.loadProject(
-      'owner',
-      'project',
+      makeCloudSerialized('owner', 'project', 2),
       { confirmDiscardStaleCache, confirmOpenTargetWithAnotherInCache: vi.fn(), openProject: vi.fn() },
       new ProgressReporter(() => {}),
       new AbortController().signal
@@ -594,28 +593,20 @@ describe('Editing.loadProject', () => {
     expect(localCacheHelper.clear).toHaveBeenCalled()
   })
 
-  it('should prefer local cache when local revision is newer than cloud revision', async () => {
-    const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
-    const localCacheHelper = makeLocalCache(localData)
-
-    const project = makeProject({ owner: 'alice', name: 'my-project' })
-    const editing = makeEditing({ project, localCacheHelper })
-
-    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
-
-    expect(project.load).toHaveBeenCalledWith(localData, expect.anything())
-  })
-
-  it('should prefer cloud data and clear cache when cloud revision is newer', async () => {
+  it.each([
+    { revision: 1, discard: true },
+    { revision: 1, discard: false },
+    { revision: 4, discard: false }
+  ])('should honor the choice to discard a stale draft ($revision, $discard)', async ({ revision, discard }) => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 3)
-    const localData = makeLocalSerialized('alice', 'my-project', 1)
+    const localData = makeLocalSerialized('alice', 'my-project', revision)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
     const editing = makeEditing({ project, localCacheHelper })
 
-    await editing.loadProject(cloudData, makeUIHelpers(), makeReporter(), new AbortController().signal)
+    const helpers = makeUIHelpers({ confirmDiscardStaleCache: vi.fn().mockResolvedValue(discard) })
+    await editing.loadProject(cloudData, helpers, makeReporter(), new AbortController().signal)
 
     expect(project.load).toHaveBeenCalledWith(discard ? cloudData : localData, expect.anything())
     expect(helpers.confirmDiscardStaleCache).toHaveBeenCalledOnce()
@@ -662,7 +653,7 @@ describe('Editing.loadProject', () => {
 
   it('restores cached work for the canonical project name', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
+    const localData = makeLocalSerialized('alice', 'my-project', 1)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = makeProject({ owner: 'alice', name: 'my-project' })
@@ -712,7 +703,7 @@ describe('Editing.loadProject', () => {
 
   it('uses the canonical owner of a restored project to enable autosave', async () => {
     const cloudData = makeCloudSerialized('alice', 'my-project', 1)
-    const localData = makeLocalSerialized('alice', 'my-project', 2)
+    const localData = makeLocalSerialized('alice', 'my-project', 1)
     const localCacheHelper = makeLocalCache(localData)
 
     const project = new MockProject(undefined, undefined, makeFiles())

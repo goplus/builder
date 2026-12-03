@@ -11,6 +11,7 @@ import failedToSaveSvg from './icons/failed-to-save.svg?raw'
 import cloudCheckSvg from './icons/cloud-check.svg?raw'
 
 const props = defineProps<{
+  conflict?: Exception | null
   saving: { state: SavingState; error?: unknown } | null
 }>()
 
@@ -19,6 +20,15 @@ const { isOnline } = useNetwork()
 
 const icon = computed(() => {
   if (!isOnline.value) return { svg: offlineSvg, desc: { en: 'No internet connection', zh: '无网络连接' } }
+  if (props.conflict != null) {
+    return {
+      svg: failedToSaveSvg,
+      desc: {
+        en: 'Auto-save paused. Export your draft before reopening the cloud version.',
+        zh: '自动保存已暂停。请先导出草稿，再重新打开云端版本。'
+      }
+    }
+  }
   switch (props.saving?.state ?? SavingState.Completed) {
     case SavingState.Pending:
       return { svg: savingSvg, stateClass: 'pending', desc: { en: 'Pending save', zh: '待保存' } }

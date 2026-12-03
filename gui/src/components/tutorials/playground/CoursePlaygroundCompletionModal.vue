@@ -6,6 +6,7 @@ export type CompletionAction = 'continueEditing' | 'retry' | 'next' | 'exit'
 import { computed } from 'vue'
 
 import type { CourseSeries } from '@/apis/course-series'
+import { stringifyProjectFullName } from '@/apis/project'
 import { UIButton, UIImg, UIModal } from '@/components/ui'
 import CourseMarkdown from './CourseMarkdown.vue'
 
@@ -13,16 +14,16 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: { id: string; title: string }
-  series?: Pick<CourseSeries, 'courseIDs'> | null
+  course: { owner: string; name: string; title: string }
+  series?: Pick<CourseSeries, 'courses'> | null
   preview?: boolean
   feedback: string | null
 }>()
 
 const hasNextCourse = computed(() => {
   if (props.series == null) return false
-  const courseIndex = props.series.courseIDs.indexOf(props.course.id)
-  return courseIndex >= 0 && courseIndex < props.series.courseIDs.length - 1
+  const courseIndex = props.series.courses.indexOf(stringifyProjectFullName(props.course.owner, props.course.name))
+  return courseIndex >= 0 && courseIndex < props.series.courses.length - 1
 })
 
 const completionTitle = computed(() => props.course.title.replace(/^\s*\d+\.\s+/, ''))

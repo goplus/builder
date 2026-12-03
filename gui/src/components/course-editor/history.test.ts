@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
-import { createCourseHistory } from './history'
+import { History } from '@/components/editor/history'
 
 const root = 'project'
 
@@ -20,24 +20,22 @@ function makeFiles(): Files {
   }
 }
 
-describe('createCourseHistory', () => {
-  it('keeps the learner editor and unchanged resource files when restoring only the course program', async () => {
+describe('Playground course history', () => {
+  it('keeps the learner editor when undoing and redoing an embedded game edit', async () => {
     const project = new PlaygroundCourseProject()
     await project.loadFiles(makeFiles())
     const learnerProject = project.project
-    const video = project.videos[0]
-    const baseline = project.exportFiles()
-    const history = createCourseHistory(project)
-    await history.doAction({ name: { en: 'Edit program', zh: '编辑程序' } }, () => {
-      project.setCourseCode('onStart => { showVideo "step-to" }')
+    const history = new History(project)
+    await history.doAction({ name: { en: 'Edit game', zh: '编辑作品' } }, () => {
+      learnerProject.stage.setCode('println "hello"')
     })
     await history.undo()
     expect(project.project).toBe(learnerProject)
     expect(learnerProject.isDisposed).toBe(false)
-    expect(project.videos[0]).toBe(video)
-    const restored = project.exportFiles()
-    expect(restored['assets/videos/step-to/index.json']).toBe(baseline['assets/videos/step-to/index.json'])
-    expect(project.courseCode).toBe('onStart => {}')
+    expect(learnerProject.stage.code).not.toContain('hello')
+    await history.redo()
+    expect(project.project).toBe(learnerProject)
+    expect(learnerProject.stage.code).toBe('println "hello"')
     project.dispose()
   })
 })

@@ -80,7 +80,7 @@ export class GuidedTutorial {
   }
 
   /** The originating draft belongs to this preview tab. Other members are previewed from their working copies. */
-  async previewCourse(preview: GuidedDraftPreview, selected?: CourseProjectInfo) {
+  async previewCourse(preview: GuidedDraftPreview, selected?: Pick<CourseProjectInfo, 'owner' | 'name'>) {
     let identity: CourseProjectInfo = {
       id: preview.id,
       name: preview.name,
@@ -88,7 +88,7 @@ export class GuidedTutorial {
       displayName: preview.title
     }
     let content = preview.content
-    if (selected != null && selected.id !== preview.id) {
+    if (selected != null && (selected.owner !== preview.owner || selected.name !== preview.name)) {
       const serialized = await cloudHelpers.load(selected.owner, selected.name, false)
       const project = new GuidedCourseProject()
       try {

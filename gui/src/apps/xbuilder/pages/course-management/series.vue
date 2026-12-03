@@ -7,15 +7,11 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { getCleanupSignal } from '@/utils/disposable'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import { deleteProject, updateProject } from '@/apis/project'
-import {
-  getCourseSeries,
-  type CourseSeries,
-  type CourseSeriesProject,
-  type CourseSeriesUnit
-} from '@/apis/course-series'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { getCourseSeries, type CourseSeries, type CourseSeriesUnit } from '@/apis/course-series'
 import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
-import { useDeleteCourseSeries, useSeries, useUpdateCourseSeries } from '@/stores/course-series'
+import { useDeleteCourse, useUpdateCourse } from '@/stores/course'
+import { useDeleteCourseSeries, useSeriesWithCourses, useUpdateCourseSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import {
   UIButton,
@@ -77,13 +73,15 @@ const confirm = useConfirmDialog()
 const router = useRouter()
 const signedIn = useSignedIn()
 const updateCourseSeries = useUpdateCourseSeries()
+const updateCourse = useUpdateCourse()
+const deleteCourse = useDeleteCourse()
 const deleteCourseSeries = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const invokeCourseDrawer = useModal(CourseDrawer)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
-const seriesQuery = useSeries(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
+const seriesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
 const courseSeries = seriesQuery.data
 // Only the author's own series are managed here; another author's could be read but not changed.
 const isOwnSeries = computed(() => courseSeries.value != null && courseSeries.value.owner === signedIn.username)
@@ -101,7 +99,10 @@ const thumbnailUrl = useCourseThumbnailUrl(() => courseSeries.value?.thumbnail)
 const seriesWrites = new WriteQueue()
 
 /** The courses as shown, which a drag reorders before the server has the new order. */
-const { value: courses, edit: editCourses } = useLocalEdits(() => seriesQuery.data.value?.courses ?? [], seriesWrites)
+const { value: courses, edit: editCourses } = useLocalEdits(
+  () => seriesQuery.data.value?.courseProjects ?? [],
+  seriesWrites
+)
 
 const { query, sortBy } = useListViewQuery()
 const shownCourses = computed(() =>
@@ -132,7 +133,7 @@ const handleSorted = useMessageHandle(
     const reordered = placeReordered(courses.value, reorderedShown, (course) => course.id)
     try {
       await editCourses(reordered, async (edited) => {
-        await updateCourseSeries(series.id, { courseIDs: edited.map((course) => course.id) })
+        await updateCourseSeries(series.id, { courses: edited.map(fullName) })
       })
     } catch (e) {
       refetch()
@@ -170,13 +171,17 @@ function openAfterEdits<T>(open: () => Promise<T>) {
 
 const isDivided = computed(() => units.value.length > 0)
 
-const coursesByID = computed(() => new Map(courses.value.map((course) => [course.id, course])))
+function fullName(course: ProjectData) {
+  return stringifyProjectFullName(course.owner, course.name)
+}
+
+const coursesByFullName = computed(() => new Map(courses.value.map((course) => [fullName(course), course])))
 /** The units and their courses as listed: with a search, only the courses that match, under every unit. */
 const shownUnitList = computed(() =>
   toUnitList(units.value).flatMap(
-    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'course'; course: CourseSeriesProject }> => {
+    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'course'; course: ProjectData }> => {
       if (item.type === 'unit') return [item]
-      const course = coursesByID.value.get(item.courseID)
+      const course = coursesByFullName.value.get(item.courseFullName)
       return course != null && matchesQuery([course.displayName || course.name], query.value)
         ? [{ type: 'course', course }]
         : []
@@ -189,9 +194,10 @@ const canDragUnitList = computed(() => shownUnitList.value.length === toUnitList
 const unitListRef = ref<HTMLElement>()
 
 async function writeUnits(series: CourseSeries, edited: CourseSeriesUnit[]) {
+  const params = toUnitsParams(edited, units.value)
   try {
-    await editUnits(edited, async (units) => {
-      const saved = await updateCourseSeries(series.id, toUnitsParams(units))
+    await editUnits(edited, async () => {
+      const saved = await updateCourseSeries(series.id, params)
       return saved.units
     })
   } catch (e) {
@@ -240,8 +246,8 @@ const handleAddUnit = useMessageHandle(
   async (series: CourseSeries) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
     // The courses as shown, in an order a reorder still being written may have given them, go into the first unit.
-    const courseIDs = courses.value.map((course) => course.id)
-    await writeUnits(series, addUnit(units.value, title, courseIDs))
+    const courseFullNames = courses.value.map(fullName)
+    await writeUnits(series, addUnit(units.value, title, courseFullNames))
   },
   { en: 'Failed to add unit', zh: '新建单元失败' }
 ).fn
@@ -265,14 +271,14 @@ function getUnitRemoval(unitIndex: number) {
   const unit = units.value[unitIndex]
   const intoIndex = getRemovalTargetIndex(units.value, unitIndex)
   return {
-    courseCount: unit.courseIDs.length,
+    courseCount: unit.courses.length,
     intoUnitID: intoIndex == null ? null : units.value[intoIndex].id
   }
 }
 
 function describeUnitRemoval(unitIndex: number): { en: string; zh: string } {
   const unit = units.value[unitIndex]
-  const count = unit.courseIDs.length
+  const count = unit.courses.length
   const intoIndex = getRemovalTargetIndex(units.value, unitIndex)
   if (intoIndex == null) {
     return {
@@ -305,7 +311,7 @@ const handleRemoveUnit = useMessageHandle(
     if (removal.courseCount !== asked.courseCount || removal.intoUnitID !== asked.intoUnitID) throw unitsChanged()
     if (units.value.length === 1) {
       // The undivided list must keep the order shown in the last unit.
-      courses.value = units.value[0].courseIDs.flatMap((id) => coursesByID.value.get(id) ?? [])
+      courses.value = units.value[0].courses.flatMap((id) => coursesByFullName.value.get(id) ?? [])
     }
     await writeUnits(series, removeUnit(units.value, unitIndex))
   },
@@ -313,30 +319,30 @@ const handleRemoveUnit = useMessageHandle(
 ).fn
 
 const handleSplitUnit = useMessageHandle(
-  async (series: CourseSeries, course: CourseSeriesProject) => {
+  async (series: CourseSeries, course: ProjectData) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
-    if (!canSplitAt(course.id)) throw unitsChanged()
-    await writeUnits(series, splitUnitAt(units.value, course.id, title))
+    if (!canSplitAt(fullName(course))) throw unitsChanged()
+    await writeUnits(series, splitUnitAt(units.value, fullName(course), title))
   },
   { en: 'Failed to add unit', zh: '新建单元失败' }
 ).fn
 
 const handleMoveCourseToUnit = useMessageHandle(
-  (series: CourseSeries, course: CourseSeriesProject, unitIndex: number) =>
-    writeUnits(series, moveCourseToUnit(units.value, course.id, unitIndex)),
+  (series: CourseSeries, course: ProjectData, unitIndex: number) =>
+    writeUnits(series, moveCourseToUnit(units.value, fullName(course), unitIndex)),
   { en: 'Failed to move course', zh: '移动课程失败' }
 ).fn
 
 /** The other units a course can be moved to. */
-function getMoveTargets(courseID: string) {
+function getMoveTargets(courseFullName: string) {
   return units.value.flatMap((unit, unitIndex) =>
-    unit.courseIDs.includes(courseID) ? [] : [{ unitIndex, label: getUnitLabel(unitIndex) }]
+    unit.courses.includes(courseFullName) ? [] : [{ unitIndex, label: getUnitLabel(unitIndex) }]
   )
 }
 
 /** Whether a new unit can start at the course: it is not the first of its unit. */
-function canSplitAt(courseID: string) {
-  return units.value.some((unit) => unit.courseIDs.indexOf(courseID) > 0)
+function canSplitAt(courseFullName: string) {
+  return units.value.some((unit) => unit.courses.indexOf(courseFullName) > 0)
 }
 
 function handleBack() {
@@ -346,7 +352,7 @@ function handleBack() {
   else router.push(getCourseManagementRoute())
 }
 
-function openInCourseEditor(series: CourseSeries, course: Pick<CourseSeriesProject, 'owner' | 'name'>) {
+function openInCourseEditor(series: CourseSeries, course: Pick<ProjectData, 'owner' | 'name'>) {
   return router.push({ path: getProjectEditorRoute(course.owner, course.name), query: { series: series.id } })
 }
 
@@ -355,13 +361,13 @@ const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID:
   await openInCourseEditor(series, { owner: series.owner, name })
 }).fn
 
-const handleEditCourseInfo = useMessageHandle(async (course: CourseSeriesProject) => {
+const handleEditCourseInfo = useMessageHandle(async (course: ProjectData) => {
   await keepPageFor(
     invokeCourseDrawer({
       action: {
         initial: course,
         save: async (info) => {
-          await updateProject(course.owner, course.name, info)
+          await updateCourse(course.owner, course.name, { ...info, expectedRevision: course.revision })
         }
       }
     })
@@ -370,7 +376,7 @@ const handleEditCourseInfo = useMessageHandle(async (course: CourseSeriesProject
 }).fn
 
 const handleRemoveCourse = useMessageHandle(
-  async (course: CourseSeriesProject) => {
+  async (course: ProjectData) => {
     await keepPageFor(
       confirm({
         type: 'warning',
@@ -382,7 +388,10 @@ const handleRemoveCourse = useMessageHandle(
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    await m.withLoading(deleteProject(course.owner, course.name), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
+    await m.withLoading(
+      deleteCourse(stringifyProjectFullName(course.owner, course.name)),
+      i18n.t({ en: 'Deleting course', zh: '删除课程中' })
+    )
     refetch()
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -412,7 +421,7 @@ const importing = useMessageHandle(
 
 const handleRemoveSeries = useMessageHandle(
   async (series: CourseSeries) => {
-    const courseCount = series.courseIDs.length
+    const courseCount = series.courses.length
     await keepPageFor(
       confirm({
         type: 'warning',
@@ -426,7 +435,7 @@ const handleRemoveSeries = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(series.id, deleteCourseSeries),
+        deleteCourseSeriesWithCourses(series.id, { deleteCourse, deleteCourseSeries }),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } catch (e) {
@@ -572,8 +581,8 @@ const handleRemoveSeries = useMessageHandle(
                 @click="openInCourseEditor(courseSeries, course)"
               >
                 <CourseItemCornerMenu
-                  :move-targets="getMoveTargets(course.id)"
-                  :can-split="canSplitAt(course.id)"
+                  :move-targets="getMoveTargets(fullName(course))"
+                  :can-split="canSplitAt(fullName(course))"
                   @edit="openInCourseEditor(courseSeries, course)"
                   @edit-info="handleEditCourseInfo(course)"
                   @split="handleSplitUnit(courseSeries, course)"
@@ -601,7 +610,7 @@ const handleRemoveSeries = useMessageHandle(
               v-if="item.type === 'unit'"
               :unit-index="item.unitIndex"
               :title="units[item.unitIndex].title"
-              :course-count="units[item.unitIndex].courseIDs.length"
+              :course-count="units[item.unitIndex].courses.length"
               :can-move-up="item.unitIndex > 0"
               :can-move-down="item.unitIndex < units.length - 1"
               @create-course="handleCreateCourse(courseSeries, units[item.unitIndex].id)"
@@ -621,8 +630,8 @@ const handleRemoveSeries = useMessageHandle(
               @click="openInCourseEditor(courseSeries, item.course)"
             >
               <CourseItemCornerMenu
-                :move-targets="getMoveTargets(item.course.id)"
-                :can-split="canSplitAt(item.course.id)"
+                :move-targets="getMoveTargets(fullName(item.course))"
+                :can-split="canSplitAt(fullName(item.course))"
                 @edit="openInCourseEditor(courseSeries, item.course)"
                 @edit-info="handleEditCourseInfo(item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"

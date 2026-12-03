@@ -3,16 +3,23 @@ import type { InjectionKey } from 'vue'
 
 import { isNavigationFailure, type Router } from 'vue-router'
 
+import { ProjectType, stringifyProjectFullName } from '@/apis/project'
 import type { CourseKind } from '@/apis/course-series'
-import type { Metadata } from '@/models/project'
+import type { Metadata, ProjectSerialized } from '@/models/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { GuidedDraftPreview } from '@/components/course-editor/preview'
-import { getCourseSeriesPageRoute, getProjectPageRoute, getProjectStartRoute } from '@/apps/xbuilder/router'
-import { Cancelled } from '@/utils/exception'
+import {
+  getCourseSeriesPageRoute,
+  getProjectPageRoute,
+  getProjectPlaygroundRoute,
+  getProjectStartRoute
+} from '@/apps/xbuilder/router'
+import { Cancelled, DefaultException } from '@/utils/exception'
 
 import type { GuidedTutorial } from './guided/guided-tutorial'
 type GuidedTutorialController = Pick<
   GuidedTutorial,
-  'currentCourse' | 'previewCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
+  'currentCourse' | 'enterCourseProject' | 'previewCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
 >
 type TutorialRouter = Pick<Router, 'push' | 'replace'>
 
@@ -81,13 +88,17 @@ export class Tutorial {
     return !this.playgroundCourseProgressed
   }
 
-  async startCourse(course: CourseProjectInfo, seriesID: string | null, preview?: GuidedDraftPreview) {
+  async startCourse(
+    course: Pick<CourseProjectInfo, 'owner' | 'name'>,
+    seriesID: string | null,
+    preview?: GuidedDraftPreview
+  ) {
     if (preview != null) {
       await this.guidedTutorial.previewCourse(preview, course)
       return
     }
     const current = this.currentCourse
-    const restart = current?.id === course.id && current.seriesID === seriesID
+    const restart = current?.owner === course.owner && current.name === course.name && current.seriesID === seriesID
     const route = getProjectStartRoute(course.owner, course.name, seriesID)
     const failure = await (restart ? this.router.replace(route) : this.router.push(route))
     if (isNavigationFailure(failure)) throw new Cancelled(failure)
@@ -96,6 +107,23 @@ export class Tutorial {
   async restartCurrentCourse() {
     const course = this.currentCourse
     if (course != null) await this.startCourse(course, course.seriesID, course.preview)
+  }
+
+  async enterCourse(course: ProjectSerialized<Metadata>, seriesID: string | null, signal: AbortSignal) {
+    const { metadata } = course
+    if (metadata.type === ProjectType.PlaygroundCourse) {
+      const failure = await this.router.replace(getProjectPlaygroundRoute(metadata.owner, metadata.name, seriesID))
+      if (isNavigationFailure(failure)) throw failure
+      return
+    }
+    if (metadata.type !== ProjectType.GuidedCourse) {
+      throw new DefaultException({ en: 'This project is not a course.', zh: '此项目不是课程。' })
+    }
+    const project = new GuidedCourseProject()
+    project.disposeOnSignal(signal)
+    await project.load(course, signal)
+    signal.throwIfAborted()
+    await this.guidedTutorial.enterCourseProject(metadata, project, seriesID)
   }
 
   async endCurrentCourse(): Promise<void> {
@@ -107,7 +135,10 @@ export class Tutorial {
       const exitRoute =
         currentCourse.seriesID == null
           ? getProjectPageRoute(currentCourse.owner, currentCourse.name)
-          : getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id)
+          : getCourseSeriesPageRoute(
+              currentCourse.seriesID,
+              stringifyProjectFullName(currentCourse.owner, currentCourse.name)
+            )
       await this.router.push(exitRoute)
     }
   }

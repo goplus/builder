@@ -1,26 +1,36 @@
 import { selectFile } from '@/utils/file'
-import { getCourseSeries, type CourseSeries, type CourseSeriesDetail } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
+import { getCourseSeriesWithCourses } from '@/stores/course-series'
 import { useModal } from '@/components/ui'
 import CourseSeriesExportModal from './CourseSeriesExportModal.vue'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
 
+/**
+ * Export a series to a course series file, and import files into a series or as a new one, each in a dialog that shows
+ * how it goes.
+ */
 export function useCourseSeriesFileActions() {
-  const exportModal = useModal(CourseSeriesExportModal)
-  const importModal = useModal(CourseSeriesImportModal)
+  const invokeExportModal = useModal(CourseSeriesExportModal)
+  const invokeImportModal = useModal(CourseSeriesImportModal)
 
-  function exportSeries(series: CourseSeriesDetail) {
-    return exportModal({ series })
+  function exportSeries(courseSeries: CourseSeries) {
+    return invokeExportModal({ courseSeries })
   }
 
-  async function importIntoSeries(series: CourseSeries, signal: AbortSignal) {
+  /** Replace the courses of `courseSeries` with those of a file the author picks. */
+  async function importIntoSeries(courseSeries: CourseSeries, signal: AbortSignal) {
     const file = await selectFile({ accept: ['xbcs.zip'] })
-    const target = await getCourseSeries(series.id, signal)
-    return importModal({ file, target, newSeriesOrder: target.order })
+    const target = await getCourseSeriesWithCourses(courseSeries.id, signal)
+    return invokeImportModal({ file, target, newSeriesOrder: target.order })
   }
 
-  async function importAsNewSeries(newSeriesOrder: number) {
+  /** Create a series, of the kind the file holds, from a file the author picks. */
+  async function importAsNewSeries(
+    /** The `order` of the new series. */
+    order: number
+  ) {
     const file = await selectFile({ accept: ['xbcs.zip'] })
-    return importModal({ file, target: null, newSeriesOrder })
+    return invokeImportModal({ file, target: null, newSeriesOrder: order })
   }
 
   return { exportSeries, importIntoSeries, importAsNewSeries }

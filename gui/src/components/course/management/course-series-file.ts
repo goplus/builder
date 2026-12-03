@@ -1,22 +1,45 @@
+import { isEqual } from 'lodash'
+import { nanoid } from 'nanoid'
 import { z } from 'zod'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import {
+  addCourseSeries,
+  deleteCourseSeries,
+  getCourseSeries,
+  listSignedInUserCourseSeries,
+  updateCourseSeries,
   courseSeriesDescriptionMaxLength,
   courseSeriesTitleMaxLength,
   courseSeriesUnitTitleMaxLength,
-  type CourseSeriesDetail
+  type CourseSeries
 } from '@/apis/course-series'
-import { ProjectType, projectNameMaxLength } from '@/apis/project'
-import { cloudHelpers, createFileWithUniversalUrl } from '@/models/common/cloud'
-import { File as LazyFile } from '@/models/common/file'
+import {
+  addProject,
+  deleteProject,
+  getProject,
+  isProjectNameTaken,
+  parseProjectFullName,
+  projectNameMaxLength,
+  stringifyProjectFullName,
+  ProjectType,
+  Visibility,
+  type ProjectData
+} from '@/apis/project'
+import { createProjectRelease, generateReleaseName } from '@/apis/project-release'
+import type { CourseSeriesDetail } from '@/stores/course-series'
+import { validateGuidedCourseEntrypoint } from '@/components/course/guided-entrypoint'
+import { defaultProjectThumbnail } from '@/components/project/default-project'
+import { createAIDescriptionFiles } from '@/models/common'
+import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { File as LazyFile, fromConfig } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedCourseProject, readGuidedCourseConfig } from '@/models/guided-course/project'
 import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { ProjectSerialized } from '@/models/project'
-import { ActionException, Cancelled, DefaultException } from '@/utils/exception'
+import { ActionException, Cancelled, capture, DefaultException } from '@/utils/exception'
 import { getExtFromMime } from '@/utils/file'
 import { extname, filename, validatePathSegment } from '@/utils/path'
 import { unzip, zip, type Unzipped, type Zippable } from '@/utils/zip'
-import { exampleKey, getGuidedExample, type ProjectAddress } from './course-series-examples'
 import { courseProjectTypes } from './kind'
 
 const manifestFile = 'course-series.json'
@@ -71,18 +94,57 @@ function checkType(project: ProjectSerialized, expected: ProjectType, label: str
     })
 }
 
+type ProjectAddress = { owner: string; name: string }
+
+function exampleKey({ owner, name }: ProjectAddress) {
+  return `${owner}/${name}`.toLowerCase()
+}
+
+// Match only the project identity, so the path within the editor, query and hash survive a move.
+const editorProjectPrefix = /^\/editor\/([^/?#]+)\/([^/?#]+)/
+
+export function getGuidedExample(entrypoint: string): ProjectAddress | null {
+  const match = editorProjectPrefix.exec(entrypoint)
+  if (match == null) return null
+  try {
+    return { owner: decodeURIComponent(match[1]), name: decodeURIComponent(match[2]) }
+  } catch {
+    // An unfinished draft can contain an incomplete escape in its starting path.
+    return null
+  }
+}
+
+export async function rewriteGuidedExample(
+  project: ProjectSerialized,
+  copies: ReadonlyMap<string, ProjectAddress>,
+  signal?: AbortSignal
+): Promise<ProjectSerialized> {
+  const config = await readGuidedCourseConfig(project.files, signal)
+  const source = getGuidedExample(config.entrypoint)
+  if (source == null) return project
+  // The archive reader requires a sample for every referenced editor project.
+  const target = copies.get(exampleKey(source))!
+  const prefix = `/editor/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.name)}`
+  const entrypoint = config.entrypoint.replace(editorProjectPrefix, () => prefix)
+  if (entrypoint === config.entrypoint) return project
+  return { ...project, files: { ...project.files, 'index.json': fromConfig('index.json', { ...config, entrypoint }) } }
+}
+
 function addExample(examples: Map<string, ProjectAddress>, entrypoint: string) {
   const address = getGuidedExample(entrypoint)
   if (address != null && !examples.has(exampleKey(address))) examples.set(exampleKey(address), address)
 }
 
+export type CourseSeriesFileStep = 'read' | 'check' | 'download' | 'pack' | 'upload' | 'commit' | 'cleanup' | 'undo'
+export type CourseSeriesFileProgress = { step: CourseSeriesFileStep; done?: number; total?: number }
+
 export async function exportCourseSeriesFile(
-  series: CourseSeriesDetail,
+  series: CourseSeries,
   signal?: AbortSignal,
-  onProgress?: (completed: number, total: number) => void
+  onProgress?: (progress: CourseSeriesFileProgress) => void
 ): Promise<globalThis.File> {
   signal?.throwIfAborted()
-  onProgress?.(0, series.courses.length)
+  onProgress?.({ step: 'read' })
   const entries: Zippable = {}
   const manifest: Manifest = {
     format,
@@ -95,9 +157,10 @@ export async function exportCourseSeriesFile(
       thumbnail: null
     },
     courses: [],
-    units: series.units.map((unit) => ({ title: unit.title, courseCount: unit.courseIDs.length })),
+    units: series.units.map((unit) => ({ title: unit.title, courseCount: unit.courses.length })),
     projects: []
   }
+  onProgress?.({ step: 'download', done: 0, total: series.courses.length })
   if (series.thumbnail) {
     const cover = createFileWithUniversalUrl(series.thumbnail)
     const path = 'thumbnails/course-series' + (extname(cover.name) || '.' + (getExtFromMime(cover.type) ?? 'jpg'))
@@ -112,16 +175,17 @@ export async function exportCourseSeriesFile(
     entries[path] = new Uint8Array(await xbp.arrayBuffer())
     signal?.throwIfAborted()
     completed++
-    onProgress?.(completed, series.courses.length + examples.size)
+    onProgress?.({ step: 'download', done: completed, total: series.courses.length + examples.size })
   }
-  for (const [index, course] of series.courses.entries()) {
+  for (const [index, fullName] of series.courses.entries()) {
+    const { owner, project: name } = parseProjectFullName(fullName)
     signal?.throwIfAborted()
-    const project = await cloudHelpers.load(course.owner, course.name, false, signal)
-    checkType(project, courseProjectTypes[series.kind], course.name)
+    const project = await cloudHelpers.load(owner, name, false, signal)
+    checkType(project, courseProjectTypes[series.kind], name)
     if (series.kind === 'guided') addExample(examples, (await readGuidedCourseConfig(project.files, signal)).entrypoint)
     const path = `courses/${index}.xbp`
     await writeProject(path, project)
-    manifest.courses.push({ owner: course.owner, name: course.name, path })
+    manifest.courses.push({ owner, name, path })
   }
   for (const address of examples.values()) {
     const project = await cloudHelpers.load(address.owner, address.name, true, signal)
@@ -133,6 +197,7 @@ export async function exportCourseSeriesFile(
   entries[manifestFile] = new TextEncoder().encode(JSON.stringify(manifest))
   // Each XBP is already compressed.
   signal?.throwIfAborted()
+  onProgress?.({ step: 'pack' })
   const bytes = await zip(entries, { level: 0, signal })
   return new globalThis.File([bytes], series.title + '.xbcs.zip', { type: 'application/zip' })
 }
@@ -143,12 +208,17 @@ function readEntry(entries: Unzipped, path: string) {
   return entries[path]
 }
 
-export async function readCourseSeriesFile(file: globalThis.File, signal?: AbortSignal): Promise<SeriesArchive> {
+export async function readCourseSeriesFile(
+  file: globalThis.File,
+  signal?: AbortSignal,
+  onProgress?: (progress: CourseSeriesFileProgress) => void
+): Promise<SeriesArchive> {
   try {
     signal?.throwIfAborted()
     const bytes = new Uint8Array(await file.arrayBuffer())
     signal?.throwIfAborted()
     const entries = await unzip(bytes, { signal })
+    onProgress?.({ step: 'check' })
     const raw = JSON.parse(new TextDecoder().decode(readEntry(entries, manifestFile)))
     if (raw?.format !== format || raw?.version !== version)
       throw new DefaultException({
@@ -215,4 +285,303 @@ export async function readCourseSeriesFile(file: globalThis.File, signal?: Abort
     if (cause instanceof DefaultException || cause instanceof Cancelled) throw cause
     throw new ActionException(cause, { en: 'Invalid course series file', zh: '无效的课程系列文件' })
   }
+}
+
+function apiError(error: unknown, code: ApiExceptionCode) {
+  return error instanceof ApiException && error.code === code
+}
+
+function requestRejected(error: unknown) {
+  return error instanceof ApiException && error.code >= 40000 && error.code < 50000
+}
+
+function seriesFields({ title, description, thumbnail, order, units, courses }: CourseSeries) {
+  return { title, description, thumbnail, order, units, courses }
+}
+
+function unchanged(before: CourseSeries, after: CourseSeries) {
+  return before.updatedAt === after.updatedAt && isEqual(seriesFields(before), seriesFields(after))
+}
+
+type ImportedProject = Pick<ProjectData, 'owner' | 'name' | 'id' | 'revision' | 'releaseCount'>
+
+/** Check identity, edits, and series membership before cleanup. The subsequent delete is unconditional. */
+async function removeProjects(projects: (ImportedProject & { updatedAt?: string })[]) {
+  if (projects.length === 0) return []
+  const referenced = new Set<string>()
+  try {
+    for (let pageIndex = 1; ; pageIndex++) {
+      const pageSize = 100
+      const { data, total } = await listSignedInUserCourseSeries({ pageIndex, pageSize })
+      for (const series of data) for (const fullName of series.courses) referenced.add(fullName)
+      if (pageIndex * pageSize >= total) break
+    }
+  } catch (error) {
+    capture(error, 'Failed to check course memberships during import cleanup')
+    return projects.map((project) => `${project.owner}/${project.name}`)
+  }
+  const kept: string[] = []
+  for (const project of projects) {
+    try {
+      const current = await getProject(project.owner, project.name)
+      if (
+        current.id === project.id &&
+        !referenced.has(stringifyProjectFullName(current.owner, current.name)) &&
+        current.revision === project.revision &&
+        current.releaseCount === project.releaseCount &&
+        (project.updatedAt == null || current.updatedAt === project.updatedAt)
+      ) {
+        await deleteProject(project.owner, project.name)
+        continue
+      }
+    } catch (error) {
+      if (apiError(error, ApiExceptionCode.errorNotFound)) continue
+      capture(error, 'Failed to remove a project during course series import cleanup')
+    }
+    kept.push(`${project.owner}/${project.name}`)
+  }
+  return kept
+}
+
+type ImportOptions = {
+  owner: string
+  target: CourseSeriesDetail | null
+  newSeriesOrder: number
+  createReleases: boolean
+  onProgress?: (progress: CourseSeriesFileProgress) => void
+}
+
+export async function importCourseSeriesFile(
+  archive: SeriesArchive,
+  options: ImportOptions,
+  signal?: AbortSignal
+): Promise<{ series: CourseSeries; retainedProjects: string[] }> {
+  const { target, owner, createReleases } = options
+  const { kind, title, description } = archive.series
+  if (target != null && (target.owner !== owner || target.kind !== kind)) {
+    throw new DefaultException({
+      en: 'Choose one of your own series of the same course type.',
+      zh: '请选择自己拥有且课程类型相同的系列。'
+    })
+  }
+  // The series and the projects shown for removal were read separately.
+  if (
+    target != null &&
+    !isEqual(
+      target.courses,
+      target.courseProjects.map((course) => stringifyProjectFullName(course.owner, course.name))
+    )
+  ) {
+    throw new DefaultException({
+      en: 'The courses in the destination series changed. Reopen the import to review its current contents.',
+      zh: '目标系列的课程已变化，请重新打开导入窗口核对当前课程。'
+    })
+  }
+  signal?.throwIfAborted()
+  const total = archive.projects.length + archive.courses.length
+  let completed = 0
+  options.onProgress?.({ step: 'upload', done: completed, total })
+  if (createReleases && kind === 'guided') {
+    for (const { project } of archive.courses) {
+      const { entrypoint } = await readGuidedCourseConfig(project.files, signal)
+      const error = validateGuidedCourseEntrypoint(entrypoint)
+      if (error != null) throw new DefaultException(error)
+    }
+  }
+  const thumbnail = await saveFile(archive.series.thumbnail ?? defaultProjectThumbnail, { signal })
+  const fields = {
+    title,
+    description,
+    thumbnail,
+    order: target?.order ?? archive.series.order ?? options.newSeriesOrder
+  }
+  const createdCourses: ImportedProject[] = []
+  const createdExamples: ImportedProject[] = []
+  let unconfirmedCourse: string | null = null
+  // A suffix chosen for a collision should not take a name explicitly requested later in the file.
+  const requestedNames = new Set([
+    ...archive.projects.map(({ name }) => name.toLowerCase()),
+    ...archive.courses.flatMap(({ name }) => (name == null ? [] : [name.toLowerCase()]))
+  ])
+  async function create(
+    serialized: ProjectSerialized,
+    type: ProjectType,
+    base: string,
+    publish: boolean,
+    generated = false
+  ) {
+    const { metadata, files } = serialized
+    const [{ fileCollection }, thumbnail] = await Promise.all([
+      saveFiles({ ...files, ...createAIDescriptionFiles(metadata) }, signal),
+      metadata.thumbnail == null ? '' : saveFile(metadata.thumbnail, { signal })
+    ])
+    for (let index = 1; ; index++) {
+      signal?.throwIfAborted()
+      const suffix = index === 1 ? '' : `-${index}`
+      const name = base.slice(0, projectNameMaxLength - suffix.length) + suffix
+      if ((generated || suffix) && requestedNames.has(name.toLowerCase())) continue
+      const params = {
+        type,
+        name,
+        displayName: metadata.displayName || base,
+        description: metadata.description,
+        instructions: metadata.instructions,
+        extraSettings: metadata.extraSettings,
+        visibility: publish ? Visibility.Public : Visibility.Private,
+        files: fileCollection,
+        thumbnail
+      }
+      let project: ProjectData
+      signal?.throwIfAborted()
+      try {
+        // A sent creation must return its ID for rollback even if the user cancels in the meantime.
+        project = await addProject(params)
+      } catch (error) {
+        // CreateProject reports duplicate keys as InvalidArgs. Check the name before retrying a validation error.
+        if (apiError(error, ApiExceptionCode.errorInvalidArgs) || apiError(error, ApiExceptionCode.errorConflict)) {
+          if (await isProjectNameTaken(owner, name, signal)) continue
+        }
+        if (requestRejected(error)) throw error
+        try {
+          await getProject(owner, name)
+        } catch (readError) {
+          if (apiError(readError, ApiExceptionCode.errorNotFound)) throw error
+        }
+        if (type !== ProjectType.Game) unconfirmedCourse = `${owner}/${name}`
+        throw new ActionException(error, {
+          en: `Could not confirm creation of ${owner}/${name}. Check the project before importing again.`,
+          zh: `无法确认项目 ${owner}/${name} 是否已创建。请先检查项目再决定是否重新导入。`
+        })
+      }
+      const record: ImportedProject = {
+        id: project.id,
+        owner: project.owner,
+        name: project.name,
+        revision: project.revision,
+        releaseCount: project.releaseCount
+      }
+      if (type === ProjectType.Game) createdExamples.push(record)
+      else createdCourses.push(record)
+      signal?.throwIfAborted()
+      if (publish) {
+        const releaseName = generateReleaseName()
+        try {
+          const release = await createProjectRelease(project.owner, project.name, {
+            name: releaseName,
+            description: `Imported from course series "${title}"`,
+            expectedProjectRevision: project.revision
+          })
+          record.revision = release.projectRevision
+        } catch (error) {
+          if (requestRejected(error)) throw error
+          const current = await getProject(project.owner, project.name)
+          if (current.id !== project.id || current.latestRelease?.name !== releaseName) throw error
+          // The release advances the revision once. A later edit belongs to its author, even if we lost the response.
+          if (current.revision === project.revision + 1) record.revision = current.revision
+        }
+        record.releaseCount++
+      }
+      return record
+    }
+  }
+
+  signal?.throwIfAborted()
+  let destination: CourseSeries
+  if (target != null) destination = target
+  else {
+    try {
+      destination = await addCourseSeries({ ...fields, kind, courses: [] })
+    } catch (error) {
+      if (requestRejected(error)) throw error
+      throw new ActionException(error, {
+        en: 'Could not confirm creation of the empty destination series. Check your series before importing again.',
+        zh: '无法确认目标空系列是否已创建。请先检查系列列表再决定是否重新导入。'
+      })
+    }
+  }
+
+  let imported: CourseSeries
+  let commitUncertain = false
+  try {
+    const examples = new Map<string, ImportedProject>()
+    for (const item of archive.projects) {
+      signal?.throwIfAborted()
+      examples.set(exampleKey(item), await create(item.project, ProjectType.Game, item.name, true))
+      options.onProgress?.({ step: 'upload', done: ++completed, total })
+    }
+    const courseFullNames: string[] = []
+    for (const course of archive.courses) {
+      signal?.throwIfAborted()
+      const project = kind === 'guided' ? await rewriteGuidedExample(course.project, examples, signal) : course.project
+      const type = courseProjectTypes[kind]
+      const name = course.name ?? `course-${destination.id}-${courseFullNames.length + 1}`
+      const created = await create(project, type, name, createReleases, course.name == null)
+      courseFullNames.push(stringifyProjectFullName(created.owner, created.name))
+      options.onProgress?.({ step: 'upload', done: ++completed, total })
+    }
+    let offset = 0
+    const units = archive.units.map(({ title, courseCount }) => {
+      const start = offset
+      offset += courseCount
+      return { id: nanoid(), title, courses: courseFullNames.slice(start, offset) }
+    })
+    const params = { ...fields, courses: courseFullNames, units }
+    const beforeWrite = await getCourseSeries(destination.id, signal)
+    if (!unchanged(destination, beforeWrite)) {
+      throw new DefaultException({
+        en: 'The destination series changed during the import. Review its current contents and try again.',
+        zh: '目标系列在导入期间发生变化。请检查当前内容后重试。'
+      })
+    }
+    signal?.throwIfAborted()
+    options.onProgress?.({ step: 'commit' })
+    try {
+      imported = await updateCourseSeries(destination.id, params)
+    } catch (error) {
+      if (requestRejected(error)) throw error
+      // A failed response can arrive after the write. Only the complete expected series confirms the commit.
+      commitUncertain = true
+      const current = await getCourseSeries(destination.id)
+      if (!isEqual(seriesFields(current), params)) {
+        // An unchanged destination confirms that our members were not installed. A different edit needs inspection.
+        commitUncertain = !unchanged(destination, current)
+        throw error
+      }
+      imported = current
+    }
+  } catch (error) {
+    if (commitUncertain) {
+      throw new ActionException(error, {
+        en: `Could not confirm the import into series ${destination.id}. Its projects were kept. Check the series before importing again.`,
+        zh: `无法确认系列 ${destination.id} 的导入结果，相关项目已保留。请先检查系列再决定是否重新导入。`
+      })
+    }
+    options.onProgress?.({ step: 'undo', done: 0, total: 1 })
+    const kept = await removeProjects(createdCourses)
+    if (unconfirmedCourse != null) kept.push(unconfirmedCourse)
+    // A retained Guided course may still link to its imported Game. Undo the dependents first.
+    if (kept.length === 0) kept.push(...(await removeProjects(createdExamples)))
+    else kept.push(...createdExamples.map(({ owner, name }) => `${owner}/${name}`))
+    if (target == null) {
+      try {
+        const fresh = await getCourseSeries(destination.id)
+        if (unchanged(destination, fresh)) await deleteCourseSeries(destination.id)
+        else kept.push(`series ${destination.id}`)
+      } catch (cleanupError) {
+        if (!apiError(cleanupError, ApiExceptionCode.errorNotFound)) kept.push(`series ${destination.id}`)
+      }
+    }
+    if (kept.length === 0) {
+      options.onProgress?.({ step: 'undo', done: 1, total: 1 })
+      // Different transports can reject differently on abort. Once cleanup is complete, report the original cancellation.
+      if (!(error instanceof ActionException)) signal?.throwIfAborted()
+      throw error
+    }
+    throw new ActionException(error, {
+      en: `Import stopped. These items were kept: ${kept.join(', ')}. Check them before importing again.`,
+      zh: `导入已停止。以下内容已保留：${kept.join('、')}。请先检查再决定是否重新导入。`
+    })
+  }
+  if (target?.courseProjects.length) options.onProgress?.({ step: 'cleanup' })
+  return { series: imported, retainedProjects: await removeProjects(target?.courseProjects ?? []) }
 }

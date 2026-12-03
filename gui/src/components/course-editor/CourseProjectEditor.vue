@@ -5,10 +5,9 @@ import { useMessageHandle } from '@/utils/exception'
 import { selectFile } from '@/utils/file'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { useQueryCache } from '@/utils/query'
-import { makeChildScopedRouter, type IScopedRouter } from '@/utils/route'
+import type { IScopedRouter } from '@/utils/route'
 import { getCourseManagementRoute, getProjectPageRoute } from '@/apps/xbuilder/router'
-import type { CourseSeriesDetail } from '@/apis/course-series'
+import type { CourseSeriesDetail } from '@/stores/course-series'
 import { ProjectType, Visibility } from '@/apis/project'
 import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 import EditorAutoSaveStateIcon from '@/components/editor/navbar/EditorAutoSaveStateIcon.vue'
@@ -24,6 +23,8 @@ import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 import {
   UIButton,
+  UICard,
+  UITextInput,
   UIDropdownWithTooltip,
   UIIcon,
   UIMenu,
@@ -35,9 +36,7 @@ import {
   useModal
 } from '@/components/ui'
 import CoursePublishModal from './CoursePublishModal.vue'
-import GuidedCourseFields from './GuidedCourseFields.vue'
-import PlaygroundCourseFields from './PlaygroundCourseFields.vue'
-import PlaygroundDraftPreview from './PlaygroundDraftPreview.vue'
+import CourseEditor from './CourseEditor.vue'
 import { openCourseProjectPreview } from './preview'
 import { useCourseProjectDraft, type CourseProject } from './course-project-draft'
 
@@ -45,11 +44,10 @@ const props = defineProps<{ project: CourseProject; router: IScopedRouter; serie
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
 const draft = useCourseProjectDraft(props.project)
-const { dirty, saving } = draft
+const { dirty, saving, conflict } = draft
 const { t } = useI18n()
 const message = useMessage()
 const { isOnline } = useNetwork()
-const queryCache = useQueryCache()
 const confirm = useConfirmDialog()
 const openCourseDrawer = useModal(CourseDrawer)
 const openPublishModal = useModal(CoursePublishModal)
@@ -57,13 +55,8 @@ const confirmLeave = useConfirmDialogWithResult()
 const inPreview = computed(
   () => props.project.type === ProjectType.PlaygroundCourse && props.router.currentPath.value[0] === 'preview'
 )
-const previewRouter = makeChildScopedRouter(props.router, ['preview'])
 let returnPath: string[] = []
 const importCount = ref(0)
-
-function refreshSeries() {
-  if (props.series != null) queryCache.invalidate(['course-series', props.series.id])
-}
 
 const importCourse = useMessageHandle(
   async () => {
@@ -80,7 +73,6 @@ const importCourse = useMessageHandle(
     await message.withLoading(draft.replaceFromXbp(file), t({ en: 'Importing course file', zh: '正在导入课程文件' }))
     // Start a fresh editing history for the replacement draft.
     importCount.value++
-    refreshSeries()
   },
   { en: 'Failed to import course file', zh: '导入课程文件失败' },
   { en: 'Course imported', zh: '课程已导入' }
@@ -95,7 +87,6 @@ const editInfo = useMessageHandle(async () => {
       save: draft.updateInfo
     }
   })
-  refreshSeries()
 })
 
 const preview = useMessageHandle(
@@ -166,7 +157,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
 onMounted(() => window.addEventListener('beforeunload', beforeUnload))
 onUnmounted(() => window.removeEventListener('beforeunload', beforeUnload))
 
-const playgroundFields = useTemplateRef<InstanceType<typeof PlaygroundCourseFields>>('playgroundFields')
+const playgroundEditor = useTemplateRef<InstanceType<typeof CourseEditor>>('playgroundEditor')
 </script>
 
 <template>
@@ -225,8 +216,8 @@ const playgroundFields = useTemplateRef<InstanceType<typeof PlaygroundCourseFiel
           </UIMenu>
         </NavbarDropdown>
         <EditorHistoryButtons
-          v-if="playgroundFields != null && !playgroundFields.activeEditorState?.codeReadOnly"
-          :history="playgroundFields.history"
+          v-if="playgroundEditor != null && !playgroundEditor.activeEditorState?.codeReadOnly"
+          :history="playgroundEditor.history"
         />
         <UIDropdownWithTooltip v-if="series != null && project.metadata.id != null" placement="bottom-start">
           <template #trigger="{ dropdownVisible }">
@@ -274,12 +265,12 @@ const playgroundFields = useTemplateRef<InstanceType<typeof PlaygroundCourseFiel
         >
           {{ project.metadata.displayName }}
         </button>
-        <EditorAutoSaveStateIcon :saving="saving" />
+        <EditorAutoSaveStateIcon :saving="saving" :conflict="conflict" />
       </template>
       <template #right>
         <EditorModeSwitch
-          v-if="playgroundFields?.activeEditorState != null"
-          :state="playgroundFields.activeEditorState"
+          v-if="playgroundEditor?.activeEditorState != null"
+          :state="playgroundEditor.activeEditorState"
         />
         <UIButton
           v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
@@ -301,22 +292,41 @@ const playgroundFields = useTemplateRef<InstanceType<typeof PlaygroundCourseFiel
         >
       </template>
     </NavbarWrapper>
-    <GuidedCourseFields v-if="project.type === ProjectType.GuidedCourse" :key="importCount" :project="project" />
-    <template v-else>
-      <PlaygroundCourseFields
-        :key="importCount"
-        ref="playgroundFields"
-        :project="project"
-        :router="router"
-        :active="!inPreview"
-      />
-      <PlaygroundDraftPreview
-        v-if="inPreview"
-        :project="project"
-        :router="previewRouter"
-        :series="series"
-        @exit="router.push(returnPath)"
-      />
-    </template>
+    <main
+      v-if="project.type === ProjectType.GuidedCourse"
+      :key="importCount"
+      class="flex flex-1 flex-col items-center overflow-y-auto p-4"
+    >
+      <UICard class="box-border flex w-full max-w-3xl flex-col gap-4 p-5">
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t({ en: 'Entrypoint', zh: '起始地址' }) }}</span>
+          <UITextInput
+            v-radar="{ name: 'entrypoint-input', desc: 'XBuilder path the learner starts at' }"
+            :value="project.entrypoint"
+            :placeholder="$t({ en: 'e.g., /editor/owner/project', zh: '例如 /editor/owner/project' })"
+            @update:value="project.setEntrypoint($event)"
+          />
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t({ en: 'Prompt for Copilot', zh: 'Copilot 提示词' }) }}</span>
+          <UITextInput
+            v-radar="{ name: 'prompt-input', desc: 'Instructions Copilot follows when guiding the learner' }"
+            type="textarea"
+            :rows="12"
+            :value="project.prompt"
+            @update:value="project.setPrompt($event)"
+          />
+        </label>
+      </UICard>
+    </main>
+    <CourseEditor
+      v-else
+      :key="importCount"
+      ref="playgroundEditor"
+      :project="project"
+      :router="router"
+      :series="series"
+      @exit-preview="router.push(returnPath)"
+    />
   </section>
 </template>

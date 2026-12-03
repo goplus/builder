@@ -1,11 +1,12 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { CourseSeriesDetail } from '@/apis/course-series'
+import type { CourseSeriesDetail } from '@/stores/course-series'
 import { ProjectType } from '@/apis/project'
+import { makeProject as makeProjectData } from '@/apis/project-test'
 import { createI18n } from '@/utils/i18n'
-import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
+import { useScopedRouterWithPathParam } from '@/utils/route'
 import { cloudHelpers } from '@/models/common/cloud'
 import { fromConfig } from '@/models/common/file'
 import { PlaygroundCourseProject } from '@/models/playground-course/project'
@@ -15,9 +16,14 @@ import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
 import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
+import { UIError } from '@/components/ui'
 import UIModalProvider from '@/components/ui/modal/UIModalProvider.vue'
 import { createStarterCourseFiles } from './starter'
-import PlaygroundDraftPreview from './PlaygroundDraftPreview.vue'
+import CourseEditor from './CourseEditor.vue'
+
+vi.mock('./code-editor', () => ({
+  useCourseCodeEditor: () => ({ data: ref(null), isLoading: ref(false), error: ref(null) })
+}))
 
 vi.mock('@/components/ui', async (original) => ({
   ...(await original<typeof import('@/components/ui')>()),
@@ -33,15 +39,9 @@ async function makeProject(id: string) {
 }
 
 function makeSeries(): CourseSeriesDetail {
-  const courses = ['first', 'second'].map((id) => ({
-    id,
-    owner: 'alice',
-    name: id,
-    displayName: id,
-    thumbnail: '',
-    type: ProjectType.PlaygroundCourse as const,
-    createdAt: '',
-    updatedAt: ''
+  const courseProjects = ['first', 'second'].map((name) => ({
+    ...makeProjectData(name),
+    type: ProjectType.PlaygroundCourse
   }))
   return {
     id: 'series',
@@ -51,12 +51,25 @@ function makeSeries(): CourseSeriesDetail {
     description: '',
     thumbnail: '',
     order: 1,
-    courseIDs: courses.map((item) => item.id),
-    courses,
-    units: courses.map((item) => ({ id: 'unit-' + item.id, title: item.displayName, courseIDs: [item.id] })),
+    courses: courseProjects.map(({ owner, name }) => owner + '/' + name),
+    courseProjects,
+    units: courseProjects.map((item) => ({
+      id: 'unit-' + item.id,
+      title: item.displayName,
+      courses: [item.owner + '/' + item.name]
+    })),
     createdAt: '',
     updatedAt: ''
   }
+}
+
+/** A promise the test settles when it chooses, to make a request finish late. */
+function deferred<T>() {
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((_, rej) => {
+    reject = rej
+  })
+  return { promise, reject }
 }
 
 async function mountPreview(
@@ -66,11 +79,7 @@ async function mountPreview(
 ) {
   const Editor = defineComponent(() => {
     const editor = useScopedRouterWithPathParam('inEditorPath')
-    const preview = makeChildScopedRouter(editor, ['preview'])
-    return () =>
-      editor.currentPath.value[0] === 'preview'
-        ? h(PlaygroundDraftPreview, { project, router: preview, series, onExit: () => editor.push([]) })
-        : null
+    return () => h(CourseEditor, { project, router: editor, series, onExitPreview: () => editor.push([]) })
   })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -91,6 +100,9 @@ async function mountPreview(
         plugins: [router, createI18n({ lang: 'en' })],
         directives: { radar: {} },
         stubs: {
+          CourseActivityBar: true,
+          CourseConfigDoc: true,
+          SpxProjectEditorHost: true,
           CoursePlayground: {
             props: ['projectQueryRet', 'router'],
             emits: ['courseCompleted', 'courseRestart'],
@@ -168,6 +180,74 @@ describe('Playground draft preview', () => {
     expect(load).toHaveBeenCalledTimes(1)
   })
 
+  it('disposes a snapshot once the playground running it is gone', async () => {
+    const author = await makeProject('first')
+    const second = await makeProject('second')
+    const load = vi
+      .spyOn(cloudHelpers, 'load')
+      .mockResolvedValue((await second.export()) as Awaited<ReturnType<typeof cloudHelpers.load>>)
+    onTestFinished(() => load.mockRestore())
+    const { playground, router, previewPath, click } = await mountPreview(author, makeSeries())
+    /** For each snapshot disposed, whether a playground was still running it at that moment. */
+    const stillRunning: boolean[] = []
+    function watchDisposal() {
+      const running = playground()
+      const snapshot = running.props('projectQueryRet').data.value!
+      const dispose = snapshot.dispose.bind(snapshot)
+      vi.spyOn(snapshot, 'dispose').mockImplementation(() => {
+        stillRunning.push(!running.vm.$.isUnmounted)
+        dispose()
+      })
+    }
+
+    // The walk moves on to the next course...
+    watchDisposal()
+    await click('Next course')
+    expect(stillRunning).toEqual([false])
+    // ...the author goes back to the editor...
+    watchDisposal()
+    await click('Back to editor')
+    expect(stillRunning).toEqual([false, false])
+    // ...and the editor closes while previewing.
+    await router.push(previewPath)
+    await flushPromises()
+    watchDisposal()
+    await router.push('/tutorials')
+    await flushPromises()
+    expect(stillRunning).toEqual([false, false, false])
+  })
+
+  it('keeps the learner session when preview is re-entered before the queued author restoration', async () => {
+    const copilot = new Copilot(new InMemorySkillRegistry())
+    copilot.open()
+    const authorTopic = { title: { en: 'Author', zh: '作者' }, description: 'Author session', reactToEvents: false }
+    await copilot.startSession(authorTopic)
+    const { router, click } = await mountPreview(await makeProject('first'), undefined, copilot)
+    const previewRoute = router.currentRoute.value
+    await click('Back to editor')
+    const editingRoute = router.currentRoute.value
+    await router.push(previewRoute.fullPath)
+    await flushPromises()
+    await copilot.startSession({ ...authorTopic, description: 'First learner session' })
+    copilot.open()
+
+    // Re-enter between the render flush that unmounts the preview and its nextTick restoration.
+    router.currentRoute.value = editingRoute
+    queueMicrotask(() => {
+      router.currentRoute.value = previewRoute
+      void copilot.startSession({ ...authorTopic, description: 'Second learner session' })
+    })
+    await flushPromises()
+
+    expect(copilot.currentSession?.topic.description).toBe('Second learner session')
+    expect(copilot.globalUIEnabled).toBe(false)
+    expect(copilot.active).toBe(false)
+    await click('Back to editor')
+    expect(copilot.currentSession?.topic).toEqual(authorTopic)
+    expect(copilot.active).toBe(true)
+    copilot.close()
+  })
+
   it.each([
     { initiallyOpen: false, exit: 'back' },
     { initiallyOpen: true, exit: 'back' },
@@ -226,6 +306,43 @@ describe('Playground draft preview', () => {
       expect(copilot.active).toBe(false)
     }
   )
+
+  it('keeps the running preview when a course it walked away from fails to load later', async () => {
+    const first = await makeProject('first')
+    const abandoned = deferred<Awaited<ReturnType<typeof cloudHelpers.load>>>()
+    const load = vi.spyOn(cloudHelpers, 'load').mockReturnValueOnce(abandoned.promise)
+    onTestFinished(() => load.mockRestore())
+    const { wrapper, playground, router, previewPath, click } = await mountPreview(first, makeSeries())
+
+    // Walking on to the next course starts loading it; the author goes back to the editor meanwhile, and in again.
+    await click('Next course')
+    await click('Back to editor')
+    await router.push(previewPath)
+    await flushPromises()
+    const running = playground().props('projectQueryRet').data.value
+    abandoned.reject(new Error('Network error'))
+    await flushPromises()
+
+    expect(wrapper.findComponent(UIError).exists()).toBe(false)
+    expect(playground().props('projectQueryRet').data.value).toBe(running)
+  })
+
+  it('keeps the running preview when a snapshot it walked away from fails later', async () => {
+    const first = await makeProject('first')
+    const abandoned = deferred<Awaited<ReturnType<PlaygroundCourseProject['export']>>>()
+    // The first preview's snapshot hangs; the one after it is taken as usual.
+    vi.spyOn(first, 'export').mockReturnValueOnce(abandoned.promise)
+    const { wrapper, playground, router, previewPath, click } = await mountPreview(first)
+    await click('Back to editor')
+    await router.push(previewPath)
+    await flushPromises()
+    const running = playground().props('projectQueryRet').data.value
+    abandoned.reject(new Error('Export failed'))
+    await flushPromises()
+
+    expect(wrapper.findComponent(UIError).exists()).toBe(false)
+    expect(playground().props('projectQueryRet').data.value).toBe(running)
+  })
 
   it.each(['exit', 'next', 'retry'] as const)(
     'ignores a late completion action (%s) after leaving and reopening the preview',

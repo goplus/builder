@@ -8,15 +8,17 @@ The course editor exports its working draft as a single `.xbp` file. Importing a
 
 ## Series membership
 
-A series stores its owner, kind, display metadata, ordered list of **Project IDs** in `courseIDs`, and optional units. Each unit has an `id`, a title and an ordered `courseIDs` list. When the series has units, concatenating their lists in order must reproduce the series list. An empty unit keeps its identity and its place in the series.
+Series read and write APIs identify each course by its project full name, such as `curator/first-flight`. A series has an ordered `courses` list and optional units. Each unit has an `id`, a title and its own ordered `courses` list. When the series has units, concatenating their lists in order must reproduce the series list. An empty unit keeps its identity and its place in the series.
 
-Series management requires `canManageCourses`. When assigning members, the server checks that each project exists, belongs to the series owner, matches the series kind and belongs to at most one series. Changing a project's name preserves its membership. Course Management creates private projects and adds their IDs to the chosen series.
+To edit units or change the courses in a series that already has units, send both `units` and `courses` in the PATCH request. To remove the last unit, send `units: []` and the course names to keep in order. An undivided series accepts `courses` alone. Edits to the series title, cover, description or display order can omit both fields.
+
+Series management requires `canManageCourses`. When assigning members, the server checks that each project exists, belongs to the series owner, matches the series kind and belongs to at most one series. The database stores membership by Project ID, so renaming a project preserves its place in the series. Subsequent reads return its current full name. Course Management creates private projects and adds them to the chosen series.
 
 When opened from a series, the editor at `/editor/:owner/:name` and both learning routes take `?series=<seriesID>`. They verify membership before offering series navigation. A Guided session keeps the series as it follows the learner to other pages. Editor preview uses the author's draft and can preview adjacent courses from their working copies.
 
-Series reads omit deleted projects and projects the viewer cannot access from both the series and unit lists. The detail response also includes the current owner, name and display metadata of each visible course project in lesson order. An ordinary Project deletion may leave a stored ID until membership is edited. When an author deletes a whole series through Course Management, the application deletes its projects first.
+Series reads omit deleted projects and projects the viewer cannot access from both the series and unit lists. To retrieve the projects themselves, use `GET /course-series/{courseSeriesID}/courses`. It returns visible projects in lesson order and accepts `pageIndex` and `pageSize`. An ordinary Project deletion may leave a stored ID until membership is edited. When an author deletes a whole series through Course Management, the application deletes its projects first.
 
-The previous course and series records use a separate ID space. Production migration uses the old application's series export, package conversion, and import into the new application. Existing course IDs cannot be interpreted as Project IDs.
+Before deploying this version, export the existing series from the old application. Convert those packages and import them into the new application after deployment. The new application stores series in `course_series_v2`, where member IDs refer to Projects. During the rolling deployment, older instances continue to use `course` and `course_series`. The following release can drop both old tables once all older instances have stopped.
 
 ## Series archives
 

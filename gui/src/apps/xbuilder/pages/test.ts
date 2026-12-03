@@ -13,7 +13,8 @@ import { client } from '@/apis/common'
 import { AssetType, type AssetData } from '@/apis/asset'
 import { FeedbackStatus, type Feedback } from '@/apis/feedback'
 import * as notificationApis from '@/apis/notification'
-import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
+import { ProjectType, Visibility } from '@/apis/project'
+import { makeProject as makeTestProject } from '@/apis/project-test'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
@@ -85,29 +86,8 @@ client.setBaseUrl('http://localhost/api')
 cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
 const fetchDataUrl = globalThis.fetch
 
-export function makeProject(name: string): ProjectData {
-  return {
-    id: name,
-    owner: 'alice',
-    name,
-    displayName: name,
-    type: ProjectType.Game,
-    visibility: Visibility.Public,
-    description: 'A game about exploring',
-    instructions: 'Use the arrow keys',
-    thumbnail: '',
-    files: {},
-    revision: 1,
-    releaseCount: 0,
-    latestRelease: null,
-    remixedFrom: null,
-    extraSettings: {},
-    viewCount: 20,
-    likeCount: 3,
-    remixCount: 2,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z'
-  }
+export function makeProject(name: string) {
+  return makeTestProject(name)
 }
 
 export function makeAsset(name: string, type: AssetType, files: AssetData['files']): AssetData {
@@ -379,24 +359,22 @@ export function setupPageTests() {
       title: 'Space adventures',
       description: 'Build your first space game',
       thumbnail: '',
-      courseIDs: ['first-flight', 'landing'],
+      courses: ['alice/project-first-flight', 'alice/project-landing'],
       units: [],
       order: 1,
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z'
     }
     vi.mocked(courseSeriesApis.listCourseSeries).mockResolvedValue({ total: 1, data: [series] })
-    vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
-      ...series,
-      courses: [
-        {
-          ...makeProject('project-first-flight'),
-          id: 'first-flight',
-          displayName: 'First flight',
-          type: ProjectType.GuidedCourse
-        },
-        { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
-      ]
-    })
+    vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue(series)
+    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
+      {
+        ...makeProject('project-first-flight'),
+        id: 'first-flight',
+        displayName: 'First flight',
+        type: ProjectType.GuidedCourse
+      },
+      { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
+    ])
   })
 }

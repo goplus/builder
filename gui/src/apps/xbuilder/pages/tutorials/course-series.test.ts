@@ -13,8 +13,13 @@ beforeEach(() => {
   responsive.large = ref(false)
 })
 
-function makeCourse(id: string, displayName: string): courseSeriesApis.CourseSeriesProject {
+function makeCourse(id: string, displayName: string) {
   return { ...makeProject('project-' + id), id, displayName, type: ProjectType.GuidedCourse }
+}
+
+function mockSeriesProjects(courses: ReturnType<typeof makeCourse>[]) {
+  vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue(courses)
+  return courses.map(({ owner, name }) => owner + '/' + name)
 }
 
 describe('course series', () => {
@@ -24,10 +29,10 @@ describe('course series', () => {
     const series = await courseSeriesApis.getCourseSeries('space')
     vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
       ...series,
-      courses: [makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')],
+      courses: mockSeriesProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
       units: [
-        { id: 'basics', title: 'Basics', courseIDs: ['first-flight'] },
-        { id: 'arrival', title: 'Arrival', courseIDs: ['landing'] }
+        { id: 'basics', title: 'Basics', courses: ['alice/project-first-flight'] },
+        { id: 'arrival', title: 'Arrival', courses: ['alice/project-landing'] }
       ]
     })
     const { wrapper, router } = await mountPages('/course-series/space?unit=2')
@@ -43,15 +48,14 @@ describe('course series', () => {
     const original = await courseSeriesApis.getCourseSeries('space')
     let finish!: (series: typeof original) => void
     vi.mocked(courseSeriesApis.getCourseSeries).mockReturnValueOnce(new Promise((resolve) => (finish = resolve)))
-    const { wrapper, router } = await mountPages('/course-series/space#course-landing')
-    expect(router.currentRoute.value.hash).toBe('#course-landing')
+    const { wrapper, router } = await mountPages('/course-series/space#course-alice/project-landing')
+    expect(router.currentRoute.value.hash).toBe('#course-alice/project-landing')
     finish({
       ...original,
-      courses: [makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')],
-      courseIDs: ['first-flight', 'landing'],
+      courses: mockSeriesProjects([makeCourse('first-flight', 'First flight'), makeCourse('landing', 'Landing')]),
       units: [
-        { id: 'basics', title: 'Basics', courseIDs: ['first-flight'] },
-        { id: 'arrival', title: 'Arrival', courseIDs: ['landing'] }
+        { id: 'basics', title: 'Basics', courses: ['alice/project-first-flight'] },
+        { id: 'arrival', title: 'Arrival', courses: ['alice/project-landing'] }
       ]
     })
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/course-series/space?unit=2'))
@@ -66,11 +70,10 @@ describe('course series', () => {
     const series = await courseSeriesApis.getCourseSeries('space')
     vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
       ...series,
-      courses,
-      courseIDs: courses.map((c) => c.id),
+      courses: mockSeriesProjects(courses),
       units: []
     })
-    const { wrapper, router } = await mountPages('/course-series/space#course-20')
+    const { wrapper, router } = await mountPages('/course-series/space#course-alice/project-20')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/course-series/space?p=3'))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Lesson 20'))
     await router.push('/course-series/space?p=1')
@@ -79,7 +82,7 @@ describe('course series', () => {
   })
 
   it('shows the default list when the linked course is no longer in the series', async () => {
-    const { wrapper, router } = await mountPages('/course-series/space#course-deleted')
+    const { wrapper, router } = await mountPages('/course-series/space#course-alice/project-deleted')
     await vi.waitFor(() => expect(router.currentRoute.value.hash).toBe(''))
     await vi.waitFor(() => expect(wrapper.text()).toContain('First flight'))
     expect(router.currentRoute.value.fullPath).toBe('/course-series/space')
@@ -90,7 +93,7 @@ describe('course series', () => {
     vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue({
       ...original,
       title: 'Series A',
-      courses: [makeCourse('a', 'Lesson A')]
+      courses: mockSeriesProjects([makeCourse('a', 'Lesson A')])
     })
     const { wrapper, router } = await mountPages('/course-series/space')
     await vi.waitFor(() =>
@@ -116,7 +119,7 @@ describe('course series', () => {
       ...original,
       id: 'B',
       title: 'Series B',
-      courses: [makeCourse('b', 'Lesson B')]
+      courses: mockSeriesProjects([makeCourse('b', 'Lesson B')])
     })
     await wrapper
       .findAll('button')
@@ -139,7 +142,7 @@ describe('course series', () => {
     const courses = Array.from({ length: 9 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
     const series = await courseSeriesApis.getCourseSeries('space')
     vi.mocked(courseSeriesApis.getCourseSeries)
-      .mockResolvedValue({ ...series, courses, courseIDs: courses.map((c) => c.id) })
+      .mockResolvedValue({ ...series, courses: mockSeriesProjects(courses) })
       .mockClear()
     const { wrapper } = await mountPages('/course-series/space?p=2')
     await vi.waitFor(() =>
@@ -158,7 +161,7 @@ describe('course series', () => {
     const courses = Array.from({ length: 21 }, (_, i) => makeCourse(String(i), 'Lesson ' + i))
     const series = await courseSeriesApis.getCourseSeries('space')
     vi.mocked(courseSeriesApis.getCourseSeries)
-      .mockResolvedValue({ ...series, courses, courseIDs: courses.map((c) => c.id) })
+      .mockResolvedValue({ ...series, courses: mockSeriesProjects(courses) })
       .mockClear()
     const { wrapper, router } = await mountPages('/course-series/space')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Lesson 0'))

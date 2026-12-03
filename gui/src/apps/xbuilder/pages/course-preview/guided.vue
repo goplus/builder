@@ -22,7 +22,7 @@ const preview = useQuery({
     if (snapshot.seriesID != null) {
       const series = await getCourseSeries(snapshot.seriesID, signal)
       signal.throwIfAborted()
-      assertCourseInSeries(series, snapshot.id)
+      assertCourseInSeries(series, snapshot)
     }
     await tutorial.previewCourse(snapshot)
   },

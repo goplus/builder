@@ -77,7 +77,7 @@ async function mountInCourseEditor(at: string) {
   const project = makeProject()
   const state = shallowRef<EditorState | null>(null)
   const history = new History(project)
-  // What `PlaygroundCourseFields.vue` does: the project is open while the route's path is inside its root.
+  // What `CourseEditor.vue` does: the project is open while the route's path is inside its root.
   const CourseEditorStandIn = defineComponent({
     setup() {
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')

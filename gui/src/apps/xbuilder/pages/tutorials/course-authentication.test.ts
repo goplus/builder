@@ -8,20 +8,29 @@ import { createI18n } from '@/utils/i18n'
 
 const mocks = vi.hoisted(() => ({
   signedIn: false,
+  startCourse: vi.fn(),
   seriesData: null as Ref<{
     id: string
     title: string
     thumbnail: string
     description: string
-    courseIDs: string[]
+    courses: string[]
   } | null> | null,
   signIn: vi.fn(),
   confirm: vi.fn(),
   error: vi.fn(),
   course: { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First course' },
-  series: { id: 'series', title: 'Series', thumbnail: '', description: '', courseIDs: ['course'], units: [] }
+  series: {
+    id: 'series',
+    title: 'Series',
+    thumbnail: '',
+    description: '',
+    courses: ['alice/lesson'],
+    units: []
+  }
 }))
 
+vi.mock('@/components/tutorials/tutorial', () => ({ useTutorial: () => ({ startCourse: mocks.startCourse }) }))
 vi.mock('@/stores/user', () => ({
   useSignedIn: () => ({
     get isSignedIn() {
@@ -31,8 +40,8 @@ vi.mock('@/stores/user', () => ({
   })
 }))
 vi.mock('@/stores/course-series', () => ({
-  useSeries: () => {
-    const data = ref({ ...mocks.series, courses: [mocks.course] })
+  useSeriesWithCourses: () => {
+    const data = ref({ ...mocks.series, courseProjects: [mocks.course] })
     mocks.seriesData = data
     return {
       data,
@@ -92,6 +101,7 @@ async function openPage(destination: string, lang: 'en' | 'zh' = 'en') {
 
 describe('Course authentication', () => {
   beforeEach(() => {
+    mocks.startCourse.mockReset()
     mocks.signedIn = false
     mocks.signIn.mockReset().mockResolvedValue(null)
     mocks.confirm.mockReset().mockImplementation(async (options) => options.confirmHandler())
@@ -125,10 +135,10 @@ describe('Course authentication', () => {
 
   it('starts the selected Course without prompting signed-in learners', async () => {
     mocks.signedIn = true
-    const { router, page } = await openPage('/course-series/series?p=3')
+    const { page } = await openPage('/course-series/series?p=3')
     await page.get('a[href="/project/alice/lesson/start?series=series"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/project/alice/lesson/start?series=series')
+    expect(mocks.startCourse).toHaveBeenCalledWith(mocks.course, mocks.series.id)
     expect(mocks.confirm).not.toHaveBeenCalled()
   })
 })

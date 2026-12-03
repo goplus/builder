@@ -5,9 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import TutorialCourseSuccessModal from './TutorialCourseSuccessModal.vue'
 
-const mocks = vi.hoisted(() => ({ series: vi.fn(), startCourse: vi.fn() }))
+const mocks = vi.hoisted(() => ({ series: vi.fn(), getProject: vi.fn(), startCourse: vi.fn() }))
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
 vi.mock('@/apis/course-series', () => ({ getCourseSeries: mocks.series }))
+vi.mock('@/apis/project', async (original) => ({
+  ...(await original<typeof import('@/apis/project')>()),
+  getProject: mocks.getProject
+}))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 vi.mock('../tutorial', () => ({ useTutorial: () => ({ currentCourse: null, startCourse: mocks.startCourse }) }))
 vi.mock('@/components/ui', () => ({
@@ -46,9 +50,9 @@ describe('Guided course completion', () => {
 
   it('follows series title and order changes after the Guided session ends', async () => {
     const project = { id: 'done', owner: 'alice', name: 'lesson-1', displayName: 'Original title' }
-    const oldNext = { ...project, id: 'old-next', name: 'old-next-project' }
-    const newNext = { ...project, id: 'new-next', name: 'new-next-project' }
-    mocks.series.mockResolvedValue({ id: 'series', courses: [project, oldNext] })
+    const newNext = { owner: 'alice', name: 'new-next-project' }
+    mocks.series.mockResolvedValue({ id: 'series', courses: ['alice/lesson-1', 'alice/old-next-project'] })
+    mocks.getProject.mockResolvedValue({ ...project, displayName: 'Updated title' })
     const wrapper = mount(TutorialCourseSuccessModal, {
       props: { visible: true, course: { ...project, seriesID: 'series' } },
       global: {
@@ -58,11 +62,12 @@ describe('Guided course completion', () => {
     })
     try {
       await flushPromises()
-      expect(wrapper.text()).toContain('Original title course completed')
-      client.setQueryData(['course-series', 'series', 'alice'], {
+      expect(mocks.getProject).toHaveBeenCalledWith('alice', 'lesson-1', expect.any(AbortSignal))
+      mocks.series.mockResolvedValue({
         id: 'series',
-        courses: [oldNext, { ...project, displayName: 'Updated title' }, newNext]
+        courses: ['alice/old-next-project', 'alice/lesson-1', 'alice/new-next-project']
       })
+      await client.invalidateQueries()
       await flushPromises()
       expect(wrapper.text()).toContain('Updated title course completed')
       const next = wrapper.findAll('button').find((button) => button.text() === 'Learn next course')!

@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { updateProject, Visibility, type ProjectData } from '@/apis/project'
 import EditorAutoSaveStateIcon from '@/components/editor/navbar/EditorAutoSaveStateIcon.vue'
 import { saveFiles } from '@/models/common/cloud'
@@ -9,6 +10,9 @@ import { DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 import { useCourseProjectDraft } from './course-project-draft'
 
+vi.mock('@/stores/course-series', () => ({
+  useCourseChangesInSeries: () => ({ updated: vi.fn(), invalidateCourses: vi.fn() })
+}))
 vi.mock('@/apis/project', async (original) => ({
   ...(await original<typeof import('@/apis/project')>()),
   updateProject: vi.fn()
@@ -25,7 +29,7 @@ function setup() {
     defineComponent({
       setup() {
         const draft = useCourseProjectDraft(project)
-        return () => h(EditorAutoSaveStateIcon, { saving: draft.saving.value })
+        return () => h(EditorAutoSaveStateIcon, { saving: draft.saving.value, conflict: draft.conflict.value })
       }
     }),
     {
@@ -90,6 +94,30 @@ describe('the course auto-save indicator', () => {
       await vi.advanceTimersByTimeAsync(1000)
       expect(label()).toBe('Saved')
       expect(updateProject).toHaveBeenCalledTimes(2)
+    } finally {
+      dispose()
+    }
+  })
+
+  it('pauses writes after a cloud revision conflict and preserves subsequent local edits', async () => {
+    vi.mocked(updateProject).mockRejectedValueOnce(
+      new ApiException(ApiExceptionCode.errorProjectStateMismatch, 'stale revision', {
+        req: new Request('https://example.test/projects/alice/lesson')
+      })
+    )
+    const { project, label, dispose } = setup()
+    try {
+      project.setPrompt('Unpublished draft')
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(label()).toContain('Auto-save paused')
+      project.setPrompt('Keep editing locally')
+      await nextTick()
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(label()).toContain('Auto-save paused')
+      expect(updateProject).toHaveBeenCalledOnce()
+      expect(project.prompt).toBe('Keep editing locally')
+      expect(project.metadata.revision).toBe(1)
     } finally {
       dispose()
     }

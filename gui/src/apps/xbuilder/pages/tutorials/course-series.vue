@@ -15,16 +15,17 @@ function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>,
     const hash = router.currentRoute.value.hash
     if (!hash.startsWith('#course-')) return
     const series = await untilNotNull(courseSeries, signal)
-    const courseID = hash.slice('#course-'.length)
+    const courseFullName = hash.slice('#course-'.length)
     const query = { ...router.currentRoute.value.query }
-    if (series.courseIDs.includes(courseID)) {
+    if (series.courses.includes(courseFullName)) {
       delete query.unit
       delete query.p
       if (series.units.length > 0) {
-        const index = findUnitIndexOfCourse(getSeriesUnits(series), courseID)
+        const index = findUnitIndexOfCourse(getSeriesUnits(series), courseFullName)
         if (index > 0) query.unit = String(index + 1)
       } else {
-        const page = Math.floor(series.courseIDs.indexOf(courseID) / (toValue(numInRow) * courseListRowsPerPage)) + 1
+        const page =
+          Math.floor(series.courses.indexOf(courseFullName) / (toValue(numInRow) * courseListRowsPerPage)) + 1
         if (page > 1) query.p = String(page)
       }
     }
@@ -36,17 +37,18 @@ function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>,
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeriesProject } from '@/apis/course-series'
+import type { ProjectData } from '@/apis/project'
 import { getProjectStartRoute } from '@/apps/xbuilder/router'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import TextView from '@/components/community/TextView.vue'
 import CourseItem from '@/components/tutorials/CourseItem.vue'
+import { useTutorial } from '@/components/tutorials/tutorial'
 import PagedCourseList from '@/components/tutorials/PagedCourseList.vue'
 import UnitCourseList from '@/components/tutorials/UnitCourseList.vue'
 import { UICard, UIError, UIImg, UILoading, useResponsive } from '@/components/ui'
 import { useCourseThumbnailUrl } from '@/components/course/thumbnail'
-import { useSeries } from '@/stores/course-series'
+import { useSeriesWithCourses } from '@/stores/course-series'
 import { useEnsureSignedIn } from '@/utils/user'
 import { usePageTitle } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
@@ -58,7 +60,7 @@ const props = defineProps<{
   courseSeriesIdInput: string
 }>()
 
-const router = useRouter()
+const tutorial = useTutorial()
 const ensureSignedIn = useEnsureSignedIn()
 
 const {
@@ -66,7 +68,7 @@ const {
   error: courseSeriesError,
   refetch: courseSeriesRefetch,
   isLoading: courseSeriesIsLoading
-} = useSeries(() => props.courseSeriesIdInput)
+} = useSeriesWithCourses(() => props.courseSeriesIdInput)
 
 usePageTitle(() => {
   const parts = []
@@ -84,7 +86,7 @@ const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
 useCourseHashNavigation(courseSeries, numInRow)
 
 const { fn: handleCourseClick } = useMessageHandle(
-  async (event: MouseEvent, course: CourseSeriesProject, courseSeries: CourseSeries) => {
+  async (event: MouseEvent, course: ProjectData, courseSeries: CourseSeries) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
     }
@@ -98,7 +100,7 @@ const { fn: handleCourseClick } = useMessageHandle(
         zh: '登录后即可开始学习这节课程。'
       }
     })
-    return router.push(destination)
+    return tutorial.startCourse(course, courseSeries.id)
   },
   {
     en: 'Failed to start course',
@@ -152,6 +154,7 @@ const { fn: handleCourseClick } = useMessageHandle(
           class="mt-7"
           :course-series="courseSeries"
           :num-in-row="numInRow"
+          :courses="courseSeries.courseProjects"
         >
           <template #course="{ course }">
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->

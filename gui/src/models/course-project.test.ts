@@ -13,6 +13,7 @@ describe('course project models', () => {
     project.setMetadata({
       owner: 'curator',
       name: 'lesson',
+      revision: 4,
       displayName: '程序的开关',
       aiDescription: 'Course summary',
       aiDescriptionHash: 'hash'
@@ -30,6 +31,7 @@ describe('course project models', () => {
     await nextTick()
     stop()
     expect(edits).toEqual([project.prompt])
+    expect(project.revision).toBe(4)
     const serialized = await project.export()
     expect(serialized.metadata).toMatchObject({
       owner: project.owner,
@@ -51,7 +53,7 @@ describe('course project models', () => {
 
   it('exports the modeled Playground files across edits and waits for edits to the learner project', async () => {
     const project = new PlaygroundCourseProject()
-    const metadata = { type: project.type, owner: 'teacher', name: 'lesson' }
+    const metadata = { type: project.type, owner: 'teacher', name: 'lesson', revision: 6 }
     const files = {
       'index.json': fromConfig('index.json', {
         project: { type: 'spx', root: 'exercise' },
@@ -67,6 +69,7 @@ describe('course project models', () => {
       'assets/videos/story%25/original.webm': fromText('original.webm', 'video')
     }
     await project.load({ metadata, files: { ...files, 'README.md': fromText('README.md', 'Repository notes') } })
+    expect(project.revision).toBe(6)
     const learnerProject = project.project
     const originalVideo = project.videos[0]
     await expect(
@@ -114,7 +117,7 @@ describe('course project models', () => {
     expect(project.project.isDisposed).toBe(true)
   })
 
-  it('serializes learner exports with course edits and cancels exports queued behind a reload', async () => {
+  it('serializes learner exports with course edits and exports the restored game when queued behind a reload', async () => {
     const course = new PlaygroundCourseProject()
     const game = course.project
     expect(game.mutex).toBe(course.mutex)
@@ -125,10 +128,10 @@ describe('course project models', () => {
     expect(await toText(exported.files['main.spx']!)).toBe('println "updated"')
 
     const reload = course.mutex.runExclusive(() => course.loadFiles(course.exportFiles()))
-    const staleExport = game.export()
-    await expect(staleExport).rejects.toThrow()
+    const queuedExport = game.export()
     await reload
-    expect(course.project).not.toBe(game)
+    expect(await toText((await queuedExport).files['main.spx']!)).toBe('println "updated"')
+    expect(course.project).toBe(game)
     expect(course.project.mutex).toBe(course.mutex)
     course.dispose()
   })

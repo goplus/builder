@@ -1,28 +1,4 @@
-import type { FileCollection } from "./base";
-
 export type CourseKind = "guided" | "playground";
-
-export type CourseSeriesProject = {
-  id: string;
-  owner: string;
-  name: string;
-  type: "guided-course" | "playground-course";
-  displayName: string;
-  thumbnail: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-/** Current unsaved Playground project content used to generate its Copilot context. */
-export type GeneratePlaygroundCourseCopilotContextParams = {
-  title: string;
-  thumbnail: string;
-  content: FileCollection;
-};
-
-export type GeneratePlaygroundCourseCopilotContextResult = {
-  copilotContext: string;
-};
 
 export type CourseSeries = {
   id: string;
@@ -31,10 +7,11 @@ export type CourseSeries = {
   title: string;
   thumbnail: string;
   description: string;
-  courseIDs: string[];
+  /** Project full names in lesson order, such as `curator/first-flight`. */
+  courses: string[];
   /**
-   * Units the series is divided into, empty if it is not. Their course IDs,
-   * joined in unit order, are `courseIDs`.
+   * Units the series is divided into, empty if it is not. Their course project full names,
+   * joined in unit order, are `courses`.
    */
   units: CourseSeriesUnit[];
   order: number;
@@ -42,34 +19,27 @@ export type CourseSeries = {
   updatedAt: string;
 };
 
-export type CourseSeriesDetail = CourseSeries & {
-  courses: CourseSeriesProject[];
-};
-
 /** A unit of a course series: a titled run of its courses. */
 export type CourseSeriesUnit = {
   /** Identifier of the unit within its series, chosen by the client that creates it. */
   id: string;
   title: string;
-  courseIDs: string[];
+  /** Project full names in unit order. */
+  courses: string[];
 };
 
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
-  "kind" | "title" | "thumbnail" | "description" | "courseIDs" | "order"
+  "kind" | "title" | "thumbnail" | "description" | "courses" | "order"
 > & { units?: CourseSeriesUnit[] };
+/** A series that already has units requires both fields when updating its courses. */
 export type UpdateCourseSeriesParams = Partial<
-  Pick<
-    CourseSeries,
-    "title" | "thumbnail" | "description" | "courseIDs" | "order"
-  > & {
-    /**
-     * Replaces the units. While the series is divided into units, their courses joined in unit order must be its
-     * courses, whether given in `courseIDs` or kept.
-     */
-    units: CourseSeriesUnit[];
-  }
->;
+  Pick<CourseSeries, "title" | "thumbnail" | "description" | "order">
+> &
+  (
+    | { courses?: string[]; units?: never }
+    | Pick<CourseSeries, "courses" | "units">
+  );
 
 export type ListCourseSeriesParams = {
   kind?: CourseKind;
@@ -84,16 +54,17 @@ export type ByPage<T> = {
   data: T[];
 };
 
-/** HTTP APIs provided by builder-backend for course series and Playground Copilot context. */
-export interface CourseApis {
-  /** `POST /user/courses/playground/copilot-context`. Generates an editable context. */
-  generatePlaygroundCourseCopilotContext(
-    params: GeneratePlaygroundCourseCopilotContextParams,
-    signal?: AbortSignal,
-  ): Promise<GeneratePlaygroundCourseCopilotContextResult>;
-
+/** Series APIs return the standard Project representation defined in OpenAPI. */
+export interface CourseApis<Project> {
   /** `GET /course-series/{courseSeriesID}` */
-  getCourseSeries(id: string, signal?: AbortSignal): Promise<CourseSeriesDetail>;
+  getCourseSeries(id: string, signal?: AbortSignal): Promise<CourseSeries>;
+
+  /** `GET /course-series/{courseSeriesID}/courses` */
+  listCourseSeriesCourses(
+    id: string,
+    params?: { pageIndex?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<ByPage<Project>>;
 
   /** `GET /course-series` */
   listCourseSeries(

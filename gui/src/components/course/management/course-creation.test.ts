@@ -18,7 +18,7 @@ vi.mock('@/apis/project', async (importOriginal) => ({
 }))
 vi.mock('@/apis/course-series', () => ({ getCourseSeries }))
 
-function makeSeries(id: string, courseIDs: string[], units: CourseSeries['units'] = []): CourseSeries {
+function makeSeries(id: string, courses: string[], units: CourseSeries['units'] = []): CourseSeries {
   return {
     id,
     owner: 'curator',
@@ -26,7 +26,7 @@ function makeSeries(id: string, courseIDs: string[], units: CourseSeries['units'
     title: `Series ${id}`,
     thumbnail: 'kodo://bucket/thumbnail',
     description: '',
-    courseIDs,
+    courses,
     units,
     order: 1,
     createdAt: '2026-09-21T00:00:00Z',
@@ -47,7 +47,7 @@ const params: AddProjectParams = {
 beforeEach(() => {
   addProject.mockReset().mockResolvedValue(course)
   deleteProject.mockReset().mockResolvedValue(undefined)
-  getCourseSeries.mockReset().mockResolvedValue(makeSeries('39', ['2337']))
+  getCourseSeries.mockReset().mockResolvedValue(makeSeries('39', ['curator/intro']))
   updateCourseSeries
     .mockReset()
     .mockImplementation(async (id: string, patch: Partial<CourseSeries>) => ({ ...makeSeries(id, []), ...patch }))
@@ -60,9 +60,9 @@ describe('CourseCreation', () => {
     const result = await creation.run(async () => params)
 
     expect(addProject).toHaveBeenCalledWith(params)
-    expect(updateCourseSeries).toHaveBeenCalledWith('39', { courseIDs: ['2337', '2345'] })
+    expect(updateCourseSeries).toHaveBeenCalledWith('39', { courses: ['curator/intro', 'curator/lesson'] })
     expect(result.course).toBe(course)
-    expect(result.courseSeries.courseIDs).toEqual(['2337', '2345'])
+    expect(result.courseSeries.courses).toEqual(['curator/intro', 'curator/lesson'])
   })
 
   it('does not create a second course when only adding it to the series failed', async () => {
@@ -110,7 +110,7 @@ describe('CourseCreation', () => {
     const creation = new CourseCreation('39', updateCourseSeries)
     updateCourseSeries.mockRejectedValueOnce(new Error('response lost'))
     await expect(creation.run(async () => params)).rejects.toBeTruthy()
-    getCourseSeries.mockResolvedValueOnce(makeSeries('39', ['2337', course.id]))
+    getCourseSeries.mockResolvedValueOnce(makeSeries('39', ['curator/intro', 'curator/lesson']))
 
     await creation.abandon()
 
@@ -129,53 +129,55 @@ describe('CourseCreation', () => {
 
 describe('appendCourseToSeries', () => {
   it('adds a course to the series as it is now, and touches nothing but its course list', async () => {
-    // Someone added 2340 after the page was loaded; the list the page saw would have dropped it.
-    getCourseSeries.mockResolvedValue(makeSeries('39', ['2337', '2340']))
+    // Someone added practice after the page was loaded; the list the page saw would have dropped it.
+    getCourseSeries.mockResolvedValue(makeSeries('39', ['curator/intro', 'curator/practice']))
 
-    const updated = await appendCourseToSeries('39', '2345', updateCourseSeries)
+    const updated = await appendCourseToSeries('39', 'curator/lesson', updateCourseSeries)
 
-    expect(updateCourseSeries).toHaveBeenCalledWith('39', { courseIDs: ['2337', '2340', '2345'] })
-    expect(updated.courseIDs).toEqual(['2337', '2340', '2345'])
+    expect(updateCourseSeries).toHaveBeenCalledWith('39', {
+      courses: ['curator/intro', 'curator/practice', 'curator/lesson']
+    })
+    expect(updated.courses).toEqual(['curator/intro', 'curator/practice', 'curator/lesson'])
   })
 
   it('writes nothing when the course is already in the series', async () => {
     // A retry after a response that never arrived: the first attempt did go through.
-    getCourseSeries.mockResolvedValue(makeSeries('39', ['2337', '2345']))
+    getCourseSeries.mockResolvedValue(makeSeries('39', ['curator/intro', 'curator/lesson']))
 
-    const current = await appendCourseToSeries('39', '2345', updateCourseSeries)
+    const current = await appendCourseToSeries('39', 'curator/lesson', updateCourseSeries)
 
     expect(updateCourseSeries).not.toHaveBeenCalled()
-    expect(current.courseIDs).toEqual(['2337', '2345'])
+    expect(current.courses).toEqual(['curator/intro', 'curator/lesson'])
   })
 
   describe('in a series divided into units', () => {
     const units = [
-      { id: 'unit-1', title: 'Unit 1', courseIDs: ['2337'] },
-      { id: 'unit-2', title: 'Unit 2', courseIDs: ['2340'] }
+      { id: 'unit-1', title: 'Unit 1', courses: ['curator/intro'] },
+      { id: 'unit-2', title: 'Unit 2', courses: ['curator/practice'] }
     ]
-    beforeEach(() => getCourseSeries.mockResolvedValue(makeSeries('39', ['2337', '2340'], units)))
+    beforeEach(() => getCourseSeries.mockResolvedValue(makeSeries('39', ['curator/intro', 'curator/practice'], units)))
 
     it('adds a course at the end of the unit it is created in', async () => {
-      await appendCourseToSeries('39', '2345', updateCourseSeries, 'unit-1')
+      await appendCourseToSeries('39', 'curator/lesson', updateCourseSeries, 'unit-1')
 
       expect(updateCourseSeries).toHaveBeenCalledWith('39', {
-        courseIDs: ['2337', '2345', '2340'],
+        courses: ['curator/intro', 'curator/lesson', 'curator/practice'],
         units: [
-          { id: 'unit-1', title: 'Unit 1', courseIDs: ['2337', '2345'] },
-          { id: 'unit-2', title: 'Unit 2', courseIDs: ['2340'] }
+          { id: 'unit-1', title: 'Unit 1', courses: ['curator/intro', 'curator/lesson'] },
+          { id: 'unit-2', title: 'Unit 2', courses: ['curator/practice'] }
         ]
       })
     })
 
     it('adds a course at the end of the last unit when no unit is given, or the unit is gone', async () => {
-      await appendCourseToSeries('39', '2345', updateCourseSeries)
-      await appendCourseToSeries('39', '2345', updateCourseSeries, 'deleted-unit')
+      await appendCourseToSeries('39', 'curator/lesson', updateCourseSeries)
+      await appendCourseToSeries('39', 'curator/lesson', updateCourseSeries, 'deleted-unit')
 
       const lastUnitAdded = {
-        courseIDs: ['2337', '2340', '2345'],
+        courses: ['curator/intro', 'curator/practice', 'curator/lesson'],
         units: [
-          { id: 'unit-1', title: 'Unit 1', courseIDs: ['2337'] },
-          { id: 'unit-2', title: 'Unit 2', courseIDs: ['2340', '2345'] }
+          { id: 'unit-1', title: 'Unit 1', courses: ['curator/intro'] },
+          { id: 'unit-2', title: 'Unit 2', courses: ['curator/practice', 'curator/lesson'] }
         ]
       }
       expect(updateCourseSeries).toHaveBeenNthCalledWith(1, '39', lastUnitAdded)
