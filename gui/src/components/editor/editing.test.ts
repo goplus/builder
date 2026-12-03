@@ -871,4 +871,37 @@ describe('Editing.loadProject', () => {
     expect(editing.dirty).toBe(true)
     expect(editing.saving?.state).toBe(SavingState.Pending)
   })
+
+  it('flushes synchronous edits made before watchers run', async () => {
+    const cloudHelpers = makeCloudHelpers()
+    const localCacheHelper = makeLocalCache()
+    const project = makeProject()
+    const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
+    editing.startEditing()
+
+    const updatedFile = mockFile('file1.txt updated')
+    project.setFile('file1.txt', updatedFile)
+    await editing.flushSaving()
+
+    expect(cloudHelpers.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        files: expect.objectContaining({ 'file1.txt': updatedFile })
+      }),
+      expect.any(AbortSignal)
+    )
+    expect(editing.dirty).toBe(false)
+    editing.dispose()
+  })
+
+  it('exports the composed project snapshot via exportProject', async () => {
+    const project = makeProject()
+    const editing = makeEditing({ project })
+    const ac = new AbortController()
+
+    const exported = await editing.exportProject(ac.signal)
+
+    expect(project.export).toHaveBeenCalledWith(ac.signal)
+    expect(exported.files).toEqual(project.exportFiles())
+    editing.dispose()
+  })
 })

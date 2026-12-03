@@ -394,6 +394,11 @@ export class SpxProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
+  /** Flush any pending debounced stage screenshot so `thumbnail` reflects the latest content. */
+  async flushThumbnail() {
+    await this.updateThumbnail.flush()
+  }
+
   constructor(owner?: string, name?: string, mutex = new Mutex()) {
     super()
     this.mutex = mutex
@@ -599,14 +604,19 @@ export class SpxProject extends Disposable implements IProject {
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
       // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
       // For more details, see https://github.com/goplus/builder/issues/1807 .
-      await this.updateThumbnail.flush()
+      await this.flushThumbnail()
       if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
       return { metadata: this.exportMetadata(), files: this.exportFiles() }
     })
   }
 
   /** Ensure AI description is available */
-  async ensureAIDescription(checkForUpdate = false, signal?: AbortSignal) {
+  async ensureAIDescription(
+    checkForUpdate = false,
+    signal?: AbortSignal,
+    /** Metadata overrides used when generating an updated AI description before committing metadata changes. */
+    metadata?: Pick<PartialMetadata, 'description' | 'instructions'>
+  ) {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
 
     const files = this.exportFiles()
@@ -615,7 +625,7 @@ export class SpxProject extends Disposable implements IProject {
     // Generate or update if necessary
     if (this.aiDescription == null || this.aiDescriptionHash !== currentHash) {
       try {
-        const content = await this.serializeForAI()
+        const content = await this.serializeForAI(metadata)
         const spxKnowledge = getSpxProjectKnowledge()
         this.aiDescription = await generateProjectDescription(content, spxKnowledge, signal)
         this.aiDescriptionHash = currentHash
@@ -629,7 +639,7 @@ export class SpxProject extends Disposable implements IProject {
   }
 
   /** Serialize for AI use */
-  private async serializeForAI() {
+  private async serializeForAI(metadata?: Pick<PartialMetadata, 'description' | 'instructions'>) {
     const files = this.exportFiles()
     let remaining = aiDescriptionMaxContentLength
     let result = ''
@@ -703,15 +713,17 @@ export class SpxProject extends Disposable implements IProject {
       if (remaining > 0) appendBlankLine()
     }
 
+    const description = metadata?.description ?? this.description
+    const instructions = metadata?.instructions ?? this.instructions
     const metadataLines: string[] = []
     if (this.name != null && this.name !== '') {
       metadataLines.push(`Game: ${this.name}`)
     }
-    if (this.description != null && this.description !== '') {
-      metadataLines.push(`Description: ${this.description}`)
+    if (description != null && description !== '') {
+      metadataLines.push(`Description: ${description}`)
     }
-    if (this.instructions != null && this.instructions !== '') {
-      metadataLines.push(`Instructions: ${this.instructions}`)
+    if (instructions != null && instructions !== '') {
+      metadataLines.push(`Instructions: ${instructions}`)
     }
     if (metadataLines.length > 0) {
       appendBody(`${metadataLines.join('\n')}\n`)

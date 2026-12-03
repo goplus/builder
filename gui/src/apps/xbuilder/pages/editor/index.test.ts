@@ -8,7 +8,7 @@ import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
-import { toText } from '@/models/common/file'
+import { fromText, toText } from '@/models/common/file'
 import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
@@ -85,6 +85,7 @@ describe('editor', () => {
         visibility: params.visibility ?? stored.visibility,
         description: params.description ?? stored.description,
         instructions: params.instructions ?? stored.instructions,
+        thumbnail: params.thumbnail ?? stored.thumbnail,
         revision: stored.revision + 1
       }
       return stored
@@ -126,6 +127,9 @@ describe('editor', () => {
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
     expect(stored.revision).toBe(2)
 
+    const unbindScreenshot = editor.project.bindScreenshotTaker(async () => fromText('thumbnail', 'stage-snapshot'))
+    expect(stored.thumbnail).toBe('')
+
     await wrapper.get('[aria-label="Project menu"]').trigger('click')
     await vi.waitFor(() => expect(document.body.textContent).toContain('Publish project...'))
     const publishMenuItem = Array.from(document.body.querySelectorAll('.ui-menu-item')).find((el) =>
@@ -137,7 +141,9 @@ describe('editor', () => {
     await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
 
     await vi.waitFor(() => expect(editor.project.revision).toBe(4))
+    unbindScreenshot()
     expect(editor.project.visibility).toBe(Visibility.Public)
+    expect(stored.thumbnail).toBe('data:;,stage-snapshot')
     expect(save).toHaveBeenCalledTimes(1)
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
 

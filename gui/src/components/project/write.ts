@@ -15,7 +15,10 @@ export function writeProject<T>(
 
 export async function updateProjectMetadata(
   project: Pick<IProject, 'owner' | 'name' | 'revision'>,
-  updates: Pick<UpdateProjectParams, 'name' | 'displayName' | 'visibility' | 'description' | 'instructions'>
+  updates: Pick<
+    UpdateProjectParams,
+    'name' | 'displayName' | 'visibility' | 'description' | 'instructions' | 'thumbnail'
+  >
 ) {
   const { owner, name, revision } = project
   if (owner == null || name == null || revision == null) throw new Error('Project state is not loaded')

@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   createProjectRelease: vi.fn(),
   updateProject: vi.fn(),
   save: vi.fn(),
+  saveFile: vi.fn(),
   usesAI: vi.fn(),
   handledError: null as unknown
 }))
@@ -66,7 +67,8 @@ vi.mock('@/apis/project-release', async (importOriginal) => ({
 
 vi.mock('@/models/common/cloud', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/models/common/cloud')>()),
-  cloudHelpers: { save: mocks.save }
+  cloudHelpers: { save: mocks.save },
+  saveFile: mocks.saveFile
 }))
 
 vi.mock('@/components/ui', () => {
@@ -112,10 +114,18 @@ function makeProject() {
     revision: 6,
     releaseCount: 2,
     getSignal: () => new AbortController().signal,
+    flushThumbnail: vi.fn().mockResolvedValue(undefined),
     ensureAIDescription: vi.fn(),
     exportFiles: vi.fn(() => ({ 'main.spx': gameFile })),
     export: vi.fn().mockResolvedValue({
-      metadata: { revision: 6, visibility: Visibility.Private },
+      metadata: {
+        owner: 'alice',
+        name: 'project',
+        revision: 6,
+        visibility: Visibility.Private,
+        description: 'Old description',
+        instructions: 'Old instructions'
+      },
       files: { 'main.spx': gameFile }
     }),
     setMetadata: vi.fn((metadata: PartialMetadata) => {
@@ -126,7 +136,7 @@ function makeProject() {
 }
 
 function makeEditorProject(project: SpxProject, genFiles: Files) {
-  const filesRef = shallowRef<Files>({ ...project.exportFiles(), ...genFiles })
+  const extraFilesRef = shallowRef<Files>(genFiles)
   const composed: IProject = {
     get type() {
       return project.type
@@ -148,18 +158,18 @@ function makeEditorProject(project: SpxProject, genFiles: Files) {
     },
     async loadFiles() {},
     exportFiles() {
-      return filesRef.value
+      return { ...project.exportFiles(), ...extraFilesRef.value }
     },
     async load() {},
     async export(signal?: AbortSignal): Promise<ProjectSerialized> {
       const { metadata, files } = await project.export(signal)
-      return { metadata, files: { ...files, ...genFiles } }
+      return { metadata, files: { ...files, ...extraFilesRef.value } }
     }
   }
   return {
     composed,
     markDirty(nextFiles: Files) {
-      filesRef.value = { ...filesRef.value, ...nextFiles }
+      extraFilesRef.value = { ...extraFilesRef.value, ...nextFiles }
     }
   }
 }
@@ -200,23 +210,31 @@ describe('ProjectPublishModal', () => {
     vi.resetAllMocks()
     mocks.handledError = null
     mocks.usesAI.mockReturnValue(false)
+    mocks.saveFile.mockResolvedValue('kodo://test/thumbnail.jpg')
     mocks.save.mockImplementation(async ({ metadata, files }: ProjectSerialized) => ({
       metadata: {
         owner: 'alice',
         name: 'project',
         revision: (metadata.revision ?? 6) + 1,
-        visibility: Visibility.Private
+        visibility: metadata.visibility ?? Visibility.Private,
+        ...(metadata.description != null && { description: metadata.description }),
+        ...(metadata.instructions != null && { instructions: metadata.instructions })
       },
       files
     }))
     mocks.updateProject.mockImplementation(
-      async (_owner: string, _name: string, params: { expectedRevision: number }) => ({
+      async (
+        _owner: string,
+        _name: string,
+        params: { expectedRevision: number; description?: string; instructions?: string; thumbnail?: string }
+      ) => ({
         owner: 'alice',
         name: 'project',
         revision: params.expectedRevision + 1,
         visibility: Visibility.Public,
-        description: 'Old description',
-        instructions: 'Old instructions'
+        description: params.description ?? 'Old description',
+        instructions: params.instructions ?? 'Old instructions',
+        thumbnail: params.thumbnail ?? ''
       })
     )
     mocks.createProjectRelease.mockImplementation(
@@ -276,6 +294,7 @@ describe('ProjectPublishModal', () => {
     expect(mocks.save).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         files: expect.objectContaining({
+          'main.spx': editedMain,
           'assets/sprite-gens/Hero/index.json': draftFile
         })
       }),
@@ -322,8 +341,39 @@ describe('ProjectPublishModal', () => {
     editing!.dispose()
   })
 
+  it('flushes and uploads the editor thumbnail when publishing without file edits', async () => {
+    const project = makeProject()
+    const capturedThumbnail = fromText('thumbnail.jpg', 'captured-stage')
+    vi.mocked(project.flushThumbnail).mockImplementation(async () => {
+      project.thumbnail = capturedThumbnail
+    })
+    mocks.saveFile.mockResolvedValue('kodo://test/captured-thumbnail.jpg')
+    const { wrapper } = mountModal(project, true, {
+      'assets/sprite-gens/Hero/index.json': fromText('index.json', '{"phase":"draft"}')
+    })
+
+    await wrapper.get('textarea').setValue('Release notes')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(project.flushThumbnail).toHaveBeenCalledTimes(1)
+    expect(mocks.save).not.toHaveBeenCalled()
+    expect(mocks.saveFile).toHaveBeenCalledExactlyOnceWith(capturedThumbnail, {
+      signal: expect.any(AbortSignal)
+    })
+    expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
+      visibility: Visibility.Public,
+      description: 'Old description',
+      instructions: 'Old instructions',
+      thumbnail: 'kodo://test/captured-thumbnail.jpg',
+      expectedRevision: 6
+    })
+    expect(project.thumbnail).toBe(capturedThumbnail)
+    expect(wrapper.emitted('resolved')).toHaveLength(1)
+  })
+
   it.each([true, false])(
-    'saves updated AI description while preserving generation drafts (in editor: %s)',
+    'saves updated AI description and public metadata in a single save while preserving drafts (in editor: %s)',
     async (inEditor) => {
       mocks.usesAI.mockReturnValue(true)
       const project = makeProject()
@@ -336,17 +386,22 @@ describe('ProjectPublishModal', () => {
       const { wrapper, writeToCloud } = mountModal(project, inEditor, {
         'assets/sprite-gens/Hero/index.json': draftFile
       })
-      const [releaseDescription, projectDescription] = wrapper.findAll('textarea')
+      const [releaseDescription, projectDescription, projectInstructions] = wrapper.findAll('textarea')
+      await releaseDescription.setValue('Release notes')
+      await projectDescription.setValue('New description')
+      await projectInstructions.setValue('New instructions')
       vi.mocked(project.export).mockImplementation(async () => {
         await projectDescription.setValue('Unsubmitted description')
         return serialized
       })
 
-      await releaseDescription.setValue('Release notes')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
 
-      expect(project.ensureAIDescription).toHaveBeenCalledExactlyOnceWith(true, expect.any(AbortSignal))
+      expect(project.ensureAIDescription).toHaveBeenCalledExactlyOnceWith(true, expect.any(AbortSignal), {
+        description: 'New description',
+        instructions: 'New instructions'
+      })
       expect(project.ensureAIDescription).toHaveBeenCalledBefore(mocks.save)
       if (writeToCloud != null) {
         expect(writeToCloud).toHaveBeenCalledTimes(1)
@@ -354,23 +409,25 @@ describe('ProjectPublishModal', () => {
         expect(writeToCloud).toHaveBeenCalledBefore(mocks.save)
       }
       expect(mocks.save).toHaveBeenCalledExactlyOnceWith({
-        metadata: serialized.metadata,
+        metadata: {
+          ...serialized.metadata,
+          visibility: Visibility.Public,
+          description: 'New description',
+          instructions: 'New instructions'
+        },
         files: inEditor ? { ...serialized.files, 'assets/sprite-gens/Hero/index.json': draftFile } : serialized.files
       })
-      expect(mocks.save).toHaveBeenCalledBefore(mocks.updateProject)
-      expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
-        visibility: Visibility.Public,
-        description: 'Old description',
-        instructions: 'Old instructions',
-        expectedRevision: 7
-      })
-      expect(mocks.updateProject).toHaveBeenCalledBefore(mocks.createProjectRelease)
+      expect(mocks.updateProject).not.toHaveBeenCalled()
+      expect(mocks.save).toHaveBeenCalledBefore(mocks.createProjectRelease)
       expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
         name: expect.stringMatching(/^v0\.0\.0\+/),
         description: 'Release notes',
-        expectedProjectRevision: 8
+        expectedProjectRevision: 7
       })
-      expect(project.revision).toBe(9)
+      expect(project.visibility).toBe(Visibility.Public)
+      expect(project.description).toBe('New description')
+      expect(project.instructions).toBe('New instructions')
+      expect(project.revision).toBe(8)
       expect(wrapper.emitted('resolved')).toHaveLength(1)
     }
   )

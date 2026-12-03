@@ -1,4 +1,4 @@
-import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
+import { nextTick, watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
@@ -168,7 +168,7 @@ export class Editing extends Disposable {
   }
 
   constructor(
-    readonly project: IProject,
+    private project: IProject,
     private cloudHelpers: CloudHelpers,
     private localCacheHelper: ILocalCache,
     private isOnline: WatchSource<boolean>,
@@ -197,6 +197,11 @@ export class Editing extends Disposable {
       signal.throwIfAborted()
       return this.localCacheHelper.clear()
     })
+  }
+
+  /** Export the composed editor project snapshot, including any persisted draft state. */
+  exportProject(signal?: AbortSignal) {
+    return this.project.export(signal)
   }
 
   /** Apply committed metadata and refresh any pending local draft when its base revision advances. */
@@ -274,6 +279,8 @@ export class Editing extends Disposable {
   }
 
   async flushSaving() {
+    // Wait for pending file-change watchers to mark `dirty` and create `saving`.
+    await nextTick()
     while (this.dirty && this.saving != null) {
       const saving = this.saving
       try {
@@ -281,6 +288,8 @@ export class Editing extends Disposable {
       } catch (error) {
         if (this.saving === saving) throw error
       }
+      // Wait for the saving-state watcher to clear `dirty` or start a follow-up `saving`.
+      await nextTick()
       if (this.saving === saving) return
     }
   }
