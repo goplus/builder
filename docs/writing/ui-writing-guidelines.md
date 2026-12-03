@@ -53,19 +53,6 @@ The squirrel has collected the mushrooms, but the learner’s code doesn’t yet
 
 Start with the result the course verified, then explain what is still missing. Point learners to the relevant code without giving them the answer.
 
-## Delivering copy drafts and reviews
-
-When handing off copy drafts or itemized review findings, use one table row per UI string and display condition. Keep Chinese and English together.
-
-- **Draft:** UI location | Display condition | Chinese copy | English copy | Open questions
-- **Review:** UI location | Display condition | Current Chinese and English copy | Recommendation and rationale | Status
-
-Verify behavior against the implementation. Put unverified behavior in **Open questions** or **Recommendation and rationale**, not in user-facing copy. Put recommendations to keep or change copy in **Recommendation and rationale**.
-
-**Status** tracks the requester’s approval: use **Not reviewed (未审核)** by default and **Accepted (审核采纳)** only after they confirm.
-
-If the request is only for a draft or review, leave product files unchanged unless the requester asks you to apply the copy.
-
 ## Punctuation
 
 - When quoting a name, use “ ” in Chinese and straight double quotes in English. For example: `撤销“移动精灵”` / `Undo "Move sprite"`.
