@@ -5,6 +5,7 @@ import type { Size } from '@/models/common'
 import type { Decorator } from '@/models/spx/tilemap'
 import { normalizeDegree } from '@/utils/utils'
 import { useRenderableImage } from '@/utils/img-rendering'
+import { toMapPosition } from './common'
 
 const props = defineProps<{
   decorator: Decorator
@@ -22,8 +23,7 @@ const config = computed<ImageConfig>(() => {
     draggable: false,
     offsetX: pivot.x,
     offsetY: pivot.y,
-    x: props.mapSize.width / 2 + position.x,
-    y: props.mapSize.height / 2 - position.y,
+    ...toMapPosition(position, props.mapSize),
     rotation: normalizeDegree(rotation - 90),
     scaleX: scale.x,
     scaleY: scale.y

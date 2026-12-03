@@ -124,7 +124,7 @@ import { MapMode } from '@/models/spx/stage'
 import { useEditorCtx } from '@/components/editor/EditorContextProvider.vue'
 import { useCodeEditor } from '@/components/editor/spx-code-editor'
 import NodeTransformer from '@/components/editor/common/viewer/NodeTransformer.vue'
-import { getNodeId } from '@/components/editor/common/viewer/common'
+import { getNodeId, toMapPosition } from '@/components/editor/common/viewer/common'
 import SpriteNode, { type CameraScrollNotifyFn } from '@/components/editor/common/viewer/SpriteNode.vue'
 import SpritePivotMarker from '@/components/editor/common/viewer/SpritePivotMarker.vue'
 import NameLabel, { type LabelTarget } from '@/components/editor/common/viewer/NameLabel.vue'
@@ -177,6 +177,7 @@ const viewportSize = computed(() => editorCtx.project.viewportSize)
 const mapSize = computed(() => editorCtx.project.stage.getMapSize())
 const nodeTransformerRef = ref<InstanceType<typeof NodeTransformer>>()
 const mapOverlaysRef = ref<KonvaNodeInstance<Konva.Group>>()
+// Target bounds use map-layer coordinates (origin at the top left, Y down).
 const labelTarget = shallowRef<LabelTarget | null>(null)
 const hideNameLabel = debounce(() => {
   labelTarget.value = null
@@ -246,8 +247,7 @@ const rulerCursor = computed(() => {
 })
 const rulerSnapTargets = computed(() =>
   editorCtx.project.sprites.map((sprite) => ({
-    x: sprite.x + mapSize.value.width / 2,
-    y: mapSize.value.height / 2 - sprite.y,
+    ...toMapPosition(sprite, mapSize.value),
     heading: sprite.heading
   }))
 )

@@ -13,7 +13,6 @@ export interface LabelTarget {
 }
 
 const props = defineProps<{
-  /** In the stage preview, target bounds use map-layer local coordinates (origin at the top left, Y down). */
   target: LabelTarget
   mapScale: number
 }>()
