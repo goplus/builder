@@ -117,7 +117,7 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
     await enter()
     expect(document.activeElement).toBe(container.element)
     await finishTransition()
-    expect(document.activeElement).toBe(surface.get('.toolbar-zone button').element)
+    expect(document.activeElement).toBe(surface.get('.toolbar-zone .header button').element)
 
     await exit()
     expect(container.classes()).not.toContain('fullscreen')
@@ -135,6 +135,29 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
     expect(document.activeElement).toBe(container.element)
   })
 
+  it('lets touch users reveal and dismiss the controls without leaving fullscreen', async () => {
+    const { surface, container, enter, exit } = mountSurface()
+    await enter(1)
+    await finishTransition()
+    const zone = surface.get('.toolbar-zone')
+    const trigger = zone.get('.toolbar-reveal')
+    expect(trigger.attributes('aria-label')).toBe('Show fullscreen controls')
+    expect(zone.classes()).not.toContain('pinned')
+
+    await trigger.trigger('click')
+    expect(zone.classes()).toContain('pinned')
+    await zone.get('.header button').trigger('click')
+    expect(zone.classes()).not.toContain('pinned')
+    expect(document.activeElement).toBe(container.element)
+    expect(container.classes()).toContain('fullscreen')
+
+    await trigger.trigger('click')
+    await exit()
+    await enter(1)
+    await finishTransition()
+    expect(surface.get('.toolbar-zone').classes()).not.toContain('pinned')
+  })
+
   it('preserves game focus acquired before the opening animation finishes', async () => {
     const { surface, enter } = mountSurface()
     await enter()
@@ -149,7 +172,7 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
     runnerState.value = 'loading'
     await enter()
     await finishTransition()
-    const buttons = surface.findAll<HTMLButtonElement>('.toolbar-zone button')
+    const buttons = surface.findAll<HTMLButtonElement>('.toolbar-zone .header button')
     const guards = surface.findAll<HTMLElement>('span[tabindex="0"]')
     expect(buttons[0].element.disabled).toBe(true)
     expect(document.activeElement).toBe(buttons[1].element)
@@ -164,7 +187,7 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
     const { wrapper, surface, enter, exit } = mountSurface()
     await enter()
     await finishTransition()
-    await surface.findAll('.toolbar-zone button')[1].trigger('click')
+    await surface.findAll('.toolbar-zone .header button')[1].trigger('click')
     expect(wrapper.find('[data-test-id="opener"]').exists()).toBe(false)
 
     await exit()
@@ -217,7 +240,7 @@ describe('ProjectRunnerSurface fullscreen focus', () => {
 
     expect(container.classes()).toContain('fullscreen')
     expect(container.classes()).not.toContain('closing')
-    expect(document.activeElement).toBe(surface.get('.toolbar-zone button').element)
+    expect(document.activeElement).toBe(surface.get('.toolbar-zone .header button').element)
     await exit()
   })
 })

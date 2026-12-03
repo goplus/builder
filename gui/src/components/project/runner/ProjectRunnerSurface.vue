@@ -48,6 +48,7 @@ const runnerRef = ref<InstanceType<typeof ProjectRunner>>()
 const rootRef = ref<HTMLDivElement>()
 const wrapperRef = ref<HTMLDivElement>()
 const toolbarRef = ref<HTMLDivElement | null>(null)
+const toolbarPinned = ref(false)
 const overlayActive = ref(false)
 const overlayVisible = ref(false)
 const initialLoading = ref(false)
@@ -110,7 +111,7 @@ let fullscreenOpener: HTMLElement | null = null
 let focusToolbarOnOpen = false
 
 function focusToolbar(edge: 'first' | 'last') {
-  const buttons = toolbarRef.value?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')
+  const buttons = toolbarRef.value?.querySelectorAll<HTMLButtonElement>('.header button:not(:disabled)')
   const target = buttons?.[edge === 'first' ? 0 : buttons.length - 1] ?? wrapperRef.value
   target?.focus({ preventScroll: true })
 }
@@ -268,6 +269,7 @@ async function openOverlay() {
   const shouldFocusToolbar = focusToolbarOnOpen
   focusToolbarOnOpen = false
 
+  toolbarPinned.value = false
   overlayClosing.value = false
   overlayOpening.value = true
   ensureOverlayMetrics()
@@ -424,6 +426,11 @@ function enterFullscreen(event: MouseEvent) {
   emit('update:fullscreen', true)
 }
 
+function hideToolbar() {
+  toolbarPinned.value = false
+  wrapperRef.value?.focus({ preventScroll: true })
+}
+
 function closeFullscreen() {
   emit('update:fullscreen', false)
 }
@@ -474,10 +481,26 @@ defineExpose({
         '--runner-aspect-ratio': runnerAspectRatio
       }"
     >
-      <div v-if="overlayVisible && !overlayOpening" ref="toolbarRef" class="toolbar-zone">
+      <div
+        v-if="overlayVisible && !overlayOpening"
+        ref="toolbarRef"
+        class="toolbar-zone"
+        :class="{ pinned: toolbarPinned }"
+      >
+        <button
+          type="button"
+          class="toolbar-reveal"
+          tabindex="-1"
+          :aria-label="$t({ en: 'Show fullscreen controls', zh: '显示全屏工具栏' })"
+          @click="toolbarPinned = true"
+        ></button>
         <div class="header">
-          <div class="flex-[1_1_30%]"></div>
-          <div class="toolbar-on-reveal flex-[1_1_40%] truncate text-center">
+          <div class="flex-[1_1_30%]">
+            <UIButton v-if="toolbarPinned" type="neutral" @click="hideToolbar">
+              {{ $t({ en: 'Hide controls', zh: '隐藏工具栏' }) }}
+            </UIButton>
+          </div>
+          <div class="flex-[1_1_40%] truncate text-center">
             {{ project.displayName }}
           </div>
           <div
@@ -488,7 +511,6 @@ defineExpose({
               v-radar="{ name: 'run-button', desc: 'Click to run the project in overlay' }"
               type="primary"
               icon="playHollow"
-              class="toolbar-on-reveal"
               :loading="runButtonLoading"
               @click="handleRunClick"
             >
@@ -498,7 +520,6 @@ defineExpose({
               v-else
               v-radar="{ name: 'rerun-button', desc: 'Click to rerun the project in overlay' }"
               icon="rotate"
-              class="toolbar-on-reveal"
               :disabled="runnerState !== 'running' || stopButtonLoading"
               :loading="rerunButtonLoading && !stopButtonLoading"
               @click="handleRerunClick"
@@ -510,7 +531,6 @@ defineExpose({
               v-radar="{ name: 'stop-button', desc: 'Click to stop the project' }"
               type="neutral"
               icon="end"
-              class="toolbar-on-reveal"
               :loading="stopButtonLoading"
               @click="handleStopClick"
             >
@@ -527,6 +547,7 @@ defineExpose({
                   shape="square"
                   icon="exitFullScreen"
                   class="fullscreen-exit"
+                  :aria-label="$t({ en: 'Exit full screen', zh: '退出全屏' })"
                   @click="closeFullscreen"
                 ></UIButton>
               </template>
@@ -577,6 +598,10 @@ defineExpose({
 }
 
 .runner-wrapper.fullscreen {
+  --toolbar-height: 48px;
+  --toolbar-min-gap: 18px;
+  --toolbar-clearance: var(--toolbar-min-gap);
+  container-type: size;
   position: fixed;
   z-index: 100;
   inset: 0;
@@ -634,27 +659,58 @@ defineExpose({
   background-color: transparent;
 }
 
-/* Pin the hover target to the top edge of the fullscreen surface, above the game. */
+/* The trigger uses only the top margin, never the game iframe. */
 .toolbar-zone {
   position: absolute;
   z-index: 3;
   inset: 0 0 auto;
-  height: 40px;
+  height: clamp(var(--toolbar-min-gap), (100cqh - min(100cqh, 100cqw / var(--runner-aspect-ratio))) / 2, 40px);
 }
 
-.toolbar-zone:hover .header,
-.toolbar-zone:has(:focus-visible) .header {
+.toolbar-reveal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+
+.toolbar-reveal::after {
+  content: '';
+  display: block;
+  width: 32px;
+  height: 4px;
+  margin: auto;
+  border-radius: 2px;
+  background-color: var(--ui-color-grey-600);
+}
+
+.runner-wrapper:has(.toolbar-zone.pinned, .toolbar-zone .header :focus-visible) {
+  --toolbar-clearance: var(--toolbar-height);
+}
+
+.toolbar-zone.pinned .header,
+.toolbar-zone .header:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
+}
+
+@media (hover: hover) {
+  .runner-wrapper:has(.toolbar-zone:hover) {
+    --toolbar-clearance: var(--toolbar-height);
+  }
+
+  .toolbar-zone:hover .header {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .header {
   position: absolute;
   inset: 0 0 auto;
-  height: 48px;
+  height: var(--toolbar-height);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.2s ease;
   padding: 0 16px;
   display: flex;
   align-items: center;
@@ -665,22 +721,6 @@ defineExpose({
   background-color: #fff;
   box-sizing: border-box;
   overflow: hidden;
-}
-
-@media (hover: none) {
-  .toolbar-zone:not(:hover, :has(:focus-visible)) .header {
-    opacity: 1;
-    background-color: transparent;
-    border-bottom-color: transparent;
-  }
-
-  .toolbar-zone:not(:hover, :has(:focus-visible)) .toolbar-on-reveal {
-    opacity: 0;
-  }
-
-  .fullscreen-exit {
-    pointer-events: auto;
-  }
 }
 
 .runner-area {
@@ -709,8 +749,13 @@ defineExpose({
 }
 
 .project-runner-surface.fullscreen .runner-area .runner {
-  width: min(100cqw, 100cqh * var(--runner-aspect-ratio));
+  --runner-fit-width: min(100cqw, max(0px, 100cqh - var(--toolbar-clearance)) * var(--runner-aspect-ratio));
+  position: absolute;
+  width: var(--runner-fit-width);
   height: auto;
+  left: 50%;
+  top: max(var(--toolbar-clearance), (100cqh - var(--runner-fit-width) / var(--runner-aspect-ratio)) / 2);
+  translate: -50% 0;
   aspect-ratio: var(--runner-aspect-ratio);
   overflow: hidden;
 }
