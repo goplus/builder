@@ -75,11 +75,11 @@ withDefaults(
   }
 
   .ui-block-item.ui-block-item-medium {
-    --block-item-size: var(--ui-block-item-size-md);
+    --block-item-size: 88px;
   }
 
   .ui-block-item.ui-block-item-large {
-    --block-item-size: var(--ui-block-item-size-lg);
+    --block-item-size: 140px;
   }
 
   .ui-block-item.ui-block-item-interactive {

@@ -12,6 +12,11 @@ function hasModifier(event: KeyboardEvent) {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
 }
 
+function isEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  return target.isContentEditable || target.matches('input, textarea, select')
+}
+
 function consume(event: KeyboardEvent) {
   event.preventDefault()
   event.stopPropagation()
@@ -28,12 +33,14 @@ const emit = defineEmits<{ change: [Game | null] }>()
 const root = ref<HTMLElement | null>(null)
 const board = ref<SVGSVGElement | null>(null)
 const game = ref<Game | null>(null)
-const layout = computed(() =>
-  game.value == null ? null : gameLayout(game.value, props.viewport.width, props.viewport.height)
-)
+const layout = computed(() => {
+  if (game.value == null) return null
+  const next = gameLayout(game.value, props.viewport.width, props.viewport.height)
+  return next.scale * gameCellSize < 1 ? null : next
+})
+const hasFinished = ref(false)
 let previousFocus: HTMLElement | null = null
 let timer: ReturnType<typeof setInterval> | null = null
-let hasFinished = false
 
 function exit() {
   if (timer != null) clearInterval(timer)
@@ -47,8 +54,16 @@ watch(
   () => props.enabled,
   (enabled) => {
     if (!enabled) return
-    hasFinished = false
+    hasFinished.value = false
     if (game.value?.status === 'won' || game.value?.status === 'caught') exit()
+  }
+)
+
+// Exit immediately when loading stops without completing (e.g. failed) so error UI is never obscured.
+watch(
+  () => props.enabled || Boolean(props.completed),
+  (active) => {
+    if (!active && game.value != null) exit()
   }
 )
 
@@ -56,7 +71,7 @@ watch(
   () => game.value?.status,
   (status, _, onCleanup) => {
     if (status !== 'caught' && status !== 'won') return
-    hasFinished = true
+    hasFinished.value = true
     if (timer != null) clearInterval(timer)
     timer = null
     const timeout = setTimeout(exit, status === 'won' ? 5000 : 600)
@@ -93,17 +108,23 @@ function isShown() {
   return bounds != null && bounds.width !== 0 && bounds.height !== 0 && !document.hidden
 }
 
+function isWithinTopModal() {
+  const modals = document.querySelectorAll('[aria-modal="true"]')
+  const topModal = modals[modals.length - 1]
+  return topModal == null || topModal.contains(root.value)
+}
+
 function acceptsKey(event: KeyboardEvent) {
-  if (!props.enabled || event.defaultPrevented || hasModifier(event) || !isShown()) return false
-  const modal = document.querySelector('[aria-modal="true"]')
-  return modal == null || modal.contains(root.value)
+  if (!props.enabled || event.defaultPrevented || event.isComposing || hasModifier(event) || !isShown()) return false
+  return isWithinTopModal()
 }
 
 function handleResultKey(event: KeyboardEvent) {
-  if (!(event.target instanceof Node) || !root.value?.contains(event.target)) return
+  if (event.defaultPrevented || event.isComposing || hasModifier(event) || !isShown() || !isWithinTopModal()) return
+  if (isEditableTarget(event.target)) return
   if (event.key !== 'Escape' && event.key !== 'Enter') return
   consume(event)
-  if (props.completed) exit()
+  exit()
 }
 
 async function handleGameKey(event: KeyboardEvent) {
@@ -114,7 +135,7 @@ async function handleGameKey(event: KeyboardEvent) {
     return
   }
   const direction = (wasdDirections[event.key.toLowerCase()] ?? event.key) as Direction
-  if (hasFinished || !(direction in directions)) return
+  if (hasFinished.value || !(direction in directions)) return
   if (game.value == null) {
     const grid = gameGrid(props.viewport.width, props.viewport.height)
     if (grid.scale * gameCellSize < 1) return
@@ -132,16 +153,17 @@ async function handleKeydown(event: KeyboardEvent) {
   else if (acceptsKey(event)) await handleGameKey(event)
 }
 
-function handlePageKeydown(event: KeyboardEvent) {
+function handleDocumentKeydown(event: KeyboardEvent) {
+  const inRoot = event.target instanceof Node && root.value?.contains(event.target)
   const pageOwnsFocus = document.activeElement === document.body || document.activeElement === document.documentElement
-  if (pageOwnsFocus && (event.target === document.body || event.target === document.documentElement)) {
-    void handleKeydown(event)
-  }
+  const onPage = pageOwnsFocus && (event.target === document.body || event.target === document.documentElement)
+  if (inRoot || onPage) void handleKeydown(event)
 }
 
-onMounted(() => window.addEventListener('keydown', handlePageKeydown))
+// Listen in capture phase so Escape/Enter dismisses an active game before enclosing UIModal Escape handlers run.
+onMounted(() => document.addEventListener('keydown', handleDocumentKeydown, true))
 onScopeDispose(() => {
-  window.removeEventListener('keydown', handlePageKeydown)
+  document.removeEventListener('keydown', handleDocumentKeydown, true)
   exit()
 })
 </script>
@@ -151,11 +173,15 @@ onScopeDispose(() => {
     ref="root"
     v-radar="{
       name: 'maze-game',
-      desc: 'Use the arrow keys or WASD to start and move.'
+      label: $t({ en: 'Maze game', zh: '迷宫躲避' }),
+      desc: $t({
+        en: 'Use the arrow keys or WASD to start and move.',
+        zh: '使用方向键或 WASD 开始并移动。'
+      })
     }"
     class="absolute inset-0"
     role="group"
-    :tabindex="enabled && game == null ? 0 : -1"
+    :tabindex="enabled && !hasFinished && game == null ? 0 : -1"
     @keydown="handleKeydown"
   >
     <Transition name="characters">
@@ -218,10 +244,7 @@ onScopeDispose(() => {
               '--move-duration': `${gameStepMs * 2}ms`
             }"
           >
-            <path
-              d="M-5 5V0a5 5 0 0 1 10 0v5L2.5 3.5 0 5-2.5 3.5Z"
-              :class="index === 0 ? 'fill-grey-900' : 'fill-grey-800'"
-            />
+            <path d="M-5 5V0a5 5 0 0 1 10 0v5L2.5 3.5 0 5-2.5 3.5Z" class="fill-grey-900" />
             <circle cx="-1.8" cy="0" r="1.3" class="fill-grey-100" />
             <circle cx="1.8" cy="0" r="1.3" class="fill-grey-100" />
           </g>

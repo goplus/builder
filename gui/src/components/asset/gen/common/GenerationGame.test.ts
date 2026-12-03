@@ -152,14 +152,91 @@ describe('GenerationGame', () => {
     game.status = 'won'
     // Wait for the result and score to render.
     await nextTick()
-    expect(wrapper.get('.game-result [role="status"]').attributes('aria-label')).toBe('You made it! Score: 2')
-    await wrapper.setProps({ enabled: false })
+    expect(wrapper.get('.game-result [role="status"] .sr-only').text()).toBe('You made it! Score: 2')
+    await wrapper.setProps({ completed: true, enabled: false })
     await vi.advanceTimersByTimeAsync(4999)
     expect(wrapper.find('.game-result').exists()).toBe(true)
-    await wrapper.setProps({ completed: true })
     await press('Enter', wrapper.get('svg').element)
     expect(wrapper.find('.game-result').exists()).toBe(false)
     expect(wrapper.emitted('change')?.at(-1)).toEqual([null])
     expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ignores keys when a second nested modal is on top, during IME composition, or when hidden', async () => {
+    const { wrapper, press } = setup()
+    const outerModal = document.createElement('div')
+    outerModal.setAttribute('aria-modal', 'true')
+    outerModal.append(wrapper.element)
+    document.body.append(outerModal)
+    onTestFinished(() => outerModal.remove())
+
+    // Stacked confirmation modal on top of the owning modal must block keys.
+    const topModal = document.createElement('div')
+    topModal.setAttribute('aria-modal', 'true')
+    document.body.append(topModal)
+    onTestFinished(() => topModal.remove())
+    expect((await press('ArrowRight')).defaultPrevented).toBe(false)
+    expect(wrapper.find('svg').exists()).toBe(false)
+    topModal.remove()
+
+    // IME composition must not start the game.
+    expect((await press('w', document.body, { isComposing: true })).defaultPrevented).toBe(false)
+    expect(wrapper.find('svg').exists()).toBe(false)
+
+    // Zero-size element must not start the game.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0))
+    expect((await press('ArrowRight')).defaultPrevented).toBe(false)
+    expect(wrapper.find('svg').exists()).toBe(false)
+  })
+
+  it('intercepts Escape before document modal listeners, restores previous focus, and allows dismissing early wins', async () => {
+    const { wrapper, press } = setup()
+    const button = document.createElement('button')
+    document.body.append(button)
+    onTestFinished(() => button.remove())
+
+    // Simulate UIModal's bubble-phase Escape listener on document.
+    const modalEscape = vi.fn()
+    document.addEventListener('keydown', modalEscape)
+    onTestFinished(() => document.removeEventListener('keydown', modalEscape))
+
+    button.focus()
+    const root = wrapper.element as HTMLElement
+    // Start via page focus after tracking previous focus on button.
+    document.body.focus()
+    await press('ArrowRight')
+    expect(document.activeElement).toBe(wrapper.get('svg').element)
+
+    // Clicking outside leaves focus on body; Escape still exits game without triggering modalEscape.
+    document.body.focus()
+    await press('Escape', document.body)
+    expect(wrapper.find('svg').exists()).toBe(false)
+    expect(modalEscape).not.toHaveBeenCalled()
+
+    // Starting from focused root restores focus to root on Escape.
+    root.focus()
+    await press('ArrowRight', root)
+    expect(document.activeElement).toBe(wrapper.get('svg').element)
+    await press('Escape', wrapper.get('svg').element)
+    expect(document.activeElement).toBe(root)
+
+    // Early win (completed=false) can still be dismissed by Escape/Enter even when focus fell to body.
+    await press('ArrowRight', root)
+    const [game] = wrapper.emitted('change')!.at(-1) as [Game]
+    game.status = 'won'
+    // Wait for the result screen to render.
+    await nextTick()
+    document.body.focus()
+    await press('Enter', document.body)
+    expect(wrapper.find('.game-result').exists()).toBe(false)
+    expect(wrapper.attributes('tabindex')).toBe('-1')
+  })
+
+  it('hides the board when the viewport shrinks below drawable size mid-game', async () => {
+    const { wrapper, press } = setup()
+    await press('ArrowRight')
+    expect(wrapper.find('svg').exists()).toBe(true)
+    await wrapper.setProps({ viewport: { width: 100, height: 30 } })
+    expect(wrapper.find('svg').exists()).toBe(false)
   })
 })

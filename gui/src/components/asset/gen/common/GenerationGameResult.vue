@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import { onMounted, onScopeDispose, ref } from 'vue'
 import { useUIVariables } from '@/components/ui'
+import { prepareCanvas } from './dot-field'
 
 defineProps<{ score: number }>()
 const canvas = ref<HTMLCanvasElement | null>(null)
 const ui = useUIVariables()
-let frame = 0
+let frame: number | null = null
 
 onMounted(() => {
   const el = canvas.value
   if (el == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const ctx = el.getContext('2d')
-  if (ctx == null) return
   const { width, height } = el.getBoundingClientRect()
-  if (width === 0 || height === 0) return
-  const ratio = window.devicePixelRatio
-  el.width = Math.round(width * ratio)
-  el.height = Math.round(height * ratio)
-  ctx.scale(ratio, ratio)
+  const ctx = prepareCanvas(el, { width, height })
+  if (ctx == null) return
   // Two short side bursts from the left and right edges.
   const colors = [ui.color.primary.main, ui.color.primary[300], ui.color.yellow.main]
   const particles = Array.from({ length: 64 }, (_, i) => {
@@ -33,9 +29,11 @@ onMounted(() => {
       color: colors[i % colors.length]
     }
   })
-  const started = performance.now()
+  let started: number | null = null
   const draw = (now: number) => {
-    const time = (now - started) / 1000
+    frame = null
+    if (started == null) started = now
+    const time = Math.max(0, (now - started) / 1000)
     ctx.clearRect(0, 0, width, height)
     ctx.globalAlpha = Math.min(1, Math.max(0, (1.6 - time) / 0.5))
     for (const p of particles) {
@@ -51,18 +49,19 @@ onMounted(() => {
   }
   frame = requestAnimationFrame(draw)
 })
-onScopeDispose(() => cancelAnimationFrame(frame))
+onScopeDispose(() => {
+  if (frame != null) cancelAnimationFrame(frame)
+})
 </script>
 
 <template>
   <div class="game-result absolute inset-0 flex items-center justify-center pointer-events-auto">
     <div class="result-backdrop absolute inset-0" aria-hidden="true"></div>
     <canvas ref="canvas" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
-    <div
-      class="result-content relative flex flex-col items-center text-center"
-      role="status"
-      :aria-label="$t({ en: `You made it! Score: ${score}`, zh: `挑战成功，得分 ${score}` })"
-    >
+    <div class="result-content relative flex flex-col items-center text-center" role="status">
+      <span class="sr-only">
+        {{ $t({ en: `You made it! Score: ${score}`, zh: `挑战成功，得分 ${score}` }) }}
+      </span>
       <strong class="result-title font-semibold text-title" aria-hidden="true">
         {{ $t({ en: 'Complete', zh: '通关' }) }}
       </strong>
