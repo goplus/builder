@@ -200,12 +200,8 @@ When working with backend unique string identifiers such as `username`, project 
 
 Read the [Shared Writing Principles](../docs/writing/principles.md) and [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md) before writing or reviewing interface copy.
 
-* For copy-only tasks, return a table with one row per string and display condition. Keep Chinese and English together.
-  * Draft: UI location | Display condition | Chinese copy | English copy | Open questions
-  * Review: UI location | Display condition | Current Chinese and English copy | Recommendation and rationale | Status
-* Verify behavior against the implementation. Put unverified behavior in Open questions or Recommendation and rationale, not in user-facing copy.
-* Status records requester approval: Not reviewed (未审核) by default, Accepted (审核采纳) only when the requester confirms. Put recommendations to keep or change copy in Recommendation and rationale.
-* Edit product files only when explicitly asked to apply the copy.
+* Review new or changed interface copy against both guides and the implementation, including when implementing a feature.
+* Use the guides’ [table format](../docs/writing/ui-writing-guidelines.md#delivering-copy-drafts-and-reviews) when handing off copy drafts or itemized review findings. A feature implementation does not require a table or separate copy approval before proceeding.
 
 ## Browser Compatibility
 
