@@ -18,6 +18,7 @@ import { MapMode } from '@/models/spx/stage'
 import NodeTransformer from '@/components/editor/common/viewer/NodeTransformer.vue'
 import { getNodeId } from '@/components/editor/common/viewer/common'
 import SpriteNode, { type CameraScrollNotifyFn } from '@/components/editor/common/viewer/SpriteNode.vue'
+import SpritePivotMarker from '@/components/editor/common/viewer/SpritePivotMarker.vue'
 import DecoratorNode from '@/components/editor/common/viewer/DecoratorNode.vue'
 import PositionIndicator from '@/components/editor/common/viewer/PositionIndicator.vue'
 import QuickConfigWrapper, {
@@ -396,17 +397,8 @@ const handleSpriteDragMove = throttle(
 )
 
 // quick config
-const localConfigRef = shallowRef<SpriteLocalConfig | null | undefined>(null)
-watch(
-  () => props.selectedSprite,
-  (sprite) => {
-    if (sprite == null) {
-      localConfigRef.value = null
-      return
-    }
-    localConfigRef.value = visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id)
-  },
-  { immediate: true }
+const localConfigRef = computed(
+  () => visibleSpriteLocalConfigs.value.find(({ id }) => id === props.selectedSprite?.id) ?? null
 )
 
 function handleUpdateConfigType(configType: ConfigType) {
@@ -423,7 +415,10 @@ function handleSpriteUpdateTransformOp(op: TransformOp | null) {
   }
 }
 watch(
-  () => [localConfigRef.value?.x, localConfigRef.value?.y, localConfigRef.value?.heading, localConfigRef.value?.size],
+  () => {
+    const sprite = localConfigRef.value
+    return [sprite?.x, sprite?.y, sprite?.heading, sprite?.size]
+  },
   () => {
     nextTick(updateQuickConfigPosDeferred)
   }
@@ -568,16 +563,13 @@ const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
           :decorator="decorator"
           :map-size="mapSize"
         />
-        <!-- Refer to: gui/src/components/editor/preview/stage-viewer/StageViewer.vue -->
         <v-group>
           <SpriteNode
             v-for="localConfig in visibleSpriteLocalConfigs"
             :key="localConfig.id"
             :local-config="localConfig"
             :selected="selectedSprite?.id === localConfig.id"
-            :project="props.project"
             :map-size="mapSize"
-            :map-scale="mapScale"
             :node-ready-map="nodeReadyMap"
             @drag-move="handleSpriteDragMove"
             @drag-end="handleSpriteDragEnd"
@@ -585,6 +577,12 @@ const handleWheel = (e: KonvaEventObject<WheelEvent>) => {
             @update-transform-op="handleSpriteUpdateTransformOp"
           />
         </v-group>
+        <SpritePivotMarker
+          v-if="localConfigRef != null"
+          :position="localConfigRef"
+          :map-size="mapSize"
+          :map-scale="mapScale"
+        />
       </v-layer>
       <v-layer>
         <NodeTransformer
