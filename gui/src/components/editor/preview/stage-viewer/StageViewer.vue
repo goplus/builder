@@ -20,33 +20,37 @@
           :decorator="decorator"
           :map-size="mapSize"
         />
-        <!-- 
-          Why is v-group needed?
-          For example, assuming there are two SpriteNodes, the layer is expected to be [v-rect, v-image, v-image], but the result might be [v-image, v-image, v-rect].
-          This causes the v-rect position to be unexpected, obscuring the v-image.
-          After investigation, it was found that SpriteNode calls zIndex(zIndex) internally. 
-          If zIndex is smaller than the index of v-rect in the layer children, its position will be further forward.
-          When v-rect starts rendering before visibleSprites, the above scenario will occur. 
-          Although vue-konva will correct the order of children in the layer based on the order of vnodes through checkOrder, it is not very stable.
-          So v-group is added so that SpriteNode zIndex(zIndex) does not affect v-rect.
-        -->
         <v-group>
           <SpriteNode
             v-for="localConfig in visibleSpriteLocalConfigs"
-            :ref="setSpriteNodeRef(localConfig.id)"
             :key="localConfig.id"
             :local-config="localConfig"
             :selected="editorCtx.state.selectedSprite?.id === localConfig.id"
-            :project="editorCtx.project"
             :map-size="mapSize"
-            :map-scale="stageScale ?? 1"
             :node-ready-map="nodeReadyMap"
             :simple-mode="simpleMode"
             @drag-move="handleSpriteDragMove"
             @drag-end="handleSpriteDragEnd"
             @selected="handleSpriteSelected(localConfig)"
-            @name-click="handleSpriteNameClick"
+            @mouseenter="showNameLabel"
+            @mouseleave="hideNameLabel"
             @update-transform-op="handleSpriteUpdateTransformOp"
+          />
+        </v-group>
+        <v-group ref="mapOverlaysRef">
+          <SpritePivotMarker
+            v-if="!simpleMode && localConfigRef instanceof SpriteLocalConfig"
+            :position="localConfigRef"
+            :map-size="mapSize"
+            :map-scale="stageScale ?? 1"
+          />
+          <NameLabel
+            v-if="simpleMode && labelTarget != null"
+            :target="labelTarget"
+            :map-scale="stageScale ?? 1"
+            @mouseenter="hideNameLabel.cancel()"
+            @mouseleave="hideNameLabel"
+            @click="handleSpriteNameClick"
           />
         </v-group>
       </v-layer>
@@ -100,17 +104,8 @@
 </template>
 
 <script setup lang="ts">
-import { throttle } from 'lodash'
-import {
-  computed,
-  reactive,
-  ref,
-  shallowReactive,
-  shallowRef,
-  watch,
-  watchEffect,
-  type ComponentPublicInstance
-} from 'vue'
+import { debounce, throttle } from 'lodash'
+import { computed, onUnmounted, reactive, ref, shallowRef, watch, watchEffect } from 'vue'
 import Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import type { StageConfig } from 'konva/lib/Stage'
@@ -129,8 +124,10 @@ import { MapMode } from '@/models/spx/stage'
 import { useEditorCtx } from '@/components/editor/EditorContextProvider.vue'
 import { useCodeEditor } from '@/components/editor/spx-code-editor'
 import NodeTransformer from '@/components/editor/common/viewer/NodeTransformer.vue'
-import { getNodeId } from '@/components/editor/common/viewer/common'
+import { getNodeId, toMapPosition } from '@/components/editor/common/viewer/common'
 import SpriteNode, { type CameraScrollNotifyFn } from '@/components/editor/common/viewer/SpriteNode.vue'
+import SpritePivotMarker from '@/components/editor/common/viewer/SpritePivotMarker.vue'
+import NameLabel, { type LabelTarget } from '@/components/editor/common/viewer/NameLabel.vue'
 import SpriteQuickConfig from '@/components/editor/common/viewer/quick-config/SpriteQuickConfig.vue'
 import WidgetQuickConfig from '@/components/editor/common/viewer/quick-config/WidgetQuickConfig.vue'
 import DecoratorNode from '@/components/editor/common/viewer/DecoratorNode.vue'
@@ -179,14 +176,19 @@ const mapRef = ref<{
 const viewportSize = computed(() => editorCtx.project.viewportSize)
 const mapSize = computed(() => editorCtx.project.stage.getMapSize())
 const nodeTransformerRef = ref<InstanceType<typeof NodeTransformer>>()
-const spriteNodeRefs = shallowReactive(new Map<string, InstanceType<typeof SpriteNode>>())
+const mapOverlaysRef = ref<KonvaNodeInstance<Konva.Group>>()
+// Target bounds use map-layer coordinates (origin at the top left, Y down).
+const labelTarget = shallowRef<LabelTarget | null>(null)
+const hideNameLabel = debounce(() => {
+  labelTarget.value = null
+}, 120)
 
-function setSpriteNodeRef(id: string) {
-  return (el: Element | ComponentPublicInstance | null) => {
-    if (el != null) spriteNodeRefs.set(id, el as InstanceType<typeof SpriteNode>)
-    else spriteNodeRefs.delete(id)
-  }
+function showNameLabel(target: LabelTarget) {
+  hideNameLabel.cancel()
+  labelTarget.value = target
 }
+
+onUnmounted(() => hideNameLabel.cancel())
 
 const nodeReadyMap = reactive(new Map<string, boolean>())
 const mousePos = ref<Pos | null>(null)
@@ -245,8 +247,7 @@ const rulerCursor = computed(() => {
 })
 const rulerSnapTargets = computed(() =>
   editorCtx.project.sprites.map((sprite) => ({
-    x: sprite.x + mapSize.value.width / 2,
-    y: mapSize.value.height / 2 - sprite.y,
+    ...toMapPosition(sprite, mapSize.value),
     heading: sprite.heading
   }))
 )
@@ -528,22 +529,13 @@ const handleSpriteDragMove = throttle(
 )
 
 // quick config
-const localConfigRef = shallowRef<SpriteLocalConfig | WidgetLocalConfig | null | undefined>(null)
-watch(
-  () => [editorCtx.state.selectedSprite, editorCtx.state.selectedWidget] as const,
-  ([sprite, widget]) => {
-    if (sprite == null && widget == null) {
-      localConfigRef.value = null
-      return
-    }
-    if (sprite != null) {
-      localConfigRef.value = visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id)
-    } else if (widget != null) {
-      localConfigRef.value = visibleWidgetLocalConfigs.value.find(({ id }) => id === widget.id)
-    }
-  },
-  { immediate: true }
-)
+const localConfigRef = computed(() => {
+  const sprite = editorCtx.state.selectedSprite
+  if (sprite != null) return visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id) ?? null
+  const widget = editorCtx.state.selectedWidget
+  if (widget != null) return visibleWidgetLocalConfigs.value.find(({ id }) => id === widget.id) ?? null
+  return null
+})
 
 const quickConfigRef = ref<InstanceType<typeof QuickConfigWrapper> | null>(null)
 function handleUpdateConfigType(configType: ConfigType) {
@@ -585,12 +577,6 @@ function ensureCanTakeScreenshot() {
   if (!canTakeScreenshot.value) throw new Error('stage viewer is not renderable for screenshot')
 }
 
-const selectedSpriteNode = computed(() => {
-  const selectedSpriteId = editorCtx.state.selectedSprite?.id
-  if (selectedSpriteId == null) return null
-  return spriteNodeRefs.get(selectedSpriteId) ?? null
-})
-
 async function takeScreenshot(name: string, signal?: AbortSignal) {
   ensureCanTakeScreenshot()
   const stage = await untilNotNull(stageRef, signal)
@@ -603,18 +589,25 @@ async function takeScreenshot(name: string, signal?: AbortSignal) {
       imageSmoothingEnabled: false
     }) as Promise<Blob>
   // Omit editor-only controls when taking screenshot.
-  const takeWithoutPivot = () => {
-    const selectedSprite = selectedSpriteNode.value
-    if (selectedSprite == null) return takeBlob()
-    return selectedSprite.withPivotMarkerHidden(takeBlob)
+  const takeWithoutMapOverlays = () => {
+    const overlays = mapOverlaysRef.value?.getNode()
+    if (overlays == null) return takeBlob()
+    overlays.hide()
+    try {
+      // takeBlob() copies the stage to a separate canvas before returning its promise.
+      // Return without `await` so `finally` can show the overlays while Konva encodes the JPEG from that copy.
+      return takeBlob()
+    } finally {
+      overlays.show()
+    }
   }
   const nodeTransformer = nodeTransformerRef.value
   let blob: Blob
   // Simple Mode does not mount a NodeTransformer.
   if (nodeTransformer == null) {
-    blob = await takeWithoutPivot()
+    blob = await takeWithoutMapOverlays()
   } else {
-    blob = await nodeTransformer.withHidden(takeWithoutPivot)
+    blob = await nodeTransformer.withHidden(takeWithoutMapOverlays)
   }
   return fromBlob(`${name}.jpg`, blob)
 }

@@ -4,13 +4,14 @@ import { Visibility, deleteProject } from '@/apis/project'
 import { useI18n } from '@/utils/i18n'
 import type { SpxProject } from '@/models/spx/project'
 import type { ProjectSerialized } from '@/models/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import type { Editing } from '@/components/editor/editing'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
 import ProjectPublishModal from './ProjectPublishModal.vue'
 import ProjectPublishedModal from './ProjectPublishedModal.vue'
 import ProjectModifyNameModal from './ProjectModifyNameModal.vue'
+import { updateProjectMetadata, writeProject } from './write'
 
 /**
  * Default-project assets live in `./default-project` and are assembled by `createDefaultProject`.
@@ -74,7 +75,7 @@ export function useModifyProjectName() {
   const warningModal = useModal(ModificationWarningModal)
   const modifyNameModal = useModal(ProjectModifyNameModal)
 
-  return async function modifyProjectName(project: SpxProject) {
+  return async function modifyProjectName(project: SpxProject, editing?: Editing) {
     await warningModal({
       radar: { name: 'project-name-warning-modal', desc: 'Warning modal shown before editing project name' },
       title: { en: 'Modify project name', zh: '修改项目名' },
@@ -96,7 +97,7 @@ export function useModifyProjectName() {
       confirmText: { en: 'I understand, let me change the project name', zh: '我已知晓，让我更改项目名' },
       confirmRadar: { name: 'continue-button', desc: 'Click to continue editing project name' }
     })
-    return modifyNameModal({ project })
+    return modifyNameModal({ project, editing })
   }
 }
 
@@ -104,8 +105,12 @@ export function usePublishProject() {
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
-  return async function publishProject(project: SpxProject) {
-    await invokePublishModal({ project })
+  return async function publishProject(
+    /** The project's editable content and its corresponding revision. */
+    project: SpxProject,
+    editing?: Editing
+  ) {
+    await invokePublishModal({ project, editing })
     invokePublishedModal({ project })
   }
 }
@@ -114,14 +119,14 @@ export function useUnpublishProject() {
   const { t } = useI18n()
   const withConfirm = useConfirmDialog()
   // TODO: message for exception
-  async function makePrivate(project: SpxProject) {
-    project.setVisibility(Visibility.Private)
-    const serialized = await project.export()
-    const saved = await cloudHelpers.save(serialized)
-    project.setMetadata(saved.metadata)
+  async function makePrivate(project: SpxProject, editing?: Editing) {
+    await editing?.flushSaving()
+    await writeProject(project, editing, async (applyWriteMetadata) => {
+      applyWriteMetadata(await updateProjectMetadata(project, { visibility: Visibility.Private }))
+    })
   }
 
-  return async function unpublishProject(project: SpxProject) {
+  return async function unpublishProject(project: SpxProject, editing?: Editing) {
     return withConfirm({
       title: t({ en: 'Unpublish project', zh: '取消发布项目' }),
       content: t({
@@ -130,7 +135,7 @@ export function useUnpublishProject() {
       }),
       confirmText: t({ en: 'Unpublish', zh: '取消发布' }),
       cancelText: t({ en: 'Keep public', zh: '保持公开' }),
-      confirmHandler: () => makePrivate(project)
+      confirmHandler: () => makePrivate(project, editing)
     })
   }
 }

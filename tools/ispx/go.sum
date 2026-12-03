@@ -13,8 +13,8 @@ github.com/goplus/reflectx v1.8.3 h1:3RHMj9llbxrYWyz9KUX2e3Hv3+74i3nSlyDbF0U72wk
 github.com/goplus/reflectx v1.8.3/go.mod h1:EXX8KSPTmnb2W1PfyVkDC0Qwet0lYX2h2/S06Vhwrhw=
 github.com/goplus/spbase v0.1.1 h1:dpA9BF3y5zgbbhsTcY/RKYqFbTDcal7VSD8jrZaGJyk=
 github.com/goplus/spbase v0.1.1/go.mod h1:brnD3OJnHtipqob2IsJ3/QzGBf+eOnqXNnHGKpv1irQ=
-github.com/goplus/spx/v4 v4.0.2 h1:SIVLT2R9TCFu38ZsMwaXg7HNxUaPMM/wjw72EsY0rlM=
-github.com/goplus/spx/v4 v4.0.2/go.mod h1:GFF/tPUvWY+A5t1bhV7BQ6NBvP8dGYFfcq0fFCdm+6Q=
+github.com/goplus/spx/v4 v4.0.3 h1:eZ+5/O3fa6l+pyVWzJV61s9FFK/AEu6Lzry9kBpXa6k=
+github.com/goplus/spx/v4 v4.0.3/go.mod h1:GFF/tPUvWY+A5t1bhV7BQ6NBvP8dGYFfcq0fFCdm+6Q=
 github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2 h1:SpduWrptWfj6UdrDnW5mgpSruQdekbD24mP4j7yTsaY=
 github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2/go.mod h1:J0qfRHeleKpB9Sj8KL5Asz6APi2HVOt+atW4bzSUI/0=
 github.com/qiniu/x v1.19.2 h1:pzaORyvHJgr8xZ5OdVQfxnT/WyoGXtpAmRRehDbtTyo=
@@ -58,6 +58,8 @@ golang.org/x/sys v0.0.0-20190412213103-97732733099d/go.mod h1:h1NjWce9XRLGQEsW7w
 golang.org/x/sys v0.0.0-20201119102817-f84b799fce68/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
 golang.org/x/sys v0.0.0-20210423082822-04245dca01da/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
 golang.org/x/sys v0.0.0-20210809222454-d867a43fc93e/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+golang.org/x/sys v0.50.0 h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=
+golang.org/x/sys v0.50.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=
 golang.org/x/term v0.0.0-20201126162022-7de9c90e9dd1/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
 golang.org/x/text v0.3.0/go.mod h1:NqM8EUOU14njkJ3fqMW+pc6Ldnwhi/IjpwHt7yyuwOQ=
 golang.org/x/text v0.3.6/go.mod h1:5Zoc/QRtKVWzQhOtBMvqHzDpF6irO9z98xDceosuGiQ=

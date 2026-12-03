@@ -88,12 +88,14 @@ defineExpose({
   getNode() {
     return transformer.value?.getNode()
   },
-  async withHidden<T>(callback: () => T | Promise<T>): Promise<Awaited<T>> {
-    transformer.value?.getNode().hide()
+  /** Restore the transformer when the callback returns, without awaiting any promise it returns. */
+  withHidden<T>(callback: () => T): T {
+    const node = transformer.value?.getNode()
+    node?.hide()
     try {
-      return await callback()
+      return callback()
     } finally {
-      transformer.value?.getNode().show()
+      node?.show()
     }
   }
 })

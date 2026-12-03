@@ -45,6 +45,9 @@ class SpxProjectWithGens implements IProject {
     private project: SpxProject,
     private genState: GenState
   ) {}
+  get type() {
+    return this.project.type
+  }
   get mutex() {
     return this.project.mutex
   }
@@ -53,6 +56,9 @@ class SpxProjectWithGens implements IProject {
   }
   get name() {
     return this.project.name
+  }
+  get revision() {
+    return this.project.revision
   }
   setMetadata(metadata: PartialMetadata) {
     return this.project.setMetadata(metadata)

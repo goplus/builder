@@ -14,11 +14,15 @@ export const projectInstructionsMaxLength = 400
 
 export enum ProjectType {
   /** 2D game project based on spx. */
-  Game = 'game'
+  Game = 'game',
+  /** Copilot guides learners step by step through tasks in the XBuilder UI. */
+  GuidedCourse = 'guided-course',
+  /** Course code sets goals that learners work toward by editing the course project. */
+  PlaygroundCourse = 'playground-course'
 }
 
 export function isSupportedProjectType(type: string | null | undefined): boolean {
-  return type === ProjectType.Game
+  return type === ProjectType.Game || type === ProjectType.GuidedCourse || type === ProjectType.PlaygroundCourse
 }
 
 /** Source of extra settings of the project. */
@@ -61,7 +65,7 @@ export type ProjectData = {
   type: ProjectType
   /** Display name of the project */
   displayName: string
-  /** Monotonically increasing identifier of the project's editable state */
+  /** Monotonically increasing revision of the project's editable state and releases */
   revision: number
   /** File paths and their corresponding universal URLs associated with the project */
   files: FileCollection
@@ -107,7 +111,10 @@ export type UpdateProjectParams = Prettify<
       ProjectData,
       'files' | 'visibility' | 'name' | 'displayName' | 'description' | 'instructions' | 'thumbnail' | 'extraSettings'
     >
-  >
+  > & {
+    /** Revision of the project state on which this update is based. */
+    expectedRevision: number
+  }
 >
 
 export function updateProject(owner: string, name: string, params: UpdateProjectParams, signal?: AbortSignal) {

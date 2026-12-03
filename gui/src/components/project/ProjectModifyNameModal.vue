@@ -9,19 +9,22 @@ import {
   useForm,
   type FormValidationResult
 } from '@/components/ui'
-import { isProjectNameTaken, projectNameMaxLength, updateProject } from '@/apis/project'
+import { isProjectNameTaken, projectNameMaxLength } from '@/apis/project'
 import type { SpxProject } from '@/models/spx/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
+import type { Editing } from '@/components/editor/editing'
+import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'writeToCloud'>
   visible: boolean
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [string]
+  resolved: []
 }>()
 
 const { t } = useI18n()
@@ -37,18 +40,15 @@ function handleCancel() {
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const project = props.project
-    const owner = project.owner
-    const oldName = project.name
-    if (owner == null || oldName == null) throw new Error('Project owner or name is not loaded')
     const nextName = form.value.name.trim()
-    if (nextName === currentName.value) {
-      emit('resolved', nextName)
-      return nextName
+    if (nextName !== currentName.value) {
+      const { project, editing } = props
+      await editing?.flushSaving()
+      await writeProject(project, editing, async (applyWriteMetadata) => {
+        applyWriteMetadata(await updateProjectMetadata(project, { name: nextName }))
+      })
     }
-    const saved = await updateProject(owner, oldName, { name: nextName })
-    emit('resolved', saved.name)
-    return saved.name
+    emit('resolved')
   },
   { en: 'Failed to update project name', zh: '更新项目名失败' }
 )

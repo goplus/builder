@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import * as lsp from 'vscode-languageserver-protocol'
 import { parseGoxMod } from '@/utils/xgo/gox-mod'
 import { fromText } from '@/models/common/file'
-import { ResourceReferenceKind } from '../common'
+import { ResourceReferenceKind, type ITextDocument } from '../common'
+import { CompletionProvider } from '../completion'
+import { DocumentBase } from '../document-base'
 import type { IXGoProject } from '../project'
 import type { PropertyRenamedEvent } from './types'
+import type { RequestMessage, ResponseMessage } from './spxls'
 import type { MainMessage, WorkerMessage } from './worker'
 import { XGoLSPClient } from './xgo-lsp-client'
 
@@ -20,7 +24,10 @@ function createProject(
   }
 }
 
-async function startClient(project = createProject()) {
+async function startClient(
+  project = createProject(),
+  replyTo?: (request: RequestMessage) => Pick<ResponseMessage, 'result' | 'error'> | null
+) {
   const sent: MainMessage[] = []
   const workers: LanguageWorker[] = []
   class LanguageWorker extends EventTarget {
@@ -37,7 +44,9 @@ async function startClient(project = createProject()) {
         message: {
           jsonrpc: '2.0',
           id: message.message.id,
-          result: message.message.method === 'initialize' ? { capabilities: {} } : null
+          ...(replyTo?.(message.message) ?? {
+            result: message.message.method === 'initialize' ? { capabilities: {} } : null
+          })
         }
       }
       queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data: reply })))
@@ -75,6 +84,156 @@ describe('XGo language client', () => {
     }
     await client.textDocumentCodeAction({}, params)
     expect(sent.at(-1)).toMatchObject({ type: 'lsp', message: { method: 'textDocument/codeAction', params } })
+  })
+
+  describe('completion documentation', () => {
+    const params = {
+      textDocument: { uri: 'file:///main.gox' },
+      position: { line: 0, character: 0 }
+    }
+
+    it.each([
+      { state: 'enabled', completionProvider: { resolveProvider: true } },
+      { state: 'disabled', completionProvider: { resolveProvider: false } },
+      { state: 'omitted', completionProvider: {} }
+    ])('honors resolveProvider when $state', async ({ completionProvider }) => {
+      const supportsResolve = completionProvider.resolveProvider === true
+      const item = {
+        label: 'Sprintf',
+        sortText: '01',
+        ...(supportsResolve ? { data: ['opaque', '9007199254740993'] } : { documentation: 'Inline documentation' })
+      }
+      const { client, sent } = await startClient(createProject(), (request) => {
+        switch (request.method) {
+          case 'initialize':
+            return { result: { capabilities: { completionProvider } } }
+          case 'textDocument/completion':
+            return { result: [item] }
+          case 'completionItem/resolve':
+            return { result: { ...item, documentation: 'Resolved documentation' } }
+          default:
+            return null
+        }
+      })
+      const initialize = sent.find((message) => message.type === 'lsp' && message.message.method === 'initialize')
+      expect(initialize).toMatchObject({
+        message: {
+          params: {
+            capabilities: {
+              textDocument: { completion: { completionItem: { resolveSupport: { properties: ['documentation'] } } } }
+            }
+          }
+        }
+      })
+
+      const list = await client.getCompletionList({}, params)
+      expect(list.items).toEqual([item])
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'textDocument/completion' } })
+      const { documentationResolver } = list
+      if (!supportsResolve) {
+        expect(documentationResolver).toBeNull()
+        return
+      }
+
+      expect(await documentationResolver?.({}, list.items[0])).toBe('Resolved documentation')
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'completionItem/resolve', params: item } })
+    })
+
+    it('resolves an item without data on demand and caches missing documentation', async () => {
+      const rawItem: lsp.CompletionItem = { label: 'case', kind: lsp.CompletionItemKind.Keyword }
+      const { client, sent } = await startClient(createProject(), (request) => {
+        switch (request.method) {
+          case 'initialize':
+            return { result: { capabilities: { completionProvider: { resolveProvider: true } } } }
+          case 'textDocument/completion':
+            return { result: [rawItem] }
+          case 'completionItem/resolve':
+            return { result: request.params }
+          default:
+            return null
+        }
+      })
+      const provider = new CompletionProvider(client, new DocumentBase())
+      const textDocument = { id: params.textDocument, getLineContent: () => '' } as unknown as ITextDocument
+      const signal = new AbortController().signal
+      const {
+        items: [item]
+      } = await provider.provideCompletion({ textDocument, signal }, { line: 1, column: 1 })
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'textDocument/completion' } })
+
+      expect(await item.resolveDocumentation?.(signal)).toBeNull()
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'completionItem/resolve', params: rawItem } })
+
+      const sentBeforeRevisit = sent.length
+      expect(await item.resolveDocumentation?.(signal)).toBeNull()
+      expect(sent).toHaveLength(sentBeforeRevisit)
+    })
+
+    it('resolves documentation using the session that retried completion', async ({ onTestFinished }) => {
+      const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      onTestFinished(() => warning.mockRestore())
+      const item = { label: 'Sprintf', data: '456' }
+      let initializeCount = 0
+      const { client, sent } = await startClient(createProject(), (request) => {
+        switch (request.method) {
+          case 'initialize':
+            initializeCount++
+            return { result: { capabilities: { completionProvider: { resolveProvider: initializeCount > 1 } } } }
+          case 'textDocument/completion':
+            return initializeCount === 1
+              ? { error: { code: lsp.ErrorCodes.ServerNotInitialized, message: 'Server not initialized' } }
+              : { result: [item] }
+          case 'completionItem/resolve':
+            return { result: { ...item, documentation: 'Resolved documentation' } }
+          default:
+            return null
+        }
+      })
+
+      const requestStart = sent.length
+      const { items, documentationResolver } = await client.getCompletionList({}, params)
+      expect(sent.slice(requestStart).filter((message) => message.type === 'lsp')).toMatchObject([
+        { message: { method: 'textDocument/completion', params } },
+        { message: { method: 'initialize' } },
+        { message: { method: 'initialized' } },
+        { message: { method: 'textDocument/completion', params } }
+      ])
+      expect(items).toEqual([item])
+      expect(await documentationResolver?.({}, items[0])).toBe('Resolved documentation')
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'completionItem/resolve', params: item } })
+    })
+
+    it('drops a resolve reference after the language server restarts', async ({ onTestFinished }) => {
+      const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      onTestFinished(() => warning.mockRestore())
+      const item = { label: 'Sprintf', data: '123' }
+      let restarted = false
+      const { client, sent } = await startClient(createProject(), (request) => {
+        switch (request.method) {
+          case 'initialize':
+            restarted = false
+            return { result: { capabilities: { completionProvider: { resolveProvider: true } } } }
+          case 'textDocument/completion':
+            return { result: [item] }
+          case 'completionItem/resolve':
+            return restarted
+              ? { error: { code: lsp.ErrorCodes.ServerNotInitialized, message: 'Server not initialized' } }
+              : { result: { ...item, documentation: 'Resolved documentation' } }
+          default:
+            return null
+        }
+      })
+      const oldList = await client.getCompletionList({}, params)
+      restarted = true
+      expect(await oldList.documentationResolver?.({}, oldList.items[0])).toBeNull()
+      expect(sent.at(-1)).toMatchObject({ message: { method: 'completionItem/resolve' } })
+
+      const currentList = await client.getCompletionList({}, params)
+      const sentBeforeStaleResolve = sent.length
+      expect(await oldList.documentationResolver?.({}, oldList.items[0])).toBeNull()
+      expect(sent).toHaveLength(sentBeforeStaleResolve)
+      expect(await currentList.documentationResolver?.({}, currentList.items[0])).toBe('Resolved documentation')
+    })
   })
 
   it('serializes framework configuration before sending it to the Worker', async () => {

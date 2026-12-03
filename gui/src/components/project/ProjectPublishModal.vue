@@ -10,10 +10,13 @@ import { cloudHelpers } from '@/models/common/cloud'
 import type { SpxProject } from '@/models/spx/project'
 import { isProjectUsingAIInteraction } from '@/utils/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
+import type { Editing } from '@/components/editor/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
+import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'writeToCloud'>
   visible: boolean
 }>()
 
@@ -74,19 +77,27 @@ function generateReleaseName() {
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const project = props.project
-    project.setVisibility(Visibility.Public)
-    project.setDescription(form.value.projectDescription)
-    project.setInstructions(form.value.projectInstructions)
-    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true) // Ensure AI description is available if needed
-    const serialized = await project.export()
-    const saved = await cloudHelpers.save(serialized)
-    const { owner, name, revision } = saved.metadata
-    project.setMetadata(saved.metadata)
-    await createProjectRelease(owner, name, {
-      name: generateReleaseName(),
-      description: form.value.releaseDescription,
-      projectRevision: revision
+    const { project, editing } = props
+    const { projectDescription, projectInstructions, releaseDescription } = form.value
+    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, project.getSignal())
+    await writeProject(project, editing, async (applyWriteMetadata) => {
+      // Use the game export for the release. Autosave also persists in-progress generation tasks.
+      const serialized = await project.export()
+      const { metadata } = await cloudHelpers.save(serialized)
+      applyWriteMetadata(metadata)
+      const updated = await updateProjectMetadata(project, {
+        visibility: Visibility.Public,
+        description: projectDescription,
+        instructions: projectInstructions
+      })
+      applyWriteMetadata(updated)
+      const { owner, name, revision } = updated
+      const release = await createProjectRelease(owner, name, {
+        name: generateReleaseName(),
+        description: releaseDescription,
+        expectedProjectRevision: revision
+      })
+      applyWriteMetadata({ revision: release.projectRevision })
     })
     emit('resolved')
   },

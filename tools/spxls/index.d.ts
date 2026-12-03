@@ -47,8 +47,10 @@ declare global {
    *                       relative to the workspace root. This will be called whenever the language server needs to
    *                       access the file system.
    *
-   * @param messageReplier - Function called when the language server needs to reply to the client. The client should
-   *                        handle these messages according to the LSP specification.
+   * @param messageReplier - Function called to send responses and notifications to the client. Forward each message
+   *                        before returning. The server ignores return values, including Promises. A synchronous
+   *                        exception marks delivery as failed. For responses, the server may then send an error
+   *                        response for the same request.
    *
    * @param options - Instance configuration. Omitted fields use builtin class frameworks and embedded package data.
    */
