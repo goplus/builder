@@ -5,9 +5,8 @@ import { usePageTitle } from '@/utils/utils'
 import { useCourse } from '@/stores/course'
 import { useSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
-import { UIDetailedLoading, UIError } from '@/components/ui'
+import CourseStartView from './CourseStartView.vue'
 
 const props = defineProps<{
   courseSeriesIdInput: string
@@ -40,19 +39,5 @@ const allQueryRet = useQuery({
 </script>
 
 <template>
-  <section class="h-full w-full flex flex-col bg-grey-300">
-    <header class="flex-none">
-      <EditorNavbar :project="null" :state="null">
-        <template #project-menu />
-      </EditorNavbar>
-    </header>
-    <main class="flex-[1_1_0] flex items-center justify-center">
-      <UIDetailedLoading v-if="allQueryRet.isLoading.value" :percentage="allQueryRet.progress.value.percentage">
-        <span>{{ $t(allQueryRet.progress.value.desc ?? { zh: '跳转中...', en: 'Redirecting...' }) }}</span>
-      </UIDetailedLoading>
-      <UIError v-else-if="allQueryRet.error.value != null" :retry="allQueryRet.refetch">
-        {{ $t(allQueryRet.error.value.userMessage) }}
-      </UIError>
-    </main>
-  </section>
+  <CourseStartView :query="allQueryRet" />
 </template>

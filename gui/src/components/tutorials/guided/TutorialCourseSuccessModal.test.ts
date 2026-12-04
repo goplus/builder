@@ -24,11 +24,31 @@ describe('Guided course completion', () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   afterEach(() => client.clear())
 
+  it('shows standalone completion with the session title', async () => {
+    const wrapper = mount(TutorialCourseSuccessModal, {
+      props: {
+        visible: true,
+        course: { id: 'project', seriesID: null, owner: 'alice', name: 'course', displayName: 'First lesson' }
+      },
+      global: {
+        plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
+        directives: { radar: {} }
+      }
+    })
+    try {
+      await flushPromises()
+      expect(wrapper.text()).toContain('First lesson course completed')
+      expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Close', 'Browse all courses'])
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
   it('reads course details by ID after the session ends and follows cached title and order changes', async () => {
     mocks.course.mockResolvedValue({ id: 'done', title: 'Original title' })
     mocks.series.mockResolvedValue({ id: 'series', courseIDs: ['done', 'old-next'] })
     const wrapper = mount(TutorialCourseSuccessModal, {
-      props: { visible: true, courseID: 'done', seriesID: 'series' },
+      props: { visible: true, course: { id: 'done', seriesID: 'series' } },
       global: {
         plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
         directives: { radar: {} }

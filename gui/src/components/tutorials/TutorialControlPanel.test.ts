@@ -119,6 +119,7 @@ describe('tutorial course dropdown', () => {
     mocks.tutorial = reactive({
       currentCourse: { id: 'b', seriesID: 'series', kind: 'guided', state: CourseState.InProgress },
       startCourse: vi.fn(),
+      restartCurrentCourse: vi.fn(),
       endCurrentCourse: vi.fn(),
       isCurrentCourseInInitialState: vi.fn().mockReturnValue(false)
     })
@@ -139,6 +140,25 @@ describe('tutorial course dropdown', () => {
     expect(heading.attributes('title')).toBe('Renamed series')
   })
 
+  it('shows standalone controls and the project title for a course outside a series', async () => {
+    mocks.tutorial.currentCourse = {
+      id: 'p',
+      seriesID: null,
+      owner: 'alice',
+      name: 'course',
+      displayName: 'My lesson',
+      kind: 'guided',
+      state: CourseState.InProgress
+    }
+    const wrapper = mountPanel()
+    expect(mocks.seriesSource!()).toBeNull()
+    expect(wrapper.get('header span').text()).toBe('My lesson')
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Exit course', 'Restart course'])
+    await wrapper.get('footer button').trigger('click')
+    await flushPromises()
+    expect(mocks.tutorial.restartCurrentCourse).toHaveBeenCalledOnce()
+  })
+
   it('shows all units and courses in order, retaining active state and restart', async () => {
     const wrapper = mountPanel()
     await flushPromises()
@@ -156,7 +176,7 @@ describe('tutorial course dropdown', () => {
     expect(mocks.scrollIntoView).toHaveBeenCalled()
     await wrapper.get('[aria-current="step"] button').trigger('click')
     await flushPromises()
-    expect(mocks.tutorial.startCourse).toHaveBeenCalledWith('series', 'b')
+    expect(mocks.tutorial.restartCurrentCourse).toHaveBeenCalledOnce()
   })
 
   it('follows the current series and accepts the course being cleared before unmount', async () => {
@@ -361,7 +381,7 @@ describe('tutorial course dropdown', () => {
       name: 'restart',
       leavesPage: true,
       trigger: (wrapper: ReturnType<typeof mountPanel>) => wrapper.get('[aria-current="step"] button').trigger('click'),
-      done: () => expect(mocks.tutorial.startCourse).toHaveBeenCalledWith('series', 'b')
+      done: () => expect(mocks.tutorial.restartCurrentCourse).toHaveBeenCalledOnce()
     }
   ]
 

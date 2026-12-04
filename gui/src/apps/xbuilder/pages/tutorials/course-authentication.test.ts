@@ -137,6 +137,7 @@ async function openPage(destination: string, lang: 'en' | 'zh' = 'en') {
       renderStubDefaultSlot: true,
       mocks: { $t: (message: { en: string }) => message.en },
       stubs: {
+        CourseStartView: false,
         PagedCourseList: defineComponent({
           setup(_props, { slots }) {
             return () => slots.course?.({ course: mocks.course })

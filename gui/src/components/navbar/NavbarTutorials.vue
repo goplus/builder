@@ -26,8 +26,8 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${course?.title ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${course?.title ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
@@ -57,5 +57,8 @@ import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vu
 
 const tutorial = useTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
-const { data: course } = useCourse(() => currentCourse.value?.id ?? null)
+const { data: course } = useCourse(() => (currentCourse.value?.seriesID != null ? currentCourse.value.id : null))
+const courseTitle = computed(() =>
+  currentCourse.value?.seriesID === null ? currentCourse.value.displayName : course.value?.title
+)
 </script>

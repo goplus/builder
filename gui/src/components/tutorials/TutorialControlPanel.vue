@@ -35,6 +35,8 @@ const activeCourseState = computed(() => (props.editingCourse != null ? null : t
 const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
 const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
 
+const standaloneCourse = computed(() => (activeCourse.value?.seriesID === null ? activeCourse.value : null))
+const heading = computed(() => standaloneCourse.value?.displayName ?? courseSeries.value?.title)
 const units = computed(() => (courseSeries.value == null ? [] : getSeriesUnits(courseSeries.value)))
 const courseGroups = computed(() => {
   const coursesByID = new Map(
@@ -55,7 +57,7 @@ const signal = getCleanupSignal(onBeforeUnmount)
 onMounted(async () => {
   try {
     const activeCourseID = activeCourse.value?.id
-    if (activeCourseID == null) return
+    if (activeCourseID == null || standaloneCourse.value != null) return
     const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseID === activeCourseID), signal)
     if (!signal.aborted) row.scrollIntoView()
   } catch (error) {
@@ -110,7 +112,7 @@ const { fn: handleReturnSeries } = useMessageHandle(
       return
     }
     const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
+    if (currentCourse?.seriesID == null) return
     const confirmed = await confirmCourseAction(
       { en: 'Back to series courses', zh: '返回系列课程' },
       { leavingPage: true }
@@ -137,7 +139,7 @@ const { fn: handleSelectCourse } = useMessageHandle(
       return
     }
     const currentCourse = tutorial.currentCourse
-    if (currentCourse == null || courseID === currentCourse.id) return
+    if (currentCourse?.seriesID == null || courseID === currentCourse.id) return
     const confirmed = await confirmCourseAction(
       { en: `Start course ${courseTitle}`, zh: `开始课程 ${courseTitle}` },
       { leavingPage: true }
@@ -165,7 +167,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse.seriesID, currentCourse.id)
+    await tutorial.restartCurrentCourse()
   },
   { en: 'Failed to restart course', zh: '重新开始课程失败' }
 )
@@ -177,9 +179,9 @@ const { fn: handleRestartCourse } = useMessageHandle(
       <span
         class="min-w-0 truncate pr-2 text-base font-medium text-text"
         :class="{ 'max-w-60': editingCourse != null }"
-        :title="courseSeries?.title"
+        :title="heading"
       >
-        {{ courseSeries?.title }}
+        {{ heading }}
       </span>
       <UIButton
         v-if="editingCourse == null"
@@ -195,7 +197,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
 
     <div class="mx-2 my-1 h-px flex-none bg-dividing-line-2"></div>
 
-    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
+    <div v-if="standaloneCourse == null" class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
       <UILoading v-if="seriesWithCoursesQuery.isLoading.value" class="h-24" />
       <UIError v-else-if="seriesWithCoursesQuery.error.value != null" :retry="seriesWithCoursesQuery.refetch">
         {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
@@ -222,7 +224,17 @@ const { fn: handleRestartCourse } = useMessageHandle(
     </div>
 
     <footer class="flex-none p-2">
+      <UIButton
+        v-if="standaloneCourse != null"
+        v-radar="{ name: 'restart-course-button', desc: 'Restart the current course' }"
+        class="w-full"
+        type="secondary"
+        @click="handleRestartCourse"
+      >
+        {{ $t({ en: 'Restart course', zh: '重新开始课程' }) }}
+      </UIButton>
       <button
+        v-else
         v-radar="{
           name: 'back-to-series-courses-button',
           desc:

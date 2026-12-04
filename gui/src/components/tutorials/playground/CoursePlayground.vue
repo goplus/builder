@@ -8,7 +8,6 @@ import { QueryMode, composeQuery, useQuery, type QueryRet } from '@/utils/query'
 import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
 import { useSignedIn } from '@/stores/user'
 import { cloudHelpers } from '@/models/common/cloud'
-import type { TutorialProject } from '@/models/tutorial/project'
 import { useCopilot } from '@/components/copilot/context'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
@@ -24,13 +23,13 @@ import ProjectEditor from '@/components/editor/ProjectEditor.vue'
 import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
-import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
+import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions, PlaygroundProject } from './program'
 import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
 import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
 import { PlaygroundCourseSession } from './session'
 
 const props = defineProps<{
-  projectQueryRet: QueryRet<TutorialProject>
+  projectQueryRet: QueryRet<PlaygroundProject>
   /** Navigation scoped to this Course Playground. */
   router: IScopedRouter
 }>()
@@ -167,7 +166,7 @@ useRegisterLoading(loading)
       <EditorNavbar
         :project="session?.project.project ?? null"
         :state="session?.editorState ?? null"
-        :title="projectQueryRet.data.value?.title"
+        :title="session?.title"
       >
         <template #project-menu>
           <UIMenuGroup :disabled="session == null">

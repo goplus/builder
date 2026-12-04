@@ -14,12 +14,13 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: Course
-  series: CourseSeries
+  course: Pick<Course, 'id' | 'title'>
+  series?: CourseSeries
   feedback: string | null
 }>()
 
 const hasNextCourse = computed(() => {
+  if (props.series == null) return false
   const courseIndex = props.series.courseIDs.indexOf(props.course.id)
   return courseIndex >= 0 && courseIndex < props.series.courseIDs.length - 1
 })
@@ -76,13 +77,19 @@ const emit = defineEmits<{
             {{ $t({ en: 'Try again', zh: '再试一次' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'course-exit', desc: 'Return to the Course Series' }"
+            v-radar="{ name: 'course-exit', desc: 'Leave the completed course' }"
             type="white"
             size="large"
             class="w-full!"
             @click="emit('resolved', 'exit')"
           >
-            {{ $t({ en: 'Back to course series', zh: '返回系列课程' }) }}
+            {{
+              $t(
+                series == null
+                  ? { en: 'Back to course', zh: '返回课程详情' }
+                  : { en: 'Back to course series', zh: '返回系列课程' }
+              )
+            }}
           </UIButton>
         </div>
       </div>
