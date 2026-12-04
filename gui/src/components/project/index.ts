@@ -6,6 +6,7 @@ import { useI18n } from '@/utils/i18n'
 import type { SpxProject } from '@/models/spx/project'
 import type { ProjectSerialized } from '@/models/project'
 import type { Editing } from '@/components/editor/editing'
+import type { GenState } from '@/components/editor/gen'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
@@ -103,14 +104,31 @@ export function useModifyProjectName() {
 }
 
 export function usePublishProject() {
+  const { t } = useI18n()
+  const withConfirm = useConfirmDialog()
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
   return async function publishProject(
     /** The project's editable content and its corresponding revision. */
     project: SpxProject,
-    editing?: Editing
+    editing?: Editing,
+    genState?: Pick<GenState, 'hasDrafts'>
   ) {
+    if (genState?.hasDrafts) {
+      await withConfirm({
+        title: t({
+          en: 'Continue publishing with unfinished asset drafts?',
+          zh: '存在未完成的素材草稿，要继续发布吗？'
+        }),
+        content: t({
+          en: 'Continuing will keep these drafts in your project. They will not be shown in public or remixed projects.',
+          zh: '继续发布将保留这些草稿，且不会在公开项目或改编项目中显示。'
+        }),
+        cancelText: t({ en: 'Cancel', zh: '取消' }),
+        confirmText: t({ en: 'Continue', zh: '继续发布' })
+      })
+    }
     await invokePublishModal({ project, editing })
     invokePublishedModal({ project }).catch(capture)
   }

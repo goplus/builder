@@ -127,4 +127,29 @@ describe('GenState', () => {
       expect(backdropGens[2].settings.name).toBe('castle3')
     })
   })
+
+  describe('hasDrafts and clear', () => {
+    it('tracks unfinished sprite and backdrop drafts and clears them', () => {
+      const i18n = createI18n({ lang: 'en' })
+      const project = makeSpxProject()
+      const genState = new GenState(i18n, project)
+
+      expect(genState.hasDrafts).toBe(false)
+
+      const spriteGen = new SpriteGen(i18n, project, { settings: { name: 'Hero' } })
+      genState.addSprite(spriteGen)
+      expect(genState.hasDrafts).toBe(true)
+
+      genState.removeSprite(spriteGen.id)
+      expect(genState.hasDrafts).toBe(false)
+
+      genState.addBackdrop(new BackdropGen(i18n, project, { settings: { name: 'Forest' } }))
+      expect(genState.hasDrafts).toBe(true)
+
+      genState.clear()
+      expect(genState.hasDrafts).toBe(false)
+      expect(genState.sprites).toHaveLength(0)
+      expect(genState.backdrops).toHaveLength(0)
+    })
+  })
 })

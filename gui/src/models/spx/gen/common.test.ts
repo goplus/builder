@@ -4,7 +4,7 @@ import { promiseForSignal } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
 import { setupAigcMock } from './aigc-mock'
-import { majorityOf, Phase, Task, TaskException } from './common'
+import { isGenDraftFilePath, majorityOf, Phase, Task, TaskException, withoutGenDraftFiles } from './common'
 
 const aigcMock = setupAigcMock()
 
@@ -216,5 +216,44 @@ describe('majorityOf', () => {
 
   it('returns null for empty array', () => {
     expect(majorityOf([])).toBeNull()
+  })
+})
+
+describe('generation draft file filtering', () => {
+  it('identifies editor-only asset generation draft paths', () => {
+    expect(isGenDraftFilePath('assets/sprite-gens/Hero/index.json')).toBe(true)
+    expect(isGenDraftFilePath('assets/backdrop-gens/Forest/index.json')).toBe(true)
+    expect(isGenDraftFilePath('gen/assets/sprites/Hero/costumes/idle/image.png')).toBe(true)
+    expect(isGenDraftFilePath('gen/sprite-resources/index.json')).toBe(true)
+    expect(isGenDraftFilePath('gen/reference_image.png')).toBe(true)
+    expect(isGenDraftFilePath('/assets/sprite-gens/Hero/index.json')).toBe(true)
+    expect(isGenDraftFilePath('./gen/assets/backdrops/Sky/image.png')).toBe(true)
+    expect(isGenDraftFilePath('assets\\sprite-gens\\Hero\\index.json')).toBe(true)
+    expect(isGenDraftFilePath('assets/sprites/../sprite-gens/Hero/index.json')).toBe(true)
+
+    expect(isGenDraftFilePath('main.spx')).toBe(false)
+    expect(isGenDraftFilePath('assets/index.json')).toBe(false)
+    expect(isGenDraftFilePath('assets/sprites/Hero/index.json')).toBe(false)
+    expect(isGenDraftFilePath('assets/sprites/gen/index.json')).toBe(false)
+    expect(isGenDraftFilePath('assets/sprite-gens-extra/index.json')).toBe(false)
+    expect(isGenDraftFilePath('builder-ai-description.md')).toBe(false)
+  })
+
+  it('strips generation draft paths without mutating the original map', () => {
+    const source = {
+      'main.spx': 'kodo://main',
+      'assets/index.json': 'kodo://index',
+      'assets/sprite-gens/Hero/index.json': 'kodo://sprite-gen',
+      'assets/backdrop-gens/Forest/index.json': 'kodo://backdrop-gen',
+      'gen/assets/sprites/Hero/image.png': 'kodo://gen-media',
+      'builder-ai-description.md': 'kodo://ai'
+    }
+    const filtered = withoutGenDraftFiles(source)
+    expect(filtered).toEqual({
+      'main.spx': 'kodo://main',
+      'assets/index.json': 'kodo://index',
+      'builder-ai-description.md': 'kodo://ai'
+    })
+    expect(Object.keys(source)).toContain('assets/sprite-gens/Hero/index.json')
   })
 })

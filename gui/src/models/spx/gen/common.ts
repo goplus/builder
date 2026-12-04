@@ -321,6 +321,32 @@ export class Task<T extends TaskType> extends Disposable {
   }
 }
 
+const genDraftDirs = ['assets/sprite-gens', 'assets/backdrop-gens', 'gen'] as const
+
+function normalizeFilePath(filePath: string) {
+  const segments: string[] = []
+  for (const segment of filePath.replace(/\\/g, '/').split('/')) {
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') {
+      segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  return segments.join('/')
+}
+
+/** Reports whether a project file path belongs to editor-only asset generation drafts. */
+export function isGenDraftFilePath(filePath: string) {
+  const normalized = normalizeFilePath(filePath)
+  return genDraftDirs.some((dir) => normalized === dir || normalized.startsWith(`${dir}/`))
+}
+
+/** Returns a shallow copy of `files` with editor-only asset generation drafts removed. */
+export function withoutGenDraftFiles<T extends Record<string, unknown>>(files: T): T {
+  return Object.fromEntries(Object.entries(files).filter(([filePath]) => !isGenDraftFilePath(filePath))) as T
+}
+
 /** Returns the majority value (appears more than half) in the array, or null if none exists. */
 export function majorityOf<T>(values: T[]): T | null {
   const counts = new Map<T, number>()

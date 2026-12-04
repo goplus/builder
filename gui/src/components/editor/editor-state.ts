@@ -43,8 +43,13 @@ export enum EditMode {
 class SpxProjectWithGens implements IProject {
   constructor(
     private project: SpxProject,
-    private genState: GenState
+    private genState: GenState,
+    private signedIn: Pick<SignedIn, 'username'>
   ) {}
+  private get isOwnedBySignedInUser() {
+    const username = this.signedIn.username
+    return username != null && this.project.owner != null && username === this.project.owner
+  }
   get type() {
     return this.project.type
   }
@@ -75,10 +80,14 @@ class SpxProjectWithGens implements IProject {
     return this.filesComputed.value
   }
   async loadFiles(files: Files): Promise<void> {
-    await Promise.all([this.project.loadFiles(files), this.genState.load(files)])
+    await this.project.loadFiles(files)
+    if (this.isOwnedBySignedInUser) await this.genState.load(files)
+    else this.genState.clear()
   }
   async load({ metadata, files }: ProjectSerialized) {
-    await Promise.all([this.project.load({ metadata, files }), this.genState.load(files)])
+    await this.project.load({ metadata, files })
+    if (this.isOwnedBySignedInUser) await this.genState.load(files)
+    else this.genState.clear()
   }
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     const files: Files = {}
@@ -108,7 +117,7 @@ export class EditorState extends Disposable {
     this.addDisposable((this.runtime = new Runtime(project)))
     this.history = history ?? new History(project)
     this.addDisposable((this.genState = new GenState(i18n, project)))
-    const projectWithGens = new SpxProjectWithGens(project, this.genState)
+    const projectWithGens = new SpxProjectWithGens(project, this.genState, signedIn)
     this.addDisposable(
       (this.editing = new editing.Editing(projectWithGens, cloudHelpers, localCache, isOnline, signedIn))
     )

@@ -49,21 +49,25 @@ import {
   useForm,
   type FormValidationResult
 } from '@/components/ui'
+import type { FileCollection } from '@/apis/common'
 import {
   addProject,
+  getProject,
   isProjectNameTaken,
   ProjectType,
   projectNameMaxLength,
   Visibility,
   parseRemixSource
 } from '@/apis/project'
+import { getProjectRelease } from '@/apis/project-release'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudHelpers, getPublishedContent } from '@/models/common/cloud'
+import type { ProjectSerialized } from '@/models/project'
+import { withoutGenDraftFiles } from '@/models/spx/gen/common'
 import { useProjectConfig } from './config'
 import { createDefaultProject } from './default-project'
-import type { ProjectSerialized } from '@/models/project'
 
 const props = defineProps<{
   /** Existing cloud project reference used by the server-side remix flow. */
@@ -99,6 +103,16 @@ const form = useForm({
   name: [getInitialProjectName(), validateName]
 })
 
+async function getRemixSourceFiles(remixSource: string): Promise<FileCollection> {
+  const parsed = parseRemixSource(remixSource)
+  if ('release' in parsed && typeof parsed.release === 'string') {
+    const release = await getProjectRelease(parsed.owner, parsed.project, parsed.release)
+    return release.files
+  }
+  const sourceProject = await getProject(parsed.owner, parsed.project)
+  return getPublishedContent(sourceProject)?.files ?? sourceProject.files
+}
+
 function handleCancel() {
   emit('cancelled')
 }
@@ -122,13 +136,15 @@ const handleSubmit = useMessageHandle(
         }
       })
     } else if (props.remixSource != null) {
+      const sourceFiles = await getRemixSourceFiles(props.remixSource)
       await addProject({
         name: projectName,
         displayName: projectName,
         // This modal will own project type selection in a later design.
         type: ProjectType.Game,
         visibility: Visibility.Private,
-        remixSource: props.remixSource
+        remixSource: props.remixSource,
+        files: withoutGenDraftFiles(sourceFiles)
       })
     } else {
       const project = await createDefaultProject(username, projectName, defaultFontPreferences)

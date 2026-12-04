@@ -2555,9 +2555,6 @@ paths:
                   $ref: "#/components/schemas/ProjectRelease/properties/name"
                 description:
                   $ref: "#/components/schemas/ProjectRelease/properties/description"
-                files:
-                  description: Defaults to the project's files if not provided.
-                  $ref: "#/components/schemas/ProjectRelease/properties/files"
                 thumbnail:
                   description: Defaults to the project's thumbnail if not provided.
                   allOf:
