@@ -28,8 +28,8 @@ const failure = shallowRef<LocaleMessage | null>(null)
 const ctrl = new AbortController()
 
 const stepLabels: Array<{ step: CourseSeriesFileStep; label: LocaleMessage }> = [
-  { step: 'read', label: { en: 'Read the courses', zh: '读取课程' } },
-  { step: 'download', label: { en: 'Download the course files', zh: '下载课程文件' } },
+  { step: 'read', label: { en: 'Read the series', zh: '读取课程系列' } },
+  { step: 'download', label: { en: 'Prepare the project files', zh: '准备项目文件' } },
   { step: 'pack', label: { en: 'Pack the file', zh: '打包文件' } }
 ]
 
@@ -46,15 +46,13 @@ const steps = computed(() => {
 
 onMounted(async () => {
   try {
-    const file = await exportCourseSeriesFile(props.courseSeries, {
-      signal: ctrl.signal,
-      onProgress: (p) => (progress.value = p)
-    })
+    const file = await exportCourseSeriesFile(props.courseSeries, ctrl.signal, (p) => (progress.value = p))
+    ctrl.signal.throwIfAborted()
     exported.value = file
     phase.value = 'done'
     saveAs(file, file.name)
   } catch (e) {
-    if (e instanceof Cancelled) return // Cancelled by the author, who closed the dialog
+    if (ctrl.signal.aborted) return // Cancelled by the author, who closed the dialog
     if (e instanceof Exception && e.userMessage != null) {
       failure.value = e.userMessage
     } else {

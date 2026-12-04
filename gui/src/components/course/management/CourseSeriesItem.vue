@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { CourseSeries } from '@/apis/course-series'
-import { useAsyncComputed } from '@/utils/utils'
+import { useFileUrl } from '@/utils/file'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIImg, UITag } from '@/components/ui'
 import { courseKindNames } from './kind'
@@ -9,10 +9,9 @@ const props = defineProps<{
   courseSeries: CourseSeries
 }>()
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (props.courseSeries.thumbnail === '') return null
-  const file = createFileWithUniversalUrl(props.courseSeries.thumbnail)
-  return file.url(onCleanup)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = props.courseSeries.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
 })
 </script>
 
@@ -47,8 +46,8 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
       >
         {{
           $t({
-            en: `${courseSeries.courseIDs.length} course${courseSeries.courseIDs.length !== 1 ? 's' : ''}`,
-            zh: `${courseSeries.courseIDs.length} 个课程`
+            en: `${courseSeries.courses.length} course${courseSeries.courses.length !== 1 ? 's' : ''}`,
+            zh: `${courseSeries.courses.length} 个课程`
           })
         }}
       </div>

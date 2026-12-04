@@ -74,7 +74,7 @@ import { UISelect, UISelectOption, UIPagination, useResponsive } from '@/compone
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityHeader from '@/components/community/CommunityHeader.vue'
-import ProjectItem from '@/components/project/ProjectItem.vue'
+import ProjectItem from '@/components/project/common/ProjectItem.vue'
 
 usePageTitle({
   en: 'Project search results',

@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 import {
   addCourseSeries,
   courseSeriesDescriptionMaxLength,
@@ -67,7 +67,7 @@ const form = useForm({
   thumbnail: [
     props.courseSeries?.thumbnail ?? '',
     (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
+      if (v === '') return i18n.t({ en: 'Please upload a cover', zh: '请上传封面' })
       return null
     }
   ],
@@ -106,7 +106,14 @@ const handleSubmit = useMessageHandle(
       return
     }
     const created = await m.withLoading(
-      addCourseSeries({ kind: form.value.kind, title, thumbnail, description, order: props.order, courseIDs: [] }),
+      addCourseSeries({
+        kind: form.value.kind,
+        title,
+        thumbnail,
+        description,
+        order: props.order,
+        courses: []
+      }),
       i18n.t({ en: 'Creating course series', zh: '创建课程系列中' })
     )
     m.success(i18n.t({ en: 'Course series created', zh: '课程系列已创建' }))
@@ -162,7 +169,7 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
+      <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
         <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" class="h-50 w-full" />
       </UIFormItem>
 

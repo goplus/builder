@@ -14,14 +14,14 @@
   </UIFormModal>
 </template>
 <script setup lang="ts">
-import type { SpxProject } from '@/models/spx/project'
+import type { GameProject } from '@/models/game/project'
 import { UIFormModal } from '@/components/ui'
 import type { ExportedScratchAssets } from '@/utils/scratch'
-import type { AssetModel } from '@/models/spx/common/asset'
+import type { AssetModel } from '@/models/game/common/asset'
 import LoadFromScratch from './LoadFromScratch.vue'
 
 defineProps<{
-  project: SpxProject
+  project: GameProject
   exportedScratchAssets: ExportedScratchAssets
   visible: boolean
 }>()

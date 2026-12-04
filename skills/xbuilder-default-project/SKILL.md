@@ -5,7 +5,7 @@ description: Maintain the XBuilder frontend's default project. Use when changing
 
 # XBuilder Default Project
 
-Use this skill when updating the template created by **New project...**. The template lives in `gui/src/components/project/default-project/`; its construction code is `gui/src/components/project/default-project.ts`.
+Use this skill when updating the template created by **New project...**. The template lives in `gui/src/components/project/game/default-project/`; its construction code is `gui/src/components/project/game/default-project.ts`.
 
 ## Prepare and export in XBuilder
 
@@ -33,7 +33,7 @@ Copy only the requested user-facing defaults. The normal set is:
 1. The selected backdrop file.
 2. Each selected sprite directory, including its `index.json` and every referenced costume/animation file.
 3. Sounds required by selected animations, including each sound's configuration and audio file.
-4. The exported `builder-thumbnail.*` when the template preview should match the exported project. Copy it to `default-project/thumbnail.jpeg`, outside `assets/`.
+4. The exported `builder-thumbnail.*` when the template preview should match the exported project. Copy it to `gui/src/components/project/common/default-project/thumbnail.jpeg`, the default cover shared with course projects.
 
 Do not copy `main.spx`, `<Sprite>.spx`, fonts, `builder-meta.json`, inactive backdrops, or unrelated stage configuration unless the request explicitly calls for them. Delete obsolete template assets when replacing a default, so the frontend bundle does not retain unused old resources.
 
@@ -41,7 +41,7 @@ Use English asset filenames and display names when requested. Update both the co
 
 ## Wire the selected resources into the template
 
-`default-project.ts` loads stage, sprite, and sound files under `default-project/assets/` through `import.meta.glob`. Keep those files under that tree so `getTemplateAssets()` exposes their archive-relative paths. The thumbnail is an exception: it is loaded separately from `default-project/thumbnail.jpeg` with `new URL(...)`.
+`default-project.ts` loads stage, sprite, and sound files under `default-project/assets/` through `import.meta.glob`. Keep those files under that tree so `getTemplateAssets()` exposes their archive-relative paths. The shared thumbnail is loaded separately by `components/project/common/default-project-thumbnail.ts` with `new URL(...)`.
 
 - Create the stage backdrop from the selected asset and use the intended display name.
 - Load all template sounds with `Sound.loadAll(files)` and add them to the `SpxProject` before loading sprites. Pass the same `sounds` array to `Sprite.load` so animation sound names resolve to sound IDs.

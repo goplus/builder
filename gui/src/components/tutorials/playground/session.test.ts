@@ -5,13 +5,12 @@ import type { XGoExecutorOptions } from '@/utils/xgoexec'
 import { until } from '@/utils/utils'
 import { createReadinessScope } from '@/utils/readiness'
 import { ProgressReporter } from '@/utils/progress'
-import type { CodeEditor } from '@/components/editor/spx-code-editor'
-import { mainCourseFilePath } from '@/models/tutorial/course'
-import { Sprite } from '@/models/spx/sprite'
-import { TutorialProject } from '@/models/tutorial/project'
+import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
+import { Sprite } from '@/models/game/sprite'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
-import { Runtime, RuntimeOutputKind } from '@/components/editor/runtime'
-import type { EditorState } from '@/components/editor/editor-state'
+import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
+import type { EditorState } from '@/components/editor/game/editor-state'
 import type { Copilot } from '@/components/copilot/copilot'
 import { DefaultException } from '@/utils/exception'
 
@@ -48,14 +47,14 @@ vi.mock('@/utils/xgoexec', async (importOriginal) => {
 })
 
 function makeProject() {
-  const project = new TutorialProject()
-  project.title = 'Build a game'
+  const project = new PlaygroundCourseProject()
+  project.setMetadata({ displayName: 'Build a game' })
   project.config = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '/sprites/Bird/code',
     copilotContext: 'Help with this Course'
   }
-  project.mainCourse.code = 'onStart => { complete }'
+  project.setCourseCode('onStart => { complete }')
   return project
 }
 

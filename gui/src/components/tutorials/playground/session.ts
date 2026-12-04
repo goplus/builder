@@ -1,13 +1,13 @@
 import { ref, shallowRef, watch } from 'vue'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import Emitter from '@/utils/emitter'
 import { ActionException, capture, type Exception } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
 import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
-import type { TutorialProject } from '@/models/tutorial/project'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/editor-state'
-import type { CodeEditor } from '@/components/editor/spx-code-editor'
+import type { EditorState } from '@/components/editor/game/editor-state'
+import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
 import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
 import { APIWhitelist } from './api-whitelist'
@@ -15,7 +15,7 @@ import { getPlaygroundCopilotTopic } from './copilot-topic'
 import { Ruler } from './ruler'
 
 export type PlaygroundCourseSessionOptions = {
-  project: TutorialProject
+  project: PlaygroundCourseProject
   editorState: EditorState
   copilot: Copilot
   presentation: PlaygroundCoursePresentation
@@ -34,7 +34,7 @@ export class PlaygroundCourseSession extends Emitter<{
   completed: PlaygroundCourseCompletion
   failed: Exception
 }> {
-  readonly project: TutorialProject
+  readonly project: PlaygroundCourseProject
   readonly editorState: EditorState
   readonly apiWhitelist = new APIWhitelist()
   readonly ruler = new Ruler()
@@ -145,8 +145,8 @@ export class PlaygroundCourseSession extends Emitter<{
 
   private async startCopilotSession() {
     const topic = getPlaygroundCopilotTopic({
-      title: this.project.title,
-      copilotContext: this.project.config?.copilotContext ?? ''
+      title: this.project.metadata.displayName ?? '',
+      copilotContext: this.project.config.copilotContext
     })
     const starting = this.copilot.startSession(topic)
     this.copilotSession = this.copilot.currentSession

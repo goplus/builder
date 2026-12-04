@@ -9,7 +9,7 @@ import { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Progress } from '@/utils/progress'
 import type { QueryRet } from '@/utils/query'
-import type { TutorialProject } from '@/models/tutorial/project'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -42,8 +42,8 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project', () => ({ useSaveProjectAs: () => vi.fn() }))
-vi.mock('@/components/editor/editor-state', () => ({
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
+vi.mock('@/components/editor/game/editor-state', () => ({
   EditorState: class extends Disposable {
     editing = shallowReactive({
       dirty: false,
@@ -55,7 +55,7 @@ vi.mock('@/components/editor/editor-state', () => ({
     syncWithRouter() {}
   }
 }))
-vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
   default: defineComponent({
     props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
     setup:
@@ -64,7 +64,7 @@ vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
         slots.default?.()
   })
 }))
-vi.mock('@/components/editor/navbar/EditorNavbar.vue', () => ({
+vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
     props: { project: { type: Object, default: null }, state: { type: Object, default: null } },
@@ -94,7 +94,7 @@ vi.mock('@/components/ui', () => ({
   useMessage: () => ({ withLoading: (work: Promise<unknown>) => work }),
   useModal: () => vi.fn()
 }))
-vi.mock('@/components/editor/spx-code-editor', () => ({
+vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
     props: { apiWhitelist: { type: Array, default: null } },
@@ -108,7 +108,7 @@ vi.mock('@/components/editor/spx-code-editor', () => ({
     }
   })
 }))
-vi.mock('@/components/editor/ProjectEditor.vue', () => ({
+vi.mock('@/components/editor/game/ProjectEditor.vue', () => ({
   default: defineComponent({
     props: { rulerEnabled: Boolean },
     setup: (props) => () =>
@@ -164,9 +164,15 @@ beforeEach(() => {
   mocks.loadMonaco.mockReset().mockResolvedValue({})
 })
 
+function makeCourseProject(displayName = 'Course') {
+  const project = new PlaygroundCourseProject()
+  project.setMetadata({ displayName })
+  return project
+}
+
 function createProjectQueryRet(
-  project: TutorialProject | null = { title: 'Course', project: {} } as TutorialProject
-): QueryRet<TutorialProject> {
+  project: PlaygroundCourseProject | null = makeCourseProject()
+): QueryRet<PlaygroundCourseProject> {
   return {
     data: shallowRef(project),
     isLoading: ref(project == null),
@@ -227,7 +233,9 @@ describe('Playground project menu', () => {
       getSignal: () => new AbortController().signal,
       export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
     }
-    const wrapper = mountPlayground(createProjectQueryRet({ title: 'Course', project } as unknown as TutorialProject))
+    const wrapper = mountPlayground(
+      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundCourseProject)
+    )
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')
     expect(items.map((item) => item.text())).toEqual(['Save as my project...', 'Export project file'])
@@ -248,7 +256,7 @@ describe('Playground startup rendering', () => {
     await nextTick()
     const before = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
     expect(before).toBeGreaterThan(0)
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -286,7 +294,7 @@ describe('Playground startup rendering', () => {
     })
     await wrapper.find('button').trigger('click')
     expect(queryRet.refetch).toHaveBeenCalledOnce()
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
@@ -409,7 +417,7 @@ describe('Playground startup rendering', () => {
     expect(wrapper.emitted('courseRestart')).toEqual([[]])
     wrapper.props('projectQueryRet').isLoading.value = true
     await nextTick()
-    wrapper.props('projectQueryRet').data.value = { title: 'Restarted course', project: {} } as TutorialProject
+    wrapper.props('projectQueryRet').data.value = makeCourseProject('Restarted course')
     wrapper.props('projectQueryRet').isLoading.value = false
     await nextTick()
     await flushPromises()

@@ -29,6 +29,10 @@ export class GuidedCourseProject extends Disposable implements IProject {
     return this.metadata.name
   }
 
+  get revision() {
+    return this.metadata.revision
+  }
+
   private checkType(type: PartialMetadata['type']) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }

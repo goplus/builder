@@ -8,29 +8,29 @@ import { QueryMode, composeQuery, useQuery, type QueryRet } from '@/utils/query'
 import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
 import { useSignedIn } from '@/stores/user'
 import { cloudHelpers } from '@/models/common/cloud'
-import type { TutorialProject } from '@/models/tutorial/project'
 import { useCopilot } from '@/components/copilot/context'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
 import type { SpotlightOptions } from '@/utils/tutorial-framework'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import type { ILocalCache } from '@/components/editor/editing'
-import { EditorState } from '@/components/editor/editor-state'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import NavbarExportProjectItem from '@/components/editor/navbar/NavbarExportProjectItem.vue'
-import NavbarSaveProjectAsItem from '@/components/editor/navbar/NavbarSaveProjectAsItem.vue'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import type { ILocalCache } from '@/components/editor/common/editing'
+import { EditorState } from '@/components/editor/game/editor-state'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
+import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
+import ProjectEditor from '@/components/editor/game/ProjectEditor.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
 import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
 import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
 import { PlaygroundCourseSession } from './session'
 
 const props = defineProps<{
-  projectQueryRet: QueryRet<TutorialProject>
+  projectQueryRet: QueryRet<PlaygroundCourseProject>
   /** Navigation scoped to this Course Playground. */
   router: IScopedRouter
 }>()
@@ -167,7 +167,7 @@ useRegisterLoading(loading)
       <EditorNavbar
         :project="session?.project.project ?? null"
         :state="session?.editorState ?? null"
-        :title="projectQueryRet.data.value?.title"
+        :title="session == null ? undefined : session.project.metadata.displayName ?? ''"
       >
         <template #project-menu>
           <UIMenuGroup :disabled="session == null">

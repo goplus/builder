@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
 import type { ProjectData, ProjectType } from '@/apis/project'
@@ -9,9 +10,9 @@ export type Metadata = Prettify<
     // Cloud storage and XBP preserve the description and hash for any project type when present.
     // TODO: Consider relocating them from project metadata (to project files?) if they are not applicable to other project types.
     // Refer to https://github.com/goplus/builder/pull/1932#discussion_r2266234375 before implementing this change.
-    /** AI description of the project. SpxProject generates it from game content. */
+    /** AI description of the project. GameProject generates it from game content. */
     aiDescription: string | null
-    /** Hash of the project files used by SpxProject to decide whether to regenerate the description. */
+    /** Hash of the project files used by GameProject to decide whether to regenerate the description. */
     aiDescriptionHash: string | null
   }
 >
@@ -82,4 +83,11 @@ export interface IProject {
    * additional work before, during, or after exporting.
    */
   export(signal?: AbortSignal): Promise<ProjectSerialized>
+}
+
+/** Creates a semver release name for a user-initiated publication. */
+export function generateReleaseName() {
+  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
+  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
+  return `v0.0.0+${build}`
 }

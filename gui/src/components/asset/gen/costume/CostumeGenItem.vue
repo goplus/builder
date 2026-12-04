@@ -12,7 +12,7 @@ export function isCostumesLoading(gens: CostumeGen[]) {
 import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { UIBlockItemTitle, UIImg } from '@/components/ui'
-import type { CostumeGen } from '@/models/spx/gen/costume-gen'
+import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import CornerMenu from '@/components/editor/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/common/corner-menu-item/RemoveMenuItem.vue'

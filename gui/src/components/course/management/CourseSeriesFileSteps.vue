@@ -21,27 +21,15 @@ const props = defineProps<{
 const fraction = computed(() => {
   const progress = props.progress
   if (progress == null) return null
-  if (progress.files != null && progress.files.total > 0) return progress.files.done / progress.files.total
-  if (progress.total > 0) return progress.done / progress.total
+  if (progress.total != null && progress.done != null && progress.total > 0) return progress.done / progress.total
   return null
 })
 
 const details = computed(() => {
   const progress = props.progress
   if (progress == null) return null
-  const parts: LocaleMessage[] = []
-  if (progress.total > 0) {
-    const count = `${progress.done} / ${progress.total}`
-    parts.push(
-      progress.step === 'download' ? { en: `${count} files`, zh: `${count} 个文件` } : { en: count, zh: count }
-    )
-  }
-  const files = progress.files
-  if (files != null) {
-    const count = `${files.done} / ${files.total}`
-    parts.push({ en: `${count} files`, zh: `${count} 个文件` })
-  }
-  return parts.length === 0 ? null : parts
+  if (progress.total == null || progress.done == null || progress.total === 0) return null
+  return `${progress.done} / ${progress.total}`
 })
 </script>
 
@@ -66,7 +54,7 @@ const details = computed(() => {
           <div v-else class="h-full w-1/3 animate-pulse rounded-full bg-primary-main"></div>
         </div>
         <span v-if="details != null" class="text-sm text-grey-700">
-          {{ details.map((part) => $t(part)).join(' · ') }}
+          {{ details }}
         </span>
       </div>
     </li>

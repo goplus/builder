@@ -5,8 +5,8 @@ export type CompletionAction = 'continueEditing' | 'retry' | 'next' | 'exit'
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
+import { stringifyProjectFullName } from '@/apis/project'
 import { UIButton, UIImg, UIModal } from '@/components/ui'
 import CourseMarkdown from './CourseMarkdown.vue'
 
@@ -14,14 +14,16 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: Course
-  series: CourseSeries
+  course: { owner: string; name: string; title: string }
+  series?: Pick<CourseSeries, 'courses'> | null
+  preview?: boolean
   feedback: string | null
 }>()
 
 const hasNextCourse = computed(() => {
-  const courseIndex = props.series.courseIDs.indexOf(props.course.id)
-  return courseIndex >= 0 && courseIndex < props.series.courseIDs.length - 1
+  if (props.series == null) return false
+  const courseIndex = props.series.courses.indexOf(stringifyProjectFullName(props.course.owner, props.course.name))
+  return courseIndex >= 0 && courseIndex < props.series.courses.length - 1
 })
 
 const completionTitle = computed(() => props.course.title.replace(/^\s*\d+\.\s+/, ''))
@@ -76,13 +78,21 @@ const emit = defineEmits<{
             {{ $t({ en: 'Try again', zh: '再试一次' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'course-exit', desc: 'Return to the Course Series' }"
+            v-radar="{ name: 'course-exit', desc: 'Leave the completed course' }"
             type="white"
             size="large"
             class="w-full!"
             @click="emit('resolved', 'exit')"
           >
-            {{ $t({ en: 'Back to course series', zh: '返回系列课程' }) }}
+            {{
+              $t(
+                preview
+                  ? { en: 'Back to editor', zh: '返回编辑器' }
+                  : series == null
+                    ? { en: 'Back to course', zh: '返回课程详情' }
+                    : { en: 'Back to course series', zh: '返回系列课程' }
+              )
+            }}
           </UIButton>
         </div>
       </div>

@@ -1,0 +1,217 @@
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+
+import { createI18n } from '@/utils/i18n'
+import { Cancelled } from '@/utils/exception'
+import { fromConfig, fromText, type Files } from '@/models/common/file'
+import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { UITextInput } from '@/components/ui'
+import CourseConfigDoc from './CourseConfigDoc.vue'
+import { History } from '@/components/editor/common/history'
+
+const { generateTextResponse, reportError } = vi.hoisted(() => ({
+  generateTextResponse: vi.fn(),
+  reportError: vi.fn()
+}))
+
+vi.mock('@/stores/user', () => ({
+  useSignedIn: () => ({ user: { username: 'alice', capabilities: { canManageCourses: false } } })
+}))
+
+vi.mock('@/components/copilot/context', () => ({
+  useCopilot: () => ({ generateTextResponse })
+}))
+
+vi.mock('@/components/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/ui')>()),
+  useMessage: () => ({ withLoading: (promise: Promise<unknown>) => promise, error: reportError })
+}))
+
+enableAutoUnmount(afterEach)
+
+function makeFiles(): Files {
+  return {
+    'index.json': fromConfig('index.json', {
+      project: { type: 'spx', root: 'project' },
+      inEditorPath: '/sprites/Lita/code',
+      copilotContext: 'Help the learner.'
+    }),
+    [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => {}'),
+    'project/assets/index.json': fromConfig('index.json', {})
+  }
+}
+
+const ButtonStub = defineComponent({
+  name: 'UIButton',
+  emits: ['click'],
+  setup(_, { emit, slots }) {
+    return () => h('button', { onClick: () => emit('click') }, slots.default?.())
+  }
+})
+
+async function mountDoc() {
+  const project = new PlaygroundCourseProject()
+  await project.load({
+    metadata: {
+      id: '2338',
+      owner: 'alice',
+      displayName: 'Move Lita',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-02T00:00:00Z'
+    },
+    files: makeFiles()
+  })
+  const history = new History(project)
+  const shown = ref(true)
+  // Rendered by a parent, as in the editor, which also lets a test take it away.
+  const Page = defineComponent(() => () => (shown.value ? h(CourseConfigDoc, { project, history }) : null))
+  const wrapper = mount(Page, {
+    global: {
+      plugins: [createI18n({ lang: 'en' })],
+      directives: { radar: {} },
+      stubs: { UIButton: ButtonStub }
+    }
+  })
+  const inputs = () => wrapper.findAllComponents(UITextInput)
+  async function type(index: number, value: string) {
+    inputs()[index].vm.$emit('update:value', value)
+    await flushPromises()
+  }
+  async function generate() {
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+  }
+  async function leave() {
+    shown.value = false
+    await flushPromises()
+  }
+  return { project, history, inputs, type, generate, leave }
+}
+
+/** A request the test answers when it chooses. */
+function pending<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+describe('CourseConfigDoc', () => {
+  beforeEach(() => {
+    generateTextResponse.mockReset()
+    reportError.mockClear()
+  })
+
+  it('records typing in each setting as one step per setting', async () => {
+    const { project, history, type } = await mountDoc()
+
+    await type(0, '/sprites/Lita')
+    await type(0, '/sprites/Lita/costumes')
+    await type(1, 'Help the learner find stepTo.')
+
+    expect(project.config).toMatchObject({
+      inEditorPath: '/sprites/Lita/costumes',
+      copilotContext: 'Help the learner find stepTo.'
+    })
+    await history.undo()
+    expect(project.config?.copilotContext).toBe('Help the learner.')
+    await history.undo()
+    expect(project.config?.inEditorPath).toBe('/sprites/Lita/code')
+    expect(history.getUndoAction()).toBeNull()
+  })
+
+  it('lets a course owner without series management permission generate and undo context from unsaved work', async () => {
+    const { project, history, generate } = await mountDoc()
+    project.setCourseCode('onStart => { completeWith "Well done" }')
+    generateTextResponse.mockResolvedValue('  Generated.\n')
+
+    await generate()
+
+    expect(generateTextResponse).toHaveBeenCalledWith(expect.stringContaining('Move Lita'), expect.any(AbortSignal))
+    expect(generateTextResponse.mock.calls[0][0]).toContain('Well done')
+    expect(project.config?.copilotContext).toBe('Generated.')
+    expect(history.getUndoAction()?.name.en).toBe('Generate Copilot context')
+    await history.undo()
+    expect(project.config?.copilotContext).toBe('Help the learner.')
+  })
+
+  it('locks the settings from reading the working copy until generation finishes', async () => {
+    const { project, inputs, generate } = await mountDoc()
+    const unlock = await project.mutex.lock()
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
+
+    await generate()
+    expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
+
+    unlock()
+    await flushPromises()
+    expect(generateTextResponse).toHaveBeenCalledOnce()
+    expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
+
+    answer.resolve('Generated.')
+    await flushPromises()
+    expect(inputs().map((input) => input.props('disabled'))).toEqual([false, false])
+  })
+
+  it('does not overwrite a context that changed while generating', async () => {
+    const { project, history, generate } = await mountDoc()
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
+
+    await generate()
+    // Changed by another path while the inputs are locked, an undo say.
+    project.setConfig({ copilotContext: 'Changed meanwhile.' })
+    answer.resolve('Generated.')
+    await flushPromises()
+
+    expect(project.config?.copilotContext).toBe('Changed meanwhile.')
+    expect(reportError).toHaveBeenCalledWith(expect.stringContaining('changed while generating'))
+    expect(history.getUndoAction()).toBeNull()
+  })
+
+  it('preserves the current instructions when Copilot returns only whitespace', async () => {
+    const { project, history, generate } = await mountDoc()
+    generateTextResponse.mockResolvedValue(' \n ')
+
+    await generate()
+
+    expect(project.config.copilotContext).toBe('Help the learner.')
+    expect(history.getUndoAction()).toBeNull()
+    expect(reportError).toHaveBeenCalledWith(expect.stringContaining('Copilot returned no text'))
+  })
+
+  it('unlocks the editor and keeps the draft if generation stalls', async () => {
+    const { project, inputs, generate } = await mountDoc()
+    generateTextResponse.mockReturnValue(pending<string>().promise)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await generate()
+      await vi.advanceTimersByTimeAsync(2 * 60 * 1000)
+      expect(generateTextResponse.mock.calls[0][1].aborted).toBe(true)
+      expect(inputs()[1].props('disabled')).toBe(false)
+      expect(project.config.copilotContext).toBe('Help the learner.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('drops the request when the document is left while generating', async () => {
+    const { project, history, generate, leave } = await mountDoc()
+    const answer = pending<string>()
+    generateTextResponse.mockReturnValue(answer.promise)
+
+    await generate()
+    await leave()
+    const signal = generateTextResponse.mock.calls[0][1] as AbortSignal
+    expect(signal.aborted).toBe(true)
+    expect(signal.reason).toBeInstanceOf(Cancelled)
+    answer.resolve('Generated.')
+    await flushPromises()
+
+    expect(project.config?.copilotContext).toBe('Help the learner.')
+    expect(history.getUndoAction()).toBeNull()
+    // Leaving is not a failure to report.
+    expect(reportError).not.toHaveBeenCalled()
+  })
+})

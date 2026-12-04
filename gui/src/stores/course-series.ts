@@ -1,19 +1,23 @@
 import { computed, toRef, toValue, type WatchSource } from 'vue'
 
-import { listAllSeriesCourses, type Course } from '@/apis/course'
+import type { ProjectData } from '@/apis/project'
 import * as apis from '@/apis/course-series'
 import { useAction } from '@/utils/exception'
 import { composeQuery, useQuery, useQueryCache, useQueryWithCache, QueryMode, type QueryRet } from '@/utils/query'
 
+import { useSignedIn } from './user'
+
 const seriesQueryKeyPrefix = 'course-series'
 const seriesCoursesQueryKeyPrefix = 'course-series-courses'
 
-function getSeriesQueryKey(seriesID: string | null) {
-  return [seriesQueryKeyPrefix, seriesID]
+type SeriesQueryFilter = { seriesID?: string | null; username?: string | null }
+
+function getSeriesQueryKey(filter: SeriesQueryFilter) {
+  return [seriesQueryKeyPrefix, filter]
 }
 
-function getSeriesCoursesQueryKey(seriesID: string | null) {
-  return [seriesCoursesQueryKeyPrefix, seriesID]
+function getSeriesCoursesQueryKey(filter: SeriesQueryFilter) {
+  return [seriesCoursesQueryKeyPrefix, filter]
 }
 
 const staleTime = 5 * 60 * 1000
@@ -24,10 +28,11 @@ export function useSeries(
   options?: { mode?: QueryMode }
 ): QueryRet<apis.CourseSeries | null>
 export function useSeries(seriesID: WatchSource<string | null>, options: { mode?: QueryMode } = {}) {
+  const signedIn = useSignedIn()
   const seriesIDRef = toRef(seriesID)
   return useQueryWithCache({
     mode: options.mode,
-    queryKey: computed(() => getSeriesQueryKey(seriesIDRef.value)),
+    queryKey: computed(() => getSeriesQueryKey({ seriesID: seriesIDRef.value, username: signedIn.username })),
     queryFn: (signal) =>
       seriesIDRef.value == null ? Promise.resolve(null) : apis.getCourseSeries(seriesIDRef.value, signal),
     staleTime,
@@ -36,40 +41,47 @@ export function useSeries(seriesID: WatchSource<string | null>, options: { mode?
 }
 
 export function useSeriesCourses(seriesID: WatchSource<string | null>, options: { mode?: QueryMode } = {}) {
+  const signedIn = useSignedIn()
   const seriesIDRef = toRef(seriesID)
   return useQueryWithCache({
-    queryKey: computed(() => getSeriesCoursesQueryKey(seriesIDRef.value)),
+    queryKey: computed(() => getSeriesCoursesQueryKey({ seriesID: seriesIDRef.value, username: signedIn.username })),
     mode: options.mode,
     async queryFn(signal) {
       const id = seriesIDRef.value
       if (id == null) return []
-      return listAllSeriesCourses(id, signal)
+      return apis.listAllCourseSeriesCourses(id, signal)
     },
     staleTime,
     failureSummaryMessage: { en: 'Failed to load course list', zh: '加载课程列表失败' }
   })
 }
 
+export type SeriesWithCourses = apis.CourseSeries & {
+  /** Accessible course projects in lesson order. */
+  courseProjects: ProjectData[]
+}
+
 /** Publish a series and its complete course list together, retaining the previous pair during background refresh. */
 export function useSeriesWithCourses(
   seriesID: WatchSource<string>,
   options?: { mode?: QueryMode }
-): QueryRet<{ series: apis.CourseSeries; courses: Course[] }>
+): QueryRet<SeriesWithCourses>
 export function useSeriesWithCourses(
   seriesID: WatchSource<string | null>,
   options?: { mode?: QueryMode }
-): QueryRet<{ series: apis.CourseSeries | null; courses: Course[] }>
+): QueryRet<SeriesWithCourses | null>
 export function useSeriesWithCourses(seriesID: WatchSource<string | null>, options: { mode?: QueryMode } = {}) {
+  const signedIn = useSignedIn()
   // Wait for invalidated children before replacing the pair, even when the parent refreshes in the background.
   const series = useSeries(seriesID, { mode: QueryMode.BlockingRefresh })
   const courses = useSeriesCourses(seriesID, { mode: QueryMode.BlockingRefresh })
   return useQuery({
     queryFn: async (ctx) => {
       const [seriesValue, coursesValue] = await Promise.all([composeQuery(ctx, series), composeQuery(ctx, courses)])
-      return { series: seriesValue, courses: coursesValue }
+      return seriesValue == null ? null : { ...seriesValue, courseProjects: coursesValue }
     },
     failureSummaryMessage: { en: 'Failed to load course series', zh: '加载课程系列失败' },
-    queryKey: () => [toValue(seriesID)],
+    queryKey: () => [toValue(seriesID), signedIn.username],
     mode: options.mode ?? QueryMode.BackgroundRefresh
   })
 }
@@ -87,14 +99,18 @@ export function useUpdateCourseSeries() {
         series = await apis.updateCourseSeries(courseSeriesID, params, signal)
       } catch (e) {
         // A failed update may still have taken effect, its answer lost, so what is cached is no longer known.
-        queryCache.invalidate(getSeriesQueryKey(courseSeriesID))
-        if (params.courseIDs != null || params.units != null)
-          queryCache.invalidate(getSeriesCoursesQueryKey(courseSeriesID))
+        queryCache.invalidate(getSeriesQueryKey({ seriesID: courseSeriesID }))
+        if (params.courses != null) queryCache.invalidate(getSeriesCoursesQueryKey({ seriesID: courseSeriesID }))
         throw e
       }
-      queryCache.invalidateWithOptimisticValue(getSeriesQueryKey(series.id), series)
+      // The owner's response can include courses other viewers cannot see.
+      queryCache.invalidate(getSeriesQueryKey({ seriesID: series.id }))
+      queryCache.invalidateWithOptimisticValue(
+        getSeriesQueryKey({ seriesID: series.id, username: series.owner }),
+        series
+      )
       // Which courses the series holds, and in what order, may have changed; the new list is not known here.
-      if (params.courseIDs != null || params.units != null) queryCache.invalidate(getSeriesCoursesQueryKey(series.id))
+      if (params.courses != null) queryCache.invalidate(getSeriesCoursesQueryKey({ seriesID: series.id }))
       return series
     },
     { en: 'Failed to update course series', zh: '更新课程系列失败' }
@@ -108,8 +124,8 @@ export function useDeleteCourseSeries() {
   return useAction(
     async function deleteCourseSeries(courseSeriesID: string) {
       await apis.deleteCourseSeries(courseSeriesID)
-      queryCache.invalidate(getSeriesQueryKey(courseSeriesID))
-      queryCache.invalidate(getSeriesCoursesQueryKey(courseSeriesID))
+      queryCache.invalidate(getSeriesQueryKey({ seriesID: courseSeriesID }))
+      queryCache.invalidate(getSeriesCoursesQueryKey({ seriesID: courseSeriesID }))
     },
     { en: 'Failed to delete course series', zh: '删除课程系列失败' }
   )
@@ -121,21 +137,10 @@ export type DeleteCourseSeries = ReturnType<typeof useDeleteCourseSeries>
 export function useCourseChangesInSeries() {
   const queryCache = useQueryCache()
   return {
-    updated(course: Course) {
-      queryCache.invalidateMatchingWithOptimisticUpdater<Course[]>([seriesCoursesQueryKeyPrefix], (courses) =>
-        courses.map((c) => (c.id === course.id ? course : c))
-      )
-    },
-    deleted(courseID: string) {
-      // The server takes a deleted course out of every series that held it.
-      queryCache.invalidateMatchingWithOptimisticUpdater<apis.CourseSeries>([seriesQueryKeyPrefix], (series) => ({
-        ...series,
-        courseIDs: series.courseIDs.filter((id) => id !== courseID),
-        units: series.units.map((unit) => ({ ...unit, courseIDs: unit.courseIDs.filter((id) => id !== courseID) }))
-      }))
-      queryCache.invalidateMatchingWithOptimisticUpdater<Course[]>([seriesCoursesQueryKeyPrefix], (courses) =>
-        courses.filter((course) => course.id !== courseID)
-      )
+    invalidateCourses(seriesID?: string) {
+      const filter = seriesID == null ? {} : { seriesID }
+      queryCache.invalidate(getSeriesCoursesQueryKey(filter))
+      queryCache.invalidate(getSeriesQueryKey(filter))
     }
   }
 }

@@ -1134,7 +1134,7 @@ import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityFooter from '@/components/community/footer/CommunityFooter.vue'
 import PlayControl from '@/components/editor/common/PlayControl.vue'
-import monitorIcon from '@/components/editor/stage/widget/monitor.svg?raw'
+import monitorIcon from '@/components/editor/game/stage/widget/monitor.svg?raw'
 
 import sampleBackdropImg from './sample-backdrop.svg'
 import sampleSpriteImg from './sample-sprite.svg'

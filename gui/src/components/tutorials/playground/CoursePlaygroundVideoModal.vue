@@ -3,12 +3,12 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 
 import { Cancelled } from '@/utils/exception'
 import { getFileMediaUrl } from '@/utils/media'
-import type { Video } from '@/models/tutorial/video'
+import type { Video } from '@/models/playground-course/video'
 import { UIButton, UIError, UIIcon, UILoading, UIModal } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
-  video: Video
+  video: Pick<Video, 'aspectRatio' | 'file'>
   buttonText: string | null
 }>()
 

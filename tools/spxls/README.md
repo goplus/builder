@@ -33,5 +33,5 @@ Rebuild the WASM assets and run the Worker integration tests from `gui`:
 cd ../../gui
 ./build-wasm.sh
 pnpm exec vitest --run src/components/xgo-code-editor/lsp/worker.test.ts \
-  src/components/editor/spx-code-editor/lsp/worker.test.ts src/components/course-editor/lsp.test.ts
+  src/components/editor/game/spx-code-editor/lsp/worker.test.ts src/components/editor/playground-course/lsp.test.ts
 ```

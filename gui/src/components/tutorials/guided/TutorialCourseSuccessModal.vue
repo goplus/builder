@@ -2,20 +2,21 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { useCourse } from '@/stores/course'
+import { getNextSeriesCourse } from '../series-navigation'
+import { getProject } from '@/apis/project'
+import { useQuery } from '@/utils/query'
 import { useSeries } from '@/stores/course-series'
 import { useI18n } from '@/utils/i18n'
 
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
-import { DefaultException, useMessageHandle } from '@/utils/exception'
+import { useMessageHandle } from '@/utils/exception'
 
-import { useTutorial } from '../tutorial'
+import { useTutorial, type CourseIdentity } from '../tutorial'
 import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
-  courseID: string
-  seriesID: string
+  course: CourseIdentity
 }>()
 
 const emit = defineEmits<{
@@ -26,13 +27,21 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const router = useRouter()
 const tutorial = useTutorial()
-const courseQueryRet = useCourse(() => props.courseID)
-const seriesQueryRet = useSeries(() => props.seriesID)
+const seriesQueryRet = useSeries(() => props.course.seriesID)
 
+const courseQuery = useQuery({
+  queryKey: () => [props.course.owner, props.course.name, props.course.seriesID],
+  queryFn: async ({ signal }) => {
+    const course = props.course
+    return (await getProject(course.owner, course.name, signal)).displayName
+  },
+  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+})
 const courseCompleteMessage = computed(() => {
+  const title = courseQuery.data.value
   return i18n.t({
-    en: `${courseQueryRet.data.value?.title} course completed`,
-    zh: `${courseQueryRet.data.value?.title}课程已完成`
+    en: `${title} course completed`,
+    zh: `${title}课程已完成`
   })
 })
 
@@ -45,28 +54,13 @@ function handleBrowseTutorials() {
   router.push('/tutorials')
 }
 
-const hasNextCourse = computed(() => {
-  const currentSeries = seriesQueryRet.data.value
-  if (currentSeries == null) return false
-  const index = currentSeries.courseIDs.indexOf(props.courseID)
-  return index !== -1 && index + 1 < currentSeries.courseIDs.length
-})
-
+const nextCourse = computed(() => getNextSeriesCourse(seriesQueryRet.data.value, props.course))
 const { fn: handleStartNextCourse } = useMessageHandle(
   async () => {
-    const currentSeries = seriesQueryRet.data.value
-    if (currentSeries == null) return
-    const findIndex = currentSeries.courseIDs.indexOf(props.courseID)
-    if (findIndex === -1 || findIndex + 1 >= currentSeries.courseIDs.length) {
-      throw new DefaultException({
-        en: 'The course series is complete',
-        zh: '课程系列已结束'
-      })
-    }
-
-    const nextCourseID = currentSeries.courseIDs[findIndex + 1]
+    const next = nextCourse.value
+    if (next == null || props.course.seriesID == null) return
     emit('cancelled')
-    await tutorial.startCourse(currentSeries.id, nextCourseID)
+    await tutorial.startCourse(next, props.course.seriesID)
   },
   {
     en: 'Failed to learn next course',
@@ -91,9 +85,9 @@ const { fn: handleStartNextCourse } = useMessageHandle(
         <UIModalClose class="close" @click="handleCancel" />
       </div>
 
-      <UILoading v-if="courseQueryRet.isLoading.value || seriesQueryRet.isLoading.value" class="h-40" />
-      <UIError v-else-if="courseQueryRet.error.value != null" :retry="courseQueryRet.refetch">
-        {{ $t(courseQueryRet.error.value.userMessage) }}
+      <UILoading v-if="courseQuery.isLoading.value || seriesQueryRet.isLoading.value" class="h-40" />
+      <UIError v-else-if="courseQuery.error.value != null" :retry="courseQuery.refetch">
+        {{ $t(courseQuery.error.value.userMessage) }}
       </UIError>
       <UIError v-else-if="seriesQueryRet.error.value != null" :retry="seriesQueryRet.refetch">
         {{ $t(seriesQueryRet.error.value.userMessage) }}
@@ -106,7 +100,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
 
         <div class="mt-10 w-full flex flex-col gap-5">
           <UIButton
-            v-if="hasNextCourse"
+            v-if="nextCourse != null"
             v-radar="{ name: 'course-next', desc: 'Start the next Course' }"
             size="large"
             @click="handleStartNextCourse"

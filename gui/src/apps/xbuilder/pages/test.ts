@@ -13,31 +13,32 @@ import { client } from '@/apis/common'
 import { AssetType, type AssetData } from '@/apis/asset'
 import { FeedbackStatus, type Feedback } from '@/apis/feedback'
 import * as notificationApis from '@/apis/notification'
-import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
+import { ProjectType, Visibility } from '@/apis/project'
+import { makeProject as makeTestProject } from '@/apis/project-test'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import type { UserCapabilities } from '@/apis/user'
-import * as courseApis from '@/apis/course'
 import * as courseSeriesApis from '@/apis/course-series'
 import type { CourseSeries as CourseSeriesData } from '@/apis/course-series'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import { initSignedIn } from '@/stores/user'
-import { provideProjectConfig } from '@/components/project/config'
+import { provideProjectConfig } from '@/components/project/game/config'
 import { provideCommunityConfig } from '@/components/community/config'
 import { loadMonaco } from '@/components/xgo-code-editor/monaco'
 import App from '../App.vue'
-import Editor from './editor/index.vue'
-import OwnProject from './editor/own-project.vue'
-import Project from './community/project.vue'
+import Editor from './project/editor.vue'
+import OwnProject from './project/own-project.vue'
+import Project from './project/index.vue'
 import Community from './community/index.vue'
 import Home from './community/home.vue'
 import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
 import CourseSeries from './tutorials/course-series.vue'
-import CourseStart from './tutorials/course-start.vue'
+import ProjectStart from './project/start.vue'
+import ProjectPlayground from './project/playground.vue'
 import CourseManagement from './course-management/index.vue'
 import CourseManagementSeries from './course-management/series.vue'
 import User from './community/user/index.vue'
@@ -70,7 +71,6 @@ vi.mock('@/apis/project', { spy: true })
 vi.mock('@/apis/user', { spy: true })
 vi.mock('@/apis/project-release', { spy: true })
 vi.mock('@/apis/course-series', { spy: true })
-vi.mock('@/apis/course', { spy: true })
 vi.mock('@/apis/copilot', { spy: true })
 vi.mock('@/apis/admin/account', { spy: true })
 vi.mock('@/apis/admin/audit', { spy: true })
@@ -84,29 +84,8 @@ client.setBaseUrl('http://localhost/api')
 cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
 const fetchDataUrl = globalThis.fetch
 
-export function makeProject(name: string): ProjectData {
-  return {
-    id: name,
-    owner: 'alice',
-    name,
-    displayName: name,
-    type: ProjectType.Game,
-    visibility: Visibility.Public,
-    description: 'A game about exploring',
-    instructions: 'Use the arrow keys',
-    thumbnail: '',
-    files: {},
-    revision: 1,
-    releaseCount: 0,
-    latestRelease: null,
-    remixedFrom: null,
-    extraSettings: {},
-    viewCount: 20,
-    likeCount: 3,
-    remixCount: 2,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z'
-  }
+export function makeProject(name: string) {
+  return makeTestProject(name)
 }
 
 export function makeAsset(name: string, type: AssetType, files: AssetData['files']): AssetData {
@@ -162,7 +141,7 @@ export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
   window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
 }
 
-export async function mountPages(path: string) {
+export async function mountPages(path: string, { showTutorialsEntry = true } = {}) {
   const routes: RouteRecordRaw[] = [
     {
       path: '/',
@@ -214,7 +193,12 @@ export async function mountPages(path: string) {
       props: true
     },
     { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
-    { path: '/course/:courseSeriesIdInput/:courseIdInput/start', component: CourseStart, props: true },
+    { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: true },
+    {
+      path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
+      component: ProjectPlayground,
+      props: true
+    },
     { path: '/:pathMatch(.*)*', component: { template: '<div>Destination</div>' } }
   ]
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -248,7 +232,7 @@ export async function mountPages(path: string) {
           },
           {
             install(app) {
-              provideCommunityConfig(app, { showLicense: true, showTutorialsEntry: true })
+              provideCommunityConfig(app, { showLicense: true, showTutorialsEntry })
               provideProjectConfig(app, { defaultFontPreferences: [] })
             }
           }
@@ -372,7 +356,7 @@ export function setupPageTests() {
       title: 'Space adventures',
       description: 'Build your first space game',
       thumbnail: '',
-      courseIDs: ['first-flight', 'landing'],
+      courses: ['alice/project-first-flight', 'alice/project-landing'],
       units: [],
       order: 1,
       createdAt: '2026-01-01T00:00:00Z',
@@ -380,21 +364,14 @@ export function setupPageTests() {
     }
     vi.mocked(courseSeriesApis.listCourseSeries).mockResolvedValue({ total: 1, data: [series] })
     vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue(series)
-    vi.mocked(courseApis.listAllSeriesCourses).mockImplementation(async () => (await courseApis.listCourses()).data)
-    vi.mocked(courseApis.listCourses).mockResolvedValue({
-      total: 1,
-      data: [
-        {
-          id: 'first-flight',
-          owner: 'alice',
-          kind: 'guided',
-          title: 'First flight',
-          thumbnail: '',
-          createdAt: '2026-01-01T00:00:00Z',
-          updatedAt: '2026-01-01T00:00:00Z',
-          content: { entrypoint: '/editor/alice/first-flight', prompt: 'Build a spaceship' }
-        }
-      ]
-    })
+    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
+      {
+        ...makeProject('project-first-flight'),
+        id: 'first-flight',
+        displayName: 'First flight',
+        type: ProjectType.GuidedCourse
+      },
+      { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
+    ])
   })
 }

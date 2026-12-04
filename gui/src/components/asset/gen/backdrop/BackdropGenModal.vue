@@ -2,15 +2,15 @@
 import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import { Backdrop } from '@/models/spx/backdrop'
-import type { SpxProject } from '@/models/spx/project'
+import { Backdrop } from '@/models/game/backdrop'
+import type { GameProject } from '@/models/game/project'
 import BackdropGenComp from './BackdropGen.vue'
 import { useWatchResult } from '@/utils/utils'
 import { initBackdropGen } from '../modal'
 
 const props = defineProps<{
   visible: boolean
-  project: SpxProject
+  project: GameProject
 }>()
 
 const emit = defineEmits<{

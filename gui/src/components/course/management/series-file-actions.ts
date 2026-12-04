@@ -1,5 +1,5 @@
 import { selectFile } from '@/utils/file'
-import type { CourseSeries } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses, type CourseSeries } from '@/apis/course-series'
 import { useModal } from '@/components/ui'
 import CourseSeriesExportModal from './CourseSeriesExportModal.vue'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
@@ -17,9 +17,14 @@ export function useCourseSeriesFileActions() {
   }
 
   /** Replace the courses of `courseSeries` with those of a file the author picks. */
-  async function importIntoSeries(courseSeries: CourseSeries) {
+  async function importIntoSeries(courseSeries: CourseSeries, signal: AbortSignal) {
     const file = await selectFile({ accept: ['xbcs.zip'] })
-    return invokeImportModal({ file, courseSeries, newSeriesOrder: courseSeries.order })
+    const [series, courseProjects] = await Promise.all([
+      getCourseSeries(courseSeries.id, signal),
+      listAllCourseSeriesCourses(courseSeries.id, signal)
+    ])
+    signal.throwIfAborted()
+    return invokeImportModal({ file, target: { ...series, courseProjects }, newSeriesOrder: series.order })
   }
 
   /** Create a series, of the kind the file holds, from a file the author picks. */
@@ -28,7 +33,7 @@ export function useCourseSeriesFileActions() {
     order: number
   ) {
     const file = await selectFile({ accept: ['xbcs.zip'] })
-    return invokeImportModal({ file, courseSeries: null, newSeriesOrder: order })
+    return invokeImportModal({ file, target: null, newSeriesOrder: order })
   }
 
   return { exportSeries, importIntoSeries, importAsNewSeries }

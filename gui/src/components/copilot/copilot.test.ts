@@ -483,6 +483,12 @@ describe('Copilot', () => {
     )
   })
 
+  it('rejects a text stream that ends before the done event', async () => {
+    const generator = new MockBatchedMessageEventGenerator([createTextDeltaEvents('Partial answer')])
+    const copilot = new Copilot(createTestSkillRegistry(), generator)
+    await expect(copilot.generateTextResponse('Write a briefing')).rejects.toThrow('Incomplete Copilot response')
+  })
+
   it('aborts text responses that attempt to call a tool', async () => {
     const generator = new MockBatchedMessageEventGenerator([
       [createToolCallDeltaEvent({ index: 0, function: { name: 'unexpected', arguments: '' } })]

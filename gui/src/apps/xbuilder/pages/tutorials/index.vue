@@ -38,6 +38,7 @@ import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 
 import { listCourseSeries } from '@/apis/course-series'
+import { useSignedIn } from '@/stores/user'
 
 import { UIEmpty, UIPagination, useResponsive } from '@/components/ui'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
@@ -57,6 +58,7 @@ const numInColumn = 4
 const courseSeriesPadding = 16
 const height = numInColumn * (courseSeriesItemHeight + courseSeriesPadding) - courseSeriesPadding
 
+const signedIn = useSignedIn()
 const page = useRouteQueryParamInt('p', 1)
 const isDesktopLarge = useResponsive('desktop-large')
 const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
@@ -64,6 +66,7 @@ const pageSize = computed(() => numInRow.value * numInColumn)
 const pageTotal = computed(() => Math.ceil((courseSeriesQuery.data.value?.total ?? 0) / pageSize.value))
 
 const courseSeriesQuery = useQuery({
+  queryKey: () => [page.value, pageSize.value, signedIn.username],
   queryFn: (ctx) =>
     listCourseSeries(
       {

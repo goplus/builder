@@ -7,20 +7,19 @@ import { computed } from 'vue'
 
 import type { CourseSeries } from '@/apis/course-series'
 import { getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
+import { useFileUrl } from '@/utils/file'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg } from '@/components/ui'
-import { humanizeExactTime, humanizeTime, useAsyncComputed } from '@/utils/utils'
+import { humanizeExactTime, humanizeTime } from '@/utils/utils'
 
 const props = defineProps<{
   courseSeries: CourseSeries
 }>()
 
-const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  const thumbnailUniversalUrl = props.courseSeries.thumbnail
-  if (thumbnailUniversalUrl === '') return null
-  const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
-  return thumbnail.url(onCleanup)
+const [thumbnailUrl] = useFileUrl(() => {
+  const thumbnail = props.courseSeries.thumbnail
+  return thumbnail == null || thumbnail === '' ? null : createFileWithUniversalUrl(thumbnail)
 })
 
 const updatedAtTitle = computed(() => {
@@ -54,7 +53,12 @@ const updatedAtTitle = computed(() => {
           </div>
           <div class="mt-1 inline-flex items-center gap-3 text-sm text-hint-2">
             <span>
-              {{ $t({ en: `${courseSeries.courseIDs.length} Total`, zh: `${courseSeries.courseIDs.length} 节课程` }) }}
+              {{
+                $t({
+                  en: `${courseSeries.courses.length} Total`,
+                  zh: `${courseSeries.courses.length} 节课程`
+                })
+              }}
             </span>
             <span :title="$t(updatedAtTitle)">
               {{ $t(humanizeTime(courseSeries.updatedAt)) }}
