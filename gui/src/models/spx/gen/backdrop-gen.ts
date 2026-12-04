@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { Prettify } from '@/utils/types'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
+import type { I18n } from '@/utils/i18n'
 import { encodePathSegment, extname } from '@/utils/path'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import { enrichBackdropSettings, isTerminalTaskStatus, TaskType, type BackdropSettings } from '@/apis/aigc'
@@ -40,11 +40,6 @@ export type RawBackdropGenConfig = Prettify<
 export const backdropGenAssetPath = 'assets/backdrop-gens'
 const backdropGenConfigFileName = 'index.json'
 
-const generateInterruptedMessage: LocaleMessage = {
-  en: 'Backdrop image generation was interrupted. Please regenerate.',
-  zh: '生成背景图片中断，请重新生成。'
-}
-
 function assetsPathFor(name: string) {
   return `gen/assets/backdrops/${encodePathSegment(name)}`
 }
@@ -65,11 +60,7 @@ export class BackdropGen extends Disposable {
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich backdrop settings', zh: '丰富背景设置' })
     this.generateTask = inits.generateTask ?? null
     if (this.generateTask != null) this.addDisposable(this.generateTask)
-    this.generatePhase =
-      inits.generatePhase ??
-      new Phase({ en: 'generate backdrop images', zh: '生成背景图片' }, undefined, {
-        interruptedMessage: generateInterruptedMessage
-      })
+    this.generatePhase = inits.generatePhase ?? new Phase({ en: 'generate backdrop images', zh: '生成背景图片' })
     this.settings = {
       name: '',
       category: BackdropCategory.Unspecified,
@@ -273,8 +264,7 @@ export class BackdropGen extends Disposable {
             if (file == null) throw new Error(`file ${filePath} not found for backdrop gen ${config.id}`)
             return file
           })
-        ),
-        { interruptedMessage: generateInterruptedMessage }
+        )
       )
     }
     if (resultConfig != null) {

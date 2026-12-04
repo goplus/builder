@@ -44,11 +44,6 @@ type SpriteGenSelected = {
 export const spriteGenAssetPath = 'assets/sprite-gens'
 const spriteGenConfigFileName = 'index.json'
 
-const genImagesInterruptedMessage: LocaleMessage = {
-  en: 'Sprite image generation was interrupted. Please regenerate.',
-  zh: '生成角色图片中断，请重新生成。'
-}
-
 function assetsPathFor(name: string) {
   return `gen/assets/sprites/${encodePathSegment(name)}`
 }
@@ -109,11 +104,7 @@ export class SpriteGen extends Disposable {
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich sprite settings', zh: '丰富角色设置' })
     this.genImagesTask = inits.genImagesTask ?? null
     if (this.genImagesTask != null) this.addDisposable(this.genImagesTask)
-    this.genImagesPhase =
-      inits.genImagesPhase ??
-      new Phase({ en: 'generate sprite images', zh: '生成角色图片' }, undefined, {
-        interruptedMessage: genImagesInterruptedMessage
-      })
+    this.genImagesPhase = inits.genImagesPhase ?? new Phase({ en: 'generate sprite images', zh: '生成角色图片' })
     this.prepareContentPhase =
       inits.prepareContentPhase ?? new Phase({ en: 'prepare sprite content', zh: '准备角色内容' })
     this.costumes = inits.costumes ?? []
@@ -553,8 +544,7 @@ export class SpriteGen extends Disposable {
             if (file == null) throw new Error(`file ${filePath} not found for sprite gen ${genId}`)
             return file
           })
-        ),
-        { interruptedMessage: genImagesInterruptedMessage }
+        )
       )
     }
     if (prepareContentPhaseSerialized != null) inits.prepareContentPhase = Phase.load(prepareContentPhaseSerialized)

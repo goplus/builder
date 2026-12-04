@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import * as aigcApis from '@/apis/aigc'
 import { TimeoutException } from '@/utils/exception'
 import { ProjectType } from '@/apis/project'
 import { History } from '@/components/editor/history'
@@ -11,7 +12,6 @@ import { fromConfig, fromText, toConfig, type Files } from '../common/file'
 import * as hashHelper from '../common/hash'
 import { Backdrop } from './backdrop'
 import { Monitor } from './widget/monitor'
-import * as aigcApis from '@/apis/aigc'
 import { SpxProject, projectConfigFilePath, type RawProjectConfig, type ScreenshotTaker } from './project'
 import { FontFamily } from './font'
 

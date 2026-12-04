@@ -742,15 +742,19 @@ describe('SpriteGen', () => {
     expect(loadedGen.referenceImage?.name).toBe(localFile.name)
   })
 
-  it('shows an interrupted message when a restored running image task is not found', async () => {
+  it('shows an interrupted message when a restored running image task is not found and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const gen = new SpriteGen(i18n, project, { settings: { name: 'Hero', description: 'Brave knight' } })
     let releaseTask!: () => void
     const blocked = new Promise<void>((resolve) => {
       releaseTask = resolve
     })
+    let blockFirst = true
     aigcMock.registerTaskHandler(TaskType.GenerateCostume, async function* (_task, _params, defaultHandler) {
-      await blocked
+      if (blockFirst) {
+        blockFirst = false
+        await blocked
+      }
       yield* defaultHandler()
     })
     const pending = gen.genImages().catch(() => {})
@@ -758,6 +762,7 @@ describe('SpriteGen', () => {
     try {
       await aigcMock.waitForTaskCount(1)
       await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
       const files = sndFiles(gen.export())
       gen.dispose()
 
@@ -771,9 +776,17 @@ describe('SpriteGen', () => {
       await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
       if (loaded.imagesGenState.status !== 'failed') throw new Error('expected failed state')
       expect(loaded.imagesGenState.error.userMessage).toEqual({
-        en: 'Sprite image generation was interrupted. Please regenerate.',
-        zh: '生成角色图片中断，请重新生成。'
+        en: 'Could not continue to generate sprite images. Please try again.',
+        zh: '生成角色图片中断，请重试。'
       })
+
+      const regenerated = await loaded.genImages()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(aigcMock.tasks.size).toBe(2)
+      const [, secondTaskId] = [...aigcMock.tasks.keys()]
+      expect(secondTaskId).not.toBe(firstTaskId)
+      expect(loaded.imagesGenState.status).toBe('finished')
+      expect(regenerated).toHaveLength(4)
     } finally {
       releaseTask()
       gen.dispose()

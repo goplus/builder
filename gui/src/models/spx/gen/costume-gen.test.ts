@@ -499,7 +499,7 @@ describe('CostumeGen', () => {
     project.dispose()
   })
 
-  it('shows an interrupted message when a restored running task is not found', async () => {
+  it('shows an interrupted message when a restored running task is not found and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const sprite = Sprite.create('TestSprite', '')
     const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'idle', description: 'Standing pose' } })
@@ -507,8 +507,12 @@ describe('CostumeGen', () => {
     const blocked = new Promise<void>((resolve) => {
       releaseTask = resolve
     })
+    let blockFirst = true
     aigcMock.registerTaskHandler(TaskType.GenerateCostume, async function* (_task, _params, defaultHandler) {
-      await blocked
+      if (blockFirst) {
+        blockFirst = false
+        await blocked
+      }
       yield* defaultHandler()
     })
     const pending = gen.generate().catch(() => {})
@@ -516,6 +520,7 @@ describe('CostumeGen', () => {
     try {
       await aigcMock.waitForTaskCount(1)
       await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
       const [config, files] = gen.export()
       gen.dispose()
 
@@ -529,9 +534,17 @@ describe('CostumeGen', () => {
       await vi.waitFor(() => expect(loaded!.generateState.status).toBe('failed'))
       if (loaded.generateState.status !== 'failed') throw new Error('expected failed state')
       expect(loaded.generateState.error.userMessage).toEqual({
-        en: 'Costume image generation was interrupted. Please regenerate.',
-        zh: '生成造型图片中断，请重新生成。'
+        en: 'Could not continue to generate costume image. Please try again.',
+        zh: '生成造型图片中断，请重试。'
       })
+
+      await loaded.generate()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(aigcMock.tasks.size).toBe(2)
+      const [, secondTaskId] = [...aigcMock.tasks.keys()]
+      expect(secondTaskId).not.toBe(firstTaskId)
+      expect(loaded.generateState.status).toBe('finished')
+      expect(loaded.image).not.toBeNull()
     } finally {
       releaseTask()
       gen.dispose()

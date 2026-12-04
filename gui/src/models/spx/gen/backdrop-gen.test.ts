@@ -562,15 +562,19 @@ describe('BackdropGen', () => {
     expect(loaded?.name).toBe('a/b')
   })
 
-  it('shows an interrupted message when a restored running task is not found', async () => {
+  it('shows an interrupted message when a restored running task is not found and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const gen = new BackdropGen(i18n, project, { settings: { name: 'Forest', description: 'Dark forest' } })
     let releaseTask!: () => void
     const blocked = new Promise<void>((resolve) => {
       releaseTask = resolve
     })
+    let blockFirst = true
     aigcMock.registerTaskHandler(TaskType.GenerateBackdrop, async function* (_task, _params, defaultHandler) {
-      await blocked
+      if (blockFirst) {
+        blockFirst = false
+        await blocked
+      }
       yield* defaultHandler()
     })
     const pending = gen.genImages().catch(() => {})
@@ -578,6 +582,7 @@ describe('BackdropGen', () => {
     try {
       await aigcMock.waitForTaskCount(1)
       await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
       const files = sndFiles(gen.export())
       gen.dispose()
 
@@ -591,9 +596,17 @@ describe('BackdropGen', () => {
       await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
       if (loaded.imagesGenState.status !== 'failed') throw new Error('expected failed state')
       expect(loaded.imagesGenState.error.userMessage).toEqual({
-        en: 'Backdrop image generation was interrupted. Please regenerate.',
-        zh: '生成背景图片中断，请重新生成。'
+        en: 'Could not continue to generate backdrop images. Please try again.',
+        zh: '生成背景图片中断，请重试。'
       })
+
+      const regenerated = await loaded.genImages()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(aigcMock.tasks.size).toBe(2)
+      const [, secondTaskId] = [...aigcMock.tasks.keys()]
+      expect(secondTaskId).not.toBe(firstTaskId)
+      expect(loaded.imagesGenState.status).toBe('finished')
+      expect(regenerated).toHaveLength(4)
     } finally {
       releaseTask()
       gen.dispose()

@@ -99,26 +99,16 @@ export function mapPhaseResult<R, T>(serialized: PhaseSerialized<R>, fn: (input:
   return { state: { ...state, result: fn(state.result) }, actionName }
 }
 
-export type PhaseOptions = {
-  /** Message displayed when an underlying async task is interrupted and cannot be resumed. */
-  interruptedMessage?: LocaleMessage
-}
-
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
-  private interruptedMessage: LocaleMessage | null
-
   constructor(
     /**
      * The name of the action being tracked, used for error messages.
      * For example, "generate video" or "extract frames".
      */
     private actionName: LocaleMessage,
-    public state: PhaseState<R> = { status: 'initial' },
-    options?: PhaseOptions
-  ) {
-    this.interruptedMessage = options?.interruptedMessage ?? null
-  }
+    public state: PhaseState<R> = { status: 'initial' }
+  ) {}
   reset() {
     this.state = { status: 'initial' }
   }
@@ -131,11 +121,13 @@ export class Phase<R> {
       if (err instanceof Cancelled) {
         this.state = { status: 'failed', error: err }
       } else if (err instanceof TaskInterruptedException) {
-        const message = this.interruptedMessage ?? {
-          zh: `${this.actionName.zh}中断，请重试。`,
-          en: `Could not continue to ${this.actionName.en}. Please try again.`
+        this.state = {
+          status: 'failed',
+          error: new DefaultException({
+            zh: `${this.actionName.zh}中断，请重试。`,
+            en: `Could not continue to ${this.actionName.en}. Please try again.`
+          })
         }
-        this.state = { status: 'failed', error: new DefaultException(message) }
       } else {
         const ae = new ActionException(err, {
           zh: `${this.actionName.zh}失败`,
@@ -169,8 +161,8 @@ export class Phase<R> {
     return this._track(fn(reporter))
   }
 
-  static load<R>(serialized: PhaseSerialized<R>, options?: PhaseOptions): Phase<R> {
-    return new Phase(serialized.actionName, serialized.state, options)
+  static load<R>(serialized: PhaseSerialized<R>): Phase<R> {
+    return new Phase(serialized.actionName, serialized.state)
   }
 
   export(): PhaseSerialized<R> {
@@ -237,13 +229,12 @@ export class TaskInterruptedException extends Exception {
     en: 'task was interrupted, please try again',
     zh: '任务已中断，请重试'
   }
-  taskId: string
-  cause?: unknown
 
-  constructor(taskId: string, cause?: unknown) {
+  constructor(
+    public taskId: string,
+    public cause: unknown = null
+  ) {
     super(`[ID=${taskId}] task interrupted`)
-    this.taskId = taskId
-    this.cause = cause
   }
 }
 
@@ -290,6 +281,7 @@ export class Task<T extends TaskType> extends Disposable {
   private async waitForCompletion(signal: AbortSignal, reporter?: ProgressReporter) {
     const data = this.data
     if (data == null) throw new Error('task not started')
+    if (this.interrupted) throw new TaskInterruptedException(data.id)
     if (reporter != null && !isTerminalTaskStatus(data.status)) {
       const elapsed = Date.now() - new Date(data.createdAt).getTime()
       const taskDurationMs = taskDurations[this.type] * 1000
@@ -339,6 +331,7 @@ export class Task<T extends TaskType> extends Disposable {
   /** Start task with given parameters. */
   async start(params: TaskParams<T>) {
     const signal = this.getSignal()
+    this.interrupted = false
     this.data = await this.apis.createTask(this.type, params, signal)
   }
 

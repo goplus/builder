@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
+import type { I18n } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import {
   type AnimationSettings,
@@ -86,16 +86,6 @@ function assetsPathFor(basePath: string, name: string) {
   return `${basePath}/animations/${encodePathSegment(name)}`
 }
 
-const generateVideoInterruptedMessage: LocaleMessage = {
-  en: 'Animation video generation was interrupted. Please regenerate.',
-  zh: '生成动画视频中断，请重新生成。'
-}
-
-const finishInterruptedMessage: LocaleMessage = {
-  en: 'Frame extraction was interrupted. Please try again.',
-  zh: '提取帧并保存动画中断，请重试。'
-}
-
 function sameReferenceSelection(left: ReferenceImageSelection, right: ReferenceImageSelection) {
   if (left?.type !== right?.type) return false
   if (left?.type === 'local-image' && right?.type === 'local-image') return left.file === right.file
@@ -142,18 +132,12 @@ export class AnimationGen extends Disposable {
     this.generateVideoTask = inits.generateVideoTask ?? null
     if (this.generateVideoTask != null) this.addDisposable(this.generateVideoTask)
     this.generateVideoPhase =
-      inits.generateVideoPhase ??
-      new Phase({ en: 'generate animation video', zh: '生成动画视频' }, undefined, {
-        interruptedMessage: generateVideoInterruptedMessage
-      })
+      inits.generateVideoPhase ?? new Phase({ en: 'generate animation video', zh: '生成动画视频' })
     this.video = inits.video ?? null
     this.framesConfig = inits.framesConfig ?? null
     this.extractFramesTask = inits.extractFramesTask ?? null
     this.finishPhase =
-      inits.finishPhase ??
-      new Phase({ en: 'extract frames and save animation', zh: '提取帧并保存动画' }, undefined, {
-        interruptedMessage: finishInterruptedMessage
-      })
+      inits.finishPhase ?? new Phase({ en: 'extract frames and save animation', zh: '提取帧并保存动画' })
     return reactive(this) as this
   }
 
@@ -408,8 +392,7 @@ export class AnimationGen extends Disposable {
           const file = files[filePath]
           if (file == null) throw new Error(`file ${filePath} not found for animation gen ${genId}`)
           return file
-        }),
-        { interruptedMessage: generateVideoInterruptedMessage }
+        })
       )
     }
     if (extractFramesTaskSerialized != null) inits.extractFramesTask = Task.load(extractFramesTaskSerialized)
@@ -421,8 +404,7 @@ export class AnimationGen extends Disposable {
           )
           const [animation] = Animation.load(settingsName, animationConfig, costumes, { sounds: [], includeId: true })
           return animation
-        }),
-        { interruptedMessage: finishInterruptedMessage }
+        })
       )
     }
     if (videoPath != null) {

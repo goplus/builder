@@ -690,7 +690,7 @@ describe('AnimationGen', () => {
     project.dispose()
   })
 
-  it('shows an interrupted message when a restored running video task is not found', async () => {
+  it('shows an interrupted message when a restored running video task is not found and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const sprite = Sprite.create('TestSprite', '')
     const gen = new AnimationGen(i18n, sprite, project, {
@@ -701,8 +701,12 @@ describe('AnimationGen', () => {
     const blocked = new Promise<void>((resolve) => {
       releaseTask = resolve
     })
+    let blockFirst = true
     aigcMock.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* (_task, _params, defaultHandler) {
-      await blocked
+      if (blockFirst) {
+        blockFirst = false
+        await blocked
+      }
       yield* defaultHandler()
     })
     const pending = gen.generateVideo().catch(() => {})
@@ -710,6 +714,7 @@ describe('AnimationGen', () => {
     try {
       await aigcMock.waitForTaskCount(1)
       await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
       const [config, files] = gen.export()
       gen.dispose()
 
@@ -723,9 +728,17 @@ describe('AnimationGen', () => {
       await vi.waitFor(() => expect(loaded!.generateVideoState.status).toBe('failed'))
       if (loaded.generateVideoState.status !== 'failed') throw new Error('expected failed state')
       expect(loaded.generateVideoState.error.userMessage).toEqual({
-        en: 'Animation video generation was interrupted. Please regenerate.',
-        zh: '生成动画视频中断，请重新生成。'
+        en: 'Could not continue to generate animation video. Please try again.',
+        zh: '生成动画视频中断，请重试。'
       })
+
+      await loaded.generateVideo()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(aigcMock.tasks.size).toBe(2)
+      const [, secondTaskId] = [...aigcMock.tasks.keys()]
+      expect(secondTaskId).not.toBe(firstTaskId)
+      expect(loaded.generateVideoState.status).toBe('finished')
+      expect(loaded.video).not.toBeNull()
     } finally {
       releaseTask()
       gen.dispose()
@@ -735,7 +748,7 @@ describe('AnimationGen', () => {
     }
   })
 
-  it('shows an interrupted message when a restored running extract-frames task is not found', async () => {
+  it('shows an interrupted message when a restored running extract-frames task is not found and creates a new task on retry', async () => {
     const project = makeSpxProject()
     const sprite = Sprite.create('TestSprite', '')
     const gen = new AnimationGen(i18n, sprite, project, {
@@ -749,8 +762,12 @@ describe('AnimationGen', () => {
     const blocked = new Promise<void>((resolve) => {
       releaseTask = resolve
     })
+    let blockFirst = true
     aigcMock.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
-      await blocked
+      if (blockFirst) {
+        blockFirst = false
+        await blocked
+      }
       yield* defaultHandler()
     })
     const pending = gen.finish().catch(() => {})
@@ -758,6 +775,7 @@ describe('AnimationGen', () => {
     try {
       await aigcMock.waitForTaskCount(2)
       await flushPromises()
+      const [, extractTaskId] = [...aigcMock.tasks.keys()]
       const [config, files] = gen.export()
       gen.dispose()
 
@@ -771,9 +789,17 @@ describe('AnimationGen', () => {
       await vi.waitFor(() => expect(loaded!.finishState.status).toBe('failed'))
       if (loaded.finishState.status !== 'failed') throw new Error('expected failed state')
       expect(loaded.finishState.error.userMessage).toEqual({
-        en: 'Frame extraction was interrupted. Please try again.',
+        en: 'Could not continue to extract frames and save animation. Please try again.',
         zh: '提取帧并保存动画中断，请重试。'
       })
+
+      const animation = await loaded.finish()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(aigcMock.tasks.size).toBe(3)
+      const [, , retryTaskId] = [...aigcMock.tasks.keys()]
+      expect(retryTaskId).not.toBe(extractTaskId)
+      expect(loaded.finishState.status).toBe('finished')
+      expect(animation.costumes.length).toBeGreaterThan(0)
     } finally {
       releaseTask()
       gen.dispose()

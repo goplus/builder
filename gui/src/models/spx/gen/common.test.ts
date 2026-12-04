@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import { TaskErrorReason, TaskEventType, TaskStatus, TaskType, type TaskParams } from '@/apis/aigc'
 import { promiseForSignal } from '@/utils/disposable'
 import { Cancelled, DefaultException } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
+import { TaskErrorReason, TaskEventType, TaskStatus, TaskType, type TaskParams } from '@/apis/aigc'
 import { setupAigcMock } from './aigc-mock'
 import { majorityOf, Phase, Task, TaskException, TaskInterruptedException } from './common'
 
@@ -225,7 +225,7 @@ describe('interrupted tasks', () => {
     aigcMock.reset()
   })
 
-  it('throws TaskInterruptedException on 404 and skips later cancellation', async () => {
+  it('throws TaskInterruptedException on 404, short-circuits retries, and skips later cancellation', async () => {
     const task = new Task(TaskType.GenerateCostume)
     await task.start(costumeParams)
     aigcMock.injectErrorOnce(
@@ -236,12 +236,15 @@ describe('interrupted tasks', () => {
     )
 
     await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+    await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+    expect(aigcMock.subscribeTaskEvents).toHaveBeenCalledTimes(1)
+
     await task.tryCancel()
     expect(aigcMock.cancelTask).not.toHaveBeenCalled()
     task.dispose()
   })
 
-  it('records custom interruptedMessage on Phase without wrapping in ActionException', async () => {
+  it('records an interrupted DefaultException derived from Phase actionName', async () => {
     const task = new Task(TaskType.GenerateCostume)
     await task.start(costumeParams)
     aigcMock.injectErrorOnce(
@@ -250,13 +253,7 @@ describe('interrupted tasks', () => {
         req: new Request('https://example.com/aigc/tasks/missing/events')
       })
     )
-    const interruptedMessage = {
-      en: 'Costume image generation was interrupted. Please regenerate.',
-      zh: '生成造型图片中断，请重新生成。'
-    }
-    const phase = new Phase<unknown>({ en: 'generate costume image', zh: '生成造型图片' }, undefined, {
-      interruptedMessage
-    })
+    const phase = new Phase<unknown>({ en: 'generate costume image', zh: '生成造型图片' })
 
     await expect(phase.run((reporter) => task.untilCompleted(reporter))).rejects.toBeInstanceOf(
       TaskInterruptedException
@@ -264,7 +261,10 @@ describe('interrupted tasks', () => {
     expect(phase.state.status).toBe('failed')
     if (phase.state.status !== 'failed') throw new Error('expected failed state')
     expect(phase.state.error).toBeInstanceOf(DefaultException)
-    expect(phase.state.error.userMessage).toEqual(interruptedMessage)
+    expect(phase.state.error.userMessage).toEqual({
+      en: 'Could not continue to generate costume image. Please try again.',
+      zh: '生成造型图片中断，请重试。'
+    })
     task.dispose()
   })
 })
