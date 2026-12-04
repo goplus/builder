@@ -122,6 +122,9 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: 'happy-dom',
+      // By default, Vitest lets Node load vue-konva, so its internal import of 'konva' bypasses Vite's alias.
+      // Inlining vue-konva lets Vite resolve that import to Konva's browser entry using the alias below.
+      server: { deps: { inline: ['vue-konva'] } },
       alias: [
         // Use Konva's browser entry in happy-dom; its Node entry requires the optional native `canvas` package.
         { find: /^konva$/, replacement: resolve('node_modules/konva/lib/index.js') },

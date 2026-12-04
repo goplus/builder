@@ -61,7 +61,7 @@
             <UIMenuGroup v-if="isOwnProject" :disabled="project == null">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
-                {{ $t({ en: 'Remove project...', zh: '删除项目...' }) }}
+                {{ $t({ en: 'Delete project...', zh: '删除项目...' }) }}
               </UIMenuItem>
             </UIMenuGroup>
           </slot>
@@ -75,7 +75,7 @@
     <template #center>
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
         <EditorAutoSaveStateIcon :editing="state?.editing ?? null" />
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
@@ -93,7 +93,6 @@ import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, 
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { getProjectEditorRouteParams } from '@/utils/project-route'
 import { selectFile } from '@/utils/file'
 import { convertScratchProject } from '@/apis/project-conversion'
 import { type SpxProject } from '@/models/spx/project'
@@ -158,10 +157,10 @@ const handleImportProjectFile = useMessageHandle(
     await confirm({
       title: i18n.t(importProjectFileMessage),
       content: i18n.t({
-        en: 'Existing content of current project will be replaced with imported content. Are you sure to continue?',
-        zh: '当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？'
+        en: 'Importing a file will replace the contents of the current project.',
+        zh: '导入的文件内容将替换当前项目内容。'
       }),
-      confirmText: i18n.t({ en: 'Continue', zh: '继续' })
+      confirmText: i18n.t({ en: 'Choose a file', zh: '选择文件' })
     })
     const file = await selectFile({ accept: ['xbp', 'gbp' /** For backward compatibility */] })
     const action = { name: importProjectFileMessage }
@@ -187,8 +186,8 @@ const handleImportAssetsFromScratch = useMessageHandle(
     state.selectResource(added[0])
   },
   {
-    en: 'Failed to import from Scratch file',
-    zh: '从 Scratch 项目文件导入失败'
+    en: 'Failed to import assets from the Scratch project file',
+    zh: '从 Scratch 项目文件导入素材失败'
   }
 ).fn
 
@@ -219,40 +218,27 @@ const handleImportFromScratch = useMessageHandle(
         const serialized = await xbpHelpers.load(xbpFile)
         await project.load(serialized)
       }),
-      i18n.t({ en: 'Importing converted project file', zh: '导入已转换的项目文件' })
+      i18n.t({ en: 'Importing the converted project file', zh: '正在导入已转换的项目文件' })
     )
   },
   { en: 'Failed to import Scratch project file', zh: '导入 Scratch 项目文件失败' }
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(props.project!), {
+const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.state!.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
 
 const modifyProjectName = useModifyProjectName()
-const handleModifyProjectName = useMessageHandle(
-  async () => {
-    const project = props.project
-    if (project == null) throw new Error('project is not available')
-    const previousName = project.name
-    const nextName = await modifyProjectName(project)
-    if (nextName == null) return
-    if (nextName !== previousName && project.owner != null) {
-      const currentRoute = router.currentRoute.value
-      router.replace({
-        params: getProjectEditorRouteParams(currentRoute.params, { owner: project.owner, name: nextName }),
-        query: currentRoute.query
-      })
-    }
-  },
-  { en: 'Failed to modify project name', zh: '修改项目名失败' }
-).fn
+const handleModifyProjectName = useMessageHandle(() => modifyProjectName(props.project!, props.state!.editing), {
+  en: 'Failed to modify project name',
+  zh: '修改项目名失败'
+}).fn
 
 const unpublishProject = useUnpublishProject()
 const handleUnpublishProject = useMessageHandle(
-  () => unpublishProject(props.project!),
+  () => unpublishProject(props.project!, props.state!.editing),
   {
     en: 'Failed to unpublish project',
     zh: '取消发布失败'

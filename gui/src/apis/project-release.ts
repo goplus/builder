@@ -23,11 +23,16 @@ export type ProjectRelease = {
   remixCount: number
 }
 
+export type CreatedProjectRelease = ProjectRelease & {
+  /** Project revision committed by this release creation. */
+  projectRevision: number
+}
+
 export type CreateProjectReleaseParams = Pick<ProjectRelease, 'name' | 'description'> & {
   /** Defaults to the project's thumbnail if not provided. */
   thumbnail?: ProjectRelease['thumbnail']
   /** Expected revision of the project state from which to create the release. */
-  projectRevision: number
+  expectedProjectRevision: number
 }
 
 export function createProjectRelease(
@@ -38,7 +43,7 @@ export function createProjectRelease(
 ) {
   return client.post(`/projects/${encodeURIComponent(owner)}/${encodeURIComponent(project)}/releases`, params, {
     signal
-  }) as Promise<ProjectRelease>
+  }) as Promise<CreatedProjectRelease>
 }
 
 export type ListProjectReleasesParams = PaginationParams & {

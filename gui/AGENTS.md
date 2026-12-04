@@ -141,6 +141,7 @@ When working with backend unique string identifiers such as `username`, project 
 
 ## Vue Component Development
 
+* Add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
 * Generate accessibility info for interactive elements using `v-radar` directive. It sets `aria-label` from `name`, so do not add a separate `aria-label` to the same element.
 * Before adding Radar metadata, read `src/utils/radar/README.md` for its naming and accessibility conventions.
 * Keep Vue SFC sections in this logical order when applicable: optional `<script>`, `<script setup>`, `<template>`, then optional `<style>`.
@@ -195,26 +196,16 @@ When working with backend unique string identifiers such as `username`, project 
 * Do not use native CSS nesting in plain `<style>` / `<style scoped>` blocks; use flat selectors to avoid browser compatibility issues.
 * Keep single-use values local; only add setup variables when reused/computed or clearly improving readability.
 
-### Menu Item Text Guidelines
+### XBuilder UI Writing Guidelines
 
-When creating or modifying menu items, follow these UI guidelines for ellipses:
+Read the [Shared Writing Principles](../docs/writing/principles.md) and [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md) before writing or reviewing interface copy.
 
-**Use ellipsis (...)** when the action requires additional user input before completing (opens dialog/modal for input):
-- "New project..." - Opens dialog for project details
-- "Open project..." - Opens dialog to select project
-- "Import project file..." - Opens file picker
-- "Publish project..." - Opens dialog for settings
-- "Remove project..." - Opens confirmation dialog
-
-**No ellipsis** when the action executes immediately or only displays information:
-- "Export project file" - Exports directly
-- "Open project page" - Navigates directly
-- "Profile", "My projects", "Sign out" - Direct actions
-- "Language", "Manage sprites/sounds/backdrops" - Settings/info windows
-
-Use `$t()` for i18n: `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`
-
-Refs: [MS UX](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses), [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)
+* Review new or changed interface copy against both guides and the implementation, including when implementing a feature.
+* When handing off copy drafts or itemized review findings, use a table with one row per UI string and display condition. Keep Chinese and English together. This is a handoff format, not a prerequisite for implementing a feature.
+  * Draft: UI location | Display condition | Chinese copy | English copy | Open questions
+  * Review: UI location | Display condition | Current Chinese and English copy | Recommendation and rationale (keep or change) | Status
+* Put unverified behavior in Open questions or Recommendation and rationale, not in user-facing copy. Use Not reviewed (未审核) by default; mark Accepted (审核采纳) only after the requester confirms.
+* For copy-only drafts or reviews, leave product files unchanged unless the requester asks you to apply the copy.
 
 ## Browser Compatibility
 

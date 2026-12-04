@@ -2,14 +2,16 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
-import { cloudHelpers } from '@/models/common/cloud'
 import { type SpxProject } from '@/models/spx/project'
 import { useSignedIn, useUser } from '@/stores/user'
 import { projectDisplayNameMaxLength } from '@/apis/project'
 import { UIIcon, UITextInput } from '@/components/ui'
+import { updateProjectMetadata, writeProject } from '@/components/project/write'
+import type { Editing } from '../editing'
 
 const props = defineProps<{
   project: SpxProject
+  projectEditing: Editing | null
 }>()
 
 const { isOnline } = useNetwork()
@@ -22,7 +24,7 @@ const isOwnedByCurrentUser = computed(() => {
   return currentUsername === projectOwnerUsername
 })
 
-const editable = computed(() => isOwnedByCurrentUser.value && isOnline.value)
+const editable = computed(() => isOwnedByCurrentUser.value && props.projectEditing != null && isOnline.value)
 const { data: projectOwner } = useUser(() => props.project.owner ?? null)
 const ownerDisplayName = computed(() => {
   if (isOwnedByCurrentUser.value) return null // Don't display owner info if the project is owned by the current user
@@ -77,20 +79,16 @@ const handleSubmit = useMessageHandle(
     if (newName.length > projectDisplayNameMaxLength) {
       throw new DefaultException({
         en: `The project display name must be ${projectDisplayNameMaxLength} characters or fewer`,
-        zh: `项目显示名不能超过 ${projectDisplayNameMaxLength} 字`
+        zh: `项目显示名不能超过 ${projectDisplayNameMaxLength} 个字符`
       })
     }
     try {
       editing.value = false // Optimistically update UI before the async operation
-      const serialized = await project.export()
-      const saved = await cloudHelpers.save({
-        ...serialized,
-        metadata: {
-          ...serialized.metadata,
-          displayName: newName
-        }
+      const { projectEditing } = props
+      if (projectEditing == null) throw new Error('Editor state expected')
+      await writeProject(project, projectEditing, async (applyWriteMetadata) => {
+        applyWriteMetadata(await updateProjectMetadata(project, { displayName: newName }))
       })
-      project.setMetadata(saved.metadata)
     } catch (e) {
       reset()
       throw e

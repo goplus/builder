@@ -2,10 +2,12 @@ import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
-import { Cancelled, capture } from '@/utils/exception'
+import { Cancelled, capture, DefaultException, type Exception } from '@/utils/exception'
+import Mutex from '@/utils/mutex'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import type { ProjectData } from '@/apis/project'
-import type { IProject, ProjectSerialized } from '@/models/project'
-import type { CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
+import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
+import { getPublishedContent, type CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
 import type { SignedIn } from '@/stores/user'
 
 export enum SavingState {
@@ -26,51 +28,81 @@ export type CloudHelpers = Pick<RawCloudHelpers, 'load' | 'save'>
 export class Saving {
   private stateRef = ref(SavingState.Pending)
   get state() {
-    return this.stateRef.value
+    return this.editing.conflict == null ? this.stateRef.value : SavingState.Failed
   }
 
   private errorRef = shallowRef<unknown | null>(null)
   get error() {
-    return this.errorRef.value
+    return this.editing.conflict ?? this.errorRef.value
   }
 
   constructor(
     private project: IProject,
     private cloudHelper: CloudHelpers,
-    private localCacheHelper: ILocalCache,
+    private editing: Editing,
     private isOnline: WatchSource<boolean>,
     private signal: AbortSignal
   ) {}
 
   async start() {
     timeout(1000, this.signal)
-      .then(async () => {
-        const serialized = await this.project.export(this.signal)
-        return this.localCacheHelper.save(serialized, this.signal)
+      .then(() => {
+        if (this.stateRef.value !== SavingState.Completed) return this.saveToLocalCache()
       })
       .catch((e) => capture(e, 'Failed to save to local cache'))
+    if (this.editing.conflict != null) return
     await timeout(1500, this.signal)
     await until(this.isOnline, this.signal) // Wait until online
     await this.saveToCloudWithRetry()
   }
 
+  private saveToLocalCachePromise: Promise<void> | null = null
+
+  private saveToLocalCache() {
+    return (this.saveToLocalCachePromise ??= this.editing.saveLocalCache(this.signal))
+  }
+
+  refreshLocalCache() {
+    if (this.stateRef.value === SavingState.Completed) return
+    this.saveToLocalCachePromise = this.editing.saveLocalCache(this.signal)
+    this.saveToLocalCachePromise.catch((e) => capture(e, 'Failed to refresh local cache'))
+  }
+
   private async saveToCloudOnce(): Promise<void> {
     const signal = this.signal
-    this.errorRef.value = null
-    this.stateRef.value = SavingState.InProgress
-    const serialized = await this.project.export(signal)
-    const saved = await this.cloudHelper.save(serialized, signal)
-    signal.throwIfAborted()
-    this.project.setMetadata(saved.metadata)
-    this.stateRef.value = SavingState.Completed
-    this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
+    await this.editing.writeToCloud(async () => {
+      signal.throwIfAborted()
+      this.errorRef.value = null
+      this.stateRef.value = SavingState.InProgress
+      const serialized = await this.project.export(signal)
+      const { metadata } = await this.cloudHelper.save(serialized, signal)
+      if (signal.aborted) {
+        // A superseded save can still commit. Pass its revision to the next save.
+        const { owner, name, revision, updatedAt } = metadata
+        this.editing.applyWriteMetadata({ owner, name, revision, updatedAt })
+        return
+      }
+      this.project.setMetadata(metadata)
+      this.stateRef.value = SavingState.Completed
+      void this.editing.clearLocalCache(signal).catch((e) => capture(e, 'Failed to clear local cache'))
+    })
   }
 
   private saveToCloudPromise: Promise<void> | null = null
 
   private saveToCloud(): Promise<void> {
     if (this.saveToCloudPromise != null) return this.saveToCloudPromise
-    const promise = this.saveToCloudOnce().finally(() => (this.saveToCloudPromise = null))
+    const promise = this.saveToCloudOnce()
+      .catch(async (error) => {
+        if (this.editing.conflict != null) {
+          await this.saveToLocalCache().catch((e) => capture(e, 'Failed to save to local cache'))
+        } else if (!(error instanceof Cancelled)) {
+          this.errorRef.value = error
+          this.stateRef.value = SavingState.Failed
+        }
+        throw error
+      })
+      .finally(() => (this.saveToCloudPromise = null))
     this.saveToCloudPromise = promise
     return promise
   }
@@ -81,10 +113,8 @@ export class Saving {
         await this.saveToCloud()
         return
       } catch (err) {
-        if (err instanceof Cancelled) return
+        if (err instanceof Cancelled || this.editing.conflict != null) return
         capture(err, 'Failed to save project to cloud')
-        this.errorRef.value = err
-        this.stateRef.value = SavingState.Failed
         await timeout(5000, this.signal)
       }
     }
@@ -110,6 +140,7 @@ export enum EditingMode {
 
 export type UIHelpersForLoadingProject = {
   confirmOpenTargetWithAnotherInCache: (targetName: string, cachedName: string) => Promise<boolean>
+  confirmDiscardStaleCache: () => Promise<boolean>
   openProject: (owner: string, name: string) => void
 }
 
@@ -128,6 +159,14 @@ export type UIHelpersForLoadingProject = {
  * renaming it with a more accurate name.
  */
 export class Editing extends Disposable {
+  private readonly cloudWrites = new Mutex()
+  private readonly localWrites = new Mutex()
+  private conflictRef = shallowRef<Exception | null>(null)
+
+  get conflict() {
+    return this.conflictRef.value
+  }
+
   constructor(
     private project: IProject,
     private cloudHelpers: CloudHelpers,
@@ -142,6 +181,45 @@ export class Editing extends Disposable {
     const username = this.signedIn.username
     if (username == null || this.project.owner == null || username !== this.project.owner) return EditingMode.EffectFree
     return EditingMode.AutoSave
+  }
+
+  saveLocalCache(signal: AbortSignal) {
+    return this.localWrites.runExclusive(async () => {
+      signal.throwIfAborted()
+      const serialized = await this.project.export(signal)
+      signal.throwIfAborted()
+      await this.localCacheHelper.save(serialized, signal)
+    })
+  }
+
+  clearLocalCache(signal: AbortSignal) {
+    return this.localWrites.runExclusive(() => {
+      signal.throwIfAborted()
+      return this.localCacheHelper.clear()
+    })
+  }
+
+  /** Apply committed metadata and refresh any pending local draft when its base revision advances. */
+  applyWriteMetadata(metadata: PartialMetadata & { revision: number }) {
+    const revision = this.project.revision
+    this.project.setMetadata(metadata)
+    if (metadata.revision !== revision) this.saving?.refreshLocalCache()
+  }
+
+  writeToCloud<T>(write: () => Promise<T>) {
+    return this.cloudWrites.runExclusive(async () => {
+      this.getSignal().throwIfAborted()
+      if (this.mode !== EditingMode.AutoSave) throw new Cancelled('Project is no longer owned by the signed-in user')
+      if (this.conflict != null) throw this.conflict
+      try {
+        return await write()
+      } catch (error) {
+        if (error instanceof ApiException && error.code === ApiExceptionCode.errorProjectStateMismatch) {
+          this.conflictRef.value = error
+        }
+        throw error
+      }
+    })
   }
 
   private startAutoPreload() {
@@ -195,6 +273,18 @@ export class Editing extends Disposable {
     return this.savingRef.value
   }
 
+  async flushSaving() {
+    while (this.dirty && this.saving != null) {
+      const saving = this.saving
+      try {
+        await saving.flush()
+      } catch (error) {
+        if (this.saving === saving) throw error
+      }
+      if (this.saving === saving) return
+    }
+  }
+
   private startAutoSave() {
     this.addDisposer(
       watch(
@@ -203,7 +293,7 @@ export class Editing extends Disposable {
           if (mode === EditingMode.EffectFree || !this.dirty) return
 
           const signal = getCleanupSignal(onCleanup)
-          const saving = new Saving(this.project, this.cloudHelpers, this.localCacheHelper, this.isOnline, signal)
+          const saving = new Saving(this.project, this.cloudHelpers, this, this.isOnline, signal)
 
           this.savingRef.value = saving
           signal.addEventListener('abort', () => (this.savingRef.value = null))
@@ -232,8 +322,10 @@ export class Editing extends Disposable {
     )
     const projectLoadReporter = collector.getSubReporter({ en: 'Loading project...', zh: '加载项目中...' }, 5)
 
+    let loadedPublished = false
     const preferPublished = async (projectData: ProjectData) => {
       const ownedBySignedInUser = this.signedIn.username === projectData.owner
+      loadedPublished = !ownedBySignedInUser && getPublishedContent(projectData) != null
       return !ownedBySignedInUser
     }
     loadFromCloudReporter.startAutoReport(1000, { signal })
@@ -278,16 +370,21 @@ export class Editing extends Disposable {
     let restoredFromLocalCache = false
     let finalData: ProjectSerialized = cloudData
     if (localData != null) {
-      const cloudRevision = cloudData?.metadata.revision ?? -1
-      const localRevision = localData.metadata.revision ?? -1
-      if (cloudRevision > localRevision) {
-        // If the cloud revision is newer, ignore and clear the cached data to avoid potential conflict.
+      const staleCache = cloudData.metadata.revision !== localData.metadata.revision
+      if (staleCache && (await helpers.confirmDiscardStaleCache())) {
+        signal.throwIfAborted()
         this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
       } else {
         finalData = localData
         restoredFromLocalCache = true
+        if (staleCache) this.conflictRef.value = staleProject()
       }
     }
+    if (loadedPublished && !restoredFromLocalCache) {
+      this.conflictRef.value = staleProject()
+      finalData = { ...finalData, metadata: { ...finalData.metadata, revision: undefined } }
+    }
+    signal.throwIfAborted()
     projectLoadReporter.startAutoReport(1000, { signal })
     await this.project.load(finalData, signal)
     signal.throwIfAborted()
@@ -300,4 +397,11 @@ export class Editing extends Disposable {
     this.startAutoPreload()
     this.startAutoSave()
   }
+}
+
+function staleProject() {
+  return new DefaultException({
+    en: 'The local version differs from the cloud version',
+    zh: '本地版本与云端版本不一致'
+  })
 }

@@ -29,7 +29,8 @@ function setup(word: string) {
           insertText: word,
           insertTextFormat: InsertTextFormat.PlainText,
           textEdit: null,
-          documentation: null
+          documentation: null,
+          resolveDocumentation: null
         }
       ],
       isIncomplete: false

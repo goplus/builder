@@ -1,17 +1,17 @@
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectData, ProjectType } from '@/apis/project'
 import type { File, Files } from './common/file'
 
 export type Metadata = Prettify<
   Omit<ProjectData, 'latestRelease' | 'files' | 'thumbnail'> & {
     thumbnail: File | null
-    // The ai-description related fields are specific for spx projects.
-    // We retain them in the project metadata for easier access and management,
-    // and they will be saved to the cloud or xbp as separate files.
+    // Cloud storage and XBP preserve the description and hash for any project type when present.
     // TODO: Consider relocating them from project metadata (to project files?) if they are not applicable to other project types.
     // Refer to https://github.com/goplus/builder/pull/1932#discussion_r2266234375 before implementing this change.
+    /** AI description of the project. SpxProject generates it from game content. */
     aiDescription: string | null
+    /** Hash of the project files used by SpxProject to decide whether to regenerate the description. */
     aiDescriptionHash: string | null
   }
 >
@@ -24,6 +24,8 @@ export type ProjectSerialized<M extends PartialMetadata = PartialMetadata> = {
 }
 
 export interface IProject {
+  readonly type: ProjectType
+
   /**
    * Mutex for transaction operations on the project.
    * Use this to ensure transactional operations atomicity.
@@ -39,6 +41,9 @@ export interface IProject {
 
   /** Name of the project. */
   name?: string
+
+  /** Cloud revision the project state is based on, if available. */
+  readonly revision?: number
 
   /** Set metadata fields of the project. */
   setMetadata(metadata: PartialMetadata): void
@@ -63,7 +68,7 @@ export interface IProject {
   /**
    * Load project from metadata and files.
    *
-   * Typically done in two steps: 1) set metadata via `setMetadata`, 2) load game content via `loadFiles`.
+   * Typically done in two steps: 1) set metadata via `setMetadata`, 2) load project content via `loadFiles`.
    * Implementations may combine them to ensure transactional loading, control ordering, or perform
    * additional work before, during, or after loading.
    */
@@ -72,7 +77,7 @@ export interface IProject {
   /**
    * Export project to metadata and files for saving.
    *
-   * Typically done in two steps: 1) collect metadata, 2) export game content via `exportFiles`.
+   * Typically done in two steps: 1) collect metadata, 2) export project content via `exportFiles`.
    * Implementations may combine them to ensure transactional exporting, control ordering, or perform
    * additional work before, during, or after exporting.
    */
