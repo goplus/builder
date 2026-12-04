@@ -14,7 +14,7 @@ import type { GameProject } from '@/models/game/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { Editing } from '@/components/editor/common/editing'
-import { updateProjectMetadata, writeProject } from '../write'
+import { updateProjectMetadata, writeProject } from '../common/write'
 
 const props = defineProps<{
   project: GameProject

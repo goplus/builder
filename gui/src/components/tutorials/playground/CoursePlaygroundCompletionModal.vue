@@ -5,8 +5,8 @@ export type CompletionAction = 'continueEditing' | 'retry' | 'next' | 'exit'
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Course } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
+import type { LocaleMessage } from '@/utils/i18n'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { UIButton, UIImg, UIModal } from '@/components/ui'
 import CourseMarkdown from './CourseMarkdown.vue'
 
@@ -14,17 +14,15 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: Course
-  series: CourseSeries
+  course: PlaygroundCourseProject
+  hasNextCourse: boolean
   feedback: string | null
+  exitLabel: LocaleMessage
 }>()
 
-const hasNextCourse = computed(() => {
-  const courseIndex = props.series.courseIDs.indexOf(props.course.id)
-  return courseIndex >= 0 && courseIndex < props.series.courseIDs.length - 1
-})
-
-const completionTitle = computed(() => props.course.title.replace(/^\s*\d+\.\s+/, ''))
+const completionTitle = computed(() =>
+  (props.course.metadata.displayName || props.course.name || '').replace(/^\s*\d+\.\s+/, '')
+)
 
 const emit = defineEmits<{
   cancelled: []
@@ -76,13 +74,13 @@ const emit = defineEmits<{
             {{ $t({ en: 'Try again', zh: '再试一次' }) }}
           </UIButton>
           <UIButton
-            v-radar="{ name: 'course-exit', desc: 'Return to the Course Series' }"
+            v-radar="{ name: 'course-exit', desc: exitLabel.en }"
             type="white"
             size="large"
             class="w-full!"
             @click="emit('resolved', 'exit')"
           >
-            {{ $t({ en: 'Back to course series', zh: '返回系列课程' }) }}
+            {{ $t(exitLabel) }}
           </UIButton>
         </div>
       </div>

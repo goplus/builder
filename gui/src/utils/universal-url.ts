@@ -20,7 +20,7 @@ export const enum UniversalUrlScheme {
 }
 
 export type HttpUrlParsed = { scheme: UniversalUrlScheme.Http | UniversalUrlScheme.Https; url: string }
-export type DataUrlParsed = { scheme: UniversalUrlScheme.Data; url: string }
+export type DataUrlParsed = { scheme: UniversalUrlScheme.Data; url: string; mimeType: string }
 export type KodoUrlParsed = {
   scheme: UniversalUrlScheme.Kodo
   bucket: string
@@ -47,6 +47,12 @@ export function getUniversalUrlScheme(urlStr: string): UniversalUrlScheme {
   }
 }
 
+function parseDataUrl(urlStr: string): DataUrlParsed {
+  const header = urlStr.slice('data:'.length).split(',', 1)[0]
+  const mimeType = header.split(';', 1)[0].trim().toLowerCase() || 'text/plain'
+  return { scheme: UniversalUrlScheme.Data, url: urlStr, mimeType }
+}
+
 function parseKodoUrl(urlStr: string): KodoUrlParsed {
   const body = urlStr.slice('kodo://'.length)
   const slashIdx = body.indexOf('/')
@@ -61,8 +67,9 @@ export function parseUniversalUrl(urlStr: string): UniversalUrlParsed {
   switch (scheme) {
     case UniversalUrlScheme.Http:
     case UniversalUrlScheme.Https:
-    case UniversalUrlScheme.Data:
       return { scheme, url: urlStr }
+    case UniversalUrlScheme.Data:
+      return parseDataUrl(urlStr)
     case UniversalUrlScheme.Kodo: {
       return parseKodoUrl(urlStr)
     }

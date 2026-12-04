@@ -27,7 +27,7 @@ export class MockProject implements IProject {
   ) {
     this.filesRef.value = files
   }
-  private getMetadata(): PartialMetadata {
+  get metadata(): Readonly<PartialMetadata> {
     return {
       owner: this.owner,
       name: this.name,
@@ -47,7 +47,7 @@ export class MockProject implements IProject {
   export = vi.fn(async (_signal?: AbortSignal): Promise<ProjectSerialized> => {
     void _signal
     return this.mutex.runExclusive(async () => {
-      return { metadata: this.getMetadata(), files: this.filesRef.value }
+      return { metadata: this.metadata, files: this.filesRef.value }
     })
   })
   load = vi.fn(async ({ metadata, files }: ProjectSerialized, _signal?: AbortSignal): Promise<void> => {

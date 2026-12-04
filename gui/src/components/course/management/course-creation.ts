@@ -1,10 +1,15 @@
 /**
- * A course belongs to exactly one series, so it is only ever created in one: the course is created, then added at the
- * end of its series, or of a unit of it. These are two requests that can fail separately.
+ * When creating a course from series management, the project is created first and then added to the series or unit. These are two requests that can fail separately.
  */
 
 import { capture, DefaultException } from '@/utils/exception'
-import { addCourse, deleteCourse, type AddCourseParams, type Course } from '@/apis/course'
+import {
+  addProject,
+  deleteProject,
+  stringifyProjectFullName,
+  type AddProjectParams,
+  type ProjectData
+} from '@/apis/project'
 import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
 import type { UpdateCourseSeries } from '@/stores/course-series'
 import { toUnitsParams } from './units'
@@ -15,7 +20,7 @@ import { toUnitsParams } from './units'
  * course that was not added, which would otherwise be in no series.
  */
 export class CourseCreation {
-  private created: Course | null = null
+  private created: ProjectData | null = null
   private added = false
 
   constructor(
@@ -30,13 +35,13 @@ export class CourseCreation {
   }
 
   /** Create the course from what `getParams` gives, unless an earlier run already did, then add it to the series. */
-  async run(getParams: () => Promise<AddCourseParams>): Promise<{ course: Course; courseSeries: CourseSeries }> {
-    if (this.created == null) this.created = await addCourse(await getParams())
+  async run(getParams: () => Promise<AddProjectParams>): Promise<{ course: ProjectData; courseSeries: CourseSeries }> {
+    if (this.created == null) this.created = await addProject(await getParams())
     const course = this.created
     try {
       const courseSeries = await appendCourseToSeries(
         this.courseSeriesID,
-        course.id,
+        stringifyProjectFullName(course.owner, course.name),
         this.updateCourseSeries,
         this.unitID
       )
@@ -45,8 +50,8 @@ export class CourseCreation {
     } catch (cause) {
       capture(cause, 'failed to add a new course to its series')
       throw new DefaultException({
-        en: `"${course.title}" was created, but adding it to the course series failed. Click "Create" again to retry adding it; no second course will be created.`,
-        zh: `"${course.title}"已经创建，但加入课程系列失败。再点一次"创建"只会重试加入，不会再建一门课。`
+        en: `"${course.displayName}" was created, but adding it to the course series failed. Click "Create" again to retry adding it; no second course will be created.`,
+        zh: `"${course.displayName}"已经创建，但加入课程系列失败。再点一次"创建"只会重试加入，不会再建一门课。`
       })
     }
   }
@@ -60,7 +65,7 @@ export class CourseCreation {
     if (course == null || this.added) return
     this.created = null
     try {
-      await deleteCourse(course.id)
+      await deleteProject(course.owner, course.name)
     } catch (e) {
       capture(e, 'failed to delete a new course that was not added to its series')
     }
@@ -76,18 +81,16 @@ export class CourseCreation {
  */
 export async function appendCourseToSeries(
   courseSeriesID: string,
-  courseID: string,
+  courseFullName: string,
   updateCourseSeries: UpdateCourseSeries,
   unitID: string | null = null
 ): Promise<CourseSeries> {
   const current = await getCourseSeries(courseSeriesID)
-  if (current.courseIDs.includes(courseID)) return current
+  if (current.courses.includes(courseFullName)) return current
   if (current.units.length === 0) {
-    return updateCourseSeries(courseSeriesID, { courseIDs: [...current.courseIDs, courseID] })
+    return updateCourseSeries(courseSeriesID, { courses: [...current.courses, courseFullName] })
   }
   const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
-  return updateCourseSeries(
-    courseSeriesID,
-    toUnitsParams(current.units.map((u) => (u === unit ? { ...u, courseIDs: [...u.courseIDs, courseID] } : u)))
-  )
+  const units = current.units.map((u) => (u === unit ? { ...u, courses: [...u.courses, courseFullName] } : u))
+  return updateCourseSeries(courseSeriesID, toUnitsParams(units, current.units))
 }

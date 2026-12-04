@@ -2,15 +2,15 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
-import { type GameProject } from '@/models/game/project'
-import { useSignedIn, useUser } from '@/stores/user'
 import { projectDisplayNameMaxLength } from '@/apis/project'
+import type { IProject } from '@/models/project'
+import { useSignedIn, useUser } from '@/stores/user'
+import { updateProjectMetadata } from '@/components/project/common/write'
 import { UIIcon, UITextInput } from '@/components/ui'
-import { updateProjectMetadata, writeProject } from '@/components/project/write'
 import type { Editing } from '../editing'
 
 const props = defineProps<{
-  project: GameProject
+  project: IProject
   projectEditing: Editing | null
 }>()
 
@@ -31,7 +31,7 @@ const ownerDisplayName = computed(() => {
   return projectOwner.value?.displayName ?? null
 })
 
-const displayName = ref(props.project.displayName)
+const displayName = ref(props.project.metadata.displayName ?? '')
 const editing = ref(false)
 const inputRef = ref<InstanceType<typeof UITextInput>>()
 
@@ -42,18 +42,18 @@ const inputRef = ref<InstanceType<typeof UITextInput>>()
  */
 function reset() {
   editing.value = false
-  displayName.value = props.project.displayName
+  displayName.value = props.project.metadata.displayName ?? ''
 }
 
 // Keep displayName in sync with project.displayName when not editing
 watch(
-  () => props.project.displayName,
+  () => props.project.metadata.displayName,
   (newName) => {
-    if (!editing.value) displayName.value = newName
+    if (!editing.value) displayName.value = newName ?? ''
   }
 )
 // Reset editing state if the project changed
-watch(() => props.project.id, reset)
+watch(() => props.project.metadata.id, reset)
 // If it becomes non-editable while editing (e.g. goes offline), cancel the edit
 watch(editable, (editable) => !editable && reset())
 
@@ -72,7 +72,7 @@ const handleSubmit = useMessageHandle(
   async () => {
     const project = props.project
     const newName = displayName.value.trim()
-    if (newName === '' || newName === project.displayName) {
+    if (newName === '' || newName === project.metadata.displayName) {
       reset()
       return
     }
@@ -86,8 +86,9 @@ const handleSubmit = useMessageHandle(
       editing.value = false // Optimistically update UI before the async operation
       const { projectEditing } = props
       if (projectEditing == null) throw new Error('Editor state expected')
-      await writeProject(project, projectEditing, async (applyWriteMetadata) => {
-        applyWriteMetadata(await updateProjectMetadata(project, { displayName: newName }))
+      await projectEditing.writeToCloud(async () => {
+        if (newName === project.metadata.displayName) return
+        projectEditing.applyWriteMetadata(await updateProjectMetadata(project, { displayName: newName }))
       })
     } catch (e) {
       reset()
@@ -110,7 +111,7 @@ function handleInputEsc() {
 
 <template>
   <div class="max-w-62 flex items-center text-title text-xl">
-    <div v-if="!editable" class="flex-1 truncate">
+    <div v-if="!editable" class="flex-1 truncate px-3 py-0.75">
       <template v-if="ownerDisplayName != null">{{ ownerDisplayName }} /</template>
       {{ displayName }}
     </div>

@@ -3,7 +3,7 @@
  * @desc Object-model definition for Project
  */
 
-import { computed, reactive, watch, type ComputedRef, toValue, effectScope } from 'vue'
+import { computed, reactive, watch, type ComputedRef, toRaw, toValue, effectScope } from 'vue'
 
 import { join } from '@/utils/path'
 import { debounce } from 'lodash'
@@ -18,7 +18,6 @@ import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '..
 import { assign } from '../common'
 import { ensureValidSpriteName, ensureValidSoundName } from './common/asset-name'
 import { hashFiles } from '../common/hash'
-import { isProjectUsingAIInteraction } from '@/utils/project'
 import { defaultMapSize, Stage, type RawStageConfig } from './stage'
 import { DumbTilemap as Tilemap } from './tilemap'
 import { Sprite } from './sprite'
@@ -425,11 +424,26 @@ export class GameProject extends Disposable implements IProject {
     return reactiveThis
   }
 
-  setMetadata({ type, ...metadata }: PartialMetadata) {
+  private checkType(type: PartialMetadata['type']) {
     if (type != null && type !== this.type) {
       throw new Error(`Expected ${this.type} project, received ${type}`)
     }
+  }
+
+  setMetadata({ type, ...metadata }: PartialMetadata) {
+    this.checkType(type)
     assign<GameProject>(this, metadata)
+  }
+
+  get metadata(): Readonly<PartialMetadata> {
+    return {
+      ...this.exportMetadata(),
+      remixedFrom: this.remixedFrom,
+      viewCount: this.viewCount,
+      likeCount: this.likeCount,
+      releaseCount: this.releaseCount,
+      remixCount: this.remixCount
+    }
   }
 
   private exportMetadata(): PartialMetadata {
@@ -446,6 +460,7 @@ export class GameProject extends Disposable implements IProject {
       description: this.description,
       instructions: this.instructions,
       thumbnail: this.thumbnail,
+      extraSettings: toRaw(this.extraSettings),
       aiDescription: this.aiDescription,
       aiDescriptionHash: this.aiDescriptionHash
     }
@@ -588,8 +603,9 @@ export class GameProject extends Disposable implements IProject {
   /** Load with metadata & game files */
   async load({ metadata, files }: ProjectSerialized) {
     // TODO: consume signal
-    this.setMetadata(metadata)
+    this.checkType(metadata.type)
     await this.loadFiles(files)
+    this.setMetadata(metadata)
   }
 
   /** Export metadata & game files */
@@ -786,6 +802,38 @@ export class GameProject extends Disposable implements IProject {
       `Image size calculation completed in ${performance.now() - startAt} ms. ${imgs.length - skipped} processed, ${skipped} skipped`
     )
   }
+}
+
+/** Pattern to detect AI Interaction usage in code */
+const aiPlayerPattern = /\sai\.Player/
+
+/** Check if project is using AI Interaction features */
+export function isProjectUsingAIInteraction(project: GameProject): boolean {
+  // Check stage code
+  if (project.stage.code && aiPlayerPattern.test(project.stage.code)) {
+    return true
+  }
+
+  // Check all sprite codes
+  for (const sprite of project.sprites) {
+    if (sprite.code && aiPlayerPattern.test(sprite.code)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/** Check if sign-in is required for running the project */
+export function isSignInRequiredForProject(project: GameProject): boolean {
+  // AI Interaction features require sign-in
+  if (isProjectUsingAIInteraction(project)) {
+    return true
+  }
+
+  // Future features that require sign-in can be added here
+
+  return false
 }
 
 /** Get full name for project, which stands for a globally unique identifier for the project */

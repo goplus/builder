@@ -32,9 +32,7 @@ const details = computed(() => {
   const parts: LocaleMessage[] = []
   if (progress.total > 0) {
     const count = `${progress.done} / ${progress.total}`
-    parts.push(
-      progress.step === 'download' ? { en: `${count} files`, zh: `${count} 个文件` } : { en: count, zh: count }
-    )
+    parts.push({ en: count, zh: count })
   }
   const files = progress.files
   if (files != null) {

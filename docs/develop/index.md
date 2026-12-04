@@ -18,6 +18,7 @@ See `package.json` or `go.mod` files in subdirectories for details.
 
 ### Frontend Development
 
+- [Component initialization with queries](./gui-component-initialization.md)
 - [GUI Apps](./gui-apps.md)
 - [Account Local Debugging](./account-local-debugging.md)
-- [Maintaining the Default Project](../../skills/xbuilder-default-project/SKILL.md)
+- [Maintaining the Default Game Project](../../skills/xbuilder-default-project/SKILL.md)

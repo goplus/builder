@@ -9069,7 +9069,7 @@ components:
           examples:
             - game
         displayName:
-          description: Display name of the project.
+          description: Single-line display name of the project, without leading or trailing whitespace.
           type: string
           minLength: 1
           maxLength: 100

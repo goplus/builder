@@ -8,7 +8,7 @@ import { useUser } from '@/stores/user'
 import { UIPagination, useResponsive } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import UserContent from '@/components/community/user/content/UserContent.vue'
-import ProjectItem from '@/components/project/ProjectItem.vue'
+import ProjectItem from '@/components/project/game/ProjectItem.vue'
 
 const props = defineProps<{
   nameInput: string

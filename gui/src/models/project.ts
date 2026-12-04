@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
 import type { ProjectData, ProjectType } from '@/apis/project'
@@ -45,6 +46,9 @@ export interface IProject {
   /** Cloud revision the project state is based on, if available. */
   readonly revision?: number
 
+  /** Current project metadata. */
+  readonly metadata: Readonly<PartialMetadata>
+
   /** Set metadata fields of the project. */
   setMetadata(metadata: PartialMetadata): void
 
@@ -82,4 +86,11 @@ export interface IProject {
    * additional work before, during, or after exporting.
    */
   export(signal?: AbortSignal): Promise<ProjectSerialized>
+}
+
+/** Creates a semver release name for a user-initiated publication. */
+export function generateReleaseName() {
+  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
+  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
+  return `v0.0.0+${build}`
 }

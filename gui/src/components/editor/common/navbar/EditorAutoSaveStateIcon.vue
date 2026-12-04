@@ -19,7 +19,7 @@ const { isOnline } = useNetwork()
 
 const icon = computed(() => {
   const editing = props.editing
-  if (editing == null) return null
+  if (editing == null) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
   switch (editing.mode) {
     case EditingMode.EffectFree:
       return null

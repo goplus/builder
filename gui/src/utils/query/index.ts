@@ -29,12 +29,18 @@ import { useAction, ActionException, Cancelled, capture } from '../exception'
 import { until } from '../utils'
 import { ProgressReporter, type Progress, ProgressCollector } from '../progress'
 
+export type QueryRefetchOptions = {
+  /** Retry only failed dependencies when reloading this query. Defaults to false, which refetches all dependencies. */
+  failedOnly?: boolean
+}
+
 export type QueryRet<T> = {
   isLoading: Ref<boolean>
   data: ShallowRef<T | null>
   error: ShallowRef<ActionException | null>
   progress: ShallowRef<Progress>
-  refetch: () => void
+  /** Reload this query. */
+  refetch(options?: QueryRefetchOptions): void
 }
 
 function normalizeQueryError(error: unknown): ActionException {
@@ -51,6 +57,23 @@ export function createResolvedQueryRet<T>(data: WatchSource<T | null>): QueryRet
     error: shallowRef(null),
     progress: shallowRef({ percentage: 1, timeLeft: null, desc: null }),
     refetch: () => {}
+  }
+}
+
+/**
+ * Provides a stable QueryRet that follows the current query, for example one exposed by a child component.
+ * While the source is absent it reports loading with zero progress. Refetch targets the current query.
+ */
+export function followQuery<T>(source: WatchSource<QueryRet<T> | null | undefined>): QueryRet<T> {
+  return {
+    data: computed(() => {
+      const query = toValue(source)
+      return query == null ? null : query.data.value
+    }),
+    isLoading: computed(() => toValue(source)?.isLoading.value ?? true),
+    error: computed(() => toValue(source)?.error.value ?? null),
+    progress: computed(() => toValue(source)?.progress.value ?? { percentage: 0, timeLeft: null, desc: null }),
+    refetch: (options) => toValue(source)?.refetch(options)
   }
 }
 
@@ -106,6 +129,7 @@ export type QueryOptions<T> = {
  * - do query automatically
  * - transform exceptions like `useAction`
  * - manage states for query result
+ * @deprecated Migrate to useQueryV2.
  */
 export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
   let queryFn = options.queryFn
@@ -124,7 +148,10 @@ export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
   let hasSuccess = false
   let readScope: EffectScope | null = null
 
-  function startRead(source: QuerySource, identityChanged = false) {
+  function startRead(
+    source: QuerySource,
+    { identityChanged = false, failedOnly = false }: QueryRefetchOptions & { identityChanged?: boolean } = {}
+  ) {
     const previous = readScope
     const scope = effectScope(true)
     readScope = scope
@@ -172,7 +199,10 @@ export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
             dependencies.add(query)
             if (refetchedChildren != null && !refetchedChildren.has(query)) {
               refetchedChildren.add(query)
-              withoutTracking(() => query.refetch())
+              withoutTracking(() => {
+                if (!failedOnly) query.refetch()
+                else if (query.error.value != null) query.refetch({ failedOnly: true })
+              })
             }
             signal.throwIfAborted()
             subscriptions.add(
@@ -232,7 +262,7 @@ export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
       ? null
       : watch(
           () => hashKey(toValue(queryKey)),
-          () => startRead('auto', true),
+          () => startRead('auto', { identityChanged: true }),
           { immediate: true, flush: 'sync' }
         )
   if (queryKey == null) startRead('auto')
@@ -242,8 +272,8 @@ export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
     readScope = null
     scope?.stop()
   })
-  const refetch = () => {
-    if (readScope != null) startRead('refetch')
+  const refetch: QueryRet<T>['refetch'] = (options) => {
+    if (readScope != null) startRead('refetch', options)
   }
 
   return {
@@ -258,6 +288,16 @@ export function useQuery<T>(options: QueryOptions<T>): QueryRet<T> {
     progress,
     refetch
   }
+}
+
+export type QueryOptionsV2<T> = Omit<QueryOptions<T>, 'mode'> & {
+  /** Defaults to QueryMode.BlockingRefresh. */
+  mode?: QueryMode
+}
+
+/** TODO: Rename useQuery to useQueryLegacy, then useQueryV2 to useQuery as callers migrate. */
+export function useQueryV2<T>(options: QueryOptionsV2<T>): QueryRet<T> {
+  return useQuery({ ...options, mode: options.mode ?? QueryMode.BlockingRefresh })
 }
 
 export const enum QueryMode {
@@ -538,7 +578,14 @@ export async function composeQuery<T>(
 
   const collector = getCollector(ctx.reporter)
   const subReporter = collector.getSubReporter(...(subReportParams ?? []))
-  const stopWatch = watch(queryRet.progress, (p) => subReporter.report(p), { immediate: true })
+  const stopWatch = watch(
+    () =>
+      !queryRet.isLoading.value && queryRet.error.value == null
+        ? { percentage: 1, desc: null }
+        : queryRet.progress.value,
+    (progress) => subReporter.report(progress),
+    { immediate: true }
+  )
   if (composition != null) composition.onCleanup(stopWatch)
   ctx.signal.addEventListener('abort', stopWatch, { once: true })
 

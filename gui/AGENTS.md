@@ -50,6 +50,10 @@ Keep import statements in order:
 2. Internal libraries: from base to specific, e.g., from `utils` to `models` to `components`
 3. Local files: relative paths starting with `./` or `../`
 
+### Component Initialization
+
+For asynchronous component state and cross-component readiness, see [Initializing GUI components with queries](../docs/develop/gui-component-initialization.md).
+
 ### Progress Reporting
 
 * Use `src/utils/progress.ts` to construct, pass, and consume progress.

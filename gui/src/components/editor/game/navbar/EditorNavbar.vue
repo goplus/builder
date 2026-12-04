@@ -17,10 +17,12 @@
               <NavbarOpenProjectItem />
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null">
-              <UIMenuItem @click="handleImportProjectFile">
-                <template #icon><img :src="importProjectSvg" /></template>
-                {{ $t({ en: 'Import project file...', zh: '导入项目文件...' }) }}
-              </UIMenuItem>
+              <NavbarImportProjectItem
+                v-if="project != null && state != null"
+                :project="project"
+                :editing="state.editing"
+                :history="state.history"
+              />
               <UIMenuItem class="p-2" @click="handleImportFromScratch">
                 <template #icon><img :src="importScratchSvg" /></template>
                 <span class="mr-2 flex-1">
@@ -42,17 +44,12 @@
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
-              <UIMenuItem
-                v-if="isOwnProject && project?.visibility === Visibility.Public"
-                @click="handleUnpublishProject"
-              >
-                <template #icon><img :src="unpublishSvg" /></template>
-                {{ $t({ en: 'Unpublish project', zh: '取消发布' }) }}
-              </UIMenuItem>
-              <UIMenuItem v-if="project?.owner != null && project.name != null" @click="handleOpenProjectPage">
-                <template #icon><img :src="projectPageSvg" /></template>
-                {{ $t({ en: 'Open project page', zh: '打开项目主页' }) }}
-              </UIMenuItem>
+              <NavbarUnpublishProjectItem
+                v-if="isOwnProject && project?.visibility === Visibility.Public && state != null"
+                :project="project"
+                :editing="state.editing"
+              />
+              <NavbarOpenProjectDetailsItem v-if="project != null" :project="project" />
               <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
@@ -68,7 +65,7 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials v-if="showTutorialsEntry" />
+      <NavbarTutorials />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
     </template>
@@ -76,12 +73,12 @@
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
         <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
-        <EditorAutoSaveStateIcon :editing="state?.editing ?? null" />
+        <EditorAutoSaveStateIcon v-if="state != null" :editing="state.editing" />
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
     </template>
     <template #right>
-      <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+      <EditorModeSwitch v-if="state != null" :state="state" />
     </template>
   </NavbarWrapper>
 </template>
@@ -89,25 +86,21 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
+import { toProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { selectFile } from '@/utils/file'
+import { isDeveloperMode } from '@/utils/developer-mode'
 import { convertScratchProject } from '@/apis/project-conversion'
-import { type GameProject } from '@/models/game/project'
-import { useSignedIn } from '@/stores/user'
 import { Visibility } from '@/apis/common'
-import { getProjectPageRoute } from '@/apps/xbuilder/router'
-import {
-  useModifyProjectName,
-  usePublishProject,
-  useRemoveProject,
-  useUnpublishProject
-} from '@/components/project/game'
-import { useLoadFromScratchModal } from '@/components/asset'
-import { useCommunityConfig } from '@/components/community/config'
+import { type GameProject } from '@/models/game/project'
 import { xbpHelpers } from '@/models/common/xbp'
+import { useSignedIn } from '@/stores/user'
+import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useMessage, UITag } from '@/components/ui'
+import { useRemoveProject } from '@/components/project/common'
+import { useModifyProjectName, usePublishProject } from '@/components/project/game'
+import { useLoadFromScratchModal } from '@/components/asset'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
@@ -118,20 +111,17 @@ import EditorProjectDisplayName from '../../common/navbar/EditorProjectDisplayNa
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
 import EditorHistoryButtons from '../../common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '../../common/navbar/EditorModeSwitch.vue'
-import { EditMode, type EditorState } from '../editor-state'
-import { isDeveloperMode } from '@/utils/developer-mode'
-import importProjectSvg from './icons/import-project.svg'
+import type { EditorState } from '../editor-state'
+import NavbarImportProjectItem from '../../common/navbar/NavbarImportProjectItem.vue'
 import NavbarExportProjectItem from '../../common/navbar/NavbarExportProjectItem.vue'
+import NavbarUnpublishProjectItem from '../../common/navbar/NavbarUnpublishProjectItem.vue'
+import NavbarOpenProjectDetailsItem from '../../common/navbar/NavbarOpenProjectDetailsItem.vue'
 import NavbarSaveProjectAsItem from './NavbarSaveProjectAsItem.vue'
 import removeProjectSvg from './icons/remove-project.svg'
-import modifyProjectNameSvg from './icons/modify-project-name.svg'
+import modifyProjectNameSvg from '../../common/navbar/icons/modify-project-name.svg'
 import importScratchSvg from './icons/import-scratch.svg'
 import importAssetsScratchSvg from './icons/import-assets-scratch.svg'
 import publishSvg from './icons/publish.svg'
-import unpublishSvg from './icons/unpublish.svg'
-import projectPageSvg from './icons/project-page.svg'
-
-const { showTutorialsEntry } = useCommunityConfig()
 
 const props = defineProps<{
   project: GameProject | null
@@ -139,46 +129,17 @@ const props = defineProps<{
   title?: string
 }>()
 
+const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
+
 const { isOnline } = useNetwork()
 const i18n = useI18n()
 const router = useRouter()
-const confirm = useConfirmDialog()
 const signedIn = useSignedIn()
 const isOwnProject = computed(() => {
   const signedInUsername = signedIn.username
   if (signedInUsername == null || props.project == null) return false
   return props.project.owner === signedInUsername
 })
-
-const isSimpleMode = computed(() => props.state?.selectedEditMode === EditMode.Simple)
-
-const importProjectFileMessage = { en: 'Import project file', zh: '导入项目文件' }
-
-const handleImportProjectFile = useMessageHandle(
-  async () => {
-    const { project, state } = props
-    if (project == null) throw new Error('No project to import into')
-    if (state == null) throw new Error('Editor state expected')
-    await confirm({
-      title: i18n.t(importProjectFileMessage),
-      content: i18n.t({
-        en: 'Importing a file will replace the contents of the current project.',
-        zh: '导入的文件内容将替换当前项目内容。'
-      }),
-      confirmText: i18n.t({ en: 'Choose a file', zh: '选择文件' })
-    })
-    const file = await selectFile({ accept: ['xbp', 'gbp' /** For backward compatibility */] })
-    const action = { name: importProjectFileMessage }
-    await m.withLoading(
-      state.history.doAction(action, async () => {
-        const serialized = await xbpHelpers.load(file)
-        await project.load(serialized)
-      }),
-      i18n.t({ en: 'Importing project file', zh: '导入项目文件中' })
-    )
-  },
-  { en: 'Failed to import project file', zh: '导入项目文件失败' }
-).fn
 
 const m = useMessage()
 
@@ -239,29 +200,20 @@ const handlePublishProject = useMessageHandle(
 ).fn
 
 const modifyProjectName = useModifyProjectName()
-const handleModifyProjectName = useMessageHandle(() => modifyProjectName(props.project!, props.state!.editing), {
-  en: 'Failed to modify project name',
-  zh: '修改项目名失败'
-}).fn
-
-const unpublishProject = useUnpublishProject()
-const handleUnpublishProject = useMessageHandle(
-  () => unpublishProject(props.project!, props.state!.editing),
-  {
-    en: 'Failed to unpublish project',
-    zh: '取消发布失败'
+const handleModifyProjectName = useMessageHandle(
+  async () => {
+    const { project, state } = props
+    if (project == null || state == null) return
+    const previousName = project.name
+    await modifyProjectName(project, state.editing)
+    const renamed = toProjectIdentifier(project.owner, project.name)
+    if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },
   {
-    en: 'Project unpublished',
-    zh: '已取消发布'
+    en: 'Failed to modify project name',
+    zh: '修改项目名失败'
   }
 ).fn
-
-function handleOpenProjectPage() {
-  const { owner, name } = props.project!
-  if (owner == null || name == null) throw new Error('project owner or name is null')
-  window.open(getProjectPageRoute(owner, name))
-}
 
 const removeProject = useRemoveProject()
 const handleRemoveProject = useMessageHandle(
