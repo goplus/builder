@@ -18,7 +18,7 @@ import {
   type TaskResult
 } from '@/apis/aigc'
 import type { SpxProject } from '../project'
-import type { Sprite } from '../sprite'
+import { State, type Sprite } from '../sprite'
 
 export function getProjectSettings(project: SpxProject): ProjectSettings {
   return {
@@ -44,6 +44,24 @@ function inferProjectPerspective(project: SpxProject): Perspective {
     .map((a) => a.assetMetadata?.extraSettings?.perspective)
     .filter((p) => p != null)
   return majorityOf(assetPerspectives) ?? Perspective.Unspecified
+}
+
+/** The sprite being previewed and the names reserved by its generated and adopted resources. */
+export interface SpriteResourceOwner {
+  previewSprite: Sprite
+  costumes: { name: string }[]
+  animations: { name: string }[]
+}
+
+// Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
+const supportedAnimationStates = [State.Default, State.Step, State.Die] as const
+
+export function getBoundAnimationStates(
+  animationName: string,
+  bindings?: Partial<Record<State, string>> | null
+): State[] {
+  if (bindings == null) return []
+  return supportedAnimationStates.filter((state) => bindings[state] === animationName)
 }
 
 export function getSpriteSettings(sprite: Sprite): SpriteSettings {

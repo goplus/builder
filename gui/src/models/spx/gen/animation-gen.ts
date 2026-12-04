@@ -26,9 +26,9 @@ import {
   Phase,
   Task,
   type PhaseSerialized,
+  type SpriteResourceOwner,
   type TaskSerialized
 } from './common'
-import type { SpriteGen } from './sprite-gen'
 import {
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
@@ -95,7 +95,7 @@ function sameReferenceSelection(left: ReferenceImageSelection, right: ReferenceI
 
 export class AnimationGen extends Disposable {
   id: string
-  parent: Sprite | SpriteGen
+  parent: Sprite | SpriteResourceOwner
   get sprite(): Sprite {
     if (this.parent instanceof Sprite) return this.parent
     return this.parent.previewSprite
@@ -109,7 +109,7 @@ export class AnimationGen extends Disposable {
   private extractFramesTask: Task<TaskType.ExtractVideoFrames> | null
   private finishPhase: Phase<Animation>
 
-  constructor(i18n: I18n, parent: Sprite | SpriteGen, project: SpxProject, inits: AnimationGenInits = {}) {
+  constructor(i18n: I18n, parent: Sprite | SpriteResourceOwner, project: SpxProject, inits: AnimationGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
     this.i18n = i18n
@@ -136,6 +136,7 @@ export class AnimationGen extends Disposable {
     this.video = inits.video ?? null
     this.framesConfig = inits.framesConfig ?? null
     this.extractFramesTask = inits.extractFramesTask ?? null
+    if (this.extractFramesTask != null) this.addDisposable(this.extractFramesTask)
     this.finishPhase =
       inits.finishPhase ?? new Phase({ en: 'extract frames and save animation', zh: '提取帧并保存动画' })
     return reactive(this) as this
@@ -145,6 +146,7 @@ export class AnimationGen extends Disposable {
     return this.settings.name
   }
   setName(name: string) {
+    if (name === this.name) return
     const err = validateAnimationName(name, this.parent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
@@ -200,6 +202,10 @@ export class AnimationGen extends Disposable {
     return this.generateVideoPhase.state
   }
   async generateVideo() {
+    if (this.finishState.status === 'running') {
+      throw new Error('cannot regenerate video while extracting frames')
+    }
+    this.resetFinishState()
     this.setVideo(null)
     this.setFramesConfig(null)
     this.resetGenerateVideoTasks()
@@ -231,12 +237,14 @@ export class AnimationGen extends Disposable {
   restoreGenerateVideoTask() {
     const task = this.generateVideoTask
     if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
-    this.generateVideoPhase.run(async (reporter) => {
-      const { videoUrl } = await task.untilCompleted(reporter)
-      const video = createFileWithUniversalUrl(videoUrl)
-      this.setVideo(video)
-      return video
-    })
+    void this.generateVideoPhase
+      .run(async (reporter) => {
+        const { videoUrl } = await task.untilCompleted(reporter)
+        const video = createFileWithUniversalUrl(videoUrl)
+        this.setVideo(video)
+        return video
+      })
+      .catch(() => {})
   }
 
   video: File | null
@@ -272,16 +280,25 @@ export class AnimationGen extends Disposable {
       duration: durationInMs / 1000
     })
   }
+  private resetExtractFramesTask() {
+    this.extractFramesTask?.tryCancel()
+    this.extractFramesTask?.dispose()
+    this.extractFramesTask = null
+  }
   async finish() {
     const { video, framesConfig } = this
     if (video == null) throw new Error('video not ready yet')
     if (framesConfig == null) throw new Error('frames config not set')
+    this.resetExtractFramesTask()
+    this.extractFramesTask = new Task(TaskType.ExtractVideoFrames)
+    const task = this.extractFramesTask
+    this.addDisposable(task)
+    const signal = task.getSignal()
     return this.finishPhase.run(async (reporter) => {
-      const videoUrl = await saveFile(video)
-      this.extractFramesTask?.tryCancel()
-      this.extractFramesTask = new Task(TaskType.ExtractVideoFrames)
-      await this.extractFramesTask.start({ videoUrl, ...framesConfig })
-      const { frameUrls } = await this.extractFramesTask.untilCompleted(reporter)
+      const videoUrl = await saveFile(video, { signal })
+      signal.throwIfAborted()
+      await task.start({ videoUrl, ...framesConfig })
+      const { frameUrls } = await task.untilCompleted(reporter)
       return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
     })
   }
@@ -289,10 +306,12 @@ export class AnimationGen extends Disposable {
     const task = this.extractFramesTask
     const framesConfig = this.framesConfig
     if (task?.data == null || isTerminalTaskStatus(task.data.status) || framesConfig == null) return
-    this.finishPhase.run(async (reporter) => {
-      const { frameUrls } = await task.untilCompleted(reporter)
-      return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
-    })
+    void this.finishPhase
+      .run(async (reporter) => {
+        const { frameUrls } = await task.untilCompleted(reporter)
+        return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+      })
+      .catch(() => {})
   }
 
   /**
@@ -306,7 +325,10 @@ export class AnimationGen extends Disposable {
     const task = this.generateVideoTask
     if (this.generateVideoState.status === 'running') this.generateVideoTask = null
     task?.dispose()
-    return Promise.all([task?.tryCancel(), this.extractFramesTask?.tryCancel()])
+    const extractTask = this.extractFramesTask
+    if (this.finishState.status === 'running') this.extractFramesTask = null
+    extractTask?.dispose()
+    return Promise.all([task?.tryCancel(), extractTask?.tryCancel()])
   }
 
   export(basePath = 'gen/assets'): [RawAnimationGenConfig, Files] {
@@ -351,7 +373,7 @@ export class AnimationGen extends Disposable {
 
   static load(
     i18n: I18n,
-    parent: Sprite | SpriteGen,
+    parent: Sprite | SpriteResourceOwner,
     project: SpxProject,
     config: RawAnimationGenConfig,
     files: Files,

@@ -23,13 +23,19 @@ export type Operable = {
   removable: boolean
 }
 
-const props = defineProps<{
-  gen: CostumeGen
-  active: boolean
-  // TODO: implement isDefault style
-  isDefault: boolean
-  operable: false | Operable
-}>()
+const props = withDefaults(
+  defineProps<{
+    gen: CostumeGen
+    active: boolean
+    // TODO: implement isDefault style
+    isDefault: boolean
+    operable: false | Operable
+    showImagePreview?: boolean
+  }>(),
+  {
+    showImagePreview: false
+  }
+)
 
 const emit = defineEmits<{
   click: []
@@ -56,7 +62,7 @@ const highlight = computed(() => props.gen.generateState.status === 'finished')
     :highlight="highlight"
     @click="emit('click')"
   >
-    <template v-if="gen.result != null" #preview>
+    <template v-if="(showImagePreview ? gen.image : gen.result) != null" #preview>
       <UIImg class="h-full w-full" :src="url" :loading="imageLoading" />
     </template>
     <UIBlockItemTitle size="medium" :class="{ 'text-turquoise-500': isDefault }" :title="gen.name">{{

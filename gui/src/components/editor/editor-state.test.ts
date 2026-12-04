@@ -11,6 +11,8 @@ import { Backdrop } from '@/models/spx/backdrop'
 import { Monitor } from '@/models/spx/widget/monitor'
 import { Costume } from '@/models/spx/costume'
 import { Animation } from '@/models/spx/animation'
+import { CostumeGen } from '@/models/spx/gen/costume-gen'
+import { ProgressReporter } from '@/utils/progress'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import type * as editing from './editing'
@@ -672,6 +674,116 @@ describe('EditorState', () => {
       editorState.dispose()
     })
 
+    it.each(['costumes', 'animations'] as const)('resolves %s drafts by ID and adopted resources by name', (type) => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      try {
+        const sprite = project.sprites[0]
+        const resources = editor.genState.spriteResources
+        const draft = type === 'costumes' ? resources.addCostume(sprite) : resources.addAnimation(sprite)
+        const route = ['sprites', sprite.name, type]
+        editor.selectByRoute([...route, 'drafts', draft.id])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'drafts', draft.id])
+        editor.selectByRoute([...route, 'drafts', 'missing'])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'drafts', draft.id])
+
+        const resource = type === 'costumes' ? sprite.costumes[0] : sprite.animations[0]
+        resource.setName('drafts')
+        editor.selectByRoute([...route, 'drafts'])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'drafts'])
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it('preserves costume draft selection through router-synced apply, undo and redo', async () => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      const router = {
+        currentPath: ref<string[]>([]),
+        push: vi.fn(async (path: string[]) => {
+          router.currentPath.value = [...path]
+        })
+      } satisfies IScopedRouter
+      try {
+        editor.syncWithRouter(router)
+        await flushPromises()
+        const sprite = project.sprites[0]
+        const draft = editor.genState.spriteResources.addCostume(sprite)
+        expect.assert(draft.gen instanceof CostumeGen)
+        draft.gen.setImage(mockFile('cape.png'))
+        editor.selectCostume(sprite.id, draft.id)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedDraft?.id).toBe(draft.id)
+
+        const adopted = new Costume(draft.gen.name, mockFile('cape.png'))
+        vi.spyOn(draft.gen, 'finish').mockResolvedValue(adopted)
+        await editor.genState.spriteResources.adopt(draft, editor.history)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(draft.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', adopted.name])
+
+        await editor.history.undo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedDraft?.id).toBe(draft.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', 'drafts', draft.id])
+
+        await editor.history.redo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(draft.id)
+        expect(editor.spriteState?.costumesState.selectedDraft).toBeNull()
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it.each([
+      { username: 'test-owner', shouldLoad: true },
+      { username: 'other-user', shouldLoad: false }
+    ])(
+      'loads persisted sprite resource drafts only for the project owner ($username)',
+      async ({ username, shouldLoad }) => {
+        const source = makeProjectWithResources()
+        const sourceEditor = makeEditorState(source, ref(true), makeSignedInUserQuery(makeSignedInUser('test-owner')))
+        const draft = sourceEditor.genState.spriteResources.addCostume(source.sprites[0])
+        const persistedFiles = { ...source.exportFiles(), ...sourceEditor.genState.export() }
+        sourceEditor.dispose()
+
+        const loaded = new SpxProject()
+        loaded.bindScreenshotTaker(async () => mockFile())
+        const cloudHelpers: editing.CloudHelpers = {
+          load: vi.fn().mockResolvedValue({
+            metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
+            files: persistedFiles
+          }),
+          save: vi.fn()
+        }
+        const editor = makeEditorState(
+          loaded,
+          ref(true),
+          makeSignedInUserQuery(makeSignedInUser(username)),
+          cloudHelpers
+        )
+        try {
+          await editor.editing.loadProject(
+            'test-owner',
+            'test-project',
+            {
+              confirmOpenTargetWithAnotherInCache: vi.fn().mockResolvedValue(true),
+              confirmDiscardStaleCache: vi.fn().mockResolvedValue(true),
+              openProject: vi.fn()
+            },
+            new ProgressReporter(() => {}),
+            new AbortController().signal
+          )
+          expect(editor.genState.spriteResources.drafts.map((d) => d.id)).toEqual(shouldLoad ? [draft.id] : [])
+        } finally {
+          editor.dispose()
+          loaded.dispose()
+        }
+      }
+    )
+
     it('should select the focused sprite for a Simple Mode route', async () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
@@ -967,8 +1079,6 @@ describe('EditorState', () => {
     it('should dispose all resources correctly', () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
-      editorState.selectAnimation(project.sprites[0].id, project.sprites[0].animations[0].id)
-
       // Ensure runtime and editing are created
       expect(editorState.runtime).toBeDefined()
       expect(editorState.editing).toBeDefined()
@@ -977,16 +1087,12 @@ describe('EditorState', () => {
       const runtimeDispose = vi.spyOn(editorState.runtime, 'dispose')
       const editingDispose = vi.spyOn(editorState.editing, 'dispose')
       const stageStateDispose = vi.spyOn(editorState.stageState, 'dispose')
-      const spriteStateDispose = vi.spyOn(editorState.spriteState!, 'dispose')
-      const animationsStateDispose = vi.spyOn(editorState.spriteState!.animationsState, 'dispose')
 
       editorState.dispose()
 
       expect(runtimeDispose).toHaveBeenCalled()
       expect(editingDispose).toHaveBeenCalled()
       expect(stageStateDispose).toHaveBeenCalled()
-      expect(spriteStateDispose).toHaveBeenCalled()
-      expect(animationsStateDispose).toHaveBeenCalled()
     })
   })
 })

@@ -229,6 +229,45 @@ describe('CostumeGen', () => {
     gen.resetFinishState()
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
+
+    // Regenerating after finish must also clear the stale finished result
+    const finishedFirst = await gen.finish()
+    expect(gen.result).toBe(finishedFirst)
+    gen.setSettings({ name: 'regenerated-costume' })
+    await gen.generate()
+    expect(gen.finishState.status).toBe('initial')
+    expect(gen.result).toBeUndefined()
+    const finishedSecond = await gen.finish()
+    expect(finishedSecond).not.toBe(finishedFirst)
+    expect(finishedSecond.name).toBe('regenerated-costume')
+  })
+
+  it('rejects regenerating while saving costume without corrupting finish state', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    project.addSprite(sprite)
+    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'cape', description: 'A test costume' } })
+    await gen.generate()
+
+    let finishCreate!: (costume: Costume) => void
+    vi.spyOn(Costume, 'create').mockImplementationOnce(
+      () =>
+        new Promise<Costume>((resolve) => {
+          finishCreate = resolve
+        })
+    )
+    const saving = gen.finish()
+    expect(gen.finishState.status).toBe('running')
+    await expect(gen.generate()).rejects.toThrow('cannot regenerate costume while saving')
+    expect(gen.finishState.status).toBe('running')
+    expect(gen.image).not.toBeNull()
+
+    const created = new Costume('cape', mockFile('cape.png'))
+    vi.spyOn(created, 'autoFit').mockResolvedValue()
+    finishCreate(created)
+    await expect(saving).resolves.toBe(created)
+    expect(gen.finishState.status).toBe('finished')
+    expect(gen.result).toBe(created)
   })
 
   it('should cancel running costume generation', async () => {
@@ -493,6 +532,34 @@ describe('CostumeGen', () => {
     expect(loaded.referenceImageSelection).toMatchObject({ type: 'local-image', file: { name: file.name } })
     const [saved] = loaded.export()
     expect(saved.reference).toEqual(config.reference)
+    gen.dispose()
+    loaded.dispose()
+    project.dispose()
+  })
+
+  it('handles restored generate task failure without unhandled rejections', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'cape', description: 'Cape' } })
+
+    let failTask!: () => void
+    const paused = new Promise<void>((resolve) => {
+      failTask = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.GenerateCostume, async function* () {
+      await paused
+      throw new Error('restored costume failure')
+    })
+
+    const original = gen.generate().catch(() => {})
+    await flushPromises()
+    const [rawConfig, rawFiles] = gen.export()
+    const loaded = CostumeGen.load(i18n, sprite, project, sndConfig(rawConfig), sndFiles(rawFiles))
+    failTask()
+    await original
+    await flushPromises()
+
+    expect(loaded.generateState.status).toBe('failed')
     gen.dispose()
     loaded.dispose()
     project.dispose()
