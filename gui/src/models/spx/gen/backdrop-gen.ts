@@ -147,10 +147,12 @@ export class BackdropGen extends Disposable {
   restoreGenerateTask() {
     const task = this.generateTask
     if (task?.data == null || isTerminalTaskStatus(task.data?.status)) return
-    this.generatePhase.run(async (reporter) => {
-      const { imageUrls } = await task.untilCompleted(reporter)
-      return imageUrls.map((url) => createFileWithUniversalUrl(url))
-    })
+    this.generatePhase
+      .run(async (reporter) => {
+        const { imageUrls } = await task.untilCompleted(reporter)
+        return imageUrls.map((url) => createFileWithUniversalUrl(url))
+      })
+      .catch(() => {})
   }
 
   imageIndex: number | null

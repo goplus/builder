@@ -1,10 +1,12 @@
 import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
 import { Visibility, deleteProject } from '@/apis/project'
+import { capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { SpxProject } from '@/models/spx/project'
 import type { ProjectSerialized } from '@/models/project'
 import type { Editing } from '@/components/editor/editing'
+import type { GenState } from '@/components/editor/gen'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
@@ -102,16 +104,33 @@ export function useModifyProjectName() {
 }
 
 export function usePublishProject() {
+  const { t } = useI18n()
+  const withConfirm = useConfirmDialog()
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
   return async function publishProject(
     /** The project's editable content and its corresponding revision. */
     project: SpxProject,
-    editing?: Editing
+    editing?: Editing,
+    genState?: Pick<GenState, 'hasDrafts'>
   ) {
+    if (genState?.hasDrafts) {
+      await withConfirm({
+        title: t({
+          en: 'Continue publishing with unfinished asset drafts?',
+          zh: '存在未完成的素材草稿，要继续发布吗？'
+        }),
+        content: t({
+          en: 'Unfinished asset drafts will be included in the published project. You can continue publishing or finish them first.',
+          zh: '未完成的素材草稿将随项目一同发布。你可以继续发布，或先完成这些草稿。'
+        }),
+        cancelText: t({ en: 'Cancel', zh: '取消' }),
+        confirmText: t({ en: 'Continue', zh: '继续发布' })
+      })
+    }
     await invokePublishModal({ project, editing })
-    invokePublishedModal({ project })
+    invokePublishedModal({ project }).catch(capture)
   }
 }
 

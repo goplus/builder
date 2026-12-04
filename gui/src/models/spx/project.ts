@@ -606,7 +606,12 @@ export class SpxProject extends Disposable implements IProject {
   }
 
   /** Ensure AI description is available */
-  async ensureAIDescription(checkForUpdate = false, signal?: AbortSignal) {
+  async ensureAIDescription(
+    checkForUpdate = false,
+    signal?: AbortSignal,
+    /** Optional metadata overrides used instead of the current fields when generating the description. */
+    metadata?: Pick<PartialMetadata, 'description' | 'instructions'>
+  ) {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
 
     const files = this.exportFiles()
@@ -615,7 +620,7 @@ export class SpxProject extends Disposable implements IProject {
     // Generate or update if necessary
     if (this.aiDescription == null || this.aiDescriptionHash !== currentHash) {
       try {
-        const content = await this.serializeForAI()
+        const content = await this.serializeForAI(metadata)
         const spxKnowledge = getSpxProjectKnowledge()
         this.aiDescription = await generateProjectDescription(content, spxKnowledge, signal)
         this.aiDescriptionHash = currentHash
@@ -629,7 +634,7 @@ export class SpxProject extends Disposable implements IProject {
   }
 
   /** Serialize for AI use */
-  private async serializeForAI() {
+  private async serializeForAI(metadata?: Pick<PartialMetadata, 'description' | 'instructions'>) {
     const files = this.exportFiles()
     let remaining = aiDescriptionMaxContentLength
     let result = ''
@@ -703,15 +708,17 @@ export class SpxProject extends Disposable implements IProject {
       if (remaining > 0) appendBlankLine()
     }
 
+    const description = metadata?.description ?? this.description
+    const instructions = metadata?.instructions ?? this.instructions
     const metadataLines: string[] = []
     if (this.name != null && this.name !== '') {
       metadataLines.push(`Game: ${this.name}`)
     }
-    if (this.description != null && this.description !== '') {
-      metadataLines.push(`Description: ${this.description}`)
+    if (description != null && description !== '') {
+      metadataLines.push(`Description: ${description}`)
     }
-    if (this.instructions != null && this.instructions !== '') {
-      metadataLines.push(`Instructions: ${this.instructions}`)
+    if (instructions != null && instructions !== '') {
+      metadataLines.push(`Instructions: ${instructions}`)
     }
     if (metadataLines.length > 0) {
       appendBody(`${metadataLines.join('\n')}\n`)

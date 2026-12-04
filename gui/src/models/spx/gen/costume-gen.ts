@@ -198,15 +198,18 @@ export class CostumeGen extends Disposable {
     })
     this.setImage(image)
   }
-  async restoreGenerateTask() {
+  restoreGenerateTask() {
     const task = this.generateTask
     if (task?.data == null || isTerminalTaskStatus(task.data?.status)) return
-    const image = await this.generatePhase.run(async (reporter) => {
-      const { imageUrls } = await task.untilCompleted(reporter)
-      if (imageUrls.length < 1) throw new Error('no costume image generated')
-      return createFileWithUniversalUrl(imageUrls[0])
-    })
-    this.setImage(image)
+    this.generatePhase
+      .run(async (reporter) => {
+        const { imageUrls } = await task.untilCompleted(reporter)
+        if (imageUrls.length < 1) throw new Error('no costume image generated')
+        const image = createFileWithUniversalUrl(imageUrls[0])
+        this.setImage(image)
+        return image
+      })
+      .catch(() => {})
   }
 
   get finishState() {

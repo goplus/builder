@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import * as aigcApis from '@/apis/aigc'
 import { TimeoutException } from '@/utils/exception'
 import { ProjectType } from '@/apis/project'
 import { History } from '@/components/editor/history'
@@ -514,5 +515,30 @@ describe('Project', () => {
     const sound3 = new Sound('sound3', mockFile())
     project.addSoundAfter(sound3, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
+  })
+
+  it('uses metadata overrides in ensureAIDescription without mutating project metadata', async () => {
+    const generateSpy = vi.spyOn(aigcApis, 'generateProjectDescription').mockResolvedValue('Generated AI summary')
+    try {
+      const project = makeProject(null)
+      project.setDescription('Saved description')
+      project.setInstructions('Saved instructions')
+
+      const aiDescription = await project.ensureAIDescription(true, undefined, {
+        description: 'Submitted description',
+        instructions: 'Submitted instructions'
+      })
+
+      expect(aiDescription).toBe('Generated AI summary')
+      expect(generateSpy).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('Description: Submitted description\nInstructions: Submitted instructions'),
+        expect.any(String),
+        undefined
+      )
+      expect(project.description).toBe('Saved description')
+      expect(project.instructions).toBe('Saved instructions')
+    } finally {
+      generateSpy.mockRestore()
+    }
   })
 })

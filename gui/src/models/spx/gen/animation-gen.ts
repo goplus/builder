@@ -231,12 +231,14 @@ export class AnimationGen extends Disposable {
   restoreGenerateVideoTask() {
     const task = this.generateVideoTask
     if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
-    this.generateVideoPhase.run(async (reporter) => {
-      const { videoUrl } = await task.untilCompleted(reporter)
-      const video = createFileWithUniversalUrl(videoUrl)
-      this.setVideo(video)
-      return video
-    })
+    this.generateVideoPhase
+      .run(async (reporter) => {
+        const { videoUrl } = await task.untilCompleted(reporter)
+        const video = createFileWithUniversalUrl(videoUrl)
+        this.setVideo(video)
+        return video
+      })
+      .catch(() => {})
   }
 
   video: File | null
@@ -289,10 +291,12 @@ export class AnimationGen extends Disposable {
     const task = this.extractFramesTask
     const framesConfig = this.framesConfig
     if (task?.data == null || isTerminalTaskStatus(task.data.status) || framesConfig == null) return
-    this.finishPhase.run(async (reporter) => {
-      const { frameUrls } = await task.untilCompleted(reporter)
-      return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
-    })
+    this.finishPhase
+      .run(async (reporter) => {
+        const { frameUrls } = await task.untilCompleted(reporter)
+        return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+      })
+      .catch(() => {})
   }
 
   /**

@@ -5,8 +5,11 @@ import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
+import * as releaseApis from '@/apis/project-release'
+import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
-import { toText } from '@/models/common/file'
+import { fromText, toText } from '@/models/common/file'
+import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
@@ -54,6 +57,155 @@ describe('editor', () => {
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
     expect(getEditor().project.stage.code).toBe(code)
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('confirms unfinished asset drafts before publishing and keeps published drafts visible to owners and non-owners', async () => {
+    await signIn()
+    let stored = { ...makeProject('First flight'), visibility: Visibility.Private }
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const storedFiles: Record<string, string> = {}
+      for (const [path, file] of Object.entries(files)) {
+        if (file == null) continue
+        if (path.startsWith('assets/fonts/')) {
+          file.meta.universalUrl = `kodo://test/${path}`
+          continue
+        }
+        const url = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+        file.meta.universalUrl = url
+        storedFiles[path] = url
+      }
+      const thumbnail = metadata.thumbnail != null ? `data:,${await toText(metadata.thumbnail)}` : stored.thumbnail
+      stored = {
+        ...stored,
+        visibility: metadata.visibility ?? stored.visibility,
+        description: metadata.description ?? stored.description,
+        instructions: metadata.instructions ?? stored.instructions,
+        thumbnail,
+        revision: (metadata.revision ?? stored.revision) + 1,
+        files: storedFiles
+      }
+      const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
+      return { metadata: { ...savedMetadata, thumbnail: metadata.thumbnail ?? null }, files }
+    })
+    let releasedFiles: Record<string, string> | undefined
+    vi.mocked(releaseApis.createProjectRelease).mockImplementation(async (_owner, _name, params) => {
+      expect(params.expectedProjectRevision).toBe(stored.revision)
+      releasedFiles = { ...stored.files }
+      const release = {
+        id: 'rel-1',
+        projectFullName: 'alice/First flight',
+        name: params.name,
+        description: params.description,
+        files: releasedFiles,
+        thumbnail: stored.thumbnail,
+        projectRevision: stored.revision + 1,
+        remixCount: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
+      }
+      stored = {
+        ...stored,
+        releaseCount: stored.releaseCount + 1,
+        revision: release.projectRevision,
+        latestRelease: release
+      }
+      return release
+    })
+
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    const editor = getEditor()
+
+    editor.genState.addSprite(
+      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+        settings: { name: 'Hero', description: 'Brave knight' }
+      })
+    )
+    await vi.waitFor(() => expect(editor.editing.dirty).toBe(true))
+    await editor.editing.flushSaving()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(stored.revision).toBe(2)
+
+    const unbindScreenshot = editor.project.bindScreenshotTaker(async () => fromText('thumbnail', 'stage-snapshot'))
+    expect(stored.thumbnail).toBe('')
+
+    async function clickPublishMenuItem() {
+      await wrapper.get('[aria-label="Project menu"]').trigger('click')
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Publish project...'))
+      const publishMenuItem = Array.from(document.body.querySelectorAll('.ui-menu-item')).find((el) =>
+        el.textContent?.includes('Publish project...')
+      ) as HTMLElement | undefined
+      publishMenuItem!.click()
+    }
+
+    // Cancelling the unfinished-drafts confirmation stops before opening the publish modal.
+    await clickPublishMenuItem()
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Continue publishing with unfinished asset drafts?')
+    )
+    const cancelBtn = Array.from(document.body.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Cancel'
+    ) as HTMLElement | undefined
+    cancelBtn!.click()
+    await vi.waitFor(() =>
+      expect(document.body.textContent).not.toContain('Continue publishing with unfinished asset drafts?')
+    )
+    expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(false)
+    expect(releaseApis.createProjectRelease).not.toHaveBeenCalled()
+
+    // Continuing opens the publish modal and saves all files including drafts.
+    await clickPublishMenuItem()
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Continue publishing with unfinished asset drafts?')
+    )
+    const continueBtn = Array.from(document.body.querySelectorAll('button')).find(
+      (btn) => btn.textContent?.trim() === 'Continue'
+    ) as HTMLElement | undefined
+    continueBtn!.click()
+
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
+
+    await vi.waitFor(() => expect(editor.project.revision).toBe(4))
+    unbindScreenshot()
+    expect(editor.project.visibility).toBe(Visibility.Public)
+    expect(stored.thumbnail).toBe('data:,stage-snapshot')
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(Object.keys(releasedFiles!)).toContain('main.spx')
+    expect(Object.keys(releasedFiles!)).toContain('assets/sprite-gens/Hero/index.json')
+
+    wrapper.unmount()
+
+    // Reopening as the owner restores the unfinished sprite generation draft.
+    const { wrapper: reopenedWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getReopenedEditor = () => reopenedWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getReopenedEditor().project.revision).toBe(4), { timeout: 4000 })
+    expect(getReopenedEditor().genState.sprites.map((gen) => gen.settings)).toEqual([
+      expect.objectContaining({ name: 'Hero', description: 'Brave knight' })
+    ])
+    await vi.waitFor(() =>
+      expect(reopenedWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
+    )
+    reopenedWrapper.unmount()
+
+    // Viewing the same public project as a non-owner keeps the published drafts visible in effect-free mode.
+    await signIn({}, 'bob')
+    const { wrapper: viewerWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(viewerWrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), {
+      timeout: 4000
+    })
+    expect(getViewerEditor().genState.sprites.map((gen) => gen.settings)).toEqual([
+      expect.objectContaining({ name: 'Hero', description: 'Brave knight' })
+    ])
+    await vi.waitFor(() =>
+      expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
+    )
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {

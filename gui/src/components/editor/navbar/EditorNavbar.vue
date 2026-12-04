@@ -225,10 +225,13 @@ const handleImportFromScratch = useMessageHandle(
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.state!.editing), {
-  en: 'Failed to publish project',
-  zh: '发布项目失败'
-}).fn
+const handlePublishProject = useMessageHandle(
+  () => publishProject(props.project!, props.state!.editing, props.state!.genState),
+  {
+    en: 'Failed to publish project',
+    zh: '发布项目失败'
+  }
+).fn
 
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(() => modifyProjectName(props.project!, props.state!.editing), {
