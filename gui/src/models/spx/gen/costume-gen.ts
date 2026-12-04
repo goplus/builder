@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n } from '@/utils/i18n'
+import type { I18n, LocaleMessage } from '@/utils/i18n'
 import { ArtStyle, Perspective } from '@/apis/common'
 import { enrichCostumeSettings, Facing, isTerminalTaskStatus, TaskType, type CostumeSettings } from '@/apis/aigc'
 import type { File, Files } from '../../common/file'
@@ -70,6 +70,11 @@ function assetsPathFor(basePath: string, name: string) {
   return `${basePath}/costumes/${encodePathSegment(name)}`
 }
 
+const generateInterruptedMessage: LocaleMessage = {
+  en: 'Costume image generation was interrupted. Please regenerate.',
+  zh: '生成造型图片中断，请重新生成。'
+}
+
 /** `CostumeGen` tracks the generation process of a costume. */
 export class CostumeGen extends Disposable {
   id: string
@@ -94,7 +99,11 @@ export class CostumeGen extends Disposable {
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich costume settings', zh: '丰富造型设置' })
     this.generateTask = inits.generateTask ?? null
     if (this.generateTask != null) this.addDisposable(this.generateTask)
-    this.generatePhase = inits.generatePhase ?? new Phase({ en: 'generate costume image', zh: '生成造型图片' })
+    this.generatePhase =
+      inits.generatePhase ??
+      new Phase({ en: 'generate costume image', zh: '生成造型图片' }, undefined, {
+        interruptedMessage: generateInterruptedMessage
+      })
     this.finishPhase = inits.finishPhase ?? new Phase({ en: 'save costume', zh: '保存造型' })
     this.settings = {
       name: '',
@@ -201,12 +210,16 @@ export class CostumeGen extends Disposable {
   async restoreGenerateTask() {
     const task = this.generateTask
     if (task?.data == null || isTerminalTaskStatus(task.data?.status)) return
-    const image = await this.generatePhase.run(async (reporter) => {
-      const { imageUrls } = await task.untilCompleted(reporter)
-      if (imageUrls.length < 1) throw new Error('no costume image generated')
-      return createFileWithUniversalUrl(imageUrls[0])
-    })
-    this.setImage(image)
+    try {
+      const image = await this.generatePhase.run(async (reporter) => {
+        const { imageUrls } = await task.untilCompleted(reporter)
+        if (imageUrls.length < 1) throw new Error('no costume image generated')
+        return createFileWithUniversalUrl(imageUrls[0])
+      })
+      this.setImage(image)
+    } catch {
+      // Phase state already records the error for the UI.
+    }
   }
 
   get finishState() {
@@ -309,7 +322,8 @@ export class CostumeGen extends Disposable {
           const file = files[filePath]
           if (file == null) throw new Error(`file ${filePath} not found for costume gen ${genId}`)
           return file
-        })
+        }),
+        { interruptedMessage: generateInterruptedMessage }
       )
     }
     if (imagePath != null) {

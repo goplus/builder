@@ -12,7 +12,6 @@ import { Monitor } from '@/models/spx/widget/monitor'
 import { Costume } from '@/models/spx/costume'
 import { Animation } from '@/models/spx/animation'
 import { mockFile } from '@/models/common/test'
-import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import type * as editing from './editing'
 import { EditMode, EditorState, type Selected } from './editor-state'
@@ -961,85 +960,6 @@ describe('EditorState', () => {
       }).toThrow('Sprite state expected')
 
       editorState.dispose()
-    })
-  })
-
-  describe('generation draft visibility', () => {
-    function makeDraftFiles(project: SpxProject) {
-      const spriteGen = new SpriteGen(createI18n({ lang: 'en' }), project, {
-        settings: { name: 'Hero', description: 'Brave knight' }
-      })
-      const files = spriteGen.export()
-      spriteGen.dispose()
-      return files
-    }
-
-    it('loads generation drafts when the signed-in user owns the project', async () => {
-      const project = makeEmptyProject()
-      const draftFiles = makeDraftFiles(project)
-      const cloudHelpers: editing.CloudHelpers = {
-        load: vi.fn().mockResolvedValue({
-          metadata: { owner: 'alice', name: 'test-project', revision: 1 },
-          files: draftFiles
-        }),
-        save: vi.fn()
-      }
-      const editorState = makeEditorState(
-        project,
-        ref(true),
-        makeSignedInUserQuery(makeSignedInUser('alice')),
-        cloudHelpers
-      )
-      try {
-        await editorState.editing.loadProject(
-          'alice',
-          'test-project',
-          {
-            confirmOpenTargetWithAnotherInCache: vi.fn(),
-            confirmDiscardStaleCache: vi.fn(),
-            openProject: vi.fn()
-          },
-          { report: vi.fn(), startAutoReport: vi.fn(), getSubReporter: vi.fn() } as any,
-          new AbortController().signal
-        )
-        expect(editorState.genState.sprites.map((gen) => gen.settings.name)).toEqual(['Hero'])
-      } finally {
-        editorState.dispose()
-      }
-    })
-
-    it.each([
-      { label: 'another signed-in user', signedInUser: makeSignedInUser('bob') },
-      { label: 'signed-out viewer', signedInUser: null }
-    ])('does not load generation drafts when viewed by $label', async ({ signedInUser }) => {
-      const project = makeEmptyProject()
-      const draftFiles = makeDraftFiles(project)
-      const cloudHelpers: editing.CloudHelpers = {
-        load: vi.fn().mockResolvedValue({
-          metadata: { owner: 'alice', name: 'test-project', revision: 1 },
-          files: draftFiles
-        }),
-        save: vi.fn()
-      }
-      const editorState = makeEditorState(project, ref(true), makeSignedInUserQuery(signedInUser), cloudHelpers)
-      try {
-        await editorState.editing.loadProject(
-          'alice',
-          'test-project',
-          {
-            confirmOpenTargetWithAnotherInCache: vi.fn(),
-            confirmDiscardStaleCache: vi.fn(),
-            openProject: vi.fn()
-          },
-          { report: vi.fn(), startAutoReport: vi.fn(), getSubReporter: vi.fn() } as any,
-          new AbortController().signal
-        )
-        expect(editorState.genState.sprites).toHaveLength(0)
-        expect(editorState.genState.backdrops).toHaveLength(0)
-        expect(editorState.genState.hasDrafts).toBe(false)
-      } finally {
-        editorState.dispose()
-      }
     })
   })
 

@@ -91,7 +91,7 @@ export type ProjectData = {
 
 export type AddProjectByRemixParams = Prettify<
   Pick<ProjectData, 'name' | 'visibility' | 'type'> &
-    Partial<Pick<ProjectData, 'displayName' | 'files'>> & {
+    Partial<Pick<ProjectData, 'displayName'>> & {
       /** Full name of the project or project release to remix from. */
       remixSource: string
     }

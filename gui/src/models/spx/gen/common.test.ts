@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { TaskErrorReason, TaskEventType, TaskStatus, TaskType, type TaskParams } from '@/apis/aigc'
 import { promiseForSignal } from '@/utils/disposable'
-import { Cancelled } from '@/utils/exception'
+import { Cancelled, DefaultException } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
 import { setupAigcMock } from './aigc-mock'
-import { isGenDraftFilePath, majorityOf, Phase, Task, TaskException, withoutGenDraftFiles } from './common'
+import { majorityOf, Phase, Task, TaskException, TaskInterruptedException } from './common'
 
 const aigcMock = setupAigcMock()
 
@@ -219,41 +220,51 @@ describe('majorityOf', () => {
   })
 })
 
-describe('generation draft file filtering', () => {
-  it('identifies editor-only asset generation draft paths', () => {
-    expect(isGenDraftFilePath('assets/sprite-gens/Hero/index.json')).toBe(true)
-    expect(isGenDraftFilePath('assets/backdrop-gens/Forest/index.json')).toBe(true)
-    expect(isGenDraftFilePath('gen/assets/sprites/Hero/costumes/idle/image.png')).toBe(true)
-    expect(isGenDraftFilePath('gen/sprite-resources/index.json')).toBe(true)
-    expect(isGenDraftFilePath('gen/reference_image.png')).toBe(true)
-    expect(isGenDraftFilePath('/assets/sprite-gens/Hero/index.json')).toBe(true)
-    expect(isGenDraftFilePath('./gen/assets/backdrops/Sky/image.png')).toBe(true)
-    expect(isGenDraftFilePath('assets\\sprite-gens\\Hero\\index.json')).toBe(true)
-    expect(isGenDraftFilePath('assets/sprites/../sprite-gens/Hero/index.json')).toBe(true)
-
-    expect(isGenDraftFilePath('main.spx')).toBe(false)
-    expect(isGenDraftFilePath('assets/index.json')).toBe(false)
-    expect(isGenDraftFilePath('assets/sprites/Hero/index.json')).toBe(false)
-    expect(isGenDraftFilePath('assets/sprites/gen/index.json')).toBe(false)
-    expect(isGenDraftFilePath('assets/sprite-gens-extra/index.json')).toBe(false)
-    expect(isGenDraftFilePath('builder-ai-description.md')).toBe(false)
+describe('interrupted tasks', () => {
+  beforeEach(() => {
+    aigcMock.reset()
   })
 
-  it('strips generation draft paths without mutating the original map', () => {
-    const source = {
-      'main.spx': 'kodo://main',
-      'assets/index.json': 'kodo://index',
-      'assets/sprite-gens/Hero/index.json': 'kodo://sprite-gen',
-      'assets/backdrop-gens/Forest/index.json': 'kodo://backdrop-gen',
-      'gen/assets/sprites/Hero/image.png': 'kodo://gen-media',
-      'builder-ai-description.md': 'kodo://ai'
+  it('throws TaskInterruptedException on 404 and skips later cancellation', async () => {
+    const task = new Task(TaskType.GenerateCostume)
+    await task.start(costumeParams)
+    aigcMock.injectErrorOnce(
+      'subscribeTaskEvents',
+      new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+        req: new Request('https://example.com/aigc/tasks/missing/events')
+      })
+    )
+
+    await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+    await task.tryCancel()
+    expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+    task.dispose()
+  })
+
+  it('records custom interruptedMessage on Phase without wrapping in ActionException', async () => {
+    const task = new Task(TaskType.GenerateCostume)
+    await task.start(costumeParams)
+    aigcMock.injectErrorOnce(
+      'subscribeTaskEvents',
+      new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+        req: new Request('https://example.com/aigc/tasks/missing/events')
+      })
+    )
+    const interruptedMessage = {
+      en: 'Costume image generation was interrupted. Please regenerate.',
+      zh: '生成造型图片中断，请重新生成。'
     }
-    const filtered = withoutGenDraftFiles(source)
-    expect(filtered).toEqual({
-      'main.spx': 'kodo://main',
-      'assets/index.json': 'kodo://index',
-      'builder-ai-description.md': 'kodo://ai'
+    const phase = new Phase<unknown>({ en: 'generate costume image', zh: '生成造型图片' }, undefined, {
+      interruptedMessage
     })
-    expect(Object.keys(source)).toContain('assets/sprite-gens/Hero/index.json')
+
+    await expect(phase.run((reporter) => task.untilCompleted(reporter))).rejects.toBeInstanceOf(
+      TaskInterruptedException
+    )
+    expect(phase.state.status).toBe('failed')
+    if (phase.state.status !== 'failed') throw new Error('expected failed state')
+    expect(phase.state.error).toBeInstanceOf(DefaultException)
+    expect(phase.state.error.userMessage).toEqual(interruptedMessage)
+    task.dispose()
   })
 })

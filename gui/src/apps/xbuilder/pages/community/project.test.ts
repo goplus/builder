@@ -50,34 +50,25 @@ describe('community project', () => {
     await vi.waitFor(async () => expect(await navigator.clipboard.readText()).toBe(link))
   })
 
-  it('remixes a public project without copying generation drafts and opens the new project in the editor', async () => {
+  it('remixes a public project and opens the new project in the editor', async () => {
     await signIn()
-    const baseProject = makeProject('Space')
-    const latestRelease = {
-      id: 'release',
-      projectFullName: 'bob/Space',
-      name: '1.0.0',
-      description: 'First release',
-      files: {
-        ...baseProject.files,
-        'assets/sprite-gens/Hero/index.json': 'data:application/json,%7B%7D',
-        'gen/assets/sprites/Hero/image.png': 'data:image/png;base64,'
-      },
-      thumbnail: '',
-      remixCount: 0,
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-01T00:00:00Z'
-    }
-    vi.mocked(projectApis.getProject).mockImplementation(async (owner, name) =>
-      owner === 'bob' && name === 'Space'
-        ? { ...baseProject, owner: 'bob', latestRelease }
-        : { ...makeProject(name), owner }
-    )
     vi.mocked(projectApis.isProjectNameTaken).mockResolvedValue(false)
     vi.mocked(projectApis.addProject).mockResolvedValue(makeProject('My-remix'))
     vi.mocked(releaseApis.listProjectReleases).mockResolvedValue({
       total: 1,
-      data: [latestRelease]
+      data: [
+        {
+          id: 'release',
+          projectFullName: 'bob/Space',
+          name: '1.0.0',
+          description: 'First release',
+          files: {},
+          thumbnail: '',
+          remixCount: 0,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z'
+        }
+      ]
     })
     const { wrapper, router } = await mountPages('/project/bob/Space')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Remix button"]').exists()).toBe(true))
@@ -88,11 +79,7 @@ describe('community project', () => {
     await modal.get('form').trigger('submit')
     await vi.waitFor(() =>
       expect(projectApis.addProject).toHaveBeenCalledWith(
-        expect.objectContaining({
-          name: 'My-remix',
-          remixSource: 'bob/Space',
-          files: baseProject.files
-        })
+        expect.objectContaining({ name: 'My-remix', remixSource: 'bob/Space' })
       )
     )
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/editor/alice/My-remix/sprites'))

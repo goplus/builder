@@ -122,8 +122,8 @@ export function usePublishProject() {
           zh: '存在未完成的素材草稿，要继续发布吗？'
         }),
         content: t({
-          en: 'Continuing will keep these drafts in your project. They will not be shown in public or remixed projects.',
-          zh: '继续发布将保留这些草稿，且不会在公开项目或改编项目中显示。'
+          en: 'Unfinished asset drafts will be included in the published project. You can continue publishing or finish them first.',
+          zh: '未完成的素材草稿将随项目一同发布。你可以继续发布，或先完成这些草稿。'
         }),
         cancelText: t({ en: 'Cancel', zh: '取消' }),
         confirmText: t({ en: 'Continue', zh: '继续发布' })

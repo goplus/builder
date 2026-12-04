@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
@@ -687,5 +688,98 @@ describe('AnimationGen', () => {
     gen.dispose()
     loaded.dispose()
     project.dispose()
+  })
+
+  it('shows an interrupted message when a restored running video task is not found', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'Walking cycle' },
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
+    })
+    let releaseTask!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      releaseTask = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* (_task, _params, defaultHandler) {
+      await blocked
+      yield* defaultHandler()
+    })
+    const pending = gen.generateVideo().catch(() => {})
+    let loaded: AnimationGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(1)
+      await flushPromises()
+      const [config, files] = gen.export()
+      gen.dispose()
+
+      aigcMock.injectErrorOnce(
+        'subscribeTaskEvents',
+        new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+          req: new Request('https://example.com/aigc/tasks/missing/events')
+        })
+      )
+      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      await vi.waitFor(() => expect(loaded!.generateVideoState.status).toBe('failed'))
+      if (loaded.generateVideoState.status !== 'failed') throw new Error('expected failed state')
+      expect(loaded.generateVideoState.error.userMessage).toEqual({
+        en: 'Animation video generation was interrupted. Please regenerate.',
+        zh: '生成动画视频中断，请重新生成。'
+      })
+    } finally {
+      releaseTask()
+      gen.dispose()
+      loaded?.dispose()
+      project.dispose()
+      await pending
+    }
+  })
+
+  it('shows an interrupted message when a restored running extract-frames task is not found', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'Walking cycle' },
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
+    })
+    await gen.generateVideo()
+    gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
+
+    let releaseTask!: () => void
+    const blocked = new Promise<void>((resolve) => {
+      releaseTask = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
+      await blocked
+      yield* defaultHandler()
+    })
+    const pending = gen.finish().catch(() => {})
+    let loaded: AnimationGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(2)
+      await flushPromises()
+      const [config, files] = gen.export()
+      gen.dispose()
+
+      aigcMock.injectErrorOnce(
+        'subscribeTaskEvents',
+        new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+          req: new Request('https://example.com/aigc/tasks/missing/events')
+        })
+      )
+      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      await vi.waitFor(() => expect(loaded!.finishState.status).toBe('failed'))
+      if (loaded.finishState.status !== 'failed') throw new Error('expected failed state')
+      expect(loaded.finishState.error.userMessage).toEqual({
+        en: 'Frame extraction was interrupted. Please try again.',
+        zh: '提取帧并保存动画中断，请重试。'
+      })
+    } finally {
+      releaseTask()
+      gen.dispose()
+      loaded?.dispose()
+      project.dispose()
+      await pending
+    }
   })
 })

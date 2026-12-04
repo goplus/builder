@@ -1,8 +1,9 @@
-import { ActionException, Cancelled, capture, Exception } from '@/utils/exception'
+import { ActionException, Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
 import { Disposable, mergeSignals, promiseForSignal } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
 import { ProgressReporter } from '@/utils/progress'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as aigcApis from '@/apis/aigc'
 import {
   isTerminalTaskStatus,
@@ -98,16 +99,26 @@ export function mapPhaseResult<R, T>(serialized: PhaseSerialized<R>, fn: (input:
   return { state: { ...state, result: fn(state.result) }, actionName }
 }
 
+export type PhaseOptions = {
+  /** Message displayed when an underlying async task is interrupted and cannot be resumed. */
+  interruptedMessage?: LocaleMessage
+}
+
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
+  private interruptedMessage: LocaleMessage | null
+
   constructor(
     /**
      * The name of the action being tracked, used for error messages.
      * For example, "generate video" or "extract frames".
      */
     private actionName: LocaleMessage,
-    public state: PhaseState<R> = { status: 'initial' }
-  ) {}
+    public state: PhaseState<R> = { status: 'initial' },
+    options?: PhaseOptions
+  ) {
+    this.interruptedMessage = options?.interruptedMessage ?? null
+  }
   reset() {
     this.state = { status: 'initial' }
   }
@@ -119,6 +130,12 @@ export class Phase<R> {
     } catch (err) {
       if (err instanceof Cancelled) {
         this.state = { status: 'failed', error: err }
+      } else if (err instanceof TaskInterruptedException) {
+        const message = this.interruptedMessage ?? {
+          zh: `${this.actionName.zh}中断，请重试。`,
+          en: `Could not continue to ${this.actionName.en}. Please try again.`
+        }
+        this.state = { status: 'failed', error: new DefaultException(message) }
       } else {
         const ae = new ActionException(err, {
           zh: `${this.actionName.zh}失败`,
@@ -152,8 +169,8 @@ export class Phase<R> {
     return this._track(fn(reporter))
   }
 
-  static load<R>(serialized: PhaseSerialized<R>): Phase<R> {
-    return new Phase(serialized.actionName, serialized.state)
+  static load<R>(serialized: PhaseSerialized<R>, options?: PhaseOptions): Phase<R> {
+    return new Phase(serialized.actionName, serialized.state, options)
   }
 
   export(): PhaseSerialized<R> {
@@ -214,6 +231,22 @@ export class TaskException extends Exception {
   }
 }
 
+export class TaskInterruptedException extends Exception {
+  name = 'TaskInterruptedException'
+  userMessage: LocaleMessage = {
+    en: 'task was interrupted, please try again',
+    zh: '任务已中断，请重试'
+  }
+  taskId: string
+  cause?: unknown
+
+  constructor(taskId: string, cause?: unknown) {
+    super(`[ID=${taskId}] task interrupted`)
+    this.taskId = taskId
+    this.cause = cause
+  }
+}
+
 /** Estimated duration (in seconds) for each task type. null means duration is unknown. */
 export const taskDurations: Record<TaskType, number> = {
   [TaskType.RemoveBackground]: 5,
@@ -232,6 +265,9 @@ export type TaskSerialized<T extends TaskType> = {
 
 /** `Task` manages the lifecycle and state of an AIGC task. */
 export class Task<T extends TaskType> extends Disposable {
+  /** Runtime flag set when the server can no longer find the task (e.g. another user's published draft). */
+  private interrupted = false
+
   constructor(
     private type: T,
     public data: TaskData<T> | null = null,
@@ -262,27 +298,35 @@ export class Task<T extends TaskType> extends Disposable {
       reporter.startAutoReport(timeLeft, { signal })
     }
     if (!isTerminalTaskStatus(data.status)) {
-      for await (const event of this.apis.subscribeTaskEvents(data.id, signal)) {
-        switch (event.type) {
-          case TaskEventType.Snapshot:
-            Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
-            break
-          case TaskEventType.Completed:
-            data.status = TaskStatus.Completed
-            data.result = event.data.result as TaskResult<T>
-            break
-          case TaskEventType.Failed:
-            data.status = TaskStatus.Failed
-            data.error = event.data.error
-            break
-          case TaskEventType.Cancelling:
-            data.status = TaskStatus.Cancelling
-            break
-          case TaskEventType.Cancelled:
-            data.status = TaskStatus.Cancelled
-            break
+      try {
+        for await (const event of this.apis.subscribeTaskEvents(data.id, signal)) {
+          switch (event.type) {
+            case TaskEventType.Snapshot:
+              Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
+              break
+            case TaskEventType.Completed:
+              data.status = TaskStatus.Completed
+              data.result = event.data.result as TaskResult<T>
+              break
+            case TaskEventType.Failed:
+              data.status = TaskStatus.Failed
+              data.error = event.data.error
+              break
+            case TaskEventType.Cancelling:
+              data.status = TaskStatus.Cancelling
+              break
+            case TaskEventType.Cancelled:
+              data.status = TaskStatus.Cancelled
+              break
+          }
+          if (isTerminalTaskStatus(data.status)) break
         }
-        if (isTerminalTaskStatus(data.status)) break
+      } catch (err) {
+        if (err instanceof ApiException && err.code === ApiExceptionCode.errorNotFound) {
+          this.interrupted = true
+          throw new TaskInterruptedException(data.id, err)
+        }
+        throw err
       }
     }
     reporter?.report(1)
@@ -305,11 +349,17 @@ export class Task<T extends TaskType> extends Disposable {
    * - No exception will be thrown even if the cancellation request fails.
    */
   async tryCancel() {
-    if (this.data == null || isTerminalTaskStatus(this.data.status)) return
+    if (this.data == null || isTerminalTaskStatus(this.data.status) || this.interrupted) return
     const id = this.data.id
     // We are not using `this.getSignal()` here to avoid aborting the "task cancellation" request itself when task is disposed.
     // It is usual to call `dispose()` right after calling `tryCancel()` and we should not increase the burden of the caller.
-    await this.apis.cancelTask(id).catch((err) => capture(err, `failed to cancel task ${id}`))
+    await this.apis.cancelTask(id).catch((err) => {
+      if (err instanceof ApiException && err.code === ApiExceptionCode.errorNotFound) {
+        this.interrupted = true
+        return
+      }
+      capture(err, `failed to cancel task ${id}`)
+    })
   }
 
   static load<T extends TaskType>(serialized: TaskSerialized<T>, apis: TaskApis = aigcApis): Task<T> {
@@ -319,32 +369,6 @@ export class Task<T extends TaskType> extends Disposable {
   export(): TaskSerialized<T> {
     return { type: this.type, data: this.data }
   }
-}
-
-const genDraftDirs = ['assets/sprite-gens', 'assets/backdrop-gens', 'gen'] as const
-
-function normalizeFilePath(filePath: string) {
-  const segments: string[] = []
-  for (const segment of filePath.replace(/\\/g, '/').split('/')) {
-    if (segment === '' || segment === '.') continue
-    if (segment === '..') {
-      segments.pop()
-      continue
-    }
-    segments.push(segment)
-  }
-  return segments.join('/')
-}
-
-/** Reports whether a project file path belongs to editor-only asset generation drafts. */
-export function isGenDraftFilePath(filePath: string) {
-  const normalized = normalizeFilePath(filePath)
-  return genDraftDirs.some((dir) => normalized === dir || normalized.startsWith(`${dir}/`))
-}
-
-/** Returns a shallow copy of `files` with editor-only asset generation drafts removed. */
-export function withoutGenDraftFiles<T extends Record<string, unknown>>(files: T): T {
-  return Object.fromEntries(Object.entries(files).filter(([filePath]) => !isGenDraftFilePath(filePath))) as T
 }
 
 /** Returns the majority value (appears more than half) in the array, or null if none exists. */

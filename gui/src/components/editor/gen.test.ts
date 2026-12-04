@@ -128,8 +128,8 @@ describe('GenState', () => {
     })
   })
 
-  describe('hasDrafts and clear', () => {
-    it('tracks unfinished sprite and backdrop drafts and clears them', () => {
+  describe('hasDrafts', () => {
+    it('tracks unfinished sprite and backdrop drafts', () => {
       const i18n = createI18n({ lang: 'en' })
       const project = makeSpxProject()
       const genState = new GenState(i18n, project)
@@ -143,13 +143,12 @@ describe('GenState', () => {
       genState.removeSprite(spriteGen.id)
       expect(genState.hasDrafts).toBe(false)
 
-      genState.addBackdrop(new BackdropGen(i18n, project, { settings: { name: 'Forest' } }))
+      const backdropGen = new BackdropGen(i18n, project, { settings: { name: 'Forest' } })
+      genState.addBackdrop(backdropGen)
       expect(genState.hasDrafts).toBe(true)
 
-      genState.clear()
+      genState.removeBackdrop(backdropGen.id)
       expect(genState.hasDrafts).toBe(false)
-      expect(genState.sprites).toHaveLength(0)
-      expect(genState.backdrops).toHaveLength(0)
     })
   })
 })

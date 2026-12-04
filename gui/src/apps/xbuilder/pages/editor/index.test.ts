@@ -59,7 +59,7 @@ describe('editor', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
-  it('confirms unfinished asset drafts before publishing, preserves drafts for the owner, and hides them from non-owners', async () => {
+  it('confirms unfinished asset drafts before publishing and keeps published drafts visible to owners and non-owners', async () => {
     await signIn()
     let stored = { ...makeProject('First flight'), visibility: Visibility.Private }
     vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
@@ -193,15 +193,19 @@ describe('editor', () => {
     )
     reopenedWrapper.unmount()
 
-    // Viewing the same public project as a non-owner hides the owner's generation drafts.
+    // Viewing the same public project as a non-owner keeps the published drafts visible in effect-free mode.
     await signIn({}, 'bob')
     const { wrapper: viewerWrapper } = await mountPages('/editor/alice/First%20flight')
     const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('state')
     await vi.waitFor(() => expect(viewerWrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), {
       timeout: 4000
     })
-    expect(getViewerEditor().genState.sprites).toHaveLength(0)
-    expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(false)
+    expect(getViewerEditor().genState.sprites.map((gen) => gen.settings)).toEqual([
+      expect.objectContaining({ name: 'Hero', description: 'Brave knight' })
+    ])
+    await vi.waitFor(() =>
+      expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
+    )
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {
