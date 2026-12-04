@@ -7,6 +7,7 @@ import AnimationDetail from '@/components/editor/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
 import GenLoading from '../common/GenLoading.vue'
+import GenerationGameLoading from '../common/GenerationGameLoading.vue'
 import GenPreview from '../common/GenPreview.vue'
 import PreviewWithCheckerboardBg from '../common/PreviewWithCheckerboardBg.vue'
 import AnimationVideoPreview from './AnimationVideoPreview.vue'
@@ -57,11 +58,7 @@ const videoPreviewKey = computed(() => {
         $t({ en: 'Save animation', zh: '保存动画' })
       }}</UIButton>
     </template>
-    <GenLoading v-if="gen.generateVideoState.status === 'running'">
-      {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
-      {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
-    </GenLoading>
-    <GenStateFailed v-else-if="gen.generateVideoState.status === 'failed'" :state-failed="gen.generateVideoState" />
+    <GenStateFailed v-if="gen.generateVideoState.status === 'failed'" :state-failed="gen.generateVideoState" />
     <PreviewWithCheckerboardBg v-else>
       <AnimationVideoPreview
         v-if="gen.video != null"
@@ -82,6 +79,19 @@ const videoPreviewKey = computed(() => {
         {{ $t(gen.finishState.error.userMessage) }}
       </UIError>
     </PreviewWithCheckerboardBg>
+    <GenerationGameLoading
+      :key="gen.id"
+      cover
+      :visible="gen.generateVideoState.status === 'running'"
+      :completed="gen.generateVideoState.status === 'finished'"
+    >
+      {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+      {{
+        gen.generateVideoState.status === 'running' && gen.generateVideoState.timeLeft != null
+          ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft))
+          : ''
+      }}
+    </GenerationGameLoading>
   </GenPreview>
   <AnimationDetail
     v-else
