@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { Course } from '@/apis/course'
+import type { ProjectData } from '@/apis/project'
 import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
@@ -7,12 +7,13 @@ import { UIImg } from '@/components/ui'
 import { courseItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  course: Course
+  course: ProjectData
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (props.course.thumbnail == null) return null
-  const file = await createFileWithUniversalUrl(props.course.thumbnail)
+  const thumbnail = props.course.thumbnail
+  if (thumbnail == null || thumbnail === '') return null
+  const file = createFileWithUniversalUrl(thumbnail)
   return file.url(onCleanup)
 })
 </script>
@@ -27,9 +28,9 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
       <div class="absolute bottom-0 w-full bg-grey-100 p-4 text-lg text-title">
         <div
           class="overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
-          :title="course.title"
+          :title="course.displayName"
         >
-          {{ course.title }}
+          {{ course.displayName }}
         </div>
       </div>
     </div>

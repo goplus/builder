@@ -12,7 +12,8 @@ import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import type * as editing from '../common/editing'
+import * as editing from '../common/editing'
+import { History } from '../common/history'
 import { EditMode, EditorState, type Selected } from './editor-state'
 
 function makeCloudHelpers(): editing.CloudHelpers {
@@ -115,7 +116,17 @@ function makeEditorState(
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
 ): EditorState {
-  return new EditorState(project, isOnline, makeSignedInMock(userQuery), cloudHelpers, localCache)
+  const projectEditing = new editing.Editing(
+    project,
+    cloudHelpers,
+    localCache,
+    isOnline,
+    makeSignedInMock(userQuery),
+    { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
+  )
+  const state = new EditorState(project, projectEditing, new History(project))
+  state.addDisposable(projectEditing)
+  return state
 }
 
 describe('EditorState', () => {

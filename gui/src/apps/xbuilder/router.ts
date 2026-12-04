@@ -1,6 +1,8 @@
 import type { App } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import type { ExploreOrder } from '@/apis/project'
+import type { ProjectIdentifier } from '@/utils/project-route'
+import { stringifyProjectFullName, type ExploreOrder } from '@/apis/project'
+import type { CourseIdentifier } from '@/components/tutorials/tutorial'
 import { searchKeywordQueryParamName } from './pages/community/search.vue'
 
 export function getProjectEditorRoute(ownerName: string, projectName: string, publish = false) {
@@ -38,24 +40,24 @@ export function getExploreRoute(order?: ExploreOrder) {
   return order == null ? '/explore' : `/explore?o=${encodeURIComponent(order)}`
 }
 
-export function getCoursePlaygroundRoute(courseSeriesID: string, courseID: string) {
-  return `/course/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/playground`
+export function getCoursePlaygroundRoute({ owner, name, seriesID }: CourseIdentifier) {
+  const route = `${getProjectPageRoute(owner, name)}/playground`
+  return `${route}?series=${encodeURIComponent(seriesID)}`
 }
 
-export function getCourseStartRoute(courseSeriesID: string, courseID: string) {
-  return `/course/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/start`
+export function getCourseStartRoute({ owner, name, seriesID }: CourseIdentifier) {
+  const route = `${getProjectPageRoute(owner, name)}/start`
+  return `${route}?series=${encodeURIComponent(seriesID)}`
+}
+
+export function getCourseEditorRoute({ owner, name, seriesID }: ProjectIdentifier & { seriesID?: string }) {
+  return { path: getProjectEditorRoute(owner, name), query: seriesID == null ? {} : { series: seriesID } }
 }
 
 /** Optionally locate a course within the series page after its data loads. */
-export function getCourseSeriesPageRoute(courseSeriesID: string, courseID: string | null = null) {
-  const route = `/course-series/${encodeURIComponent(courseSeriesID)}`
-  return courseID == null ? route : `${route}#course-${encodeURIComponent(courseID)}`
-}
-
-export function getCourseEditorRoute(courseSeriesID: string, courseID: string, inCourseEditorPath: string[] = []) {
-  const base = `/course-editor/${encodeURIComponent(courseSeriesID)}/${encodeURIComponent(courseID)}/edit`
-  if (inCourseEditorPath.length === 0) return base
-  return `${base}/${inCourseEditorPath.map(encodeURIComponent).join('/')}`
+export function getCourseSeriesPageRoute(seriesID: string, course: ProjectIdentifier | null = null) {
+  const route = `/course-series/${encodeURIComponent(seriesID)}`
+  return course == null ? route : `${route}#course-${stringifyProjectFullName(course.owner, course.name)}`
 }
 
 /** Course management, at the series of `courseSeriesID` or at the list of series when it is omitted. */
@@ -126,7 +128,7 @@ const routes: Array<RouteRecordRaw> = [
       },
       {
         path: '/project/:ownerInput/:nameInput',
-        component: () => import('./pages/community/project.vue'),
+        component: () => import('./pages/project/index.vue'),
         props: true
       }
     ]
@@ -137,7 +139,8 @@ const routes: Array<RouteRecordRaw> = [
   },
   {
     path: '/editor/:ownerNameInput/:projectNameInput/:inEditorPath*',
-    component: () => import('./pages/editor/index.vue'),
+    alias: '/project/:ownerNameInput/:projectNameInput/edit/:inEditorPath*',
+    component: () => import('./pages/project/editor.vue'),
     props: true
   },
   {
@@ -160,13 +163,13 @@ const routes: Array<RouteRecordRaw> = [
     ]
   },
   {
-    path: '/course/:courseSeriesIdInput/:courseIdInput/start',
-    component: () => import('./pages/tutorials/course-start.vue'),
+    path: '/project/:ownerInput/:nameInput/start',
+    component: () => import('./pages/project/start.vue'),
     props: true
   },
   {
-    path: '/course/:courseSeriesIdInput/:courseIdInput/playground/:inPlaygroundPath*',
-    component: () => import('./pages/tutorials/course-playground.vue'),
+    path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
+    component: () => import('./pages/project/playground.vue'),
     props: true
   },
   {
@@ -175,13 +178,8 @@ const routes: Array<RouteRecordRaw> = [
     props: true
   },
   {
-    path: '/course-editor/:courseSeriesIdInput/:courseIdInput/:inEditorPath*',
-    component: () => import('./pages/course-editor/index.vue'),
-    props: true
-  },
-  {
     path: '/editor/:projectNameInput',
-    component: () => import('./pages/editor/own-project.vue'),
+    component: () => import('./pages/project/own-project-editor.vue'),
     props: true
   },
   {

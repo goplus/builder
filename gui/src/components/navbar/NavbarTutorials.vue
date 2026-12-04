@@ -26,14 +26,14 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${course?.title ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${course?.title ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
   </UIDropdownWithTooltip>
 
-  <UITooltip v-else placement="bottom">
+  <UITooltip v-else-if="showTutorialsEntry" placement="bottom">
     <template #trigger>
       <router-link
         v-radar="{ name: 'navbar-tutorials-link', desc: 'Click to open the tutorials page' }"
@@ -50,12 +50,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCourse } from '@/stores/course'
+import { useQuery } from '@/utils/query'
+import { getProject } from '@/apis/project'
 import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import { useCommunityConfig } from '@/components/community/config'
 import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
+const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
 const currentCourse = computed(() => tutorial.currentCourse)
-const { data: course } = useCourse(() => currentCourse.value?.id ?? null)
+const { data: courseTitle } = useQuery({
+  queryKey: () => [currentCourse.value?.owner, currentCourse.value?.name],
+  queryFn: async ({ signal }) => {
+    const course = currentCourse.value
+    return course == null ? null : (await getProject(course.owner, course.name, signal)).displayName
+  },
+  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+})
 </script>

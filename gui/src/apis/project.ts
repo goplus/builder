@@ -98,7 +98,8 @@ export type AddProjectByRemixParams = Prettify<
 >
 
 export type AddProjectParams = Prettify<
-  Pick<ProjectData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> & Partial<Pick<ProjectData, 'displayName'>>
+  Pick<ProjectData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> &
+    Partial<Pick<ProjectData, 'displayName' | 'description' | 'instructions' | 'extraSettings'>>
 >
 
 export function addProject(params: AddProjectParams | AddProjectByRemixParams, signal?: AbortSignal) {

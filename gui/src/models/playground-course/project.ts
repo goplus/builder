@@ -1,4 +1,4 @@
-import { computed, reactive, toValue, type ComputedRef } from 'vue'
+import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
@@ -11,7 +11,7 @@ import { Image } from './image'
 import { Video } from './video'
 
 export const configFilePath = 'index.json'
-const mainCourseFilePath = 'main_course.gox'
+export const mainCourseFilePath = 'main_course.gox'
 
 const playgroundCourseProjectConfigSchema = z.object({
   /** The embedded learner project. */
@@ -40,6 +40,10 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
 
   get name() {
     return this.metadata.name
+  }
+
+  get revision() {
+    return this.metadata.revision
   }
 
   private checkType(type: PartialMetadata['type']) {
@@ -152,18 +156,11 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       images.push(image)
     }
 
-    const project = new GameProject(undefined, undefined, this.mutex)
-    try {
-      await project.loadFiles(unprefixFiles(files, config.project.root))
-      signal?.throwIfAborted()
-      this.getSignal().throwIfAborted()
-    } catch (error) {
-      project.dispose()
-      throw error
-    }
-
-    this.project.dispose()
-    this.project = project
+    // Keep the practice project instance so restoring a snapshot during undo or redo
+    // does not recreate its editor state.
+    await this.project.loadFiles(unprefixFiles(files, config.project.root))
+    signal?.throwIfAborted()
+    this.getSignal().throwIfAborted()
     this.config = config
     this.setCourseCode(courseCode)
     this.clearMedia()
@@ -193,9 +190,10 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(() => {
+    return this.mutex.runExclusive(async () => {
+      await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
       signal?.throwIfAborted()
-      return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
+      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
     })
   }
 }

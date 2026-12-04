@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { client } from './common'
-import { getCourseSeries, listCourseSeries, listSignedInUserCourseSeries, type CourseSeries } from './course-series'
+import {
+  getCourseSeries,
+  listAllCourseSeriesCourses,
+  listCourseSeries,
+  listSignedInUserCourseSeries,
+  type CourseSeries
+} from './course-series'
 
 function makeSeries(kind: CourseSeries['kind']): CourseSeries {
   return {
@@ -10,7 +16,7 @@ function makeSeries(kind: CourseSeries['kind']): CourseSeries {
     title: 'Tutorials',
     thumbnail: '',
     description: 'Practice courses',
-    courseIDs: ['course-2', 'course-1'],
+    courses: ['teacher/course-2', 'teacher/course-1'],
     units: [],
     order: 1,
     createdAt: '2026-10-13T00:00:00Z',
@@ -22,7 +28,7 @@ describe('Course Series APIs', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it.each(['guided', 'playground'] as const)(
-    'loads a %s series with an encoded ID and ordered course IDs',
+    'loads a %s series with an encoded ID and ordered project full names',
     async (kind) => {
       const series = makeSeries(kind)
       const get = vi.spyOn(client, 'get').mockResolvedValue(series)
@@ -42,5 +48,18 @@ describe('Course Series APIs', () => {
     const params = { pageIndex: 2, pageSize: 2, orderBy: 'order' as const, sortOrder: 'asc' as const }
     await expect(list(params, signal)).resolves.toEqual(result)
     expect(get).toHaveBeenCalledWith(path, params, { signal })
+  })
+
+  it('reads visible courses in series order across pages', async () => {
+    const get = vi.spyOn(client, 'get')
+    get
+      .mockResolvedValueOnce({ data: [{ name: 'b' }], total: 2 })
+      .mockResolvedValueOnce({ data: [{ name: 'a' }], total: 2 })
+    const signal = new AbortController().signal
+    expect(await listAllCourseSeriesCourses('series/a', signal)).toEqual([{ name: 'b' }, { name: 'a' }])
+    expect(get.mock.calls).toEqual([
+      ['/course-series/series%2Fa/courses', { pageIndex: 1, pageSize: 100 }, { signal }],
+      ['/course-series/series%2Fa/courses', { pageIndex: 2, pageSize: 100 }, { signal }]
+    ])
   })
 })

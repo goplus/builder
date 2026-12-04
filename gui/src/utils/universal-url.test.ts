@@ -104,6 +104,14 @@ describe('parseUniversalUrl', () => {
       expect(result.scheme).toBe(UniversalUrlScheme.Data)
       expect(result.url).toBe(url)
     })
+
+    it.each([
+      ['data:image/png;base64,AA==', 'image/png'],
+      ['data:text/html;charset=utf-8,hello', 'text/html'],
+      ['data:;,hello', 'text/plain']
+    ])('reads the MIME type from %s', (url, mimeType) => {
+      expect(parseUniversalUrl(url)).toMatchObject({ scheme: UniversalUrlScheme.Data, mimeType })
+    })
   })
 
   describe('kodo urls', () => {
