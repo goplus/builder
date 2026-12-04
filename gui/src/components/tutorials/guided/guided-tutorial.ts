@@ -3,11 +3,12 @@ import type { InjectionKey, WritableComputedRef } from 'vue'
 import { isNavigationFailure, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
-import type { GuidedCourse } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
+import type { Metadata, ProjectSerialized } from '@/models/project'
+import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
+import type { CourseIdentifier } from '../tutorial'
 import { tagName as tutorialCourseSuccessTagName } from './TutorialCourseSuccess.vue'
 import { tutorialCourseAbandonDismissal, tutorialCourseAbandonPrediction } from './tutorial-course-abandon'
 
@@ -27,11 +28,6 @@ export type GuidedTutorialTopic = Topic & {
   isTutorialTopic: true
 }
 
-export type CurrentCourse = {
-  id: string
-  seriesID: string
-}
-
 export function isGuidedTutorialTopic(topic: Topic): topic is GuidedTutorialTopic {
   return (topic as GuidedTutorialTopic).isTutorialTopic === true
 }
@@ -41,15 +37,11 @@ export class GuidedTutorial {
     private copilot: Copilot,
     private router: Router,
     private routeReadiness: ReadinessScope,
-    private courseID: WritableComputedRef<string | null>,
-    private seriesID: WritableComputedRef<string | null>
+    private currentCourseRef: WritableComputedRef<CourseIdentifier | null>
   ) {}
 
-  get currentCourse(): CurrentCourse | null {
-    const courseID = this.courseID.value
-    const seriesID = this.seriesID.value
-    if (courseID == null || seriesID == null) return null
-    return { id: courseID, seriesID }
+  get currentCourse() {
+    return this.currentCourseRef.value
   }
 
   /** Whether the learner has not interacted in the Copilot session of the current course. */
@@ -66,23 +58,27 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterCourse(course: GuidedCourse, series: CourseSeries): Promise<void> {
+  async enterCourse(courseData: ProjectSerialized<Metadata>, seriesID: string, signal: AbortSignal): Promise<void> {
+    const course = new GuidedCourseProject()
+    course.disposeOnSignal(signal)
+    await course.load(courseData, signal)
+    signal.throwIfAborted()
+    const { owner, name } = course.metadata
+    if (owner == null || name == null) throw new Error('Expected a loaded Guided course project')
+    const topic = this.generateTopic(course)
     try {
       this.copilot.endCurrentSession()
-      this.courseID.value = course.id
-      this.seriesID.value = series.id
+      this.currentCourseRef.value = { owner, name, seriesID }
       this.abandonPredictionCountRef.value = 0
 
-      const { entrypoint } = course.content
-
-      if (entrypoint) {
-        const failure = await this.router.replace(entrypoint)
+      if (course.entrypoint) {
+        const failure = await this.router.replace(course.entrypoint)
         if (isNavigationFailure(failure)) throw failure
         await this.routeReadiness.untilReady()
       }
 
       this.copilot.open()
-      await this.copilot.startSession(this.generateTopic(course))
+      await this.copilot.startSession(topic)
 
       this.copilot.notifyUserEvent(
         {
@@ -98,14 +94,15 @@ export class GuidedTutorial {
     }
   }
 
-  protected generateTopic(course: GuidedCourse): GuidedTutorialTopic {
-    const { id, title } = course
-    const { prompt, entrypoint } = course.content
+  protected generateTopic(course: GuidedCourseProject): GuidedTutorialTopic {
+    const { id, displayName: title } = course.metadata
+    if (id == null || title == null) throw new Error('Expected a loaded Guided course project')
+    const { prompt, entrypoint } = course
     return {
       isTutorialTopic: true,
       title: { en: title, zh: title },
       description: `\
-You are assisting the user in learning the course: ${course.title}.
+You are assisting the user in learning the course: ${title}.
 
 ### Course Details
 
@@ -217,8 +214,7 @@ This is an example for messages between you and the user in a course:
   endCurrentCourse() {
     this.copilot.close()
     this.copilot.endCurrentSession()
-    this.courseID.value = null
-    this.seriesID.value = null
+    this.currentCourseRef.value = null
     this.abandonPredictionCountRef.value = 0
   }
 }

@@ -1,5 +1,5 @@
-import { createApp, nextTick, ref, type App } from 'vue'
-import { flushPromises } from '@vue/test-utils'
+import { createApp, defineComponent, h, nextTick, ref, useTemplateRef, type App } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query'
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { type ProgressReportParams } from '../progress'
@@ -7,13 +7,16 @@ import { ActionException, Cancelled, DefaultException } from '../exception'
 import { createI18n } from '../i18n'
 import {
   createResolvedQueryRet,
+  followQuery,
   untilLoaded,
   useQuery,
+  useQueryV2,
   composeQuery,
   useQueryWithCache,
   useInfiniteQueryWithCache,
   useQueryCache,
   type QueryContext,
+  type QueryRet,
   QueryMode
 } from './index'
 import { withSetup } from '../test'
@@ -104,6 +107,25 @@ describe('useQuery', () => {
     expect(ret.data.value).toBe(null)
 
     resolveNext('second')
+    await flushPromises()
+    expect(ret.data.value).toBe('second')
+  })
+
+  it.each([
+    [undefined, null],
+    [QueryMode.BackgroundRefresh, 'first']
+  ] as const)('useQueryV2 refreshes with mode %s', async (mode, expected) => {
+    const next = deferred<string>()
+    const ret = withSetup(() =>
+      useQueryV2({
+        mode,
+        queryFn: vi.fn().mockResolvedValueOnce('first').mockReturnValueOnce(next.promise)
+      })
+    )
+    await flushPromises()
+    ret.refetch()
+    expect(ret.data.value).toBe(expected)
+    next.resolve('second')
     await flushPromises()
     expect(ret.data.value).toBe('second')
   })
@@ -334,7 +356,102 @@ describe('useQuery', () => {
   })
 })
 
+describe('followQuery', () => {
+  it('follows the mounted child when a component exposing a query is replaced', async () => {
+    const first = deferred<string>()
+    const second = deferred<string>()
+    const loaders = [vi.fn(() => first.promise), vi.fn(() => second.promise)]
+    const selected = ref<number | null>(null)
+    const Child = defineComponent({
+      props: { index: { type: Number, required: true } },
+      setup(props, { expose }) {
+        expose({ initQuery: useQueryV2({ queryFn: loaders[props.index] }) })
+        return () => null
+      }
+    })
+    let parent!: QueryRet<string>
+    const wrapper = mount(
+      defineComponent({
+        setup() {
+          const child = useTemplateRef<{ initQuery: QueryRet<string> }>('child')
+          const childQuery = followQuery(() => child.value?.initQuery)
+          parent = useQueryV2({
+            queryKey: ['parent'],
+            queryFn: (ctx) => composeQuery(ctx, childQuery)
+          })
+          return () =>
+            selected.value == null ? null : h(Child, { key: selected.value, index: selected.value, ref: 'child' })
+        }
+      })
+    )
+    try {
+      await flushPromises()
+      expect(parent.isLoading.value).toBe(true)
+      selected.value = 0
+      await flushPromises()
+      expect(loaders[0]).toHaveBeenCalledOnce()
+      selected.value = 1
+      await flushPromises()
+      first.resolve('old editor')
+      await flushPromises()
+      expect(state(parent)).toEqual({ data: null, error: null, loading: true })
+      second.resolve('current editor')
+      await flushPromises()
+      expect(parent.data.value).toBe('current editor')
+      parent.refetch()
+      await flushPromises()
+      expect(loaders[0]).toHaveBeenCalledOnce()
+      expect(loaders[1]).toHaveBeenCalledTimes(2)
+      selected.value = null
+      await flushPromises()
+      expect(state(parent)).toEqual({ data: null, error: null, loading: true })
+    } finally {
+      wrapper.unmount()
+    }
+  })
+})
+
 describe('composeQuery', () => {
+  it('retries a failed nested dependency once and reuses successful siblings', async () => {
+    const loadProject = vi.fn(async () => 'project')
+    const loadMonaco = vi.fn(async () => 'monaco').mockRejectedValueOnce(new Error('offline'))
+    const root = withSetup(() => {
+      const project = useQueryV2({ queryFn: loadProject })
+      const monaco = useQueryV2({ queryFn: loadMonaco })
+      const editor = useQueryV2({ queryFn: (ctx) => composeQuery(ctx, monaco) })
+      const currentEditor = followQuery(() => editor)
+      return useQueryV2({
+        queryFn: (ctx) => Promise.all([composeQuery(ctx, project), composeQuery(ctx, currentEditor)])
+      })
+    })
+    await flushPromises()
+    expect(root.error.value?.cause).toEqual(new Error('offline'))
+    root.refetch({ failedOnly: true })
+    await flushPromises()
+    expect(root.data.value).toEqual(['project', 'monaco'])
+    expect(loadMonaco).toHaveBeenCalledTimes(2)
+    expect(loadProject).toHaveBeenCalledOnce()
+  })
+
+  it('retries the parent operation when its dependencies succeeded', async () => {
+    const load = vi.fn(async () => 'loaded')
+    const finish = vi
+      .fn((value: string) => value)
+      .mockImplementationOnce(() => {
+        throw new Error('initialization failed')
+      })
+    const parent = withSetup(() => {
+      const child = useQueryV2({ queryFn: load })
+      return useQueryV2({ queryFn: async (ctx) => finish(await composeQuery(ctx, child)) })
+    })
+    await flushPromises()
+    expect(parent.error.value?.cause).toEqual(new Error('initialization failed'))
+    parent.refetch({ failedOnly: true })
+    await flushPromises()
+    expect(parent.data.value).toBe('loaded')
+    expect(load).toHaveBeenCalledOnce()
+  })
+
   it('propagates changes, errors and refetch through three levels', async () => {
     const input = ref(1)
     const leafFn = vi.fn(async () => {
@@ -559,19 +676,17 @@ describe('composeQuery', () => {
     expect(ret3.progress.value.percentage).toBeCloseTo(0.7)
     expect(ret3.progress.value.desc).toEqual({ en: '1', zh: '1' })
 
-    report1({ percentage: 1, desc: null })
     resolve1()
-    await nextTick()
-    expect(ret1.progress.value.percentage).toBeCloseTo(1)
+    await flushPromises()
+    expect(ret1.progress.value.percentage).toBeCloseTo(0.4)
     expect(ret2.progress.value.percentage).toBeCloseTo(0.8)
     expect(ret3.progress.value.percentage).toBeCloseTo(0.85)
     expect(ret3.progress.value.desc).toEqual({ en: '2', zh: '2' })
 
-    report2({ percentage: 1, desc: null })
     resolve2()
-    await nextTick()
-    expect(ret1.progress.value.percentage).toBeCloseTo(1)
-    expect(ret2.progress.value.percentage).toBeCloseTo(1)
+    await flushPromises()
+    expect(ret1.progress.value.percentage).toBeCloseTo(0.4)
+    expect(ret2.progress.value.percentage).toBeCloseTo(0.8)
     expect(ret3.progress.value.percentage).toBeCloseTo(1)
     expect(ret3.progress.value.desc).toBeNull()
   })

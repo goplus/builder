@@ -1,4 +1,4 @@
-import { computed, defineComponent, nextTick, reactive, ref, watch, type PropType, type WatchSource } from 'vue'
+import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { IScopedRouter } from '@/utils/route'
@@ -18,7 +18,8 @@ import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import type * as editing from '../common/editing'
+import * as editing from '../common/editing'
+import { History } from '../common/history'
 import { EditMode, EditorState, type Selected } from './editor-state'
 
 function makeCloudHelpers(): editing.CloudHelpers {
@@ -121,7 +122,17 @@ function makeEditorState(
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
 ): EditorState {
-  return new EditorState(project, isOnline, makeSignedInMock(userQuery), cloudHelpers, localCache)
+  const projectEditing = new editing.Editing(
+    project,
+    cloudHelpers,
+    localCache,
+    isOnline,
+    makeSignedInMock(userQuery),
+    { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
+  )
+  const state = new EditorState(project, projectEditing, new History(project))
+  state.addDisposable(projectEditing)
+  return state
 }
 
 describe('EditorState', () => {
@@ -800,17 +811,12 @@ describe('EditorState', () => {
             save: vi.fn()
           }
           editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
-          await editor.editing.loadProject(
-            'test-owner',
-            'test-project',
-            {
-              confirmOpenTargetWithAnotherInCache: vi.fn().mockResolvedValue(true),
-              confirmDiscardStaleCache: vi.fn().mockResolvedValue(true),
-              openProject: vi.fn()
-            },
-            new ProgressReporter(() => {}),
-            new AbortController().signal
-          )
+          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
+          await editor.editing.loadProject(cloudData, {
+            reporter: new ProgressReporter(() => {}),
+            signal: new AbortController().signal
+          })
+          editor.editing.startEditing()
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
           await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
@@ -867,8 +873,8 @@ describe('EditorState', () => {
       aigcMock.reset()
       mockSaveFile()
       const project = makeProjectWithResources()
-      const signedIn = reactive({ username: 'owner-a' as string | null })
-      const editor = new EditorState(project, ref(true), signedIn, makeCloudHelpers(), makeLocalCache())
+      const userQuery = makeSignedInUserQuery(makeSignedInUser('owner-a'))
+      const editor = makeEditorState(project, ref(true), userQuery)
       const gen = new CostumeGen({ settings: { name: 'cape' } })
       project.sprites[0].addCostumeGen(gen)
       try {
@@ -876,7 +882,7 @@ describe('EditorState', () => {
         expect(editor.genState.getGenerateState(gen).status).toBe('finished')
 
         injectTaskNotFound(aigcMock)
-        signedIn.username = 'owner-b'
+        userQuery.data.value = makeSignedInUser('owner-b')
         await vi.waitFor(() => expect(editor.genState.getGenerateState(gen).status).toBe('failed'))
       } finally {
         editor.dispose()

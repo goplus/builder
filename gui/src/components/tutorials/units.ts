@@ -1,5 +1,6 @@
-import type { CourseSeries } from '@/apis/course-series'
 import type { LocaleMessage } from '@/utils/i18n'
+import type { CourseSeries } from '@/apis/course-series'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 
 /**
  * A unit of a course series as learners see it. A series not divided into units is seen as one unit without a title,
@@ -8,18 +9,32 @@ import type { LocaleMessage } from '@/utils/i18n'
 export type SeriesUnit = {
   id: string | null
   title: string | null
-  courseIDs: string[]
+  courses: string[]
 }
 
 /** The units learners see, in order: those without courses are left out. */
 export function getSeriesUnits(series: CourseSeries): SeriesUnit[] {
-  if (series.units.length === 0) return [{ id: null, title: null, courseIDs: series.courseIDs }]
-  return series.units.filter((unit) => unit.courseIDs.length > 0)
+  if (series.units.length === 0) return [{ id: null, title: null, courses: series.courses }]
+  return series.units.filter((unit) => unit.courses.length > 0)
+}
+
+/** Resolves unit members to accessible projects, retaining their sequence in the series project list. */
+export function resolveSeriesUnits(series: CourseSeries, courses: ProjectData[]) {
+  const coursesByFullName = new Map(
+    courses.map((course, index) => {
+      const fullName = stringifyProjectFullName(course.owner, course.name)
+      return [fullName, { course, fullName, sequence: index + 1 }]
+    })
+  )
+  return getSeriesUnits(series).map((unit) => ({
+    ...unit,
+    courses: unit.courses.flatMap((name) => coursesByFullName.get(name) ?? [])
+  }))
 }
 
 /** The index of the unit holding the course, or -1 if none does. */
-export function findUnitIndexOfCourse(units: SeriesUnit[], courseID: string) {
-  return units.findIndex((unit) => unit.courseIDs.includes(courseID))
+export function findUnitIndexOfCourse(units: SeriesUnit[], courseFullName: string) {
+  return units.findIndex((unit) => unit.courses.includes(courseFullName))
 }
 
 const chineseDigits = '零一二三四五六七八九'

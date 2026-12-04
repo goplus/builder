@@ -46,7 +46,8 @@ vi.mock('@/utils/img-rendering', () => ({
   useRenderableImageUrl: () => ['', false]
 }))
 
-vi.mock('@/utils/project', () => ({
+vi.mock('@/models/game/project', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/game/project')>()),
   isProjectUsingAIInteraction: mocks.usesAI
 }))
 
@@ -121,7 +122,8 @@ function mountModal(project: GameProject, inEditor = true) {
         { load: vi.fn(), save: vi.fn() },
         { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
         () => true,
-        { username: 'alice' }
+        { username: 'alice' },
+        { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
       )
     : undefined
   const writeToCloud = editing == null ? null : vi.spyOn(editing, 'writeToCloud')

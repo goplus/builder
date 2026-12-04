@@ -14,6 +14,8 @@ describe('tutorials', () => {
     expect(router.currentRoute.value.path).toBe('/course-series/space')
     await vi.waitFor(() => expect(wrapper.text()).toContain('First flight'))
     expect(wrapper.text()).toContain('Build your first space game')
-    expect(wrapper.get('a[href="/course/space/first-flight/start"]').text()).toContain('First flight')
+    expect(wrapper.get('a[href="/project/alice/project-first-flight/start?series=space"]').text()).toContain(
+      'First flight'
+    )
   })
 })

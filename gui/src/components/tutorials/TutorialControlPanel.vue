@@ -2,24 +2,25 @@
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import { isNavigationFailure, useRouter } from 'vue-router'
 
-import { getCourseEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import { getCleanupSignal } from '@/utils/disposable'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { useSeriesWithCourses } from '@/stores/course-series'
 import { EditingMode } from '@/components/editor/common/editing'
 import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
-import { useTutorial } from './tutorial'
+import { getCourseEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
+import { useTutorial, type CourseIdentifier } from './tutorial'
 import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
-import { getSeriesUnits, getUnitHeading } from './units'
+import { getUnitHeading, resolveSeriesUnits } from './units'
 
 const props = withDefaults(
   defineProps<{
     /** The course the author is editing; when omitted, use the current learning session. */
-    editingCourse?: { id: string; seriesID: string } | null
+    editingCourse?: (CourseIdentifier & { canManageSeries?: boolean }) | null
   }>(),
   { editingCourse: null }
 )
@@ -31,22 +32,16 @@ const editorCtxRef = useEditorCtxRef()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
+const activeCourseFullName = computed(() =>
+  activeCourse.value == null ? null : stringifyProjectFullName(activeCourse.value.owner, activeCourse.value.name)
+)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
 const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
 const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
-
-const units = computed(() => (courseSeries.value == null ? [] : getSeriesUnits(courseSeries.value)))
+const heading = computed(() => courseSeries.value?.title)
 const courseGroups = computed(() => {
-  const coursesByID = new Map(
-    (seriesWithCoursesQuery.data.value?.courses ?? []).map((course, index) => [
-      course.id,
-      { course, sequence: index + 1 }
-    ])
-  )
-  return units.value.map((unit) => ({
-    title: unit.title,
-    courses: unit.courseIDs.flatMap((id) => coursesByID.get(id) ?? [])
-  }))
+  const data = seriesWithCoursesQuery.data.value
+  return data?.series == null ? [] : resolveSeriesUnits(data.series, data.courses)
 })
 const courseRows = useTemplateRef<InstanceType<typeof TutorialStatusCourseRow>[]>('courseRows')
 const signal = getCleanupSignal(onBeforeUnmount)
@@ -54,9 +49,9 @@ const signal = getCleanupSignal(onBeforeUnmount)
 // The dropdown remounts the panel on each opening; wait for the course rows to render.
 onMounted(async () => {
   try {
-    const activeCourseID = activeCourse.value?.id
-    if (activeCourseID == null) return
-    const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseID === activeCourseID), signal)
+    const fullName = activeCourseFullName.value
+    if (fullName == null) return
+    const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseFullName === fullName), signal)
     if (!signal.aborted) row.scrollIntoView()
   } catch (error) {
     if (!(error instanceof Cancelled)) throw error
@@ -106,7 +101,10 @@ const { fn: handleReturnSeries } = useMessageHandle(
   async () => {
     if (props.editingCourse != null) {
       dropdown?.setVisible(false)
-      await router.push(getCourseManagementRoute(props.editingCourse.seriesID))
+      const { seriesID, canManageSeries } = props.editingCourse
+      await router.push(
+        canManageSeries === false ? getCourseSeriesPageRoute(seriesID) : getCourseManagementRoute(seriesID)
+      )
       return
     }
     const currentCourse = tutorial.currentCourse
@@ -116,7 +114,7 @@ const { fn: handleReturnSeries } = useMessageHandle(
       { leavingPage: true }
     )
     if (!confirmed) return
-    const seriesRoute = getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id)
+    const seriesRoute = getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse)
     dropdown?.setVisible(false)
     if (router.currentRoute.value.fullPath !== seriesRoute) {
       const failure = await router.push(seriesRoute)
@@ -128,23 +126,25 @@ const { fn: handleReturnSeries } = useMessageHandle(
 )
 
 const { fn: handleSelectCourse } = useMessageHandle(
-  async (courseID: string, courseTitle: string) => {
+  async (course: ProjectData) => {
+    if (stringifyProjectFullName(course.owner, course.name) === activeCourseFullName.value) return
     if (props.editingCourse != null) {
-      if (courseID === props.editingCourse.id) return
       dropdown?.setVisible(false)
       // The Course Editor route guard handles unsaved work before changing the editing session.
-      await router.push(getCourseEditorRoute(props.editingCourse.seriesID, courseID))
+      await router.push(
+        getCourseEditorRoute({ owner: course.owner, name: course.name, seriesID: props.editingCourse.seriesID })
+      )
       return
     }
     const currentCourse = tutorial.currentCourse
-    if (currentCourse == null || courseID === currentCourse.id) return
+    if (currentCourse == null) return
     const confirmed = await confirmCourseAction(
-      { en: `Start course ${courseTitle}`, zh: `开始课程 ${courseTitle}` },
+      { en: `Start course ${course.displayName}`, zh: `开始课程 ${course.displayName}` },
       { leavingPage: true }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse.seriesID, courseID)
+    await tutorial.startCourse({ owner: course.owner, name: course.name, seriesID: currentCourse.seriesID })
   },
   { en: 'Failed to open course', zh: '打开课程失败' }
 )
@@ -165,7 +165,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse.seriesID, currentCourse.id)
+    await tutorial.startCourse(currentCourse)
   },
   { en: 'Failed to restart course', zh: '重新开始课程失败' }
 )
@@ -177,9 +177,9 @@ const { fn: handleRestartCourse } = useMessageHandle(
       <span
         class="min-w-0 truncate pr-2 text-base font-medium text-text"
         :class="{ 'max-w-60': editingCourse != null }"
-        :title="courseSeries?.title"
+        :title="heading"
       >
-        {{ courseSeries?.title }}
+        {{ heading }}
       </span>
       <UIButton
         v-if="editingCourse == null"
@@ -206,15 +206,15 @@ const { fn: handleRestartCourse } = useMessageHandle(
         </h3>
         <ul class="flex flex-none flex-col gap-2">
           <TutorialStatusCourseRow
-            v-for="{ course, sequence } in group.courses"
-            :key="course.id"
+            v-for="{ course, fullName, sequence } in group.courses"
+            :key="fullName"
             ref="courseRows"
             :course="course"
             :sequence="sequence"
-            :active="course.id === activeCourse?.id"
-            :state="course.id === activeCourse?.id ? activeCourseState : null"
+            :active="fullName === activeCourseFullName"
+            :state="fullName === activeCourseFullName ? activeCourseState : null"
             :editing="editingCourse != null"
-            @select="handleSelectCourse(course.id, course.title)"
+            @select="handleSelectCourse(course)"
             @restart="handleRestartCourse"
           />
         </ul>
@@ -226,7 +226,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
         v-radar="{
           name: 'back-to-series-courses-button',
           desc:
-            editingCourse != null
+            editingCourse != null && editingCourse.canManageSeries !== false
               ? 'Click to return to the series in course management'
               : 'Click to leave the course and open its series page'
         }"

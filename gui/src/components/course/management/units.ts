@@ -6,24 +6,21 @@
 
 import { nanoid } from 'nanoid'
 
-import type { CourseSeriesUnit, UpdateCourseSeriesParams } from '@/apis/course-series'
+import type { CourseSeriesUnit } from '@/apis/course-series'
 
-/**
- * The fields that write the units. Divided into them, the series takes their courses, joined in unit order, as its
- * courses; left undivided, it keeps its courses.
- */
-export function toUnitsParams(units: CourseSeriesUnit[]): Pick<UpdateCourseSeriesParams, 'units' | 'courseIDs'> {
-  if (units.length === 0) return { units }
-  return { units, courseIDs: units.flatMap((unit) => unit.courseIDs) }
+/** Removing the last unit preserves the course order shown before the edit. */
+export function toUnitsParams(units: CourseSeriesUnit[], previousUnits: CourseSeriesUnit[]) {
+  const orderedUnits = units.length === 0 ? previousUnits : units
+  return { units, courses: orderedUnits.flatMap((unit) => unit.courses) }
 }
 
 /** An item of the list that shows the units in order, each as its header followed by its courses. */
-export type UnitListItem = { type: 'unit'; unitIndex: number } | { type: 'course'; courseID: string }
+export type UnitListItem = { type: 'unit'; unitIndex: number } | { type: 'course'; courseFullName: string }
 
 export function toUnitList(units: CourseSeriesUnit[]): UnitListItem[] {
   return units.flatMap((unit, unitIndex) => [
     { type: 'unit' as const, unitIndex },
-    ...unit.courseIDs.map((courseID) => ({ type: 'course' as const, courseID }))
+    ...unit.courses.map((courseFullName) => ({ type: 'course' as const, courseFullName }))
   ])
 }
 
@@ -36,44 +33,44 @@ export function moveCourseInUnitList(units: CourseSeriesUnit[], oldIndex: number
   const [moved] = list.splice(oldIndex, 1)
   if (moved?.type !== 'course') throw new Error(`no course at ${oldIndex} of the unit list`)
   list.splice(newIndex, 0, moved)
-  const result = units.map((unit) => ({ ...unit, courseIDs: [] as string[] }))
+  const result = units.map((unit) => ({ ...unit, courses: [] as string[] }))
   const leading: string[] = []
   let current: string[] = leading
   for (const item of list) {
-    if (item.type === 'unit') current = result[item.unitIndex].courseIDs
-    else current.push(item.courseID)
+    if (item.type === 'unit') current = result[item.unitIndex].courses
+    else current.push(item.courseFullName)
   }
-  if (result.length > 0) result[0].courseIDs.unshift(...leading)
+  if (result.length > 0) result[0].courses.unshift(...leading)
   return result
 }
 
 /** Move a course to the end of the unit at `unitIndex`. */
-export function moveCourseToUnit(units: CourseSeriesUnit[], courseID: string, unitIndex: number) {
+export function moveCourseToUnit(units: CourseSeriesUnit[], courseFullName: string, unitIndex: number) {
   return units.map((unit, index) => {
-    const courseIDs = unit.courseIDs.filter((id) => id !== courseID)
-    return { ...unit, courseIDs: index === unitIndex ? [...courseIDs, courseID] : courseIDs }
+    const courses = unit.courses.filter((fullName) => fullName !== courseFullName)
+    return { ...unit, courses: index === unitIndex ? [...courses, courseFullName] : courses }
   })
 }
 
 /** Split the unit holding the course: the course and those after it in the unit become a new unit, right after. */
-export function splitUnitAt(units: CourseSeriesUnit[], courseID: string, title: string) {
+export function splitUnitAt(units: CourseSeriesUnit[], courseFullName: string, title: string) {
   return units.flatMap((unit) => {
-    const index = unit.courseIDs.indexOf(courseID)
+    const index = unit.courses.indexOf(courseFullName)
     if (index < 0) return [unit]
     return [
-      { ...unit, courseIDs: unit.courseIDs.slice(0, index) },
-      { id: nanoid(), title, courseIDs: unit.courseIDs.slice(index) }
+      { ...unit, courses: unit.courses.slice(0, index) },
+      { id: nanoid(), title, courses: unit.courses.slice(index) }
     ]
   })
 }
 
 /**
- * Add a unit with `title`. The first unit of a series holds all its courses, `courseIDs`; a later one is added empty,
+ * Add a unit with `title`. The first unit of a series holds all its courses, `courses`; a later one is added empty,
  * at the end.
  */
-export function addUnit(units: CourseSeriesUnit[], title: string, courseIDs: string[]) {
-  if (units.length === 0) return [{ id: nanoid(), title, courseIDs }]
-  return [...units, { id: nanoid(), title, courseIDs: [] }]
+export function addUnit(units: CourseSeriesUnit[], title: string, courses: string[]) {
+  if (units.length === 0) return [{ id: nanoid(), title, courses }]
+  return [...units, { id: nanoid(), title, courses: [] }]
 }
 
 /**
@@ -89,14 +86,14 @@ export function getRemovalTargetIndex(units: CourseSeriesUnit[], unitIndex: numb
 export function removeUnit(units: CourseSeriesUnit[], unitIndex: number) {
   const intoIndex = getRemovalTargetIndex(units, unitIndex)
   if (intoIndex == null) return []
-  const { courseIDs } = units[unitIndex]
+  const { courses } = units[unitIndex]
   return units.flatMap((unit, index) => {
     if (index === unitIndex) return []
     if (index !== intoIndex) return [unit]
     return [
       {
         ...unit,
-        courseIDs: intoIndex < unitIndex ? [...unit.courseIDs, ...courseIDs] : [...courseIDs, ...unit.courseIDs]
+        courses: intoIndex < unitIndex ? [...unit.courses, ...courses] : [...courses, ...unit.courses]
       }
     ]
   })

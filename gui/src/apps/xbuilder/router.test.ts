@@ -1,32 +1,45 @@
+import { createApp } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { repeatableParamToPathSegments } from '@/utils/route'
-import { getCourseEditorRoute } from './router'
+import { getProjectEditorRoute, initRouter } from './router'
 
 function makeRouter() {
   return createRouter({
     history: createMemoryHistory(),
-    routes: [
-      { path: '/course-editor/:courseSeriesIdInput/:courseIdInput/:inEditorPath*', component: { render: () => null } }
-    ]
+    routes: [{ path: '/editor/:owner/:name/:inEditorPath*', component: { render: () => null } }]
   })
 }
 
 describe('Course Editor routes', () => {
+  it('resolves the project edit URL to the same editor with the same props', async () => {
+    const router = initRouter(createApp({ render: () => null }))
+    await router.isReady()
+    const query = '?series=42'
+    const alias = router.resolve('/project/s%2Fa/c%20b/edit' + query)
+    const editor = router.resolve('/editor/s%2Fa/c%20b' + query)
+    expect(alias.matched[0].aliasOf).toBe(editor.matched[0])
+    expect(alias.params).toEqual(editor.params)
+
+    const subpath = '/project/sprites/A%2FB/code'
+    const nested = router.resolve('/project/s%2Fa/c%20b/edit' + subpath + query)
+    expect(nested.params).toEqual({
+      ownerNameInput: 's/a',
+      projectNameInput: 'c b',
+      inEditorPath: ['project', 'sprites', 'A/B', 'code']
+    })
+    expect(nested.query.series).toBe('42')
+    expect(nested.matched[0].components?.default).toBe(editor.matched[0].components?.default)
+  })
+
   it('builds links with encoded identifiers and decoded path segments', () => {
     const router = makeRouter()
-    const link = getCourseEditorRoute('s/a', 'c b', ['project', 'sprites', 'A/B', 'code'])
+    const link = getProjectEditorRoute('s/a', 'c b') + '/project/sprites/A%2FB/code?series=42'
     const resolved = router.resolve(link)
-    expect(resolved.params.courseSeriesIdInput).toBe('s/a')
-    expect(resolved.params.courseIdInput).toBe('c b')
-    expect(repeatableParamToPathSegments(resolved.params.inEditorPath)).toEqual([
-      'edit',
-      'project',
-      'sprites',
-      'A/B',
-      'code'
-    ])
-    expect(getCourseEditorRoute('s', 'c')).toBe('/course-editor/s/c/edit')
+    expect(resolved.params.owner).toBe('s/a')
+    expect(resolved.params.name).toBe('c b')
+    expect(repeatableParamToPathSegments(resolved.params.inEditorPath)).toEqual(['project', 'sprites', 'A/B', 'code'])
+    expect(resolved.query.series).toBe('42')
   })
 })

@@ -20,7 +20,7 @@ const query = useQuery({
 })
 ```
 
-Each request sets loading to true while retaining the previous data/error. Success replaces data and clears the error; failure exposes an error and retains previous data. Replaced or aborted requests cannot publish late results. Ordinary queries do not share a cache. The optional `mode` field defaults to `'legacy'`, which preserves the behavior above and is available only to `useQuery`.
+Each request sets loading to true while retaining the previous data/error. Success replaces data and clears the error; failure exposes an error and retains previous data. Replaced or aborted requests cannot publish late results. Ordinary queries do not share a cache. The optional `mode` field defaults to `'legacy'`, which preserves the behavior above for existing callers. `useQueryV2(options)` defaults to `BlockingRefresh` and accepts an explicit `QueryMode`. Only `useQuery` accepts `'legacy'`.
 
 Both query hooks support these `QueryMode` values:
 
@@ -85,7 +85,9 @@ It always behaves like `QueryMode.BackgroundRefresh` and has no `mode` option. `
 
 `untilLoaded(query, signal?)` waits for the query's observable loading state to end, then returns its data or throws its error. It follows the selected mode: a `backgroundRefresh` query can return its retained result during refresh. It does not independently require fresh cache data.
 
-`composeQuery(ctx, query, subReportParams?)` reads another query inside `useQuery`, explicitly registers it as a dependency and aggregates progress. Registration also works after `await` and when the parent has an explicit key. Data/error/loading changes restart the parent; progress changes only update progress. Explicit refetch of the composed query also refetches its dependency once. The new read continues tracking dependencies, so subsequent changes restart an incomplete combination without repeating the explicit child refetch.
+`composeQuery(ctx, query, subReportParams?)` reads another query inside `useQuery`, explicitly registers it as a dependency and aggregates progress. Registration also works after `await` and when the parent has an explicit key. Data/error/loading changes restart the parent; progress changes only update progress. Calling `refetch()` on a composed query also refetches each dependency once. Calling `refetch({ failedOnly: true })` reruns the parent operation and recursively retries only dependencies with an error. The new read continues tracking dependencies, so subsequent changes restart an incomplete combination without repeating the explicit child refetch.
+
+For a query exposed by a replaceable child component, create a stable result with `const editorQuery = followQuery(() => editor.value?.initQuery)`, then use `composeQuery(ctx, editorQuery)`. It reports loading while the component is absent and follows the currently mounted component.
 
 ```ts
 const session = useQuery({
