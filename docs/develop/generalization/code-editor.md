@@ -126,7 +126,7 @@ The spx layer re-exports everything from `xgo-code-editor` and adds/overrides sp
 
 ### `SpxCodeEditorProject`
 
-Adapts `GameProject` to `IXGoProject`. Declares the `spxClassFramework` constant and maps stage/sprites to code owners.
+Adapts `SpxProject` to `IXGoProject`. Declares the `spxClassFramework` constant and maps stage/sprites to code owners.
 
 File: [`spx-project.ts`](../../gui/src/components/editor/code-editor/spx-code-editor/spx-project.ts)
 

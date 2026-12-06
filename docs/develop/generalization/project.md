@@ -4,7 +4,7 @@ Related issues: [goplus/builder#2804](https://github.com/goplus/builder/issues/2
 
 ## Background
 
-XBuilder was originally built exclusively for spx projects. All editor components — `History`, `Editing`, `CodeEditor`, etc. — depended directly on `GameProject` and the spx domain model (`Stage`, `Sprite`, `Sound`, …). To support other XGo class frameworks (e.g., `yap`, future user-defined frameworks), these components need to be decoupled from spx.
+XBuilder was originally built exclusively for spx projects. All editor components — `History`, `Editing`, `CodeEditor`, etc. — depended directly on `SpxProject` and the spx domain model (`Stage`, `Sprite`, `Sound`, …). To support other XGo class frameworks (e.g., `yap`, future user-defined frameworks), these components need to be decoupled from spx.
 
 The first step was to introduce a general `IProject` interface and reorganize the model layer so the boundary between spx-specific and framework-agnostic code is explicit.
 
@@ -42,18 +42,18 @@ Key design notes on `exportFiles()`:
 
 ### 2. Reorganized model directory
 
-All spx-specific models were moved from `src/models/` root into `src/models/game/` to make the boundary explicit:
+All spx-specific models were moved from `src/models/` root into `src/models/spx/` to make the boundary explicit:
 
 ```
 src/models/
   project.ts          ← IProject, Metadata, ProjectSerialized  (general)
   common/             ← File/Files, cloud helpers, hash, XBP format, MockProject  (general)
-  game/               ← GameProject, Stage, Sprite, Sound, Backdrop, Costume, Animation, Widget, Tilemap, …  (spx-specific)
+  spx/                ← SpxProject, Stage, Sprite, Sound, Backdrop, Costume, Animation, Widget, Tilemap, …  (spx-specific)
 ```
 
 ### 3. Generalized `History`
 
-`History` moved from `models/project/history.ts` to `components/editor/common/history.ts` and now depends solely on `IProject`:
+`History` moved from `models/project/history.ts` to `components/editor/history.ts` and now depends solely on `IProject`:
 
 ```ts
 export class History {
@@ -66,7 +66,7 @@ export class History {
 
 ### 4. Generalized `Editing`
 
-`Editing` (cloud + local-cache save orchestration) in `components/editor/common/editing.ts` also depends only on `IProject`:
+`Editing` (cloud + local-cache save orchestration) in `components/editor/editing.ts` also depends only on `IProject`:
 
 ```ts
 export class Saving {
@@ -79,13 +79,13 @@ export class Editing {
 
 `Editing` uses `project.export()` / `project.load()` / `project.setMetadata()`. Its whole save/load/auto-save cycle is generic.
 
-### 5. `GameProjectWithGens` composition adapter
+### 5. `SpxProjectWithGens` composition adapter
 
-`EditorState` internally creates a `GameProjectWithGens` adapter that composes `GameProject` and `GenState` into a single `IProject`:
+`EditorState` internally creates a `SpxProjectWithGens` adapter that composes `SpxProject` and `GenState` into a single `IProject`:
 
 ```ts
-class GameProjectWithGens implements IProject {
-  constructor(private project: GameProject, private genState: GenState) {}
+class SpxProjectWithGens implements IProject {
+  constructor(private project: SpxProject, private genState: GenState) {}
 
   exportFiles() {
     return { ...this.project.exportFiles(), ...this.genState.export() }
@@ -117,7 +117,7 @@ export class MockProject implements IProject {
 }
 ```
 
-This allows `History`, `Editing`, and any future generic component to be unit-tested without a real `GameProject` or spx domain objects.
+This allows `History`, `Editing`, and any future generic component to be unit-tested without a real `SpxProject` or spx domain objects.
 
 ## Current State
 
@@ -127,7 +127,7 @@ This allows `History`, `Editing`, and any future generic component to be unit-te
 |---|---|
 | `History` | `IProject` only |
 | `Editing` (`Saving`, `Editing`) | `IProject` only |
-| `GameProjectWithGens` | Composes `GameProject + GenState` → `IProject` (internal to `EditorState`) |
+| `SpxProjectWithGens` | Composes `SpxProject + GenState` → `IProject` (internal to `EditorState`) |
 | `MockProject` | `IProject` only |
 | `models/common/` (`file`, `cloud`, `hash`, `xbp`, `local`) | No spx dependency |
 
@@ -135,15 +135,15 @@ This allows `History`, `Editing`, and any future generic component to be unit-te
 
 | Component | Dependency | Relevant issue |
 |---|---|---|
-| `EditorState` | Constructor takes `GameProject`; `selected` / `selectResource` reference spx types | #2804 |
-| `Runtime` | Constructor takes `GameProject` | #2803 |
-| `GenState` | Takes `GameProject` | #2804 |
-| `CodeEditor` | Takes `GameProject`; deeply coupled to spx APIs | #2803 |
+| `EditorState` | Constructor takes `SpxProject`; `selected` / `selectResource` reference spx types | #2804 |
+| `Runtime` | Constructor takes `SpxProject` | #2803 |
+| `GenState` | Takes `SpxProject` | #2804 |
+| `CodeEditor` | Takes `SpxProject`; deeply coupled to spx APIs | #2803 |
 | `StageEditorState` / `SpriteEditorState` | spx domain objects | #2804 |
 
 ## Design Decisions
 
-**Interface over generics** — `IProject` is a plain TypeScript interface, not a generic class. This keeps the call sites simple (`History(project: IProject)` vs `History<P extends IProject>(project: P)`) and is consistent with how `GameProject` already relates to the rest of the app.
+**Interface over generics** — `IProject` is a plain TypeScript interface, not a generic class. This keeps the call sites simple (`History(project: IProject)` vs `History<P extends IProject>(project: P)`) and is consistent with how `SpxProject` already relates to the rest of the app.
 
 **File-centric abstraction** — `IProject` only requires the ability to serialize/deserialize as `Files`. All domain-level concepts (sprites, sounds, etc.) stay in the concrete implementation. This is the narrowest interface that satisfies `History` and `Editing` without over-constraining future project types.
 
