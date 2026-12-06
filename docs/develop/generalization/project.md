@@ -48,7 +48,7 @@ All spx-specific models were moved from `src/models/` root into `src/models/game
 src/models/
   project.ts          ← IProject, Metadata, ProjectSerialized  (general)
   common/             ← File/Files, cloud helpers, hash, XBP format, MockProject  (general)
-  spx/                ← GameProject, Stage, Sprite, Sound, Backdrop, Costume, Animation, Widget, Tilemap, …  (spx-specific)
+  game/               ← GameProject, Stage, Sprite, Sound, Backdrop, Costume, Animation, Widget, Tilemap, …  (spx-specific)
 ```
 
 ### 3. Generalized `History`
