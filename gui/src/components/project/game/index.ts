@@ -5,16 +5,16 @@ import { useI18n } from '@/utils/i18n'
 import type { GameProject } from '@/models/game/project'
 import type { ProjectSerialized } from '@/models/project'
 import type { Editing } from '@/components/editor/common/editing'
-import ProjectCreateModal from './game/ProjectCreateModal.vue'
-import ProjectOpenModal from './game/ProjectOpenModal.vue'
-import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
-import ProjectPublishModal from './game/ProjectPublishModal.vue'
-import ProjectPublishedModal from './game/ProjectPublishedModal.vue'
-import ProjectModifyNameModal from './game/ProjectModifyNameModal.vue'
-import { updateProjectMetadata, writeProject } from './write'
+import ProjectCreateModal from './ProjectCreateModal.vue'
+import ProjectOpenModal from './ProjectOpenModal.vue'
+import ProjectSharingLinkModal from '../ProjectSharingLinkModal.vue'
+import ProjectPublishModal from './ProjectPublishModal.vue'
+import ProjectPublishedModal from './ProjectPublishedModal.vue'
+import ProjectModifyNameModal from './ProjectModifyNameModal.vue'
+import { updateProjectMetadata, writeProject } from '../write'
 
 /**
- * Default-project assets live in `./game/default-project` and are assembled by `createDefaultProject`.
+ * Default-project assets live in `./default-project` and are assembled by `createDefaultProject`.
  * Update that directory from an exported project, excluding generated project metadata and config.
  */
 export function useCreateProject() {

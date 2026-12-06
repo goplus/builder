@@ -99,7 +99,12 @@ import { type GameProject } from '@/models/game/project'
 import { useSignedIn } from '@/stores/user'
 import { Visibility } from '@/apis/common'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
-import { useModifyProjectName, usePublishProject, useRemoveProject, useUnpublishProject } from '@/components/project'
+import {
+  useModifyProjectName,
+  usePublishProject,
+  useRemoveProject,
+  useUnpublishProject
+} from '@/components/project/game'
 import { useLoadFromScratchModal } from '@/components/asset'
 import { useCommunityConfig } from '@/components/community/config'
 import { xbpHelpers } from '@/models/common/xbp'

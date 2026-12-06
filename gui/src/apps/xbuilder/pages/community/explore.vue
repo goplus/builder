@@ -33,7 +33,7 @@ import { UIChipRadioGroup, UIChipRadio } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityHeader from '@/components/community/CommunityHeader.vue'
-import ProjectItem from '@/components/project/ProjectItem.vue'
+import ProjectItem from '@/components/project/common/ProjectItem.vue'
 import { useEnsureSignedIn } from '@/utils/user'
 
 const order = useRouteQueryParamStrEnum('o', Order, Order.MostLikes)

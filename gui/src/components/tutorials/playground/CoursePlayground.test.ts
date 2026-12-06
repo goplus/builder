@@ -42,7 +42,7 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project', () => ({ useSaveProjectAs: () => vi.fn() }))
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
 vi.mock('@/components/editor/game/editor-state', () => ({
   EditorState: class extends Disposable {
     editing = shallowReactive({

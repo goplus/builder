@@ -26,7 +26,7 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useConfirmDialog: () => vi.fn()
 }))
-vi.mock('@/components/project', () => ({ usePublishProject: () => vi.fn() }))
+vi.mock('@/components/project/game', () => ({ usePublishProject: () => vi.fn() }))
 vi.mock('../spx-code-editor', () => ({
   useCodeEditor: () => ({ diagnosticWorkspace: async () => ({ items: [] }) }),
   DiagnosticSeverity: { Error: 1 },
