@@ -26,7 +26,7 @@ A Playground Course has a different natural lifetime:
 
 - it always runs inside its dedicated playground route;
 - leaving that route ends the Course;
-- its `TutorialProject`, ownerless `SpxProject`, `EditorState`, XGo executor, and Course-controlled UI are session-local;
+- its `TutorialProject`, ownerless `GameProject`, `EditorState`, XGo executor, and Course-controlled UI are session-local;
 - refreshing the route starts again from the authored Course content.
 
 Making the existing global class own both runtimes would force the Playground editor and runtime into global state even though their lifetime is already represented by the route component. The common layer should therefore coordinate entry and exit only; the two runtimes remain different internal mechanisms.
@@ -104,7 +104,7 @@ For `kind: "playground"`, `startCourse` performs only the global entry work:
 
 The playground page loads the same Course and Series by route ID, validates the Playground kind and Series membership, and constructs one `TutorialProject`. The page applies `TutorialProject.config.inEditorPath` when the URL does not specify an editor path, then renders `CoursePlayground`. Project loading, startup, and runtime failures belong to that page.
 
-When the browser directly opens or refreshes a Course playground URL, the page performs this same local loading flow. The page and Playground runtime use its exact `TutorialProject` instance, so the editor and Course program always observe the same session `SpxProject`.
+When the browser directly opens or refreshes a Course playground URL, the page performs this same local loading flow. The page and Playground runtime use its exact `TutorialProject` instance, so the editor and Course program always observe the same session `GameProject`.
 
 ## Course Series progression
 
@@ -199,7 +199,7 @@ SPX files and video files are not executor input. Supporting additional Course-p
 | Prelude and message  | Route-local Tutorial presentation; resolves after learner dismissal                                     |
 | Named video          | Resolves `Video` by name from the same `TutorialProject`; keeps the player open after playback; resolves after Continue or explicit close |
 | Completion           | Program publishes the first completion request and disposes; repeated requests are ignored              |
-| Project code queries | Reads the active session `SpxProject`                                                                   |
+| Project code queries | Reads the active session `GameProject`                                                                   |
 | Code Editor          | Delegates API filtering and formatting to the matching Code Editor from #3416                           |
 | Ruler                | Delegates enabled state to the mounted Project Editor support from #3416                                |
 | Copilot generation   | Delegates text/JSON generation to generic Copilot APIs from #3421                                       |
@@ -321,7 +321,7 @@ The current prototype validates the central boundary without requiring the publi
 - Guided-only UI can depend on an internal `GuidedTutorial`, leaving the public facade free of `currentCourse` and `currentSeries`;
 - the Playground page can load exactly one `TutorialProject`, while the page initializes its editor path and owns the project without widening the global facade;
 - Course Series Next reuses `startCourse` and needs no Series-specific facade method;
-- a Playground page can construct the existing `EditorState` directly from the embedded `SpxProject` without cloud loading or autosave.
+- a Playground page can construct the existing `EditorState` directly from the embedded `GameProject` without cloud loading or autosave.
 
 The second prototype adds a deliberately narrow end-to-end runtime example:
 

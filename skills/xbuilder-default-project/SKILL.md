@@ -44,7 +44,7 @@ Use English asset filenames and display names when requested. Update both the co
 `default-project.ts` loads stage, sprite, and sound files under `default-project/assets/` through `import.meta.glob`. Keep those files under that tree so `getTemplateAssets()` exposes their archive-relative paths. The thumbnail is an exception: it is loaded separately from `default-project/thumbnail.jpeg` with `new URL(...)`.
 
 - Create the stage backdrop from the selected asset and use the intended display name.
-- Load all template sounds with `Sound.loadAll(files)` and add them to the `SpxProject` before loading sprites. Pass the same `sounds` array to `Sprite.load` so animation sound names resolve to sound IDs.
+- Load all template sounds with `Sound.loadAll(files)` and add them to the `GameProject` before loading sprites. Pass the same `sounds` array to `Sprite.load` so animation sound names resolve to sound IDs.
 - Load only the intended default sprite(s), then add them to the project.
 - Preserve the existing project font-preference behavior unless the request specifically changes it.
 

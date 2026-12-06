@@ -14,7 +14,7 @@ const templateAssetUrls = import.meta.glob('./default-project/assets/**/*', {
 }) as Record<string, string>
 
 const thumbnailUrl = new URL('./default-project/thumbnail.jpeg', import.meta.url).href
-const templateAssetPrefix = './default-project'
+const templateAssetPrefix = './default-project/'
 
 function getTemplateAssets(): Files {
   return Object.fromEntries(
