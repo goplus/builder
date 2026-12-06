@@ -31,7 +31,7 @@ import {
 } from '@/components/ui'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import ProjectsSection from '@/components/community/ProjectsSection.vue'
-import ProjectItem from '@/components/project/common/ProjectItem.vue'
+import ProjectItem from '@/components/project/ProjectItem.vue'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import RemixedFrom from '@/components/community/project/RemixedFrom.vue'
 import OwnerInfo from '@/components/community/project/OwnerInfo.vue'

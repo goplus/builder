@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
 import * as userApis from '@/apis/user'
 import * as projectApis from '@/apis/project'
-import ProjectItem from '@/components/project/common/ProjectItem.vue'
+import ProjectItem from '@/components/project/ProjectItem.vue'
 
 describe('user profile', () => {
   setupPageTests()

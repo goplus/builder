@@ -18,7 +18,7 @@ import { UISelect, UISelectOption, UIPagination, UIButton, useResponsive } from 
 import { useCreateProject } from '@/components/project/game'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import UserContent from '@/components/community/user/content/UserContent.vue'
-import ProjectItem from '@/components/project/common/ProjectItem.vue'
+import ProjectItem from '@/components/project/ProjectItem.vue'
 
 const props = defineProps<{
   nameInput: string

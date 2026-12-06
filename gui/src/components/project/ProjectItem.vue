@@ -136,7 +136,7 @@ import { useSignedIn } from '@/stores/user'
 import { useIsLikingProject } from '@/stores/liking'
 import { UIImg, UIDropdown, UIIcon, UIMenu, UIMenuItem } from '@/components/ui'
 import UserAvatar from '@/components/community/user/UserAvatar.vue'
-import { useRemoveProject } from '../game'
+import { useRemoveProject } from './game'
 
 /**
  * Context (list) where the project item is used

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { UIFormModal, UIPagination } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
-import ProjectItem from '@/components/project/common/ProjectItem.vue'
+import ProjectItem from '@/components/project/ProjectItem.vue'
 import { computed, shallowRef } from 'vue'
 import { useQuery } from '@/utils/query'
 import { listSignedInUserProjects, ProjectType } from '@/apis/project'
