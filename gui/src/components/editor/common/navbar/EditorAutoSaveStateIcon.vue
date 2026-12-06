@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { UITooltip } from '@/components/ui'
-import { EditingMode, SavingState, type Editing } from '../../common/editing'
+import { EditingMode, SavingState, type Editing } from '../editing'
 import { Exception } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import offlineSvg from './icons/offline.svg?raw'
-import savingSvg from './icons/saving.svg?raw'
-import failedToSaveSvg from './icons/failed-to-save.svg?raw'
-import cloudCheckSvg from './icons/cloud-check.svg?raw'
+import offlineSvg from '../../game/navbar/icons/offline.svg?raw'
+import savingSvg from '../../game/navbar/icons/saving.svg?raw'
+import failedToSaveSvg from '../../game/navbar/icons/failed-to-save.svg?raw'
+import cloudCheckSvg from '../../game/navbar/icons/cloud-check.svg?raw'
 
 const props = defineProps<{
   editing: Editing | null

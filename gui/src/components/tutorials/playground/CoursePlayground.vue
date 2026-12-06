@@ -18,7 +18,7 @@ import EditorContextProvider from '@/components/editor/game/EditorContextProvide
 import type { ILocalCache } from '@/components/editor/common/editing'
 import { EditorState } from '@/components/editor/game/editor-state'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import NavbarExportProjectItem from '@/components/editor/game/navbar/NavbarExportProjectItem.vue'
+import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
 import GameEditorView from '@/components/editor/game/GameEditorView.vue'
 import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'

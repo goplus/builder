@@ -12,7 +12,7 @@ import { useI18n } from '@/utils/i18n'
 import { xbpHelpers } from '@/models/common/xbp'
 import type { GameProject } from '@/models/game/project'
 import { UIMenuItem, useMessage } from '@/components/ui'
-import exportProjectSvg from './icons/export-project.svg'
+import exportProjectSvg from '../../game/navbar/icons/export-project.svg'
 
 const props = defineProps<{ project: GameProject | null }>()
 const i18n = useI18n()

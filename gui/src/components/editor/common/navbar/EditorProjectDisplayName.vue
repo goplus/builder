@@ -7,7 +7,7 @@ import { useSignedIn, useUser } from '@/stores/user'
 import { projectDisplayNameMaxLength } from '@/apis/project'
 import { UIIcon, UITextInput } from '@/components/ui'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
-import type { Editing } from '../../common/editing'
+import type { Editing } from '../editing'
 
 const props = defineProps<{
   project: GameProject

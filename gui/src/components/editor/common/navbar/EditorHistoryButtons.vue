@@ -10,7 +10,7 @@ const historyBtnClz =
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { UIIcon, UITooltip } from '@/components/ui'
-import type { History } from '../../common/history'
+import type { History } from '../history'
 
 const props = defineProps<{
   history: History
