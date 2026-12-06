@@ -7,7 +7,7 @@ import { Cancelled, DefaultException } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import { TutorialProject } from '@/models/tutorial/project'
-import { History } from '@/components/editor/history'
+import { History } from '@/components/editor/common/history'
 import { UITextInput } from '@/components/ui'
 import CourseConfigDoc from './CourseConfigDoc.vue'
 

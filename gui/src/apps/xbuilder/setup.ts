@@ -8,7 +8,7 @@ import { initSignedIn } from '@/stores/user'
 import { configureApp, setup } from '@/setup'
 import { provideDisableAIGC } from '@/components/asset/preprocessing/config'
 import { provideCommunityConfig } from '@/components/community/config'
-import { provideProjectConfig } from '@/components/project/config'
+import { provideProjectConfig } from '@/components/project/game/config'
 
 import * as env from './env'
 

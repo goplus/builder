@@ -28,12 +28,12 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { filename } from '@/utils/path'
 import { useQuery } from '@/utils/query'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 import { cloudHelpers } from '@/models/common/cloud'
-import { History } from '@/components/editor/history'
-import * as spxDefinitionsByName from '@/components/editor/spx-code-editor/document-base'
-import { keys as spxKeyDefinitions } from '@/components/editor/spx-code-editor/document-base/key'
-import { SpxCodeEditorProject, SpxCompletionProvider } from '@/components/editor/spx-code-editor'
+import { History } from '@/components/editor/common/history'
+import * as spxDefinitionsByName from '@/components/editor/game/spx-code-editor/document-base'
+import { keys as spxKeyDefinitions } from '@/components/editor/game/spx-code-editor/document-base/key'
+import { SpxCodeEditorProject, SpxCompletionProvider } from '@/components/editor/game/spx-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import {
   type Config,
@@ -66,7 +66,7 @@ const {
       cloudHelpers.load(widgetProjectOwner, widgetProjectName, true)
     ])
 
-    const project = new SpxProject()
+    const project = new GameProject()
     await project.load(serialized)
 
     const history = new History(project)

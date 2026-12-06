@@ -11,7 +11,7 @@ import { isSignInRequiredForProject } from '@/utils/project'
 import { usePageTitle } from '@/utils/utils'
 import { ProjectType, listProjects, recordProjectView, stringifyRemixSource, Visibility } from '@/apis/project'
 import { listProjectReleases } from '@/apis/project-release'
-import { SpxProject, type CloudProject } from '@/models/spx/project'
+import { GameProject, type CloudProject } from '@/models/game/project'
 import { useSignedIn, useUser } from '@/stores/user'
 import { getOwnProjectEditorRoute, getProjectEditorRoute, getProjectPageRoute, getUserPageRoute } from '../../router'
 import {
@@ -32,7 +32,7 @@ import {
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import ProjectsSection from '@/components/community/ProjectsSection.vue'
 import ProjectItem from '@/components/project/ProjectItem.vue'
-import ProjectRunnerSurface from '@/components/project/runner/ProjectRunnerSurface.vue'
+import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import RemixedFrom from '@/components/community/project/RemixedFrom.vue'
 import OwnerInfo from '@/components/community/project/OwnerInfo.vue'
 import { useCreateProject, useRemoveProject, useShareProject, useUnpublishProject } from '@/components/project'
@@ -59,7 +59,7 @@ const {
 } = useQuery({
   queryFn: async (ctx) => {
     const { owner, name } = routeProjectIdentifier.value
-    const p = new SpxProject()
+    const p = new GameProject()
     ;(window as any).project = p // for debug purpose, TODO: remove me
     const serialized = await cloudHelpers.load(owner, name, true, ctx.signal)
     await p.load(serialized)

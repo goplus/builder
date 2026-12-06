@@ -17,8 +17,8 @@ import {
   feedbackTitleMaxLength
 } from '@/apis/feedback'
 import { UIButton, UICheckbox, UIForm, UIFormItem, UIFormModal, UITextInput, UITooltip, useForm } from '@/components/ui'
-import { useEditorCtxRef } from '@/components/editor/EditorContextProvider.vue'
-import { useCodeEditorRef } from '@/components/editor/spx-code-editor'
+import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
+import { useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
 import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
 
 const props = defineProps<{

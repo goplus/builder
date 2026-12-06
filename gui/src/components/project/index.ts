@@ -2,19 +2,19 @@ import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
 import { Visibility, deleteProject } from '@/apis/project'
 import { useI18n } from '@/utils/i18n'
-import type { SpxProject } from '@/models/spx/project'
+import type { GameProject } from '@/models/game/project'
 import type { ProjectSerialized } from '@/models/project'
-import type { Editing } from '@/components/editor/editing'
-import ProjectCreateModal from './ProjectCreateModal.vue'
-import ProjectOpenModal from './ProjectOpenModal.vue'
+import type { Editing } from '@/components/editor/common/editing'
+import ProjectCreateModal from './game/ProjectCreateModal.vue'
+import ProjectOpenModal from './game/ProjectOpenModal.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
-import ProjectPublishModal from './ProjectPublishModal.vue'
-import ProjectPublishedModal from './ProjectPublishedModal.vue'
-import ProjectModifyNameModal from './ProjectModifyNameModal.vue'
+import ProjectPublishModal from './game/ProjectPublishModal.vue'
+import ProjectPublishedModal from './game/ProjectPublishedModal.vue'
+import ProjectModifyNameModal from './game/ProjectModifyNameModal.vue'
 import { updateProjectMetadata, writeProject } from './write'
 
 /**
- * Default-project assets live in `./default-project` and are assembled by `createDefaultProject`.
+ * Default-project assets live in `./game/default-project` and are assembled by `createDefaultProject`.
  * Update that directory from an exported project, excluding generated project metadata and config.
  */
 export function useCreateProject() {
@@ -75,7 +75,7 @@ export function useModifyProjectName() {
   const warningModal = useModal(ModificationWarningModal)
   const modifyNameModal = useModal(ProjectModifyNameModal)
 
-  return async function modifyProjectName(project: SpxProject, editing?: Editing) {
+  return async function modifyProjectName(project: GameProject, editing?: Editing) {
     await warningModal({
       radar: { name: 'project-name-warning-modal', desc: 'Warning modal shown before editing project name' },
       title: { en: 'Modify project name', zh: '修改项目名' },
@@ -107,7 +107,7 @@ export function usePublishProject() {
 
   return async function publishProject(
     /** The project's editable content and its corresponding revision. */
-    project: SpxProject,
+    project: GameProject,
     editing?: Editing
   ) {
     await invokePublishModal({ project, editing })
@@ -119,14 +119,14 @@ export function useUnpublishProject() {
   const { t } = useI18n()
   const withConfirm = useConfirmDialog()
   // TODO: message for exception
-  async function makePrivate(project: SpxProject, editing?: Editing) {
+  async function makePrivate(project: GameProject, editing?: Editing) {
     await editing?.flushSaving()
     await writeProject(project, editing, async (applyWriteMetadata) => {
       applyWriteMetadata(await updateProjectMetadata(project, { visibility: Visibility.Private }))
     })
   }
 
-  return async function unpublishProject(project: SpxProject, editing?: Editing) {
+  return async function unpublishProject(project: GameProject, editing?: Editing) {
     return withConfirm({
       title: t({ en: 'Unpublish project', zh: '取消发布项目' }),
       content: t({

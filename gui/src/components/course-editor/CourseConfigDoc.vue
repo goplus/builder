@@ -7,7 +7,7 @@ import { generatePlaygroundCourseCopilotContext } from '@/apis/course'
 import { saveFiles } from '@/models/common/cloud'
 import type { TutorialProject } from '@/models/tutorial/project'
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
-import type { Action, History } from '@/components/editor/history'
+import type { Action, History } from '@/components/editor/common/history'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */

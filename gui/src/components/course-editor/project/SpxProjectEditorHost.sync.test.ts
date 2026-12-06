@@ -5,21 +5,23 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { createI18n } from '@/utils/i18n'
 import { mockFile } from '@/models/common/test'
-import { Backdrop } from '@/models/spx/backdrop'
-import { Costume } from '@/models/spx/costume'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
+import { Backdrop } from '@/models/game/backdrop'
+import { Costume } from '@/models/game/costume'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
 import { getCourseEditorRoute } from '@/apps/xbuilder/router'
-import { EditMode, type EditorState } from '@/components/editor/editor-state'
-import { History } from '@/components/editor/history'
+import { EditMode, type EditorState } from '@/components/editor/game/editor-state'
+import { History } from '@/components/editor/common/history'
 import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
 // These use a real editor state: shown a route, it selects what the route names and then navigates to wherever its
 // selection says, so a route the host lets through can overtake a navigation of the host's own. Only the editor's UI
 // and Monaco are stood in for. Tests only move the route, as the activity bar does.
-vi.mock('@/components/editor/ProjectEditor.vue', () => ({ default: { name: 'ProjectEditor', render: () => null } }))
-vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
+vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
+  default: { name: 'GameEditorView', render: () => null }
+}))
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
   default: {
     name: 'EditorContextProvider',
     props: ['project', 'state'],
@@ -28,7 +30,7 @@ vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
     }
   }
 }))
-vi.mock('@/components/editor/spx-code-editor', () => ({
+vi.mock('@/components/editor/game/spx-code-editor', () => ({
   CodeEditorProvider: {
     name: 'CodeEditorProvider',
     props: ['monaco'],
@@ -57,7 +59,7 @@ function coursePath(...segments: string[]) {
 
 /** A learner project with no owner, as a course embeds it: two sprites and a stage. */
 function makeProject() {
-  const project = new SpxProject()
+  const project = new GameProject()
   for (const name of ['Lita', 'Bird']) {
     const sprite = new Sprite(name)
     sprite.addCostume(new Costume('default', mockFile()))
