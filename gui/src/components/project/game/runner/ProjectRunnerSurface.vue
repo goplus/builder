@@ -4,7 +4,7 @@ import { untilNotNull } from '@/utils/utils'
 import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
-import { UIButton, UIIcon, UITooltip, providePopupContainer } from '@/components/ui'
+import { UIButton, UITooltip, providePopupContainer } from '@/components/ui'
 import ProjectRunner from './ProjectRunner.vue'
 import { getFullscreenToolbarOrientation } from './fullscreen-toolbar'
 import type { SpxExecutionLocation, SpxLog } from './spx-log'
@@ -50,10 +50,6 @@ const wrapperRef = ref<HTMLDivElement>()
 const toolbarRef = ref<HTMLDivElement | null>(null)
 const toolbarMetricsRef = ref<HTMLDivElement | null>(null)
 const overlayActive = ref(false)
-const toolbarPinned = ref(false)
-const toolbarHovered = ref(false)
-const toolbarFocused = ref(false)
-const toolbarDragging = ref(false)
 const viewportSize = useContentSize(() => wrapperRef.value ?? null)
 const toolbarSize = useContentSize(toolbarMetricsRef)
 providePopupContainer(rootRef)
@@ -64,9 +60,6 @@ let focusToolbarOnOpen = false
 let fullscreenPending = false
 let disposed = false
 let fullscreenChangeToken = 0
-let dragStart: { pointerId: number; x: number; y: number; pinned: boolean } | null = null
-let dragConsumedClick = false
-let dragClickTimer: ReturnType<typeof setTimeout> | null = null
 
 const toolbarOrientation = computed(() => {
   const viewport = viewportSize.value
@@ -74,23 +67,10 @@ const toolbarOrientation = computed(() => {
   if (viewport == null || size == null) return null
   return getFullscreenToolbarOrientation(viewport, runnerAspectRatio.value, { right: size.width, top: size.height })
 })
-const toolbarOpen = computed(
-  () => toolbarPinned.value || (toolbarOrientation.value != null && toolbarHovered.value) || toolbarFocused.value
-)
-
 function focusToolbar(edge: 'first' | 'last') {
-  toolbarFocused.value = true
   const buttons = toolbarRef.value?.querySelectorAll<HTMLButtonElement>('.header button:not(:disabled)')
   const target = buttons?.[edge === 'first' ? 0 : buttons.length - 1] ?? wrapperRef.value
   target?.focus({ preventScroll: true })
-}
-
-function resetToolbarDrag() {
-  dragStart = null
-  toolbarDragging.value = false
-  dragConsumedClick = false
-  if (dragClickTimer != null) clearTimeout(dragClickTimer)
-  dragClickTimer = null
 }
 
 async function handleFullscreenChange() {
@@ -101,11 +81,8 @@ async function handleFullscreenChange() {
   if (active === overlayActive.value) return
   const token = ++fullscreenChangeToken
   overlayActive.value = active
-  toolbarPinned.value = false
-  toolbarHovered.value = false
-  toolbarFocused.value = false
-  resetToolbarDrag()
   emit('update:fullscreen', active)
+  // Wait for the fullscreen controls to mount or unmount before moving focus.
   await nextTick()
   if (disposed || token !== fullscreenChangeToken) return
 
@@ -138,7 +115,6 @@ onMounted(() => rootRef.value?.ownerDocument.addEventListener('fullscreenchange'
 onBeforeUnmount(() => {
   disposed = true
   rootRef.value?.ownerDocument.removeEventListener('fullscreenchange', handleFullscreenChange)
-  resetToolbarDrag()
   if (overlayActive.value) emit('update:fullscreen', false)
 })
 
@@ -184,63 +160,6 @@ watch(
     if (!value && overlayActive.value) void closeFullscreen()
   }
 )
-
-function hideToolbar() {
-  toolbarPinned.value = false
-  toolbarHovered.value = false
-  toolbarFocused.value = false
-  wrapperRef.value?.focus({ preventScroll: true })
-}
-
-function handleToolbarHover(event: PointerEvent) {
-  if (event.pointerType === 'mouse' && toolbarOrientation.value != null) toolbarHovered.value = true
-}
-
-function handleToolbarFocusOut(event: FocusEvent) {
-  if (!(event.relatedTarget instanceof Node) || !toolbarRef.value?.contains(event.relatedTarget)) {
-    toolbarFocused.value = false
-  }
-}
-
-function handleTriggerClick() {
-  if (dragConsumedClick) return
-  if (toolbarOpen.value) hideToolbar()
-  else toolbarPinned.value = true
-}
-
-function handleDragStart(event: PointerEvent) {
-  if (event.button !== 0) return
-  dragStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, pinned: toolbarPinned.value }
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-}
-
-function handleDragMove(event: PointerEvent) {
-  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
-  const distance = toolbarOrientation.value !== 'top' ? dragStart.x - event.clientX : event.clientY - dragStart.y
-  if (distance < 5) return
-  toolbarDragging.value = true
-  toolbarPinned.value = true
-}
-
-function handleDragEnd(event: PointerEvent) {
-  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
-  const target = event.currentTarget as HTMLElement
-  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId)
-  dragStart = null
-  if (!toolbarDragging.value) return
-  toolbarDragging.value = false
-  // Ignore the synthetic click that follows a completed drag.
-  dragConsumedClick = true
-  if (dragClickTimer != null) clearTimeout(dragClickTimer)
-  dragClickTimer = setTimeout(() => (dragConsumedClick = false), 0)
-}
-
-function handleDragCancel(event: PointerEvent) {
-  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
-  const pinned = dragStart.pinned
-  handleDragEnd(event)
-  toolbarPinned.value = pinned
-}
 
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
 const runnerAspectRatio = computed(() => {
@@ -334,38 +253,7 @@ defineExpose({
       :class="{ fullscreen: overlayActive }"
       :style="{ '--runner-aspect-ratio': runnerAspectRatio }"
     >
-      <div
-        v-if="overlayActive"
-        ref="toolbarRef"
-        class="toolbar-zone"
-        :class="[
-          toolbarOrientation ?? 'right',
-          { pinned: toolbarPinned, open: toolbarOpen, 'no-space': toolbarOrientation == null }
-        ]"
-        @pointerleave="toolbarHovered = false"
-        @focusout="handleToolbarFocusOut"
-      >
-        <button
-          v-radar="{
-            name: 'fullscreen-controls-trigger',
-            label: toolbarOpen
-              ? $t({ en: 'Hide fullscreen controls', zh: '隐藏全屏工具栏' })
-              : $t({ en: 'Show fullscreen controls', zh: '显示全屏工具栏' }),
-            desc: 'Hover or drag inward to show controls; click to toggle them'
-          }"
-          type="button"
-          class="toolbar-reveal rounded-full text-title"
-          :class="{ expanded: toolbarOpen }"
-          :aria-expanded="toolbarOpen"
-          @pointerenter="handleToolbarHover"
-          @pointerdown="handleDragStart"
-          @pointermove="handleDragMove"
-          @pointerup="handleDragEnd"
-          @pointercancel="handleDragCancel"
-          @click="handleTriggerClick"
-        >
-          <UIIcon type="angleLeft" class="toolbar-reveal-icon shrink-0" aria-hidden="true" />
-        </button>
+      <div v-if="overlayActive" ref="toolbarRef" class="toolbar-zone" :class="toolbarOrientation ?? 'right'">
         <div class="header rounded-full">
           <div class="toolbar-title truncate text-center">
             {{ project.displayName }}
@@ -380,9 +268,9 @@ defineExpose({
                     desc: 'Click to run the project in overlay'
                   }"
                   type="neutral"
-                  size="large"
+                  size="medium"
                   icon="playHollow"
-                  class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
                   :loading="runButtonLoading"
                   @click="handleRunClick"
                 >
@@ -399,8 +287,8 @@ defineExpose({
                 desc: 'Click to rerun the project in overlay'
               }"
               type="neutral"
-              size="large"
-              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
+              size="medium"
+              class="toolbar-action fullscreen-compact-action rounded-full"
               icon="rotate"
               :disabled="runnerState !== 'running' || stopButtonLoading"
               :loading="rerunButtonLoading && !stopButtonLoading"
@@ -415,9 +303,9 @@ defineExpose({
                 label: $t({ en: 'Stop', zh: '停止' }),
                 desc: 'Click to stop the project'
               }"
-              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
+              class="toolbar-action fullscreen-compact-action rounded-full"
               type="neutral"
-              size="large"
+              size="medium"
               icon="end"
               :loading="stopButtonLoading"
               @click="handleStopClick"
@@ -433,10 +321,10 @@ defineExpose({
                     desc: 'Click to exit full screen'
                   }"
                   type="neutral"
-                  size="large"
+                  size="medium"
                   shape="square"
                   icon="exitFullScreen"
-                  class="toolbar-action fullscreen-exit rounded-full enabled:text-title"
+                  class="toolbar-action fullscreen-exit rounded-full"
                   @click="closeFullscreen"
                 ></UIButton>
               </template>
@@ -475,14 +363,9 @@ defineExpose({
 
 .runner-wrapper {
   --toolbar-border-width: 1px;
-  --toolbar-width: calc(var(--ui-line-height-lg) + 2 * var(--ui-spacing-sm) + 2 * var(--toolbar-border-width));
+  --toolbar-width: var(--ui-line-height-lg);
   --toolbar-height: var(--toolbar-width);
-  --toolbar-trigger-length: 64px;
-  --toolbar-trigger-size: var(--ui-spacing-xl);
-  --toolbar-menu-gap: var(--ui-spacing-lg);
-  --toolbar-menu-offset: calc(var(--toolbar-trigger-size) + var(--toolbar-menu-gap));
-  --toolbar-surface: color-mix(in srgb, var(--ui-color-grey-100) 55%, transparent);
-  --toolbar-edge: color-mix(in srgb, var(--ui-color-title) 25%, transparent);
+  --toolbar-inset: var(--ui-spacing-lg);
 }
 
 .project-runner-surface:fullscreen,
@@ -499,8 +382,8 @@ defineExpose({
 
 .toolbar-metrics {
   position: absolute;
-  width: calc(var(--toolbar-width) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
-  height: calc(var(--toolbar-height) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  width: calc(var(--toolbar-width) + 2 * var(--toolbar-inset));
+  height: calc(var(--toolbar-height) + 2 * var(--toolbar-inset));
   visibility: hidden;
   pointer-events: none;
 }
@@ -511,77 +394,18 @@ defineExpose({
   pointer-events: none;
 }
 
-.toolbar-zone.open {
-  pointer-events: auto;
-}
-
 .toolbar-zone.right {
   top: 50%;
-  right: 0;
-  width: calc(var(--toolbar-width) + var(--toolbar-menu-offset));
-  padding-right: var(--toolbar-menu-offset);
+  right: var(--toolbar-inset);
+  width: var(--toolbar-width);
   translate: 0 -50%;
 }
 
 .toolbar-zone.top {
-  top: 0;
-  left: var(--ui-spacing-md);
-  right: var(--ui-spacing-md);
-  height: calc(var(--toolbar-height) + var(--toolbar-menu-offset));
-  padding-top: var(--toolbar-menu-offset);
-}
-
-.toolbar-reveal {
-  position: absolute;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: var(--toolbar-border-width) solid var(--toolbar-edge);
-  background-color: var(--toolbar-surface);
-  box-shadow: var(--ui-box-shadow-control);
-  backdrop-filter: blur(var(--ui-spacing-xl));
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: none;
-}
-
-.right .toolbar-reveal {
-  top: 50%;
-  right: 0;
-  width: var(--toolbar-trigger-size);
-  height: var(--toolbar-trigger-length);
-  translate: 0 -50%;
-}
-
-.top .toolbar-reveal {
-  top: 0;
-  left: 50%;
-  width: var(--toolbar-trigger-length);
-  height: var(--toolbar-trigger-size);
-  translate: -50% 0;
-}
-
-.toolbar-reveal.expanded .toolbar-reveal-icon {
-  rotate: 180deg;
-}
-
-.top .toolbar-reveal-icon {
-  rotate: -90deg;
-}
-
-.top .toolbar-reveal.expanded .toolbar-reveal-icon {
-  rotate: 90deg;
-}
-
-.toolbar-reveal:hover {
-  background-color: color-mix(in srgb, var(--ui-color-grey-100) 70%, transparent);
-}
-
-.toolbar-reveal:focus-visible {
-  border-color: var(--ui-color-primary-600);
-  outline: none;
+  top: var(--toolbar-inset);
+  left: var(--toolbar-inset);
+  right: var(--toolbar-inset);
+  height: var(--toolbar-height);
 }
 
 .header {
@@ -589,25 +413,19 @@ defineExpose({
   z-index: 2;
   display: flex;
   gap: var(--ui-spacing-md);
-  padding: var(--ui-spacing-sm);
-  border: var(--toolbar-border-width) solid var(--toolbar-edge);
-  box-shadow: var(--ui-box-shadow-sm);
+  padding: calc(var(--ui-spacing-sm) - var(--toolbar-border-width));
+  border: var(--toolbar-border-width) solid var(--ui-color-grey-400);
+  box-shadow: var(--ui-box-shadow-control);
   color: var(--ui-color-title);
-  background-color: var(--toolbar-surface);
-  backdrop-filter: blur(var(--ui-spacing-xl));
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
+  background-color: var(--ui-color-grey-100);
+  pointer-events: auto;
 }
 
 .right .header {
   flex-direction: column;
   width: var(--toolbar-width);
-  max-height: calc(100cqh - 2 * var(--ui-spacing-md));
+  max-height: calc(100cqh - 2 * var(--toolbar-inset));
   overflow-y: auto;
-  transform: translateX(calc(100% + var(--ui-spacing-md)));
 }
 
 .right .toolbar-actions {
@@ -630,7 +448,6 @@ defineExpose({
   max-width: 100%;
   height: var(--toolbar-height);
   margin-inline: auto;
-  transform: translateY(calc(-100% - var(--ui-spacing-md)));
 }
 
 .top .toolbar-title {
@@ -651,21 +468,21 @@ defineExpose({
 
 .toolbar-action:enabled:hover,
 .toolbar-action:focus-visible {
-  background-color: color-mix(in srgb, var(--ui-color-title) 7%, transparent);
+  background-color: var(--ui-button-hover-bg-color);
 }
 
 .toolbar-action:enabled:active {
-  background-color: color-mix(in srgb, var(--ui-color-title) 12%, transparent);
+  background-color: var(--ui-button-active-bg-color);
 }
 
 .toolbar-action:focus-visible {
-  border-color: var(--ui-color-primary-600);
+  border-color: var(--ui-button-focus-border-color);
 }
 
 .toolbar-actions .toolbar-action + .toolbar-action::before {
   content: '';
   position: absolute;
-  background-color: color-mix(in srgb, var(--ui-color-title) 18%, transparent);
+  background-color: var(--ui-color-grey-400);
   pointer-events: none;
 }
 
@@ -685,16 +502,9 @@ defineExpose({
   translate: 0 -50%;
 }
 
-.toolbar-zone.open .header,
-.toolbar-zone:has(.header :focus-visible) .header {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-
 @container (max-width: 440px) {
   .top .fullscreen-compact-action {
-    width: var(--ui-line-height-lg);
+    width: var(--ui-line-height-md);
     padding-inline: 0;
     justify-content: center;
   }
