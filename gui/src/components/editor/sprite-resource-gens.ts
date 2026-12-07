@@ -20,7 +20,7 @@ import type { Action, History } from './history'
 
 const indexPath = 'gen/sprite-resources/index.json'
 
-type TakenDraft = { index: number; config: StoredSpriteResourceGen; files: Files }
+type ArchivedDraft = { index: number; draft: SpriteResourceGen }
 
 /** Keeps the reference costume's pivot offset from its image center on the generated resource. */
 function alignPivot(resource: Costume | Animation, reference: Costume, rawSize: Size) {
@@ -30,18 +30,17 @@ function alignPivot(resource: Costume | Animation, reference: Costume, rawSize: 
   else resource.applyCostumesPivotChange(delta)
 }
 
-function addResource(sprite: Sprite, resource: Costume | Animation, boundStates: State[]) {
-  if (resource instanceof Costume) {
-    sprite.addCostume(resource)
-    sprite.setDefaultCostume(resource.id)
-  } else {
-    sprite.addAnimation(resource)
-    sprite.setAnimationBoundStates(resource.id, boundStates, false)
-  }
+function ensureUniqueDraftName(draft: SpriteResourceGen, owner: SpriteResourceOwner) {
+  const validName =
+    draft.gen instanceof CostumeGen
+      ? ensureValidCostumeName(draft.gen.name, owner)
+      : ensureValidAnimationName(draft.gen.name, owner)
+  if (validName !== draft.gen.name) draft.gen.setName(validName)
 }
 
 export class SpriteResourceGens extends Disposable {
   private readonly allDrafts = shallowReactive<SpriteResourceGen[]>([])
+  private readonly archivedDrafts = new Set<SpriteResourceGen>()
 
   constructor(
     private i18n: I18n,
@@ -94,7 +93,7 @@ export class SpriteResourceGens extends Disposable {
   }
 
   private addDraft(gen: CostumeGen | AnimationGen, suggested: boolean, boundStates: State[] = []) {
-    const draft = new SpriteResourceGen(this.i18n, this.project, gen, suggested, boundStates)
+    const draft = new SpriteResourceGen(gen, suggested, boundStates)
     this.allDrafts.push(draft)
     return draft
   }
@@ -140,28 +139,23 @@ export class SpriteResourceGens extends Disposable {
     }
   }
 
-  private takeDraft(id: string): TakenDraft | null {
+  private archiveDraft(id: string): ArchivedDraft | null {
     const index = this.allDrafts.findIndex((draft) => draft.id === id)
     if (index === -1) return null
-    const draft = this.allDrafts[index]
-    const [config, files] = draft.export()
-    this.remove(draft)
-    return { index, config, files }
+    const [draft] = this.allDrafts.splice(index, 1)
+    draft.gen.resetFinishState()
+    this.archivedDrafts.add(draft)
+    return { index, draft }
   }
 
-  private restoreDraft(taken: TakenDraft | null) {
-    if (taken == null || this.isDisposed) return
-    const { config, files, index } = taken
-    const sprite = this.project.sprites.find((s) => s.id === config.spriteId)
+  private restoreDraft(archived: ArchivedDraft | null) {
+    if (archived == null || this.isDisposed || !this.archivedDrafts.has(archived.draft)) return
+    const { draft, index } = archived
+    const sprite = this.project.sprites.find((s) => s.id === draft.spriteId)
     if (sprite == null) return
-    const owner = this.owner(sprite)
-    const restored = SpriteResourceGen.load(this.i18n, owner, this.project, config, files)
-    const validName =
-      restored.gen instanceof CostumeGen
-        ? ensureValidCostumeName(restored.gen.name, owner)
-        : ensureValidAnimationName(restored.gen.name, owner)
-    if (validName !== restored.gen.name) restored.gen.setName(validName)
-    this.allDrafts.splice(index, 0, restored)
+    this.archivedDrafts.delete(draft)
+    ensureUniqueDraftName(draft, this.owner(sprite))
+    this.allDrafts.splice(Math.min(index, this.allDrafts.length), 0, draft)
   }
 
   async adopt(draft: SpriteResourceGen, history: History) {
@@ -180,32 +174,37 @@ export class SpriteResourceGens extends Disposable {
     try {
       // Measure outside the history lock so that undo stays available while the image loads.
       const rawSize = referenceImage == null ? null : await getImageSize(referenceImage)
-      let saved: TakenDraft | null = null
+      let archived: ArchivedDraft | null = null
       const action: Action = {
         name:
           resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' },
-        onUndo: () => this.restoreDraft(saved),
+        onUndo: () => this.restoreDraft(archived),
         onRedo: () => {
-          saved = this.takeDraft(id)
+          archived = this.archiveDraft(id)
         }
       }
       return await history.doAction(
         action,
         () => {
-          // Undo can restore a new sprite and reference costume backed by the same image.
           const reference = draft.versionReferenceCostume
           if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
           // Keep the same list selection when apply, undo or redo swaps a draft and its resource.
           resource.id = id
-          addResource(gen.sprite, resource, draft.boundStates)
-          saved = this.takeDraft(id)
+          if (resource instanceof Costume) {
+            gen.sprite.addCostume(resource)
+            gen.sprite.setDefaultCostume(resource.id)
+          } else {
+            gen.sprite.addAnimation(resource)
+            gen.sprite.setAnimationBoundStates(resource.id, draft.boundStates, false)
+          }
+          archived = this.archiveDraft(id)
           return resource
         },
         () => {
           if (!this.drafts.includes(draft)) throw new Cancelled('Draft removed')
           const currentMedia = draft.gen instanceof CostumeGen ? draft.gen.image : draft.gen.video
           const currentFrames = draft.gen instanceof AnimationGen ? draft.gen.framesConfig : null
-          if (draft.gen !== gen || currentMedia !== media || !isEqual(currentFrames, framesConfig)) {
+          if (currentMedia !== media || !isEqual(currentFrames, framesConfig)) {
             throw new DefaultException({
               en: 'The result has changed. Review it and apply again.',
               zh: '生成结果已变化，请查看后重新采用。'
@@ -220,7 +219,6 @@ export class SpriteResourceGens extends Disposable {
         }
       )
     } catch (err) {
-      // A finished result keeps the draft settings read-only, so drop the result that was not applied.
       if (gen.result === resource) gen.resetFinishState()
       throw err
     }
@@ -236,6 +234,8 @@ export class SpriteResourceGens extends Disposable {
 
   clear() {
     this.allDrafts.splice(0).forEach((d) => d.dispose())
+    this.archivedDrafts.forEach((d) => d.dispose())
+    this.archivedDrafts.clear()
   }
 
   export(): Files {
@@ -258,33 +258,19 @@ export class SpriteResourceGens extends Disposable {
     let configs: unknown
     try {
       configs = await toConfig(index)
+      if (!Array.isArray(configs)) throw new Error('Invalid sprite resource drafts index')
     } catch (err) {
       capture(err, 'Failed to load sprite resource drafts')
       return
     }
-    if (!Array.isArray(configs)) {
-      capture(new Error('Invalid sprite resource drafts index'))
-      return
-    }
     for (const config of configs) {
       try {
-        if (
-          config == null ||
-          typeof config !== 'object' ||
-          typeof (config as StoredSpriteResourceGen).spriteId !== 'string'
-        ) {
-          throw new Error('Invalid sprite resource draft config')
-        }
         const stored = config as StoredSpriteResourceGen
-        const sprite = this.project.sprites.find((s) => s.id === stored.spriteId)
+        const sprite = this.project.sprites.find((s) => s?.id === stored?.spriteId)
         if (sprite == null) continue
         const owner = this.owner(sprite)
         const draft = SpriteResourceGen.load(this.i18n, owner, this.project, stored, files)
-        const validName =
-          draft.gen instanceof CostumeGen
-            ? ensureValidCostumeName(draft.gen.name, owner)
-            : ensureValidAnimationName(draft.gen.name, owner)
-        if (validName !== draft.gen.name) draft.gen.setName(validName)
+        ensureUniqueDraftName(draft, owner)
         this.allDrafts.push(draft)
       } catch (err) {
         capture(err, 'Failed to load sprite resource draft')

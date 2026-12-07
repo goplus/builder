@@ -23,9 +23,9 @@ import {
   type TaskSerialized
 } from './common'
 import {
+  exportReferenceImageSelection,
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
-  saveReferenceImageFile,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateReferenceImage
@@ -224,6 +224,22 @@ export class CostumeGen extends Disposable {
     this.finishPhase.reset()
   }
 
+  applySnapshot(snapshot: {
+    settings: Omit<CostumeSettings, 'name'>
+    referenceImageSelection: ReferenceImageSelection
+    image: File | null
+  }) {
+    this.resetFinishState()
+    this.generateTask?.tryCancel()
+    this.generateTask?.dispose()
+    this.generateTask = null
+    this.setSettings(snapshot.settings)
+    this.referenceImageSelection = snapshot.referenceImageSelection
+    this.setImage(snapshot.image)
+    this.generatePhase.state =
+      snapshot.image == null ? { status: 'initial' } : { status: 'finished', result: snapshot.image }
+  }
+
   async finish() {
     const image = this.image
     if (image == null) throw new Error('Costume not generated yet')
@@ -247,7 +263,7 @@ export class CostumeGen extends Disposable {
     return task?.tryCancel()
   }
 
-  export(basePath = 'gen/assets'): [RawCostumeGenConfig, Files] {
+  export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawCostumeGenConfig, Files] {
     const files: Files = {}
     const assetsPath = assetsPathFor(basePath, this.name)
     const image = this.image
@@ -255,19 +271,18 @@ export class CostumeGen extends Disposable {
     if (image != null && imagePath != null) {
       files[imagePath] = image
     }
-    const finishPhaseSerialized = mapPhaseResult(this.finishPhase.export(), (result) => {
-      const [resultConfig, resultFiles] = result.export({ basePath: `${assetsPath}/result` })
-      Object.assign(files, resultFiles)
-      return resultConfig
-    })
-    const selection = this.referenceImageSelection
+    const finishPhaseSerialized =
+      options?.includeFinishResult === false
+        ? undefined
+        : mapPhaseResult(this.finishPhase.export(), (result) => {
+            const [resultConfig, resultFiles] = result.export({ basePath: `${assetsPath}/result` })
+            Object.assign(files, resultFiles)
+            return resultConfig
+          })
     const config: RawCostumeGenConfig = {
       id: this.id,
       settings: this.settings,
-      reference:
-        selection?.type === 'local-image'
-          ? { type: 'local-image', filePath: saveReferenceImageFile(files, assetsPath, selection.file) }
-          : selection,
+      reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
       enrichPhaseSerialized: this.enrichPhase.export(),
       generateTaskSerialized: this.generateTask?.export(),
       generatePhaseSerialized: mapPhaseResult(this.generatePhase.export(), (result) => {

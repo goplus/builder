@@ -70,6 +70,16 @@ export function loadReferenceImageSelection(
   return file == null ? null : { type: 'local-image', file }
 }
 
+export function exportReferenceImageSelection(
+  selection: ReferenceImageSelection,
+  files: Files,
+  basePath: string
+): StoredReferenceImageSelection {
+  return selection?.type === 'local-image'
+    ? { type: 'local-image', filePath: saveReferenceImageFile(files, basePath, selection.file) }
+    : selection
+}
+
 /** Store the reference as reference_image.<ext> within the generation's asset directory. */
 export function saveReferenceImageFile(files: Files, basePath: string, file: File) {
   const extension = getImageExtension(file)

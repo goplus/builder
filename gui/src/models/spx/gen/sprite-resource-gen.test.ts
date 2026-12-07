@@ -29,13 +29,13 @@ function setup() {
     settings: { description: 'A walking animation' },
     referenceCostumeId: costume.id
   })
-  const draft = new SpriteResourceGen(i18n, project, gen)
+  const draft = new SpriteResourceGen(gen)
   return { project, sprite, gen, draft }
 }
 
 function framesOf(version: SpriteResourceGen['versions'][number]) {
-  if (version.generation.type !== 'animation') throw new Error('animation version expected')
-  return version.generation.config.framesConfig
+  if (version.type !== 'animation') throw new Error('animation version expected')
+  return version.framesConfig
 }
 
 describe('SpriteResourceGen', () => {
@@ -54,7 +54,7 @@ describe('SpriteResourceGen', () => {
     expect(draft.versions).toHaveLength(1)
     expect(draft.index).toBe(0)
     const [version] = draft.versions
-    expect(version.generation.type).toBe('animation')
+    expect(version.type).toBe('animation')
     // generateVideo resets the frames config, so the fresh version starts without one.
     expect(framesOf(version)).toBeUndefined()
 
@@ -80,7 +80,7 @@ describe('SpriteResourceGen', () => {
     const project = makeSpxProject()
     const sprite = Sprite.create('TestSprite', '')
     const gen = new AnimationGen(i18n, sprite, project, { video: mockFile('video.mp4') })
-    const draft = new SpriteResourceGen(i18n, project, gen)
+    const draft = new SpriteResourceGen(gen)
     expect(draft.versions).toHaveLength(0)
     expect(() => gen.setFramesConfig(config)).not.toThrow()
     expect(draft.versions).toHaveLength(0)

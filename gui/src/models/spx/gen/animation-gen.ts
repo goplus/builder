@@ -30,9 +30,9 @@ import {
   type TaskSerialized
 } from './common'
 import {
+  exportReferenceImageSelection,
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
-  saveReferenceImageFile,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateAnimationReferenceImage,
@@ -263,6 +263,23 @@ export class AnimationGen extends Disposable {
   resetFinishState() {
     this.finishPhase.reset()
   }
+
+  applySnapshot(snapshot: {
+    settings: Omit<AnimationSettings, 'name'>
+    referenceImageSelection: ReferenceImageSelection
+    video: File | null
+    framesConfig: FramesConfig | null
+  }) {
+    this.resetFinishState()
+    this.resetExtractFramesTask()
+    this.resetGenerateVideoTasks()
+    this.setSettings(snapshot.settings)
+    this.referenceImageSelection = snapshot.referenceImageSelection
+    this.setVideo(snapshot.video)
+    this.setFramesConfig(snapshot.framesConfig)
+    this.generateVideoPhase.state =
+      snapshot.video == null ? { status: 'initial' } : { status: 'finished', result: snapshot.video }
+  }
   get result() {
     return this.finishPhase.state.result
   }
@@ -331,18 +348,15 @@ export class AnimationGen extends Disposable {
     return Promise.all([task?.tryCancel(), extractTask?.tryCancel()])
   }
 
-  export(basePath = 'gen/assets'): [RawAnimationGenConfig, Files] {
+  export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawAnimationGenConfig, Files] {
     const files: Files = {}
     const assetsPath = assetsPathFor(basePath, this.name)
+    const includeFinishResult = options?.includeFinishResult !== false
 
-    const selection = this.referenceImageSelection
     const config: RawAnimationGenConfig = {
       id: this.id,
       settings: this.settings,
-      reference:
-        selection?.type === 'local-image'
-          ? { type: 'local-image', filePath: saveReferenceImageFile(files, assetsPath, selection.file) }
-          : selection,
+      reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
       framesConfig: this.framesConfig ?? undefined,
       enrichPhaseSerialized: this.enrichPhase.export(),
       generateVideoTaskSerialized: this.generateVideoTask?.export(),
@@ -351,15 +365,17 @@ export class AnimationGen extends Disposable {
         files[filePath] = result
         return filePath
       }),
-      extractFramesTaskSerialized: this.extractFramesTask?.export(),
-      finishPhaseSerialized: mapPhaseResult(this.finishPhase.export(), (result) => {
-        const [animationConfig, costumeConfigs, animationFiles] = result.export(`${assetsPath}/result`, {
-          sounds: [],
-          includeId: true
-        })
-        Object.assign(files, animationFiles)
-        return { animationConfig, costumeConfigs }
-      })
+      extractFramesTaskSerialized: includeFinishResult ? this.extractFramesTask?.export() : undefined,
+      finishPhaseSerialized: includeFinishResult
+        ? mapPhaseResult(this.finishPhase.export(), (result) => {
+            const [animationConfig, costumeConfigs, animationFiles] = result.export(`${assetsPath}/result`, {
+              sounds: [],
+              includeId: true
+            })
+            Object.assign(files, animationFiles)
+            return { animationConfig, costumeConfigs }
+          })
+        : undefined
     }
 
     if (this.video != null) {

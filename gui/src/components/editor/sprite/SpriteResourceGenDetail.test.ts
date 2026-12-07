@@ -51,7 +51,7 @@ function setupDraft() {
   const gen = new CostumeGen(i18n, sprite, project, {
     settings: { name: 'cape', description: 'Red cape' }
   })
-  const draft = new SpriteResourceGen(i18n, project, gen)
+  const draft = new SpriteResourceGen(gen)
   return { project, sprite, gen, draft }
 }
 
@@ -197,7 +197,7 @@ describe('SpriteResourceGenDetail', () => {
       settings: { name: 'walk', description: 'Walking cycle' },
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
-    const draft = new SpriteResourceGen(i18n, project, gen)
+    const draft = new SpriteResourceGen(gen)
 
     let releaseVideo!: () => void
     api.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* (_task, _params, defaultHandler) {

@@ -1,94 +1,116 @@
 import { nanoid } from 'nanoid'
-import { cloneDeep } from 'lodash'
 import { shallowReactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import { capture } from '@/utils/exception'
 import type { I18n } from '@/utils/i18n'
-import { encodePathSegment } from '@/utils/path'
-import type { Files } from '../../common/file'
+import { extname } from '@/utils/path'
+import type { AnimationSettings, CostumeSettings } from '@/apis/aigc'
+import type { File, Files } from '../../common/file'
 import type { SpxProject } from '../project'
 import type { Sprite, State } from '../sprite'
 import type { SpriteResourceOwner } from './common'
-import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
+import { AnimationGen, type FramesConfig, type RawAnimationGenConfig } from './animation-gen'
 import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
-import { loadReferenceImageSelection } from './reference-image'
+import {
+  exportReferenceImageSelection,
+  loadReferenceImageSelection,
+  type ReferenceImageSelection,
+  type StoredReferenceImageSelection
+} from './reference-image'
 
 type Gen = CostumeGen | AnimationGen
-type Generation =
+
+type Version =
+  | {
+      type: 'costume'
+      settings: Omit<CostumeSettings, 'name'>
+      referenceImageSelection: ReferenceImageSelection
+      image: File
+    }
+  | {
+      type: 'animation'
+      settings: Omit<AnimationSettings, 'name'>
+      referenceImageSelection: ReferenceImageSelection
+      video: File
+      framesConfig?: FramesConfig
+    }
+
+type StoredVersion =
+  | {
+      type: 'costume'
+      settings: Omit<CostumeSettings, 'name'>
+      reference: StoredReferenceImageSelection
+      imagePath: string
+    }
+  | {
+      type: 'animation'
+      settings: Omit<AnimationSettings, 'name'>
+      reference: StoredReferenceImageSelection
+      videoPath: string
+      framesConfig?: FramesConfig
+    }
+
+type StoredCurrent =
   | { type: 'costume'; config: RawCostumeGenConfig }
   | { type: 'animation'; config: RawAnimationGenConfig }
-type Version = { path: string; generation: Generation }
+
 export type StoredSpriteResourceGen = {
   id: string
   spriteId: string
   suggested: boolean
   boundStates: State[]
-  current: Generation
-  versions: Version[]
+  current: StoredCurrent
+  versions: StoredVersion[]
   index: number
 }
 
-function isValidGeneration(value: unknown): value is Generation {
-  if (value == null || typeof value !== 'object') return false
-  const generation = value as Partial<Generation>
-  return (
-    (generation.type === 'costume' || generation.type === 'animation') &&
-    generation.config != null &&
-    typeof generation.config === 'object'
-  )
-}
-
-function omitResultFiles(files: Files, resultPrefix: string): Files {
-  return Object.fromEntries(Object.entries(files).filter(([filePath]) => !filePath.startsWith(resultPrefix)))
-}
-
-function snapshot(gen: Gen, path: string): [Generation, Files] {
-  if (gen instanceof CostumeGen) {
-    const [rawConfig, files] = gen.export(path)
-    const { finishPhaseSerialized: _, ...config } = cloneDeep(rawConfig)
-    return [
-      { type: 'costume', config },
-      omitResultFiles(files, `${path}/costumes/${encodePathSegment(gen.name)}/result/`)
-    ]
+function exportVersion(version: Version, basePath: string, files: Files): StoredVersion {
+  const reference = exportReferenceImageSelection(version.referenceImageSelection, files, basePath)
+  if (version.type === 'costume') {
+    const imagePath = `${basePath}/image${extname(version.image.name)}`
+    files[imagePath] = version.image
+    return { type: 'costume', settings: version.settings, reference, imagePath }
   }
-  const [rawConfig, files] = gen.export(path)
-  const { finishPhaseSerialized: _, extractFramesTaskSerialized: __, ...config } = cloneDeep(rawConfig)
-  return [
-    { type: 'animation', config },
-    omitResultFiles(files, `${path}/animations/${encodePathSegment(gen.name)}/result/`)
-  ]
+  const videoPath = `${basePath}/video${extname(version.video.name)}`
+  files[videoPath] = version.video
+  return {
+    type: 'animation',
+    settings: version.settings,
+    reference,
+    videoPath,
+    framesConfig: version.framesConfig
+  }
 }
 
-function restore(
-  i18n: I18n,
-  owner: Gen['parent'],
-  project: SpxProject,
-  generation: Generation,
-  files: Files,
-  path: string
-) {
-  if (generation.type === 'costume') {
-    const { finishPhaseSerialized: _, ...config } = generation.config
-    return CostumeGen.load(i18n, owner, project, config, files, path)
+function loadVersion(stored: StoredVersion, files: Files): Version {
+  const referenceImageSelection = loadReferenceImageSelection(stored.reference, undefined, files)
+  if (stored.type === 'costume') {
+    const image = files[stored.imagePath]
+    if (image == null) throw new Error(`version image ${stored.imagePath} not found`)
+    return { type: 'costume', settings: stored.settings, referenceImageSelection, image }
   }
-  const { finishPhaseSerialized: _, extractFramesTaskSerialized: __, ...config } = generation.config
-  return AnimationGen.load(i18n, owner, project, config, files, path)
+  const video = files[stored.videoPath]
+  if (video == null) throw new Error(`version video ${stored.videoPath} not found`)
+  return {
+    type: 'animation',
+    settings: stored.settings,
+    referenceImageSelection,
+    video,
+    framesConfig: stored.framesConfig
+  }
 }
 
 /** Generation and selectable results for one pending resource of an adopted sprite. */
 export class SpriteResourceGen extends Disposable {
   /** Completed generation snapshots available for version switching, ordered oldest to newest. */
-  versions = shallowReactive<Array<Version & { files: Files }>>([])
+  versions = shallowReactive<Version[]>([])
   /** ID of the sprite this draft belongs to. */
   readonly spriteId: string
   /** Index of the currently selected version in `versions`, or `-1` for the ungenerated initial input. */
   index = -1
 
   constructor(
-    private i18n: I18n,
-    private project: SpxProject,
     /** Active generation model backing the current view and settings form. */
-    public gen: Gen,
+    readonly gen: Gen,
     /** Whether this draft was auto-suggested after sprite creation. */
     readonly suggested = false,
     /** Sprite animation states to bind automatically when an animation draft is adopted. */
@@ -98,9 +120,9 @@ export class SpriteResourceGen extends Disposable {
   ) {
     super()
     this.spriteId = gen.sprite.id
+    this.addDisposable(gen)
     const self = shallowReactive(this)
-    self.observe(gen)
-    this.addDisposer(() => self.gen.dispose())
+    self.observe()
     return self
   }
 
@@ -121,10 +143,7 @@ export class SpriteResourceGen extends Disposable {
 
   /** Reference costume recorded on the currently selected version, used for pivot alignment on adoption. */
   get versionReferenceCostume() {
-    const version = this.versions[this.index]
-    if (version == null) return null
-    const { reference, referenceCostumeId } = version.generation.config
-    const selection = loadReferenceImageSelection(reference, referenceCostumeId, version.files)
+    const selection = this.versions[this.index]?.referenceImageSelection
     return selection?.type === 'costume'
       ? this.gen.sprite.costumes.find((c) => c.id === selection.costumeId) ?? null
       : null
@@ -134,51 +153,61 @@ export class SpriteResourceGen extends Disposable {
     return `gen/sprite-resources/${this.id}`
   }
 
-  private observe(gen: Gen) {
-    gen.addDisposer(
+  private observe() {
+    const { gen } = this
+    this.addDisposer(
       watch(
         () => {
           if (gen instanceof CostumeGen) return gen.generateState.status === 'finished' ? gen.image : null
           return gen.generateVideoState.status === 'finished' ? gen.video : null
         },
         (media) => {
-          if (media == null) return
-          const path = this.path + '/' + nanoid()
-          const [generation, files] = snapshot(gen, path)
-          this.versions.push({ generation, files, path })
+          const selected = this.versions[this.index]
+          const selectedMedia = selected == null ? null : selected.type === 'costume' ? selected.image : selected.video
+          if (media == null || media === selectedMedia) return
+          if (gen instanceof CostumeGen) {
+            const { name: _, ...settings } = gen.settings
+            this.versions.push({
+              type: 'costume',
+              settings,
+              referenceImageSelection: gen.referenceImageSelection,
+              image: media
+            })
+          } else {
+            const { name: _, ...settings } = gen.settings
+            this.versions.push({
+              type: 'animation',
+              settings,
+              referenceImageSelection: gen.referenceImageSelection,
+              video: media,
+              framesConfig: gen.framesConfig == null ? undefined : { ...gen.framesConfig }
+            })
+          }
           this.index = this.versions.length - 1
         },
         { flush: 'sync' }
       )
     )
-    if (gen instanceof AnimationGen) this.observeFramesConfig(gen)
-  }
-
-  private observeFramesConfig(gen: AnimationGen) {
-    gen.addDisposer(
-      watch(
-        () => gen.framesConfig,
-        (config) => {
-          const version = this.versions[this.index]
-          if (gen.video == null || version?.generation.type !== 'animation') return
-          if (config == null) delete version.generation.config.framesConfig
-          else version.generation.config.framesConfig = config
-          if (gen.result != null) gen.resetFinishState()
-        },
-        { flush: 'sync' }
+    if (gen instanceof AnimationGen) {
+      this.addDisposer(
+        watch(
+          () => gen.framesConfig,
+          (config) => {
+            const version = this.versions[this.index]
+            if (gen.video == null || version?.type !== 'animation') return
+            version.framesConfig = config == null ? undefined : { ...config }
+            if (gen.result != null) gen.resetFinishState()
+          },
+          { flush: 'sync' }
+        )
       )
-    )
+    }
   }
 
   /** Moves to the previous version, or restores the current version after a failed regeneration. */
   previousVersion() {
     if (this.index < 0) return
-    if (!this.hasMedia) {
-      // Restore the selected result after a failed retry before stepping further back.
-      this.select(this.index)
-      return
-    }
-    this.select(this.index - 1)
+    this.select(this.hasMedia ? this.index - 1 : this.index)
   }
 
   /** Moves to the next generated version when available. */
@@ -190,34 +219,21 @@ export class SpriteResourceGen extends Disposable {
   select(index: number) {
     const version = this.versions[index === -1 ? 0 : index]
     if (this.busy || version == null) return
-    let gen: Gen
-    if (index === -1) {
-      // The initial choice restores the first submitted prompt and reference without a result.
-      const { config } = version.generation
-      const referenceImageSelection = loadReferenceImageSelection(
-        config.reference,
-        config.referenceCostumeId,
-        version.files
-      )
-      gen =
-        version.generation.type === 'costume'
-          ? new CostumeGen(this.i18n, this.gen.parent, this.project, {
-              settings: version.generation.config.settings,
-              referenceImageSelection
-            })
-          : new AnimationGen(this.i18n, this.gen.parent, this.project, {
-              settings: version.generation.config.settings,
-              referenceImageSelection
-            })
-    } else {
-      gen = restore(this.i18n, this.gen.parent, this.project, version.generation, version.files, version.path)
-    }
-    const name = this.gen.name
-    this.gen.dispose()
-    this.gen = gen
-    gen.setSettings({ name })
     this.index = index
-    this.observe(gen)
+    if (this.gen instanceof CostumeGen && version.type === 'costume') {
+      this.gen.applySnapshot({
+        settings: version.settings,
+        referenceImageSelection: version.referenceImageSelection,
+        image: index === -1 ? null : version.image
+      })
+    } else if (this.gen instanceof AnimationGen && version.type === 'animation') {
+      this.gen.applySnapshot({
+        settings: version.settings,
+        referenceImageSelection: version.referenceImageSelection,
+        video: index === -1 ? null : version.video,
+        framesConfig: index === -1 ? null : version.framesConfig ?? null
+      })
+    }
   }
 
   /** Discards all generated versions and resets to the initial input. */
@@ -229,11 +245,18 @@ export class SpriteResourceGen extends Disposable {
 
   /** Serializes the draft state and all version snapshots into config and project files. */
   export(): [StoredSpriteResourceGen, Files] {
-    const [current, files] = snapshot(this.gen, this.path)
-    const versions = this.versions.map(({ path, generation, files: media }) => {
-      Object.assign(files, media)
-      return { path, generation }
-    })
+    let current: StoredCurrent
+    let files: Files
+    if (this.gen instanceof CostumeGen) {
+      const [config, exportedFiles] = this.gen.export(this.path, { includeFinishResult: false })
+      current = { type: 'costume', config }
+      files = exportedFiles
+    } else {
+      const [config, exportedFiles] = this.gen.export(this.path, { includeFinishResult: false })
+      current = { type: 'animation', config }
+      files = exportedFiles
+    }
+    const versions = this.versions.map((version, i) => exportVersion(version, `${this.path}/versions/${i}`, files))
     return [
       {
         id: this.id,
@@ -259,21 +282,23 @@ export class SpriteResourceGen extends Disposable {
     if (typeof stored.id !== 'string' || stored.id === '') {
       throw new Error('id expected in sprite resource draft config')
     }
-    if (!isValidGeneration(stored.current)) {
+    const basePath = `gen/sprite-resources/${stored.id}`
+    let gen: Gen
+    if (stored.current?.type === 'costume') {
+      gen = CostumeGen.load(i18n, owner, project, stored.current.config, files, basePath)
+    } else if (stored.current?.type === 'animation') {
+      gen = AnimationGen.load(i18n, owner, project, stored.current.config, files, basePath)
+    } else {
       throw new Error(`invalid current generation in sprite resource draft ${stored.id}`)
     }
-    const gen = restore(i18n, owner, project, stored.current, files, `gen/sprite-resources/${stored.id}`)
-    const suggested = Boolean(stored.suggested)
-    const boundStates = Array.isArray(stored.boundStates) ? stored.boundStates : []
-    const draft = new SpriteResourceGen(i18n, project, gen, suggested, boundStates, stored.id)
-    const versions = Array.isArray(stored.versions) ? stored.versions : []
-    for (const version of versions) {
-      if (version == null || typeof version.path !== 'string' || !isValidGeneration(version.generation)) {
-        capture(new Error(`Invalid version entry in sprite resource draft ${stored.id}`))
-        continue
-      }
-      const media = Object.fromEntries(Object.entries(files).filter(([path]) => path.startsWith(version.path + '/')))
-      draft.versions.push({ path: version.path, generation: version.generation, files: media })
+    const draft = new SpriteResourceGen(
+      gen,
+      Boolean(stored.suggested),
+      Array.isArray(stored.boundStates) ? stored.boundStates : [],
+      stored.id
+    )
+    if (Array.isArray(stored.versions)) {
+      for (const version of stored.versions) draft.versions.push(loadVersion(version, files))
     }
     const storedIndex =
       typeof stored.index === 'number' && Number.isFinite(stored.index) ? Math.trunc(stored.index) : -1
