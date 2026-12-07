@@ -13,10 +13,10 @@ github.com/goplus/reflectx v1.8.3 h1:3RHMj9llbxrYWyz9KUX2e3Hv3+74i3nSlyDbF0U72wk
 github.com/goplus/reflectx v1.8.3/go.mod h1:EXX8KSPTmnb2W1PfyVkDC0Qwet0lYX2h2/S06Vhwrhw=
 github.com/goplus/spbase v0.1.1 h1:dpA9BF3y5zgbbhsTcY/RKYqFbTDcal7VSD8jrZaGJyk=
 github.com/goplus/spbase v0.1.1/go.mod h1:brnD3OJnHtipqob2IsJ3/QzGBf+eOnqXNnHGKpv1irQ=
-github.com/goplus/spx/v4 v4.0.3 h1:eZ+5/O3fa6l+pyVWzJV61s9FFK/AEu6Lzry9kBpXa6k=
-github.com/goplus/spx/v4 v4.0.3/go.mod h1:GFF/tPUvWY+A5t1bhV7BQ6NBvP8dGYFfcq0fFCdm+6Q=
 github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2 h1:SpduWrptWfj6UdrDnW5mgpSruQdekbD24mP4j7yTsaY=
 github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2/go.mod h1:J0qfRHeleKpB9Sj8KL5Asz6APi2HVOt+atW4bzSUI/0=
+github.com/nighca/spx/v4 v4.0.0-20261207103536-51d0d8cc20c9 h1:YH0ytjOyduqntRG0kXCSt/kShCGt3hCRya7nppIM8zM=
+github.com/nighca/spx/v4 v4.0.0-20261207103536-51d0d8cc20c9/go.mod h1:GFF/tPUvWY+A5t1bhV7BQ6NBvP8dGYFfcq0fFCdm+6Q=
 github.com/qiniu/x v1.19.2 h1:pzaORyvHJgr8xZ5OdVQfxnT/WyoGXtpAmRRehDbtTyo=
 github.com/qiniu/x v1.19.2/go.mod h1:Sx3Wy+0GI9OsX4a53mYj6A0o7mHJ94PUvraqGYb4EIs=
 github.com/visualfc/funcval v0.1.5 h1:jR21zdx0pFk4nUzmutrFZL6EiRuMYR/ZaD+KOzTwyEk=

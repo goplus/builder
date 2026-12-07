@@ -9,13 +9,13 @@ require (
 	github.com/goplus/ixgo v1.2.7-0.20261112024403-b12d40fe1431
 	github.com/goplus/mod v0.22.1
 	github.com/goplus/spx/v4 v4.0.3
-	github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2
 )
 
 require (
 	github.com/goplus/gogen v1.26.3 // indirect
 	github.com/goplus/reflectx v1.8.3 // indirect
 	github.com/goplus/spbase v0.1.1 // indirect
+	github.com/goplus/xgo v1.7.6-0.20261018112621-c54be7d95fc2 // indirect
 	github.com/qiniu/x v1.19.2 // indirect
 	github.com/visualfc/funcval v0.1.5 // indirect
 	github.com/visualfc/gid v0.3.6 // indirect
@@ -28,3 +28,5 @@ require (
 )
 
 replace github.com/goplus/builder/tools/ai => ../ai
+
+replace github.com/goplus/spx/v4 v4.0.3 => github.com/nighca/spx/v4 v4.0.0-20261207103536-51d0d8cc20c9

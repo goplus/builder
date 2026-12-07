@@ -62,6 +62,5 @@ func main() {
 	if err := ispxInit(); err != nil {
 		panic(err)
 	}
-	installProjectImportCheck()
 	select {}
 }

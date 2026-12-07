@@ -52,10 +52,9 @@ type RunnerFiles = {
   [path: string]: RunnerFile
 }
 
-type AIInteractionRequest = (path: string, body: string, signal: AbortSignal) => Promise<Response>
-
 interface RunnerIframeWindow extends Window {
-  xbuilder_set_ai_interaction_request: (request: AIInteractionRequest | null) => void
+  xbuilder_set_ai_interaction_api_endpoint: (endpoint: string) => void
+  xbuilder_set_ai_interaction_api_token_provider: (provider: () => Promise<string>) => void
   xbuilder_set_ai_description: (description: string) => void
   /** Set the current logged-in username, injected into the spx runtime before running. */
   xbuilder_set_username: (username: string) => void
@@ -167,6 +166,7 @@ import { parseSpxLog, type SpxExecutionLocation, type SpxLog } from './spx-log'
 
 const runnerBaseUrl = getProjectRunnerBaseUrl()
 const runnerUrl = new URL(`${runnerBaseUrl}/runner.html`, import.meta.url).href
+const aiInteractionEndpoint = client.urlFor('/ai-interaction').toString()
 const assetURLs = getProjectRunnerAssetURLs()
 
 const props = defineProps<{ project: GameProject; trackExecutionLocation?: boolean }>()
@@ -276,43 +276,25 @@ async function reloadIframe() {
   }
 }
 
-// Use the host's fetch so authorization stays with the host request.
-const fetchFromHost = window.fetch.bind(window)
-
 async function prepareAIInteraction(
   project: GameProject,
   iframeWindow: RunnerIframeWindow,
   reporter: ProgressReporter,
-  runSignal: AbortSignal
+  signal?: AbortSignal
 ) {
-  const description = isProjectUsingAIInteraction(project) ? await project.ensureAIDescription(false, runSignal) : null
+  const isUsingAIInteraction = isProjectUsingAIInteraction(project)
+  if (!isUsingAIInteraction) {
+    reporter.report(1)
+    return
+  }
+  const aiDescription = await project.ensureAIDescription(false, signal)
   if (engineInitPromise == null) throw new Error('engineInitPromise expected')
   await engineInitPromise
-  runSignal.throwIfAborted()
-
-  iframeWindow.xbuilder_set_ai_description(description ?? '')
-  iframeWindow.xbuilder_set_ai_interaction_request(
-    description == null
-      ? null
-      : async (path, body, requestSignal) => {
-          if (path !== '/turns' && path !== '/archives') throw new Error('Unsupported AI Interaction request')
-          const signal = AbortSignal.any([runSignal, requestSignal])
-          signal.throwIfAborted()
-          const token = await signedIn.ensureAccessToken()
-          signal.throwIfAborted()
-          const headers = new Headers({ 'Content-Type': 'application/json' })
-          if (token != null) headers.set('Authorization', `Bearer ${token}`)
-          return fetchFromHost(client.urlFor(`/ai-interaction${path}`), {
-            method: 'POST',
-            body,
-            headers,
-            credentials: 'omit',
-            redirect: 'error',
-            signal
-          })
-        }
-  )
+  iframeWindow.xbuilder_set_ai_description(aiDescription)
+  iframeWindow.xbuilder_set_ai_interaction_api_endpoint(aiInteractionEndpoint)
+  iframeWindow.xbuilder_set_ai_interaction_api_token_provider(async () => (await signedIn.ensureAccessToken()) ?? '')
   reporter.report(1)
+  return
 }
 
 const audioPlayerRegistered = registerPlayer(() => {

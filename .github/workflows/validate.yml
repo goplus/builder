@@ -57,6 +57,9 @@ jobs:
       - name: Build WASM
         run: ./build-wasm.sh
 
+      - name: Check game and course WASM imports
+        run: node --test ../tools/ispx/browser-imports.test.mjs ../tools/xgoexec-bundle/browser-imports.test.mjs
+
       - name: Run Vitest
         run: pnpm run test:coverage
 

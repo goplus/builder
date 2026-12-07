@@ -16,14 +16,48 @@ import (
 	"github.com/goplus/builder/tools/ai"
 )
 
+// wasmTransport implements [ai.Transport] using JavaScript's fetch API.
 type wasmTransport struct {
-	request js.Value
+	// endpoint is the URL for the AI interaction API.
+	endpoint string
+
+	// tokenProvider is a function that returns the auth token (without "Bearer ").
+	// It is called before each request. If it returns "", no auth header is sent.
+	tokenProvider func() string
 }
 
-// New creates a transport backed by a host function that takes a path, a JSON
-// body and an AbortSignal, and returns a Promise for the HTTP response.
-func New(request js.Value) ai.Transport {
-	return &wasmTransport{request: request}
+// Option is a function type for configuring the [wasmTransport].
+type Option func(*wasmTransport)
+
+// WithEndpoint sets a custom endpoint for the AI interaction API.
+func WithEndpoint(endpoint string) Option {
+	return func(t *wasmTransport) {
+		t.endpoint = endpoint
+	}
+}
+
+// WithTokenProvider sets a function that provides the Bearer token for
+// Authorization. The provider function will be called before each request to
+// get the current token. If the provider returns an empty string, no
+// Authorization header will be sent.
+func WithTokenProvider(provider func() string) Option {
+	return func(t *wasmTransport) {
+		t.tokenProvider = provider
+	}
+}
+
+// New creates a new [ai.Transport] suitable for Wasm environments. It uses
+// JavaScript interop (syscall/js) to make network requests. By default, it uses
+// "/api/ai-interaction" endpoint and sends no Authorization token.
+func New(opts ...Option) ai.Transport {
+	t := &wasmTransport{
+		endpoint:      "/api/ai-interaction",
+		tokenProvider: func() string { return "" },
+	}
+	for _, opt := range opts {
+		opt(t)
+	}
+	return t
 }
 
 // Interact implements [ai.Transport].
@@ -57,17 +91,35 @@ func (t *wasmTransport) Archive(ctx context.Context, turns []ai.Turn, existingAr
 	return resp, nil
 }
 
-// fetchAndParse calls the host and parses the JSON response into the target.
-func (t *wasmTransport) fetchAndParse(ctx context.Context, path string, body []byte, result any) error {
-	if err := ctx.Err(); err != nil {
-		return err
+// buildHeaders creates request headers with proper authentication.
+func (t *wasmTransport) buildHeaders() map[string]any {
+	headers := map[string]any{
+		"Content-Type": "application/json",
 	}
+	if t.tokenProvider != nil {
+		if token := t.tokenProvider(); token != "" {
+			headers["Authorization"] = "Bearer " + token
+		}
+	}
+	return headers
+}
+
+// fetchAndParse performs a fetch request and parses the JSON response into the target.
+func (t *wasmTransport) fetchAndParse(ctx context.Context, path string, body []byte, result any) error {
+	headers := t.buildHeaders()
+
 	jsAbortController := js.Global().Get("AbortController").New()
 	defer context.AfterFunc(ctx, func() {
 		jsAbortController.Call("abort")
 	})()
+	jsAbortSignal := jsAbortController.Get("signal")
 
-	jsResp, err := awaitPromise(ctx, t.request.Invoke(path, string(body), jsAbortController.Get("signal")))
+	jsResp, err := awaitPromise(ctx, js.Global().Call("fetch", t.endpoint+path, map[string]any{
+		"method":  "POST",
+		"headers": headers,
+		"body":    string(body),
+		"signal":  jsAbortSignal,
+	}))
 	if err != nil {
 		return fmt.Errorf("failed to fetch: %w", err)
 	}
