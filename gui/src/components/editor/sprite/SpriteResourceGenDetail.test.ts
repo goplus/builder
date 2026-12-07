@@ -2,12 +2,15 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { h, ref } from 'vue'
 import { setupAigcMock } from '@/models/spx/gen/aigc-mock' // Put me before importing `@/apis/aigc`
+import { initDayjs } from '@/setup/dayjs'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled, DefaultException } from '@/utils/exception'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
 import { makeSpxProject } from '@/models/spx/common/test'
+import { TaskType } from '@/apis/aigc'
 import { Costume } from '@/models/spx/costume'
+import { AnimationGen } from '@/models/spx/gen/animation-gen'
 import { CostumeGen } from '@/models/spx/gen/costume-gen'
 import { SpriteResourceGen } from '@/models/spx/gen/sprite-resource-gen'
 import { mockSaveFile } from '@/models/spx/gen/test-helpers'
@@ -16,6 +19,7 @@ import { UIConfigProvider } from '@/components/ui'
 import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
 
 const api = setupAigcMock()
+initDayjs()
 const i18n = createI18n({ lang: 'en' })
 const adoptMock = vi.fn()
 const messageErrorMock = vi.fn()
@@ -64,7 +68,12 @@ function mountDetail(draft: SpriteResourceGen) {
           CostumeSettingsInput: true,
           AnimationSettingsInput: true,
           AnimationVideoPreview: true,
-          GenLoading: { template: '<div class="gen-loading-stub"><slot /></div>' }
+          GenLoading: { template: '<div class="gen-loading-stub"><slot /></div>' },
+          GenerationGameLoading: {
+            props: ['visible', 'completed', 'cover'],
+            template:
+              '<div class="gen-game-loading-stub" :data-visible="visible" :data-completed="completed"><slot /></div>'
+          }
         }
       }
     }
@@ -79,7 +88,7 @@ describe('SpriteResourceGenDetail', () => {
     messageErrorMock.mockReset()
     renderableImage.value = 'blob:preview'
     renderableLoading.value = false
-    vi.spyOn(fileHelpers, 'getImageSize').mockResolvedValue({ width: 128, height: 128 })
+    vi.spyOn(fileHelpers, 'getImageSize').mockResolvedValue({ width: 512, height: 512 })
   })
 
   it('shows Generation failed and a Back button to restore the previous version on failed retry', async () => {
@@ -176,5 +185,45 @@ describe('SpriteResourceGenDetail', () => {
     resolveCreate(created)
     await finishing
     wrapper.unmount()
+  })
+
+  it('mounts GenerationGameLoading for animation generation across running and finished states', async () => {
+    const project = makeSpxProject()
+    const sprite = Sprite.create('Fox', '')
+    const defaultCostume = new Costume('default', mockFile('default.png'))
+    sprite.addCostume(defaultCostume)
+    project.addSprite(sprite)
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'Walking cycle' },
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
+    })
+    const draft = new SpriteResourceGen(i18n, project, gen)
+
+    let releaseVideo!: () => void
+    api.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* (_task, _params, defaultHandler) {
+      await new Promise<void>((resolve) => {
+        releaseVideo = resolve
+      })
+      yield* defaultHandler()
+    })
+
+    const wrapper = mountDetail(draft)
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('false')
+
+    const generating = gen.generateVideo()
+    await api.waitForTaskCount(1)
+    await flushPromises()
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('true')
+    expect(wrapper.find('.gen-game-loading-stub').text()).toContain('Generating animation...')
+
+    releaseVideo()
+    await generating
+    await flushPromises()
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('true')
+    wrapper.unmount()
+    draft.dispose()
+    project.dispose()
   })
 })

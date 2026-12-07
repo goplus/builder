@@ -9,6 +9,7 @@ import { UIButton, UIEmpty, UIError, UIIcon, UIImg, useConfirmDialog } from '@/c
 import { useAdoptSpriteResourceGen } from '@/components/asset'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
+import GenerationGameLoading from '@/components/asset/gen/common/GenerationGameLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettingsInput.vue'
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
@@ -144,16 +145,20 @@ const backToCurrentVersion = computed(() =>
         <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
           <template #default />
         </UIEmpty>
-        <GenLoading v-if="phase.status === 'running'" cover>
-          {{
-            $t(
-              gen instanceof CostumeGen
-                ? { en: 'Generating costume...', zh: '正在生成造型...' }
-                : { en: 'Generating animation...', zh: '正在生成动画...' }
-            )
-          }}
+        <GenLoading v-if="gen instanceof CostumeGen && phase.status === 'running'" cover>
+          {{ $t({ en: 'Generating costume...', zh: '正在生成造型...' }) }}
           {{ phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
         </GenLoading>
+        <GenerationGameLoading
+          v-else-if="!(gen instanceof CostumeGen)"
+          :key="gen.id"
+          cover
+          :visible="phase.status === 'running'"
+          :completed="phase.status === 'finished'"
+        >
+          {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+          {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
+        </GenerationGameLoading>
         <GenLoading v-if="gen.finishState.status === 'running'" cover>{{
           $t(
             gen instanceof CostumeGen
