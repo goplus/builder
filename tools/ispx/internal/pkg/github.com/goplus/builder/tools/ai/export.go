@@ -61,11 +61,9 @@ func init() {
 		},
 		Funcs: map[string]reflect.Value{
 			"DefaultKnowledgeBase":    reflect.ValueOf(q.DefaultKnowledgeBase),
-			"DefaultTransport":        reflect.ValueOf(q.DefaultTransport),
 			"PlayerOnCmd_":            reflect.ValueOf(q.PlayerOnCmd_),
 			"RetryAfterFromHeader":    reflect.ValueOf(q.RetryAfterFromHeader),
 			"SetDefaultKnowledgeBase": reflect.ValueOf(q.SetDefaultKnowledgeBase),
-			"SetDefaultTransport":     reflect.ValueOf(q.SetDefaultTransport),
 		},
 		TypedConsts: map[string]ixgo.TypedConst{},
 		UntypedConsts: map[string]ixgo.UntypedConst{

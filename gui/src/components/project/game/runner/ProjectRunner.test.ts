@@ -4,7 +4,9 @@ import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
 
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null }) }))
+vi.mock('@/stores/user', () => ({
+  useSignedIn: () => ({ username: null, ensureAccessToken: async () => 'test-token' })
+}))
 vi.mock('@/utils/img-rendering', async () => {
   const { ref } = await import('vue')
   return { useRenderableImageUrl: () => [ref(null), ref(false)] }
@@ -63,6 +65,9 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: () => {},
+      xbuilder_set_ai_interaction_request: () => {},
+      stopGame: async () => {},
       onGameError: () => {},
       onGameExit: () => {},
       onEngineCrash: () => {},
@@ -76,5 +81,52 @@ describe('ProjectRunner', () => {
     await (wrapper.vm as unknown as { run(): Promise<string> }).run()
 
     expect(events).toEqual(['start', 'startGame', 'log printed at the top level'])
+  })
+
+  it('keeps authorization in the host and closes the AI request capability when the game stops', async () => {
+    const fetch = vi.spyOn(window, 'fetch')
+    disposers.push(() => fetch.mockRestore())
+    const project = new GameProject()
+    project.stage.setCode('var player ai.Player')
+    vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A game')
+    const wrapper = mount(ProjectRunner, {
+      attachTo: document.body,
+      global: { mocks: { $t: (msg: { en: string }) => msg.en } },
+      props: { project }
+    })
+    disposers.push(() => wrapper.unmount())
+    const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+    const setRequest =
+      vi.fn<(request: (path: string, body: string, signal: AbortSignal) => Promise<Response>) => void>()
+    Object.assign(runnerWindow, {
+      initEngine: async () => {},
+      initGame: async () => {},
+      xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: () => {},
+      xbuilder_set_ai_interaction_request: setRequest,
+      onGameError: () => {},
+      onGameExit: () => {},
+      onEngineCrash: () => {},
+      startGame: async () => {},
+      stopGame: async () => {}
+    })
+    runnerWindow.dispatchEvent(new Event('runnerReady'))
+
+    const runner = wrapper.vm as unknown as { run(): Promise<string>; stop(): Promise<void> }
+    await runner.run()
+    const request = setRequest.mock.calls[0][0]
+    const signal = new AbortController().signal
+    fetch.mockClear().mockImplementation(async () => new Response('{}'))
+
+    await expect(request('/turns', '{}', signal)).resolves.toBeInstanceOf(Response)
+    const [url, init] = fetch.mock.calls[0]
+    expect(url.toString()).toBe('https://api.test/ai-interaction/turns')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-token')
+    expect(init).toMatchObject({ method: 'POST', body: '{}', credentials: 'omit', redirect: 'error' })
+    await expect(request('/other', '{}', signal)).rejects.toThrow('Unsupported AI Interaction request')
+
+    await runner.stop()
+    await expect(request('/archives', '{}', signal)).rejects.toBeDefined()
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })
