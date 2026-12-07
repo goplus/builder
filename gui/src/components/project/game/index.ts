@@ -113,17 +113,17 @@ export function usePublishProject() {
     /** The project's editable content and its corresponding revision. */
     project: GameProject,
     editing?: Editing,
-    genState?: Pick<GenState, 'hasDrafts'>
+    genState?: GenState
   ) {
-    if (genState?.hasDrafts) {
+    if (genState?.hasUnfinished) {
       await withConfirm({
         title: t({
-          en: 'Continue publishing with unfinished asset drafts?',
-          zh: '存在未完成的素材草稿，要继续发布吗？'
+          en: 'Continue publishing before finishing asset generation?',
+          zh: '还有素材未完成生成，要继续发布吗？'
         }),
         content: t({
-          en: 'Unfinished asset drafts will be included in the published project. You can continue publishing or finish them first.',
-          zh: '未完成的素材草稿将随项目一同发布。你可以继续发布，或先完成这些草稿。'
+          en: 'These unfinished assets will be included in the published project.',
+          zh: '这些未完成的素材也会随项目一起发布。'
         }),
         cancelText: t({ en: 'Cancel', zh: '取消' }),
         confirmText: t({ en: 'Continue', zh: '继续发布' })

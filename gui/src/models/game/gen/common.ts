@@ -115,6 +115,9 @@ export class Phase<R> {
     public state: PhaseState<R> = initialPhaseState
   ) {
     const reactiveThis = reactive(this) as this
+    // Memoize the exported state so transient transitions (`initial` / `running` / `failed`) keep returning the same
+    // `initialPhaseState` reference; otherwise passive task recovery settling to `failed` would trigger export
+    // watchers and falsely mark a viewer's `EditingMode.EffectFree` session dirty.
     this.exportedState = computed(() => {
       const { state } = reactiveThis
       if (
@@ -144,7 +147,7 @@ export class Phase<R> {
     } catch (err) {
       if (err instanceof Cancelled) {
         this.state = { status: 'failed', error: err }
-      } else if (err instanceof TaskInterruptedException) {
+      } else if (err instanceof TaskInaccessibleException) {
         this.state = {
           status: 'failed',
           error: new DefaultException({
@@ -235,15 +238,15 @@ export class TaskException extends Exception {
   }
 }
 
-export class TaskInterruptedException extends Exception {
-  name = 'TaskInterruptedException'
+export class TaskInaccessibleException extends Exception {
+  name = 'TaskInaccessibleException'
   userMessage: LocaleMessage = {
     en: 'Task was interrupted. Please try again.',
     zh: '任务已中断，请重试。'
   }
 
   constructor(public taskId: string) {
-    super(`[ID=${taskId}] task interrupted`)
+    super(`[ID=${taskId}] task inaccessible`)
   }
 }
 
@@ -273,7 +276,7 @@ export type TaskSerialized<T extends TaskType> = {
 /** `Task` manages the lifecycle and state of an AIGC task. */
 export class Task<T extends TaskType> extends Disposable {
   /** Runtime flag set when the task is inaccessible on the server (e.g. expired or owned by another user). */
-  private interrupted = false
+  private inaccessible = false
 
   constructor(
     private type: T,
@@ -297,7 +300,7 @@ export class Task<T extends TaskType> extends Disposable {
   private async waitForCompletion(signal: AbortSignal, reporter?: ProgressReporter) {
     const data = this.data
     if (data == null) throw new Error('task not started')
-    if (this.interrupted) throw new TaskInterruptedException(data.id)
+    if (this.inaccessible) throw new TaskInaccessibleException(data.id)
     if (reporter != null && !isTerminalTaskStatus(data.status)) {
       const elapsed = Date.now() - new Date(data.createdAt).getTime()
       const taskDurationMs = taskDurations[this.type] * 1000
@@ -331,8 +334,8 @@ export class Task<T extends TaskType> extends Disposable {
         }
       } catch (err) {
         if (isTaskInaccessible(err)) {
-          this.interrupted = true
-          throw new TaskInterruptedException(data.id)
+          this.inaccessible = true
+          throw new TaskInaccessibleException(data.id)
         }
         throw err
       }
@@ -347,7 +350,7 @@ export class Task<T extends TaskType> extends Disposable {
   /** Start task with given parameters. */
   async start(params: TaskParams<T>) {
     const signal = this.getSignal()
-    this.interrupted = false
+    this.inaccessible = false
     this.data = await this.apis.createTask(this.type, params, signal)
   }
 
@@ -358,13 +361,13 @@ export class Task<T extends TaskType> extends Disposable {
    * - No exception will be thrown even if the cancellation request fails.
    */
   async tryCancel() {
-    if (this.data == null || isTerminalTaskStatus(this.data.status) || this.interrupted) return
+    if (this.data == null || isTerminalTaskStatus(this.data.status) || this.inaccessible) return
     const id = this.data.id
     // We are not using `this.getSignal()` here to avoid aborting the "task cancellation" request itself when task is disposed.
     // It is usual to call `dispose()` right after calling `tryCancel()` and we should not increase the burden of the caller.
     await this.apis.cancelTask(id).catch((err) => {
       if (isTaskInaccessible(err)) {
-        this.interrupted = true
+        this.inaccessible = true
         return
       }
       capture(err, `failed to cancel task ${id}`)

@@ -128,27 +128,27 @@ describe('GenState', () => {
     })
   })
 
-  describe('hasDrafts', () => {
-    it('tracks unfinished sprite and backdrop drafts', () => {
+  describe('hasUnfinished', () => {
+    it('tracks unfinished sprite and backdrop generations', () => {
       const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
       const genState = new GenState(i18n, project)
 
-      expect(genState.hasDrafts).toBe(false)
+      expect(genState.hasUnfinished).toBe(false)
 
       const spriteGen = new SpriteGen(i18n, project, { settings: { name: 'Hero' } })
       genState.addSprite(spriteGen)
-      expect(genState.hasDrafts).toBe(true)
+      expect(genState.hasUnfinished).toBe(true)
 
       genState.removeSprite(spriteGen.id)
-      expect(genState.hasDrafts).toBe(false)
+      expect(genState.hasUnfinished).toBe(false)
 
       const backdropGen = new BackdropGen(i18n, project, { settings: { name: 'Forest' } })
       genState.addBackdrop(backdropGen)
-      expect(genState.hasDrafts).toBe(true)
+      expect(genState.hasUnfinished).toBe(true)
 
       genState.removeBackdrop(backdropGen.id)
-      expect(genState.hasDrafts).toBe(false)
+      expect(genState.hasUnfinished).toBe(false)
     })
   })
 })

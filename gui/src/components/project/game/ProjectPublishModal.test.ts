@@ -117,7 +117,7 @@ function makeProject() {
 function mountModal(project: GameProject, inEditor = true) {
   const editing = inEditor
     ? new Editing(
-        project,
+        Object.assign(Object.create(project), { export: vi.fn().mockResolvedValue({ metadata: {}, files: {} }) }),
         { load: vi.fn(), save: vi.fn() },
         { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
         () => true,
@@ -125,7 +125,7 @@ function mountModal(project: GameProject, inEditor = true) {
       )
     : undefined
   const writeToCloud = editing == null ? null : vi.spyOn(editing, 'writeToCloud')
-  const exportProject = editing == null ? null : vi.spyOn(editing, 'exportProject')
+  const exportProject = editing == null ? null : vi.mocked(editing.project.export)
   const wrapper = mount(ProjectPublishModal, {
     props: {
       project,

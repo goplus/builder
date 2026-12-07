@@ -7,7 +7,7 @@ import { ProgressReporter } from '@/utils/progress'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { TaskErrorReason, TaskEventType, TaskStatus, TaskType, type TaskParams } from '@/apis/aigc'
 import { setupAigcMock } from './aigc-mock'
-import { majorityOf, Phase, Task, TaskException, TaskInterruptedException } from './common'
+import { majorityOf, Phase, Task, TaskException, TaskInaccessibleException } from './common'
 
 const aigcMock = setupAigcMock()
 
@@ -222,13 +222,13 @@ describe('majorityOf', () => {
   })
 })
 
-describe('interrupted tasks', () => {
+describe('inaccessible tasks', () => {
   beforeEach(() => {
     aigcMock.reset()
   })
 
   it.each([ApiExceptionCode.errorNotFound, ApiExceptionCode.errorUnauthorized])(
-    'throws TaskInterruptedException on %s, short-circuits retries, and skips later cancellation',
+    'throws TaskInaccessibleException on %s, short-circuits retries, and skips later cancellation',
     async (code) => {
       const captureSpy = vi.spyOn(exceptionUtils, 'capture')
       const task = new Task(TaskType.GenerateCostume)
@@ -246,12 +246,12 @@ describe('interrupted tasks', () => {
       } catch (err) {
         caught = err
       }
-      expect(caught).toBeInstanceOf(TaskInterruptedException)
-      expect((caught as TaskInterruptedException).userMessage).toEqual({
+      expect(caught).toBeInstanceOf(TaskInaccessibleException)
+      expect((caught as TaskInaccessibleException).userMessage).toEqual({
         en: 'Task was interrupted. Please try again.',
         zh: '任务已中断，请重试。'
       })
-      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInaccessibleException)
       expect(aigcMock.subscribeTaskEvents).toHaveBeenCalledTimes(1)
 
       await task.tryCancel()
@@ -263,7 +263,7 @@ describe('interrupted tasks', () => {
   )
 
   it.each([ApiExceptionCode.errorNotFound, ApiExceptionCode.errorUnauthorized])(
-    'ignores %s in tryCancel without capturing to Sentry and marks task interrupted',
+    'ignores %s in tryCancel without capturing to Sentry and marks task inaccessible',
     async (code) => {
       const captureSpy = vi.spyOn(exceptionUtils, 'capture')
       const task = new Task(TaskType.GenerateCostume)
@@ -280,7 +280,7 @@ describe('interrupted tasks', () => {
 
       await task.tryCancel()
       expect(aigcMock.cancelTask).toHaveBeenCalledTimes(1)
-      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInaccessibleException)
       captureSpy.mockRestore()
       task.dispose()
     }
@@ -306,7 +306,7 @@ describe('interrupted tasks', () => {
     expect(exportComputations).toBe(1)
 
     await expect(phase.run((reporter) => task.untilCompleted(reporter) as Promise<any>)).rejects.toBeInstanceOf(
-      TaskInterruptedException
+      TaskInaccessibleException
     )
     expect(phase.state.status).toBe('failed')
     if (phase.state.status !== 'failed') throw new Error('expected failed state')

@@ -100,7 +100,7 @@ export class GenState extends Disposable {
     return this.getGenPos(AssetType.Backdrop, gen)
   }
 
-  get hasDrafts() {
+  get hasUnfinished() {
     return this.sprites.length > 0 || this.backdrops.length > 0
   }
 

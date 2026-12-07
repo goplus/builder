@@ -168,7 +168,7 @@ export class Editing extends Disposable {
   }
 
   constructor(
-    private project: IProject,
+    readonly project: IProject,
     private cloudHelpers: CloudHelpers,
     private localCacheHelper: ILocalCache,
     private isOnline: WatchSource<boolean>,
@@ -197,11 +197,6 @@ export class Editing extends Disposable {
       signal.throwIfAborted()
       return this.localCacheHelper.clear()
     })
-  }
-
-  /** Export the full editable project, including editor-only state such as generation drafts. */
-  exportProject(signal?: AbortSignal) {
-    return this.project.export(signal)
   }
 
   /** Apply committed metadata and refresh any pending local draft when its base revision advances. */

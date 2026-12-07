@@ -16,7 +16,7 @@ import { updateProjectMetadata, writeProject } from '../write'
 
 const props = defineProps<{
   project: GameProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'exportProject' | 'writeToCloud'>
+  editing?: Editing
   visible: boolean
 }>()
 
@@ -82,8 +82,8 @@ const handleSubmit = useMessageHandle(
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
     await writeProject(project, editing, async (applyWriteMetadata) => {
-      // Export the full editor project (including generation drafts) so publishing preserves drafts in cloud.
-      const serialized = editing != null ? await editing.exportProject(signal) : await project.export(signal)
+      // Export the full editor project (including unfinished generations) so publishing preserves them in cloud.
+      const serialized = await (editing?.project ?? project).export(signal)
       const { metadata } = await cloudHelpers.save(serialized)
       applyWriteMetadata(metadata)
       const updated = await updateProjectMetadata(project, {
