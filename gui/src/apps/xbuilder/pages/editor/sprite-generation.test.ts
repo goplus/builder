@@ -6,12 +6,23 @@ import { createI18n } from '@/utils/i18n'
 import { TaskType } from '@/apis/aigc'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
+import { Costume } from '@/models/spx/costume'
 import { AnimationGen } from '@/models/spx/gen/animation-gen'
 import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import { mockSaveFile } from '@/models/spx/gen/test-helpers'
+import { Sprite } from '@/models/spx/sprite'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
 
 const api = setupAigcMock()
+
+function makeFoxSprite(size = 512) {
+  const sprite = Sprite.create('Fox', '')
+  const img = fromText('fox.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`, {
+    meta: { imgSize: { width: size, height: size } }
+  })
+  sprite.addCostume(new Costume('default', img))
+  return sprite
+}
 
 describe('sprite generation', () => {
   setupPageTests()
@@ -21,8 +32,8 @@ describe('sprite generation', () => {
     await signIn()
     mockSaveFile()
     vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
-      fromText('fox.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"/>', {
-        meta: { universalUrl: url, imgSize: { width: 64, height: 64 } }
+      fromText('fox.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"/>', {
+        meta: { universalUrl: url, imgSize: { width: 512, height: 512 } }
       })
     )
   })
@@ -43,6 +54,7 @@ describe('sprite generation', () => {
     await vi.waitFor(() => expect(modal.findAll('[aria-label="Sprite image item"] img')).toHaveLength(4))
     await modal.get('[aria-label="Sprite image item"]').trigger('click')
     await modal.get('[aria-label="Add sprite"]').trigger('click')
+
     const project = wrapper.getComponent(EditorContextProvider).props('project')
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     const [sprite] = project.sprites
@@ -61,20 +73,11 @@ describe('sprite generation', () => {
     expect(wrapper.findAll('[aria-label^="Costume generation item"]')).toHaveLength(1)
   })
 
-  /** Opens a sprite with one applied animation and shows a second generated animation ready to apply. */
   async function openSecondAnimationDraft() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
     const { project, state } = wrapper.getComponent(EditorContextProvider).props()
-    vi.mocked(cloud.createFileWithUniversalUrl).mockImplementation((url) =>
-      fromText('fox.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"/>', {
-        meta: { universalUrl: url, imgSize: { width: 512, height: 512 } }
-      })
-    )
-    const gen = new SpriteGen(createI18n({ lang: 'en' }), project, { settings: { name: 'Fox', description: 'A fox' } })
-    await gen.genImages()
-    gen.setImageIndex(0)
-    const sprite = await gen.finishWithDefaultCostume()
+    const sprite = makeFoxSprite()
     await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     state.selectSprite(sprite.id)
     const resources = state.genState.spriteResources
@@ -118,9 +121,8 @@ describe('sprite generation', () => {
   it('keeps another animation selected while a generated animation is being applied', async () => {
     const { wrapper, sprite, detailName } = await openSecondAnimationDraft()
     let extract = () => {}
-    const extracting = new Promise<void>((resolve) => (extract = resolve))
     api.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
-      await extracting
+      await new Promise<void>((resolve) => (extract = resolve))
       yield* defaultHandler()
     })
     await wrapper.get('[aria-label="Apply result"]').trigger('click')
@@ -137,10 +139,7 @@ describe('sprite generation', () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
     const { project, state } = wrapper.getComponent(EditorContextProvider).props()
-    const gen = new SpriteGen(createI18n({ lang: 'en' }), project, { settings: { name: 'Fox', description: 'A fox' } })
-    await gen.genImages()
-    gen.setImageIndex(0)
-    const sprite = await gen.finishWithDefaultCostume()
+    const sprite = makeFoxSprite(64)
     await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     await state.history.doAction({ name: { en: 'Move sprite', zh: '移动精灵' } }, () => sprite.setX(10))
     await state.history.undo()

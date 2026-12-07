@@ -13,9 +13,7 @@ vi.mock('@/utils/exception', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/exception')>()),
   useMessageHandle: (fn: (...args: unknown[]) => unknown) => ({ fn, isLoading: { value: false } })
 }))
-vi.mock('../..', () => ({
-  useRenameAnimationGen: () => vi.fn()
-}))
+vi.mock('../..', () => ({ useRenameAnimationGen: () => vi.fn() }))
 
 function makeGen(id: string, status: 'initial' | 'running' | 'finished' | 'failed') {
   return reactive({
@@ -33,9 +31,8 @@ function makeGen(id: string, status: 'initial' | 'running' | 'finished' | 'faile
 }
 
 describe('AnimationGenPreview', () => {
-  it('keeps GenerationGameLoading mounted with completed=true when video generation finishes so an active game can celebrate', async () => {
+  it('transitions GenerationGameLoading to completed=true on finish and remounts when switching AnimationGen', async () => {
     const gen = makeGen('a', 'running')
-
     const wrapper = shallowMount(AnimationGenPreview, {
       props: { gen: gen as unknown as AnimationGen },
       global: {
@@ -47,10 +44,8 @@ describe('AnimationGenPreview', () => {
       }
     })
 
-    const loadingDuringRun = wrapper.findComponent(GenerationGameLoading)
-    expect(loadingDuringRun.exists()).toBe(true)
-    expect(loadingDuringRun.props('visible')).toBe(true)
-    expect(loadingDuringRun.props('completed')).toBe(false)
+    const firstLoading = wrapper.getComponent(GenerationGameLoading)
+    expect(firstLoading.props()).toMatchObject({ visible: true, completed: false })
 
     gen.video = fromBlob('walk.mp4', new Blob(['video'], { type: 'video/mp4' }))
     gen.framesConfig = { startTime: 0, duration: 1000, interval: 100 }
@@ -58,31 +53,11 @@ describe('AnimationGenPreview', () => {
     // Wait for AnimationGenPreview to update props after generation finishes.
     await nextTick()
 
-    const loadingAfterFinish = wrapper.findComponent(GenerationGameLoading)
-    expect(loadingAfterFinish.exists()).toBe(true)
-    expect(loadingAfterFinish.props('visible')).toBe(false)
-    expect(loadingAfterFinish.props('completed')).toBe(true)
+    expect(wrapper.getComponent(GenerationGameLoading).props()).toMatchObject({ visible: false, completed: true })
     expect(wrapper.findComponent(AnimationVideoPreview).exists()).toBe(true)
-  })
 
-  it('remounts GenerationGameLoading when switching to another AnimationGen so game state never leaks across animations', async () => {
-    const runningGen = makeGen('a', 'running')
-    const finishedGen = makeGen('b', 'finished')
-
-    const wrapper = shallowMount(AnimationGenPreview, {
-      props: { gen: runningGen as unknown as AnimationGen },
-      global: {
-        stubs: {
-          GenPreview: { template: '<div><slot name="ops" /><slot /></div>' },
-          PreviewWithCheckerboardBg: { template: '<div><slot /></div>' }
-        },
-        plugins: [createI18n({ lang: 'en' }), createRadar()]
-      }
-    })
-
-    const firstInstance = wrapper.getComponent(GenerationGameLoading).vm
-    await wrapper.setProps({ gen: finishedGen as unknown as AnimationGen })
-    const secondInstance = wrapper.getComponent(GenerationGameLoading).vm
-    expect(secondInstance).not.toBe(firstInstance)
+    const firstInstance = firstLoading.vm
+    await wrapper.setProps({ gen: makeGen('b', 'finished') as unknown as AnimationGen })
+    expect(wrapper.getComponent(GenerationGameLoading).vm).not.toBe(firstInstance)
   })
 })

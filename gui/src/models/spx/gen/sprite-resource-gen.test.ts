@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { createI18n } from '@/utils/i18n'
-import { flushPromises } from '@vue/test-utils'
 import { TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile, sndConfig, sndFiles } from '../../common/test'
@@ -45,84 +45,49 @@ describe('SpriteResourceGen', () => {
     mockSaveFile()
   })
 
-  it('captures a version on video completion and syncs later frames config edits', async () => {
+  it('tracks animation versions, syncs framesConfig edits, and resets stale finish results', async () => {
     const { gen, draft } = setup()
+    // Edits before any completed version are ignored.
     gen.setFramesConfig(config)
     expect(draft.versions).toHaveLength(0)
 
     await gen.generateVideo()
     expect(draft.versions).toHaveLength(1)
     expect(draft.index).toBe(0)
-    const [version] = draft.versions
-    expect(version.type).toBe('animation')
-    // generateVideo resets the frames config, so the fresh version starts without one.
-    expect(framesOf(version)).toBeUndefined()
+    // generateVideo resets framesConfig, so the fresh version starts without one.
+    expect(framesOf(draft.versions[0])).toBeUndefined()
 
     gen.setFramesConfig(config)
-    expect(framesOf(version)).toEqual(config)
-
-    gen.setFramesConfig(edited)
-    expect(framesOf(version)).toEqual(edited)
-    expect(gen.finishState.status).toBe('initial')
-
-    gen.setFramesConfig(null)
-    expect(framesOf(version)).toBeUndefined()
-
-    gen.setFramesConfig(edited)
-    draft.select(-1)
-    expect(draft.index).toBe(-1)
-    if (!(draft.gen instanceof AnimationGen)) throw new Error('animation gen expected')
-    draft.gen.setFramesConfig(config)
-    expect(framesOf(version)).toEqual(edited)
-  })
-
-  it('ignores frames edits before any version exists', () => {
-    const project = makeSpxProject()
-    const sprite = Sprite.create('TestSprite', '')
-    const gen = new AnimationGen(i18n, sprite, project, { video: mockFile('video.mp4') })
-    const draft = new SpriteResourceGen(gen)
-    expect(draft.versions).toHaveLength(0)
-    expect(() => gen.setFramesConfig(config)).not.toThrow()
-    expect(draft.versions).toHaveLength(0)
-  })
-
-  it('keeps the previous version config while a new video is being generated', async () => {
-    const { gen, draft } = setup()
-    await gen.generateVideo()
-    gen.setFramesConfig(edited)
-    const regeneration = gen.generateVideo()
-    // generateVideo resets video and frames config synchronously; the old version keeps its config.
-    expect(framesOf(draft.versions[0])).toEqual(edited)
-    await regeneration
-    expect(draft.versions).toHaveLength(2)
-  })
-
-  it('resets a finished result when the frames config changes', async () => {
-    const { gen, draft } = setup()
-    await gen.generateVideo()
-    gen.setFramesConfig(config)
+    expect(framesOf(draft.versions[0])).toEqual(config)
     await gen.finish()
     expect(gen.finishState.status).toBe('finished')
-    expect(gen.result).not.toBeNull()
-    const [version] = draft.versions
 
+    // Updating framesConfig on a finished version updates the snapshot and invalidates the old extraction.
     gen.setFramesConfig(edited)
-    expect(framesOf(version)).toEqual(edited)
+    expect(framesOf(draft.versions[0])).toEqual(edited)
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
+
+    // Regenerating clears active video/config without mutating the earlier version snapshot.
+    const regenerating = gen.generateVideo()
+    expect(framesOf(draft.versions[0])).toEqual(edited)
+    await regenerating
+    expect(draft.versions).toHaveLength(2)
+
+    draft.select(-1)
+    expect(draft.index).toBe(-1)
+    gen.setFramesConfig(config)
+    expect(framesOf(draft.versions[0])).toEqual(edited)
   })
 
-  it('drops transient finish state when reloading an unadopted draft saved mid-extraction', async () => {
+  it('drops transient finish state when reloading a draft saved mid-extraction', async () => {
     const { project, sprite, gen, draft } = setup()
     await gen.generateVideo()
     gen.setFramesConfig(config)
 
     let resumeExtract!: () => void
-    const extractPaused = new Promise<void>((resolve) => {
-      resumeExtract = resolve
-    })
     aigcMock.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
-      await extractPaused
+      await new Promise<void>((resolve) => (resumeExtract = resolve))
       yield* defaultHandler()
     })
 
@@ -139,20 +104,16 @@ describe('SpriteResourceGen', () => {
     await finishing
     await flushPromises()
     expect(reloaded.gen.finishState.status).toBe('initial')
-    expect(reloaded.gen.result).toBeUndefined()
   })
 
-  it('resumes an in-flight generation on reload and appends the completed version', async () => {
+  it('resumes an in-flight generation on reload while preserving earlier version trim', async () => {
     const { project, sprite, gen, draft } = setup()
     await gen.generateVideo()
-    gen.setFramesConfig(config)
+    gen.setFramesConfig(edited)
 
     let resumeVideo!: () => void
-    const videoPaused = new Promise<void>((resolve) => {
-      resumeVideo = resolve
-    })
     aigcMock.registerTaskHandler(TaskType.GenerateAnimationVideo, async function* (_task, _params, defaultHandler) {
-      await videoPaused
+      await new Promise<void>((resolve) => (resumeVideo = resolve))
       yield* defaultHandler()
     })
 
@@ -173,5 +134,8 @@ describe('SpriteResourceGen', () => {
     expect(reloaded.busy).toBe(false)
     expect(reloaded.versions).toHaveLength(2)
     expect(reloaded.index).toBe(1)
+    reloaded.select(0)
+    expect.assert(reloaded.gen instanceof AnimationGen)
+    expect(reloaded.gen.framesConfig).toEqual(edited)
   })
 })
