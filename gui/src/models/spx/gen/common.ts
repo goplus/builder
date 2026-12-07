@@ -1,3 +1,4 @@
+import { computed, reactive, toValue, type ComputedRef } from 'vue'
 import { ActionException, Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
 import { Disposable, mergeSignals, promiseForSignal } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
@@ -99,18 +100,41 @@ export function mapPhaseResult<R, T>(serialized: PhaseSerialized<R>, fn: (input:
   return { state: { ...state, result: fn(state.result) }, actionName }
 }
 
+const initialPhaseState: PhaseState<never> = { status: 'initial' }
+
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
+  private exportedState: ComputedRef<PhaseState<R>>
+
   constructor(
     /**
      * The name of the action being tracked, used for error messages.
      * For example, "generate video" or "extract frames".
      */
     private actionName: LocaleMessage,
-    public state: PhaseState<R> = { status: 'initial' }
-  ) {}
+    public state: PhaseState<R> = initialPhaseState
+  ) {
+    const reactiveThis = reactive(this) as this
+    this.exportedState = computed(() => {
+      const { state } = reactiveThis
+      if (
+        // It is complex to serialize the error (exception) object, so we choose not to save the failed state.
+        // Using `initial` state instead to allow users to retry the action.
+        state.status === 'failed' ||
+        // We also opt not to save the running state, as it is not feasible for Phase to resume the running process (for example, calling an API).
+        // Instead, we save it as the `initial` state, allowing the caller to determine whether to recover the process,
+        // which will then set the phase state back to `running`.
+        state.status === 'running' ||
+        state.status === 'initial'
+      ) {
+        return initialPhaseState
+      }
+      return state
+    })
+    return reactiveThis
+  }
   reset() {
-    this.state = { status: 'initial' }
+    this.state = initialPhaseState
   }
   private async _track(promise: Promise<R>): Promise<R> {
     try {
@@ -166,19 +190,7 @@ export class Phase<R> {
   }
 
   export(): PhaseSerialized<R> {
-    let { state, actionName } = this
-    if (
-      // It is complex to serialize the error (exception) object, so we choose not to save the failed state.
-      // Using `initial` state instead to allow users to retry the action.
-      state.status === 'failed' ||
-      // We also opt not to save the running state, as it is not feasible for Phase to resume the running process (for example, calling an API).
-      // Instead, we save it as the `initial` state, allowing the caller to determine whether to recover the process,
-      // which will then set the phase state back to `running`.
-      state.status === 'running'
-    ) {
-      state = { status: 'initial' }
-    }
-    return { state, actionName }
+    return { state: toValue(this.exportedState), actionName: this.actionName }
   }
 }
 
@@ -226,16 +238,20 @@ export class TaskException extends Exception {
 export class TaskInterruptedException extends Exception {
   name = 'TaskInterruptedException'
   userMessage: LocaleMessage = {
-    en: 'task was interrupted, please try again',
-    zh: '任务已中断，请重试'
+    en: 'Task was interrupted. Please try again.',
+    zh: '任务已中断，请重试。'
   }
 
-  constructor(
-    public taskId: string,
-    public cause: unknown = null
-  ) {
+  constructor(public taskId: string) {
     super(`[ID=${taskId}] task interrupted`)
   }
+}
+
+function isTaskInaccessible(err: unknown) {
+  return (
+    err instanceof ApiException &&
+    (err.code === ApiExceptionCode.errorNotFound || err.code === ApiExceptionCode.errorUnauthorized)
+  )
 }
 
 /** Estimated duration (in seconds) for each task type. null means duration is unknown. */
@@ -256,7 +272,7 @@ export type TaskSerialized<T extends TaskType> = {
 
 /** `Task` manages the lifecycle and state of an AIGC task. */
 export class Task<T extends TaskType> extends Disposable {
-  /** Runtime flag set when the server can no longer find the task (e.g. another user's published draft). */
+  /** Runtime flag set when the task is inaccessible on the server (e.g. expired or owned by another user). */
   private interrupted = false
 
   constructor(
@@ -314,9 +330,9 @@ export class Task<T extends TaskType> extends Disposable {
           if (isTerminalTaskStatus(data.status)) break
         }
       } catch (err) {
-        if (err instanceof ApiException && err.code === ApiExceptionCode.errorNotFound) {
+        if (isTaskInaccessible(err)) {
           this.interrupted = true
-          throw new TaskInterruptedException(data.id, err)
+          throw new TaskInterruptedException(data.id)
         }
         throw err
       }
@@ -347,7 +363,7 @@ export class Task<T extends TaskType> extends Disposable {
     // We are not using `this.getSignal()` here to avoid aborting the "task cancellation" request itself when task is disposed.
     // It is usual to call `dispose()` right after calling `tryCancel()` and we should not increase the burden of the caller.
     await this.apis.cancelTask(id).catch((err) => {
-      if (err instanceof ApiException && err.code === ApiExceptionCode.errorNotFound) {
+      if (isTaskInaccessible(err)) {
         this.interrupted = true
         return
       }

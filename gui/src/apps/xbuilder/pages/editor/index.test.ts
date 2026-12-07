@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
+import * as aigcApis from '@/apis/aigc'
+import { TaskStatus, TaskType } from '@/apis/aigc'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
@@ -9,10 +12,13 @@ import * as releaseApis from '@/apis/project-release'
 import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
+import { Task } from '@/models/spx/gen/common'
 import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
+
+vi.mock('@/apis/aigc', { spy: true })
 
 describe('editor', () => {
   setupPageTests()
@@ -102,7 +108,14 @@ describe('editor', () => {
 
     editor.genState.addSprite(
       new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
-        settings: { name: 'Hero', description: 'Brave knight' }
+        settings: { name: 'Hero', description: 'Brave knight' },
+        genImagesTask: new Task(TaskType.GenerateCostume, {
+          id: 'task-hero-1',
+          type: TaskType.GenerateCostume,
+          status: TaskStatus.Processing,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z'
+        })
       })
     )
     await vi.waitFor(() => expect(editor.editing.dirty).toBe(true))
@@ -146,12 +159,42 @@ describe('editor', () => {
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
     wrapper.unmount()
 
-    // Non-owner opening the published project sees the preserved draft.
+    // Signed-in non-owner gets 404 on task restore: sees interrupted message without dirtying the project.
+    vi.mocked(aigcApis.subscribeTaskEvents).mockImplementationOnce(async function* () {
+      await Promise.resolve()
+      throw new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+        req: new Request('https://example.com/aigc/tasks/task-hero-1/events')
+      })
+    })
     await signIn({}, 'bob')
     const { wrapper: viewerWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('state')
     await vi.waitFor(() =>
       expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
     )
+    await vi.waitFor(() => expect(getViewerEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
+    expect(getViewerEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+      'Could not continue to generate sprite images. Please try again.'
+    )
+    expect(getViewerEditor().editing.dirty).toBe(false)
+    viewerWrapper.unmount()
+
+    // Signed-out visitor gets 401 on task restore: sees interrupted message without dirtying the project.
+    vi.mocked(aigcApis.subscribeTaskEvents).mockImplementationOnce(async function* () {
+      await Promise.resolve()
+      throw new ApiException(ApiExceptionCode.errorUnauthorized, 'unauthorized', {
+        req: new Request('https://example.com/aigc/tasks/task-hero-1/events')
+      })
+    })
+    localStorage.removeItem('builder-user')
+    const { wrapper: guestWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(guestWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true))
+    await vi.waitFor(() => expect(getGuestEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
+    expect(getGuestEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+      'Could not continue to generate sprite images. Please try again.'
+    )
+    expect(getGuestEditor().editing.dirty).toBe(false)
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {

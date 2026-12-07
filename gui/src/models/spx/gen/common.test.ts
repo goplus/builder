@@ -1,5 +1,7 @@
+import { computed } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { promiseForSignal } from '@/utils/disposable'
+import * as exceptionUtils from '@/utils/exception'
 import { Cancelled, DefaultException } from '@/utils/exception'
 import { ProgressReporter } from '@/utils/progress'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
@@ -225,7 +227,67 @@ describe('interrupted tasks', () => {
     aigcMock.reset()
   })
 
-  it('throws TaskInterruptedException on 404, short-circuits retries, and skips later cancellation', async () => {
+  it.each([ApiExceptionCode.errorNotFound, ApiExceptionCode.errorUnauthorized])(
+    'throws TaskInterruptedException on %s, short-circuits retries, and skips later cancellation',
+    async (code) => {
+      const captureSpy = vi.spyOn(exceptionUtils, 'capture')
+      const task = new Task(TaskType.GenerateCostume)
+      await task.start(costumeParams)
+      aigcMock.injectErrorOnce(
+        'subscribeTaskEvents',
+        new ApiException(code, 'task inaccessible', {
+          req: new Request('https://example.com/aigc/tasks/missing/events')
+        })
+      )
+
+      let caught: unknown
+      try {
+        await task.untilCompleted()
+      } catch (err) {
+        caught = err
+      }
+      expect(caught).toBeInstanceOf(TaskInterruptedException)
+      expect((caught as TaskInterruptedException).userMessage).toEqual({
+        en: 'Task was interrupted. Please try again.',
+        zh: '任务已中断，请重试。'
+      })
+      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+      expect(aigcMock.subscribeTaskEvents).toHaveBeenCalledTimes(1)
+
+      await task.tryCancel()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect(captureSpy).not.toHaveBeenCalled()
+      captureSpy.mockRestore()
+      task.dispose()
+    }
+  )
+
+  it.each([ApiExceptionCode.errorNotFound, ApiExceptionCode.errorUnauthorized])(
+    'ignores %s in tryCancel without capturing to Sentry and marks task interrupted',
+    async (code) => {
+      const captureSpy = vi.spyOn(exceptionUtils, 'capture')
+      const task = new Task(TaskType.GenerateCostume)
+      await task.start(costumeParams)
+      vi.mocked(aigcMock.cancelTask).mockRejectedValueOnce(
+        new ApiException(code, 'task inaccessible', {
+          req: new Request('https://example.com/aigc/tasks/missing/cancellation')
+        })
+      )
+
+      await task.tryCancel()
+      expect(aigcMock.cancelTask).toHaveBeenCalledTimes(1)
+      expect(captureSpy).not.toHaveBeenCalled()
+
+      await task.tryCancel()
+      expect(aigcMock.cancelTask).toHaveBeenCalledTimes(1)
+      await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
+      captureSpy.mockRestore()
+      task.dispose()
+    }
+  )
+
+  it('records an interrupted DefaultException derived from Phase actionName without re-triggering transient export', async () => {
+    const captureSpy = vi.spyOn(exceptionUtils, 'capture')
     const task = new Task(TaskType.GenerateCostume)
     await task.start(costumeParams)
     aigcMock.injectErrorOnce(
@@ -234,28 +296,16 @@ describe('interrupted tasks', () => {
         req: new Request('https://example.com/aigc/tasks/missing/events')
       })
     )
+    const phase = new Phase<string>({ en: 'generate costume image', zh: '生成造型图片' })
+    let exportComputations = 0
+    const exported = computed(() => {
+      exportComputations += 1
+      return phase.export()
+    })
+    expect(exported.value.state).toEqual({ status: 'initial' })
+    expect(exportComputations).toBe(1)
 
-    await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
-    await expect(task.untilCompleted()).rejects.toBeInstanceOf(TaskInterruptedException)
-    expect(aigcMock.subscribeTaskEvents).toHaveBeenCalledTimes(1)
-
-    await task.tryCancel()
-    expect(aigcMock.cancelTask).not.toHaveBeenCalled()
-    task.dispose()
-  })
-
-  it('records an interrupted DefaultException derived from Phase actionName', async () => {
-    const task = new Task(TaskType.GenerateCostume)
-    await task.start(costumeParams)
-    aigcMock.injectErrorOnce(
-      'subscribeTaskEvents',
-      new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
-        req: new Request('https://example.com/aigc/tasks/missing/events')
-      })
-    )
-    const phase = new Phase<unknown>({ en: 'generate costume image', zh: '生成造型图片' })
-
-    await expect(phase.run((reporter) => task.untilCompleted(reporter))).rejects.toBeInstanceOf(
+    await expect(phase.run((reporter) => task.untilCompleted(reporter) as Promise<any>)).rejects.toBeInstanceOf(
       TaskInterruptedException
     )
     expect(phase.state.status).toBe('failed')
@@ -265,6 +315,18 @@ describe('interrupted tasks', () => {
       en: 'Could not continue to generate costume image. Please try again.',
       zh: '生成造型图片中断，请重试。'
     })
+    expect(captureSpy).not.toHaveBeenCalled()
+    expect(exported.value.state).toEqual({ status: 'initial' })
+    expect(exportComputations).toBe(1)
+
+    await phase.track(Promise.resolve('done'))
+    expect(exported.value.state).toEqual({ status: 'finished', result: 'done' })
+    expect(exportComputations).toBe(2)
+
+    phase.reset()
+    expect(exported.value.state).toEqual({ status: 'initial' })
+    expect(exportComputations).toBe(3)
+    captureSpy.mockRestore()
     task.dispose()
   })
 })
