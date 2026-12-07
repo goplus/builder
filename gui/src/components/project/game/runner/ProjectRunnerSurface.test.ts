@@ -175,6 +175,30 @@ function mountSurface(locale: 'en' | 'zh' = 'en', initialViewport: Size = { widt
 }
 
 describe('ProjectRunnerSurface native fullscreen', () => {
+  it('names the fullscreen dialog after the project and removes modality when exiting', async () => {
+    const { surface, runnerState, enter, exit } = mountSurface()
+    const project = surface.props('project')
+    project.setDisplayName('Portrait adventure')
+    expect(surface.attributes('role')).toBeUndefined()
+    expect(surface.attributes('aria-modal')).toBeUndefined()
+
+    await enter(1)
+    expect(surface.attributes('role')).toBe('dialog')
+    expect(surface.attributes('aria-modal')).toBe('true')
+    expect(surface.attributes('aria-label')).toBe('Portrait adventure')
+    expect(surface.get('span[tabindex="0"]').element.closest('[aria-modal="true"]')).toBe(surface.element)
+
+    project.setDisplayName('Renamed adventure')
+    runnerState.value = 'initial'
+    await nextTick()
+    expect(surface.attributes('aria-label')).toBe('Renamed adventure')
+    expect(surface.get('.fullscreen-exit').attributes('aria-description')).toBe('Click to exit full screen')
+
+    await exit()
+    expect(surface.attributes('role')).toBeUndefined()
+    expect(surface.attributes('aria-modal')).toBeUndefined()
+  })
+
   it('requests fullscreen in the click stack and updates state only after the browser enters', async () => {
     let finishRequest!: () => void
     requestFullscreen.mockImplementationOnce(() => new Promise<void>((resolve) => (finishRequest = resolve)))

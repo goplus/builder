@@ -314,15 +314,23 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="rootRef" class="project-runner-surface" :class="{ fullscreen: overlayActive }">
+  <div
+    ref="rootRef"
+    v-radar="{
+      name: 'project-runner-surface',
+      label: project.displayName,
+      desc: 'Container hosting project runner'
+    }"
+    class="project-runner-surface"
+    v-bind="overlayActive ? { role: 'dialog', 'aria-modal': 'true' } : {}"
+    :class="{ fullscreen: overlayActive }"
+  >
     <!-- Keep Tab navigation inside fullscreen while letting the game handle its own keys. -->
     <span v-if="overlayActive" class="sr-only" tabindex="0" @focus="focusToolbar('last')"></span>
     <div
       ref="wrapperRef"
-      v-radar="{ name: 'project-runner-surface', desc: 'Container hosting project runner' }"
       class="runner-wrapper"
       tabindex="-1"
-      v-bind="overlayActive ? { role: 'dialog' } : {}"
       :class="{ fullscreen: overlayActive }"
       :style="{ '--runner-aspect-ratio': runnerAspectRatio }"
     >
@@ -363,18 +371,26 @@ defineExpose({
             {{ project.displayName }}
           </div>
           <div class="toolbar-actions flex gap-md whitespace-nowrap">
-            <UIButton
-              v-if="runnerState === 'initial'"
-              v-radar="{ name: 'run-button', desc: 'Click to run the project in overlay' }"
-              type="neutral"
-              size="large"
-              icon="playHollow"
-              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
-              :loading="runButtonLoading"
-              @click="handleRunClick"
-            >
-              <span class="fullscreen-action-text">{{ $t({ en: 'Run', zh: '运行' }) }}</span>
-            </UIButton>
+            <UITooltip v-if="runnerState === 'initial'">
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'run-button',
+                    label: $t({ en: 'Run', zh: '运行' }),
+                    desc: 'Click to run the project in overlay'
+                  }"
+                  type="neutral"
+                  size="large"
+                  icon="playHollow"
+                  class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
+                  :loading="runButtonLoading"
+                  @click="handleRunClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Run', zh: '运行' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Run', zh: '运行' }) }}
+            </UITooltip>
             <UIButton
               v-else
               v-radar="{
@@ -414,7 +430,7 @@ defineExpose({
                   v-radar="{
                     name: 'exit-full-screen-button',
                     label: $t({ en: 'Exit full screen', zh: '退出全屏' }),
-                    desc: 'Click to exit full screen for the running project'
+                    desc: 'Click to exit full screen'
                   }"
                   type="neutral"
                   size="large"
@@ -462,7 +478,9 @@ defineExpose({
   --toolbar-width: calc(var(--ui-line-height-lg) + 2 * var(--ui-spacing-sm) + 2 * var(--toolbar-border-width));
   --toolbar-height: var(--toolbar-width);
   --toolbar-trigger-length: 64px;
-  --toolbar-menu-offset: 10px;
+  --toolbar-trigger-size: var(--ui-spacing-xl);
+  --toolbar-menu-gap: var(--ui-spacing-lg);
+  --toolbar-menu-offset: calc(var(--toolbar-trigger-size) + var(--toolbar-menu-gap));
   --toolbar-surface: color-mix(in srgb, var(--ui-color-grey-100) 55%, transparent);
   --toolbar-edge: color-mix(in srgb, var(--ui-color-title) 25%, transparent);
 }
@@ -481,8 +499,8 @@ defineExpose({
 
 .toolbar-metrics {
   position: absolute;
-  width: calc(var(--toolbar-width) + 2 * var(--ui-spacing-md) + var(--toolbar-menu-offset));
-  height: calc(var(--toolbar-height) + 2 * var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  width: calc(var(--toolbar-width) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  height: calc(var(--toolbar-height) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
   visibility: hidden;
   pointer-events: none;
 }
@@ -500,16 +518,17 @@ defineExpose({
 .toolbar-zone.right {
   top: 50%;
   right: 0;
-  width: calc(var(--toolbar-width) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
-  padding-right: calc(var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  width: calc(var(--toolbar-width) + var(--toolbar-menu-offset));
+  padding-right: var(--toolbar-menu-offset);
   translate: 0 -50%;
 }
 
 .toolbar-zone.top {
-  top: calc(var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  top: 0;
   left: var(--ui-spacing-md);
   right: var(--ui-spacing-md);
-  height: var(--toolbar-height);
+  height: calc(var(--toolbar-height) + var(--toolbar-menu-offset));
+  padding-top: var(--toolbar-menu-offset);
 }
 
 .toolbar-reveal {
@@ -531,16 +550,16 @@ defineExpose({
 .right .toolbar-reveal {
   top: 50%;
   right: 0;
-  width: var(--ui-spacing-xl);
+  width: var(--toolbar-trigger-size);
   height: var(--toolbar-trigger-length);
   translate: 0 -50%;
 }
 
 .top .toolbar-reveal {
-  top: calc(-1 * (var(--ui-spacing-md) + var(--toolbar-menu-offset)));
+  top: 0;
   left: 50%;
   width: var(--toolbar-trigger-length);
-  height: var(--ui-spacing-xl);
+  height: var(--toolbar-trigger-size);
   translate: -50% 0;
 }
 
