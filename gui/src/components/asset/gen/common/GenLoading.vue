@@ -1,130 +1,139 @@
-<!-- Special loading placeholder for AIGC-Gen -->
-
 <script setup lang="ts">
-import { useSlots, type CSSProperties } from 'vue'
-import { DotLottieVue } from '@lottiefiles/dotlottie-vue'
+import { ref, watch } from 'vue'
+import { useContentSize } from '@/utils/dom'
+import { useUIVariables } from '@/components/ui'
+import {
+  compactGrid,
+  defaultGrid,
+  dotFramesPerSecond,
+  fieldDots,
+  paintDots,
+  prepareCanvas,
+  useReducedMotion
+} from './dot-field'
 
-const animationFileUrl = new URL('./gen-loading.lottie', import.meta.url).href
-
-withDefaults(
+const props = withDefaults(
   defineProps<{
     cover?: boolean
     visible?: boolean
-    animationStyle?: CSSProperties | string
+    compact?: boolean
   }>(),
   {
     cover: false,
     visible: true,
-    animationStyle: ''
+    compact: false
   }
 )
 
-const slots = useSlots()
+const reducedMotion = useReducedMotion()
+const canvas = ref<HTMLCanvasElement | null>(null)
+const size = useContentSize(canvas)
+const uiVariables = useUIVariables()
+// Keep one motion seed per loading session, including when the preview resizes.
+const motion = ref<{ seed: number; started: number } | null>(null)
+watch([canvas, () => props.compact], ([el, compact]) => {
+  motion.value =
+    el == null ? null : { seed: compact ? 0 : Math.random() * 1024, started: compact ? 0 : performance.now() }
+})
+
+watch([motion, size, reducedMotion], ([motion, dimensions, reduced], _, onCleanup) => {
+  const el = canvas.value
+  if (el == null || motion == null || dimensions == null) return
+  const ctx = prepareCanvas(el, dimensions)
+  if (ctx == null) return
+  const { width, height } = dimensions
+  const { seed, started } = motion
+  const grid = props.compact ? compactGrid(width, height) : defaultGrid(width, height)
+  const radius = props.compact ? 1.2 : 1.7
+  let frame: number | null = null
+  let lastPaintedFrame = -1
+
+  const draw = (now: number) => {
+    frame = null
+    const frameIndex = Math.floor((now * dotFramesPerSecond) / 1000)
+    if (frameIndex > lastPaintedFrame || reduced) {
+      const dots = fieldDots({
+        width,
+        height,
+        grid,
+        clipped: props.compact,
+        radius,
+        seed,
+        time: reduced ? 0 : (now - started) / 1000,
+        reduced
+      })
+      ctx.clearRect(0, 0, width, height)
+      if (dots == null) return
+      paintDots(ctx, uiVariables.color.primary.main, dots)
+      lastPaintedFrame = frameIndex
+    }
+    if (!reduced) frame = requestAnimationFrame(draw)
+  }
+
+  draw(performance.now())
+  onCleanup(() => {
+    if (frame != null) cancelAnimationFrame(frame)
+  })
+})
 </script>
 
 <template>
-  <div class="gen-loading" :class="{ cover, visible }">
-    <div class="content">
-      <DotLottieVue class="animation" :style="animationStyle" autoplay loop :src="animationFileUrl" />
-      <div v-if="!!slots.default" class="text">
+  <Transition name="generation" :css="!reducedMotion" :duration="reducedMotion ? 0 : { enter: 0, leave: 500 }">
+    <div v-if="visible" class="gen-loading" :class="{ cover }">
+      <canvas ref="canvas" class="flow" aria-hidden="true"></canvas>
+      <div v-if="$slots.default != null" class="message text-base text-text" role="status" aria-live="polite">
         <slot></slot>
       </div>
     </div>
-  </div>
+  </Transition>
 </template>
 
 <style scoped>
-@property --bg-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
 .gen-loading {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  visibility: hidden;
-  opacity: 0;
-  transition:
-    visibility 0.2s,
-    opacity 0.2s;
-  border-radius: 8px;
   overflow: hidden;
-  isolation: isolate;
-
-  /* CSS Progressive Enhancement: Browsers that do not support @property will skip its definition.
-     We can ensure compatibility by setting an initial value here. */
-  --bg-angle: 0deg;
-
-  /* Use cos/sin to calculate the rotation position of each gradient center.
-     100% is the rotation radius, 50% is the center offset. */
-  background-image: radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 0deg) * 100%) calc(50% + sin(var(--bg-angle) + 0deg) * 100%),
-      var(--ui-color-turquoise-200) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 90deg) * 100%) calc(50% + sin(var(--bg-angle) + 90deg) * 100%),
-      var(--ui-color-blue-200) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 180deg) * 100%) calc(50% + sin(var(--bg-angle) + 180deg) * 100%),
-      var(--ui-color-blue-100) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 270deg) * 100%) calc(50% + sin(var(--bg-angle) + 270deg) * 100%),
-      var(--ui-color-grey-100) 20%,
-      transparent 70%
-    );
+  border-radius: var(--ui-border-radius-md);
+  background: var(--ui-color-grey-200);
 }
 
 .gen-loading.cover {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  overflow: hidden;
-  background-color: var(--ui-color-grey-100);
 }
 
-@keyframes spin-gradient {
-  to {
-    --bg-angle: 360deg;
-  }
+.flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.gen-loading.visible {
-  visibility: visible;
-  opacity: 1;
-  animation: spin-gradient 4s linear infinite;
-}
-
-.gen-loading.visible.cover {
-  opacity: 0.97;
-}
-
-.content {
-  position: relative;
-  z-index: 1;
+.message {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  right: 16px;
   display: flex;
-  flex-direction: column;
   align-items: center;
-}
-
-.animation {
-  width: 80px;
-  height: 80px;
-}
-
-.text {
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--ui-color-text);
+  justify-content: center;
+  transform: translateY(-50%);
   text-align: center;
+}
+
+.generation-leave-active,
+.generation-leave-active * {
+  pointer-events: none;
+}
+
+.generation-leave-active {
+  transition: opacity 500ms ease-in-out;
+}
+
+.generation-leave-to {
+  opacity: 0;
 }
 </style>
