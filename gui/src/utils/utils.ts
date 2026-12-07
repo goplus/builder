@@ -18,7 +18,7 @@ import {
 } from 'vue'
 import { useI18n, type LocaleMessage } from './i18n'
 import type { Disposable, OnCleanup } from './disposable'
-import { capture } from './exception'
+import { Cancelled, capture } from './exception'
 
 export const isImage = (url: string): boolean => {
   const extension = url.split('.').pop()
@@ -61,7 +61,10 @@ export function useAsyncComputed<T>(getter: (onCleanup: OnCleanup) => Promise<T>
       cancelled = true
     })
     r.value = null
-    const result = await getter(onCleanup)
+    const result = await getter(onCleanup).catch((error) => {
+      if (cancelled && error instanceof Cancelled) return null
+      throw error
+    })
     if (!cancelled) r.value = result
   })
   return r
