@@ -4,6 +4,7 @@ import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg, UITag } from '@/components/ui'
+import { courseSeriesItemHeight } from '@/components/tutorials/CourseSeriesItem.vue'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
@@ -19,8 +20,8 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 <template>
   <li
-    class="course-series-item relative flex h-63.5 w-58 flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
-    :style="{ backgroundImage: `url(${stageBgUrl})` }"
+    class="course-series-item relative flex w-58 flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
+    :style="{ height: `${courseSeriesItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
     <UITag
