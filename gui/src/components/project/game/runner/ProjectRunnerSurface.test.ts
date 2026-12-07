@@ -34,17 +34,6 @@ function changeBrowserFullscreen(element: Element | null) {
   document.dispatchEvent(new Event('fullscreenchange'))
 }
 
-function mockPointerCapture(element: Element) {
-  const capture = vi.fn()
-  const release = vi.fn()
-  Object.defineProperties(element, {
-    setPointerCapture: { value: capture },
-    hasPointerCapture: { value: () => true },
-    releasePointerCapture: { value: release }
-  })
-  return { capture, release }
-}
-
 beforeEach(() => {
   messageFailure.mockClear()
   resizeObservers.clear()
@@ -86,7 +75,6 @@ afterEach(() => {
   Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
   Reflect.deleteProperty(document, 'fullscreenElement')
   Reflect.deleteProperty(document, 'exitFullscreen')
-  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -171,7 +159,7 @@ function mountSurface(locale: 'en' | 'zh' = 'en', initialViewport: Size = { widt
     await nextTick()
   }
 
-  return { wrapper, surface, container, fullscreen, runnerState, openerDisabled, enter, exit, resize }
+  return { wrapper, surface, surfaceRef, container, fullscreen, runnerState, openerDisabled, enter, exit, resize }
 }
 
 describe('ProjectRunnerSurface native fullscreen', () => {
@@ -316,72 +304,78 @@ describe('ProjectRunnerSurface native fullscreen', () => {
 })
 
 describe('ProjectRunnerSurface fullscreen toolbar placement', () => {
-  it('uses the right-side margin when it has enough space', async () => {
-    const { surface, enter } = mountSurface('en', { width: 1600, height: 900 })
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    expect(zone.classes()).toContain('right')
-    expect(zone.classes()).not.toContain('no-space')
-  })
-
-  it('uses the top margin when the right-side margin is too small', async () => {
-    const { surface, enter } = mountSurface('en', { width: 900, height: 1000 })
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    expect(zone.classes()).toContain('top')
-    expect(zone.classes()).not.toContain('no-space')
-  })
-
-  it('requires a click or drag to reveal controls when neither margin fits them', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { surface, enter } = mountSurface('en', { width: 1200, height: 900 })
-    await enter(1)
+  it.each([
+    { location: 'right margin', viewport: { width: 1600, height: 900 }, orientation: 'right' },
+    { location: 'top margin', viewport: { width: 900, height: 1000 }, orientation: 'top' },
+    { location: 'neither margin', viewport: { width: 1200, height: 900 }, orientation: 'right' }
+  ])('keeps controls visible using the $location without a reveal trigger', async ({ viewport, orientation }) => {
+    const { surface, enter } = mountSurface('en', viewport)
     const game = surface.get('iframe').element
+    await enter(1)
     const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-    expect(zone.classes()).toContain('right')
-    expect(zone.classes()).toContain('no-space')
+    expect(zone.classes()).toContain(orientation)
+    expect(zone.findAll('.header button')).toHaveLength(3)
+    expect(surface.find('.toolbar-reveal').exists()).toBe(false)
+    expect(surface.find('.toolbar-dismiss').exists()).toBe(false)
 
-    await trigger.trigger('pointerenter', { pointerType: 'mouse' })
-    expect(zone.classes()).not.toContain('open')
-    await trigger.trigger('click')
-    expect(zone.classes()).toContain('open')
-    await trigger.trigger('click')
-    expect(zone.classes()).not.toContain('open')
-
-    mockPointerCapture(trigger.element)
-    await trigger.trigger('pointerdown', { button: 0, pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 })
-    await trigger.trigger('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    await trigger.trigger('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    expect(zone.classes()).toContain('open')
-    await trigger.trigger('click')
-    expect(zone.classes()).toContain('open')
-    vi.runOnlyPendingTimers()
-    await trigger.trigger('click')
-    expect(zone.classes()).not.toContain('open')
+    await zone.trigger('pointerleave', { pointerType: 'mouse' })
+    expect(zone.findAll('.header button')).toHaveLength(3)
     expect(surface.get('iframe').element).toBe(game)
   })
 
-  it('recalculates placement on resize and closes hover controls when neither margin fits', async () => {
+  it('recalculates placement on resize without hiding controls or replacing the game', async () => {
     const { surface, enter, resize } = mountSurface()
     await enter(1)
     const game = surface.get('iframe').element
     const zone = surface.get('.toolbar-zone')
     expect(zone.classes()).toContain('right')
-    await zone.get('.toolbar-reveal').trigger('pointerenter', { pointerType: 'mouse' })
-    expect(zone.classes()).toContain('open')
 
     await resize({ width: 900, height: 1000 })
     expect(zone.classes()).toContain('top')
+    expect(zone.findAll('.header button')).toHaveLength(3)
     expect(surface.get('iframe').element).toBe(game)
+
     await resize({ width: 1200, height: 900 })
-    expect(zone.classes()).toContain('no-space')
-    expect(zone.classes()).not.toContain('open')
+    expect(zone.classes()).toContain('right')
+    expect(zone.findAll('.header button')).toHaveLength(3)
     expect(surface.get('iframe').element).toBe(game)
   })
 })
 
 describe('ProjectRunnerSurface fullscreen controls and focus', () => {
+  it('shows Run and Exit before starting and updates the permanent controls as the game state changes', async () => {
+    const { surface, surfaceRef, runnerState, exit } = mountSurface()
+    runnerState.value = 'initial'
+    await nextTick()
+    const game = surface.get('iframe').element
+    await surfaceRef.value!.enterFullscreen(new MouseEvent('click', { detail: 1 }))
+    await flushPromises()
+    const controls = () => surface.findAll('.header button').map((button) => button.attributes('aria-label'))
+    expect(controls()).toEqual(['Run', 'Exit full screen'])
+    expect(surface.find('.toolbar-reveal').exists()).toBe(false)
+    expect(surface.find('.toolbar-dismiss').exists()).toBe(false)
+
+    runnerState.value = 'loading'
+    await nextTick()
+    expect(controls()).toEqual(['Rerun', 'Stop', 'Exit full screen'])
+    runnerState.value = 'running'
+    await nextTick()
+    expect(controls()).toEqual(['Rerun', 'Stop', 'Exit full screen'])
+
+    await surface.get('.header button[aria-label="Stop"]').trigger('click')
+    await flushPromises()
+    expect(runnerState.value).toBe('initial')
+    expect(controls()).toEqual(['Run', 'Exit full screen'])
+    expect(surface.get('iframe').element).toBe(game)
+    expect(document.fullscreenElement).toBe(surface.element)
+
+    await exit()
+    await surfaceRef.value!.enterFullscreen(new MouseEvent('click', { detail: 1 }))
+    await flushPromises()
+    expect(controls()).toEqual(['Run', 'Exit full screen'])
+    expect(surface.get('iframe').element).toBe(game)
+  })
+
   it('moves keyboard focus into fullscreen and restores the opener on exit', async () => {
     const { wrapper, surface, enter, exit } = mountSurface()
     await enter()
@@ -400,179 +394,12 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
     expect(document.activeElement).toBe(container.element)
   })
 
-  it('lets touch users reveal and dismiss the controls without leaving fullscreen', async () => {
-    const { surface, container, enter, exit } = mountSurface()
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-    expect(trigger.attributes('aria-label')).toBe('Show fullscreen controls')
-    expect(zone.classes()).not.toContain('pinned')
-
-    await trigger.trigger('click')
-    expect(zone.classes()).toContain('pinned')
-    expect(surface.find('.toolbar-dismiss').exists()).toBe(false)
-    await trigger.trigger('click')
-    expect(zone.classes()).not.toContain('pinned')
-    expect(document.activeElement).toBe(container.element)
-    expect(container.classes()).toContain('fullscreen')
-
-    await trigger.trigger('click')
-    await exit()
-    await enter(1)
-    expect(surface.get('.toolbar-zone').classes()).not.toContain('pinned')
-  })
-
-  it('reveals controls on mouse hover and dismisses them when the pointer leaves', async () => {
-    const { surface, enter } = mountSurface()
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-
-    await trigger.trigger('pointerenter', { pointerType: 'mouse' })
-    expect(zone.classes()).toContain('open')
-    expect(trigger.attributes('aria-expanded')).toBe('true')
-    await zone.trigger('pointerleave', { pointerType: 'mouse' })
-    expect(zone.classes()).not.toContain('open')
-    expect(trigger.attributes('aria-expanded')).toBe('false')
-  })
-
-  it('closes hovered controls on the first click and toggles them from the same trigger', async () => {
-    const { surface, container, enter } = mountSurface()
-    await enter(1)
-    const game = surface.get('iframe').element
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-
-    await trigger.trigger('pointerenter', { pointerType: 'mouse' })
-    expect(zone.classes()).toContain('open')
-    expect(zone.classes()).not.toContain('pinned')
-
-    await trigger.trigger('click')
-    expect(zone.classes()).not.toContain('open')
-    expect(zone.classes()).not.toContain('pinned')
-    expect(document.activeElement).toBe(container.element)
-
-    await trigger.trigger('click')
-    expect(zone.classes()).toContain('open')
-    expect(zone.classes()).toContain('pinned')
-    await zone.trigger('pointerleave', { pointerType: 'mouse' })
-    expect(zone.classes()).toContain('open')
-
-    await trigger.trigger('click')
-    expect(zone.classes()).not.toContain('open')
-    expect(zone.classes()).not.toContain('pinned')
-    expect(surface.get('iframe').element).toBe(game)
-    expect(document.fullscreenElement).toBe(surface.element)
-  })
-
-  it.each([
-    { locale: 'en', show: 'Show fullscreen controls', hide: 'Hide fullscreen controls' },
-    { locale: 'zh', show: '显示全屏工具栏', hide: '隐藏全屏工具栏' }
-  ] as const)('updates the shared toggle state and accessible name in $locale', async ({ locale, show, hide }) => {
-    const { surface, enter } = mountSurface(locale)
-    await enter(1)
-    const trigger = surface.get('.toolbar-reveal')
-    expect(trigger.attributes('aria-label')).toBe(show)
-    expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.classes()).not.toContain('expanded')
-
-    await trigger.trigger('click')
-    expect(trigger.attributes('aria-label')).toBe(hide)
-    expect(trigger.attributes('aria-expanded')).toBe('true')
-    expect(trigger.classes()).toContain('expanded')
-
-    await trigger.trigger('click')
-    expect(trigger.attributes('aria-label')).toBe(show)
-    expect(trigger.attributes('aria-expanded')).toBe('false')
-    expect(trigger.classes()).not.toContain('expanded')
-  })
-
-  it('keeps the shared toggle in the tab order and handles keyboard-generated activation', async () => {
-    const { surface, enter } = mountSurface()
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get<HTMLButtonElement>('.toolbar-reveal')
-    expect(trigger.element.tabIndex).toBe(0)
-
-    trigger.element.focus()
-    expect(document.activeElement).toBe(trigger.element)
-    await trigger.trigger('click', { detail: 0 })
-    expect(zone.classes()).toContain('open')
-    expect(trigger.attributes('aria-expanded')).toBe('true')
-
-    await trigger.trigger('click', { detail: 0 })
-    expect(zone.classes()).not.toContain('open')
-    expect(trigger.attributes('aria-expanded')).toBe('false')
-  })
-
-  it('keeps controls open after an inward touch drag and its synthetic click', async () => {
-    const { surface, enter } = mountSurface()
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-    const { capture, release } = mockPointerCapture(trigger.element)
-
-    await trigger.trigger('pointerdown', { button: 0, pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 })
-    await trigger.trigger('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    await trigger.trigger('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    await trigger.trigger('click')
-
-    expect(capture).toHaveBeenCalledExactlyOnceWith(1)
-    expect(release).toHaveBeenCalledExactlyOnceWith(1)
-    expect(zone.classes()).toContain('pinned')
-    expect(zone.classes()).toContain('open')
-    expect(document.fullscreenElement).toBe(surface.element)
-  })
-
-  it('cancels controls opened by an interrupted inward drag', async () => {
-    const { surface, enter } = mountSurface()
-    await enter(1)
-    const zone = surface.get('.toolbar-zone')
-    const trigger = zone.get('.toolbar-reveal')
-    const { release } = mockPointerCapture(trigger.element)
-
-    await trigger.trigger('pointerdown', { button: 0, pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 })
-    await trigger.trigger('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    expect(zone.classes()).toContain('pinned')
-
-    await trigger.trigger('pointercancel', { pointerId: 1, pointerType: 'touch' })
-    expect(release).toHaveBeenCalledExactlyOnceWith(1)
-    expect(zone.classes()).not.toContain('pinned')
-    expect(zone.classes()).not.toContain('open')
-    expect(document.fullscreenElement).toBe(surface.element)
-  })
-
-  it('accepts a fresh tap after a drag is interrupted by leaving and reentering fullscreen', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { surface, enter } = mountSurface()
-    await enter(1)
-    const trigger = surface.get('.toolbar-reveal')
-    mockPointerCapture(trigger.element)
-
-    await trigger.trigger('pointerdown', { button: 0, pointerId: 1, pointerType: 'touch', clientX: 300, clientY: 100 })
-    await trigger.trigger('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 100 })
-    expect(surface.get('.toolbar-zone').classes()).toContain('pinned')
-    changeBrowserFullscreen(null)
-    await trigger.trigger('pointerup', { pointerId: 1, pointerType: 'touch' })
-    await flushPromises()
-
-    await enter(1)
-    const reopened = surface.get('.toolbar-reveal')
-    mockPointerCapture(reopened.element)
-    await reopened.trigger('pointerdown', { button: 0, pointerId: 2, pointerType: 'touch' })
-    await reopened.trigger('pointerup', { pointerId: 2, pointerType: 'touch' })
-    await reopened.trigger('click')
-    expect(surface.get('.toolbar-zone').classes()).toContain('pinned')
-    expect(surface.get('.toolbar-zone').classes()).toContain('open')
-  })
-
   it.each([
     { locale: 'en', rerun: 'Rerun', stop: 'Stop' },
     { locale: 'zh', rerun: '重新运行', stop: '停止' }
   ] as const)('keeps localized accessible names for compact actions in $locale', async ({ locale, rerun, stop }) => {
     const { surface, enter } = mountSurface(locale)
     await enter(1)
-    await surface.get('.toolbar-reveal').trigger('click')
     const actions = surface.findAll('.fullscreen-compact-action')
     expect(actions.map((action) => action.attributes('aria-label'))).toEqual([rerun, stop])
     expect(actions.map((action) => action.get('.fullscreen-action-text').text())).toEqual([rerun, stop])
