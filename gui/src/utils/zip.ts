@@ -2,8 +2,8 @@
  * @desc Zip-related utilities based on fflate
  */
 
-import { unzip as fflateUnzip, zip as fflateZip } from '@ethanlita/fflate'
-import type * as fflate from '@ethanlita/fflate'
+import { unzip as fflateUnzip, zip as fflateZip } from 'fflate'
+import type * as fflate from 'fflate'
 
 export type Zippable = fflate.AsyncZippable
 export type ZipOptions = fflate.AsyncZipOptions & {
@@ -42,16 +42,8 @@ export function unzip(data: Uint8Array, { signal, ...options }: UnzipOptions = {
     const stopUnzipping = fflateUnzip(
       data,
       {
-        // The ZIP spec says:
-        // > The ZIP format has historically supported only the original IBM PC character
-        // > encoding set, commonly referred to as IBM Code Page 437.
-        // > If general purpose bit 11 is unset, the file name and comment SHOULD conform
-        // > to the original ZIP character encoding.
-        // Now `fflate` defaults to Latin1 for that case, which is not what we want.
-        // For now popular zip tools use UTF-8 by default
-        // and some of them (e.g. macOS Archive Utility) **do not** set general purpose bit 11.
-        // So we just always decode as UTF-8 to provide maximum compatibility.
-        decodeFilename: (bytes) => utf8Decoder.decode(bytes),
+        // Tools like macOS Archive Utility can write UTF-8 names without setting ZIP's UTF-8 flag.
+        filenameDecoder: (bytes) => utf8Decoder.decode(bytes),
         ...options
       },
       (err, unzipped) => {
