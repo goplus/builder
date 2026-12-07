@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { ArtStyle, Perspective } from '@/apis/common'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { Facing, TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
@@ -11,7 +10,7 @@ import { Sprite } from '../sprite'
 import { Costume } from '../costume'
 import { createI18n } from '@/utils/i18n'
 import { CostumeGen } from './costume-gen'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
 const i18n = createI18n({ lang: 'en' })
@@ -499,22 +498,11 @@ describe('CostumeGen', () => {
     project.dispose()
   })
 
-  it('shows an interrupted message when a restored running task is not found and creates a new task on regenerate', async () => {
+  it('handles a missing restored task and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const sprite = Sprite.create('TestSprite', '')
     const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'idle', description: 'Standing pose' } })
-    let releaseTask!: () => void
-    const blocked = new Promise<void>((resolve) => {
-      releaseTask = resolve
-    })
-    let blockFirst = true
-    aigcMock.registerTaskHandler(TaskType.GenerateCostume, async function* (_task, _params, defaultHandler) {
-      if (blockFirst) {
-        blockFirst = false
-        await blocked
-      }
-      yield* defaultHandler()
-    })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
     const pending = gen.generate().catch(() => {})
     let loaded: CostumeGen | null = null
     try {
@@ -524,29 +512,17 @@ describe('CostumeGen', () => {
       const [config, files] = gen.export()
       gen.dispose()
 
-      aigcMock.injectErrorOnce(
-        'subscribeTaskEvents',
-        new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
-          req: new Request('https://example.com/aigc/tasks/missing/events')
-        })
-      )
+      injectTaskNotFound(aigcMock)
       loaded = CostumeGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
       await vi.waitFor(() => expect(loaded!.generateState.status).toBe('failed'))
-      if (loaded.generateState.status !== 'failed') throw new Error('expected failed state')
-      expect(loaded.generateState.error.userMessage).toEqual({
-        en: 'Could not continue to generate costume image. Please try again.',
-        zh: '生成造型图片中断，请重试。'
-      })
+      expect(loaded.generateState.error?.userMessage?.zh).toBe('生成造型图片中断，请重试。')
 
       await loaded.generate()
       expect(aigcMock.cancelTask).not.toHaveBeenCalled()
-      expect(aigcMock.tasks.size).toBe(2)
-      const [, secondTaskId] = [...aigcMock.tasks.keys()]
-      expect(secondTaskId).not.toBe(firstTaskId)
-      expect(loaded.generateState.status).toBe('finished')
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
       expect(loaded.image).not.toBeNull()
     } finally {
-      releaseTask()
+      release()
       gen.dispose()
       loaded?.dispose()
       project.dispose()

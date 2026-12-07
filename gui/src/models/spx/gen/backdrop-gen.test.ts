@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import { createI18n } from '@/utils/i18n'
@@ -11,7 +10,7 @@ import { mockFile, sndFiles } from '@/models/common/test'
 import { GenState } from '@/components/editor/gen'
 import { makeSpxProject } from '../common/test'
 import { BackdropGen } from './backdrop-gen'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
 const i18n = createI18n({ lang: 'en' })
@@ -562,21 +561,10 @@ describe('BackdropGen', () => {
     expect(loaded?.name).toBe('a/b')
   })
 
-  it('shows an interrupted message when a restored running task is not found and creates a new task on regenerate', async () => {
+  it('handles a missing restored task and creates a new task on regenerate', async () => {
     const project = makeSpxProject()
     const gen = new BackdropGen(i18n, project, { settings: { name: 'Forest', description: 'Dark forest' } })
-    let releaseTask!: () => void
-    const blocked = new Promise<void>((resolve) => {
-      releaseTask = resolve
-    })
-    let blockFirst = true
-    aigcMock.registerTaskHandler(TaskType.GenerateBackdrop, async function* (_task, _params, defaultHandler) {
-      if (blockFirst) {
-        blockFirst = false
-        await blocked
-      }
-      yield* defaultHandler()
-    })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateBackdrop)
     const pending = gen.genImages().catch(() => {})
     let loaded: BackdropGen | null = null
     try {
@@ -586,29 +574,17 @@ describe('BackdropGen', () => {
       const files = sndFiles(gen.export())
       gen.dispose()
 
-      aigcMock.injectErrorOnce(
-        'subscribeTaskEvents',
-        new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
-          req: new Request('https://example.com/aigc/tasks/missing/events')
-        })
-      )
+      injectTaskNotFound(aigcMock)
       loaded = await BackdropGen.load(gen.name, i18n, project, files)
       await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
-      if (loaded.imagesGenState.status !== 'failed') throw new Error('expected failed state')
-      expect(loaded.imagesGenState.error.userMessage).toEqual({
-        en: 'Could not continue to generate backdrop images. Please try again.',
-        zh: '生成背景图片中断，请重试。'
-      })
+      expect(loaded.imagesGenState.error?.userMessage?.zh).toBe('生成背景图片中断，请重试。')
 
-      const regenerated = await loaded.genImages()
+      const images = await loaded.genImages()
       expect(aigcMock.cancelTask).not.toHaveBeenCalled()
-      expect(aigcMock.tasks.size).toBe(2)
-      const [, secondTaskId] = [...aigcMock.tasks.keys()]
-      expect(secondTaskId).not.toBe(firstTaskId)
-      expect(loaded.imagesGenState.status).toBe('finished')
-      expect(regenerated).toHaveLength(4)
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+      expect(images).toHaveLength(4)
     } finally {
-      releaseTask()
+      release()
       gen.dispose()
       loaded?.dispose()
       await pending

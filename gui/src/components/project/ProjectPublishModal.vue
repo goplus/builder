@@ -3,20 +3,20 @@ import dayjs from 'dayjs'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { isProjectUsingAIInteraction } from '@/utils/project'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
 import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
 import type { SpxProject } from '@/models/spx/project'
+import { isProjectUsingAIInteraction } from '@/utils/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
-import { writeProject } from './write'
+import { updateProjectMetadata, writeProject } from './write'
 
 const props = defineProps<{
   project: SpxProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'exportProject' | 'flushSaving' | 'writeToCloud'>
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'exportProject' | 'writeToCloud'>
   visible: boolean
 }>()
 
@@ -80,29 +80,19 @@ const handleSubmit = useMessageHandle(
     const { project, editing } = props
     const signal = project.getSignal()
     const { projectDescription, projectInstructions, releaseDescription } = form.value
-    await editing?.flushSaving()
-    if (isProjectUsingAIInteraction(project)) {
-      await project.ensureAIDescription(true, signal, {
-        description: projectDescription,
-        instructions: projectInstructions
-      })
-    }
+    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
     await writeProject(project, editing, async (applyWriteMetadata) => {
       // Export the full editor project (including generation drafts) so publishing preserves drafts in cloud.
       const serialized = editing != null ? await editing.exportProject(signal) : await project.export(signal)
-      const { metadata } = await cloudHelpers.save({
-        ...serialized,
-        metadata: {
-          ...serialized.metadata,
-          revision: project.revision,
-          visibility: Visibility.Public,
-          description: projectDescription,
-          instructions: projectInstructions
-        }
-      })
+      const { metadata } = await cloudHelpers.save(serialized)
       applyWriteMetadata(metadata)
-      const { owner, name, revision } = metadata
-      if (owner == null || name == null || revision == null) throw new Error('Project state is not loaded')
+      const updated = await updateProjectMetadata(project, {
+        visibility: Visibility.Public,
+        description: projectDescription,
+        instructions: projectInstructions
+      })
+      applyWriteMetadata(updated)
+      const { owner, name, revision } = updated
       const release = await createProjectRelease(owner, name, {
         name: generateReleaseName(),
         description: releaseDescription,
