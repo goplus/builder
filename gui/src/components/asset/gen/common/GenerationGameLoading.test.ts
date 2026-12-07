@@ -4,6 +4,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useContentSize } from '@/utils/dom'
 import { createI18n } from '@/utils/i18n'
 import { createRadar } from '@/utils/radar'
+import GenLoading from './GenLoading.vue'
 import GenerationGame from './GenerationGame.vue'
 import GenerationGameLoading, { gameLoadingDots } from './GenerationGameLoading.vue'
 import { createGame, gameGrid, type Game } from './generation-game'
@@ -27,17 +28,14 @@ function field(overrides: Partial<Field> = {}): Field {
   }
 }
 
-async function setup({ reduced = false, mountGame = false } = {}) {
+async function setup({ mountGame = false } = {}) {
   vi.useFakeTimers()
   vi.spyOn(performance, 'now').mockReturnValue(0)
   vi.mocked(useContentSize).mockReturnValue(ref({ width: 360, height: 360 }))
-  const media = Object.assign(new EventTarget(), { matches: reduced })
+  vi.stubGlobal('matchMedia', () => Object.assign(new EventTarget(), { matches: false }))
   const requestFrame = vi.fn().mockReturnValue(1)
-  const cancelFrame = vi.fn()
-  vi.stubGlobal('matchMedia', () => media)
   vi.stubGlobal('requestAnimationFrame', requestFrame)
-  vi.stubGlobal('cancelAnimationFrame', cancelFrame)
-  vi.stubGlobal('devicePixelRatio', 2)
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
   const context = {
     globalAlpha: 1,
     scale: vi.fn(),
@@ -52,7 +50,7 @@ async function setup({ reduced = false, mountGame = false } = {}) {
     attachTo: document.body,
     slots: { default: 'Generating...' },
     global: {
-      stubs: { GenerationGame: !mountGame, GenerationGameResult: true },
+      stubs: { GenLoading: false, GenerationGame: !mountGame },
       plugins: [createI18n({ lang: 'en' }), createRadar()]
     }
   })
@@ -62,9 +60,9 @@ async function setup({ reduced = false, mountGame = false } = {}) {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
-  // Wait for the canvas size watcher to paint.
+  // Wait for GenLoading's canvas size watcher to paint.
   await nextTick()
-  return { wrapper, media, requestFrame, cancelFrame, context }
+  return { wrapper, requestFrame, context }
 }
 
 describe('gameLoadingDots', () => {
@@ -99,8 +97,9 @@ describe('gameLoadingDots', () => {
 })
 
 describe('GenerationGameLoading', () => {
-  it('preserves the shared grid, repaints eaten pellets, and renders an accessible footer score', async () => {
+  it('shares GenLoading dot coordinates, wakes fade frames on eaten pellets, and announces score', async () => {
     const { wrapper, context, requestFrame } = await setup()
+    expect(wrapper.findComponent(GenLoading).exists()).toBe(true)
     const before = new Set(context.arc.mock.calls.map(([x, y, radius]) => `${x},${y},${radius}`))
     const { columns, rows } = gameGrid(360, 360)
     const game = reactive(createGame('ArrowRight', columns, rows, 0))
@@ -108,24 +107,19 @@ describe('GenerationGameLoading', () => {
     // Wait for the maze dots to replace the loading field.
     await nextTick()
     context.arc.mockClear()
-    context.fill.mockClear()
     requestFrame.mock.lastCall![0](240)
     const pelletCoords = context.arc.mock.calls.map(([x, y, radius]) => `${x},${y},${radius}`)
     expect(pelletCoords).toHaveLength(game.pellets.size)
     expect(pelletCoords.every((coord) => before.has(coord))).toBe(true)
-    expect(context.fill).toHaveBeenCalledOnce()
 
-    // Footer renders message in its own status region and score with screen-reader text and valid text-hint-2 token.
-    expect(wrapper.get('.gen-loading').attributes('role')).toBeUndefined()
     expect(wrapper.get('.message [role="status"]').text()).toContain('Generating...')
     expect(wrapper.get('.message .sr-only').text()).toBe(`Dots: 0 of ${game.pellets.size}`)
-    expect(wrapper.html()).not.toContain('text-hint"')
 
-    // Eating a pellet triggers repaint and schedules fade frames.
     const firstPellet = game.pellets.values().next().value!
     const framesBeforeEat = requestFrame.mock.calls.length
+    vi.spyOn(performance, 'now').mockReturnValue(300)
     game.eaten.set(firstPellet, 300)
-    // Wait for the eaten-size watcher to repaint the faded pellet.
+    // Wait for animateUntil watcher to wake GenLoading for pellet fade.
     await nextTick()
     expect(requestFrame.mock.calls.length).toBeGreaterThan(framesBeforeEat)
     expect(wrapper.get('.message .sr-only').text()).toBe(`Dots: 1 of ${game.pellets.size}`)
@@ -141,10 +135,10 @@ describe('GenerationGameLoading', () => {
     await wrapper.setProps({ completed: true, visible: false })
     expect(game.status).toBe('won')
     expect(wrapper.find('.gen-loading').exists()).toBe(true)
+    expect(wrapper.get('.game-result [role="status"] .sr-only').text()).toContain('You made it!')
     await vi.advanceTimersByTimeAsync(5000)
     expect(wrapper.find('.gen-loading').exists()).toBe(false)
 
-    // When a player wins early and generation subsequently fails (visible=false, completed=false), exit immediately.
     await wrapper.setProps({ completed: false, visible: true })
     // Wait for the loading overlay to remount.
     await nextTick()

@@ -1,13 +1,13 @@
 <script lang="ts">
 import { fieldDots, type LoadingDot } from './dot-field'
 import { gameCellSize, gameGrid, gameLayout, type Game } from './generation-game'
+import type { DotFrame } from './GenLoading.vue'
 
 const mazeBlendMs = 240
 const pelletFadeMs = 160
 
 function pelletAlpha(game: Game, row: number, column: number, reduced: boolean, now: number) {
-  // Out-of-range columns would alias a neighboring row's cell key. Rows need no bound check:
-  // with columns in range, keys of different rows never alias, so a missing row simply misses.
+  // Out-of-range columns would alias a neighboring row's cell key.
   if (column < 0 || column >= game.columns) return 0
   const key = row * game.columns + column
   if (!game.pellets.has(key)) return 0
@@ -23,28 +23,11 @@ function gameBlend(game: Game | null, reduced: boolean, now: number) {
   return reduced ? 1 : Math.max(0, Math.min(1, (now - game.startedAt) / mazeBlendMs))
 }
 
-function gameAnimationEnd(game: Game | null, reduced: boolean) {
-  if (reduced) return 0
-  if (game == null) return Infinity
-  let end = game.startedAt + mazeBlendMs
-  for (const eatenAt of game.eaten.values()) end = Math.max(end, eatenAt + pelletFadeMs)
-  return end
-}
-
 /**
  * One frame of the playable loading dot field, blending smoothly into maze pellets when active.
  * @returns The dots to paint, or null when the viewport is too small to draw.
  */
-export function gameLoadingDots(options: {
-  width: number
-  height: number
-  seed: number
-  /** Light-field start in the same clock as `now`; the field freezes once a game starts. */
-  started: number
-  reduced: boolean
-  now: number
-  game: Game | null
-}): LoadingDot[] | null {
+export function gameLoadingDots(options: DotFrame & { game: Game | null }): LoadingDot[] | null {
   const { width, height, seed, started, reduced, now, game } = options
   const layout = game != null ? { ...game, ...gameLayout(game, width, height) } : gameGrid(width, height)
   return fieldDots({
@@ -70,9 +53,7 @@ export function gameLoadingDots(options: {
 
 <script setup lang="ts">
 import { computed, ref, toRaw, watch } from 'vue'
-import { useContentSize } from '@/utils/dom'
-import { useUIVariables } from '@/components/ui'
-import { dotFramesPerSecond, paintDots, prepareCanvas, useReducedMotion } from './dot-field'
+import GenLoading from './GenLoading.vue'
 import GenerationGame from './GenerationGame.vue'
 
 const props = withDefaults(
@@ -89,79 +70,37 @@ const props = withDefaults(
 )
 
 const game = ref<Game | null>(null)
+const pelletFadeEnd = ref(0)
+watch(
+  () => game.value?.eaten.size ?? 0,
+  (size) => {
+    pelletFadeEnd.value = size === 0 ? 0 : performance.now() + pelletFadeMs
+  }
+)
+
 // Keep mounted during win celebration only while loading is still running or completed (never on failure).
 const celebrating = computed(
   () =>
     (props.visible || props.completed) &&
     (game.value?.status === 'won' || (props.completed && game.value?.status === 'playing'))
 )
-const reducedMotion = useReducedMotion()
-const canvas = ref<HTMLCanvasElement | null>(null)
-const size = useContentSize(canvas)
-const uiVariables = useUIVariables()
-// Keep one motion seed per loading session, including when the preview resizes.
-const motion = ref<{ seed: number; started: number } | null>(null)
-watch(canvas, (el) => {
-  motion.value = el == null ? null : { seed: Math.random() * 1024, started: performance.now() }
+
+const animateUntil = computed(() => {
+  const current = game.value
+  if (current == null) return Infinity
+  return Math.max(current.startedAt + mazeBlendMs, pelletFadeEnd.value)
 })
 
-watch([motion, size, reducedMotion, game], ([motion, dimensions, reduced, current], _, onCleanup) => {
-  const el = canvas.value
-  if (el == null || motion == null || dimensions == null) return
-  const ctx = prepareCanvas(el, dimensions)
-  if (ctx == null) return
-  const { width, height } = dimensions
-  const { seed, started } = motion
-  const rawGame = toRaw(current)
-  let frame: number | null = null
-  let lastPaintedFrame = -1
-  let animateUntil = gameAnimationEnd(rawGame, reduced)
-
-  const draw = (now: number) => {
-    frame = null
-    const frameIndex = Math.floor((now * dotFramesPerSecond) / 1000)
-    if (frameIndex > lastPaintedFrame || now >= animateUntil) {
-      const dots = gameLoadingDots({
-        width,
-        height,
-        seed,
-        started,
-        reduced,
-        now,
-        game: rawGame
-      })
-      ctx.clearRect(0, 0, width, height)
-      if (dots == null) return
-      paintDots(ctx, uiVariables.color.primary.main, dots)
-      lastPaintedFrame = frameIndex
-    }
-    if (now < animateUntil) frame = requestAnimationFrame(draw)
-  }
-
-  // Once the maze is visible, only newly eaten dots need more frames.
-  const stop =
-    current == null
-      ? null
-      : watch(
-          () => current.eaten.size,
-          () => {
-            const now = performance.now()
-            if (!reduced) animateUntil = Math.max(animateUntil, now + pelletFadeMs)
-            if (frame == null) draw(now)
-          }
-        )
-  draw(performance.now())
-  onCleanup(() => {
-    stop?.()
-    if (frame != null) cancelAnimationFrame(frame)
-  })
+// Recreate the renderer when `game` switches between null and active so GenLoading repaints immediately.
+const renderDots = computed(() => {
+  const rawGame = toRaw(game.value)
+  return (frame: DotFrame) => gameLoadingDots({ ...frame, game: rawGame })
 })
 </script>
 
 <template>
-  <Transition name="generation" :css="!reducedMotion" :duration="reducedMotion ? 0 : { enter: 0, leave: 500 }">
-    <div v-if="visible || celebrating" class="gen-loading" :class="{ cover }">
-      <canvas ref="canvas" class="flow" aria-hidden="true"></canvas>
+  <GenLoading :cover="cover" :visible="visible || celebrating" :dots="renderDots" :animate-until="animateUntil">
+    <template #overlay="{ size }">
       <GenerationGame
         v-if="size != null"
         :enabled="visible"
@@ -171,7 +110,7 @@ watch([motion, size, reducedMotion, game], ([motion, dimensions, reduced, curren
       />
       <div
         v-if="($slots.default != null || game != null) && game?.status !== 'won'"
-        class="message text-xs text-hint-2"
+        class="message absolute right-4 bottom-2 left-4 flex items-center justify-between gap-4 text-left text-xs text-hint-2"
       >
         <div v-if="$slots.default != null" class="min-w-0" role="status" aria-live="polite"><slot></slot></div>
         <div v-if="game?.status === 'playing'" class="flex shrink-0 items-center gap-2 text-text tabular-nums">
@@ -183,61 +122,11 @@ watch([motion, size, reducedMotion, game], ([motion, dimensions, reduced, curren
               })
             }}
           </span>
-          <span class="w-1.5 h-1.5 rounded-full bg-primary-main" aria-hidden="true"></span>
+          <span class="h-1.5 w-1.5 rounded-full bg-primary-main" aria-hidden="true"></span>
           <span class="font-semibold" aria-hidden="true">{{ game.eaten.size }}</span>
           <span class="text-hint-2" aria-hidden="true">/ {{ game.pellets.size }}</span>
         </div>
       </div>
-    </div>
-  </Transition>
+    </template>
+  </GenLoading>
 </template>
-
-<style scoped>
-.gen-loading {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: var(--ui-border-radius-md);
-  background: var(--ui-color-grey-200);
-}
-
-.gen-loading.cover {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.flow {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
-.message {
-  position: absolute;
-  bottom: 8px;
-  left: 16px;
-  right: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  text-align: left;
-}
-
-.generation-leave-active,
-.generation-leave-active * {
-  pointer-events: none;
-}
-
-.generation-leave-active {
-  transition: opacity 500ms ease-in-out;
-}
-
-.generation-leave-to {
-  opacity: 0;
-}
-</style>

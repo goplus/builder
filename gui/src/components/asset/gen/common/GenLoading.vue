@@ -1,3 +1,17 @@
+<script lang="ts">
+import type { LoadingDot } from './dot-field'
+
+export type DotFrame = {
+  width: number
+  height: number
+  seed: number
+  started: number
+  reduced: boolean
+  now: number
+}
+export type DotRenderer = (frame: DotFrame) => LoadingDot[] | null
+</script>
+
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useContentSize } from '@/utils/dom'
@@ -17,11 +31,15 @@ const props = withDefaults(
     cover?: boolean
     visible?: boolean
     compact?: boolean
+    dots?: DotRenderer
+    animateUntil?: number
   }>(),
   {
     cover: false,
     visible: true,
-    compact: false
+    compact: false,
+    dots: undefined,
+    animateUntil: Infinity
   }
 )
 
@@ -36,7 +54,13 @@ watch([canvas, () => props.compact], ([el, compact]) => {
     el == null ? null : { seed: compact ? 0 : Math.random() * 1024, started: compact ? 0 : performance.now() }
 })
 
-watch([motion, size, reducedMotion], ([motion, dimensions, reduced], _, onCleanup) => {
+let wakeAnimation: (() => void) | null = null
+watch(
+  () => props.animateUntil,
+  () => wakeAnimation?.()
+)
+
+watch([motion, size, reducedMotion, () => props.dots], ([motion, dimensions, reduced, customDots], _, onCleanup) => {
   const el = canvas.value
   if (el == null || motion == null || dimensions == null) return
   const ctx = prepareCanvas(el, dimensions)
@@ -50,28 +74,36 @@ watch([motion, size, reducedMotion], ([motion, dimensions, reduced], _, onCleanu
 
   const draw = (now: number) => {
     frame = null
+    const until = reduced ? 0 : props.animateUntil
     const frameIndex = Math.floor((now * dotFramesPerSecond) / 1000)
-    if (frameIndex > lastPaintedFrame || reduced) {
-      const dots = fieldDots({
-        width,
-        height,
-        grid,
-        clipped: props.compact,
-        radius,
-        seed,
-        time: reduced ? 0 : (now - started) / 1000,
-        reduced
-      })
+    if (frameIndex > lastPaintedFrame || now >= until) {
+      const rendered =
+        customDots != null
+          ? customDots({ width, height, seed, started, reduced, now })
+          : fieldDots({
+              width,
+              height,
+              grid,
+              clipped: props.compact,
+              radius,
+              seed,
+              time: reduced ? 0 : (now - started) / 1000,
+              reduced
+            })
       ctx.clearRect(0, 0, width, height)
-      if (dots == null) return
-      paintDots(ctx, uiVariables.color.primary.main, dots)
+      if (rendered == null) return
+      paintDots(ctx, uiVariables.color.primary.main, rendered)
       lastPaintedFrame = frameIndex
     }
-    if (!reduced) frame = requestAnimationFrame(draw)
+    if (now < until) frame = requestAnimationFrame(draw)
   }
 
+  wakeAnimation = () => {
+    if (frame == null && !reduced) draw(performance.now())
+  }
   draw(performance.now())
   onCleanup(() => {
+    wakeAnimation = null
     if (frame != null) cancelAnimationFrame(frame)
   })
 })
@@ -81,9 +113,11 @@ watch([motion, size, reducedMotion], ([motion, dimensions, reduced], _, onCleanu
   <Transition name="generation" :css="!reducedMotion" :duration="reducedMotion ? 0 : { enter: 0, leave: 500 }">
     <div v-if="visible" class="gen-loading" :class="{ cover }">
       <canvas ref="canvas" class="flow" aria-hidden="true"></canvas>
-      <div v-if="$slots.default != null" class="message text-base text-text" role="status" aria-live="polite">
-        <slot></slot>
-      </div>
+      <slot name="overlay" :size="size">
+        <div v-if="$slots.default != null" class="message text-base text-text" role="status" aria-live="polite">
+          <slot></slot>
+        </div>
+      </slot>
     </div>
   </Transition>
 </template>

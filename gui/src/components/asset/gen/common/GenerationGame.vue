@@ -26,7 +26,6 @@ function consume(event: KeyboardEvent) {
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { createGame, directions, gameCellSize, gameGrid, gameLayout, gameStepMs, stepGame } from './generation-game'
-import GenerationGameResult from './GenerationGameResult.vue'
 
 const props = defineProps<{ enabled: boolean; completed?: boolean; viewport: { width: number; height: number } }>()
 const emit = defineEmits<{ change: [Game | null] }>()
@@ -254,11 +253,66 @@ onScopeDispose(() => {
     <span v-if="game?.status === 'caught'" class="sr-only" role="status">
       {{ $t({ en: 'Caught. Returning to loading.', zh: '被抓到了，返回加载。' }) }}
     </span>
-    <GenerationGameResult v-if="game != null && game.status === 'won'" :score="game.eaten.size" />
+    <div
+      v-if="game != null && game.status === 'won'"
+      class="game-result absolute inset-0 flex items-center justify-center pointer-events-auto"
+    >
+      <div class="result-backdrop absolute inset-0" aria-hidden="true"></div>
+      <div class="relative flex flex-col items-center text-center" role="status">
+        <span class="sr-only">
+          {{ $t({ en: `You made it! Score: ${game.eaten.size}`, zh: `挑战成功，得分 ${game.eaten.size}` }) }}
+        </span>
+        <strong class="result-title font-semibold text-title" aria-hidden="true">
+          {{ $t({ en: 'Complete', zh: '通关' }) }}
+        </strong>
+        <div class="result-score mt-5 flex flex-col items-center gap-2" aria-hidden="true">
+          <span class="score-value font-semibold tabular-nums text-primary-main">{{ game.eaten.size }}</span>
+          <span class="text-base text-grey-900">{{ $t({ en: 'Score', zh: '得分' }) }}</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
+.game-result {
+  container-type: inline-size;
+}
+.result-backdrop {
+  background: var(--ui-color-grey-200);
+  animation: backdrop-in 300ms 160ms ease-out both;
+}
+.result-title {
+  font-size: clamp(28px, 6cqi, 40px);
+  line-height: 1.2;
+  animation: result-in 360ms 240ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.result-score {
+  animation: result-in 400ms 340ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+.score-value {
+  font-size: clamp(48px, 12cqi, 80px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+@keyframes result-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
 .won {
   animation: maze-complete 500ms ease-out both;
 }
@@ -267,7 +321,6 @@ onScopeDispose(() => {
     stroke: var(--ui-color-primary-main);
   }
 }
-
 .collision {
   transform-box: fill-box;
   transform-origin: center;
@@ -300,6 +353,12 @@ onScopeDispose(() => {
   opacity: 0;
 }
 @media (prefers-reduced-motion: reduce) {
+  .result-backdrop {
+    animation: none;
+    opacity: 0.96;
+  }
+  .result-title,
+  .result-score,
   .collision,
   .won {
     animation: none;
