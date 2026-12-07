@@ -139,13 +139,76 @@ describe('community project', () => {
     expect(signIn).toHaveBeenCalledOnce()
 
     await vi.waitFor(() => expect(surface.find('.toolbar-zone').exists()).toBe(true))
-    await surface.get('.toolbar-zone button[aria-label="Run button"]').trigger('click')
+    await surface.get('.toolbar-zone button[aria-label="Run"]').trigger('click')
     await flushPromises()
     expect(signIn).toHaveBeenCalledTimes(2)
     expect(run).not.toHaveBeenCalled()
     expect(surface.props('runnerState')).toBe('initial')
     expect(surface.props('fullscreen')).toBe(true)
     expect(surface.get('.runner-area').text()).toContain('This game requires sign-in before playing')
+  })
+
+  it('requires sign-in to rerun after signing out without changing the running fullscreen project', async () => {
+    await signIn()
+    const { wrapper, signedIn } = await mountPages('/project/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(ProjectRunnerSurface).exists()).toBe(true))
+    const surface = wrapper.getComponent(ProjectRunnerSurface)
+    surface.props('project').stage.setCode('var player ai.Player')
+    const exposed = surface.vm.$.exposed as InstanceType<typeof ProjectRunnerSurface>
+    const run = vi.spyOn(exposed, 'run').mockResolvedValue('files-hash')
+    const rerun = vi.spyOn(exposed, 'rerun').mockResolvedValue('files-hash')
+    const requestSignIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Enter full screen button"]').trigger('click', { detail: 1 })
+    await surface.get('.toolbar-zone button[aria-label="Run"]').trigger('click')
+    await flushPromises()
+    expect(run).toHaveBeenCalledOnce()
+    expect(surface.props('runnerState')).toBe('running')
+    const iframe = surface.get('iframe').element
+
+    localStorage.removeItem('builder-user')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
+    await flushPromises()
+    expect(signedIn.isSignedIn).toBe(false)
+
+    await surface.get('.toolbar-zone button[aria-label="Rerun"]').trigger('click')
+    await flushPromises()
+    expect(requestSignIn).toHaveBeenCalledOnce()
+    expect(rerun).not.toHaveBeenCalled()
+    expect(surface.props('runnerState')).toBe('running')
+    expect(surface.props('fullscreen')).toBe(true)
+    expect(surface.get('iframe').element).toBe(iframe)
+
+    await signIn()
+    await flushPromises()
+    await surface.get('.toolbar-zone button[aria-label="Rerun"]').trigger('click')
+    await flushPromises()
+    expect(rerun).toHaveBeenCalledOnce()
+    expect(requestSignIn).toHaveBeenCalledOnce()
+    expect(surface.props('runnerState')).toBe('running')
+    expect(surface.get('iframe').element).toBe(iframe)
+  })
+
+  it('reruns games that do not require sign-in while signed out', async () => {
+    const { wrapper, signedIn } = await mountPages('/project/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(ProjectRunnerSurface).exists()).toBe(true))
+    const surface = wrapper.getComponent(ProjectRunnerSurface)
+    const exposed = surface.vm.$.exposed as InstanceType<typeof ProjectRunnerSurface>
+    const run = vi.spyOn(exposed, 'run').mockResolvedValue('files-hash')
+    const rerun = vi.spyOn(exposed, 'rerun').mockResolvedValue('files-hash')
+    const requestSignIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+
+    await wrapper.get('button[aria-label="Run button"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('button[aria-label="Rerun button"]').trigger('click')
+    await flushPromises()
+
+    expect(signedIn.isSignedIn).toBe(false)
+    expect(run).toHaveBeenCalledOnce()
+    expect(rerun).toHaveBeenCalledOnce()
+    expect(requestSignIn).not.toHaveBeenCalled()
+    expect(surface.props('runnerState')).toBe('running')
   })
 
   it('passes fullscreen button activation and its opener to the runner surface', async () => {

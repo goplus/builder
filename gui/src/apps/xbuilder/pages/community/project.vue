@@ -203,6 +203,10 @@ const handleStop = useMessageHandle(
 
 const handleRerun = useMessageHandle(
   async () => {
+    if (needsSignInToRun.value) {
+      handleSignIn()
+      return
+    }
     runnerState.value = 'loading'
     try {
       await projectRunnerRef.value?.rerun()
