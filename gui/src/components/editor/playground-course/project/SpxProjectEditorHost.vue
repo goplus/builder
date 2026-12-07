@@ -62,6 +62,7 @@ watch(
 const stateQuery = useQueryV2({
   queryFn: async ({ signal }) => {
     const project = props.project
+    // Only the project should trigger a new state. Read the current view and path after dependency tracking ends.
     await nextTick()
     signal.throwIfAborted()
     retainedPath.value = props.active ? props.router.currentPath.value : []

@@ -59,6 +59,8 @@ async function getProjectEditorPageComponent(type: ProjectType) {
       return (await import('@/components/editor/guided-course/GuidedCourseEditorPage.vue')).default
     case ProjectType.PlaygroundCourse:
       return (await import('@/components/editor/playground-course/PlaygroundCourseEditorPage.vue')).default
+    default:
+      throw new Error(`Unsupported project type: ${type}`)
   }
 }
 

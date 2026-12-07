@@ -77,6 +77,65 @@ describe('editor project selection', () => {
     expect(state.editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
   })
 
+  it('disposes a dirty release session before the project owner can autosave in the same tab', async () => {
+    const sample = makeProject('sample')
+    const project = {
+      ...sample,
+      files: { 'main.spx': 'data:text/plain,working%20game' },
+      latestRelease: {
+        id: 'first-release',
+        name: 'v1.0.0',
+        createdAt: sample.createdAt,
+        updatedAt: sample.updatedAt,
+        projectFullName: 'alice/sample',
+        description: '',
+        remixCount: 0,
+        files: { 'main.spx': 'data:text/plain,released%20game' },
+        thumbnail: ''
+      }
+    }
+    let finishOwnerLoad!: (data: ProjectData) => void
+    const ownerLoad = new Promise<ProjectData>((resolve) => (finishOwnerLoad = resolve))
+    vi.mocked(getProject)
+      .mockResolvedValueOnce(project)
+      .mockImplementationOnce(() => ownerLoad)
+      .mockResolvedValue(project)
+    const save = vi.spyOn(cloud.cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const { metadata: stored } = await cloud.cloudHelpers.load('alice', 'sample')
+      return {
+        metadata: { ...stored, ...metadata, latestRelease: project.latestRelease, revision: stored.revision + 1 },
+        files
+      }
+    })
+    const { wrapper } = await mountPages('/editor/alice/sample/stage/code')
+    const getState = () => wrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getState().project.stage.code).toBe('released game'), { timeout: 6000 })
+    const visitor = getState()
+    expect(visitor.editing.mode).toBe(EditingMode.EffectFree)
+    visitor.project.stage.setCode('visitor edit')
+    await vi.waitFor(() => expect(visitor.editing.dirty).toBe(true))
+
+    try {
+      // The sign-in helper writes credentials and dispatches the same storage event as a sign-in from another tab.
+      await signIn()
+      await vi.waitFor(() => expect(getProject).toHaveBeenCalledTimes(2))
+      await vi.waitFor(() => expect(visitor.isDisposed).toBe(true))
+      expect(save).not.toHaveBeenCalled()
+    } finally {
+      finishOwnerLoad(project)
+    }
+
+    await vi.waitFor(() => expect(getState().project.stage.code).toBe('working game'), { timeout: 6000 })
+    const owner = getState()
+    expect(owner.editing.mode).toBe(EditingMode.AutoSave)
+    owner.project.stage.setCode('owner edit')
+    await vi.waitFor(() => expect(owner.editing.saving).not.toBeNull())
+    await owner.editing.flushSaving()
+    expect(save).toHaveBeenCalledOnce()
+    const [saved] = save.mock.calls[0]
+    expect(await toText(saved.files['main.spx']!)).toBe('owner edit')
+  })
+
   it('mounts the Game editor while its project address is being corrected', async () => {
     await signIn()
     const sample = makeProject('sample')
