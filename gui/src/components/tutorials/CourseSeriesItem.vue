@@ -1,7 +1,3 @@
-<script lang="ts">
-export const courseSeriesItemHeight = 254
-</script>
-
 <script lang="ts" setup>
 import { computed } from 'vue'
 
@@ -10,6 +6,7 @@ import { getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg } from '@/components/ui'
+import { courseSeriesItemHeight } from '@/components/course/card-layout'
 import { humanizeExactTime, humanizeTime, useAsyncComputed } from '@/utils/utils'
 
 const props = defineProps<{

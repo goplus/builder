@@ -4,7 +4,7 @@ import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg, UITag } from '@/components/ui'
-import { courseSeriesItemHeight } from '@/components/tutorials/CourseSeriesItem.vue'
+import { courseSeriesItemHeight } from '@/components/course/card-layout'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
