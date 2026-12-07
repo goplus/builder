@@ -1,0 +1,21 @@
+# Convert legacy XBuilder course series
+
+Use Python 3.10 or newer. The converter reads one legacy `.xbcs.zip` and creates a v4 archive for Course Management. Keep the original exports for comparison and recovery.
+
+```sh
+python3 tools/course-series-migration/convert.py old-series.xbcs.zip migrated-series.xbcs.zip --order 1
+python3 -B -m unittest discover -s tools/course-series-migration
+```
+
+Record each series' current sort order during export. The old application's v3 exporter omits it, so pass the recorded value with `--order`. When neither the command nor the archive supplies a value, Course Management assigns the order at import. Each conversion needs a fresh output path.
+
+The archive keeps the series cover, unit boundaries and lesson order. Guided lessons carry the original entrypoint and prompt alongside copies of the example Game packages. Their editor entrypoints are redirected to the copied Games during import. Playground lessons carry the original file tree, including the tutorial program, media and embedded exercise. Import gives courses the destination owner's username and names based on the destination series ID and lesson ordinal.
+
+The converter also accepts older v1 and v2 Guided exports for rehearsal. A v1 lesson with legacy reference projects needs review because v4 only carries the Game opened by its entrypoint. Export the maintained series with the current legacy application.
+
+## Rehearsal and cutover
+
+1. Rehearse in an isolated environment running the paired frontend and backend from [builder#3863](https://github.com/goplus/builder/pull/3863) and [builder-backend#440](https://github.com/goplus/builder-backend/pull/440). Import both kinds with **Create an initial release for imported courses** disabled and enabled. Verify private lessons with zero releases when disabled, and public lessons with one release when enabled.
+2. Verify the series and unit order, covers and lesson titles. Follow previous and next lesson links across a unit boundary. Check a Guided entrypoint and its Copilot prompt. Run a Playground lesson and check that its media and embedded exercise load. Use separate learner sessions to confirm changes stay local. For each kind, verify that the learning URL follows the published files while author preview follows the draft.
+3. Coordinate the editing pause and final exports with the course maintainers. Record series titles, order, unit and lesson counts from the legacy app. After the paired deployment, import the three final archives as new series in Course Management with initial releases enabled. Compare the new series to the recorded structure and repeat the learner checks before the maintainers resume edits.
+4. If import reports an uncertain result or retained items, review the destination series and projects named in the error before retrying. Keep the legacy tables through the cutover and handle cleanup in the later migration tracked by [builder-backend#444](https://github.com/goplus/builder-backend/pull/444).
