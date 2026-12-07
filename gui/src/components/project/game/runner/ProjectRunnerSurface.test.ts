@@ -3,6 +3,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import { createRadar } from '@/utils/radar'
+import { UI_LAYER_ROOT_ATTR, provideLayerStack } from '@/components/ui/utils'
 import ProjectRunnerSurface from './ProjectRunnerSurface.vue'
 
 const { messageFailure } = vi.hoisted(() => ({ messageFailure: vi.fn() }))
@@ -76,9 +77,14 @@ afterEach(() => {
   Reflect.deleteProperty(document, 'fullscreenElement')
   Reflect.deleteProperty(document, 'exitFullscreen')
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
-function mountSurface(locale: 'en' | 'zh' = 'en', initialViewport: Size = { width: 1600, height: 900 }) {
+function mountSurface(
+  locale: 'en' | 'zh' = 'en',
+  initialViewport: Size = { width: 1600, height: 900 },
+  stubTooltips = true
+) {
   viewportSize = initialViewport
   const project = new GameProject()
   const fullscreen = ref(false)
@@ -88,6 +94,7 @@ function mountSurface(locale: 'en' | 'zh' = 'en', initialViewport: Size = { widt
   const wrapper = mount(
     defineComponent({
       setup() {
+        provideLayerStack()
         return () => [
           h('div', { 'data-test-id': 'preview-controls' }, [
             runnerState.value !== 'initial'
@@ -128,7 +135,7 @@ function mountSurface(locale: 'en' | 'zh' = 'en', initialViewport: Size = { widt
       global: {
         plugins: [createRadar()],
         mocks: { $t: (message: { en: string; zh: string }) => message[locale] },
-        stubs: { UITooltip: { template: '<slot name="trigger" />' } }
+        stubs: { UITooltip: stubTooltips ? { template: '<slot name="trigger" />' } : false }
       }
     }
   )
@@ -405,6 +412,38 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
     expect(actions.map((action) => action.get('.fullscreen-action-text').text())).toEqual([rerun, stop])
     expect(surface.get('.fullscreen-exit').element).toBe(actions[1].element.nextElementSibling)
   })
+
+  it.each([
+    { locale: 'en', rerun: 'Rerun', stop: 'Stop' },
+    { locale: 'zh', rerun: '重新运行', stop: '停止' }
+  ] as const)(
+    'shows localized Rerun and Stop tooltips inside fullscreen in $locale',
+    async ({ locale, rerun, stop }) => {
+      vi.useFakeTimers()
+      const { surface, enter } = mountSurface(locale, { width: 1600, height: 900 }, false)
+      await enter(1)
+
+      for (const label of [rerun, stop]) {
+        const action = surface.get(`.header button[aria-label="${label}"]`)
+        expect(document.querySelector(`[${UI_LAYER_ROOT_ATTR}]`)).toBeNull()
+
+        await action.trigger('mouseenter')
+        await vi.advanceTimersByTimeAsync(600)
+        await flushPromises()
+
+        const popup = surface.get(`[${UI_LAYER_ROOT_ATTR}]`)
+        expect(popup.text()).toBe(label)
+        expect(popup.isVisible()).toBe(true)
+        expect(popup.element.closest('.project-runner-surface')).toBe(document.fullscreenElement)
+        expect(document.querySelectorAll(`[${UI_LAYER_ROOT_ATTR}]`)).toHaveLength(1)
+
+        await action.trigger('mouseleave')
+        await vi.advanceTimersByTimeAsync(100)
+        await flushPromises()
+        expect(document.querySelector(`[${UI_LAYER_ROOT_ATTR}]`)).toBeNull()
+      }
+    }
+  )
 
   it('preserves game focus acquired before the browser reports fullscreen entry', async () => {
     let finishRequest!: () => void

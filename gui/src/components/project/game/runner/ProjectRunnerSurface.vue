@@ -279,39 +279,47 @@ defineExpose({
               </template>
               {{ $t({ en: 'Run', zh: '运行' }) }}
             </UITooltip>
-            <UIButton
-              v-else
-              v-radar="{
-                name: 'rerun-button',
-                label: $t({ en: 'Rerun', zh: '重新运行' }),
-                desc: 'Click to rerun the project in overlay'
-              }"
-              type="neutral"
-              size="medium"
-              class="toolbar-action fullscreen-compact-action rounded-full"
-              icon="rotate"
-              :disabled="runnerState !== 'running' || stopButtonLoading"
-              :loading="rerunButtonLoading && !stopButtonLoading"
-              @click="handleRerunClick"
-            >
-              <span class="fullscreen-action-text">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
-            </UIButton>
-            <UIButton
-              v-if="runnerState !== 'initial'"
-              v-radar="{
-                name: 'stop-button',
-                label: $t({ en: 'Stop', zh: '停止' }),
-                desc: 'Click to stop the project'
-              }"
-              class="toolbar-action fullscreen-compact-action rounded-full"
-              type="neutral"
-              size="medium"
-              icon="end"
-              :loading="stopButtonLoading"
-              @click="handleStopClick"
-            >
-              <span class="fullscreen-action-text">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
-            </UIButton>
+            <UITooltip v-else>
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'rerun-button',
+                    label: $t({ en: 'Rerun', zh: '重新运行' }),
+                    desc: 'Click to rerun the project in overlay'
+                  }"
+                  type="neutral"
+                  size="medium"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
+                  icon="rotate"
+                  :disabled="runnerState !== 'running' || stopButtonLoading"
+                  :loading="rerunButtonLoading && !stopButtonLoading"
+                  @click="handleRerunClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Rerun', zh: '重新运行' }) }}
+            </UITooltip>
+            <UITooltip v-if="runnerState !== 'initial'">
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'stop-button',
+                    label: $t({ en: 'Stop', zh: '停止' }),
+                    desc: 'Click to stop the project'
+                  }"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
+                  type="neutral"
+                  size="medium"
+                  icon="end"
+                  :loading="stopButtonLoading"
+                  @click="handleStopClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Stop', zh: '停止' }) }}
+            </UITooltip>
             <UITooltip>
               <template #trigger>
                 <UIButton
