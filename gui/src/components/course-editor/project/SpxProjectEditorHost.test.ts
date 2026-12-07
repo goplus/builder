@@ -4,8 +4,8 @@ import { computed, defineComponent, h, markRaw, shallowRef } from 'vue'
 
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
-import type { SpxProject } from '@/models/spx/project'
-import type { History } from '@/components/editor/history'
+import type { GameProject } from '@/models/game/project'
+import type { History } from '@/components/editor/common/history'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
 const { FakeEditorState } = vi.hoisted(() => ({
@@ -26,9 +26,9 @@ const { FakeEditorState } = vi.hoisted(() => ({
     history: unknown
   }
 }))
-vi.mock('@/components/editor/editor-state', () => ({ EditorState: FakeEditorState }))
-vi.mock('@/components/editor/ProjectEditor.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/editor/spx-code-editor', () => ({
+vi.mock('@/components/editor/game/editor-state', () => ({ EditorState: FakeEditorState }))
+vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/components/editor/game/spx-code-editor', () => ({
   CodeEditorProvider: { render: () => null },
   loadMonaco: () => Promise.resolve({})
 }))
@@ -43,7 +43,7 @@ async function mountHost(path: PathSegments) {
   })
   const router = makeChildScopedRouter({ currentPath, push }, ['project'])
   const history = markRaw({}) as History
-  const project = markRaw({}) as SpxProject
+  const project = markRaw({}) as GameProject
   const state = shallowRef<InstanceType<typeof FakeEditorState> | null>(null)
   const Host = defineComponent(() => {
     const active = computed(() => currentPath.value[0] === 'project')

@@ -4,7 +4,7 @@ import VueKonva from 'vue-konva'
 import { VueQueryPlugin } from '@tanstack/vue-query'
 import { setWasmUrl as setDotLottieWasmUrl } from '@lottiefiles/dotlottie-vue'
 
-import { CustomTransformer } from '@/components/editor/common/viewer/custom-transformer'
+import { CustomTransformer } from '@/components/editor/game/common/viewer/custom-transformer'
 import { createAppState } from '@/utils/app-state'
 import { initDeveloperMode } from '@/utils/developer-mode'
 import { createRadar } from '@/utils/radar'

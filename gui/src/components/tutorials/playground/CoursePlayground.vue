@@ -14,14 +14,14 @@ import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
 import type { SpotlightOptions } from '@/utils/tutorial-framework'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import type { ILocalCache } from '@/components/editor/editing'
-import { EditorState } from '@/components/editor/editor-state'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import NavbarExportProjectItem from '@/components/editor/navbar/NavbarExportProjectItem.vue'
-import NavbarSaveProjectAsItem from '@/components/editor/navbar/NavbarSaveProjectAsItem.vue'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import type { ILocalCache } from '@/components/editor/common/editing'
+import { EditorState } from '@/components/editor/game/editor-state'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
+import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
+import GameEditorView from '@/components/editor/game/GameEditorView.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
 import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
@@ -189,7 +189,7 @@ useRegisterLoading(loading)
             :api-whitelist="session.apiWhitelist.apis"
             @ready="session.setCodeEditor($event)"
           >
-            <ProjectEditor :ruler-enabled="session.ruler.enabled" />
+            <GameEditorView :ruler-enabled="session.ruler.enabled" />
           </CodeEditorProvider>
         </EditorContextProvider>
       </div>

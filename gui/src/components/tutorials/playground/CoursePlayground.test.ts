@@ -42,8 +42,8 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project', () => ({ useSaveProjectAs: () => vi.fn() }))
-vi.mock('@/components/editor/editor-state', () => ({
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
+vi.mock('@/components/editor/game/editor-state', () => ({
   EditorState: class extends Disposable {
     editing = shallowReactive({
       dirty: false,
@@ -55,7 +55,7 @@ vi.mock('@/components/editor/editor-state', () => ({
     syncWithRouter() {}
   }
 }))
-vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
   default: defineComponent({
     props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
     setup:
@@ -64,7 +64,7 @@ vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
         slots.default?.()
   })
 }))
-vi.mock('@/components/editor/navbar/EditorNavbar.vue', () => ({
+vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
     props: { project: { type: Object, default: null }, state: { type: Object, default: null } },
@@ -94,7 +94,7 @@ vi.mock('@/components/ui', () => ({
   useMessage: () => ({ withLoading: (work: Promise<unknown>) => work }),
   useModal: () => vi.fn()
 }))
-vi.mock('@/components/editor/spx-code-editor', () => ({
+vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
     props: { apiWhitelist: { type: Array, default: null } },
@@ -108,7 +108,7 @@ vi.mock('@/components/editor/spx-code-editor', () => ({
     }
   })
 }))
-vi.mock('@/components/editor/ProjectEditor.vue', () => ({
+vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: defineComponent({
     props: { rulerEnabled: Boolean },
     setup: (props) => () =>

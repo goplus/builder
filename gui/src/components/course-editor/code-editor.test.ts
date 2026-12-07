@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type * as lsp from 'vscode-languageserver-protocol'
 import { fromConfig, fromText, toText } from '@/models/common/file'
 import { TutorialProject } from '@/models/tutorial/project'
 import { mainCourseFilePath } from '@/models/tutorial/course'
-import { History } from '@/components/editor/history'
+import { History } from '@/components/editor/common/history'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
@@ -95,8 +94,9 @@ describe('Tutorial code editor', () => {
           label: 'undocumentedAPI',
           data: { definition: { package: 'github.com/goplus/builder/tools/tutorial', name: 'Course.undocumentedAPI' } }
         }
-      ]
-    } as lsp.CompletionList)
+      ],
+      documentationResolver: null
+    })
     const provider = new CompletionProvider(client, new DocumentBase())
     const result = await provider.provideCompletion(
       {

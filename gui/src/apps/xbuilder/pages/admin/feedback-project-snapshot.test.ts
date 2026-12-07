@@ -4,7 +4,7 @@ import { stringifyDataUrl } from '@/utils/universal-url'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
 import * as projectApis from '@/apis/project'
 import { localHelpers } from '@/models/common/local'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 
 const snapshotUrl = 'kodo://test/files/project-snapshot.json'
 const snapshotWebUrl = 'https://assets.test/files/project-snapshot.json'

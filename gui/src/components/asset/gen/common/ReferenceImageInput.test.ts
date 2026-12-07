@@ -2,8 +2,8 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { mockFile } from '@/models/common/test'
-import { Costume } from '@/models/spx/costume'
-import type { ReferenceImageSelection } from '@/models/spx/gen/reference-image'
+import { Costume } from '@/models/game/costume'
+import type { ReferenceImageSelection } from '@/models/game/gen/reference-image'
 import ReferenceImageInput from './ReferenceImageInput.vue'
 
 let selectFile: (file: ReturnType<typeof mockFile>) => Promise<void>

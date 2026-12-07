@@ -5,7 +5,7 @@ import { usePageTitle } from '@/utils/utils'
 import { useCourse } from '@/stores/course'
 import { useSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 

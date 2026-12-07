@@ -12,10 +12,10 @@ import * as releaseApis from '@/apis/project-release'
 import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
-import { Task } from '@/models/spx/gen/common'
-import { SpriteGen } from '@/models/spx/gen/sprite-gen'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
+import { Task } from '@/models/game/gen/common'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 vi.mock('@/apis/aigc', { spy: true })
@@ -478,7 +478,7 @@ describe('editor', () => {
       data: [
         makeAsset('Beep', AssetType.Sound, {
           'assets/sounds/Beep/index.json': `data:application/json,${encodeURIComponent(JSON.stringify({ path: 'beep.wav', rate: 12800, sampleCount: 12800 }))}`,
-          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
+          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/game/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
         })
       ]
     })
