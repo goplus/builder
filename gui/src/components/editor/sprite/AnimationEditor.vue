@@ -22,7 +22,7 @@
         :active="state.selectedDraft === draft"
         @click="state.select(draft.id)"
         @rename="renameDraft.fn(draft.gen)"
-        @remove="removeDraft(draft)"
+        @remove="editorCtx.state.genState.spriteResources.remove(draft)"
       />
     </template>
     <template #add-options>
@@ -128,17 +128,12 @@ export class AnimationsEditorState {
 <script setup lang="ts">
 import { computed, ref, type Ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import { Animation } from '@/models/spx/animation'
 import { AnimationGen } from '@/models/spx/gen/animation-gen'
 import type { Sprite } from '@/models/spx/sprite'
 import { UIButton, UIEmpty, UIMenu, UIMenuItem } from '@/components/ui'
-import {
-  useAddAnimationByGroupingCostumes,
-  useAddAnimationGen,
-  useRemoveSpriteResourceGen,
-  useRenameAnimation,
-  useRenameAnimationGen
-} from '@/components/asset'
+import { useAddAnimationByGroupingCostumes, useRenameAnimation, useRenameAnimationGen } from '@/components/asset'
 import AnimationGenItem from '@/components/asset/gen/animation/AnimationGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
@@ -154,11 +149,11 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
-const addAnimationGen = useAddAnimationGen()
-const removeDraft = useRemoveSpriteResourceGen()
+const ensureSignedIn = useEnsureSignedIn()
 const addDraft = useMessageHandle(
   async () => {
-    const draft = await addAnimationGen(props.sprite)
+    await ensureSignedIn()
+    const draft = editorCtx.state.genState.spriteResources.addAnimation(props.sprite)
     props.state.select(draft.id)
   },
   { en: 'Failed to add animation', zh: '添加动画失败' }

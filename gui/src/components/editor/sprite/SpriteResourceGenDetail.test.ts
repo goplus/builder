@@ -26,8 +26,8 @@ const messageErrorMock = vi.fn()
 const renderableImage = ref<string | null>('blob:preview')
 const renderableLoading = ref(false)
 
-vi.mock('@/components/asset', () => ({
-  useAdoptSpriteResourceGen: () => adoptMock
+vi.mock('../EditorContextProvider.vue', () => ({
+  useEditorCtx: () => ({ state: { history: {}, genState: { spriteResources: { adopt: adoptMock } } } })
 }))
 
 vi.mock('@/utils/img-rendering', () => ({

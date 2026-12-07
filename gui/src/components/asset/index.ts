@@ -5,7 +5,6 @@ import { parseScratchFileAssets } from '@/utils/scratch'
 import { stripExt } from '@/utils/path'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { useEnsureSignedIn } from '@/utils/user'
 import { humanizeAssetType, type AssetGenModel, type AssetModel } from '@/models/spx/common/asset'
 import { resourceAnimationName, resourceMonitorName, resourceSpriteName } from '@/models/spx/common/resource'
 import { fromNativeFile } from '@/models/common/file'
@@ -23,7 +22,6 @@ import { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import { BackdropGen } from '@/models/spx/gen/backdrop-gen'
 import type { CostumeGen } from '@/models/spx/gen/costume-gen'
 import type { AnimationGen } from '@/models/spx/gen/animation-gen'
-import type { SpriteResourceGen } from '@/models/spx/gen/sprite-resource-gen'
 import RenameModal from '../common/RenameModal.vue'
 import SoundRecorderModal from '../editor/stage/sound/SoundRecorderModal.vue'
 import { useEditorCtx } from '../editor/EditorContextProvider.vue'
@@ -44,18 +42,13 @@ export function useGenerateSprite() {
   const invokeModal = useModal(SpriteGenModal)
   return async function generateSprite(gen: SpriteGen | null = null) {
     const { project, state } = editorCtx
-    const generated = new Set<Sprite>()
-    const sprite = await invokeModal({ project, gen, helpers, onGenerated: (s) => generated.add(s) })
-    await state.history.doAction(
-      {
-        name: { en: 'Add sprite', zh: '添加精灵' }
-      },
-      async () => {
-        project.addSprite(sprite)
-        await sprite.autoFit()
-      }
-    )
-    if (generated.has(sprite)) void state.genState.spriteResources.suggest(sprite)
+    let generated = false
+    const sprite = await invokeModal({ project, gen, helpers, onGenerated: () => (generated = true) })
+    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
+      project.addSprite(sprite)
+      await sprite.autoFit()
+    })
+    if (generated) void state.genState.spriteResources.suggest(sprite)
     return sprite
   }
 }
@@ -171,9 +164,7 @@ export function useAddCostumeFromLocalFile() {
       confirmText: { en: 'Add', zh: '添加' }
     })
     await editorCtx.state.history.doAction({ name: actionMessage }, async () => {
-      for (const costume of costumes) {
-        sprite.addCostume(costume)
-      }
+      for (const costume of costumes) sprite.addCostume(costume)
     })
     return costumes
   }
@@ -456,38 +447,6 @@ export function useRenameAnimationGen() {
         warning: null
       }
     })
-  }
-}
-
-export function useAddCostumeGen() {
-  const editorCtx = useEditorCtx()
-  const ensureSignedIn = useEnsureSignedIn()
-  return async function addCostumeGen(sprite: Sprite) {
-    await ensureSignedIn()
-    return editorCtx.state.genState.spriteResources.addCostume(sprite)
-  }
-}
-
-export function useAddAnimationGen() {
-  const editorCtx = useEditorCtx()
-  const ensureSignedIn = useEnsureSignedIn()
-  return async function addAnimationGen(sprite: Sprite) {
-    await ensureSignedIn()
-    return editorCtx.state.genState.spriteResources.addAnimation(sprite)
-  }
-}
-
-export function useRemoveSpriteResourceGen() {
-  const editorCtx = useEditorCtx()
-  return function removeSpriteResourceGen(draft: SpriteResourceGen) {
-    editorCtx.state.genState.spriteResources.remove(draft)
-  }
-}
-
-export function useAdoptSpriteResourceGen() {
-  const editorCtx = useEditorCtx()
-  return function adoptSpriteResourceGen(draft: SpriteResourceGen) {
-    return editorCtx.state.genState.spriteResources.adopt(draft, editorCtx.state.history)
   }
 }
 

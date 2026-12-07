@@ -24,7 +24,7 @@
         show-image-preview
         @click="state.select(draft.id)"
         @rename="renameDraft.fn(draft.gen)"
-        @remove="removeDraft(draft)"
+        @remove="editorCtx.state.genState.spriteResources.remove(draft)"
       />
     </template>
     <template #add-options>
@@ -108,17 +108,12 @@ export class CostumesEditorState {
 <script setup lang="ts">
 import { ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import { Costume } from '@/models/spx/costume'
 import { CostumeGen } from '@/models/spx/gen/costume-gen'
 import type { Sprite } from '@/models/spx/sprite'
 import { UIMenu, UIMenuItem } from '@/components/ui'
-import {
-  useAddCostumeFromLocalFile,
-  useAddCostumeGen,
-  useRemoveSpriteResourceGen,
-  useRenameCostume,
-  useRenameCostumeGen
-} from '@/components/asset'
+import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } from '@/components/asset'
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
@@ -133,11 +128,11 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
-const addCostumeGen = useAddCostumeGen()
-const removeDraft = useRemoveSpriteResourceGen()
+const ensureSignedIn = useEnsureSignedIn()
 const addDraft = useMessageHandle(
   async () => {
-    const draft = await addCostumeGen(props.sprite)
+    await ensureSignedIn()
+    const draft = editorCtx.state.genState.spriteResources.addCostume(props.sprite)
     props.state.select(draft.id)
   },
   { en: 'Failed to add costume', zh: '添加造型失败' }

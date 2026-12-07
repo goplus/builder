@@ -6,7 +6,6 @@ import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { CostumeGen } from '@/models/spx/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/spx/gen/sprite-resource-gen'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, useConfirmDialog } from '@/components/ui'
-import { useAdoptSpriteResourceGen } from '@/components/asset'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
 import GenerationGameLoading from '@/components/asset/gen/common/GenerationGameLoading.vue'
@@ -14,33 +13,40 @@ import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettingsInput.vue'
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
+import { useEditorCtx } from '../EditorContextProvider.vue'
+import CheckerboardBackground from './CheckerboardBackground.vue'
 
 const props = defineProps<{ draft: SpriteResourceGen }>()
-const adoptResource = useAdoptSpriteResourceGen()
+const editorCtx = useEditorCtx()
+const { t } = useI18n()
+const confirm = useConfirmDialog()
+
 const gen = computed(() => props.draft.gen)
 const phase = computed(() => (gen.value instanceof CostumeGen ? gen.value.generateState : gen.value.generateVideoState))
-const generationFailed = computed(() => phase.value.status === 'failed' && !(phase.value.error instanceof Cancelled))
-const finishFailed = computed(
-  () => gen.value.finishState.status === 'failed' && !(gen.value.finishState.error instanceof Cancelled)
+const failedPhase = computed(() =>
+  phase.value.status === 'failed' && !(phase.value.error instanceof Cancelled) ? phase.value : null
+)
+const failedFinish = computed(() =>
+  gen.value.finishState.status === 'failed' && !(gen.value.finishState.error instanceof Cancelled)
+    ? gen.value.finishState
+    : null
 )
 const [image, loadingImage] = useRenderableImageUrl(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
+
 const adopt = useMessageHandle(
   async () => {
     try {
-      await adoptResource(props.draft)
+      await editorCtx.state.genState.spriteResources.adopt(props.draft, editorCtx.state.history)
     } catch (err) {
       // `gen.finishState` already renders an inline cover error with Retry/Back.
       if (gen.value.finishState.status === 'failed') return
       throw err
     }
   },
-  {
-    en: 'Failed to add resource',
-    zh: '添加资源失败'
-  }
+  { en: 'Failed to add resource', zh: '添加资源失败' }
 )
-const { t } = useI18n()
-const confirm = useConfirmDialog()
+const finishing = computed(() => adopt.isLoading.value || gen.value.finishState.status === 'running')
+
 const discard = useMessageHandle(async () => {
   const draft = props.draft
   await confirm({
@@ -54,11 +60,12 @@ const discard = useMessageHandle(async () => {
   })
   draft.discard()
 }).fn
+
 const canAdopt = computed(
   () => props.draft.hasMedia && (gen.value instanceof CostumeGen || gen.value.framesConfig != null)
 )
 const versionLabel = computed(() => {
-  if (generationFailed.value) return { en: 'Generation failed', zh: '生成失败' }
+  if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
   return props.draft.index < 0
     ? { en: 'Not generated', zh: '未生成' }
@@ -121,23 +128,17 @@ const backToCurrentVersion = computed(() =>
       </template>
     </div>
     <div class="relative w-full max-w-160 min-h-32 flex-1 overflow-hidden rounded-md">
-      <GenStateFailed
-        v-if="generationFailed && phase.status === 'failed'"
-        :state-failed="phase"
-        :back="backToCurrentVersion"
-      />
+      <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
       <template v-else>
-        <UIImg
-          v-if="gen instanceof CostumeGen && gen.image != null"
-          class="h-full w-full"
-          :src="image"
-          :loading="loadingImage"
-        />
+        <template v-if="gen instanceof CostumeGen && gen.image != null">
+          <CheckerboardBackground class="absolute inset-0" />
+          <UIImg class="h-full w-full" :src="image" :loading="loadingImage" />
+        </template>
         <AnimationVideoPreview
           v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
           :key="draft.index"
           controls-below
-          :inert="adopt.isLoading.value || gen.finishState.status === 'running'"
+          :inert="finishing"
           :video="gen.video"
           :frames-config="gen.framesConfig"
           @update:frames-config="gen.setFramesConfig($event)"
@@ -151,7 +152,6 @@ const backToCurrentVersion = computed(() =>
         </GenLoading>
         <GenerationGameLoading
           v-else-if="!(gen instanceof CostumeGen)"
-          :key="gen.id"
           cover
           :visible="phase.status === 'running'"
           :completed="phase.status === 'finished'"
@@ -166,16 +166,12 @@ const backToCurrentVersion = computed(() =>
               : { en: 'Saving animation...', zh: '正在保存动画...' }
           )
         }}</GenLoading>
-        <UIError
-          v-else-if="finishFailed && gen.finishState.status === 'failed'"
-          cover
-          :retry="adopt.fn"
-          :back="() => gen.resetFinishState()"
-          >{{ $t(gen.finishState.error.userMessage) }}</UIError
-        >
+        <UIError v-else-if="failedFinish != null" cover :retry="adopt.fn" :back="() => gen.resetFinishState()">{{
+          $t(failedFinish.error.userMessage)
+        }}</UIError>
       </template>
     </div>
-    <div class="w-full max-w-160 shrink-0" :inert="adopt.isLoading.value || gen.finishState.status === 'running'">
+    <div class="w-full max-w-160 shrink-0" :inert="finishing">
       <p
         v-if="draft.suggested && draft.versions.length === 0 && phase.status === 'initial'"
         class="mb-2 text-center text-sm text-hint-2"

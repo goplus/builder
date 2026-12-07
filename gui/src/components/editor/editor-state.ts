@@ -46,9 +46,10 @@ class SpxProjectWithGens implements IProject {
     private genState: GenState,
     private signedIn: Pick<SignedIn, 'username'>
   ) {}
-  private get isOwnedBySignedInUser() {
-    const username = this.signedIn.username
-    return username != null && this.project.owner != null && username === this.project.owner
+  private async loadGenState(files: Files) {
+    const { username } = this.signedIn
+    if (username != null && username === this.project.owner) await this.genState.load(files)
+    else this.genState.clear()
   }
   get type() {
     return this.project.type
@@ -81,13 +82,11 @@ class SpxProjectWithGens implements IProject {
   }
   async loadFiles(files: Files): Promise<void> {
     await this.project.loadFiles(files)
-    if (this.isOwnedBySignedInUser) await this.genState.load(files)
-    else this.genState.clear()
+    await this.loadGenState(files)
   }
   async load({ metadata, files }: ProjectSerialized) {
     await this.project.load({ metadata, files })
-    if (this.isOwnedBySignedInUser) await this.genState.load(files)
-    else this.genState.clear()
+    await this.loadGenState(files)
   }
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     const files: Files = {}
