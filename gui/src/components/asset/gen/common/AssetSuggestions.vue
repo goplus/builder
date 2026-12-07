@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { AssetType, type AssetData } from '@/apis/asset'
 import { UILoading } from '@/components/ui'
-import { humanizeAssetType } from '@/models/spx/common/asset'
+import { humanizeAssetType } from '@/models/game/common/asset'
 
 const props = defineProps<{
   type: AssetType

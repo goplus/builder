@@ -5,7 +5,7 @@ import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
 import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
-import { SpxProject } from '../spx/project'
+import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
 import { Image } from './image'
 import { Video } from './video'
@@ -58,7 +58,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   /** The embedded SPX game that the learner edits and runs. */
-  project = new SpxProject(undefined, undefined, this.mutex)
+  project = new GameProject(undefined, undefined, this.mutex)
 
   /** Course settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundCourseProjectConfig = {
@@ -152,7 +152,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       images.push(image)
     }
 
-    const project = new SpxProject(undefined, undefined, this.mutex)
+    const project = new GameProject(undefined, undefined, this.mutex)
     try {
       await project.loadFiles(unprefixFiles(files, config.project.root))
       signal?.throwIfAborted()

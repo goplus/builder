@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { TutorialProjectMetadata } from './project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
 import { mainCourseFilePath } from './course'
 import { Image, TutorialProject, Video } from './project'
 
@@ -43,7 +43,7 @@ async function loadProject() {
 
 describe('TutorialProject', () => {
   it('releases the SPX project it built when the course cannot be loaded', async () => {
-    const dispose = vi.spyOn(SpxProject.prototype, 'dispose')
+    const dispose = vi.spyOn(GameProject.prototype, 'dispose')
     const course = { ...makeMetadata(), content: {} } as unknown as Parameters<typeof TutorialProject.load>[0]
 
     await expect(TutorialProject.load(course)).rejects.toThrow()
