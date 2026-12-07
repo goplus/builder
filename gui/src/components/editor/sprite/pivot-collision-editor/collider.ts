@@ -12,6 +12,19 @@ type ColliderGeometry = {
   polygonPoints: number[]
 }
 
+export async function getAutomaticColliderBounds(sprite: Sprite): Promise<ColliderBounds> {
+  const costume = sprite.defaultCostume
+  if (costume == null) throw new Error('Sprite has no default costume')
+  const { img, bitmapResolution } = costume
+  const rect = await getContentBoundingRect(await toNativeFile(img))
+  return {
+    x: rect.x / bitmapResolution,
+    y: rect.y / bitmapResolution,
+    width: rect.width / bitmapResolution,
+    height: rect.height / bitmapResolution
+  }
+}
+
 /** Reads collider geometry in costume units (after bitmapResolution), with screen y pointing down. */
 export async function getColliderGeometry(sprite: Sprite): Promise<ColliderGeometry> {
   const costume = sprite.defaultCostume
@@ -21,19 +34,8 @@ export async function getColliderGeometry(sprite: Sprite): Promise<ColliderGeome
   let width: number
   let height: number
   switch (sprite.collisionShapeType) {
-    case CollisionShapeType.Auto: {
-      const { img, bitmapResolution } = costume
-      const rect = await getContentBoundingRect(await toNativeFile(img))
-      return {
-        bounds: {
-          x: rect.x / bitmapResolution,
-          y: rect.y / bitmapResolution,
-          width: rect.width / bitmapResolution,
-          height: rect.height / bitmapResolution
-        },
-        polygonPoints: []
-      }
-    }
+    case CollisionShapeType.Auto:
+      return { bounds: await getAutomaticColliderBounds(sprite), polygonPoints: [] }
     case CollisionShapeType.Circle:
       width = height = a * 2
       break
@@ -82,14 +84,25 @@ export function isColliderEditable(type: CollisionShapeType) {
   return shapeSetters[type] != null
 }
 
-/** A null edited bounds preserves the configured shape, including Auto and None. */
-export function applyPivotCollisionEdit(sprite: Sprite, newPivot: Pivot, editedBounds: ColliderBounds | null) {
+type PivotCollisionEdit = {
+  /**
+   * Shape to apply to edited bounds (Auto becomes Rect). With null bounds, only Auto
+   * can change the type, also resetting collisionPivot.
+   */
+  shapeType: CollisionShapeType
+  pivot: Pivot
+  bounds: ColliderBounds | null
+}
+
+/** A null edited bounds preserves the configured shape unless explicitly switching to Auto. */
+export function applyPivotCollisionEdit(sprite: Sprite, edit: PivotCollisionEdit) {
+  const { shapeType, pivot: newPivot, bounds: editedBounds } = edit
   const costume = sprite.defaultCostume
   if (costume == null) throw new Error('Sprite has no default costume')
   const delta = { x: newPivot.x - costume.pivot.x, y: newPivot.y - costume.pivot.y }
   if (editedBounds != null) {
-    const setShape = shapeSetters[sprite.collisionShapeType]
-    if (setShape == null) throw new Error(`Collision shape ${sprite.collisionShapeType} is not editable`)
+    const setShape = shapeSetters[shapeType]
+    if (setShape == null) throw new Error(`Collision shape ${shapeType} is not editable`)
     sprite.applyCostumesPivotChange(delta)
     sprite.setCollisionPivot({
       x: editedBounds.x + editedBounds.width / 2 - newPivot.x,
@@ -99,6 +112,11 @@ export function applyPivotCollisionEdit(sprite: Sprite, newPivot: Pivot, editedB
     return
   }
   sprite.applyCostumesPivotChange(delta)
+  if (shapeType === CollisionShapeType.Auto && sprite.collisionShapeType !== CollisionShapeType.Auto) {
+    sprite.setCollisionShapeAuto()
+    sprite.setCollisionPivot({ x: 0, y: 0 })
+    return
+  }
   // Keep the collider aligned with the artwork, including Auto shapes with a stored collisionPivot.
   if (sprite.collisionShapeType !== CollisionShapeType.None) {
     sprite.setCollisionPivot({ x: sprite.collisionPivot.x - delta.x, y: sprite.collisionPivot.y + delta.y })

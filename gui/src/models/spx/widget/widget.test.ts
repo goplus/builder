@@ -54,6 +54,9 @@ describe('Widget', () => {
 
 describe('Monitor.load', () => {
   it.each([
+    { mode: 1, color: 0x5cb1d6 },
+    { mode: 2, color: 0 },
+    { mode: 3, color: '#805cb1d6' },
     { mode: 3, sliderMin: -1.5, sliderMax: 20, isDiscrete: true },
     { mode: 3, sliderMin: 0, sliderMax: 0, isDiscrete: false },
     { mode: 4, width: 180, height: 260 },
@@ -72,6 +75,7 @@ describe('Monitor.load', () => {
     const monitor = Monitor.load({ type: 'monitor', name: 'monitor1', val: 'value', mode })
     expect(monitor).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true, width: 0, height: 0 })
     const exported = monitor.export()
+    expect(exported).not.toHaveProperty('color')
     if (mode === 3) {
       expect(exported).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true })
     } else {

@@ -7,7 +7,7 @@ tool github.com/goplus/xgolsw/cmd/pkgdatagen
 require (
 	github.com/goplus/builder/tools/ai v0.0.0
 	github.com/goplus/builder/tools/tutorial v0.0.0
-	github.com/goplus/xgolsw v0.23.1-0.20261120035641-93262916548a
+	github.com/goplus/xgolsw v0.24.1-0.20261202102941-f04b057ce6e5
 )
 
 require (
@@ -17,7 +17,7 @@ require (
 	github.com/goplus/mod v0.22.1 // indirect
 	github.com/goplus/reflectx v1.8.3 // indirect
 	github.com/goplus/spbase v0.1.1 // indirect
-	github.com/goplus/spx/v4 v4.0.2 // indirect
+	github.com/goplus/spx/v4 v4.0.3 // indirect
 	github.com/goplus/xgo v1.7.6-0.20261117032613-ab944d438e3a // indirect
 	github.com/qiniu/x v1.19.3 // indirect
 	github.com/visualfc/funcval v0.1.5 // indirect
@@ -26,6 +26,7 @@ require (
 	golang.org/x/image v0.23.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
 )
 

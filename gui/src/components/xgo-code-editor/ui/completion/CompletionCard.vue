@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
+import { getCleanupSignal } from '@/utils/disposable'
+import { capture } from '@/utils/exception'
+import { useAsyncComputed } from '@/utils/utils'
 import { type monaco } from '../../monaco'
 import MarkdownView from '../markdown/MarkdownView.vue'
 import { useCodeEditorUICtx } from '../CodeEditorUI.vue'
@@ -15,6 +18,19 @@ const props = defineProps<{
 const codeEditorUICtx = useCodeEditorUICtx()
 const activeIdx = ref(0)
 const activeItem = computed<InternalCompletionItem | null>(() => props.items[activeIdx.value] ?? null)
+const documentationResolver = computed(() => activeItem.value?.resolveDocumentation ?? null)
+const resolvedDocumentation = useAsyncComputed(async (onCleanup) => {
+  const resolve = documentationResolver.value
+  if (resolve == null) return null
+  const signal = getCleanupSignal(onCleanup)
+  try {
+    return await resolve(signal)
+  } catch (error) {
+    if (!signal.aborted) capture(error, 'Failed to resolve completion documentation')
+    return null
+  }
+})
+const documentation = computed(() => resolvedDocumentation.value ?? activeItem.value?.documentation ?? null)
 
 watch(activeItem, (item) => {
   if (item == null) activeIdx.value = 0
@@ -79,7 +95,7 @@ function applyItem(item: InternalCompletionItem) {
       />
     </ul>
     <div class="flex-[1_1_0] overflow-y-auto border-l border-dividing-line-2 px-3 py-1.5 [scrollbar-width:thin]">
-      <MarkdownView v-if="activeItem?.documentation != null" v-bind="activeItem.documentation" />
+      <MarkdownView v-if="documentation != null" v-bind="documentation" />
     </div>
   </CodeEditorCard>
 </template>

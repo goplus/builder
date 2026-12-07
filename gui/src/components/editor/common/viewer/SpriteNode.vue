@@ -1,32 +1,27 @@
 <script lang="ts" setup>
-import { computed, nextTick, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, ref, watch, watchEffect } from 'vue'
 import type { KonvaEventObject } from 'konva/lib/Node'
+import type { IRect } from 'konva/lib/types'
 import type { Image, ImageConfig } from 'konva/lib/shapes/Image'
-import type { Group, GroupConfig } from 'konva/lib/Group'
 import Konva from 'konva'
-import type { SpxProject } from '@/models/spx/project'
 import { LeftRight, RotationStyle, headingToLeftRight, leftRightToHeading } from '@/models/spx/sprite'
 import type { Size } from '@/models/common'
 import { normalizeDegree, round, useAsyncComputedLegacy } from '@/utils/utils'
 import { useRenderableImage } from '@/utils/img-rendering'
-import { cancelBubble, getNodeId } from './common'
+import type { LabelTarget } from './NameLabel.vue'
+import { cancelBubble, getNodeId, toMapPosition } from './common'
 import type { SpriteLocalConfig } from './quick-config/utils'
 import type { TransformOp } from './custom-transformer'
-import { getPivotMarkerConfigs } from '../pivot-marker'
-import SpriteNameLabel from './SpriteNameLabel.vue'
 
 const props = withDefaults(
   defineProps<{
     localConfig: SpriteLocalConfig
     selected: boolean
-    project: SpxProject
     mapSize: Size
     nodeReadyMap: Map<string, boolean>
-    mapScale?: number
     simpleMode?: boolean
   }>(),
   {
-    mapScale: 1,
     simpleMode: false
   }
 )
@@ -47,7 +42,8 @@ type ConfigGetter = {
 
 const emit = defineEmits<{
   selected: []
-  nameClick: [name: string]
+  mouseenter: [target: LabelTarget]
+  mouseleave: []
   dragMove: [notifyCameraScroll: CameraScrollNotifyFn]
   dragEnd: []
   updateTransformOp: [op: TransformOp | null]
@@ -72,40 +68,6 @@ watchEffect((onCleanup) => {
   onCleanup(() => props.nodeReadyMap.delete(nodeId.value))
 })
 
-onMounted(() => {
-  // Fix wrong zIndex after renaming
-  // TODO: get rid of warning when renaming:
-  // ```
-  // Konva warning: Node has no parent. zIndex parameter is ignored.
-  // Konva warning: Unexpected value 2 for zIndex property. zIndex is just index of a node in children of its parent. Expected value is from 0 to 1.
-  // ```
-  const zIndex = props.project.zorder.indexOf(props.localConfig.id)
-  if (zIndex >= 0) {
-    nodeRef.value!.getNode().zIndex(zIndex)
-  }
-})
-
-// Keep the selected-only pivot marker inside SpriteNode instead of NodeTransformer. SpriteNode already
-// maps the sprite pivot to the Konva node origin with offsetX/offsetY, so the marker can simply use
-// the same local position as the sprite node. This is a small, low-risk patch compared with teaching
-// CustomTransformer to support custom transform origins via Konva internal method overrides.
-// TODO: Consider moving this marker into NodeTransformer so editor-only overlays share one hiding path.
-const pivotMarkerRef = ref<KonvaNodeInstance<Group>>()
-
-// Keep the selected sprite's pivot marker above all sprite nodes.
-watch(
-  [() => props.selected, () => props.project.zorder.length, pivotMarkerRef],
-  () => {
-    if (!props.selected) return
-    const pivotMarkerNode = pivotMarkerRef.value?.getNode()
-    if (pivotMarkerNode == null || pivotMarkerNode.getParent() == null) return
-    const zIndex = props.project.zorder.length
-    if (pivotMarkerNode.zIndex() === zIndex) return
-    pivotMarkerNode.zIndex(zIndex)
-  },
-  { immediate: true }
-)
-
 /**
  * Konva Transformer mutates the live node position directly and does not support using
  * a custom sprite pivot as the transform origin. Its scale/rotate interaction is based on
@@ -118,8 +80,7 @@ watch(
 function keepNodePivotPosition(node: Konva.Node) {
   const snapshot = snapshotRef.value
   if (snapshot == null) return
-  node.x(props.mapSize.width / 2 + snapshot.x)
-  node.y(props.mapSize.height / 2 - snapshot.y)
+  node.position(toMapPosition(snapshot, props.mapSize))
 }
 
 function updateLocalConfigByShape(node: Konva.Node) {
@@ -159,16 +120,19 @@ function syncLocalConfigByShape(node: Konva.Node) {
 
 function handleDragMove(e: KonvaEventObject<unknown>) {
   cancelBubble(e)
-  const localConfig = props.localConfig
-  const { x, y } = toPosition(e.target)
-  localConfig.setX(x)
-  localConfig.setY(y)
+  function syncDragPosition() {
+    const { x, y } = toPosition(e.target)
+    props.localConfig.setX(x)
+    props.localConfig.setY(y)
+  }
+  syncDragPosition()
   emit('updateTransformOp', 'move')
 
   emit('dragMove', (delta) => {
     // Adjust position if camera scrolled during dragging to keep the sprite visually unmoved
     e.target.x(e.target.x() - delta.x)
     e.target.y(e.target.y() - delta.y)
+    syncDragPosition()
   })
 }
 
@@ -216,8 +180,7 @@ const config = computed<ImageConfig>(() => {
     offsetX: costumePivot.x * bitmapResolution.value,
     offsetY: costumePivot.y * bitmapResolution.value,
     visible: visible,
-    x: props.mapSize.width / 2 + x,
-    y: props.mapSize.height / 2 - y,
+    ...toMapPosition({ x, y }, props.mapSize),
     rotation: normalizeDegree(heading - 90),
     scaleX: scale,
     scaleY: scale
@@ -232,34 +195,28 @@ const config = computed<ImageConfig>(() => {
   return config
 })
 
-const nameLabelAnchor = ref<{ x: number; y: number } | null>(null)
-const nameLabelRef = ref<InstanceType<typeof SpriteNameLabel> | null>(null)
+const bounds = ref<IRect | null>(null)
+
+const labelTarget: LabelTarget = {
+  getName() {
+    return props.localConfig.name
+  },
+  getBounds() {
+    return nodeRef.value != null && props.localConfig.visible ? bounds.value : null
+  }
+}
 
 watch(
-  config,
-  async () => {
+  () => props.simpleMode && config.value,
+  async (imageConfig) => {
+    if (!imageConfig) return
     await nextTick()
     const node = nodeRef.value?.getNode()
     const parent = node?.getParent()
-    const box = node == null || parent == null ? null : node.getClientRect({ relativeTo: parent })
-    nameLabelAnchor.value = box == null ? null : { x: box.x + box.width / 2, y: box.y + box.height }
+    bounds.value = node == null || parent == null ? null : node.getClientRect({ relativeTo: parent })
   },
   { flush: 'post', immediate: true }
 )
-
-// SpriteNode is rendered inside the scaled map layer. Apply the inverse map scale to keep
-// editor-only markers at a fixed screen size.
-const pivotMarkerGroupConfig = computed<GroupConfig>(() => {
-  const { x, y } = props.localConfig
-  const scale = 1 / props.mapScale
-  return {
-    x: props.mapSize.width / 2 + x,
-    y: props.mapSize.height / 2 - y,
-    scale: { x: scale, y: scale },
-    listening: false
-  }
-})
-const pivotMarkerConfigs = getPivotMarkerConfigs({ interactive: false })
 
 function toPosition(node: Konva.Node) {
   const { mapSize } = props
@@ -282,17 +239,6 @@ function toSize(node: Konva.Node) {
 function handleClick() {
   if (!props.simpleMode) emit('selected')
 }
-
-defineExpose({
-  async withPivotMarkerHidden<T>(callback: () => T | Promise<T>): Promise<Awaited<T>> {
-    pivotMarkerRef.value?.getNode().hide()
-    try {
-      return await callback()
-    } finally {
-      pivotMarkerRef.value?.getNode().show()
-    }
-  }
-})
 </script>
 
 <template>
@@ -305,24 +251,7 @@ defineExpose({
     @transform="handleTransform"
     @transformend="handleTransformEnd"
     @click="handleClick"
-    @mouseenter="nameLabelRef?.show()"
-    @mouseleave="nameLabelRef?.hide()"
-  />
-  <v-group v-if="selected && !simpleMode" ref="pivotMarkerRef" :config="pivotMarkerGroupConfig">
-    <v-group :config="pivotMarkerConfigs.drawingGroup">
-      <template v-for="(shape, idx) in pivotMarkerConfigs.shapes" :key="`sprite-pivot-marker-${idx}`">
-        <v-circle v-if="shape.kind === 'circle'" :config="shape.config" />
-        <v-rect v-else :config="shape.config" />
-      </template>
-    </v-group>
-  </v-group>
-  <SpriteNameLabel
-    v-if="simpleMode"
-    ref="nameLabelRef"
-    :name="localConfig.name"
-    :anchor="nameLabelAnchor"
-    :selected="selected"
-    :map-scale="mapScale"
-    @click="emit('nameClick', $event)"
+    @mouseenter="simpleMode && emit('mouseenter', labelTarget)"
+    @mouseleave="simpleMode && emit('mouseleave')"
   />
 </template>

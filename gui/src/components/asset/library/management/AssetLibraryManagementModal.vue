@@ -16,12 +16,14 @@ import {
   useMessage
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
+import { getAssetListEmptyMessage } from '../empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
 import CornerMenu from './AssetItemCornerMenu.vue'
 import AssetEditModal from './AssetEditModal.vue'
 import VisibilityIcon from './VisibilityIcon.vue'
+import { assetListLoadError } from '../messages'
 
 const props = defineProps<{
   type: AssetType
@@ -70,10 +72,7 @@ const queryRet = useQuery({
       keyword: keyword.value,
       orderBy: 'displayName'
     }),
-  failureSummaryMessage: {
-    en: 'Failed to list',
-    zh: '获取列表失败'
-  }
+  failureSummaryMessage: assetListLoadError
 })
 
 function handleSearch() {
@@ -171,7 +170,12 @@ const handleRemove = useMessageHandle(
       </UITextInput>
     </template>
     <main class="px-6 py-5">
-      <ListResultWrapper v-slot="slotProps" :query-ret="queryRet" :height="584">
+      <ListResultWrapper
+        v-slot="slotProps"
+        :query-ret="queryRet"
+        :height="584"
+        :empty-message="getAssetListEmptyMessage(keyword)"
+      >
         <!-- fixed asset-list height to keep the layout stable -->
         <ul class="flex flex-wrap content-start gap-2" style="height: 584px">
           <ItemComponent

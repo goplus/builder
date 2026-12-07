@@ -104,6 +104,7 @@ export type ViewportSize = {
 }
 
 export type SpxProjectInits = {
+  mutex?: Mutex
   /** Visible game canvas size used by the editor and runner. */
   viewportSize?: ViewportSize
 }
@@ -119,7 +120,7 @@ export class SpxProject extends Disposable implements IProject {
   owner?: string
   remixedFrom?: string | null
   name?: string
-  type = ProjectType.Game
+  readonly type = ProjectType.Game
   displayName = ''
   revision = 0
   visibility?: Visibility
@@ -356,7 +357,7 @@ export class SpxProject extends Disposable implements IProject {
    * Mutex for transaction operations on the project.
    * Use this to ensure transactional operations atomicity.
    */
-  mutex = new Mutex()
+  readonly mutex: Mutex
 
   // In project editor, we use `bindScreenshotTaker` to register a screenshot taker and
   // update thumbnail automatically. That way, the thumbnail will always reflect the latest changes
@@ -402,6 +403,7 @@ export class SpxProject extends Disposable implements IProject {
 
   constructor(owner?: string, name?: string, inits?: SpxProjectInits) {
     super()
+    this.mutex = inits?.mutex ?? new Mutex()
     const reactiveThis = reactive(this) as this
     const viewportSize = inits?.viewportSize ?? defaultViewportSize
     this.owner = owner
@@ -435,7 +437,10 @@ export class SpxProject extends Disposable implements IProject {
     return reactiveThis
   }
 
-  setMetadata(metadata: PartialMetadata) {
+  setMetadata({ type, ...metadata }: PartialMetadata) {
+    if (type != null && type !== this.type) {
+      throw new Error(`Expected ${this.type} project, received ${type}`)
+    }
     assign<SpxProject>(this, metadata)
   }
 
@@ -609,6 +614,7 @@ export class SpxProject extends Disposable implements IProject {
   /** Export metadata & game files */
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
+      this.getSignal().throwIfAborted()
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
       // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
       // For more details, see https://github.com/goplus/builder/issues/1807 .

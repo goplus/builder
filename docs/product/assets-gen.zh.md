@@ -125,6 +125,8 @@ Asset Generation 是指基于某份 Asset Setting，生成对应 Asset 的过程
 * Status，生成的当前状态，如 Pending、In Progress、Completed、Failed 等
 * Result Asset，生成成功后得到的 Asset
 
+生成成功后，用户可以采用 Result Asset，将其添加到当前 [Project](./index.zh.md#项目-project) 中，也可以放弃。在此之前，Asset Generation 的信息随 Project 保存，但不进入 Project 的 Game 内容。
+
 与目前 Copilot、AI Interaction 的使用类似，素材生成的使用是受限的。不同 Setting 可能对应不同的使用额度消耗规则。
 
 ## 关键问题
@@ -138,7 +140,6 @@ Asset Generation 是指基于某份 Asset Setting，生成对应 Asset 的过程
 1. 用户输入需求（包括美术风格、视角、文本描述等，部分可以从 Project 上下文中获取）
 2. 检索 Public Asset Library（将需求与 Asset 的 Setting 进行匹配）
 3. 如果用户对检索结果不满意，则进行素材生成
-4. 生成后的素材如被认可（采用或点赞），自动保存到 Public Asset Library
 
 需要注意，这意味着我们需要在入口上模糊“检索素材”与“生成素材”的界限。
 

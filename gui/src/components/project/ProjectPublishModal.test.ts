@@ -3,11 +3,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Visibility } from '@/apis/common'
 import type { SpxProject } from '@/models/spx/project'
+import { Editing } from '@/components/editor/editing'
 import ProjectPublishModal from './ProjectPublishModal.vue'
 
 const mocks = vi.hoisted(() => ({
   createProjectRelease: vi.fn(),
+  updateProject: vi.fn(),
   save: vi.fn(),
+  usesAI: vi.fn(),
   handledError: null as unknown
 }))
 
@@ -44,7 +47,12 @@ vi.mock('@/utils/img-rendering', () => ({
 }))
 
 vi.mock('@/utils/project', () => ({
-  isProjectUsingAIInteraction: () => false
+  isProjectUsingAIInteraction: mocks.usesAI
+}))
+
+vi.mock('@/apis/project', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/apis/project')>()),
+  updateProject: mocks.updateProject
 }))
 
 vi.mock('@/apis/project-release', async (importOriginal) => ({
@@ -52,10 +60,9 @@ vi.mock('@/apis/project-release', async (importOriginal) => ({
   createProjectRelease: mocks.createProjectRelease
 }))
 
-vi.mock('@/models/common/cloud', () => ({
-  cloudHelpers: {
-    save: mocks.save
-  }
+vi.mock('@/models/common/cloud', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
+  cloudHelpers: { save: mocks.save }
 }))
 
 vi.mock('@/components/ui', () => {
@@ -97,28 +104,31 @@ function makeProject() {
     visibility: Visibility.Private,
     revision: 6,
     releaseCount: 2,
+    getSignal: () => new AbortController().signal,
     ensureAIDescription: vi.fn(),
     export: vi.fn().mockResolvedValue({ metadata: {}, files: {} }),
-    setDescription: vi.fn((description: string) => {
-      project.description = description
-    }),
-    setInstructions: vi.fn((instructions: string) => {
-      project.instructions = instructions
-    }),
     setMetadata: vi.fn((metadata: Record<string, unknown>) => {
       Object.assign(project, metadata)
-    }),
-    setVisibility: vi.fn((visibility: Visibility) => {
-      project.visibility = visibility
     })
   }
   return project as unknown as SpxProject
 }
 
-function mountModal(project: SpxProject) {
-  return mount(ProjectPublishModal, {
+function mountModal(project: SpxProject, inEditor = true) {
+  const editing = inEditor
+    ? new Editing(
+        project,
+        { load: vi.fn(), save: vi.fn() },
+        { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
+        () => true,
+        { username: 'alice' }
+      )
+    : undefined
+  const writeToCloud = editing == null ? null : vi.spyOn(editing, 'writeToCloud')
+  const wrapper = mount(ProjectPublishModal, {
     props: {
       project,
+      editing,
       visible: true
     },
     global: {
@@ -130,48 +140,97 @@ function mountModal(project: SpxProject) {
       }
     }
   })
+  return { wrapper, writeToCloud }
 }
 
 describe('ProjectPublishModal', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     mocks.handledError = null
+    mocks.usesAI.mockReturnValue(false)
     mocks.save.mockResolvedValue({
       metadata: {
         owner: 'alice',
         name: 'project',
         revision: 7,
-        visibility: Visibility.Public
+        visibility: Visibility.Private
       },
       files: {}
     })
-    mocks.createProjectRelease.mockResolvedValue({ name: 'v1.0.0' })
+    mocks.updateProject.mockResolvedValue({
+      owner: 'alice',
+      name: 'project',
+      revision: 8,
+      visibility: Visibility.Public,
+      description: 'Old description',
+      instructions: 'Old instructions'
+    })
+    mocks.createProjectRelease.mockResolvedValue({ name: 'v1.0.0', projectRevision: 9 })
   })
 
-  it('creates a release from the saved public project revision', async () => {
+  it.each([true, false])('publishes the game snapshot and submitted metadata (in editor: %s)', async (inEditor) => {
+    mocks.usesAI.mockReturnValue(true)
     const project = makeProject()
-    const wrapper = mountModal(project)
+    const serialized = {
+      metadata: { revision: 6, visibility: Visibility.Private, aiDescription: 'Updated AI description' },
+      files: {}
+    }
+    const { wrapper, writeToCloud } = mountModal(project, inEditor)
+    const [releaseDescription, projectDescription] = wrapper.findAll('textarea')
+    vi.mocked(project.export).mockImplementation(async () => {
+      await projectDescription.setValue('Unsubmitted description')
+      return serialized
+    })
+
+    await releaseDescription.setValue('Release notes')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(project.ensureAIDescription).toHaveBeenCalledExactlyOnceWith(true, expect.any(AbortSignal))
+    expect(project.ensureAIDescription).toHaveBeenCalledBefore(mocks.save)
+    if (writeToCloud != null) {
+      expect(writeToCloud).toHaveBeenCalledTimes(1)
+      expect(project.ensureAIDescription).toHaveBeenCalledBefore(writeToCloud)
+      expect(writeToCloud).toHaveBeenCalledBefore(mocks.save)
+    }
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(serialized)
+    expect(mocks.save).toHaveBeenCalledBefore(mocks.updateProject)
+    expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
+      visibility: Visibility.Public,
+      description: 'Old description',
+      instructions: 'Old instructions',
+      expectedRevision: 7
+    })
+    expect(mocks.updateProject).toHaveBeenCalledBefore(mocks.createProjectRelease)
+    expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
+      name: expect.stringMatching(/^v0\.0\.0\+/),
+      description: 'Release notes',
+      expectedProjectRevision: 8
+    })
+    expect(project.revision).toBe(9)
+    expect(wrapper.emitted('resolved')).toHaveLength(1)
+  })
+
+  it('keeps the saved file revision when the metadata patch fails', async () => {
+    const project = makeProject()
+    const { wrapper } = mountModal(project)
+    const error = new Error('metadata update failed')
+    mocks.updateProject.mockRejectedValue(error)
 
     await wrapper.get('textarea').setValue('Release notes')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(project.setVisibility).toHaveBeenCalledWith(Visibility.Public)
-    const saveCallOrder = mocks.save.mock.invocationCallOrder[0]
-    const releaseCallOrder = mocks.createProjectRelease.mock.invocationCallOrder[0]
-    if (saveCallOrder == null || releaseCallOrder == null) throw new Error('Expected save and release calls')
-    expect(saveCallOrder).toBeLessThan(releaseCallOrder)
-    expect(mocks.createProjectRelease).toHaveBeenCalledWith('alice', 'project', {
-      name: expect.stringMatching(/^v0\.0\.0\+/),
-      description: 'Release notes',
-      projectRevision: 7
-    })
-    expect(wrapper.emitted('resolved')).toHaveLength(1)
+    expect(mocks.handledError).toBe(error)
+    expect(project.revision).toBe(7)
+    expect(project.visibility).toBe(Visibility.Private)
+    expect(mocks.createProjectRelease).not.toHaveBeenCalled()
+    expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 
   it('keeps the project public and the modal open when release creation fails', async () => {
     const project = makeProject()
-    const wrapper = mountModal(project)
+    const { wrapper } = mountModal(project)
     const error = new Error('release failed')
     mocks.createProjectRelease.mockRejectedValue(error)
 
@@ -181,6 +240,7 @@ describe('ProjectPublishModal', () => {
 
     expect(mocks.handledError).toBe(error)
     expect(project.visibility).toBe(Visibility.Public)
+    expect(project.revision).toBe(8)
     expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 })

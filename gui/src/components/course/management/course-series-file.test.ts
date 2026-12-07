@@ -239,14 +239,17 @@ beforeEach(() => {
   vi.mocked(getCourseSeries).mockResolvedValue(existingSeries)
   vi.mocked(listSignedInUserCourseSeries).mockResolvedValue({ total: 0, data: [] })
   vi.mocked(updateProject).mockImplementation(
-    async (owner, name) =>
+    async (owner, name, { expectedRevision }) =>
       ({
         owner,
         name,
-        revision: 8
+        revision: expectedRevision + 1
       }) as Awaited<ReturnType<typeof updateProject>>
   )
-  vi.mocked(createProjectRelease).mockResolvedValue({} as Awaited<ReturnType<typeof createProjectRelease>>)
+  vi.mocked(createProjectRelease).mockImplementation(
+    async (_owner, _name, { expectedProjectRevision }) =>
+      ({ projectRevision: expectedProjectRevision + 1 }) as Awaited<ReturnType<typeof createProjectRelease>>
+  )
 })
 
 const releaseA = {
@@ -431,16 +434,11 @@ describe('importCourseSeriesFile', () => {
         courseIDs: ['imported-course']
       })
     )
-    expect(createProjectRelease).toHaveBeenCalledWith(
-      'alice',
-      'EntryProject',
-      {
-        name: expect.stringMatching(/^v0\.0\.0\+/),
-        description: 'Imported from course series "Imported series"',
-        projectRevision: 8
-      },
-      ctrl.signal
-    )
+    expect(createProjectRelease).toHaveBeenCalledWith('alice', 'EntryProject', {
+      name: expect.stringMatching(/^v0\.0\.0\+/),
+      description: 'Imported from course series "Imported series"',
+      expectedProjectRevision: 8
+    })
   })
 
   it('uses the canonical project identity returned by the project save', async () => {
@@ -465,8 +463,7 @@ describe('importCourseSeriesFile', () => {
     expect(createProjectRelease).toHaveBeenCalledWith(
       'saved-owner',
       'SavedProject',
-      expect.objectContaining({ projectRevision: 7 }),
-      undefined
+      expect.objectContaining({ expectedProjectRevision: 7 })
     )
     expect(addCourse).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -490,21 +487,16 @@ describe('importCourseSeriesFile', () => {
       writes
     )
 
-    expect(updateProject).toHaveBeenCalledWith(
-      'saved-owner',
-      'SavedProject',
-      {
-        description: 'Description EntryProject',
-        instructions: 'Instructions EntryProject',
-        extraSettings: {}
-      },
-      undefined
-    )
+    expect(updateProject).toHaveBeenCalledWith('saved-owner', 'SavedProject', {
+      description: 'Description EntryProject',
+      instructions: 'Instructions EntryProject',
+      extraSettings: {},
+      expectedRevision: 7
+    })
     expect(createProjectRelease).toHaveBeenCalledWith(
       'final-owner',
       'FinalProject',
-      expect.objectContaining({ projectRevision: 8 }),
-      undefined
+      expect.objectContaining({ expectedProjectRevision: 8 })
     )
     expect(addCourse).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -551,7 +543,7 @@ describe('importCourseSeriesFile when it fails', () => {
     const backup = projectData({ latestRelease: releaseA })
     vi.mocked(getProject)
       .mockResolvedValueOnce(backup)
-      .mockResolvedValueOnce({ ...backup, revision: 8, latestRelease: { ...releaseA, id: 'release-imported' } })
+      .mockResolvedValueOnce({ ...backup, revision: 9, latestRelease: { ...releaseA, id: 'release-imported' } })
     vi.mocked(updateCourseSeries).mockRejectedValueOnce(new Error('network'))
 
     await expect(
@@ -565,7 +557,7 @@ describe('importCourseSeriesFile when it fails', () => {
 
     // The published content goes back and is released, then the rest of the project over it.
     expect(vi.mocked(updateProject).mock.calls.slice(-2)).toEqual([
-      ['alice', 'EntryProject', { files: releaseA.files, thumbnail: releaseA.thumbnail }],
+      ['alice', 'EntryProject', { files: releaseA.files, thumbnail: releaseA.thumbnail, expectedRevision: 9 }],
       [
         'alice',
         'EntryProject',
@@ -576,14 +568,15 @@ describe('importCourseSeriesFile when it fails', () => {
           description: 'Old description',
           instructions: 'Old instructions',
           extraSettings: {},
-          thumbnail: 'kodo://draft/thumbnail.png'
+          thumbnail: 'kodo://draft/thumbnail.png',
+          expectedRevision: 11
         }
       ]
     ])
     expect(createProjectRelease).toHaveBeenLastCalledWith('alice', 'EntryProject', {
       name: expect.stringMatching(/^v0\.0\.0\+/),
       description: 'Restored after a failed import of course series "Imported series"',
-      projectRevision: 8
+      expectedProjectRevision: 10
     })
     const [publishedWrite, restWrite] = vi.mocked(updateProject).mock.invocationCallOrder.slice(-2)
     const release = vi.mocked(createProjectRelease).mock.invocationCallOrder.at(-1)!
@@ -612,7 +605,7 @@ describe('importCourseSeriesFile when it fails', () => {
     expect(updateProject).toHaveBeenLastCalledWith(
       'alice',
       'EntryProject',
-      expect.objectContaining({ files: backup.files, visibility: Visibility.Private })
+      expect.objectContaining({ files: backup.files, visibility: Visibility.Private, expectedRevision: 8 })
     )
     expect(addCourse).not.toHaveBeenCalled()
   })
@@ -635,11 +628,31 @@ describe('importCourseSeriesFile when it fails', () => {
     expect(createProjectRelease).not.toHaveBeenCalled()
   })
 
+  it('does not roll back a project that changed after the import published it', async () => {
+    const backup = projectData({})
+    vi.mocked(getProject)
+      .mockResolvedValueOnce(backup)
+      .mockResolvedValueOnce({ ...backup, revision: 10 })
+    vi.mocked(updateCourseSeries).mockRejectedValueOnce(new Error('network'))
+
+    await expect(
+      importCourseSeriesFile(
+        existingSeries,
+        await makeCourseSeriesFile('/editor/curator/EntryProject/lesson?tab=code'),
+        'alice',
+        writes
+      )
+    ).rejects.toThrow('some changes could not be undone: project alice/EntryProject')
+
+    expect(updateProject).toHaveBeenCalledTimes(1)
+    expect(createProjectRelease).toHaveBeenCalledTimes(1)
+  })
+
   it('says when it cannot take back the release it made of a project that had none', async () => {
     const backup = projectData({ visibility: Visibility.Public })
     vi.mocked(getProject)
       .mockResolvedValueOnce(backup)
-      .mockResolvedValueOnce({ ...backup, revision: 8, latestRelease: { ...releaseA, id: 'release-imported' } })
+      .mockResolvedValueOnce({ ...backup, revision: 9, latestRelease: { ...releaseA, id: 'release-imported' } })
     vi.mocked(updateCourseSeries).mockRejectedValueOnce(new Error('network'))
 
     await expect(
@@ -658,13 +671,8 @@ describe('importCourseSeriesFile when it fails', () => {
     )
   })
 
-  it('does not count a project it failed to create as one left behind', async () => {
+  it('does not delete a project when its creation was not confirmed', async () => {
     vi.mocked(cloudHelpers.save).mockRejectedValueOnce(new Error('network'))
-    vi.mocked(deleteProject).mockRejectedValueOnce(
-      new ApiException(ApiExceptionCode.errorNotFound, 'Not found', {
-        req: new Request('https://api.example.com/projects/alice/EntryProject')
-      })
-    )
 
     await expect(
       importCourseSeriesFile(
@@ -674,7 +682,28 @@ describe('importCourseSeriesFile when it fails', () => {
         writes
       )
     ).rejects.toThrow('network')
-    expect(deleteProject).toHaveBeenCalledWith('alice', 'EntryProject')
+    expect(deleteProject).not.toHaveBeenCalled()
+  })
+
+  it('reports a project that may have been created when the response was lost', async () => {
+    vi.mocked(getProject)
+      .mockRejectedValueOnce(
+        new ApiException(ApiExceptionCode.errorNotFound, 'Not found', {
+          req: new Request('https://api.example.com/projects/alice/EntryProject')
+        })
+      )
+      .mockResolvedValueOnce(projectData({}))
+    vi.mocked(cloudHelpers.save).mockRejectedValueOnce(new Error('network'))
+
+    await expect(
+      importCourseSeriesFile(
+        existingSeries,
+        await makeCourseSeriesFile('/editor/curator/EntryProject/lesson?tab=code'),
+        'alice',
+        writes
+      )
+    ).rejects.toThrow('project alice/EntryProject (creation could not be confirmed)')
+    expect(deleteProject).not.toHaveBeenCalled()
   })
 
   it('takes a lost answer for success when the series holds the imported courses', async () => {

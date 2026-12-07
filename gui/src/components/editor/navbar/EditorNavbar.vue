@@ -34,18 +34,16 @@
               </UIMenuItem>
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null">
-              <UIMenuItem @click="handleExportProjectFile">
-                <template #icon><img :src="exportProjectSvg" /></template>
-                {{ $t({ en: 'Export project file', zh: '导出项目文件' }) }}
-              </UIMenuItem>
+              <NavbarSaveProjectAsItem v-if="project != null && !isOwnProject" :state="state" />
+              <NavbarExportProjectItem :project="project" />
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null || !isOnline">
-              <UIMenuItem v-if="canManageProject" @click="handlePublishProject">
+              <UIMenuItem v-if="isOwnProject" @click="handlePublishProject">
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <UIMenuItem
-                v-if="canManageProject && project?.visibility === Visibility.Public"
+                v-if="isOwnProject && project?.visibility === Visibility.Public"
                 @click="handleUnpublishProject"
               >
                 <template #icon><img :src="unpublishSvg" /></template>
@@ -55,15 +53,15 @@
                 <template #icon><img :src="projectPageSvg" /></template>
                 {{ $t({ en: 'Open project page', zh: '打开项目主页' }) }}
               </UIMenuItem>
-              <UIMenuItem v-if="canManageProject" class="w-full" @click="handleModifyProjectName">
+              <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
               </UIMenuItem>
             </UIMenuGroup>
-            <UIMenuGroup v-if="canManageProject" :disabled="project == null">
+            <UIMenuGroup v-if="isOwnProject" :disabled="project == null">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
-                {{ $t({ en: 'Remove project...', zh: '删除项目...' }) }}
+                {{ $t({ en: 'Delete project...', zh: '删除项目...' }) }}
               </UIMenuItem>
             </UIMenuGroup>
           </slot>
@@ -77,9 +75,9 @@
     <template #center>
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
         <EditorAutoSaveStateIcon :editing="state?.editing ?? null" />
-        <EditorCheckoutReleaseButton v-if="isDeveloperMode && canManageProject" :project="project" :state="state" />
+        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
     </template>
     <template #right>
@@ -91,12 +89,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import saveAs from 'file-saver'
 import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { getProjectEditorRouteParams } from '@/utils/project-route'
 import { selectFile } from '@/utils/file'
 import { convertScratchProject } from '@/apis/project-conversion'
 import { type SpxProject } from '@/models/spx/project'
@@ -120,7 +116,8 @@ import EditorModeSwitch from './EditorModeSwitch.vue'
 import { EditMode, type EditorState } from '../editor-state'
 import { isDeveloperMode } from '@/utils/developer-mode'
 import importProjectSvg from './icons/import-project.svg'
-import exportProjectSvg from './icons/export-project.svg'
+import NavbarExportProjectItem from './NavbarExportProjectItem.vue'
+import NavbarSaveProjectAsItem from './NavbarSaveProjectAsItem.vue'
 import removeProjectSvg from './icons/remove-project.svg'
 import modifyProjectNameSvg from './icons/modify-project-name.svg'
 import importScratchSvg from './icons/import-scratch.svg'
@@ -142,7 +139,7 @@ const i18n = useI18n()
 const router = useRouter()
 const confirm = useConfirmDialog()
 const signedIn = useSignedIn()
-const canManageProject = computed(() => {
+const isOwnProject = computed(() => {
   const signedInUsername = signedIn.username
   if (signedInUsername == null || props.project == null) return false
   return props.project.owner === signedInUsername
@@ -160,10 +157,10 @@ const handleImportProjectFile = useMessageHandle(
     await confirm({
       title: i18n.t(importProjectFileMessage),
       content: i18n.t({
-        en: 'Existing content of current project will be replaced with imported content. Are you sure to continue?',
-        zh: '当前项目中的内容将被导入项目文件的内容覆盖，确定继续吗？'
+        en: 'Importing a file will replace the contents of the current project.',
+        zh: '导入的文件内容将替换当前项目内容。'
       }),
-      confirmText: i18n.t({ en: 'Continue', zh: '继续' })
+      confirmText: i18n.t({ en: 'Choose a file', zh: '选择文件' })
     })
     const file = await selectFile({ accept: ['xbp', 'gbp' /** For backward compatibility */] })
     const action = { name: importProjectFileMessage }
@@ -180,20 +177,6 @@ const handleImportProjectFile = useMessageHandle(
 
 const m = useMessage()
 
-const handleExportProjectFile = useMessageHandle(
-  async () => {
-    const project = props.project
-    if (project == null) throw new Error('No project to export')
-    const signal = project.getSignal()
-    const xbpFile = await m.withLoading(
-      project.export(signal).then((serialized) => xbpHelpers.save(serialized, signal)),
-      i18n.t({ en: 'Exporting project file', zh: '导出项目文件中' })
-    )
-    saveAs(xbpFile, xbpFile.name) // TODO: what if user cancelled download?
-  },
-  { en: 'Failed to export project file', zh: '导出项目文件失败' }
-).fn
-
 const loadFromScratchModal = useLoadFromScratchModal()
 const handleImportAssetsFromScratch = useMessageHandle(
   async () => {
@@ -203,8 +186,8 @@ const handleImportAssetsFromScratch = useMessageHandle(
     state.selectResource(added[0])
   },
   {
-    en: 'Failed to import from Scratch file',
-    zh: '从 Scratch 项目文件导入失败'
+    en: 'Failed to import assets from the Scratch project file',
+    zh: '从 Scratch 项目文件导入素材失败'
   }
 ).fn
 
@@ -235,40 +218,27 @@ const handleImportFromScratch = useMessageHandle(
         const serialized = await xbpHelpers.load(xbpFile)
         await project.load(serialized)
       }),
-      i18n.t({ en: 'Importing converted project file', zh: '导入已转换的项目文件' })
+      i18n.t({ en: 'Importing the converted project file', zh: '正在导入已转换的项目文件' })
     )
   },
   { en: 'Failed to import Scratch project file', zh: '导入 Scratch 项目文件失败' }
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(props.project!), {
+const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.state!.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
 
 const modifyProjectName = useModifyProjectName()
-const handleModifyProjectName = useMessageHandle(
-  async () => {
-    const project = props.project
-    if (project == null) throw new Error('project is not available')
-    const previousName = project.name
-    const nextName = await modifyProjectName(project)
-    if (nextName == null) return
-    if (nextName !== previousName && project.owner != null) {
-      const currentRoute = router.currentRoute.value
-      router.replace({
-        params: getProjectEditorRouteParams(currentRoute.params, { owner: project.owner, name: nextName }),
-        query: currentRoute.query
-      })
-    }
-  },
-  { en: 'Failed to modify project name', zh: '修改项目名失败' }
-).fn
+const handleModifyProjectName = useMessageHandle(() => modifyProjectName(props.project!, props.state!.editing), {
+  en: 'Failed to modify project name',
+  zh: '修改项目名失败'
+}).fn
 
 const unpublishProject = useUnpublishProject()
 const handleUnpublishProject = useMessageHandle(
-  () => unpublishProject(props.project!),
+  () => unpublishProject(props.project!, props.state!.editing),
   {
     en: 'Failed to unpublish project',
     zh: '取消发布失败'

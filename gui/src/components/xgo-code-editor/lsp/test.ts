@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
+import type * as lsp from 'vscode-languageserver-protocol'
 import { serializeGoxMod, type ClassFramework } from '@/utils/xgo/gox-mod'
 import { XGoLanguageClient } from './spxls/client'
 import type { Files } from './spxls'
@@ -9,7 +10,8 @@ import type { MainMessage, WorkerMessage } from './worker'
 
 export async function startWorker(
   initialSources: Record<string, string>,
-  classFramework: ClassFramework | null = null
+  classFramework: ClassFramework | null = null,
+  completionItemCapabilities: lsp.CompletionClientCapabilities['completionItem'] = {}
 ) {
   const incoming = new EventTarget()
   const outgoing = new EventTarget()
@@ -78,12 +80,14 @@ export async function startWorker(
   setFiles(initialSources)
 
   const request = <T>(method: string, params: object) => client.request<T>(method, params).response()
-  await request('initialize', {
+  const { capabilities } = await request<lsp.InitializeResult>('initialize', {
     processId: null,
     rootUri: 'file:///',
     capabilities: {
       textDocument: {
-        completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown'] } },
+        completion: {
+          completionItem: { snippetSupport: true, documentationFormat: ['markdown'], ...completionItemCapabilities }
+        },
         hover: { contentFormat: ['markdown'] },
         codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ['quickfix'] } } }
       }
@@ -93,5 +97,5 @@ export async function startWorker(
   const command = <T>(command: string, params: object) =>
     request<T>('workspace/executeCommand', { command, arguments: [params] })
 
-  return { request, command, setFiles, propertyRenames }
+  return { request, command, setFiles, propertyRenames, capabilities }
 }

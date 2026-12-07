@@ -4,13 +4,14 @@ import { Visibility, deleteProject } from '@/apis/project'
 import { useI18n } from '@/utils/i18n'
 import type { SpxProject } from '@/models/spx/project'
 import type { ProjectSerialized } from '@/models/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import type { Editing } from '@/components/editor/editing'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
 import ProjectPublishModal from './ProjectPublishModal.vue'
 import ProjectPublishedModal from './ProjectPublishedModal.vue'
 import ProjectModifyNameModal from './ProjectModifyNameModal.vue'
+import { updateProjectMetadata, writeProject } from './write'
 
 /**
  * Default-project assets live in `./default-project` and are assembled by `createDefaultProject`.
@@ -28,8 +29,8 @@ export function useCreateProject() {
 export function useSaveProjectAs() {
   const modal = useModal(ProjectCreateModal)
 
-  return function saveProjectAs(project: ProjectSerialized) {
-    return modal({ sourceProject: project })
+  return function saveProjectAs(project: ProjectSerialized, projectNameTip?: string) {
+    return modal({ sourceProject: project, projectNameTip })
   }
 }
 
@@ -49,11 +50,11 @@ export function useRemoveProject() {
     const projectFullName = `${owner}/${name}`
     return withConfirm({
       title: t({
-        en: `Remove project ${displayName} (${projectFullName})`,
+        en: `Delete project ${displayName} (${projectFullName})`,
         zh: `删除项目 ${displayName} (${projectFullName})`
       }),
       content: t({
-        en: `Removed projects cannot be recovered. Are you sure you want to remove project ${displayName} (${projectFullName})?`,
+        en: `Deleted projects cannot be recovered. Are you sure you want to delete project ${displayName} (${projectFullName})?`,
         zh: `删除后的项目无法恢复，确定要删除项目 ${displayName} (${projectFullName}) 吗？`
       }),
       // TODO: message for exception
@@ -74,7 +75,7 @@ export function useModifyProjectName() {
   const warningModal = useModal(ModificationWarningModal)
   const modifyNameModal = useModal(ProjectModifyNameModal)
 
-  return async function modifyProjectName(project: SpxProject) {
+  return async function modifyProjectName(project: SpxProject, editing?: Editing) {
     await warningModal({
       radar: { name: 'project-name-warning-modal', desc: 'Warning modal shown before editing project name' },
       title: { en: 'Modify project name', zh: '修改项目名' },
@@ -82,7 +83,7 @@ export function useModifyProjectName() {
       items: [
         {
           en: 'The project page and editor URLs will change to use the new project name.',
-          zh: '项目页和编辑页链接将会切换为新的项目名。'
+          zh: '修改项目名后，项目主页和编辑页的网址也会改变。'
         },
         {
           en: 'Existing links should currently redirect to the new address, but may stop pointing to this project if the old project name is claimed again in the future.',
@@ -96,7 +97,7 @@ export function useModifyProjectName() {
       confirmText: { en: 'I understand, let me change the project name', zh: '我已知晓，让我更改项目名' },
       confirmRadar: { name: 'continue-button', desc: 'Click to continue editing project name' }
     })
-    return modifyNameModal({ project })
+    return modifyNameModal({ project, editing })
   }
 }
 
@@ -104,8 +105,12 @@ export function usePublishProject() {
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
-  return async function publishProject(project: SpxProject) {
-    await invokePublishModal({ project })
+  return async function publishProject(
+    /** The project's editable content and its corresponding revision. */
+    project: SpxProject,
+    editing?: Editing
+  ) {
+    await invokePublishModal({ project, editing })
     invokePublishedModal({ project })
   }
 }
@@ -114,21 +119,23 @@ export function useUnpublishProject() {
   const { t } = useI18n()
   const withConfirm = useConfirmDialog()
   // TODO: message for exception
-  async function makePrivate(project: SpxProject) {
-    project.setVisibility(Visibility.Private)
-    const serialized = await project.export()
-    const saved = await cloudHelpers.save(serialized)
-    project.setMetadata(saved.metadata)
+  async function makePrivate(project: SpxProject, editing?: Editing) {
+    await editing?.flushSaving()
+    await writeProject(project, editing, async (applyWriteMetadata) => {
+      applyWriteMetadata(await updateProjectMetadata(project, { visibility: Visibility.Private }))
+    })
   }
 
-  return async function unpublishProject(project: SpxProject) {
+  return async function unpublishProject(project: SpxProject, editing?: Editing) {
     return withConfirm({
       title: t({ en: 'Unpublish project', zh: '取消发布项目' }),
       content: t({
-        en: 'If project unpublished, others will no longer have access to the current project, and its sharing links will expire. Would you like to proceed?',
-        zh: '如果取消发布，其他人将无法访问当前项目，且分享链接将会失效。确认继续吗？'
+        en: 'Unpublishing will make this project private. Others won’t be able to access it through a share link.',
+        zh: '取消发布后，项目将转为私有，其他人无法再通过分享链接访问。'
       }),
-      confirmHandler: () => makePrivate(project)
+      confirmText: t({ en: 'Unpublish', zh: '取消发布' }),
+      cancelText: t({ en: 'Keep public', zh: '保持公开' }),
+      confirmHandler: () => makePrivate(project, editing)
     })
   }
 }

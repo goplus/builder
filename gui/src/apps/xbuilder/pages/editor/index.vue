@@ -38,7 +38,7 @@ class LocalCache implements ILocalCache {
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, watch } from 'vue'
-import { onBeforeRouteLeave, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { useSignedIn } from '@/stores/user'
 import { getProjectEditorRoute } from '../../router'
 import { useRegisterLoading } from '@/utils/readiness'
@@ -105,6 +105,18 @@ const confirmOpenTargetWithAnotherInCache = (targetName: string, cachedName: str
   })
 }
 
+function confirmDiscardStaleCache() {
+  return confirm({
+    title: t({ en: 'Open the cloud version?', zh: '打开云端版本？' }),
+    content: t({
+      en: 'The local draft differs from the cloud version and cannot be saved to the cloud or published. Opening the cloud version discards the draft.',
+      zh: '本地草稿与云端版本不一致，无法保存到云端或发布。打开云端版本会丢弃本地草稿。'
+    }),
+    cancelText: t({ en: 'Open local draft', zh: '打开本地草稿' }),
+    confirmText: t({ en: 'Open cloud version', zh: '打开云端版本' })
+  })
+}
+
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const stateQueryRet = useQuery({
@@ -124,6 +136,7 @@ const stateQueryRet = useQuery({
       projectNameInput,
       {
         confirmOpenTargetWithAnotherInCache,
+        confirmDiscardStaleCache,
         openProject
       },
       ctx.reporter,
@@ -195,18 +208,25 @@ onMounted(async () => {
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
   if (shouldPublish) {
     const s = await untilNotNull(state)
-    publishProject(s.project).finally(() => {
+    publishProject(s.project, s.editing).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
     })
   }
 })
 
-onBeforeRouteLeave(async () => {
+async function checkBeforeLeavingProject() {
   const es = state.value
   if (es == null) return true
   const okToLeave = await checkChangesNotToBeSaved(es)
   if (!okToLeave) return false
   return ensureAutoSaved(es)
+}
+
+onBeforeRouteLeave(checkBeforeLeavingProject)
+onBeforeRouteUpdate((to, from) => {
+  const { ownerNameInput, projectNameInput } = to.params
+  if (ownerNameInput === from.params.ownerNameInput && projectNameInput === from.params.projectNameInput) return true
+  return checkBeforeLeavingProject()
 })
 
 /**
@@ -249,7 +269,7 @@ function ensureAutoSaved(es: EditorState) {
   if (!editing.dirty || editing.mode !== EditingMode.AutoSave || editing.saving == null) return true
   return m
     .withLoading(
-      editing.saving.flush(),
+      editing.flushSaving(),
       t({
         en: 'Saving project...',
         zh: '保存项目中...'
