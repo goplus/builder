@@ -21,7 +21,10 @@ func init() {
 		Interfaces: map[string]reflect.Type{},
 		NamedTypes: map[string]reflect.Type{},
 		AliasTypes: map[string]reflect.Type{},
-		Vars:       map[string]reflect.Value{},
+		Vars: map[string]reflect.Value{
+			"ErrLimitExceeded": reflect.ValueOf(&q.ErrLimitExceeded),
+			"ErrUnavailable":   reflect.ValueOf(&q.ErrUnavailable),
+		},
 		Funcs: map[string]reflect.Value{
 			"Delete": reflect.ValueOf(q.Delete),
 			"Get":    reflect.ValueOf(q.Get),

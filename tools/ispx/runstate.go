@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"net/url"
 	"strings"
 	"sync"
@@ -11,11 +10,10 @@ import (
 
 const (
 	runStateKeyPrefix = "builder-run-state:"
-	// runStateLimit is the most bytes of keys and values one run identity may keep.
+	// runStateLimit is the most bytes one run identity may keep, counting the
+	// escaped key and the value of each entry.
 	runStateLimit = 64 << 10
 )
-
-var errRunStateLimit = errors.New("runstate: storage limit exceeded")
 
 // webStorage is the part of the Web Storage API that [runStateStore] uses.
 type webStorage interface {
@@ -68,7 +66,7 @@ func (s *runStateStore) Set(key, value string) error {
 		}
 	}
 	if size > runStateLimit {
-		return errRunStateLimit
+		return store.ErrLimitExceeded
 	}
 	return s.storage.SetItem(itemKey, value)
 }

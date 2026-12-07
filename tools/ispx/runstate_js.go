@@ -57,36 +57,48 @@ type jsStorage struct {
 	value js.Value
 }
 
-func (s jsStorage) Length() int {
+// call calls a method of the storage. It returns an error when the method
+// throws.
+func (s jsStorage) call(method string, args ...any) (result js.Value, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("runstate: %v", r)
+		}
+	}()
+	return s.value.Call(method, args...), nil
+}
+
+// Length returns 0 when the storage cannot be read.
+func (s jsStorage) Length() (n int) {
+	defer func() {
+		if recover() != nil {
+			n = 0
+		}
+	}()
 	return s.value.Get("length").Int()
 }
 
 func (s jsStorage) Key(index int) (string, bool) {
-	key := s.value.Call("key", index)
-	if key.Type() != js.TypeString {
+	key, err := s.call("key", index)
+	if err != nil || key.Type() != js.TypeString {
 		return "", false
 	}
 	return key.String(), true
 }
 
 func (s jsStorage) GetItem(key string) (string, bool) {
-	value := s.value.Call("getItem", key)
-	if value.Type() != js.TypeString {
+	value, err := s.call("getItem", key)
+	if err != nil || value.Type() != js.TypeString {
 		return "", false
 	}
 	return value.String(), true
 }
 
-func (s jsStorage) SetItem(key, value string) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			err = fmt.Errorf("runstate: %v", r)
-		}
-	}()
-	s.value.Call("setItem", key, value)
-	return nil
+func (s jsStorage) SetItem(key, value string) error {
+	_, err := s.call("setItem", key, value)
+	return err
 }
 
 func (s jsStorage) RemoveItem(key string) {
-	s.value.Call("removeItem", key)
+	s.call("removeItem", key)
 }

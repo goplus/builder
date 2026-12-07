@@ -19,6 +19,10 @@ type Store interface {
 // ErrUnavailable is returned by [Unavailable] on every write.
 var ErrUnavailable = errors.New("runstate: storage is not available for this run")
 
+// ErrLimitExceeded is returned by a [Store] when a write would take its entries
+// beyond its limit.
+var ErrLimitExceeded = errors.New("runstate: storage limit exceeded")
+
 var (
 	mu      sync.Mutex
 	current Store = NewMemory()

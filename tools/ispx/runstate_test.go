@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/goplus/builder/tools/runstate/store"
 )
 
 // fakeStorage keeps items in insertion order, like browsers do for Storage.key.
@@ -123,8 +125,8 @@ func TestRunStateStoreLimit(t *testing.T) {
 
 	mustSet(t, s, "big", strings.Repeat("x", runStateLimit-3))
 	mustSet(t, s, "big", strings.Repeat("y", runStateLimit-3))
-	if err := s.Set("more", "x"); !errors.Is(err, errRunStateLimit) {
-		t.Fatalf("Set beyond the limit: error = %v; want %v", err, errRunStateLimit)
+	if err := s.Set("more", "x"); !errors.Is(err, store.ErrLimitExceeded) {
+		t.Fatalf("Set beyond the limit: error = %v; want %v", err, store.ErrLimitExceeded)
 	}
 	if _, ok := s.Get("more"); ok {
 		t.Fatal("an entry beyond the limit was stored")

@@ -42,8 +42,8 @@ func TestEntries(t *testing.T) {
 func TestUnavailable(t *testing.T) {
 	useStore(t, store.Unavailable)
 
-	if err := Set("seen", "true"); !errors.Is(err, store.ErrUnavailable) {
-		t.Fatalf("Set error = %v; want %v", err, store.ErrUnavailable)
+	if err := Set("seen", "true"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("Set error = %v; want %v", err, ErrUnavailable)
 	}
 	if _, ok := Get("seen"); ok {
 		t.Fatal("Get found an entry without storage")

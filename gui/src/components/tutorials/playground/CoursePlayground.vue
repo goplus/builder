@@ -48,10 +48,7 @@ const radar = useRadar()
 const spotlight = useSpotlight()
 const { isOnline } = useNetwork()
 const signedIn = useSignedIn()
-useProvideRunIdentity(() => {
-  const project = props.projectQueryRet.data.value
-  return project == null ? null : getCourseRunIdentity(project.id)
-})
+useProvideRunIdentity(() => getCourseRunIdentity(props.projectQueryRet.data.value?.id))
 const monacoQueryRet = useQuery({
   queryFn: async (ctx) => {
     const lang = i18n.lang.value

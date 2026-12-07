@@ -82,7 +82,7 @@ describe('ProjectRunner', () => {
   })
 
   describe('run identity', () => {
-    async function runWithIdentity(project: SpxProject, provided?: string | null) {
+    async function runWithIdentity(project: GameProject, provided?: string | null) {
       const identities: string[] = []
       const Host = defineComponent(() => {
         if (provided !== undefined) useProvideRunIdentity(provided)
@@ -111,7 +111,7 @@ describe('ProjectRunner', () => {
     }
 
     function projectWithID(id: string) {
-      const project = new SpxProject('owner', 'name')
+      const project = new GameProject('owner', 'name')
       project.id = id
       return project
     }
@@ -129,7 +129,8 @@ describe('ProjectRunner', () => {
     })
 
     it('runs without identity when there is none', async () => {
-      expect(await runWithIdentity(new SpxProject())).toEqual([''])
+      expect(await runWithIdentity(new GameProject())).toEqual([''])
+      expect(await runWithIdentity(projectWithID(''))).toEqual([''])
     })
   })
 })

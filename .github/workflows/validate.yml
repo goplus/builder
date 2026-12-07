@@ -115,6 +115,14 @@ jobs:
           cache: true
           cache-dependency-path: tools/ispx/go.sum
 
+      # The go:generate directives are in a js/wasm file. The tags select it
+      # while qexp still builds and runs on the host.
+      - name: Check qexp exports are up to date
+        working-directory: tools/ispx
+        run: |
+          go generate -tags js,wasm ./...
+          git diff --exit-code -- internal/
+
       - name: Run runstate unit tests
         working-directory: tools/runstate
         run: go test -v -race ./...

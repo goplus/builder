@@ -399,7 +399,7 @@ async function runInternal(ctrl: AbortController) {
 function getRunIdentity() {
   const provided = getProvidedRunIdentity()
   if (provided != null) return provided
-  return props.project.id != null ? getProjectRunIdentity(props.project.id) : null
+  return getProjectRunIdentity(props.project.id)
 }
 
 const startingProgress = computed(() => {
