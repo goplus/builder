@@ -1,5 +1,5 @@
 <script lang="ts">
-import type { ILocalCache } from '@/components/editor/editing'
+import type { ILocalCache } from '@/components/editor/common/editing'
 
 // A Project Snapshot has no owner, so it is edited in EffectFree mode and never cached.
 const noLocalCache: ILocalCache = {
@@ -22,14 +22,14 @@ import { useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
 import { cloudHelpers } from '@/models/common/cloud'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 import { useSignedIn } from '@/stores/user'
 import { UIDetailedLoading, UIError, useConfirmDialogWithResult } from '@/components/ui'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
-import { EditorState } from '@/components/editor/editor-state'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorView from '@/components/editor/game/GameEditorView.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
+import { EditorState } from '@/components/editor/game/editor-state'
 import { loadProjectSnapshot, projectSnapshotUrlSchema } from '@/components/feedback/project-snapshot'
 
 const props = defineProps<{
@@ -62,7 +62,7 @@ const stateQueryRet = useQuery({
         zh: '该反馈没有可用的项目快照'
       })
     const files = await loadProjectSnapshot(snapshotUrl.data, ctx.signal)
-    const project = new SpxProject()
+    const project = new GameProject()
     project.disposeOnSignal(ctx.signal)
     project.setMetadata({ displayName: t({ en: 'Project snapshot', zh: '项目快照' }) })
     await project.loadFiles(files)
@@ -148,7 +148,7 @@ onUnmounted(() => {
       </UIError>
       <EditorContextProvider v-else :project="state!.project" :state="state!">
         <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <ProjectEditor />
+          <GameEditorView />
         </CodeEditorProvider>
       </EditorContextProvider>
     </main>

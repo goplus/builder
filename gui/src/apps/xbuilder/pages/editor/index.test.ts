@@ -7,8 +7,8 @@ import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 describe('editor', () => {
@@ -337,7 +337,7 @@ describe('editor', () => {
       data: [
         makeAsset('Beep', AssetType.Sound, {
           'assets/sounds/Beep/index.json': `data:application/json,${encodeURIComponent(JSON.stringify({ path: 'beep.wav', rate: 12800, sampleCount: 12800 }))}`,
-          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
+          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/game/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
         })
       ]
     })

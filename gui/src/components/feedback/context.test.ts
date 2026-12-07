@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toText } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
-import type { EditorCtx } from '@/components/editor/EditorContextProvider.vue'
-import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/runtime'
-import { DiagnosticSeverity, type CodeEditor } from '@/components/editor/spx-code-editor'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
+import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
+import { DiagnosticSeverity, type CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { captureFeedbackContext } from './context'
 import { saveProjectSnapshot } from './project-snapshot'
 
@@ -13,7 +13,7 @@ vi.mock('./project-snapshot', { spy: true })
 const snapshotUrl = 'kodo://test/files/project-snapshot.json'
 
 function makeProject({ saved = true } = {}) {
-  const project = saved ? new SpxProject('alice', 'space') : new SpxProject()
+  const project = saved ? new GameProject('alice', 'space') : new GameProject()
   project.setMetadata({ displayName: 'Space' })
   return project
 }

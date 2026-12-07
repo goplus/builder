@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mountPages, setupPageTests, signIn } from '../test'
 import { isProjectNameTaken } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 
 describe('saving edits to another user’s project', () => {
   setupPageTests()
