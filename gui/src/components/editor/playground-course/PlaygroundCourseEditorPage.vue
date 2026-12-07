@@ -306,7 +306,7 @@ onUnmounted(() => {
       <template #history>
         <EditorHistoryButtons v-if="!activeEditorState?.codeReadOnly" :history="session.history" />
       </template>
-      <template #preview>
+      <template #actions>
         <EditorModeSwitch v-if="activeEditorState != null" :state="activeEditorState" />
         <UIButton
           v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"

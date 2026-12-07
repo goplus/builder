@@ -1,14 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
 import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
+import { stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
 import { useSeries } from '@/stores/course-series'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
-import { UICard, UITextInput } from '@/components/ui'
+import { useTutorial } from '@/components/tutorials/tutorial'
+import { UIButton, UICard, UITextInput } from '@/components/ui'
 import CourseEditorNavbar from '../common/course/CourseEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
@@ -51,6 +54,22 @@ const sessionQuery = useQueryV2({
 const session = sessionQuery.data
 defineExpose({ initQuery: sessionQuery })
 
+const tutorial = useTutorial()
+const course = computed(() => {
+  const current = session.value
+  const series = current?.series
+  const { owner, name } = current?.project.metadata ?? {}
+  if (series?.kind !== 'guided' || owner == null || name == null) return null
+  if (!series.courses.includes(stringifyProjectFullName(owner, name))) return null
+  return { owner, name, seriesID: series.id }
+})
+const { fn: learn, isLoading: isStartingCourse } = useMessageHandle(
+  async () => {
+    if (course.value != null) await tutorial.startCourse(course.value)
+  },
+  { en: 'Failed to start course', zh: '开始课程失败' }
+)
+
 const project = computed(() => projectQuery.data.value?.project ?? null)
 useInvalidateSeriesCourses(project)
 usePageTitle(() => {
@@ -84,7 +103,20 @@ const entrypointError = computed(() =>
       :editing="session.editing"
       :history="session.history"
       :series="session.series"
-    />
+    >
+      <template #actions>
+        <UIButton
+          v-if="course != null"
+          v-radar="{ name: 'preview-button', desc: 'Start the Guided course in the learner view' }"
+          size="small"
+          type="secondary"
+          :loading="isStartingCourse"
+          @click="learn"
+        >
+          {{ $t({ en: 'Preview', zh: '预览' }) }}
+        </UIButton>
+      </template>
+    </CourseEditorNavbar>
     <main class="flex min-w-0 flex-[1_1_0] flex-col items-center p-4 pt-2">
       <UICard class="box-border flex w-full max-w-3xl flex-col gap-4 p-5">
         <label class="flex flex-col gap-1 text-sm">

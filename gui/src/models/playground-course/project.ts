@@ -158,6 +158,8 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
 
     // Keep the practice project instance so restoring a snapshot during undo or redo
     // does not recreate its editor state.
+    // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
+    // practice project out of sync with the rest of the course.
     await this.project.loadFiles(unprefixFiles(files, config.project.root))
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()

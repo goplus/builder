@@ -161,13 +161,6 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
             />
           </UIMenuGroup>
           <UIMenuGroup :disabled="infoDisabled">
-            <NavbarUnpublishProjectItem
-              v-if="canSave && project.metadata.visibility === Visibility.Public"
-              ref="unpublishProjectItem"
-              :project="project"
-              :editing="editing"
-            />
-            <NavbarOpenProjectDetailsItem :project="project" />
             <UIMenuItem
               v-if="canSave"
               v-radar="{ name: 'change-cover-button', desc: 'Change the project cover' }"
@@ -176,6 +169,13 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
               <template #icon><img :src="editInfoIcon" alt="" /></template>
               {{ $t({ en: 'Change cover', zh: '更换封面' }) }}
             </UIMenuItem>
+            <NavbarUnpublishProjectItem
+              v-if="canSave && project.metadata.visibility === Visibility.Public"
+              ref="unpublishProjectItem"
+              :project="project"
+              :editing="editing"
+            />
+            <NavbarOpenProjectDetailsItem :project="project" />
           </UIMenuGroup>
         </UIMenu>
       </NavbarDropdown>
@@ -188,7 +188,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
       </div>
     </template>
     <template #right>
-      <slot name="preview" />
+      <slot name="actions" />
       <UIButton
         v-if="canSave"
         v-radar="{ name: 'publish-button', desc: 'Publish a release of this course' }"

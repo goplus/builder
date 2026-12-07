@@ -150,12 +150,30 @@ describe('course management series page', () => {
 
   it('shares the series and its ordered projects between the gallery and management', async () => {
     serveSeries()
+    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
+      makeCourse('first-flight', 'First flight'),
+      { ...makeCourse('landing', 'Landing'), visibility: projectApis.Visibility.Private }
+    ])
     await signIn({ canManageCourses: true })
-    const { router } = await mountPages('/course-series/space')
+    const { router, wrapper } = await mountPages('/course-series/space')
     await vi.waitFor(() => expect(findByText('h3', 'Basics')).toBeDefined())
+    expect(wrapper.find('[role="img"][aria-label="Public"]').exists()).toBe(false)
+    expect(wrapper.find('[role="img"][aria-label="Private"]').exists()).toBe(false)
     expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
     await router.push('/course-management/space')
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeDefined())
+    expect(
+      wrapper
+        .get('[aria-label^="Course item"][aria-label*="First flight"]')
+        .find('[role="img"][aria-label="Public"]')
+        .exists()
+    ).toBe(true)
+    expect(
+      wrapper
+        .get('[aria-label^="Course item"][aria-label*="Landing"]')
+        .find('[role="img"][aria-label="Private"]')
+        .exists()
+    ).toBe(true)
     expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
     expect(courseSeriesApis.listAllCourseSeriesCourses).toHaveBeenCalledOnce()
   })
