@@ -93,11 +93,13 @@ describe('editor API filter preset resolution', () => {
       expect(await completionDefinitions()).toEqual(expected)
 
       state.apiWhitelist = ['xgo:preset/unknown?Sprite.stepTo']
+      // Wait for the whitelist watcher to register the API reference and completion providers.
       await nextTick()
       expect(await referenceDefinitions()).toEqual([])
       expect(await completionDefinitions()).toEqual([])
 
       state.apiWhitelist = null
+      // Wait for the whitelist watcher to register the API reference and completion providers.
       await nextTick()
       expect(await referenceDefinitions()).toEqual(expect.arrayContaining(defaultDefinitions))
       expect(await completionDefinitions()).toEqual(definitions)

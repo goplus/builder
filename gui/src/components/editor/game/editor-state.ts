@@ -149,6 +149,7 @@ export class EditorState extends Disposable {
   spriteState: SpriteEditorState | null = null
 
   private apiWhitelistRef = shallowRef<string[] | null>(null)
+  /** API filter set by the course program. `null` applies no course filter, and `[]` allows no APIs. */
   get apiWhitelist() {
     return this.apiWhitelistRef.value
   }
@@ -157,6 +158,7 @@ export class EditorState extends Disposable {
   }
 
   private rulerEnabledRef = ref(false)
+  /** Whether the course program allows learners to use the ruler in the preview. */
   get rulerEnabled() {
     return this.rulerEnabledRef.value
   }
