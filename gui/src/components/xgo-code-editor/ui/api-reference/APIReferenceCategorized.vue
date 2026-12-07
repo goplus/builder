@@ -8,6 +8,7 @@ import { untilTaskScheduled } from '@/utils/utils'
 import { UIError } from '@/components/ui'
 import type { APIReferenceController, APIReferenceItem } from '.'
 import APIReferenceCategoryMenu from './APIReferenceCategoryMenu.vue'
+import APIReferenceCategoryTabs from './APIReferenceCategoryTabs.vue'
 import APIReferenceHeader from './APIReferenceHeader.vue'
 import APIReferenceItemComp from './APIReferenceItem.vue'
 import APIReferenceListContent, { type MainCategory } from './APIReferenceListContent.vue'
@@ -20,6 +21,7 @@ const props = defineProps<{
   items: APIReferenceItem[]
   error: ActionException | null
   simpleMode?: boolean
+  horizontalCategories?: boolean
   disabled?: boolean
 }>()
 
@@ -144,7 +146,7 @@ function scrollToCategory(id: string) {
 
 <template>
   <APIReferenceHeader v-model:query="query" :search-state="searchState" @submit-search="submit" @clear-search="clear">
-    <template v-if="browseGroups.length > 0" #category-menu>
+    <template v-if="browseGroups.length > 0 && !horizontalCategories" #category-menu>
       <APIReferenceCategoryMenu
         :categories="browseGroups"
         :active-category-id="activeCategoryId"
@@ -153,6 +155,13 @@ function scrollToCategory(id: string) {
       />
     </template>
   </APIReferenceHeader>
+  <APIReferenceCategoryTabs
+    v-if="horizontalCategories && browseGroups.length > 0"
+    :categories="browseGroups"
+    :active-category-id="activeCategoryId"
+    :search-state="searchState"
+    @select="scrollToCategory"
+  />
   <UIError v-if="error != null">{{ $t(error.userMessage) }}</UIError>
   <template v-else>
     <APIReferenceSearchResults ref="searchResultsRef" :search-state="searchState" :disabled="disabled" />
@@ -164,6 +173,7 @@ function scrollToCategory(id: string) {
       <ul
         ref="browseListRef"
         class="relative min-h-0 flex-[1_1_0] min-w-0 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"
+        style="padding-bottom: calc(0.75rem + var(--editor-console-safe-area, 0px))"
       >
         <APIReferenceListContent :data="renderedBrowseData">
           <template #default="{ item }">

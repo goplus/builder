@@ -82,6 +82,22 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+      <UIButton
+        v-if="project != null && isOwnProject && !isSimpleMode"
+        v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+        type="white"
+        icon="publish"
+        :disabled="!isOnline"
+        @click="handlePublishProject"
+      >
+        {{ $t({ en: 'Publish', zh: '发布' }) }}
+      </UIButton>
+    </template>
+    <template #profile-menu>
+      <UIMenuItem v-if="state != null && !isSimpleMode" @click="emit('update:previewFocused', !previewFocused)">
+        <template #icon><UIIcon :type="previewFocused ? 'check' : 'enterFullScreen'" /></template>
+        {{ $t({ en: 'Preview focus', zh: '专注预览' }) }}
+      </UIMenuItem>
     </template>
   </NavbarWrapper>
 </template>
@@ -89,7 +105,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
+import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, UIButton, useConfirmDialog, useMessage, UITag } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
@@ -132,7 +148,10 @@ const props = defineProps<{
   project: SpxProject | null
   state: EditorState | null
   title?: string
+  previewFocused?: boolean
 }>()
+
+const emit = defineEmits<{ 'update:previewFocused': [value: boolean] }>()
 
 const { isOnline } = useNetwork()
 const i18n = useI18n()

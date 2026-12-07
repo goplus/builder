@@ -1,7 +1,9 @@
 import { shallowMount } from '@vue/test-utils'
-import { nextTick, reactive } from 'vue'
+import { markRaw, nextTick, reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SpxProject } from '@/models/spx/project'
+import { createI18n } from '@/utils/i18n'
+import { Runtime } from './runtime'
 import ProjectEditor from './ProjectEditor.vue'
 
 const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
@@ -26,19 +28,41 @@ afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 
 function mountEditor(mode = 'simple') {
   const project = new SpxProject()
+  const runtime = new Runtime(project)
   const state = reactive({
+    runtime: markRaw(runtime),
     selectedEditMode: mode,
     selected: { type: 'sprite', sprite: { codeFilePath: 'Cat.spx' } },
     codeReadOnly: false,
     codeReadOnlyReason: { en: 'Read-only reason', zh: '只读原因' }
   })
   useEditorCtx.mockReturnValue({ project, state })
-  const wrapper = shallowMount(ProjectEditor, { global: { directives: { radar: {} }, renderStubDefaultSlot: true } })
+  const wrapper = shallowMount(ProjectEditor, {
+    global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} }, renderStubDefaultSlot: true }
+  })
   disposers.push(() => wrapper.unmount())
+  disposers.push(() => runtime.dispose())
   return { wrapper, state }
 }
 
 describe('Simple Mode code editing', () => {
+  it('keeps the code and resource panels mounted when the runtime console opens', async () => {
+    const { wrapper, state } = mountEditor('default')
+    const editor = wrapper.getComponent({ name: 'SpriteEditor' })
+    const preview = wrapper.getComponent({ name: 'EditorPreview' })
+    const panels = wrapper.getComponent({ name: 'EditorPanels' })
+    state.runtime.setRunning({ mode: 'debug', initializing: false }, 'files-hash')
+    await nextTick()
+    expect(wrapper.getComponent({ name: 'SpriteEditor' }).vm).toBe(editor.vm)
+    expect(wrapper.getComponent({ name: 'EditorPreview' }).vm).toBe(preview.vm)
+    expect(wrapper.getComponent({ name: 'EditorPanels' }).vm).toBe(panels.vm)
+    expect(Number(editor.attributes('bottom-inset'))).toBeGreaterThanOrEqual(80)
+    expect(wrapper.getComponent({ name: 'ConsolePanel' }).isVisible()).toBe(true)
+    state.runtime.setRunning({ mode: 'none' })
+    await nextTick()
+    expect(Number(editor.attributes('bottom-inset'))).toBe(0)
+  })
+
   it('passes the shared read-only state to the editor without replacing it', async () => {
     const { wrapper, state } = mountEditor()
     const editor = () => wrapper.getComponent({ name: 'CodeEditorUI' })

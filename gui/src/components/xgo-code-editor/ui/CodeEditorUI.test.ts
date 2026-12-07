@@ -39,7 +39,7 @@ describe('Code Editor UI options', () => {
     })
     const dispose = vi.spyOn(CodeEditorUIController.prototype, 'dispose').mockImplementation(() => {})
     const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx', simpleMode: true },
+      props: { codeFilePath: 'Cat.spx', simpleMode: true, bottomInset: 80 },
       global: { plugins: [i18n], directives: { radar: {} } }
     })
     expect(wrapper.getComponent({ name: 'MonacoEditorComp' }).props('options').readOnlyMessage).toEqual({
@@ -55,6 +55,8 @@ describe('Code Editor UI options', () => {
     await flushPromises()
     const ui = attachUI.mock.calls.at(-1)![0] as CodeEditorUIController
     expect(editor.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: false }))
+    await wrapper.setProps({ bottomInset: 160 })
+    expect(editor.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ padding: { bottom: 160 } }))
     await wrapper.setProps({ readOnly: true })
     expect(ui.readOnly).toBe(true)
     expect(editor.updateOptions).toHaveBeenLastCalledWith(
@@ -128,7 +130,7 @@ describe('API Reference layout', () => {
         props: { codeFilePath: 'Cat.spx', simpleMode },
         global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
       })
-      const sidebar = () => wrapper.find('aside[style]')
+      const sidebar = () => wrapper.find('aside[style*="flex-basis"]')
       const handle = () => wrapper.find('.cursor-col-resize')
       expect(sidebar().exists()).toBe(true)
       expect(handle().exists()).toBe(true)

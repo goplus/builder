@@ -20,6 +20,7 @@ import check from './check.svg?raw'
 import microphone from './microphone.svg?raw'
 import reload from './reload.svg?raw'
 import stop from './stop.svg?raw'
+import stopHollow from './stop-hollow.svg?raw'
 import plus from './plus.svg?raw'
 import trash from './trash.svg?raw'
 import edit from './edit.svg?raw'
@@ -94,6 +95,7 @@ import code from './code.svg?raw'
 import backdropTile from './backdrop-tile.svg?raw'
 import backdropScale from './backdrop-scale.svg?raw'
 import backdropOriginal from './backdrop-original.svg?raw'
+import format from './format.svg?raw'
 import angleLeft from './angle-left.svg?raw'
 import notification from './notification.svg?raw'
 import colliderAuto from './collider-auto.svg?raw'
@@ -115,6 +117,7 @@ const typeIconMap = {
   microphone,
   reload,
   stop,
+  stopHollow,
   plus,
   trash,
   edit,
@@ -194,7 +197,8 @@ const typeIconMap = {
   colliderAuto,
   colliderRect,
   colliderCircle,
-  colliderCapsule
+  colliderCapsule,
+  format
 }
 
 export type Type = keyof typeof typeIconMap

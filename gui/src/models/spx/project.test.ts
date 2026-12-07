@@ -515,4 +515,71 @@ describe('Project', () => {
     project.addSoundAfter(sound3, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
   })
+  it.each([
+    { width: 480, height: 360 },
+    { width: 545, height: 307 },
+    { width: 360, height: 640 },
+    { width: 307, height: 545 }
+  ])('should initialize viewport $width × $height with an equally sized map', async (viewportSize) => {
+    const project = new SpxProject(undefined, undefined, undefined, { viewportSize })
+
+    expect(project.viewportSize).toEqual(viewportSize)
+    expect(project.viewportSize).not.toBe(viewportSize)
+    expect(project.stage.getMapSize()).toEqual(viewportSize)
+
+    project.stage.setMapWidth(viewportSize.width + 200)
+    project.stage.setMapHeight(viewportSize.height + 100)
+
+    const config = (await toConfig(project.exportFiles()[projectConfigFilePath]!)) as RawProjectConfig
+    expect(config.run).toEqual(viewportSize)
+    expect(project.stage.getMapSize()).toEqual({ width: viewportSize.width + 200, height: viewportSize.height + 100 })
+
+    const loaded = new SpxProject()
+    await loaded.loadFiles(project.exportFiles())
+    expect(loaded.viewportSize).toEqual(viewportSize)
+    const loadedConfig = (await toConfig(loaded.exportFiles()[projectConfigFilePath]!)) as RawProjectConfig
+    expect(loadedConfig.run).toEqual(viewportSize)
+  })
+
+  it.each([
+    { name: 'width only', run: { width: 640 }, expected: { width: 640, height: 360 } },
+    { name: 'height only', run: { height: 720 }, expected: { width: 480, height: 720 } },
+    { name: 'invalid width', run: { width: -1, height: 720 }, expected: { width: 480, height: 720 } },
+    { name: 'invalid height', run: { width: 640, height: 0 }, expected: { width: 640, height: 360 } },
+    { name: 'missing run', run: undefined, expected: { width: 480, height: 360 } }
+  ])('loads $name without retaining dimensions from a previous project', async ({ run, expected }) => {
+    const project = new SpxProject(undefined, undefined, undefined, { viewportSize: { width: 307, height: 545 } })
+    const files = project.exportFiles()
+    const config = (await toConfig(files[projectConfigFilePath]!)) as RawProjectConfig
+    files[projectConfigFilePath] = fromConfig(projectConfigFilePath, { ...config, run })
+    await project.loadFiles(files)
+    expect(project.viewportSize).toEqual(expected)
+    const exported = (await toConfig(project.exportFiles()[projectConfigFilePath]!)) as RawProjectConfig
+    expect(exported.run).toEqual(expected)
+  })
+
+  it('should migrate the legacy 620 × 900 portrait viewport and its default map', async () => {
+    const legacy = new SpxProject(undefined, undefined, undefined, { viewportSize: { width: 620, height: 900 } })
+    const loaded = new SpxProject()
+
+    await loaded.loadFiles(legacy.exportFiles())
+
+    expect(loaded.viewportSize).toEqual({ width: 307, height: 545 })
+    expect(loaded.stage.getMapSize()).toEqual({ width: 307, height: 545 })
+    const config = (await toConfig(loaded.exportFiles()[projectConfigFilePath]!)) as RawProjectConfig
+    expect(config.run).toEqual({ width: 307, height: 545 })
+    expect(config.map).toMatchObject({ width: 307, height: 545 })
+  })
+
+  it('should retain an expanded map when migrating the legacy portrait viewport', async () => {
+    const legacy = new SpxProject(undefined, undefined, undefined, { viewportSize: { width: 620, height: 900 } })
+    legacy.stage.setMapWidth(900)
+    legacy.stage.setMapHeight(1200)
+    const loaded = new SpxProject()
+
+    await loaded.loadFiles(legacy.exportFiles())
+
+    expect(loaded.viewportSize).toEqual({ width: 307, height: 545 })
+    expect(loaded.stage.getMapSize()).toEqual({ width: 900, height: 1200 })
+  })
 })

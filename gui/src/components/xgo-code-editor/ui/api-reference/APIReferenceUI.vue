@@ -11,6 +11,7 @@ import APIReferenceItemComp from './APIReferenceItem.vue'
 const props = defineProps<{
   controller: APIReferenceController
   simpleMode?: boolean
+  horizontalCategories?: boolean
   disabled?: boolean
 }>()
 
@@ -39,7 +40,7 @@ const err = computed(() => {
     v-radar="{
       name: 'api-references',
       label: 'API References',
-      desc: 'All available code snippets at left side of the code editor. Drag-n-drop or click one item to insert corresponding code snippet.'
+      desc: 'Available code snippets. Drag or click a snippet to insert its code.'
     }"
     class="flex min-h-0 flex-col"
   >
@@ -49,6 +50,7 @@ const err = computed(() => {
       :items="itemsForDisplay"
       :error="err"
       :simple-mode="simpleMode"
+      :horizontal-categories="horizontalCategories"
       :disabled="disabled"
     />
     <template v-else>
@@ -59,6 +61,7 @@ const err = computed(() => {
       <ul
         v-else
         class="relative min-h-0 flex flex-[1_1_0] min-w-0 flex-col gap-md overflow-y-auto px-3 pt-3 pb-3 [scrollbar-width:thin]"
+        style="padding-bottom: calc(0.75rem + var(--editor-console-safe-area, 0px))"
       >
         <APIReferenceItemComp
           v-for="item in itemsForDisplay"
