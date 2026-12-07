@@ -209,6 +209,7 @@ export class CostumeGen extends Disposable {
         this.setImage(image)
         return image
       })
+      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})
   }
 

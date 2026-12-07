@@ -238,6 +238,7 @@ export class AnimationGen extends Disposable {
         this.setVideo(video)
         return video
       })
+      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})
   }
 
@@ -296,6 +297,7 @@ export class AnimationGen extends Disposable {
         const { frameUrls } = await task.untilCompleted(reporter)
         return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
       })
+      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})
   }
 

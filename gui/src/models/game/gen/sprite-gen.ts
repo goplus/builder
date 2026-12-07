@@ -236,6 +236,7 @@ export class SpriteGen extends Disposable {
         const { imageUrls } = await task.untilCompleted(reporter)
         return imageUrls.map((url) => createFileWithUniversalUrl(url))
       })
+      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})
   }
 
