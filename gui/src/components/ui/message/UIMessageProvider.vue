@@ -43,11 +43,14 @@ export function useMessage(): MessageApi {
 </script>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue'
-import { useRootContainer } from '../utils'
+import { computed, onBeforeUnmount, ref } from 'vue'
+import { useFullscreenContainer, useRootContainer } from '../utils'
 import UIMessageItem from './UIMessageItem.vue'
 
-const attachTo = useRootContainer()
+const rootContainer = useRootContainer()
+const fullscreenContainer = useFullscreenContainer()
+const attachTo = computed(() => fullscreenContainer.value ?? rootContainer.value)
+
 const emitter: MessageEvents = new Emitter()
 const messages = ref<MessageRecord[]>([])
 const hideTimers = new Map<number, number>()

@@ -23,6 +23,47 @@
         />
         <template v-if="projectNameTip != null" #tip>{{ projectNameTip }}</template>
       </UIFormItem>
+      <UIFormItem
+        v-if="props.remixSource == null && props.sourceProject == null"
+        :label="$t({ en: 'Template', zh: '模板' })"
+      >
+        <div class="mt-2 grid grid-cols-3 gap-3">
+          <button
+            v-for="template in projectTemplates"
+            :key="template.id"
+            v-radar="{
+              name: 'project-template',
+              attrs: { id: template.id },
+              label: $t(template.name),
+              desc: 'Choose the aspect ratio for the new project'
+            }"
+            type="button"
+            class="min-w-0 cursor-pointer rounded-md border p-2 text-left transition-colors focus-visible:outline-primary-500"
+            :class="
+              selectedTemplateId === template.id
+                ? 'border-primary-500 bg-primary-100 text-primary-700'
+                : 'border-grey-400 bg-grey-100 hover:bg-grey-300'
+            "
+            :aria-pressed="selectedTemplateId === template.id"
+            @click="selectedTemplateId = template.id"
+          >
+            <div class="template-preview flex h-24 items-center justify-center rounded-sm bg-grey-200 p-2">
+              <div
+                class="template-canvas relative overflow-hidden rounded-sm border border-grey-400 bg-grey-100"
+                :style="{ '--template-aspect-ratio': template.viewportSize.width / template.viewportSize.height }"
+                aria-hidden="true"
+              >
+                <div class="absolute left-2 right-2 top-2 h-1.5 rounded-full bg-grey-300"></div>
+                <div
+                  class="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-400"
+                ></div>
+                <div class="absolute bottom-2 left-2 right-2 h-1 rounded-full bg-grey-300"></div>
+              </div>
+            </div>
+            <div class="mt-2 truncate text-xs">{{ $t(template.name) }}</div>
+          </button>
+        </div>
+      </UIFormItem>
       <footer class="mt-10 flex justify-center">
         <UIButton
           v-radar="{ name: 'create-button', desc: 'Click to create the project' }"
@@ -39,7 +80,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import {
   UIButton,
   UIForm,
@@ -63,6 +104,7 @@ import { useSignedIn } from '@/stores/user'
 import { cloudHelpers } from '@/models/common/cloud'
 import { useProjectConfig } from './config'
 import { createDefaultProject } from './default-project'
+import { getProjectTemplate, projectTemplates, type ProjectTemplateId } from './templates'
 import type { ProjectSerialized } from '@/models/project'
 
 const props = defineProps<{
@@ -98,6 +140,7 @@ function getInitialProjectName() {
 const form = useForm({
   name: [getInitialProjectName(), validateName]
 })
+const selectedTemplateId = ref<ProjectTemplateId>('classic')
 
 function handleCancel() {
   emit('cancelled')
@@ -131,7 +174,8 @@ const handleSubmit = useMessageHandle(
         remixSource: props.remixSource
       })
     } else {
-      const project = await createDefaultProject(username, projectName, defaultFontPreferences)
+      const template = getProjectTemplate(selectedTemplateId.value)
+      const project = await createDefaultProject(username, projectName, defaultFontPreferences, template.viewportSize)
       project.setDisplayName(projectName)
       project.setVisibility(Visibility.Private)
       const exported = await project.export()
@@ -181,3 +225,14 @@ async function validateName(name: string): Promise<FormValidationResult> {
     })
 }
 </script>
+
+<style scoped>
+.template-preview {
+  container-type: size;
+}
+
+.template-canvas {
+  width: min(100cqw, 100cqh * var(--template-aspect-ratio));
+  aspect-ratio: var(--template-aspect-ratio);
+}
+</style>

@@ -4,7 +4,7 @@
     class="editor-preview relative flex flex-col overflow-hidden"
     :class="{ 'flex-[1_1_0] min-h-0': simpleMode }"
   >
-    <UICardHeader v-if="!simpleMode" class="gap-3">
+    <UICardHeader v-if="!simpleMode" class="flex-none gap-3">
       <div class="flex-1 text-title">
         {{ $t(headerTitle) }}
       </div>
@@ -69,10 +69,11 @@
       </UITooltip>
     </div>
 
-    <div class="flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': simpleMode }">
+    <div class="flex min-h-0 grow justify-center overflow-hidden p-3" :class="{ 'items-center': simpleMode }">
       <div
         ref="stageContainerRef"
-        class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
+        class="stage-viewer-container relative flex w-full items-center justify-center overflow-hidden rounded-sm bg-grey-200"
+        :style="simpleMode ? null : { aspectRatio: `${viewportSize.width} / ${viewportSize.height}` }"
         :class="{
           'stage-viewer-container-running': runnerState !== 'initial',
           'h-full': simpleMode
@@ -80,7 +81,7 @@
       >
         <StageViewer
           class="stage-viewer"
-          :class="{ 'h-full aspect-auto': simpleMode }"
+          :style="stageViewerStyle"
           :simple-mode="simpleMode"
           :ruler-active="rulerActive"
         />
@@ -91,6 +92,7 @@
           <ProjectRunnerSurface
             ref="projectRunnerSurfaceRef"
             v-model:fullscreen="fullscreen"
+            :style="stageViewerStyle"
             :track-execution-location="simpleMode"
             :project="editorCtx.project"
             :runner-state="runnerState"
@@ -100,7 +102,6 @@
             :rerun-loading="handleRerun.isLoading.value"
             :on-stop="handleStop.fn"
             :stop-loading="handleStop.isLoading.value"
-            :inline-anchor="getStageInlineAnchor"
             @start="handleStart"
             @log="handleLog"
             @execution-locations="handleExecutionLocations"
@@ -152,6 +153,7 @@ import { withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
+import { useContentSize } from '@/utils/dom'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
@@ -202,6 +204,17 @@ watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
 
 const projectRunnerSurfaceRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
 const stageContainerRef = ref<HTMLDivElement | null>(null)
+const stageContainerSize = useContentSize(stageContainerRef)
+const viewportSize = computed(() => editorCtx.project.viewportSize)
+const stageViewerStyle = computed(() => {
+  const { width, height } = viewportSize.value
+  const aspectRatio = `${width} / ${height}`
+  const container = stageContainerSize.value
+  if (container == null || width / height >= container.width / container.height) {
+    return { width: '100%', height: 'auto', aspectRatio }
+  }
+  return { width: 'auto', height: '100%', aspectRatio }
+})
 const fullscreen = ref(false)
 const exitGuard = ref<'idle' | 'manualStopPending'>('idle')
 const runnerHostSticky = ref(false)
@@ -427,10 +440,6 @@ onBeforeUnmount(() => {
     runnerHostReleaseTimer = null
   }
 })
-
-function getStageInlineAnchor() {
-  return stageContainerRef.value
-}
 </script>
 
 <style scoped>
@@ -461,7 +470,7 @@ function getStageInlineAnchor() {
   width: 100%;
   max-width: 100%;
   max-height: 100%;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: var(--runner-aspect-ratio);
   height: auto;
 }
 </style>

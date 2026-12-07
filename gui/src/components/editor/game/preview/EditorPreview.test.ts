@@ -1,14 +1,16 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
-import { shallowReactive } from 'vue'
+import { ref, shallowReactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
+import { projectTemplates } from '@/components/project/game/templates'
 import type { SpxLog } from '@/components/project/game/runner/spx-log'
 import { Runtime, type RunningState } from '../runtime'
 import EditorPreview from './EditorPreview.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
+const { useEditorCtx, useContentSize } = vi.hoisted(() => ({ useEditorCtx: vi.fn(), useContentSize: vi.fn() }))
 vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+vi.mock('@/utils/dom', async (importOriginal) => ({ ...(await importOriginal<object>()), useContentSize }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (msg: { en: string }) => msg.en }) }))
 vi.mock('@/utils/exception', async (importOriginal) => {
   const { ref } = await import('vue')
@@ -39,8 +41,10 @@ function spxLog(msg: string): SpxLog {
   return { level: 'INFO', time: '2026-11-12T00:00:00Z', msg, function: 'main', file: 'main.spx', line: 1 }
 }
 
-function mountPreview() {
-  const project = new GameProject()
+function mountPreview(viewportSize = { width: 480, height: 360 }, simpleMode = false) {
+  const project = new GameProject('alice', 'Game', { viewportSize })
+  const containerSize = ref({ width: 480, height: 360 })
+  useContentSize.mockReturnValue(containerSize)
   const runtime = new Runtime(project)
   const state = shallowReactive({ runtime, rulerEnabled: false })
   useEditorCtx.mockReturnValue({ project, state })
@@ -54,6 +58,7 @@ function mountPreview() {
     detail: event.detail
   }))
   const wrapper = shallowMount(EditorPreview, {
+    props: { simpleMode },
     global: {
       directives: { radar: {} },
       mocks: { $t: (msg: { en: string }) => msg.en },
@@ -89,8 +94,38 @@ function mountPreview() {
     surface.vm.$emit('update:fullscreen', false)
     await flushPromises()
   }
-  return { wrapper, state, runtime, surface, run, stop, enterFullscreen, toggleFullscreen }
+  return { wrapper, state, runtime, surface, run, stop, enterFullscreen, toggleFullscreen, containerSize }
 }
+
+describe('Editor Preview project viewport', () => {
+  it.each(projectTemplates)('fits $id in a wide or tall panel without stretching', async ({ viewportSize }) => {
+    const { wrapper, surface, containerSize } = mountPreview(viewportSize, true)
+    const stage = wrapper.get('.stage-viewer')
+    const aspectRatio = `${viewportSize.width} / ${viewportSize.height}`
+
+    containerSize.value = { width: 1200, height: 360 }
+    await flushPromises()
+    for (const preview of [stage, surface]) {
+      expect(preview.attributes('style')).toContain(`aspect-ratio: ${aspectRatio}`)
+      expect(preview.attributes('style')).toContain('width: auto')
+      expect(preview.attributes('style')).toContain('height: 100%')
+    }
+
+    containerSize.value = { width: 200, height: 800 }
+    await flushPromises()
+    for (const preview of [stage, surface]) {
+      expect(preview.attributes('style')).toContain('width: 100%')
+      expect(preview.attributes('style')).toContain('height: auto')
+    }
+  })
+
+  it.each(projectTemplates)('uses the $id project aspect ratio in the regular editor', ({ viewportSize }) => {
+    const { wrapper } = mountPreview(viewportSize)
+    expect(wrapper.get('.stage-viewer-container').attributes('style')).toContain(
+      `aspect-ratio: ${viewportSize.width} / ${viewportSize.height}`
+    )
+  })
+})
 
 describe('Editor Preview execution lifecycle', () => {
   it('passes fullscreen button activation and its opener to the runner surface', async () => {
