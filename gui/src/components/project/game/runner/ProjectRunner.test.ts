@@ -1,8 +1,10 @@
 import { mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
+import { useProvideRunIdentity } from './run-identity'
 
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null }) }))
 vi.mock('@/utils/img-rendering', async () => {
@@ -63,6 +65,7 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_run_identity: () => {},
       onGameError: () => {},
       onGameExit: () => {},
       onEngineCrash: () => {},
@@ -76,5 +79,57 @@ describe('ProjectRunner', () => {
     await (wrapper.vm as unknown as { run(): Promise<string> }).run()
 
     expect(events).toEqual(['start', 'startGame', 'log printed at the top level'])
+  })
+
+  describe('run identity', () => {
+    async function runWithIdentity(project: SpxProject, provided?: string | null) {
+      const identities: string[] = []
+      const Host = defineComponent(() => {
+        if (provided !== undefined) useProvideRunIdentity(provided)
+        return () => h(ProjectRunner, { project })
+      })
+      const wrapper = mount(Host, {
+        attachTo: document.body,
+        global: { mocks: { $t: (msg: { en: string }) => msg.en } }
+      })
+      disposers.push(() => wrapper.unmount())
+      const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+      Object.assign(runnerWindow, {
+        initEngine: async () => {},
+        initGame: async () => {},
+        xbuilder_set_username: () => {},
+        xbuilder_set_run_identity: (identity: string) => identities.push(identity),
+        onGameError: () => {},
+        onGameExit: () => {},
+        onEngineCrash: () => {},
+        startGame: async () => {}
+      })
+      runnerWindow.dispatchEvent(new Event('runnerReady'))
+      const runner = wrapper.findComponent(ProjectRunner)
+      await (runner.vm as unknown as { run(): Promise<string> }).run()
+      return identities
+    }
+
+    function projectWithID(id: string) {
+      const project = new SpxProject('owner', 'name')
+      project.id = id
+      return project
+    }
+
+    it("uses the project's identity", async () => {
+      expect(await runWithIdentity(projectWithID('42'))).toEqual(['project:42'])
+    })
+
+    it('uses an identity provided by an ancestor in place of the project one', async () => {
+      expect(await runWithIdentity(projectWithID('42'), 'course:7')).toEqual(['course:7'])
+    })
+
+    it("falls back to the project's identity when the provided one is absent", async () => {
+      expect(await runWithIdentity(projectWithID('42'), null)).toEqual(['project:42'])
+    })
+
+    it('runs without identity when there is none', async () => {
+      expect(await runWithIdentity(new SpxProject())).toEqual([''])
+    })
   })
 })

@@ -58,6 +58,8 @@ interface RunnerIframeWindow extends Window {
   xbuilder_set_ai_description: (description: string) => void
   /** Set the current logged-in username, injected into the spx runtime before running. */
   xbuilder_set_username: (username: string) => void
+  /** Set the identity the run belongs to, injected into the spx runtime before running. Empty for none. */
+  xbuilder_set_run_identity: (identity: string) => void
   /** Init the engine. Can be called early; project-agnostic. */
   initEngine(assetURLs: Record<string, string>, config?: EngineConfig): Promise<void>
   /** Init the game with project files. Should be called after `initEngine`, before `startGame` or earlier (when files change, etc.). */
@@ -163,6 +165,7 @@ import { capture, Cancelled } from '@/utils/exception'
 import { client } from '@/apis/common'
 import errorBgUrl from './error-bg.svg'
 import { parseSpxLog, type SpxExecutionLocation, type SpxLog } from './spx-log'
+import { getProjectRunIdentity, useInjectRunIdentity } from './run-identity'
 
 const runnerBaseUrl = getProjectRunnerBaseUrl()
 const runnerUrl = new URL(`${runnerBaseUrl}/runner.html`, import.meta.url).href
@@ -190,6 +193,8 @@ const emitExecutionLocations = throttle(
 
 const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => props.project.thumbnail)
 const signedIn = useSignedIn()
+// Courses provide their own run identity; otherwise the project's is used.
+const getProvidedRunIdentity = useInjectRunIdentity()
 const state = shallowRef<State>({ type: 'initial' })
 const runnerIframeRef = ref<HTMLIFrameElement>()
 const runnerIframeWindowRef = ref<RunnerIframeWindow | null>(null)
@@ -372,6 +377,8 @@ async function runInternal(ctrl: AbortController) {
     // See https://github.com/goplus/builder/issues/3364.
     iframeWindow.xbuilder_set_username(signedIn.username ?? '')
 
+    iframeWindow.xbuilder_set_run_identity(getRunIdentity() ?? '')
+
     // Emit start before `startGame`: the project's code, and its output, run inside it.
     emit('start')
     // TODO: get progress for engine-loading, which is now included in `startGame`
@@ -387,6 +394,12 @@ async function runInternal(ctrl: AbortController) {
     state.value = { type: 'failed', err }
     throw err
   }
+}
+
+function getRunIdentity() {
+  const provided = getProvidedRunIdentity()
+  if (provided != null) return provided
+  return props.project.id != null ? getProjectRunIdentity(props.project.id) : null
 }
 
 const startingProgress = computed(() => {
