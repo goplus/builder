@@ -1,13 +1,83 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import ProjectRunnerSurface from '@/components/project/runner/ProjectRunnerSurface.vue'
+import { projectConfigFilePath } from '@/models/spx/project'
+import { projectTemplates } from '@/components/project/templates'
 
 describe('community project', () => {
   setupPageTests()
+
+  beforeEach(() => {
+    let fullscreenElement: Element | null = null
+    function changeFullscreen(element: Element | null) {
+      fullscreenElement = element
+      document.dispatchEvent(new Event('fullscreenchange'))
+    }
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: vi.fn(async function (this: HTMLElement) {
+        changeFullscreen(this)
+      })
+    })
+    Object.defineProperties(document, {
+      fullscreenElement: { configurable: true, get: () => fullscreenElement },
+      exitFullscreen: { configurable: true, value: vi.fn(async () => changeFullscreen(null)) }
+    })
+    vi.stubGlobal(
+      'ResizeObserver',
+      class implements ResizeObserver {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          const size = target.classList.contains('runner-wrapper')
+            ? { width: 1600, height: 900 }
+            : { width: 160, height: 240 }
+          this.callback([{ target, contentRect: size } as ResizeObserverEntry], this)
+        }
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+  })
+
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
+    Reflect.deleteProperty(document, 'fullscreenElement')
+    Reflect.deleteProperty(document, 'exitFullscreen')
+  })
+
+  it.each(projectTemplates)(
+    'loads $id viewport data and preserves the runner through fullscreen',
+    async ({ viewportSize }) => {
+      const config = { run: viewportSize, mapWidth: viewportSize.width, mapHeight: viewportSize.height }
+      vi.mocked(projectApis.getProject).mockResolvedValue({
+        ...makeProject('First flight'),
+        files: { [projectConfigFilePath]: `data:application/json,${encodeURIComponent(JSON.stringify(config))}` }
+      })
+      const { wrapper } = await mountPages('/project/alice/First%20flight')
+      await vi.waitFor(() => expect(wrapper.findComponent(ProjectRunnerSurface).exists()).toBe(true))
+      const surface = wrapper.getComponent(ProjectRunnerSurface)
+      const iframe = surface.get('iframe').element
+      expect(surface.props('project').viewportSize).toEqual(viewportSize)
+      expect(wrapper.get('.project-wrapper').attributes('style')).toContain(
+        `aspect-ratio: ${viewportSize.width} / ${viewportSize.height}`
+      )
+
+      await wrapper.get('button[aria-label="Enter full screen button"]').trigger('click', { detail: 1 })
+      expect(surface.props('fullscreen')).toBe(true)
+      expect(surface.get('.runner-wrapper').attributes('style')).toContain(
+        `--runner-aspect-ratio: ${viewportSize.width / viewportSize.height}`
+      )
+      expect(surface.get('iframe').element).toBe(iframe)
+      await surface.get('.fullscreen-exit').trigger('click')
+      await flushPromises()
+      expect(surface.props('fullscreen')).toBe(false)
+      expect(surface.get('iframe').element).toBe(iframe)
+    }
+  )
 
   it('opens fullscreen before running and starts from its centered run button', async () => {
     const { wrapper } = await mountPages('/project/alice/First%20flight')
@@ -84,10 +154,11 @@ describe('community project', () => {
     const surface = wrapper.getComponent(ProjectRunnerSurface)
     const exposed = surface.vm.$.exposed as InstanceType<typeof ProjectRunnerSurface>
     vi.spyOn(exposed, 'run').mockResolvedValue('files-hash')
-    const enterFullscreen = vi.spyOn(exposed, 'enterFullscreen').mockImplementation((event: MouseEvent) => ({
-      opener: event.currentTarget,
-      detail: event.detail
-    }))
+    const activations: Array<{ opener: EventTarget | null; detail: number }> = []
+    const enterFullscreen = vi.spyOn(exposed, 'enterFullscreen').mockImplementation((event: MouseEvent) => {
+      activations.push({ opener: event.currentTarget, detail: event.detail })
+      return Promise.resolve()
+    })
     await wrapper.get('button[aria-label="Run button"]').trigger('click')
     await flushPromises()
     const button = wrapper.get('button[aria-label="Enter full screen button"]')
@@ -96,7 +167,7 @@ describe('community project', () => {
       const event = new MouseEvent('click', { bubbles: true, detail })
       button.element.dispatchEvent(event)
       expect(enterFullscreen).toHaveBeenLastCalledWith(event)
-      expect(enterFullscreen.mock.results.at(-1)?.value).toEqual({ opener: button.element, detail })
+      expect(activations.at(-1)).toEqual({ opener: button.element, detail })
     }
     expect(enterFullscreen).toHaveBeenCalledTimes(2)
   })

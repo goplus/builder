@@ -12,22 +12,26 @@ async function flushMessage() {
 }
 
 describe('ui message api regression', () => {
+  const wrappers: ReturnType<typeof mount>[] = []
+
   beforeEach(() => {
     vi.useFakeTimers()
   })
 
   afterEach(() => {
+    wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
+    vi.restoreAllMocks()
     vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
-  function mountMessageHarness() {
+  function mountMessageHarness(rootElement = document.body) {
     const received: Array<{ type: 'info' | 'success' | 'warning' | 'error'; content: string }> = []
     let messageApi!: ReturnType<typeof useMessage>
 
     const RootContainerProvider = defineComponent({
       setup(_, { slots }) {
-        const rootContainer = ref(document.body as HTMLElement)
+        const rootContainer = ref(rootElement)
         provideRootContainer(rootContainer)
 
         return () => slots.default?.()
@@ -61,6 +65,7 @@ describe('ui message api regression', () => {
         attachTo: document.body
       }
     )
+    wrappers.push(wrapper)
 
     return {
       wrapper,
@@ -158,5 +163,98 @@ describe('ui message api regression', () => {
     await rejectionAssertion
     await flushMessage()
     expect(document.body.textContent).not.toContain('Loading message...')
+  })
+
+  describe('native fullscreen messages', () => {
+    let fullscreenElement: Element | null
+
+    beforeEach(() => {
+      fullscreenElement = null
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreenElement })
+    })
+
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+    })
+
+    async function changeFullscreen(element: Element | null) {
+      fullscreenElement = element
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushMessage()
+    }
+
+    it('keeps existing and new errors inside native fullscreen and restores them on exit', async () => {
+      const root = document.createElement('div')
+      const fullscreen = document.createElement('div')
+      root.append(fullscreen)
+      document.body.append(root)
+      const { messageApi } = mountMessageHarness(root)
+
+      messageApi.error('Failed to run project')
+      await flushMessage()
+      const viewport = root.querySelector('.ui-message-viewport')
+      expect(viewport?.parentElement).toBe(root)
+
+      await changeFullscreen(fullscreen)
+      expect(viewport?.parentElement).toBe(fullscreen)
+      expect(fullscreen.textContent).toContain('Failed to run project')
+
+      messageApi.error('Failed to stop project')
+      await flushMessage()
+      expect(fullscreen.textContent).toContain('Failed to stop project')
+
+      await changeFullscreen(null)
+      expect(viewport?.parentElement).toBe(root)
+      expect(viewport?.textContent).toContain('Failed to run project')
+      expect(viewport?.textContent).toContain('Failed to stop project')
+      expect(document.querySelectorAll('.ui-message-viewport')).toHaveLength(1)
+    })
+
+    it('uses an already fullscreen container when the provider mounts', async () => {
+      const root = document.createElement('div')
+      const fullscreen = document.createElement('div')
+      root.append(fullscreen)
+      document.body.append(root)
+      fullscreenElement = fullscreen
+      const { messageApi } = mountMessageHarness(root)
+
+      messageApi.error('Failed to exit full screen')
+      await flushMessage()
+
+      expect(fullscreen.querySelector('.ui-message-viewport')?.textContent).toContain('Failed to exit full screen')
+    })
+
+    it('keeps messages in their UI root for another root or a fullscreen iframe', async () => {
+      const root = document.createElement('div')
+      const otherRoot = document.createElement('div')
+      const otherFullscreen = document.createElement('div')
+      const iframe = document.createElement('iframe')
+      root.append(iframe)
+      otherRoot.append(otherFullscreen)
+      document.body.append(root, otherRoot)
+      const { messageApi } = mountMessageHarness(root)
+      messageApi.error('Project failed')
+      await flushMessage()
+
+      await changeFullscreen(otherFullscreen)
+      expect(root.querySelector('.ui-message-viewport')?.parentElement).toBe(root)
+      expect(otherFullscreen.querySelector('.ui-message-viewport')).toBeNull()
+
+      await changeFullscreen(iframe)
+      expect(root.querySelector('.ui-message-viewport')?.parentElement).toBe(root)
+      expect(iframe.querySelector('.ui-message-viewport')).toBeNull()
+    })
+
+    it('removes its fullscreen listener on unmount', async () => {
+      const addListener = vi.spyOn(document, 'addEventListener')
+      const removeListener = vi.spyOn(document, 'removeEventListener')
+      const { wrapper } = mountMessageHarness()
+      const handler = addListener.mock.calls.find(([type]) => type === 'fullscreenchange')?.[1]
+      expect(handler).toBeTypeOf('function')
+
+      wrapper.unmount()
+
+      expect(removeListener).toHaveBeenCalledWith('fullscreenchange', handler)
+    })
   })
 })

@@ -1,4 +1,15 @@
-import { type InjectionKey, provide, type Ref, computed, inject, readonly, ref, watchEffect } from 'vue'
+import {
+  type InjectionKey,
+  provide,
+  type Ref,
+  computed,
+  inject,
+  readonly,
+  ref,
+  shallowRef,
+  watch,
+  watchEffect
+} from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
 import { findLayerRoot } from './layer-stack'
 export { cn, type ClassDictionary, type ClassValue } from './cn'
@@ -35,6 +46,37 @@ export function useRootContainer() {
   const container = inject(rootContainerInjectionKey)
   if (container == null) throw new Error('Root container not provided')
   return container
+}
+
+/** Native fullscreen element owned by the current UI root, or null. */
+export function useFullscreenContainer() {
+  const rootContainer = inject(rootContainerInjectionKey, null)
+  const fullscreenContainer = shallowRef<HTMLElement | null>(null)
+  if (rootContainer == null) return fullscreenContainer
+
+  watch(
+    rootContainer,
+    (root, _, onCleanup) => {
+      if (root == null) {
+        fullscreenContainer.value = null
+        return
+      }
+      const rootElement = root
+      const document = rootElement.ownerDocument
+      function updateFullscreenContainer() {
+        const element = document.fullscreenElement
+        fullscreenContainer.value =
+          element instanceof HTMLElement && element.tagName !== 'IFRAME' && rootElement.contains(element)
+            ? element
+            : null
+      }
+      updateFullscreenContainer()
+      document.addEventListener('fullscreenchange', updateFullscreenContainer)
+      onCleanup(() => document.removeEventListener('fullscreenchange', updateFullscreenContainer))
+    },
+    { immediate: true }
+  )
+  return fullscreenContainer
 }
 
 const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')

@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { timeout, untilNotNull } from '@/utils/utils'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { untilNotNull } from '@/utils/utils'
+import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { SpxProject } from '@/models/spx/project'
-import { UIButton, UITooltip } from '@/components/ui'
+import { UIButton, UIIcon, UITooltip, providePopupContainer } from '@/components/ui'
 import ProjectRunner from './ProjectRunner.vue'
+import { getFullscreenToolbarOrientation } from './fullscreen-toolbar'
 import type { SpxExecutionLocation, SpxLog } from './spx-log'
 
 type RunnerState = 'initial' | 'loading' | 'running'
@@ -14,7 +16,6 @@ const props = withDefaults(
     project: SpxProject
     trackExecutionLocation?: boolean
     fullscreen?: boolean
-    inlineAnchor?: () => HTMLElement | null
     onRun?: () => void | Promise<void>
     runLoading?: boolean
     onRerun?: () => void | Promise<void>
@@ -25,7 +26,6 @@ const props = withDefaults(
   }>(),
   {
     fullscreen: false,
-    inlineAnchor: undefined,
     onRun: undefined,
     runLoading: false,
     onRerun: undefined,
@@ -48,325 +48,199 @@ const runnerRef = ref<InstanceType<typeof ProjectRunner>>()
 const rootRef = ref<HTMLDivElement>()
 const wrapperRef = ref<HTMLDivElement>()
 const toolbarRef = ref<HTMLDivElement | null>(null)
-const toolbarPinned = ref(false)
+const toolbarMetricsRef = ref<HTMLDivElement | null>(null)
 const overlayActive = ref(false)
-const overlayVisible = ref(false)
-const initialLoading = ref(false)
-const overlayTransitionSuspended = ref(false)
-const overlayClosing = ref(false)
-const overlayOpening = ref(false)
-const overlayCollapsedScaleX = ref(0.6)
-const overlayCollapsedScaleY = ref(0.6)
-const overlayCollapsedTranslateX = ref(0)
-const overlayCollapsedTranslateY = ref(0)
-const overlayTransitionDuration = 400
-type InlineMetrics = {
-  translateX: number
-  translateY: number
-  scaleX: number
-  scaleY: number
-  width: number
-  height: number
-}
-const inlineMetrics = shallowRef<InlineMetrics | null>(null)
+const toolbarPinned = ref(false)
+const toolbarHovered = ref(false)
+const toolbarFocused = ref(false)
+const toolbarDragging = ref(false)
+const viewportSize = useContentSize(() => wrapperRef.value ?? null)
+const toolbarSize = useContentSize(toolbarMetricsRef)
+providePopupContainer(rootRef)
 
-type OverlayTransform = {
-  scaleX: number
-  scaleY: number
-  translateX: number
-  translateY: number
-}
-
-const overlayTransform = computed<OverlayTransform>(() => {
-  if (!overlayActive.value) {
-    return {
-      scaleX: 1,
-      scaleY: 1,
-      translateX: 0,
-      translateY: 0
-    }
-  }
-
-  const suspended = overlayTransitionSuspended.value
-  const visible = overlayVisible.value
-  const collapsed = {
-    scaleX: overlayCollapsedScaleX.value,
-    scaleY: overlayCollapsedScaleY.value,
-    translateX: overlayCollapsedTranslateX.value,
-    translateY: overlayCollapsedTranslateY.value
-  }
-
-  if (suspended || !visible) return collapsed
-
-  return {
-    scaleX: 1,
-    scaleY: 1,
-    translateX: 0,
-    translateY: 0
-  }
-})
-
-let overlayTransitionToken = 0
 let fullscreenOpener: HTMLElement | null = null
+let fullscreenOpenerParent: HTMLElement | null = null
 let focusToolbarOnOpen = false
+let fullscreenPending = false
+let disposed = false
+let fullscreenChangeToken = 0
+let dragStart: { pointerId: number; x: number; y: number; pinned: boolean } | null = null
+let dragConsumedClick = false
+let dragClickTimer: ReturnType<typeof setTimeout> | null = null
+
+const toolbarOrientation = computed(() => {
+  const viewport = viewportSize.value
+  const size = toolbarSize.value
+  if (viewport == null || size == null) return null
+  return getFullscreenToolbarOrientation(viewport, runnerAspectRatio.value, { right: size.width, top: size.height })
+})
+const toolbarOpen = computed(
+  () => toolbarPinned.value || (toolbarOrientation.value != null && toolbarHovered.value) || toolbarFocused.value
+)
 
 function focusToolbar(edge: 'first' | 'last') {
+  toolbarFocused.value = true
   const buttons = toolbarRef.value?.querySelectorAll<HTMLButtonElement>('.header button:not(:disabled)')
   const target = buttons?.[edge === 'first' ? 0 : buttons.length - 1] ?? wrapperRef.value
   target?.focus({ preventScroll: true })
 }
 
-function waitForAnimationFrame() {
-  return new Promise<void>((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => resolve())
-      return
-    }
-    resolve()
-  })
+function resetToolbarDrag() {
+  dragStart = null
+  toolbarDragging.value = false
+  dragConsumedClick = false
+  if (dragClickTimer != null) clearTimeout(dragClickTimer)
+  dragClickTimer = null
 }
 
-function clampScale(value: number) {
-  if (!Number.isFinite(value)) return 0.01
-  if (value <= 0) return 0.01
-  if (value > 10) return 10
-  return value
-}
-
-function getInlineRect() {
-  const anchor = props.inlineAnchor?.()
-  if (anchor != null) {
-    const rect = anchor.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) return rect
-  }
-
-  if (!overlayActive.value) {
-    const runnerEl = (runnerRef.value?.$el as HTMLElement | undefined) ?? null
-    if (runnerEl != null) {
-      const rect = runnerEl.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
-    }
-
-    const wrapper = wrapperRef.value
-    if (wrapper != null) {
-      const rect = wrapper.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
-    }
-
-    const root = rootRef.value
-    if (root != null) {
-      const rect = root.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
-    }
-  }
-
+async function handleFullscreenChange() {
   const root = rootRef.value
-  if (root != null) {
-    const rect = root.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) return rect
-  }
-
-  return null
-}
-
-function computeInlineMetrics(rect: DOMRect): InlineMetrics {
-  const viewportWidth =
-    typeof window !== 'undefined'
-      ? window.innerWidth || document?.documentElement?.clientWidth || rect.width
-      : rect.width
-  const viewportHeight =
-    typeof window !== 'undefined'
-      ? window.innerHeight || document?.documentElement?.clientHeight || rect.height
-      : rect.height
-
-  const scaleX = clampScale(rect.width / Math.max(viewportWidth, 1))
-  const scaleY = clampScale(rect.height / Math.max(viewportHeight, 1))
-  const translateX = rect.left
-  const translateY = rect.top
-
-  return {
-    translateX,
-    translateY,
-    scaleX,
-    scaleY,
-    width: rect.width,
-    height: rect.height
-  }
-}
-
-function applyInlineMetrics(metrics: InlineMetrics | null) {
-  if (metrics == null) {
-    if (inlineMetrics.value == null) {
-      overlayCollapsedScaleX.value = 0.6
-      overlayCollapsedScaleY.value = 0.6
-      overlayCollapsedTranslateX.value = 0
-      overlayCollapsedTranslateY.value = 0
-    }
-    return
-  }
-
-  overlayCollapsedScaleX.value = metrics.scaleX
-  overlayCollapsedScaleY.value = metrics.scaleY
-  overlayCollapsedTranslateX.value = metrics.translateX
-  overlayCollapsedTranslateY.value = metrics.translateY
-}
-
-function captureInlineMetrics() {
-  const rect = getInlineRect()
-  if (rect == null) {
-    inlineMetrics.value = null
-    applyInlineMetrics(null)
-    return null
-  }
-  const metrics = computeInlineMetrics(rect)
-  inlineMetrics.value = metrics
-  applyInlineMetrics(metrics)
-  return metrics
-}
-
-function ensureOverlayMetrics() {
-  captureInlineMetrics()
-}
-
-function updateOverlayTransformTargets() {
-  const metrics = inlineMetrics.value
-  if (metrics == null) return
-
-  const runnerEl = (runnerRef.value?.$el as HTMLElement | undefined) ?? null
-  const wrapper = wrapperRef.value
-  if (runnerEl == null || wrapper == null) return
-
-  const runnerRect = runnerEl.getBoundingClientRect()
-  const wrapperRect = wrapper.getBoundingClientRect()
-  if (runnerRect.width <= 0 || runnerRect.height <= 0 || wrapperRect.width <= 0 || wrapperRect.height <= 0) return
-
-  const transform = overlayTransform.value
-  const currentScaleX = Number.isFinite(transform.scaleX) && transform.scaleX > 0 ? transform.scaleX : 1
-  const currentScaleY = Number.isFinite(transform.scaleY) && transform.scaleY > 0 ? transform.scaleY : 1
-
-  const rawOffsetX = runnerRect.left - wrapperRect.left
-  const rawOffsetY = runnerRect.top - wrapperRect.top
-  const offsetX = rawOffsetX / currentScaleX
-  const offsetY = rawOffsetY / currentScaleY
-
-  const runnerWidth = runnerRect.width / currentScaleX
-  const runnerHeight = runnerRect.height / currentScaleY
-
-  const targetWidth = Math.max(metrics.width, 1)
-  const targetHeight = Math.max(metrics.height, 1)
-
-  const nextScaleX = clampScale(targetWidth / Math.max(runnerWidth, 1))
-  const nextScaleY = clampScale(targetHeight / Math.max(runnerHeight, 1))
-
-  overlayCollapsedScaleX.value = nextScaleX
-  overlayCollapsedScaleY.value = nextScaleY
-  overlayCollapsedTranslateX.value = metrics.translateX - nextScaleX * offsetX
-  overlayCollapsedTranslateY.value = metrics.translateY - nextScaleY * offsetY
-}
-
-async function openOverlay() {
-  const token = ++overlayTransitionToken
-  const shouldFocusToolbar = focusToolbarOnOpen
-  focusToolbarOnOpen = false
-
+  if (root == null || disposed) return
+  const doc = root.ownerDocument
+  const active = doc.fullscreenElement != null && root.contains(doc.fullscreenElement)
+  if (active === overlayActive.value) return
+  const token = ++fullscreenChangeToken
+  overlayActive.value = active
   toolbarPinned.value = false
-  overlayClosing.value = false
-  overlayOpening.value = true
-  ensureOverlayMetrics()
-  overlayTransitionSuspended.value = true
-  overlayActive.value = true
-  overlayVisible.value = false
-  initialLoading.value = true
-
+  toolbarHovered.value = false
+  toolbarFocused.value = false
+  resetToolbarDrag()
+  emit('update:fullscreen', active)
   await nextTick()
-  if (token !== overlayTransitionToken) return
+  if (disposed || token !== fullscreenChangeToken) return
 
-  wrapperRef.value?.focus({ preventScroll: true })
-  updateOverlayTransformTargets()
-  void wrapperRef.value?.getBoundingClientRect()
-  overlayTransitionSuspended.value = false
-  await waitForAnimationFrame()
-  if (token !== overlayTransitionToken) return
-  await waitForAnimationFrame()
-  if (token !== overlayTransitionToken) return
-
-  overlayVisible.value = true
-
-  await timeout(overlayTransitionDuration)
-  if (token !== overlayTransitionToken) return
-
-  overlayOpening.value = false
-  initialLoading.value = false
-  await nextTick()
-  if (token !== overlayTransitionToken) return
-
+  const focused = doc.activeElement
   const wrapper = wrapperRef.value
-  if (shouldFocusToolbar && wrapper != null && wrapper.ownerDocument.activeElement === wrapper) {
-    focusToolbar('first')
-  }
-}
-
-async function closeOverlay() {
-  overlayTransitionSuspended.value = false
-  ensureOverlayMetrics()
-  if (!overlayActive.value && !overlayVisible.value) {
-    overlayClosing.value = false
-    overlayOpening.value = false
-    initialLoading.value = false
-    captureInlineMetrics()
+  if (active) {
+    if (focused != null && focused !== root && focused !== wrapper && root.contains(focused)) return
+    wrapper?.focus({ preventScroll: true })
+    if (focusToolbarOnOpen) focusToolbar('first')
     return
   }
 
-  const token = ++overlayTransitionToken
-  const wrapper = wrapperRef.value
-  const hadFocus = wrapper?.contains(wrapper.ownerDocument.activeElement)
-
-  overlayClosing.value = true
-  overlayOpening.value = false
-  updateOverlayTransformTargets()
-  overlayVisible.value = false
-
-  await timeout(overlayTransitionDuration)
-  if (token !== overlayTransitionToken) return
-
-  overlayTransitionSuspended.value = true
-  overlayActive.value = false
-  overlayClosing.value = false
-  overlayOpening.value = false
-  initialLoading.value = false
-  await nextTick()
-  if (token !== overlayTransitionToken) return
-
-  if (wrapper != null && hadFocus) {
-    const { activeElement, body } = wrapper.ownerDocument
-    if (activeElement === body || wrapper.contains(activeElement)) {
-      const opener = fullscreenOpener
-      const target =
-        opener?.isConnected && !opener.matches(':disabled')
-          ? opener
-          : wrapper.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? wrapper
-      target.focus({ preventScroll: true })
-    }
+  if (focused === doc.body || focused == null || root.contains(focused)) {
+    const opener = fullscreenOpener
+    const replacement =
+      opener != null && !opener.isConnected
+        ? fullscreenOpenerParent?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+        : null
+    const target =
+      opener?.isConnected && !opener.matches(':disabled')
+        ? opener
+        : replacement ?? root.querySelector<HTMLButtonElement>('.runner-area button:not(:disabled)') ?? wrapper
+    target?.focus({ preventScroll: true })
   }
   fullscreenOpener = null
-  captureInlineMetrics()
-  await waitForAnimationFrame()
-  if (token !== overlayTransitionToken) return
-  overlayTransitionSuspended.value = false
+  fullscreenOpenerParent = null
 }
+
+onMounted(() => rootRef.value?.ownerDocument.addEventListener('fullscreenchange', handleFullscreenChange))
+onBeforeUnmount(() => {
+  disposed = true
+  rootRef.value?.ownerDocument.removeEventListener('fullscreenchange', handleFullscreenChange)
+  resetToolbarDrag()
+  if (overlayActive.value) emit('update:fullscreen', false)
+})
+
+const { fn: enterFullscreen } = useMessageHandle(
+  async (event: MouseEvent) => {
+    const root = rootRef.value
+    if (root == null || fullscreenPending || overlayActive.value) return
+    fullscreenOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    fullscreenOpenerParent = fullscreenOpener?.parentElement ?? null
+    focusToolbarOnOpen = event.detail === 0
+    fullscreenPending = true
+    try {
+      // Request within the click handler to retain the browser's user activation.
+      await root.requestFullscreen({ navigationUI: 'hide' })
+    } catch (error) {
+      fullscreenOpener = null
+      fullscreenOpenerParent = null
+      if (!disposed) throw error
+    } finally {
+      fullscreenPending = false
+    }
+  },
+  { en: 'Failed to enter full screen', zh: '进入全屏失败' }
+)
+
+const { fn: closeFullscreen } = useMessageHandle(
+  async () => {
+    const root = rootRef.value
+    if (
+      root != null &&
+      root.ownerDocument.fullscreenElement != null &&
+      root.contains(root.ownerDocument.fullscreenElement)
+    ) {
+      await root.ownerDocument.exitFullscreen()
+    }
+  },
+  { en: 'Failed to exit full screen', zh: '退出全屏失败' }
+)
 
 watch(
   () => props.fullscreen,
   (value) => {
-    if (value) void openOverlay()
-    else void closeOverlay()
-  },
-  { immediate: true }
+    if (!value && overlayActive.value) void closeFullscreen()
+  }
 )
 
-onMounted(() => {
-  void nextTick().then(() => captureInlineMetrics())
-})
+function hideToolbar() {
+  toolbarPinned.value = false
+  toolbarHovered.value = false
+  toolbarFocused.value = false
+  wrapperRef.value?.focus({ preventScroll: true })
+}
+
+function handleToolbarHover(event: PointerEvent) {
+  if (event.pointerType === 'mouse' && toolbarOrientation.value != null) toolbarHovered.value = true
+}
+
+function handleToolbarFocusOut(event: FocusEvent) {
+  if (!(event.relatedTarget instanceof Node) || !toolbarRef.value?.contains(event.relatedTarget)) {
+    toolbarFocused.value = false
+  }
+}
+
+function handleTriggerClick() {
+  if (dragConsumedClick) return
+  if (toolbarOpen.value) hideToolbar()
+  else toolbarPinned.value = true
+}
+
+function handleDragStart(event: PointerEvent) {
+  if (event.button !== 0) return
+  dragStart = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, pinned: toolbarPinned.value }
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+
+function handleDragMove(event: PointerEvent) {
+  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
+  const distance = toolbarOrientation.value !== 'top' ? dragStart.x - event.clientX : event.clientY - dragStart.y
+  if (distance < 5) return
+  toolbarDragging.value = true
+  toolbarPinned.value = true
+}
+
+function handleDragEnd(event: PointerEvent) {
+  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
+  const target = event.currentTarget as HTMLElement
+  if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId)
+  dragStart = null
+  if (!toolbarDragging.value) return
+  toolbarDragging.value = false
+  // Ignore the synthetic click that follows a completed drag.
+  dragConsumedClick = true
+  if (dragClickTimer != null) clearTimeout(dragClickTimer)
+  dragClickTimer = setTimeout(() => (dragConsumedClick = false), 0)
+}
+
+function handleDragCancel(event: PointerEvent) {
+  if (dragStart == null || dragStart.pointerId !== event.pointerId) return
+  const pinned = dragStart.pinned
+  handleDragEnd(event)
+  toolbarPinned.value = pinned
+}
 
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
 const runnerAspectRatio = computed(() => {
@@ -420,21 +294,6 @@ function handleStopClick() {
   return fn()
 }
 
-function enterFullscreen(event: MouseEvent) {
-  fullscreenOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
-  focusToolbarOnOpen = event.detail === 0
-  emit('update:fullscreen', true)
-}
-
-function hideToolbar() {
-  toolbarPinned.value = false
-  wrapperRef.value?.focus({ preventScroll: true })
-}
-
-function closeFullscreen() {
-  emit('update:fullscreen', false)
-}
-
 defineExpose({
   enterFullscreen,
   async run() {
@@ -456,65 +315,65 @@ defineExpose({
 
 <template>
   <div ref="rootRef" class="project-runner-surface" :class="{ fullscreen: overlayActive }">
-    <div v-if="overlayActive" class="h-full w-full"></div>
     <!-- Keep Tab navigation inside fullscreen while letting the game handle its own keys. -->
-    <span v-if="overlayActive && !overlayClosing" class="sr-only" tabindex="0" @focus="focusToolbar('last')"></span>
+    <span v-if="overlayActive" class="sr-only" tabindex="0" @focus="focusToolbar('last')"></span>
     <div
       ref="wrapperRef"
       v-radar="{ name: 'project-runner-surface', desc: 'Container hosting project runner' }"
       class="runner-wrapper"
       tabindex="-1"
-      :role="overlayActive ? 'dialog' : undefined"
-      :class="{
-        fullscreen: overlayActive,
-        visible: overlayVisible,
-        closing: overlayClosing,
-        opening: overlayOpening,
-        'no-transition': overlayTransitionSuspended
-      }"
-      :style="{
-        transformOrigin: '0 0',
-        '--overlay-scale-x': overlayTransform.scaleX,
-        '--overlay-scale-y': overlayTransform.scaleY,
-        '--overlay-translate-x': `${overlayTransform.translateX}px`,
-        '--overlay-translate-y': `${overlayTransform.translateY}px`,
-        '--runner-aspect-ratio': runnerAspectRatio
-      }"
+      v-bind="overlayActive ? { role: 'dialog' } : {}"
+      :class="{ fullscreen: overlayActive }"
+      :style="{ '--runner-aspect-ratio': runnerAspectRatio }"
     >
       <div
-        v-if="overlayVisible && !overlayOpening"
+        v-if="overlayActive"
         ref="toolbarRef"
         class="toolbar-zone"
-        :class="{ pinned: toolbarPinned }"
+        :class="[
+          toolbarOrientation ?? 'right',
+          { pinned: toolbarPinned, open: toolbarOpen, 'no-space': toolbarOrientation == null }
+        ]"
+        @pointerleave="toolbarHovered = false"
+        @focusout="handleToolbarFocusOut"
       >
         <button
+          v-radar="{
+            name: 'fullscreen-controls-trigger',
+            label: toolbarOpen
+              ? $t({ en: 'Hide fullscreen controls', zh: '隐藏全屏工具栏' })
+              : $t({ en: 'Show fullscreen controls', zh: '显示全屏工具栏' }),
+            desc: 'Hover or drag inward to show controls; click to toggle them'
+          }"
           type="button"
-          class="toolbar-reveal"
-          tabindex="-1"
-          :aria-label="$t({ en: 'Show fullscreen controls', zh: '显示全屏工具栏' })"
-          @click="toolbarPinned = true"
-        ></button>
-        <div class="header">
-          <div class="flex-[1_1_30%]">
-            <UIButton v-if="toolbarPinned" type="neutral" @click="hideToolbar">
-              {{ $t({ en: 'Hide controls', zh: '隐藏工具栏' }) }}
-            </UIButton>
-          </div>
-          <div class="flex-[1_1_40%] truncate text-center">
+          class="toolbar-reveal rounded-full text-title"
+          :class="{ expanded: toolbarOpen }"
+          :aria-expanded="toolbarOpen"
+          @pointerenter="handleToolbarHover"
+          @pointerdown="handleDragStart"
+          @pointermove="handleDragMove"
+          @pointerup="handleDragEnd"
+          @pointercancel="handleDragCancel"
+          @click="handleTriggerClick"
+        >
+          <UIIcon type="angleLeft" class="toolbar-reveal-icon shrink-0" aria-hidden="true" />
+        </button>
+        <div class="header rounded-full">
+          <div class="toolbar-title truncate text-center">
             {{ project.displayName }}
           </div>
-          <div
-            class="flex-[1_1_30%] grid min-w-max grid-flow-col items-center justify-end justify-items-end gap-3 whitespace-nowrap"
-          >
+          <div class="toolbar-actions flex gap-md whitespace-nowrap">
             <UIButton
               v-if="runnerState === 'initial'"
               v-radar="{ name: 'run-button', desc: 'Click to run the project in overlay' }"
-              type="primary"
+              type="neutral"
+              size="large"
               icon="playHollow"
+              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
               :loading="runButtonLoading"
               @click="handleRunClick"
             >
-              {{ $t({ en: 'Run', zh: '运行' }) }}
+              <span class="fullscreen-action-text">{{ $t({ en: 'Run', zh: '运行' }) }}</span>
             </UIButton>
             <UIButton
               v-else
@@ -523,7 +382,9 @@ defineExpose({
                 label: $t({ en: 'Rerun', zh: '重新运行' }),
                 desc: 'Click to rerun the project in overlay'
               }"
-              class="fullscreen-compact-action"
+              type="neutral"
+              size="large"
+              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
               icon="rotate"
               :disabled="runnerState !== 'running' || stopButtonLoading"
               :loading="rerunButtonLoading && !stopButtonLoading"
@@ -538,8 +399,9 @@ defineExpose({
                 label: $t({ en: 'Stop', zh: '停止' }),
                 desc: 'Click to stop the project'
               }"
-              class="fullscreen-compact-action"
+              class="toolbar-action fullscreen-compact-action rounded-full enabled:text-title"
               type="neutral"
+              size="large"
               icon="end"
               :loading="stopButtonLoading"
               @click="handleStopClick"
@@ -551,13 +413,14 @@ defineExpose({
                 <UIButton
                   v-radar="{
                     name: 'exit-full-screen-button',
+                    label: $t({ en: 'Exit full screen', zh: '退出全屏' }),
                     desc: 'Click to exit full screen for the running project'
                   }"
                   type="neutral"
+                  size="large"
                   shape="square"
                   icon="exitFullScreen"
-                  class="fullscreen-exit"
-                  :aria-label="$t({ en: 'Exit full screen', zh: '退出全屏' })"
+                  class="toolbar-action fullscreen-exit rounded-full enabled:text-title"
                   @click="closeFullscreen"
                 ></UIButton>
               </template>
@@ -566,6 +429,7 @@ defineExpose({
           </div>
         </div>
       </div>
+      <div ref="toolbarMetricsRef" class="toolbar-metrics" aria-hidden="true"></div>
       <div class="runner-area">
         <ProjectRunner
           ref="runnerRef"
@@ -578,177 +442,252 @@ defineExpose({
           @exit="emit('exit', $event)"
         />
         <slot name="inline-overlay" />
-        <div v-if="overlayActive && initialLoading && !overlayOpening" class="overlay-loading"></div>
       </div>
-      <span v-if="overlayActive && !overlayClosing" class="sr-only" tabindex="0" @focus="focusToolbar('first')"></span>
+      <span v-if="overlayActive" class="sr-only" tabindex="0" @focus="focusToolbar('first')"></span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.project-runner-surface {
+.project-runner-surface,
+.runner-wrapper,
+.runner-area {
   position: relative;
   width: 100%;
   height: 100%;
 }
 
 .runner-wrapper {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.4s ease-in-out;
-  transform-origin: 0 0;
-  transform: translate3d(var(--overlay-translate-x, 0px), var(--overlay-translate-y, 0px), 0)
-    scale(var(--overlay-scale-x, 1), var(--overlay-scale-y, 1));
-  opacity: 1;
+  --toolbar-border-width: 1px;
+  --toolbar-width: calc(var(--ui-line-height-lg) + 2 * var(--ui-spacing-sm) + 2 * var(--toolbar-border-width));
+  --toolbar-height: var(--toolbar-width);
+  --toolbar-trigger-length: 64px;
+  --toolbar-menu-offset: 10px;
+  --toolbar-surface: color-mix(in srgb, var(--ui-color-grey-100) 55%, transparent);
+  --toolbar-edge: color-mix(in srgb, var(--ui-color-title) 25%, transparent);
 }
 
-.runner-wrapper.no-transition {
-  transition: none !important;
+.project-runner-surface:fullscreen,
+.runner-wrapper.fullscreen {
+  background-color: var(--ui-color-grey-300);
 }
 
 .runner-wrapper.fullscreen {
-  --toolbar-height: 48px;
-  --toolbar-min-gap: 18px;
-  --toolbar-clearance: var(--toolbar-min-gap);
-  container-type: size;
   position: fixed;
   z-index: 100;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  background-color: #fff;
-  opacity: 1;
+  container-type: size;
+}
+
+.toolbar-metrics {
+  position: absolute;
+  width: calc(var(--toolbar-width) + 2 * var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  height: calc(var(--toolbar-height) + 2 * var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  visibility: hidden;
   pointer-events: none;
-  transition:
-    transform 0.4s ease-in-out,
-    background-color 0.2s ease;
 }
 
-.runner-wrapper.fullscreen .runner-area {
-  padding: 0;
-  background-color: var(--ui-color-grey-300);
-  transition:
-    padding 0.2s ease,
-    background-color 0.2s ease;
-}
-
-.runner-wrapper.fullscreen.visible {
-  pointer-events: auto;
-}
-
-.runner-wrapper.fullscreen.opening {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen.opening .runner-area {
-  padding: 0;
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen.opening.visible {
-  background-color: #fff;
-}
-
-.runner-wrapper.fullscreen.opening.visible .runner-area {
-  padding: 0;
-  background-color: var(--ui-color-grey-300);
-  transition-delay: 0.15s;
-}
-
-.runner-wrapper.fullscreen.closing {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen.closing:not(.visible) .runner-area {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen:not(.visible):not(.closing):not(.opening) .runner-area {
-  padding: 0;
-  background-color: transparent;
-}
-
-/* The trigger uses only the top margin, never the game iframe. */
 .toolbar-zone {
   position: absolute;
   z-index: 3;
-  inset: 0 0 auto;
-  height: clamp(var(--toolbar-min-gap), (100cqh - min(100cqh, 100cqw / var(--runner-aspect-ratio))) / 2, 40px);
+  pointer-events: none;
+}
+
+.toolbar-zone.open {
+  pointer-events: auto;
+}
+
+.toolbar-zone.right {
+  top: 50%;
+  right: 0;
+  width: calc(var(--toolbar-width) + var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  padding-right: calc(var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  translate: 0 -50%;
+}
+
+.toolbar-zone.top {
+  top: calc(var(--ui-spacing-md) + var(--toolbar-menu-offset));
+  left: var(--ui-spacing-md);
+  right: var(--ui-spacing-md);
+  height: var(--toolbar-height);
 }
 
 .toolbar-reveal {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  cursor: pointer;
-}
-
-.toolbar-reveal::after {
-  content: '';
-  display: block;
-  width: 32px;
-  height: 4px;
-  margin: auto;
-  border-radius: 2px;
-  background-color: var(--ui-color-grey-600);
-}
-
-.runner-wrapper:has(.toolbar-zone.pinned, .toolbar-zone .header :focus-visible) {
-  --toolbar-clearance: var(--toolbar-height);
-}
-
-.toolbar-zone.pinned .header,
-.toolbar-zone .header:has(:focus-visible) {
-  opacity: 1;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: var(--toolbar-border-width) solid var(--toolbar-edge);
+  background-color: var(--toolbar-surface);
+  box-shadow: var(--ui-box-shadow-control);
+  backdrop-filter: blur(var(--ui-spacing-xl));
+  cursor: grab;
   pointer-events: auto;
+  touch-action: none;
 }
 
-@media (hover: hover) {
-  .runner-wrapper:has(.toolbar-zone:hover) {
-    --toolbar-clearance: var(--toolbar-height);
-  }
+.right .toolbar-reveal {
+  top: 50%;
+  right: 0;
+  width: var(--ui-spacing-xl);
+  height: var(--toolbar-trigger-length);
+  translate: 0 -50%;
+}
 
-  .toolbar-zone:hover .header {
-    opacity: 1;
-    pointer-events: auto;
-  }
+.top .toolbar-reveal {
+  top: calc(-1 * (var(--ui-spacing-md) + var(--toolbar-menu-offset)));
+  left: 50%;
+  width: var(--toolbar-trigger-length);
+  height: var(--ui-spacing-xl);
+  translate: -50% 0;
+}
+
+.toolbar-reveal.expanded .toolbar-reveal-icon {
+  rotate: 180deg;
+}
+
+.top .toolbar-reveal-icon {
+  rotate: -90deg;
+}
+
+.top .toolbar-reveal.expanded .toolbar-reveal-icon {
+  rotate: 90deg;
+}
+
+.toolbar-reveal:hover {
+  background-color: color-mix(in srgb, var(--ui-color-grey-100) 70%, transparent);
+}
+
+.toolbar-reveal:focus-visible {
+  border-color: var(--ui-color-primary-600);
+  outline: none;
 }
 
 .header {
-  position: absolute;
-  inset: 0 0 auto;
-  height: var(--toolbar-height);
+  position: relative;
+  z-index: 2;
+  display: flex;
+  gap: var(--ui-spacing-md);
+  padding: var(--ui-spacing-sm);
+  border: var(--toolbar-border-width) solid var(--toolbar-edge);
+  box-shadow: var(--ui-box-shadow-sm);
+  color: var(--ui-color-title);
+  background-color: var(--toolbar-surface);
+  backdrop-filter: blur(var(--ui-spacing-xl));
   opacity: 0;
   pointer-events: none;
-  padding: 0 16px;
-  display: flex;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+}
+
+.right .header {
+  flex-direction: column;
+  width: var(--toolbar-width);
+  max-height: calc(100cqh - 2 * var(--ui-spacing-md));
+  overflow-y: auto;
+  transform: translateX(calc(100% + var(--ui-spacing-md)));
+}
+
+.right .toolbar-actions {
+  flex-direction: column;
+}
+
+.right .toolbar-actions :deep(button) {
+  width: 100%;
+  padding-inline: 0;
+}
+
+.right .toolbar-title,
+.right .fullscreen-action-text {
+  display: none;
+}
+
+.top .header {
   align-items: center;
-  gap: clamp(8px, 2.5vw, 32px);
-  font-size: 16px;
-  border-bottom: 1px solid var(--ui-color-grey-400);
-  color: var(--ui-color-title);
-  background-color: #fff;
-  box-sizing: border-box;
-  overflow: hidden;
+  width: fit-content;
+  max-width: 100%;
+  height: var(--toolbar-height);
+  margin-inline: auto;
+  transform: translateY(calc(-100% - var(--ui-spacing-md)));
+}
+
+.top .toolbar-title {
+  flex: 1;
+  min-width: 0;
+  max-width: 24ch;
+}
+
+.toolbar-title {
+  font-size: var(--ui-font-size-base);
+}
+
+.toolbar-action {
+  position: relative;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.toolbar-action:enabled:hover,
+.toolbar-action:focus-visible {
+  background-color: color-mix(in srgb, var(--ui-color-title) 7%, transparent);
+}
+
+.toolbar-action:enabled:active {
+  background-color: color-mix(in srgb, var(--ui-color-title) 12%, transparent);
+}
+
+.toolbar-action:focus-visible {
+  border-color: var(--ui-color-primary-600);
+}
+
+.toolbar-actions .toolbar-action + .toolbar-action::before {
+  content: '';
+  position: absolute;
+  background-color: color-mix(in srgb, var(--ui-color-title) 18%, transparent);
+  pointer-events: none;
+}
+
+.right .toolbar-actions .toolbar-action + .toolbar-action::before {
+  top: calc(-1 * (var(--ui-spacing-sm) + var(--toolbar-border-width)));
+  left: 50%;
+  width: var(--ui-spacing-xl);
+  height: var(--toolbar-border-width);
+  translate: -50% 0;
+}
+
+.top .toolbar-actions .toolbar-action + .toolbar-action::before {
+  top: 50%;
+  left: calc(-1 * (var(--ui-spacing-sm) + var(--toolbar-border-width)));
+  width: var(--toolbar-border-width);
+  height: var(--ui-spacing-xl);
+  translate: 0 -50%;
+}
+
+.toolbar-zone.open .header,
+.toolbar-zone:has(.header :focus-visible) .header {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
 }
 
 @container (max-width: 440px) {
-  .header .fullscreen-compact-action {
-    width: 32px;
+  .top .fullscreen-compact-action {
+    width: var(--ui-line-height-lg);
     padding-inline: 0;
     justify-content: center;
   }
 
-  .fullscreen-action-text {
+  .top .fullscreen-action-text,
+  .top .toolbar-title {
     display: none;
   }
-}
 
-.runner-area {
-  position: relative;
-  width: 100%;
-  height: 100%;
+  .top .toolbar-actions {
+    margin-left: auto;
+  }
 }
 
 .runner-area .runner {
@@ -759,32 +698,15 @@ defineExpose({
 }
 
 .project-runner-surface.fullscreen .runner-area {
-  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   container-type: size;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  background-color: var(--ui-color-grey-300);
 }
 
-.project-runner-surface.fullscreen .runner-area .runner {
-  --runner-fit-width: min(100cqw, max(0px, 100cqh - var(--toolbar-clearance)) * var(--runner-aspect-ratio));
-  position: absolute;
-  width: var(--runner-fit-width);
+.project-runner-surface.fullscreen .runner {
+  width: min(100cqw, 100cqh * var(--runner-aspect-ratio));
   height: auto;
-  left: 50%;
-  top: max(var(--toolbar-clearance), (100cqh - var(--runner-fit-width) / var(--runner-aspect-ratio)) / 2);
-  translate: -50% 0;
   aspect-ratio: var(--runner-aspect-ratio);
-  overflow: hidden;
-}
-
-.overlay-loading {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.1);
 }
 </style>
