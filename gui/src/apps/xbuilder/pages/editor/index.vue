@@ -12,7 +12,7 @@
       </UIError>
       <EditorContextProvider v-else :project="state!.project" :state="state!">
         <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <ProjectEditor />
+          <GameEditorView />
         </CodeEditorProvider>
       </EditorContextProvider>
     </main>
@@ -55,17 +55,17 @@ import { useNetwork } from '@/utils/network'
 import { untilNotNull, usePageTitle } from '@/utils/utils'
 import { Exception } from '@/utils/exception'
 import { useScopedRouterWithPathParam } from '@/utils/route'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
-import { usePublishProject } from '@/components/project'
-import { EditingMode, type ILocalCache } from '@/components/editor/editing'
-import { EditorState } from '@/components/editor/editor-state'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorView from '@/components/editor/game/GameEditorView.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
+import { usePublishProject } from '@/components/project/game'
+import { EditingMode, type ILocalCache } from '@/components/editor/common/editing'
+import { EditorState } from '@/components/editor/game/editor-state'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers, type LocalHelpers } from '@/models/common/local'
 import type { ProjectSerialized } from '@/models/project'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 
 const props = defineProps<{
   ownerNameInput: string
@@ -105,6 +105,18 @@ const confirmOpenTargetWithAnotherInCache = (targetName: string, cachedName: str
   })
 }
 
+function confirmDiscardStaleCache() {
+  return confirm({
+    title: t({ en: 'Open the cloud version?', zh: '打开云端版本？' }),
+    content: t({
+      en: 'The local draft differs from the cloud version and cannot be saved to the cloud or published. Opening the cloud version discards the draft.',
+      zh: '本地草稿与云端版本不一致，无法保存到云端或发布。打开云端版本会丢弃本地草稿。'
+    }),
+    cancelText: t({ en: 'Open local draft', zh: '打开本地草稿' }),
+    confirmText: t({ en: 'Open cloud version', zh: '打开云端版本' })
+  })
+}
+
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const stateQueryRet = useQuery({
@@ -113,7 +125,7 @@ const stateQueryRet = useQuery({
     const ownerInput = routeProjectIdentifier.value.owner
     const projectNameInput = routeProjectIdentifier.value.name
 
-    const project = new SpxProject()
+    const project = new GameProject()
     project.disposeOnSignal(ctx.signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
     ctx.signal.throwIfAborted()
@@ -124,6 +136,7 @@ const stateQueryRet = useQuery({
       projectNameInput,
       {
         confirmOpenTargetWithAnotherInCache,
+        confirmDiscardStaleCache,
         openProject
       },
       ctx.reporter,
@@ -195,7 +208,7 @@ onMounted(async () => {
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
   if (shouldPublish) {
     const s = await untilNotNull(state)
-    publishProject(s.project).finally(() => {
+    publishProject(s.project, s.editing).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
     })
   }
@@ -210,10 +223,9 @@ async function checkBeforeLeavingProject() {
 }
 
 onBeforeRouteLeave(checkBeforeLeavingProject)
-onBeforeRouteUpdate((to) => {
+onBeforeRouteUpdate((to, from) => {
   const { ownerNameInput, projectNameInput } = to.params
-  const current = currentProjectIdentifier.value
-  if (current?.owner === ownerNameInput && current?.name === projectNameInput) return true
+  if (ownerNameInput === from.params.ownerNameInput && projectNameInput === from.params.projectNameInput) return true
   return checkBeforeLeavingProject()
 })
 
@@ -257,7 +269,7 @@ function ensureAutoSaved(es: EditorState) {
   if (!editing.dirty || editing.mode !== EditingMode.AutoSave || editing.saving == null) return true
   return m
     .withLoading(
-      editing.saving.flush(),
+      editing.flushSaving(),
       t({
         en: 'Saving project...',
         zh: '保存项目中...'

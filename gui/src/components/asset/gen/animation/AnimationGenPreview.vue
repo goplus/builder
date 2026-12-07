@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
-import type { AnimationGen } from '@/models/spx/gen/animation-gen'
+import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
-import AnimationDetail from '@/components/editor/sprite/AnimationDetail.vue'
+import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
 import GenLoading from '../common/GenLoading.vue'

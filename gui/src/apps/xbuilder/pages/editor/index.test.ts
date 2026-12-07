@@ -1,14 +1,60 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { setupPageTests, mountPages, signIn, makeAsset } from '@/apps/xbuilder/pages/test'
+import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
 import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
+import * as projectApis from '@/apis/project'
+import { cloudHelpers } from '@/models/common/cloud'
+import { toText } from '@/models/common/file'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 describe('editor', () => {
   setupPageTests()
+
+  it('saves edits made during a rename before loading the new project route', async () => {
+    await signIn()
+    let stored = makeProject('First flight')
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const main = files['main.spx']
+      if (main == null) throw new Error('Expected the stage code')
+      expect(metadata).toMatchObject({ name: 'flight', revision: 2 })
+      stored = {
+        ...stored,
+        revision: 3,
+        files: { 'main.spx': `data:text/plain,${encodeURIComponent(await toText(main))}` }
+      }
+      const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
+      return { metadata: { ...savedMetadata, thumbnail: null }, files }
+    })
+
+    const { wrapper, router } = await mountPages('/editor/alice/First%20flight')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    const editor = getEditor()
+    const code = 'onStart => {\n  println("during rename")\n}\n'
+    vi.mocked(projectApis.updateProject).mockImplementationOnce(async () => {
+      editor.project.stage.setCode(code)
+      stored = { ...stored, name: 'flight', revision: 2 }
+      return stored
+    })
+    await writeProject(editor.project, editor.editing, async (applyWriteMetadata) => {
+      applyWriteMetadata(await updateProjectMetadata(editor.project, { name: 'flight' }))
+    })
+    expect(projectApis.updateProject).toHaveBeenCalledWith('alice', 'First flight', {
+      name: 'flight',
+      expectedRevision: 1
+    })
+
+    await vi.waitFor(() => expect(router.currentRoute.value.params.projectNameInput).toBe('flight'))
+    await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
+    expect(getEditor().project.stage.code).toBe(code)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
@@ -291,7 +337,7 @@ describe('editor', () => {
       data: [
         makeAsset('Beep', AssetType.Sound, {
           'assets/sounds/Beep/index.json': `data:application/json,${encodeURIComponent(JSON.stringify({ path: 'beep.wav', rate: 12800, sampleCount: 12800 }))}`,
-          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
+          'assets/sounds/Beep/beep.wav': `data:audio/wav;base64,${readFileSync('src/components/project/game/default-project/assets/sounds/grass footsteps/sound.wav').toString('base64')}`
         })
       ]
     })

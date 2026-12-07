@@ -7,7 +7,7 @@ import * as lsp from 'vscode-languageserver-protocol'
 import type { BaseContext, DefinitionDocumentationString, Position } from './common'
 import type { DefinitionIdentifier } from './definition-id'
 import { DefinitionKind, fromLSPTextEdit, makeAdvancedMarkdownString, toLSPPosition, type TextEdit } from './common'
-import type { ILSPClient } from './lsp/types'
+import type { ILSPClient, LSPCompletionList } from './lsp/types'
 import type { IDocumentBase } from './document-base'
 
 export { DefinitionKind as CompletionItemKind }
@@ -27,6 +27,8 @@ export type CompletionItem = {
   insertTextFormat: InsertTextFormat
   textEdit: TextEdit | null
   documentation: DefinitionDocumentationString | null
+  /** Load the selected item's server documentation on demand. */
+  resolveDocumentation: ((signal: AbortSignal) => Promise<DefinitionDocumentationString | null>) | null
 }
 
 export type CompletionList = {
@@ -92,6 +94,7 @@ export class CompletionProvider implements ICompletionProvider {
         position: toLSPPosition(position)
       }
     )
+    const { documentationResolver } = lspCompletionList
     const lineContent = ctx.textDocument.getLineContent(position.line)
     const isLineEnd = lineContent.length === position.column - 1
     const maybeItems = await Promise.all(
@@ -104,7 +107,8 @@ export class CompletionProvider implements ICompletionProvider {
           insertText: item.label,
           insertTextFormat: this.getInsertTextFormat(item.insertTextFormat),
           textEdit: fromLSPCompletionItemTextEdit(item.textEdit),
-          documentation: null
+          documentation: null,
+          resolveDocumentation: null
         }
 
         if (item.insertText != null) {
@@ -134,8 +138,9 @@ export class CompletionProvider implements ICompletionProvider {
         }
 
         if (item.documentation != null) {
-          const docStr = lsp.MarkupContent.is(item.documentation) ? item.documentation.value : item.documentation
-          result.documentation = makeAdvancedMarkdownString(docStr)
+          result.documentation = fromLSPCompletionDocumentation(item.documentation)
+        } else if (documentationResolver != null) {
+          result.resolveDocumentation = createDocumentationResolver(item, documentationResolver)
         }
 
         return result
@@ -152,4 +157,28 @@ function fromLSPCompletionItemTextEdit(textEdit: lsp.CompletionItem['textEdit'])
   if (textEdit == null) return null
   if ('range' in textEdit) return fromLSPTextEdit(textEdit)
   return fromLSPTextEdit({ range: textEdit.insert, newText: textEdit.newText })
+}
+
+function fromLSPCompletionDocumentation(documentation: string | lsp.MarkupContent): DefinitionDocumentationString {
+  return makeAdvancedMarkdownString(lsp.MarkupContent.is(documentation) ? documentation.value : documentation)
+}
+
+function createDocumentationResolver(
+  item: lsp.CompletionItem,
+  resolver: NonNullable<LSPCompletionList['documentationResolver']>
+) {
+  let resolved: { documentation: DefinitionDocumentationString | null } | null = null
+  return async (signal: AbortSignal) => {
+    if (resolved == null) {
+      const documentation = await resolver({ signal }, item)
+      if (documentation == null) {
+        resolved ??= { documentation: null }
+      } else {
+        resolved = { documentation: fromLSPCompletionDocumentation(documentation) }
+      }
+      // A later selection can reuse a reply received after cancellation.
+      signal.throwIfAborted()
+    }
+    return resolved.documentation
+  }
 }

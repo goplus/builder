@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick, shallowRef } from 'vue'
 import { fromText, type Files } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
-import { History } from '@/components/editor/history'
-import { SpxCodeEditorProject } from '@/components/editor/spx-code-editor/spx-project'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
+import { History } from '@/components/editor/common/history'
+import { SpxCodeEditorProject } from '@/components/editor/game/spx-code-editor/spx-project'
 import type { ITextDocument } from '../../common'
 import { InlayHintKind, type InlayHintItem } from '../../inlay-hint'
 import type { IXGoProject } from '../../project'
@@ -375,7 +375,7 @@ describe('Simple Mode inlay hint stability', () => {
       label: `p${number}`,
       position: { line: number + 1, column: 3 }
     }))
-    const spx = new SpxProject()
+    const spx = new GameProject()
     const sprite = new Sprite('Lita')
     sprite.setCode(original)
     spx.addSprite(sprite)

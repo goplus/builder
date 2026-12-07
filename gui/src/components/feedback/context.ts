@@ -5,10 +5,10 @@ import { capture } from '@/utils/exception'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import type { UniversalUrl } from '@/apis/common'
-import { fullName, type SpxProject } from '@/models/spx/project'
-import type { EditorCtx } from '@/components/editor/EditorContextProvider.vue'
-import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/runtime'
-import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/editor/spx-code-editor'
+import { fullName, type GameProject } from '@/models/game/project'
+import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
+import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { projectSnapshotUrlSchema, saveProjectSnapshot } from './project-snapshot'
 
 const feedbackSourceSchema = z.enum(['profileMenu', 'copilotReply', 'copilotQuotaExceeded'])
@@ -89,7 +89,7 @@ function fitContextSize(context: FeedbackContext, maxSize: number) {
   }
 }
 
-function getProjectContext(project: SpxProject): ProjectContext {
+function getProjectContext(project: GameProject): ProjectContext {
   return {
     identifier: project.owner != null && project.name != null ? fullName(project.owner, project.name) : null,
     displayName: project.displayName
@@ -110,7 +110,7 @@ async function getDiagnosticsContext(codeEditor: CodeEditor): Promise<Diagnostic
     .slice(0, maxDiagnostics)
 }
 
-async function captureProjectSnapshot(project: SpxProject): Promise<UniversalUrl | null> {
+async function captureProjectSnapshot(project: GameProject): Promise<UniversalUrl | null> {
   try {
     // Export without waiting for in-progress edits (`project.mutex`), so the snapshot matches what the user sees when submitting.
     const files = project.exportFiles()

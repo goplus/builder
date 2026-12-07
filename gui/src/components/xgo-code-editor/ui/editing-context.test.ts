@@ -1,12 +1,12 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { File, fromConfig, fromText, sameFileContent, type Files } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
 import type { ITextDocument } from '../common'
 import { sameFilesOutsideDocument } from './editing-context'
 
 function setupProject() {
-  const project = new SpxProject()
+  const project = new GameProject()
   const active = new Sprite('Lita', 'onStart {\n\tstep 10\n}\n')
   const helper = new Sprite('Helper', 'var distance = 10\n')
   project.addSprite(active)

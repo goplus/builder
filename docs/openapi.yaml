@@ -1829,12 +1829,12 @@ paths:
                     - $ref: "#/components/schemas/ProjectReleaseFullName"
                 name:
                   $ref: "#/components/schemas/Project/properties/name"
-                displayName:
-                  description: Defaults to `name` if not provided.
-                  $ref: "#/components/schemas/Project/properties/displayName"
                 type:
                   description: A remix always inherits the source project's type. For other projects, this defaults to `game` when omitted.
                   $ref: "#/components/schemas/Project/properties/type"
+                displayName:
+                  description: Defaults to `name` if not provided.
+                  $ref: "#/components/schemas/Project/properties/displayName"
                 files:
                   description: |
                     File paths and their corresponding universal URLs associated with the project.
@@ -1919,7 +1919,10 @@ paths:
       tags:
         - Projects
       summary: Update a project
-      description: Update the details of a specific project.
+      description: |
+        Update the details of a specific project.
+
+        The request fails with a conflict if the current project revision does not match `expectedRevision`.
       parameters:
         - name: owner
           description: Username of the project's owner.
@@ -1939,17 +1942,35 @@ paths:
           application/json:
             schema:
               type: object
-              minProperties: 1
+              required:
+                - expectedRevision
+              anyOf:
+                - required:
+                    - name
+                - required:
+                    - displayName
+                - required:
+                    - files
+                - required:
+                    - visibility
+                - required:
+                    - description
+                - required:
+                    - instructions
+                - required:
+                    - extraSettings
+                - required:
+                    - thumbnail
               properties:
                 name:
                   description: New name of the project. If provided, the project will be renamed.
                   $ref: "#/components/schemas/Project/properties/name"
+                displayName:
+                  $ref: "#/components/schemas/Project/properties/displayName"
                 files:
                   $ref: "#/components/schemas/Project/properties/files"
                 visibility:
                   $ref: "#/components/schemas/Project/properties/visibility"
-                displayName:
-                  $ref: "#/components/schemas/Project/properties/displayName"
                 description:
                   $ref: "#/components/schemas/Project/properties/description"
                 instructions:
@@ -1958,6 +1979,14 @@ paths:
                   $ref: "#/components/schemas/Project/properties/extraSettings"
                 thumbnail:
                   $ref: "#/components/schemas/Project/properties/thumbnail"
+                expectedRevision:
+                  description: Revision of the project state on which this update is based.
+                  $ref: "#/components/schemas/ProjectRevision"
+            examples:
+              changeDisplayName:
+                value:
+                  displayName: Niu Xiao Qi
+                  expectedRevision: 7
       responses:
         "200":
           description: Successfully updated the project.
@@ -2497,7 +2526,7 @@ paths:
       description: |
         Create a new release for a specific project.
 
-        The request fails with a conflict if the current project revision does not match `projectRevision`.
+        The request fails with a conflict if the current project revision does not match `expectedProjectRevision`.
       parameters:
         - name: owner
           description: Username of the project's owner.
@@ -2520,7 +2549,7 @@ paths:
               required:
                 - name
                 - description
-                - projectRevision
+                - expectedProjectRevision
               properties:
                 name:
                   $ref: "#/components/schemas/ProjectRelease/properties/name"
@@ -2531,15 +2560,9 @@ paths:
                   allOf:
                     - $ref: "#/components/schemas/ProjectRelease/properties/thumbnail"
                   minLength: 1
-                projectRevision:
-                  description: |
-                    Expected revision of the project state from which to create the release. The request fails with a
-                    conflict if the current project revision does not match this value.
-                  type: integer
-                  format: int64
-                  minimum: 1
-                  examples:
-                    - 1
+                expectedProjectRevision:
+                  description: Revision of the project state from which to create the release.
+                  $ref: "#/components/schemas/ProjectRevision"
       responses:
         "201":
           description: Successfully created the project release.
@@ -2555,7 +2578,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProjectRelease"
+                $ref: "#/components/schemas/CreatedProjectRelease"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6926,24 +6949,23 @@ components:
             $ref: "#/components/schemas/MovedResourceError"
     ProjectUpdateConflict:
       description: |
-        The update conflicts with current project state because the requested project route moved or the requested name
-        is unavailable.
+        The requested name is unavailable, the project route has moved, or the project revision does not match
+        `expectedRevision`.
       content:
         application/json:
           schema:
             oneOf:
               - $ref: "#/components/schemas/ConflictError"
               - $ref: "#/components/schemas/MovedResourceError"
+              - $ref: "#/components/schemas/ProjectStateMismatchError"
     ProjectReleaseCreateConflict:
-      description: |
-        The release creation conflicts with current project state because `projectRevision` does not match the current
-        project revision or the requested project route moved.
+      description: The project route has moved, or the project revision does not match `expectedProjectRevision`.
       content:
         application/json:
           schema:
             oneOf:
-              - $ref: "#/components/schemas/ConflictError"
               - $ref: "#/components/schemas/MovedResourceError"
+              - $ref: "#/components/schemas/ProjectStateMismatchError"
     BadRequest:
       description: Invalid request syntax, parameters, or body.
       content:
@@ -7281,6 +7303,7 @@ components:
         | 40400 | 404 | Not found | The requested resource was not found. |
         | 40900 | 409 | Conflict | The request conflicts with current resource state. |
         | 40901 | 409 | Resource moved | The request used a historical resource route. |
+        | 40902 | 409 | Project state mismatch | The project revision did not match the expected value. |
         | 41300 | 413 | Content too large | Request or uploaded content exceeds the allowed size. |
         | 41500 | 415 | Unsupported media type | Request or uploaded content type is not supported. |
         | 42900 | 429 | Too many requests | Generic request throttling. |
@@ -7299,6 +7322,7 @@ components:
         - 40400
         - 40900
         - 40901
+        - 40902
         - 41300
         - 41500
         - 42900
@@ -7392,6 +7416,23 @@ components:
           $ref: "#/components/schemas/ProjectRelease/properties/name"
           examples:
             - v1.2.3
+
+    ProjectStateMismatchError:
+      description: Error payload for a project write whose expected revision differs from the current revision.
+      type: object
+      required:
+        - code
+        - msg
+      properties:
+        code:
+          type: integer
+          format: int32
+          enum:
+            - 40902
+        msg:
+          type: string
+          enum:
+            - Project state mismatch
 
     ByPage:
       description: Paginated response wrapper.
@@ -8629,17 +8670,8 @@ components:
           examples:
             - Niu Xiao Qi
         revision:
-          description: |
-            Monotonically increasing identifier of the project's editable state.
-
-            Changes to editable project content or metadata advance this revision. Creating releases and updating
-            activity counters such as views, likes, and remixes do not.
-          type: integer
-          format: int64
-          minimum: 1
+          $ref: "#/components/schemas/ProjectRevision"
           readOnly: true
-          examples:
-            - 1
         files:
           description: File paths and their corresponding universal URLs associated with the project.
           type: object
@@ -8717,6 +8749,18 @@ components:
       examples:
         - john/NiuXiaoQi
 
+    ProjectRevision:
+      description: |
+        Monotonically increasing revision of a project.
+
+        The revision advances only when an editable field changes or a release is created. Activity counters such as
+        views, likes, and remixes can change independently.
+      type: integer
+      format: int64
+      minimum: 1
+      examples:
+        - 1
+
     ProjectRelease:
       description: A versioned release of a project.
       type: object
@@ -8763,6 +8807,18 @@ components:
         remixCount:
           description: Number of times the release has been remixed.
           $ref: "#/components/schemas/Project/properties/remixCount"
+
+    CreatedProjectRelease:
+      description: Response returned after creating a project release, including the resulting project revision.
+      allOf:
+        - $ref: "#/components/schemas/ProjectRelease"
+        - type: object
+          required:
+            - projectRevision
+          properties:
+            projectRevision:
+              description: Revision of the project immediately after this release was created.
+              $ref: "#/components/schemas/ProjectRevision"
 
     ProjectReleaseFullName:
       description: |

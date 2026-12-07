@@ -2,13 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { useI18n } from '@/utils/i18n'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
-import { History } from '@/components/editor/history'
-import { SpxCodeEditorProject } from '@/components/editor/spx-code-editor/spx-project'
-import { SpxCompletionProvider } from '@/components/editor/spx-code-editor/completion'
-import * as spxDefinitions from '@/components/editor/spx-code-editor/document-base'
-import { keys as spxKeyDefinitions } from '@/components/editor/spx-code-editor/document-base/key'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
+import { History } from '@/components/editor/common/history'
+import { SpxCodeEditorProject } from '@/components/editor/game/spx-code-editor/spx-project'
+import { SpxCompletionProvider } from '@/components/editor/game/spx-code-editor/completion'
+import * as spxDefinitions from '@/components/editor/game/spx-code-editor/document-base'
+import { keys as spxKeyDefinitions } from '@/components/editor/game/spx-code-editor/document-base/key'
 import {
   CodeEditor,
   CodeEditorUI,
@@ -57,7 +57,7 @@ const query = new URLSearchParams(window.location.search)
 const initialPreset = presets.find((preset) => preset.id === query.get('preset')) ?? presets[0]
 const selectedPreset = ref(initialPreset.id)
 const simpleMode = ref(query.get('mode') !== 'normal')
-const project = new SpxProject()
+const project = new GameProject()
 const sprite = new Sprite('Lita', initialPreset.code)
 project.addSprite(sprite)
 const history = new History(project)

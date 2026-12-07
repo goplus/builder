@@ -126,7 +126,7 @@ export function getPublishedContent(project: ProjectData) {
 }
 
 async function save(metadata: PartialMetadata, files: Files, signal?: AbortSignal) {
-  const { owner, name, displayName, id, type } = metadata
+  const { owner, name, displayName, id, type, revision } = metadata
   if (owner == null) throw new Error('owner expected')
   if (!name) throw new DefaultException({ en: 'project name not specified', zh: '未指定项目名' })
   if (!displayName) throw new DefaultException({ en: 'project display name not specified', zh: '未指定项目显示名' })
@@ -148,15 +148,18 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
     ...savedMetadata
   } = await (id != null
     ? (() => {
+        if (revision == null) throw new Error('project revision expected')
         const updateParams: UpdateProjectParams = {
           visibility,
           files: fileCollection,
           displayName,
           description: metadata.description,
           instructions: metadata.instructions,
-          thumbnail: thumbnailUniversalUrl
+          thumbnail: thumbnailUniversalUrl,
+          expectedRevision: revision
         }
-        return updateProject(owner, name, updateParams, signal)
+        // Once sent, the update may commit even if this save is superseded.
+        return updateProject(owner, name, updateParams)
       })()
     : addProject(
         {
@@ -169,7 +172,6 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
         },
         signal
       ))
-  signal?.throwIfAborted()
 
   const savedProjectMetadata = {
     ...savedMetadata,
