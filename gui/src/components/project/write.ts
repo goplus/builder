@@ -1,6 +1,6 @@
 import { updateProject, type UpdateProjectParams } from '@/apis/project'
 import type { IProject, PartialMetadata } from '@/models/project'
-import type { Editing } from '@/components/editor/editing'
+import type { Editing } from '@/components/editor/common/editing'
 
 type ApplyWriteMetadata = (metadata: PartialMetadata & { revision: number }) => void
 

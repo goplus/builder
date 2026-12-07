@@ -6,7 +6,7 @@ import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { fromConfig, fromText } from '@/models/common/file'
 import { TutorialProject } from '@/models/tutorial/project'
 import { mainCourseFilePath } from '@/models/tutorial/course'
-import { History } from '@/components/editor/history'
+import { History } from '@/components/editor/common/history'
 import {
   getTextDocumentId,
   loadMonaco,

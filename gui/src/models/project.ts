@@ -9,9 +9,9 @@ export type Metadata = Prettify<
     // Cloud storage and XBP preserve the description and hash for any project type when present.
     // TODO: Consider relocating them from project metadata (to project files?) if they are not applicable to other project types.
     // Refer to https://github.com/goplus/builder/pull/1932#discussion_r2266234375 before implementing this change.
-    /** AI description of the project. SpxProject generates it from game content. */
+    /** AI description of the project. GameProject generates it from game content. */
     aiDescription: string | null
-    /** Hash of the project files used by SpxProject to decide whether to regenerate the description. */
+    /** Hash of the project files used by GameProject to decide whether to regenerate the description. */
     aiDescriptionHash: string | null
   }
 >

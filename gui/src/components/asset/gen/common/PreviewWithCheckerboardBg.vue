@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import CheckerboardBackground from '@/components/editor/sprite/CheckerboardBackground.vue'
+import CheckerboardBackground from '@/components/editor/game/sprite/CheckerboardBackground.vue'
 </script>
 
 <template>

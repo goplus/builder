@@ -12,7 +12,7 @@ import {
   type UniversalUrl
 } from './common'
 // TODO: avoid dep from apis to models
-import type { State } from '@/models/spx/sprite'
+import type { State } from '@/models/game/sprite'
 
 export type ProjectSettings = {
   name: string

@@ -4,9 +4,9 @@ import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
-import ProjectRunnerSurface from '@/components/project/runner/ProjectRunnerSurface.vue'
-import { projectConfigFilePath } from '@/models/spx/project'
-import { projectTemplates } from '@/components/project/templates'
+import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
+import { projectConfigFilePath } from '@/models/game/project'
+import { projectTemplates } from '@/components/project/game/templates'
 
 describe('community project', () => {
   setupPageTests()
