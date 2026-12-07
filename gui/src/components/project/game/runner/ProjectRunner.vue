@@ -350,6 +350,7 @@ async function runInternal(ctrl: AbortController) {
     const startGameReporter = collector.getSubReporter({ en: 'Starting project...', zh: '启动项目中...' }, 5)
 
     const files = props.project.exportFiles()
+    const runIdentity = getRunIdentity()
 
     const iframeWindow = await untilNotNull(runnerIframeWindowRef, ctrl.signal)
     iframeLoadReporter.report(1)
@@ -377,7 +378,7 @@ async function runInternal(ctrl: AbortController) {
     // See https://github.com/goplus/builder/issues/3364.
     iframeWindow.xbuilder_set_username(signedIn.username ?? '')
 
-    iframeWindow.xbuilder_set_run_identity(getRunIdentity() ?? '')
+    iframeWindow.xbuilder_set_run_identity(runIdentity ?? '')
 
     // Emit start before `startGame`: the project's code, and its output, run inside it.
     emit('start')

@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
@@ -82,11 +82,12 @@ describe('ProjectRunner', () => {
   })
 
   describe('run identity', () => {
-    async function runWithIdentity(project: GameProject, provided?: string | null) {
+    async function runWithIdentity(project: GameProject, provided?: string | null, projectDuringStart?: GameProject) {
       const identities: string[] = []
+      const currentProject = shallowRef(project)
       const Host = defineComponent(() => {
         if (provided !== undefined) useProvideRunIdentity(provided)
-        return () => h(ProjectRunner, { project })
+        return () => h(ProjectRunner, { project: currentProject.value })
       })
       const wrapper = mount(Host, {
         attachTo: document.body,
@@ -96,7 +97,11 @@ describe('ProjectRunner', () => {
       const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
       Object.assign(runnerWindow, {
         initEngine: async () => {},
-        initGame: async () => {},
+        initGame: async () => {
+          if (projectDuringStart == null) return
+          currentProject.value = projectDuringStart
+          await nextTick()
+        },
         xbuilder_set_username: () => {},
         xbuilder_set_run_identity: (identity: string) => identities.push(identity),
         onGameError: () => {},
@@ -126,6 +131,10 @@ describe('ProjectRunner', () => {
 
     it("falls back to the project's identity when the provided one is absent", async () => {
       expect(await runWithIdentity(projectWithID('42'), null)).toEqual(['project:42'])
+    })
+
+    it('keeps the identity of the project the run started with', async () => {
+      expect(await runWithIdentity(projectWithID('42'), undefined, projectWithID('43'))).toEqual(['project:42'])
     })
 
     it('runs without identity when there is none', async () => {

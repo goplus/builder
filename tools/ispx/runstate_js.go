@@ -45,11 +45,17 @@ func sessionStorage() (storage jsStorage, ok bool) {
 			ok = false
 		}
 	}()
-	value := js.Global().Get("sessionStorage")
+	value := getProperty(js.Global(), "sessionStorage")
 	if value.Type() != js.TypeObject {
 		return jsStorage{}, false
 	}
 	return jsStorage{value}, true
+}
+
+// getProperty reads a property like [js.Value.Get], but a getter that throws
+// panics in Go instead of unwinding through the Go runtime.
+func getProperty(v js.Value, name string) js.Value {
+	return js.Global().Get("Reflect").Call("get", v, name)
 }
 
 // jsStorage adapts a JavaScript Storage object to [webStorage].
@@ -75,7 +81,7 @@ func (s jsStorage) Length() (n int) {
 			n = 0
 		}
 	}()
-	return s.value.Get("length").Int()
+	return getProperty(s.value, "length").Int()
 }
 
 func (s jsStorage) Key(index int) (string, bool) {
