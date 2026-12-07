@@ -1,10 +1,10 @@
 # Convert legacy XBuilder course series
 
-Use Python 3.10 or newer. The converter reads one legacy `.xbcs.zip` and creates a v4 archive for Course Management. Keep the original exports for comparison and recovery.
+Use the repository’s Node.js 24 runtime and install the `gui` dependencies with pnpm. Run the commands below from the repository root. The converter reads one legacy `.xbcs.zip` and creates a v4 archive for Course Management. Keep the original exports for comparison and recovery.
 
 ```sh
-python3 tools/course-series-migration/convert.py old-series.xbcs.zip migrated-series.xbcs.zip --order 1
-python3 -B -m unittest discover -s tools/course-series-migration
+node gui/build/course-series-migration/convert.ts old-series.xbcs.zip migrated-series.xbcs.zip --order 1
+(cd gui && pnpm exec vitest run build/course-series-migration/convert.test.ts)
 ```
 
 Record each series' current sort order during export. The old application's v3 exporter omits it, so pass the recorded value with `--order`. When neither the command nor the archive supplies a value, Course Management assigns the order at import. Each conversion needs a fresh output path.
