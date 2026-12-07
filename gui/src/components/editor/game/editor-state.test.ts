@@ -175,6 +175,13 @@ describe('EditorState', () => {
         expect(editorState.selected.sprite).toBeNull()
       }
       expect(editorState.selectedSprite).toBeNull()
+      expect(editorState.apiWhitelist).toBeNull()
+      expect(editorState.rulerEnabled).toBe(false)
+
+      editorState.setAPIWhitelist([])
+      editorState.setRulerEnabled(true)
+      expect(editorState.apiWhitelist).toEqual([])
+      expect(editorState.rulerEnabled).toBe(true)
 
       editorState.dispose()
     })

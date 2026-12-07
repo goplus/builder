@@ -1,4 +1,4 @@
-import { computed, ref, watch, type WatchSource } from 'vue'
+import { computed, ref, shallowRef, watch, type WatchSource } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
 import type { I18n, LocaleMessage } from '@/utils/i18n'
@@ -147,6 +147,22 @@ export class EditorState extends Disposable {
   editing: editing.Editing
   stageState: StageEditorState
   spriteState: SpriteEditorState | null = null
+
+  private apiWhitelistRef = shallowRef<string[] | null>(null)
+  get apiWhitelist() {
+    return this.apiWhitelistRef.value
+  }
+  setAPIWhitelist(apis: string[] | null) {
+    this.apiWhitelistRef.value = apis
+  }
+
+  private rulerEnabledRef = ref(false)
+  get rulerEnabled() {
+    return this.rulerEnabledRef.value
+  }
+  setRulerEnabled(enabled: boolean) {
+    this.rulerEnabledRef.value = enabled
+  }
 
   private selectedEditModeRef = ref<EditMode>(EditMode.Default)
   private selectedTypeRef = ref<SelectedType>('sprite')
