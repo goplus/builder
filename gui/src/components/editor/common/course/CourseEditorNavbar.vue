@@ -11,6 +11,7 @@ import type { History } from '@/components/editor/common/history'
 
 export async function publishCourse(project: IProject, editing: Editing, description: string) {
   const signal = editing.getSignal()
+  // Let the autosave watcher schedule any pending edits before flushing the draft.
   await nextTick()
   await editing.flushSaving()
   await editing.writeToCloud(async () => {

@@ -29,6 +29,7 @@ export function useEditorPageNavigationGuard(editingSource: WatchSource<Editing 
   }
 
   async function beforeLeaving() {
+    // Let pending file changes update the dirty flag before deciding whether to block navigation.
     await nextTick()
     const editing = toValue(editingSource)
     if (editing == null || !editing.dirty) return true
