@@ -369,6 +369,29 @@ describe('editor project selection', () => {
     }
   )
 
+  it('starts learning a Guided course from its navbar with the current series', async () => {
+    await signIn()
+    vi.mocked(getProject).mockResolvedValue({
+      ...makeProject('project-first-flight'),
+      type: ProjectType.GuidedCourse,
+      files: {
+        'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
+        'prompt.md': 'data:text/plain,prompt'
+      }
+    })
+    const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?series=space')
+    const startPath = '/project/alice/project-first-flight/start?series=space'
+    const navigate = vi.fn()
+    router.beforeEach((to) => {
+      navigate(to.fullPath)
+      return to.fullPath !== startPath
+    })
+    const button = '[aria-label="Preview button"]'
+    await vi.waitFor(() => expect(wrapper.get(button).text()).toBe('Preview'))
+    await wrapper.get(button).trigger('click')
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(startPath))
+  })
+
   it('keeps the course editable when the URL names an unrelated series', async () => {
     await signIn()
     vi.mocked(getProject).mockResolvedValue({
@@ -382,6 +405,7 @@ describe('editor project selection', () => {
     const { wrapper, router } = await mountPages('/editor/alice/lesson?series=space')
     const courseList = () => wrapper.find('[aria-label="Course list button"]')
     await vi.waitFor(() => expect(courseList().exists()).toBe(true))
+    expect(wrapper.find('[aria-label="Preview button"]').exists()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea').element.value).toBe('prompt')
     expect(getCourseSeries).toHaveBeenCalledWith('space', expect.any(AbortSignal))
     await router.replace({ query: {} })
