@@ -3883,7 +3883,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /user/tutorials/courses:
+  /tutorials/user/courses:
     get:
       operationId: listAuthenticatedUserTutorialCourses
       tags:
@@ -4179,7 +4179,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /users/{username}/tutorials/courses:
+  /tutorials/users/{username}/courses:
     get:
       operationId: listUserTutorialCourses
       tags:
