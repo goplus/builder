@@ -4,7 +4,7 @@ import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { XGoExecutor } from '@/utils/xgoexec'
-import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
+import { getTutorialCourse, listAllTutorialCourseLessons } from '@/apis/course-series'
 import { getProject, ProjectType, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { EditingMode } from '@/components/editor/common/editing'
@@ -49,8 +49,8 @@ function publish(project: ProjectData, name: string) {
 }
 
 async function mockPlaygroundSeries() {
-  const series = await getCourseSeries('space')
-  vi.mocked(getCourseSeries).mockResolvedValue({ ...series, kind: 'playground', courses: ['alice/lesson'] })
+  const series = await getTutorialCourse('space')
+  vi.mocked(getTutorialCourse).mockResolvedValue({ ...series, kind: 'playground', courses: ['alice/lesson'] })
 }
 
 describe('course Playground', () => {
@@ -62,7 +62,7 @@ describe('course Playground', () => {
     const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
     await signIn()
     await mockPlaygroundSeries()
-    const start = projectPath + '/start?series=space'
+    const start = projectPath + '/start?course=space'
     const { router, wrapper } = await mountPages(start, { showTutorialsEntry: false })
 
     async function checkSession(visit: number, version: string) {
@@ -94,7 +94,7 @@ describe('course Playground', () => {
     vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
     await signIn()
     await mockPlaygroundSeries()
-    const path = projectPath + '/playground/stage/widgets?series=space'
+    const path = projectPath + '/playground/stage/widgets?course=space'
     const first = await mountPages(path)
     await vi.waitFor(() => expect(first.wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     const firstEditor = first.wrapper.getComponent(EditorContextProvider)
@@ -116,9 +116,9 @@ describe('course Playground', () => {
     const second = { ...first, id: 'next-id', name: 'second', displayName: 'Second lesson' }
     vi.mocked(getProject).mockImplementation(async (_owner, name) => (name === first.name ? first : second))
     const loadProject = vi.spyOn(cloudHelpers, 'load')
-    const series = await getCourseSeries('space')
-    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([first, second])
-    vi.mocked(getCourseSeries).mockResolvedValue({
+    const series = await getTutorialCourse('space')
+    vi.mocked(listAllTutorialCourseLessons).mockResolvedValue([first, second])
+    vi.mocked(getTutorialCourse).mockResolvedValue({
       ...series,
       kind: 'playground',
       courses: [first, second].map(({ owner, name }) => owner + '/' + name),
@@ -128,9 +128,9 @@ describe('course Playground', () => {
       ]
     })
     vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
-    const { wrapper, router } = await mountPages(projectPath + '/start?series=space')
+    const { wrapper, router } = await mountPages(projectPath + '/start?course=space')
     await vi.waitFor(() =>
-      expect(router.currentRoute.value.fullPath).toBe(projectPath + '/playground/stage/code?series=space')
+      expect(router.currentRoute.value.fullPath).toBe(projectPath + '/playground/stage/code?course=space')
     )
     await vi.waitFor(() => expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', true, expect.any(AbortSignal))
@@ -138,7 +138,7 @@ describe('course Playground', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Course next"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Course next"]').trigger('click')
     await vi.waitFor(() =>
-      expect(router.currentRoute.value.fullPath).toBe('/project/alice/second/playground/stage/code?series=space')
+      expect(router.currentRoute.value.fullPath).toBe('/project/alice/second/playground/stage/code?course=space')
     )
     await vi.waitFor(() => expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledTimes(2)
@@ -147,23 +147,23 @@ describe('course Playground', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Course exit"]').exists()).toBe(true))
     expect(wrapper.find('[aria-label="Course next"]').exists()).toBe(false)
     await wrapper.get('[aria-label="Course exit"]').trigger('click')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/course-series/space?unit=2'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space?unit=2'))
   })
 
   it('rechecks membership when the same Playground URL switches series context', async () => {
     await signIn()
     vi.mocked(getProject).mockResolvedValue(makeLesson())
     const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
-    const series = await getCourseSeries('space')
-    vi.mocked(getCourseSeries).mockImplementation(async (id) => ({
+    const series = await getTutorialCourse('space')
+    vi.mocked(getTutorialCourse).mockImplementation(async (id) => ({
       ...series,
       id,
       kind: 'playground',
       courses: id === 'space' ? ['alice/lesson'] : ['alice/other']
     }))
-    const { wrapper, router } = await mountPages(projectPath + '/playground?series=space')
+    const { wrapper, router } = await mountPages(projectPath + '/playground?course=space')
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
-    await router.push({ query: { series: 'other' } })
+    await router.push({ query: { course: 'other' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('This course does not belong to the selected series.'))
     expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(false)
     expect(run).toHaveBeenCalledOnce()

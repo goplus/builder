@@ -6,10 +6,10 @@
 
 import { nanoid } from 'nanoid'
 
-import type { CourseSeriesUnit } from '@/apis/course-series'
+import type { TutorialCourseUnit } from '@/apis/course-series'
 
 /** Removing the last unit preserves the course order shown before the edit. */
-export function toUnitsParams(units: CourseSeriesUnit[], previousUnits: CourseSeriesUnit[]) {
+export function toUnitsParams(units: TutorialCourseUnit[], previousUnits: TutorialCourseUnit[]) {
   const orderedUnits = units.length === 0 ? previousUnits : units
   return { units, courses: orderedUnits.flatMap((unit) => unit.courses) }
 }
@@ -17,7 +17,7 @@ export function toUnitsParams(units: CourseSeriesUnit[], previousUnits: CourseSe
 /** An item of the list that shows the units in order, each as its header followed by its courses. */
 export type UnitListItem = { type: 'unit'; unitIndex: number } | { type: 'course'; courseFullName: string }
 
-export function toUnitList(units: CourseSeriesUnit[]): UnitListItem[] {
+export function toUnitList(units: TutorialCourseUnit[]): UnitListItem[] {
   return units.flatMap((unit, unitIndex) => [
     { type: 'unit' as const, unitIndex },
     ...unit.courses.map((courseFullName) => ({ type: 'course' as const, courseFullName }))
@@ -28,7 +28,7 @@ export function toUnitList(units: CourseSeriesUnit[]): UnitListItem[] {
  * Move the course at `oldIndex` of the unit list to `newIndex`. A course belongs to the unit whose header comes before
  * it; one put before every header goes to the first unit.
  */
-export function moveCourseInUnitList(units: CourseSeriesUnit[], oldIndex: number, newIndex: number) {
+export function moveCourseInUnitList(units: TutorialCourseUnit[], oldIndex: number, newIndex: number) {
   const list = toUnitList(units)
   const [moved] = list.splice(oldIndex, 1)
   if (moved?.type !== 'course') throw new Error(`no course at ${oldIndex} of the unit list`)
@@ -45,7 +45,7 @@ export function moveCourseInUnitList(units: CourseSeriesUnit[], oldIndex: number
 }
 
 /** Move a course to the end of the unit at `unitIndex`. */
-export function moveCourseToUnit(units: CourseSeriesUnit[], courseFullName: string, unitIndex: number) {
+export function moveCourseToUnit(units: TutorialCourseUnit[], courseFullName: string, unitIndex: number) {
   return units.map((unit, index) => {
     const courses = unit.courses.filter((fullName) => fullName !== courseFullName)
     return { ...unit, courses: index === unitIndex ? [...courses, courseFullName] : courses }
@@ -53,7 +53,7 @@ export function moveCourseToUnit(units: CourseSeriesUnit[], courseFullName: stri
 }
 
 /** Split the unit holding the course: the course and those after it in the unit become a new unit, right after. */
-export function splitUnitAt(units: CourseSeriesUnit[], courseFullName: string, title: string) {
+export function splitUnitAt(units: TutorialCourseUnit[], courseFullName: string, title: string) {
   return units.flatMap((unit) => {
     const index = unit.courses.indexOf(courseFullName)
     if (index < 0) return [unit]
@@ -68,7 +68,7 @@ export function splitUnitAt(units: CourseSeriesUnit[], courseFullName: string, t
  * Add a unit with `title`. The first unit of a series holds all its courses, `courses`; a later one is added empty,
  * at the end.
  */
-export function addUnit(units: CourseSeriesUnit[], title: string, courses: string[]) {
+export function addUnit(units: TutorialCourseUnit[], title: string, courses: string[]) {
   if (units.length === 0) return [{ id: nanoid(), title, courses }]
   return [...units, { id: nanoid(), title, courses: [] }]
 }
@@ -77,13 +77,13 @@ export function addUnit(units: CourseSeriesUnit[], title: string, courses: strin
  * The index of the unit that the courses of the unit at `unitIndex` join when it is removed: the unit before it, or the
  * one after it for the first unit. It is `null` for the only unit, whose removal leaves the series undivided.
  */
-export function getRemovalTargetIndex(units: CourseSeriesUnit[], unitIndex: number) {
+export function getRemovalTargetIndex(units: TutorialCourseUnit[], unitIndex: number) {
   if (units.length <= 1) return null
   return unitIndex === 0 ? 1 : unitIndex - 1
 }
 
 /** Remove the unit at `unitIndex`. Its courses join the unit `getRemovalTargetIndex` gives, and keep their order. */
-export function removeUnit(units: CourseSeriesUnit[], unitIndex: number) {
+export function removeUnit(units: TutorialCourseUnit[], unitIndex: number) {
   const intoIndex = getRemovalTargetIndex(units, unitIndex)
   if (intoIndex == null) return []
   const { courses } = units[unitIndex]
@@ -100,7 +100,7 @@ export function removeUnit(units: CourseSeriesUnit[], unitIndex: number) {
 }
 
 /** Move the unit at `unitIndex`, with its courses, `offset` places later (or earlier, if negative). */
-export function moveUnit(units: CourseSeriesUnit[], unitIndex: number, offset: number) {
+export function moveUnit(units: TutorialCourseUnit[], unitIndex: number, offset: number) {
   const newIndex = unitIndex + offset
   if (newIndex < 0 || newIndex >= units.length) return units
   const moved = [...units]
@@ -109,6 +109,6 @@ export function moveUnit(units: CourseSeriesUnit[], unitIndex: number, offset: n
   return moved
 }
 
-export function renameUnit(units: CourseSeriesUnit[], unitIndex: number, title: string) {
+export function renameUnit(units: TutorialCourseUnit[], unitIndex: number, title: string) {
   return units.map((unit, index) => (index === unitIndex ? { ...unit, title } : unit))
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import type { ProjectData } from '@/apis/project'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
@@ -9,7 +9,7 @@ import { getUnitLabel, resolveSeriesUnits } from './units'
 
 const props = defineProps<{
   /** A series divided into units, which is shown one unit at a time, all its courses at once. */
-  courseSeries: CourseSeries
+  courseSeries: TutorialCourse
   numInRow: number
   courses: ProjectData[]
 }>()

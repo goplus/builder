@@ -1,9 +1,9 @@
 <script lang="ts">
 import { useUserSessionStorage } from '@/utils/user-storage'
-import type { CourseIdentifier } from './tutorial'
+import type { LessonIdentifier } from './tutorial'
 
 export function useGuidedTutorialStorage() {
-  return useUserSessionStorage<CourseIdentifier | null>('builder-guided-course-project', null)
+  return useUserSessionStorage<LessonIdentifier | null>('builder-guided-course-project', null)
 }
 </script>
 

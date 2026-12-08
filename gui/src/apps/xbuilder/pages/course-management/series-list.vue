@@ -7,7 +7,7 @@ import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { CourseKind } from '@/apis/course-series'
-import { listSignedInUserCourseSeries, type CourseSeries } from '@/apis/course-series'
+import { listSignedInUserTutorialCourses, type TutorialCourse } from '@/apis/course-series'
 import { useCourseChangesInSeries, useDeleteCourseSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import {
   UIButton,
@@ -50,9 +50,9 @@ const m = useMessage()
 const confirm = useConfirmDialog()
 const route = useRoute()
 const router = useRouter()
-const updateCourseSeries = useUpdateCourseSeries()
+const updateTutorialCourse = useUpdateCourseSeries()
 const { invalidateCourses } = useCourseChangesInSeries()
-const deleteCourseSeries = useDeleteCourseSeries()
+const deleteTutorialCourse = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const { keepPageFor } = usePageModals()
@@ -74,9 +74,9 @@ function handleKindFilterUpdate(value: string) {
 
 /** Every series of the author, in the order learners see them. */
 async function listAllSeries(signal: AbortSignal) {
-  const all: CourseSeries[] = []
+  const all: TutorialCourse[] = []
   for (let pageIndex = 1; ; pageIndex++) {
-    const { data, total } = await listSignedInUserCourseSeries(
+    const { data, total } = await listSignedInUserTutorialCourses(
       { pageIndex, pageSize: 100, orderBy: 'order', sortOrder: 'asc' },
       signal
     )
@@ -88,13 +88,13 @@ async function listAllSeries(signal: AbortSignal) {
 const seriesQueryRet = useQuery({
   queryFn: (ctx) => listAllSeries(ctx.signal),
   failureSummaryMessage: {
-    en: 'Failed to load course series',
-    zh: '加载课程系列失败'
+    en: 'Failed to load course',
+    zh: '加载课程失败'
   }
 })
 
 /** The series as shown, which a drag reorders before the server has the new order. */
-const allSeries = shallowRef<CourseSeries[]>([])
+const allSeries = shallowRef<TutorialCourse[]>([])
 watch(seriesQueryRet.data, (data) => (allSeries.value = data ?? []), { immediate: true })
 
 // A new series goes after the others, which have to be known first.
@@ -119,7 +119,7 @@ const sections = computed(() => {
 const listRef = ref<HTMLElement>()
 // TODO: Reorder in one request once the backend offers one. Until then each series is updated on its own, a few at a
 // time with the rest queued, and a failure leaves the others updated.
-const writeSeriesOrder = createSeriesOrderWriter((id, order) => updateCourseSeries(id, { order }), 5)
+const writeSeriesOrder = createSeriesOrderWriter((id, order) => updateTutorialCourse(id, { order }), 5)
 
 const handleSorted = useMessageHandle(
   async (oldIndex: number, newIndex: number) => {
@@ -132,12 +132,12 @@ const handleSorted = useMessageHandle(
     if (results.some((result) => result.status === 'rejected')) {
       seriesQueryRet.refetch()
       throw new DefaultException({
-        en: 'Some course series could not be moved; the order shown is the one saved.',
-        zh: '部分课程系列没能调整位置，现在显示的是已保存的顺序。'
+        en: 'Some courses could not be moved; the order shown is the one saved.',
+        zh: '部分课程没能调整位置，现在显示的是已保存的顺序。'
       })
     }
   },
-  { en: 'Failed to reorder course series', zh: '调整课程系列顺序失败' }
+  { en: 'Failed to reorder courses', zh: '调整课程顺序失败' }
 ).fn
 
 useDragSortable(shownSeries, listRef, {
@@ -145,7 +145,7 @@ useDragSortable(shownSeries, listRef, {
   onSorted: handleSorted
 })
 
-function handleOpen(courseSeries: CourseSeries) {
+function handleOpen(courseSeries: TutorialCourse) {
   router.push(getCourseManagementRoute(courseSeries.id))
 }
 
@@ -158,7 +158,7 @@ const handleCreate = useMessageHandle(async () => {
   await router.push(getCourseManagementRoute(created.id))
 }).fn
 
-const handleEdit = useMessageHandle(async (courseSeries: CourseSeries) => {
+const handleEdit = useMessageHandle(async (courseSeries: TutorialCourse) => {
   await keepPageFor(invokeSeriesDrawer({ courseSeries, kind: courseSeries.kind, order: courseSeries.order }))
   seriesQueryRet.refetch()
 }).fn
@@ -173,23 +173,23 @@ const handleImport = useMessageHandle(async () => {
 }).fn
 
 const handleRemove = useMessageHandle(
-  async (courseSeries: CourseSeries) => {
+  async (courseSeries: TutorialCourse) => {
     const courseCount = courseSeries.courses.length
     await keepPageFor(
       confirm({
         type: 'warning',
-        title: i18n.t({ en: 'Delete course series', zh: '删除课程系列' }),
+        title: i18n.t({ en: 'Delete course', zh: '删除课程' }),
         content: i18n.t({
-          en: `Delete "${courseSeries.title}" and its ${courseCount} course${courseCount === 1 ? '' : 's'}? This cannot be undone.`,
-          zh: `确定删除“${courseSeries.title}”及其中的 ${courseCount} 门课程吗？此操作不可撤销。`
+          en: `Delete "${courseSeries.title}" and its ${courseCount} lesson${courseCount === 1 ? '' : 's'}? This cannot be undone.`,
+          zh: `确定删除“${courseSeries.title}”及其中的 ${courseCount} 节课吗？此操作不可撤销。`
         }),
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(courseSeries.id, deleteCourseSeries),
-        i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
+        deleteCourseSeriesWithCourses(courseSeries.id, deleteTutorialCourse),
+        i18n.t({ en: 'Deleting course', zh: '删除课程中' })
       )
     } catch (error) {
       invalidateCourses()
@@ -198,7 +198,7 @@ const handleRemove = useMessageHandle(
       seriesQueryRet.refetch()
     }
   },
-  { en: 'Failed to delete course series', zh: '删除课程系列失败' }
+  { en: 'Failed to delete course', zh: '删除课程失败' }
 ).fn
 </script>
 
@@ -207,7 +207,7 @@ const handleRemove = useMessageHandle(
     <header class="flex flex-wrap items-center gap-4">
       <h1 class="m-0 flex-1 text-2xl text-title">{{ $t({ en: 'Course management', zh: '课程管理' }) }}</h1>
       <UITabRadioGroup
-        v-radar="{ name: 'kind-filter', desc: 'Filter course series by kind' }"
+        v-radar="{ name: 'kind-filter', desc: 'Filter courses by kind' }"
         class="w-60"
         :value="kindFilter"
         @update:value="handleKindFilterUpdate"
@@ -217,7 +217,7 @@ const handleRemove = useMessageHandle(
         <UITabRadio value="playground">{{ $t({ en: 'Playground', zh: '目标式' }) }}</UITabRadio>
       </UITabRadioGroup>
       <UIButton
-        v-radar="{ name: 'import-button', desc: 'Click to create a course series from a course series file' }"
+        v-radar="{ name: 'import-button', desc: 'Click to create a course from a course file' }"
         type="neutral"
         :disabled="!canAddSeries"
         @click="handleImport"
@@ -226,31 +226,31 @@ const handleRemove = useMessageHandle(
         {{ $t({ en: 'Import from file', zh: '从文件导入' }) }}
       </UIButton>
       <UIButton
-        v-radar="{ name: 'create-button', desc: 'Click to create a course series' }"
+        v-radar="{ name: 'create-button', desc: 'Click to create a course' }"
         type="primary"
         :disabled="!canAddSeries"
         @click="handleCreate"
       >
         <template #icon><UIIcon type="plus" /></template>
-        {{ $t({ en: 'Create course series', zh: '新建课程系列' }) }}
+        {{ $t({ en: 'Create course', zh: '新建课程' }) }}
       </UIButton>
     </header>
 
     <ListControls
       v-model:query="query"
       v-model:sort-by="sortBy"
-      :placeholder="$t({ en: 'Search course series', zh: '搜索课程系列' })"
+      :placeholder="$t({ en: 'Search courses', zh: '搜索课程' })"
     />
 
     <ListResultWrapper :query-ret="seriesQueryRet" :height="400">
       <template #empty>
-        <UIEmpty size="large">{{ $t({ en: 'No course series yet', zh: '还没有课程系列' }) }}</UIEmpty>
+        <UIEmpty size="large">{{ $t({ en: 'No courses yet', zh: '还没有课程' }) }}</UIEmpty>
       </template>
       <UIEmpty v-if="shownSeries.length === 0" size="large">
         {{
           query.trim() !== ''
-            ? $t({ en: 'No course series found', zh: '没有找到匹配的课程系列' })
-            : $t({ en: 'No course series of this kind', zh: '没有这种类型的课程系列' })
+            ? $t({ en: 'No courses found', zh: '没有找到匹配的课程' })
+            : $t({ en: 'No courses of this kind', zh: '没有这种类型的课程' })
         }}
       </UIEmpty>
       <ListSections
@@ -284,7 +284,7 @@ const handleRemove = useMessageHandle(
       <ul
         v-else
         ref="listRef"
-        v-radar="{ name: 'course-series-list', desc: 'The course series, which can be dragged to reorder' }"
+        v-radar="{ name: 'course-series-list', desc: 'Courses, which can be dragged to reorder' }"
         class="m-0 flex flex-wrap gap-5 p-0"
       >
         <CourseSeriesItem

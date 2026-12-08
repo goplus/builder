@@ -62,7 +62,7 @@ export async function updateCourseThumbnail(project: IProject, editing: Editing,
 import { computed, useId, useTemplateRef } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import EditorProjectDisplayName from '@/components/editor/common/navbar/EditorProjectDisplayName.vue'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import NavbarImportProjectItem from '@/components/editor/common/navbar/NavbarImportProjectItem.vue'
@@ -81,7 +81,7 @@ const props = defineProps<{
   project: IProject
   editing: Editing
   history: History
-  series?: CourseSeries | null
+  series?: TutorialCourse | null
 }>()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
@@ -141,7 +141,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
             :editing-course="{
               owner: project.owner,
               name: project.name,
-              seriesID: series.id,
+              courseID: series.id,
               canManageSeries: canSave
             }"
             @keydown.esc="courseListTrigger?.focus()"

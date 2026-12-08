@@ -1,37 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { deleteProject } from '@/apis/project'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import { deleteCourseSeriesWithCourses } from './series-deletion'
 
-const { getCourseSeries } = vi.hoisted(() => ({ getCourseSeries: vi.fn() }))
+const { getTutorialCourse } = vi.hoisted(() => ({ getTutorialCourse: vi.fn() }))
 
-vi.mock('@/apis/course-series', () => ({ getCourseSeries }))
+vi.mock('@/apis/course-series', () => ({ getTutorialCourse }))
 
 vi.mock('@/apis/project', { spy: true })
 
 const deleteCourse = vi.mocked(deleteProject)
-const deleteCourseSeries = vi.fn()
+const deleteTutorialCourse = vi.fn()
 
 beforeEach(() => {
-  getCourseSeries
+  getTutorialCourse
     .mockReset()
-    .mockResolvedValue({ id: '39', courses: ['alice/one', 'alice/two', 'alice/three'] } as CourseSeries)
+    .mockResolvedValue({ id: '39', courses: ['alice/one', 'alice/two', 'alice/three'] } as TutorialCourse)
   deleteCourse.mockReset().mockResolvedValue(undefined)
-  deleteCourseSeries.mockReset().mockResolvedValue(undefined)
+  deleteTutorialCourse.mockReset().mockResolvedValue(undefined)
 })
 
 describe('deleteCourseSeriesWithCourses', () => {
   it('deletes the courses the series holds now, then the series', async () => {
-    await deleteCourseSeriesWithCourses('39', deleteCourseSeries)
+    await deleteCourseSeriesWithCourses('39', deleteTutorialCourse)
 
     expect(deleteCourse.mock.calls).toEqual([
       ['alice', 'one'],
       ['alice', 'two'],
       ['alice', 'three']
     ])
-    expect(deleteCourseSeries).toHaveBeenCalledWith('39')
-    expect(deleteCourseSeries.mock.invocationCallOrder[0]).toBeGreaterThan(
+    expect(deleteTutorialCourse).toHaveBeenCalledWith('39')
+    expect(deleteTutorialCourse.mock.invocationCallOrder[0]).toBeGreaterThan(
       Math.max(...deleteCourse.mock.invocationCallOrder)
     )
   })
@@ -41,18 +41,18 @@ describe('deleteCourseSeriesWithCourses', () => {
       if (name === 'two') throw new Error('network')
     })
 
-    await expect(deleteCourseSeriesWithCourses('39', deleteCourseSeries)).rejects.toMatchObject({
+    await expect(deleteCourseSeriesWithCourses('39', deleteTutorialCourse)).rejects.toMatchObject({
       userMessage: { en: expect.stringContaining('2 of 3 courses were deleted') }
     })
-    expect(deleteCourseSeries).not.toHaveBeenCalled()
+    expect(deleteTutorialCourse).not.toHaveBeenCalled()
   })
 
   it('deletes an empty series', async () => {
-    getCourseSeries.mockResolvedValue({ id: '39', courses: [] as string[] } as CourseSeries)
+    getTutorialCourse.mockResolvedValue({ id: '39', courses: [] as string[] } as TutorialCourse)
 
-    await deleteCourseSeriesWithCourses('39', deleteCourseSeries)
+    await deleteCourseSeriesWithCourses('39', deleteTutorialCourse)
 
     expect(deleteCourse).not.toHaveBeenCalled()
-    expect(deleteCourseSeries).toHaveBeenCalledWith('39')
+    expect(deleteTutorialCourse).toHaveBeenCalledWith('39')
   })
 })

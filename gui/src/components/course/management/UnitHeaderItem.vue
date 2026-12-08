@@ -30,7 +30,7 @@ const emit = defineEmits<{
     </span>
     <h3 class="m-0 min-w-0 truncate text-lg text-title">{{ title }}</h3>
     <span class="flex-none text-sm text-grey-800">
-      {{ $t({ en: `${courseCount} course${courseCount === 1 ? '' : 's'}`, zh: `${courseCount} 门课程` }) }}
+      {{ $t({ en: `${courseCount} lesson${courseCount === 1 ? '' : 's'}`, zh: `${courseCount} 节课` }) }}
     </span>
     <div class="ml-auto flex flex-none items-center gap-2">
       <UIButton
@@ -40,7 +40,7 @@ const emit = defineEmits<{
         @click="emit('createCourse')"
       >
         <template #icon><UIIcon type="plus" /></template>
-        {{ $t({ en: 'Create course', zh: '新建课程' }) }}
+        {{ $t({ en: 'Create lesson', zh: '新建课时' }) }}
       </UIButton>
       <UIDropdown trigger="click" placement="bottom-end">
         <template #trigger>

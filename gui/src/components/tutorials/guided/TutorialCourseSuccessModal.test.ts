@@ -5,15 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import TutorialCourseSuccessModal from './TutorialCourseSuccessModal.vue'
 
-const mocks = vi.hoisted(() => ({ series: vi.fn(), getProject: vi.fn(), startCourse: vi.fn() }))
+const mocks = vi.hoisted(() => ({ series: vi.fn(), getProject: vi.fn(), startLesson: vi.fn() }))
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: 'alice' }) }))
-vi.mock('@/apis/course-series', () => ({ getCourseSeries: mocks.series }))
+vi.mock('@/apis/course-series', () => ({ getTutorialCourse: mocks.series }))
 vi.mock('@/apis/project', async (original) => ({
   ...(await original<typeof import('@/apis/project')>()),
   getProject: mocks.getProject
 }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-vi.mock('../tutorial', () => ({ useTutorial: () => ({ currentCourse: null, startCourse: mocks.startCourse }) }))
+vi.mock('../tutorial', () => ({ useTutorial: () => ({ currentLesson: null, startLesson: mocks.startLesson }) }))
 vi.mock('@/components/ui', () => ({
   useMessage: () => ({ error: vi.fn() }),
   UIButton: { template: '<button><slot /></button>' },
@@ -34,7 +34,7 @@ describe('Guided course completion', () => {
     const wrapper = mount(TutorialCourseSuccessModal, {
       props: {
         visible: true,
-        course: { seriesID: 'series', owner: 'alice', name: 'course' }
+        course: { courseID: 'series', owner: 'alice', name: 'course' }
       },
       global: {
         plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
@@ -57,7 +57,7 @@ describe('Guided course completion', () => {
     mocks.series.mockResolvedValue({ id: 'series', courses: ['alice/lesson-1', 'alice/old-next-project'] })
     mocks.getProject.mockResolvedValue({ ...project, displayName: 'Updated title' })
     const wrapper = mount(TutorialCourseSuccessModal, {
-      props: { visible: true, course: { ...project, seriesID: 'series' } },
+      props: { visible: true, course: { ...project, courseID: 'series' } },
       global: {
         plugins: [[VueQueryPlugin, { queryClient: client }], createI18n({ lang: 'en' })],
         directives: { radar: {} }
@@ -76,7 +76,7 @@ describe('Guided course completion', () => {
       const next = wrapper.findAll('button').find((button) => button.text() === 'Learn next course')!
       await next.trigger('click')
       await flushPromises()
-      expect(mocks.startCourse).toHaveBeenCalledWith({ ...newNext, seriesID: 'series' })
+      expect(mocks.startLesson).toHaveBeenCalledWith({ ...newNext, courseID: 'series' })
     } finally {
       wrapper.unmount()
     }

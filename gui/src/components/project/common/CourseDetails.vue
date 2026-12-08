@@ -7,7 +7,7 @@ import { useSignedIn } from '@/stores/user'
 import { UIButton, UICard, UIImg } from '@/components/ui'
 import OwnerInfo from '@/components/project/common/OwnerInfo.vue'
 import TextView from '@/components/community/TextView.vue'
-import { getCourseEditorRoute } from '@/apps/xbuilder/router'
+import { getLessonEditorRoute } from '@/apps/xbuilder/router'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 
 const props = defineProps<{ projectData: ProjectSerialized<Metadata> }>()
@@ -36,7 +36,7 @@ const [cover, loading] = useRenderableImageUrl(() => metadata.value.thumbnail)
         type="secondary"
         size="large"
         icon="edit"
-        @click="router.push(getCourseEditorRoute(metadata))"
+        @click="router.push(getLessonEditorRoute(metadata))"
       >
         {{ $t({ en: 'Edit', zh: '编辑' }) }}
       </UIButton>

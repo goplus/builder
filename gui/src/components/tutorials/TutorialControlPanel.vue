@@ -12,15 +12,15 @@ import { EditingMode } from '@/components/editor/common/editing'
 import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
-import { getCourseEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
-import { useTutorial, type CourseIdentifier } from './tutorial'
+import { getLessonEditorRoute, getCourseManagementRoute, getTutorialCoursePageRoute } from '@/apps/xbuilder/router'
+import { useTutorial, type LessonIdentifier } from './tutorial'
 import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
 import { getUnitHeading, resolveSeriesUnits } from './units'
 
 const props = withDefaults(
   defineProps<{
     /** The course the author is editing; when omitted, use the current learning session. */
-    editingCourse?: (CourseIdentifier & { canManageSeries?: boolean }) | null
+    editingCourse?: (LessonIdentifier & { canManageSeries?: boolean }) | null
   }>(),
   { editingCourse: null }
 )
@@ -31,12 +31,12 @@ const dropdown = useDropdown()
 const editorCtxRef = useEditorCtxRef()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
-const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
+const activeCourse = computed(() => props.editingCourse ?? tutorial.currentLesson)
 const activeCourseFullName = computed(() =>
   activeCourse.value == null ? null : stringifyProjectFullName(activeCourse.value.owner, activeCourse.value.name)
 )
-const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
+const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentLesson?.state ?? null))
+const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.courseID ?? null)
 const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
 const heading = computed(() => courseSeries.value?.title)
 const courseGroups = computed(() => {
@@ -69,7 +69,7 @@ async function confirmCourseAction(
   }: { content?: LocaleMessage; leavingPage?: boolean } = {}
 ) {
   // Without this confirmation, the editor still asks before leaving its effect-free edits.
-  if (tutorial.isCurrentCourseInInitialState()) return true
+  if (tutorial.isCurrentLessonInInitialState()) return true
   const confirmed = await confirm({
     title: t(action),
     content: t(content)
@@ -79,7 +79,7 @@ async function confirmCourseAction(
 }
 
 function resetEditorDirtyBeforeLeaving() {
-  if (tutorial.currentCourse?.kind !== 'guided') return
+  if (tutorial.currentLesson?.kind !== 'guided') return
   const editing = editorCtxRef.value?.state.editing
   // Edits to an effect-free project opened for a Guided Course are part of its learning state.
   // Once the learner confirms discarding that state, reset dirty to skip the editor's route-leave confirmation.
@@ -88,11 +88,11 @@ function resetEditorDirtyBeforeLeaving() {
 
 const { fn: handleExitCourse } = useMessageHandle(
   async () => {
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
     if (!(await confirmCourseAction({ en: 'Exit course', zh: '退出课程' }))) return
     dropdown?.setVisible(false)
-    await tutorial.endCurrentCourse()
+    await tutorial.endCurrentLesson()
   },
   { en: 'Failed to exit course', zh: '退出课程失败' }
 )
@@ -101,26 +101,26 @@ const { fn: handleReturnSeries } = useMessageHandle(
   async () => {
     if (props.editingCourse != null) {
       dropdown?.setVisible(false)
-      const { seriesID, canManageSeries } = props.editingCourse
+      const { courseID, canManageSeries } = props.editingCourse
       await router.push(
-        canManageSeries === false ? getCourseSeriesPageRoute(seriesID) : getCourseManagementRoute(seriesID)
+        canManageSeries === false ? getTutorialCoursePageRoute(courseID) : getCourseManagementRoute(courseID)
       )
       return
     }
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
     const confirmed = await confirmCourseAction(
       { en: 'Back to series courses', zh: '返回系列课程' },
       { leavingPage: true }
     )
     if (!confirmed) return
-    const seriesRoute = getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse)
+    const seriesRoute = getTutorialCoursePageRoute(currentLesson.courseID, currentLesson)
     dropdown?.setVisible(false)
     if (router.currentRoute.value.fullPath !== seriesRoute) {
       const failure = await router.push(seriesRoute)
       if (isNavigationFailure(failure)) return
     }
-    await tutorial.endCurrentCourse()
+    await tutorial.endCurrentLesson()
   },
   { en: 'Failed to return to series courses', zh: '返回系列课程失败' }
 )
@@ -132,27 +132,27 @@ const { fn: handleSelectCourse } = useMessageHandle(
       dropdown?.setVisible(false)
       // The Course Editor route guard handles unsaved work before changing the editing session.
       await router.push(
-        getCourseEditorRoute({ owner: course.owner, name: course.name, seriesID: props.editingCourse.seriesID })
+        getLessonEditorRoute({ owner: course.owner, name: course.name, courseID: props.editingCourse.courseID })
       )
       return
     }
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
     const confirmed = await confirmCourseAction(
       { en: `Start course ${course.displayName}`, zh: `开始课程 ${course.displayName}` },
       { leavingPage: true }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse({ owner: course.owner, name: course.name, seriesID: currentCourse.seriesID })
+    await tutorial.startLesson({ owner: course.owner, name: course.name, courseID: currentLesson.courseID })
   },
   { en: 'Failed to open course', zh: '打开课程失败' }
 )
 
 const { fn: handleRestartCourse } = useMessageHandle(
   async () => {
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
     const confirmed = await confirmCourseAction(
       { en: 'Restart course', zh: '重新开始课程' },
       {
@@ -165,7 +165,7 @@ const { fn: handleRestartCourse } = useMessageHandle(
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse)
+    await tutorial.startLesson(currentLesson)
   },
   { en: 'Failed to restart course', zh: '重新开始课程失败' }
 )

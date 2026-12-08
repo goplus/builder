@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 /**
- * Import a course series file, into a series or as a new one, showing each step as it goes: the file is read and
+ * Import a course file, into a series or as a new one, showing each step as it goes: the file is read and
  * checked, what it would change is confirmed, and then it is imported. It can be cancelled until the series is switched
  * to the imported courses; what was written by then is undone.
  */
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
-import { getCourseSeries, listAllCourseSeriesCourses, type CourseSeries } from '@/apis/course-series'
+import { getTutorialCourse, listAllTutorialCourseLessons, type TutorialCourse } from '@/apis/course-series'
 import { useCourseChangesInSeries, type SeriesWithCourses } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIModal } from '@/components/ui'
@@ -25,14 +25,14 @@ const props = defineProps<{
   visible: boolean
   file: File
   /** The series to import into, replacing its courses, or null to import as a new series. */
-  courseSeries: CourseSeries | null
+  courseSeries: TutorialCourse | null
   /** The `order` of a new series. */
   newSeriesOrder: number
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [result: CourseSeries]
+  resolved: [result: TutorialCourse]
 }>()
 
 const i18n = useI18n()
@@ -48,7 +48,7 @@ const prepared = shallowRef<{
 } | null>(null)
 const archive = computed(() => prepared.value?.archive ?? null)
 const target = computed(() => prepared.value?.target ?? null)
-const result = shallowRef<CourseSeries | null>(null)
+const result = shallowRef<TutorialCourse | null>(null)
 const message = shallowRef<LocaleMessage | null>(null)
 const cancelling = ref(false)
 const createReleases = ref(false)
@@ -66,7 +66,7 @@ const stepLabels: Record<CourseSeriesFileStep, LocaleMessage> = {
   read: { en: 'Read the file', zh: '读取文件' },
   check: { en: 'Check the courses', zh: '检查课程' },
   upload: { en: 'Upload and create the projects', zh: '上传并创建项目' },
-  commit: { en: 'Update the course series', zh: '更新课程系列' },
+  commit: { en: 'Update the course', zh: '更新课程' },
   cleanup: { en: 'Delete the old courses', zh: '删除原有课程' },
   undo: { en: 'Undo what was written', zh: '撤销已写入的内容' },
   download: { en: 'Download', zh: '下载' },
@@ -115,8 +115,8 @@ function fail(e: unknown) {
   if (e instanceof Exception && e.userMessage != null) {
     message.value = e.userMessage
   } else {
-    capture(e, 'failed to import course series file')
-    message.value = { en: 'Failed to import the course series file', zh: '导入课程系列文件失败' }
+    capture(e, 'failed to import course file')
+    message.value = { en: 'Failed to import the course file', zh: '导入课程文件失败' }
   }
   phase.value = 'failed'
 }
@@ -130,8 +130,8 @@ onMounted(async () => {
     if (courseSeries != null) {
       handleProgress({ step: 'check', done: 0, total: 0, files: null })
       const [series, courses] = await Promise.all([
-        getCourseSeries(courseSeries.id, signal),
-        listAllCourseSeriesCourses(courseSeries.id, signal)
+        getTutorialCourse(courseSeries.id, signal),
+        listAllTutorialCourseLessons(courseSeries.id, signal)
       ])
       signal.throwIfAborted()
       if (series.kind !== content.series.kind) {
@@ -139,7 +139,7 @@ onMounted(async () => {
         const to = courseKindNames[series.kind]
         throw new DefaultException({
           en: `A ${from.en} series file cannot replace a ${to.en} series.`,
-          zh: `${from.zh}课程系列文件无法替换${to.zh}课程系列。`
+          zh: `${from.zh}课程文件无法替换${to.zh}课程。`
         })
       }
       prepared.value = { archive: content, target: { series, courses } }
@@ -219,7 +219,7 @@ onUnmounted(() => {
 const title = computed(() => {
   const courseSeries = target.value?.series ?? props.courseSeries
   return courseSeries == null
-    ? i18n.t({ en: 'Import as a new course series', zh: '导入为新的课程系列' })
+    ? i18n.t({ en: 'Import as a new course', zh: '导入为新的课程' })
     : i18n.t({ en: `Import into "${courseSeries.title}"`, zh: `导入到“${courseSeries.title}”` })
 })
 
@@ -234,7 +234,7 @@ const changes = computed<LocaleMessage[]>(() => {
   const sentences: LocaleMessage[] = [
     {
       en: `“${fileTitle}” · ${kind.en} · ${courseCount} ${courseCount === 1 ? 'course' : 'courses'} · ${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`,
-      zh: `“${fileTitle}” · ${kind.zh} · ${courseCount} 门课程 · ${unitCount} 个单元`
+      zh: `“${fileTitle}” · ${kind.zh} · ${courseCount} 节课 · ${unitCount} 个单元`
     }
   ]
   if (target.value == null) {
@@ -260,14 +260,14 @@ const summary = computed<LocaleMessage | null>(() => {
   const count = imported.courses.length
   return {
     en: `Imported "${imported.title}" with ${count} ${count === 1 ? 'course' : 'courses'}.`,
-    zh: `已导入“${imported.title}”，共 ${count} 门课程。`
+    zh: `已导入“${imported.title}”，共 ${count} 节课。`
   }
 })
 </script>
 
 <template>
   <UIModal
-    :radar="{ name: 'course-series-import-modal', desc: 'Dialog showing the import of a course series file' }"
+    :radar="{ name: 'course-series-import-modal', desc: 'Dialog showing the import of a course file' }"
     :visible="visible"
     :mask-closable="false"
     @update:visible="handleClose"
@@ -315,7 +315,7 @@ const summary = computed<LocaleMessage | null>(() => {
               {{
                 $t({
                   en: 'Create an initial release for every imported course',
-                  zh: '为本次导入的每门课程创建首次发布'
+                  zh: '为本次导入的每节课创建首次发布'
                 })
               }}
             </UICheckbox>
