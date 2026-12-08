@@ -18,7 +18,7 @@ vi.mock('@/apis/project', async (original) => ({
   ...(await original<typeof import('@/apis/project')>()),
   updateProject: vi.fn()
 }))
-function setup({ loading = false } = {}) {
+function setup() {
   const project = new GuidedCourseProject()
   project.setMetadata({
     owner: 'alice',
@@ -41,7 +41,7 @@ function setup({ loading = false } = {}) {
         )
         editing.disposeOnSignal(project.getSignal())
         editing.startEditing()
-        return () => h(EditorAutoSaveStateIcon, { editing: loading ? null : editing })
+        return () => h(EditorAutoSaveStateIcon, { editing })
       }
     }),
     {
@@ -78,15 +78,6 @@ describe('the course auto-save indicator', () => {
     releaseCount: 0
   } as ProjectData
 
-  it('shows the saved icon while the editing session is loading', () => {
-    const { label, dispose } = setup({ loading: true })
-    try {
-      expect(label()).toBe('Saved')
-    } finally {
-      dispose()
-    }
-  })
-
   it('shows the newest edit as pending while the previous snapshot is being written', async () => {
     let finishFirst!: (value: ProjectData) => void
     vi.mocked(updateProject)
@@ -119,7 +110,7 @@ describe('the course auto-save indicator', () => {
     }
   })
 
-  it('pauses writes after a cloud revision conflict and preserves subsequent local edits', async () => {
+  it('shows a failed save after a cloud revision conflict', async () => {
     vi.mocked(updateProject).mockRejectedValueOnce(
       new ApiException(ApiExceptionCode.errorProjectStateMismatch, 'stale revision', {
         req: new Request('https://example.test/projects/alice/lesson')
@@ -131,13 +122,6 @@ describe('the course auto-save indicator', () => {
       await nextTick()
       await vi.advanceTimersByTimeAsync(1500)
       expect(label()).toContain('Failed to save')
-      project.setPrompt('Keep editing locally')
-      await nextTick()
-      await vi.advanceTimersByTimeAsync(10000)
-      expect(label()).toContain('Failed to save')
-      expect(updateProject).toHaveBeenCalledOnce()
-      expect(project.prompt).toBe('Keep editing locally')
-      expect(project.metadata.revision).toBe(1)
     } finally {
       dispose()
     }

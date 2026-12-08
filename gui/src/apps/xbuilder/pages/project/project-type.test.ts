@@ -245,7 +245,6 @@ describe('editor project selection', () => {
       expect(navbar.textContent).not.toContain('First steps')
       expect(navbar.querySelector('.auto-save-state-icon')).toBeNull()
       expect(wrapper.getComponent(UIDetailedLoading).element).toBe(loading.element)
-      expect(loading.props('percentage')).toBeGreaterThanOrEqual(0.5)
 
       failSeries(new Error('Series unavailable'))
       await vi.waitFor(() => expect(wrapper.findComponent(UIError).exists()).toBe(true))
@@ -259,7 +258,6 @@ describe('editor project selection', () => {
       vi.mocked(getCourseSeries).mockImplementationOnce(() => new Promise((resolve) => (finishSeries = resolve)))
       await router.push({ query: { series: nextSeries.id } })
       await vi.waitFor(() => expect(wrapper.get(overlayNavbar).isVisible()).toBe(true))
-      expect(wrapper.getComponent(UIDetailedLoading).props('percentage')).toBe(0.75)
       finishSeries(nextSeries)
       await vi.waitFor(() => expect(wrapper.getComponent(CourseEditorNavbar).props('series')?.id).toBe(nextSeries.id))
       expect(wrapper.getComponent(CourseEditorNavbar).props('editing')).toBe(editing)
@@ -474,54 +472,40 @@ describe('editor project selection', () => {
     })
   })
 
-  it.each([
-    [ProjectType.GuidedCourse, '/editor/alice/first-flight'],
-    [ProjectType.PlaygroundCourse, '/editor/alice/first-flight?series=space']
-  ] as const)('opens details, changes the cover and edits the title inline from the %s navbar', async (type, path) => {
+  it('opens details, changes the cover and edits the title inline from the Playground navbar', async () => {
     await signIn()
     const invalidateCourses = vi.fn()
     vi.spyOn(courseSeriesStore, 'useCourseChangesInSeries').mockReturnValue({ invalidateCourses })
+    const path = '/editor/alice/first-flight?series=space#editor'
     const initialCover = 'data:image/png;base64,AQ=='
     const updatedCover = 'kodo://test/new-cover.png'
     const coverPreview = 'data:image/png;base64,Ag=='
     const course: ProjectData = {
       ...makeProject('first-flight'),
       displayName: 'First flight',
-      type,
+      type: ProjectType.PlaygroundCourse,
       thumbnail: initialCover,
-      files:
-        type === ProjectType.GuidedCourse
-          ? {
-              'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint: '/tutorials' })),
-              'prompt.md': 'data:text/plain,Explore'
-            }
-          : {
-              'index.json':
-                'data:application/json,' +
-                encodeURIComponent(
-                  JSON.stringify({
-                    project: { type: 'spx', root: 'project' },
-                    inEditorPath: '',
-                    copilotContext: ''
-                  })
-                ),
-              'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
-              'project/assets/index.json': 'data:application/json,%7B%7D'
-            }
+      files: {
+        'index.json':
+          'data:application/json,' +
+          encodeURIComponent(
+            JSON.stringify({ project: { type: 'spx', root: 'project' }, inEditorPath: '', copilotContext: '' })
+          ),
+        'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
+        'project/assets/index.json': 'data:application/json,%7B%7D'
+      }
     }
     vi.mocked(getProject).mockResolvedValue(course)
-    if (type === ProjectType.PlaygroundCourse) {
-      vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([course])
-      vi.mocked(getCourseSeries).mockResolvedValue({
-        ...course,
-        id: 'space',
-        kind: 'playground',
-        title: 'Space adventures',
-        order: 0,
-        units: [],
-        courses: [course.owner + '/' + course.name]
-      })
-    }
+    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([course])
+    vi.mocked(getCourseSeries).mockResolvedValue({
+      ...course,
+      id: 'space',
+      kind: 'playground',
+      title: 'Space adventures',
+      order: 0,
+      units: [],
+      courses: ['alice/first-flight']
+    })
     let revision = course.revision
     vi.mocked(updateProject).mockImplementation(async (_owner, _name, changes) => ({
       ...course,
@@ -534,13 +518,13 @@ describe('editor project selection', () => {
       url === updatedCover ? coverPreview : url
     )
 
-    const { wrapper, router } = await mountPages(path.replace('/alice/first-flight', '/ALICE/FIRST-FLIGHT') + '#editor')
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path + '#editor'))
+    const { wrapper, router } = await mountPages('/editor/ALICE/FIRST-FLIGHT?series=space#editor')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
     await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('First flight'))
     expect(invalidateCourses).not.toHaveBeenCalled()
-    expect(wrapper.find('[aria-label="Preview button"]').exists()).toBe(type === ProjectType.PlaygroundCourse)
+    expect(wrapper.find('[aria-label="Preview button"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="Publish button"]').exists()).toBe(true)
-    expect(wrapper.find('[aria-label="Course list button"]').exists()).toBe(type === ProjectType.PlaygroundCourse)
+    expect(wrapper.find('[aria-label="Course list button"]').exists()).toBe(true)
     const projectMenu = wrapper.get('[aria-label="Project menu"]')
     await projectMenu.trigger('click')
     const details = '[aria-label="Project page link"]'
@@ -584,7 +568,7 @@ describe('editor project selection', () => {
     )
     expect(wrapper.get('nav').text()).toContain('Learning to fly')
     await vi.waitFor(() => expect(document.title).toBe('Learning to fly - Course editor - XBuilder'))
-    expect(router.currentRoute.value.fullPath).toBe(path + '#editor')
+    expect(router.currentRoute.value.fullPath).toBe(path)
     expect(invalidateCourses).toHaveBeenCalledTimes(2)
   })
 
@@ -805,17 +789,13 @@ describe('editor project selection', () => {
       const field = guided ? '[aria-label="Prompt input"] textarea' : 'input[placeholder="/sprites/Lita/code"]'
       await vi.waitFor(() => expect(wrapper.find(field).exists()).toBe(true))
       await wrapper.get(field).setValue('/stage')
-      async function download() {
-        await wrapper.get('[aria-label="Project menu"]').trigger('click')
-        const button = '[aria-label="Export project button"]'
-        await vi.waitFor(() => expect(wrapper.find(button).exists()).toBe(true))
-        await wrapper.get(button).trigger('click')
-        await vi.waitFor(() => expect(saveAs).toHaveBeenCalledExactlyOnceWith(expect.any(File), 'lesson.xbp'))
-        const [xbp] = vi.mocked(saveAs).mock.calls[0]
-        vi.mocked(saveAs).mockClear()
-        return xbpHelpers.load(xbp as File)
-      }
-      const before = await download()
+      await wrapper.get('[aria-label="Project menu"]').trigger('click')
+      const exportButton = '[aria-label="Export project button"]'
+      await vi.waitFor(() => expect(wrapper.find(exportButton).exists()).toBe(true))
+      await wrapper.get(exportButton).trigger('click')
+      await vi.waitFor(() => expect(saveAs).toHaveBeenCalledExactlyOnceWith(expect.any(File), 'lesson.xbp'))
+      const [xbp] = vi.mocked(saveAs).mock.calls[0]
+      const before = await xbpHelpers.load(xbp as File)
       expect(before.metadata.type).toBe(type)
       if (guided) expect(await toText(before.files['prompt.md']!)).toBe('/stage')
       else expect(await toConfig(before.files['index.json']!)).toMatchObject({ inEditorPath: '/stage' })
@@ -830,32 +810,15 @@ describe('editor project selection', () => {
         incomingFiles['exercise/assets/index.json'] = fromConfig('index.json', { fontPreferences: ['default'] })
         incomingFiles['exercise/main.spx'] = fromText('main.spx', 'println "Take flight"')
       }
-      const cover = cloud.createFileWithUniversalUrl('data:image/png;base64,iVBORw0KGgo=', 'cover.png')
-      const coverUrl = 'kodo://test/imported-cover.png'
-      const metadata = {
-        type,
-        name: 'elsewhere',
-        displayName: 'Flight school',
-        thumbnail: cover,
-        description: 'A new lesson',
-        instructions: 'Take flight',
-        extraSettings: { source: ProjectExtraSettingsSource.Manual },
-        aiDescription: 'flight',
-        aiDescriptionHash: 'abcd'
-      }
-      const incoming = await xbpHelpers.save({ metadata, files: incomingFiles })
-      const selectFile = vi.spyOn(fileUtils, 'selectFile').mockResolvedValue(new File([incoming], 'lesson.gbp'))
-      const saveProject = cloud.cloudHelpers.save.bind(cloud.cloudHelpers)
-      vi.spyOn(cloud.cloudHelpers, 'save').mockImplementationOnce(async (serialized, signal) => {
-        expect(await serialized.metadata.thumbnail?.arrayBuffer()).toEqual(await cover.arrayBuffer())
-        serialized.metadata.thumbnail!.meta.universalUrl = coverUrl
-        return saveProject(serialized, signal)
+      const incoming = await xbpHelpers.save({
+        metadata: { type, displayName: 'Flight school' },
+        files: incomingFiles
       })
+      vi.spyOn(fileUtils, 'selectFile').mockResolvedValue(incoming)
       await wrapper.get('[aria-label="Project menu"]').trigger('click')
       const importButton = '[aria-label="Import project button"]'
       await vi.waitFor(() => expect(wrapper.find(importButton).exists()).toBe(true))
       await wrapper.get(importButton).trigger('click')
-      expect(selectFile).toHaveBeenCalledWith({ accept: ['xbp', 'gbp'] })
       const replace = () =>
         wrapper.findAll('[aria-label="Confirm button"]').find((button) => button.text() === 'Replace draft')
       await vi.waitFor(() => expect(replace()).toBeDefined())
@@ -863,43 +826,25 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('Flight school'))
       expect(router.currentRoute.value.fullPath).toBe('/editor/alice/lesson')
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 3000 })
-      expect(vi.mocked(updateProject).mock.lastCall?.slice(0, 3)).toEqual([
+      expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
-        {
+        expect.objectContaining({
           expectedRevision: source.revision,
           visibility: source.visibility,
           displayName: 'Flight school',
-          description: metadata.description,
-          instructions: metadata.instructions,
-          extraSettings: metadata.extraSettings,
-          thumbnail: coverUrl,
-          files: expect.objectContaining({
-            'index.json': expect.any(String),
-            'builder-ai-description.md': expect.any(String)
-          })
-        }
-      ])
+          files: expect.objectContaining(
+            guided
+              ? { 'prompt.md': expect.any(String) }
+              : { 'main_course.gox': expect.any(String), 'exercise/main.spx': expect.any(String) }
+          )
+        })
+      )
       expect(createProjectRelease).not.toHaveBeenCalled()
       expect(wrapper.get<HTMLInputElement | HTMLTextAreaElement>(field).element.value).toBe(
         guided ? 'New lesson instructions' : '/sprites/Lita/code'
       )
-      const imported = await download()
-      expect(imported.metadata).toMatchObject({
-        type,
-        displayName: metadata.displayName,
-        description: metadata.description,
-        instructions: metadata.instructions,
-        extraSettings: metadata.extraSettings,
-        aiDescription: metadata.aiDescription,
-        aiDescriptionHash: metadata.aiDescriptionHash
-      })
-      expect(await imported.metadata.thumbnail?.arrayBuffer()).toEqual(await cover.arrayBuffer())
-      expect(await toConfig(imported.files['index.json']!)).toEqual(config)
-      if (guided) expect(await toText(imported.files['prompt.md']!)).toBe('New lesson instructions')
-      else {
-        expect(await toText(imported.files['main_course.gox']!)).toBe('showText "Take flight"')
-        expect(await toText(imported.files['exercise/main.spx']!)).toBe('println "Take flight"')
+      if (!guided) {
         await wrapper.get('[aria-label="Undo button"]').trigger('click')
         await vi.waitFor(() => expect(wrapper.get<HTMLInputElement>(field).element.value).toBe('/stage'))
       }

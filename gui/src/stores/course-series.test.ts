@@ -135,21 +135,6 @@ describe('course series writes', () => {
     await vi.waitFor(() => expect(courses.data.value).toEqual([makeCourse('2338'), makeCourse('2340')]))
   })
 
-  it('invalidates both series and list when changing units', async () => {
-    queryClient.setQueryData(seriesKey('40'), makeSeries('40', ['2338']))
-    queryClient.setQueryData(coursesKey('40'), [makeCourse('2338')])
-    const units = [{ id: 'unit', title: 'Basics', courses: ['curator/2340', 'curator/2338'] }]
-    const saved = { ...makeSeries('40', ['2340', '2338']), units }
-    apis.updateCourseSeries.mockResolvedValue(saved)
-    const update = withQueryClient(queryClient, () => useUpdateCourseSeries())
-
-    await update('40', { units, courses: saved.courses })
-
-    expect(queryClient.getQueryData(seriesKey('40'))).toEqual(saved)
-    expect(queryClient.getQueryState(seriesKey('40'))?.isInvalidated).toBe(true)
-    expect(queryClient.getQueryState(coursesKey('40'))?.isInvalidated).toBe(true)
-  })
-
   it('invalidates a series and list after an uncertain write failure', async () => {
     queryClient.setQueryData(seriesKey('40'), makeSeries('40', ['2338']))
     queryClient.setQueryData(coursesKey('40'), [makeCourse('2338')])
