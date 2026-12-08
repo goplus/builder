@@ -115,7 +115,7 @@ describe('SpriteResourceGenDetail', () => {
     expect(item.hasMedia).toBe(true)
   })
 
-  it('renders costume preview over CheckerboardBackground, locks settings while saving, and handles finish errors', async () => {
+  it('renders costume preview on white, locks settings while saving, and handles finish errors', async () => {
     const { item, wrapper } = setupGen()
     expect.assert(item.gen instanceof CostumeGen)
     await item.gen.generate()
@@ -123,7 +123,8 @@ describe('SpriteResourceGenDetail', () => {
     renderableLoading.value = true
     await flushPromises()
 
-    expect(wrapper.findComponent(CheckerboardBackground).exists()).toBe(true)
+    expect(wrapper.findComponent(CheckerboardBackground).exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'UIImg' }).classes()).toContain('bg-white')
     expect(wrapper.findComponent({ name: 'UIImg' }).props('loading')).toBe(true)
 
     // Lock settings container while finishState is running.

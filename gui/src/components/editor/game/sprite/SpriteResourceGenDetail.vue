@@ -14,7 +14,6 @@ import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettings
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
-import CheckerboardBackground from './CheckerboardBackground.vue'
 
 const props = defineProps<{ item: SpriteResourceGen }>()
 const editorCtx = useEditorCtx()
@@ -134,8 +133,7 @@ const backToCurrentVersion = computed(() =>
       <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
       <template v-else>
         <template v-if="gen instanceof CostumeGen && gen.image != null">
-          <CheckerboardBackground class="absolute inset-0" />
-          <UIImg class="h-full w-full" :src="image" :loading="loadingImage" />
+          <UIImg class="h-full w-full bg-white" :src="image" :loading="loadingImage" />
         </template>
         <AnimationVideoPreview
           v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
