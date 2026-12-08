@@ -155,8 +155,10 @@ export class GameProject extends Disposable implements IProject {
     this.fonts.push(font)
   }
 
-  private aiDescription: string | null
-  private aiDescriptionHash: string | null
+  /** AI description generated from game content for AI interaction. */
+  aiDescription: string | null
+  /** Hash of game files when `aiDescription` was last generated. */
+  aiDescriptionHash: string | null
 
   removeSprite(id: string) {
     const idx = this.sprites.findIndex((s) => s.id === id)
@@ -394,6 +396,11 @@ export class GameProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
+  /** Flush any pending debounced thumbnail update. */
+  async flushThumbnail() {
+    await this.updateThumbnail.flush()
+  }
+
   constructor(owner?: string, name?: string, mutex = new Mutex()) {
     super()
     this.mutex = mutex
@@ -599,7 +606,7 @@ export class GameProject extends Disposable implements IProject {
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
       // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
       // For more details, see https://github.com/goplus/builder/issues/1807 .
-      await this.updateThumbnail.flush()
+      await this.flushThumbnail()
       if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
       return { metadata: this.exportMetadata(), files: this.exportFiles() }
     })

@@ -422,6 +422,22 @@ describe('Editing', () => {
     expect((await localCacheHelper.load())?.files['file1.txt']).toBe(latestFile)
   })
 
+  it('should schedule and flush a cloud save when explicitly marked dirty', async () => {
+    const project = makeProject()
+    const cloudHelpers = makeCloudHelpers()
+    const localCacheHelper = makeLocalCache()
+    const editing = makeEditing({ project, cloudHelpers, localCacheHelper })
+    editing.startEditing()
+
+    expect(editing.dirty).toBe(false)
+    editing.markDirty()
+    expect(editing.dirty).toBe(true)
+
+    await editing.flushSaving()
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+    expect(editing.dirty).toBe(false)
+  })
+
   it('should not trigger auto-save for effect-free mode', async () => {
     const project = makeProject({ owner: 'project-owner' })
     const cloudHelpers = makeCloudHelpers()

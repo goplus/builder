@@ -1,4 +1,6 @@
 import { updateProject, type UpdateProjectParams } from '@/apis/project'
+import type { File } from '@/models/common/file'
+import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import type { IProject, PartialMetadata } from '@/models/project'
 import type { Editing } from '@/components/editor/common/editing'
 
@@ -14,8 +16,11 @@ export function writeProject<T>(
 }
 
 export async function updateProjectMetadata(
-  project: Pick<IProject, 'owner' | 'name' | 'revision'>,
-  updates: Pick<UpdateProjectParams, 'name' | 'displayName' | 'visibility' | 'description' | 'instructions'>
+  project: Pick<IProject, 'owner' | 'name' | 'revision'> & { thumbnail?: File | null },
+  updates: Pick<
+    UpdateProjectParams,
+    'name' | 'displayName' | 'visibility' | 'description' | 'instructions' | 'thumbnail'
+  >
 ) {
   const { owner, name, revision } = project
   if (owner == null || name == null || revision == null) throw new Error('Project state is not loaded')
@@ -25,9 +30,18 @@ export async function updateProjectMetadata(
     name: saved.name,
     revision: saved.revision,
     updatedAt: saved.updatedAt,
+    ...(saved.releaseCount != null && { releaseCount: saved.releaseCount }),
     ...(updates.displayName != null && { displayName: saved.displayName }),
     ...(updates.visibility != null && { visibility: saved.visibility }),
     ...(updates.description != null && { description: saved.description }),
-    ...(updates.instructions != null && { instructions: saved.instructions })
+    ...(updates.instructions != null && { instructions: saved.instructions }),
+    ...(updates.thumbnail != null && {
+      thumbnail:
+        saved.thumbnail === ''
+          ? null
+          : project.thumbnail?.meta.universalUrl === saved.thumbnail
+            ? project.thumbnail
+            : createFileWithUniversalUrl(saved.thumbnail)
+    })
   }
 }

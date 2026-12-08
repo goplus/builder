@@ -374,7 +374,7 @@ describe('Project', () => {
 
     // Schedule the debounced update first, then flush it immediately for a deterministic assertion.
     project['updateThumbnail']()
-    await project['updateThumbnail'].flush()
+    await project.flushThumbnail()
     unbindScreenshotTaker()
 
     const { metadata } = await project.export()

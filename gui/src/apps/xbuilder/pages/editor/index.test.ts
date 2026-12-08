@@ -119,8 +119,6 @@ describe('editor', () => {
       })
     )
     await vi.waitFor(() => expect(editor.editing.dirty).toBe(true))
-    await editor.editing.flushSaving()
-    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
 
     async function clickPublish() {
       await wrapper.get('[aria-label="Project menu"]').trigger('click')
@@ -154,8 +152,8 @@ describe('editor', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
 
-    await vi.waitFor(() => expect(editor.project.revision).toBe(5))
-    expect(save).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(editor.project.revision).toBe(4))
+    expect(save).toHaveBeenCalledTimes(1)
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
     wrapper.unmount()
 

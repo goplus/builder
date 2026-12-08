@@ -3,12 +3,12 @@ import dayjs from 'dayjs'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
+import { isProjectUsingAIInteraction } from '@/utils/project'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
 import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudHelpers, saveFile } from '@/models/common/cloud'
 import type { GameProject } from '@/models/game/project'
-import { isProjectUsingAIInteraction } from '@/utils/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/common/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
@@ -16,7 +16,7 @@ import { updateProjectMetadata, writeProject } from '../write'
 
 const props = defineProps<{
   project: GameProject
-  editing?: Editing
+  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'markDirty' | 'writeToCloud'>
   visible: boolean
 }>()
 
@@ -75,21 +75,35 @@ function generateReleaseName() {
   return `v0.0.0+${build}`
 }
 
+let aiDescriptionDirty = false
+
 const handleSubmit = useMessageHandle(
   async () => {
     const { project, editing } = props
     const signal = project.getSignal()
     const { projectDescription, projectInstructions, releaseDescription } = form.value
-    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
+    if (isProjectUsingAIInteraction(project)) {
+      const prevHash = project.aiDescriptionHash
+      await project.ensureAIDescription(true, signal)
+      if (project.aiDescriptionHash !== prevHash) {
+        if (editing != null) editing.markDirty()
+        else aiDescriptionDirty = true
+      }
+    }
+    await editing?.flushSaving()
+    await project.flushThumbnail()
+    const thumbnail = project.thumbnail != null ? await saveFile(project.thumbnail, { signal }) : undefined
     await writeProject(project, editing, async (applyWriteMetadata) => {
-      // Export the full editor project (including unfinished generations) so publishing preserves them in cloud.
-      const serialized = await (editing?.project ?? project).export(signal)
-      const { metadata } = await cloudHelpers.save(serialized)
-      applyWriteMetadata(metadata)
+      if (editing == null && aiDescriptionDirty) {
+        const { metadata } = await cloudHelpers.save(await project.export(signal), signal)
+        applyWriteMetadata(metadata)
+        aiDescriptionDirty = false
+      }
       const updated = await updateProjectMetadata(project, {
         visibility: Visibility.Public,
         description: projectDescription,
-        instructions: projectInstructions
+        instructions: projectInstructions,
+        ...(thumbnail != null && { thumbnail })
       })
       applyWriteMetadata(updated)
       const { owner, name, revision } = updated
@@ -98,7 +112,10 @@ const handleSubmit = useMessageHandle(
         description: releaseDescription,
         expectedProjectRevision: revision
       })
-      applyWriteMetadata({ revision: release.projectRevision })
+      applyWriteMetadata({
+        revision: release.projectRevision,
+        releaseCount: (project.releaseCount ?? 0) + 1
+      })
     })
     emit('resolved')
   },
