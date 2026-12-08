@@ -19,6 +19,13 @@ const globalOptions = {
       template: '<div v-if="visible"><slot /></div>'
     },
     UIButton: { template: '<button><slot /></button>' },
+    UITooltip: {
+      name: 'UITooltip',
+      props: ['visible'],
+      emits: ['update:visible'],
+      template:
+        '<div @mouseleave="$emit(\'update:visible\', false)"><slot name="trigger" /><slot v-if="visible" /></div>'
+    },
     UIError: { props: ['retry'], template: '<div><slot /><button @click="retry">Retry</button></div>' },
     UILoading: true,
     UIIcon: true
@@ -199,6 +206,37 @@ describe('Course presentation', () => {
     expect(video.element.muted).toBe(false)
     expect(wrapper.get(`button[aria-label="${labels.soundOff}"]`).attributes('aria-pressed')).toBe('true')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
+    expect(wrapper.emitted('resolved')).toBeUndefined()
+  })
+
+  it.each([
+    { lang: 'en', on: 'Sound is on', off: 'Sound is off' },
+    { lang: 'zh', on: '声音已开启', off: '声音已关闭' }
+  ] as const)('describes the $lang sound state on focus and hover without interrupting playback', async (labels) => {
+    const { wrapper } = mountVideo(true, labels.lang)
+    await flushPromises()
+    const sound = wrapper.get('button[aria-pressed]')
+    const tooltip = wrapper.getComponent({ name: 'UITooltip' })
+    expect(sound.text()).toBe('')
+    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    await sound.trigger('focus')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.on)
+    expect(sound.attributes('aria-describedby')).toBe(wrapper.get('[role="tooltip"]').attributes('id'))
+    await sound.trigger('click')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
+    expect(wrapper.get('video').element.muted).toBe(true)
+    await sound.trigger('mouseenter')
+    await sound.trigger('blur')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
+    await sound.trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    expect(sound.attributes('aria-describedby')).toBeUndefined()
+    await tooltip.trigger('mouseleave')
+    await sound.trigger('mouseenter')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
+    await tooltip.trigger('mouseleave')
+    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    expect(HTMLMediaElement.prototype.play).not.toHaveBeenCalled()
     expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 

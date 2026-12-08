@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, useId } from 'vue'
 
+import { useContentSize } from '@/utils/dom'
 import { Cancelled } from '@/utils/exception'
 import { getFileMediaUrl } from '@/utils/media'
 import type { Video } from '@/models/tutorial/video'
-import { UIButton, UIError, UIIcon, UILoading, UIModal } from '@/components/ui'
+import { UIButton, UIError, UIIcon, UILoading, UIModal, UITooltip } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -26,6 +27,35 @@ const loading = ref(true)
 const needsPlay = ref(true)
 const muted = ref(false)
 const controller = new AbortController()
+const contentRef = ref<HTMLElement | null>(null)
+const continueButtonRef = ref<InstanceType<typeof UIButton> | null>(null)
+const soundButtonRef = ref<HTMLButtonElement | null>(null)
+const contentSize = useContentSize(contentRef)
+const continueButtonSize = useContentSize(() => continueButtonRef.value?.$el ?? null)
+const soundButtonSize = useContentSize(soundButtonRef)
+const soundTooltipId = useId()
+const soundTooltipHovered = ref(false)
+const soundTooltipFocused = ref(false)
+const soundTooltipDismissed = ref(false)
+const showSoundTooltip = computed(
+  () => (soundTooltipHovered.value || soundTooltipFocused.value) && !soundTooltipDismissed.value
+)
+const separateSoundRow = computed(() => {
+  if (contentSize.value == null || continueButtonSize.value == null || soundButtonSize.value == null) return false
+  const continueWidth = continueButtonRef.value?.$el.offsetWidth ?? 0
+  const soundWidth = soundButtonRef.value?.offsetWidth ?? 0
+  return (contentSize.value.width - continueWidth) / 2 < soundWidth + 12
+})
+
+function onSoundFocus() {
+  soundTooltipFocused.value = true
+  soundTooltipDismissed.value = false
+}
+
+function onSoundMouseenter() {
+  soundTooltipHovered.value = true
+  soundTooltipDismissed.value = false
+}
 
 function dismiss() {
   videoElement.value?.pause()
@@ -88,7 +118,43 @@ onBeforeUnmount(() => {
     :close-on-esc="false"
     :radar="{ name: 'course-video', desc: 'Course-local instructional video' }"
   >
-    <div class="flex flex-col items-center gap-5 p-6">
+    <div
+      ref="contentRef"
+      class="course-video-content relative flex flex-col items-center gap-5 p-6"
+      :class="{ 'pb-29!': separateSoundRow }"
+    >
+      <UITooltip
+        v-if="src != null && !failed"
+        :visible="showSoundTooltip"
+        :delay="0"
+        placement="bottom"
+        @update:visible="soundTooltipHovered = $event"
+      >
+        <template #trigger>
+          <button
+            ref="soundButtonRef"
+            v-radar="{
+              name: 'course-video-sound',
+              label: $t(muted ? { en: 'Turn sound on', zh: '打开声音' } : { en: 'Turn sound off', zh: '关闭声音' }),
+              desc: 'Turn the Course video sound on or off'
+            }"
+            type="button"
+            class="absolute right-6 bottom-6 flex size-10 cursor-pointer appearance-none items-center justify-center rounded-md border-0 bg-transparent p-0 text-grey-800 transition-colors hover:bg-grey-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+            :aria-pressed="!muted"
+            v-bind="showSoundTooltip ? { 'aria-describedby': soundTooltipId } : {}"
+            @mouseenter="onSoundMouseenter"
+            @focus="onSoundFocus"
+            @blur="soundTooltipFocused = false"
+            @keydown.esc.stop.prevent="soundTooltipDismissed = true"
+            @click="muted = !muted"
+          >
+            <UIIcon :type="muted ? 'volumeOff' : 'volumeUp'" class="size-5" />
+          </button>
+        </template>
+        <span :id="soundTooltipId" role="tooltip" @mouseenter="soundTooltipHovered = true">
+          {{ $t(muted ? { en: 'Sound is off', zh: '声音已关闭' } : { en: 'Sound is on', zh: '声音已开启' }) }}
+        </span>
+      </UITooltip>
       <div
         class="relative flex max-w-full items-center justify-center overflow-hidden rounded-md bg-grey-300"
         :style="{ aspectRatio: videoAspectRatio, width: `calc(65vh * ${videoAspectRatio})` }"
@@ -115,20 +181,6 @@ onBeforeUnmount(() => {
           @error="failed = true"
         ></video>
         <button
-          v-if="src != null && !failed"
-          v-radar="{
-            name: 'course-video-sound',
-            label: $t(muted ? { en: 'Turn sound on', zh: '打开声音' } : { en: 'Turn sound off', zh: '关闭声音' }),
-            desc: 'Turn the Course video sound on or off'
-          }"
-          type="button"
-          class="absolute right-3 top-3 flex size-8 appearance-none items-center justify-center rounded-full border border-solid border-grey-500 bg-grey-100 p-0 text-grey-800 hover:bg-grey-300"
-          :aria-pressed="!muted"
-          @click="muted = !muted"
-        >
-          <UIIcon :type="muted ? 'volumeOff' : 'volumeUp'" class="size-5" />
-        </button>
-        <button
           v-if="src != null && needsPlay && !failed && !loading"
           v-radar="{
             name: 'course-video-play',
@@ -143,6 +195,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <UIButton
+        ref="continueButtonRef"
         v-radar="{ name: 'course-continue', desc: 'Close the video and continue the Course' }"
         size="large"
         @click="dismiss"
@@ -152,3 +205,12 @@ onBeforeUnmount(() => {
     </div>
   </UIModal>
 </template>
+
+<style scoped>
+/* Keep a flipped tooltip below the video in short windows. */
+@media (max-height: 400px) {
+  .course-video-content {
+    padding-bottom: 116px;
+  }
+}
+</style>
