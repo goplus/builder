@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { isDeveloperMode } from '@/utils/developer-mode'
 import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
+import { selectDirectory } from '@/utils/file'
 import { useI18n } from '@/utils/i18n'
 import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
 import { AssetType } from '@/apis/asset'
@@ -10,6 +12,7 @@ import { useSignedIn } from '@/stores/user'
 import { UIButton, UIDropdown, UIMenu, UIMenuGroup, UIMenuItem, UITooltip } from '@/components/ui'
 import { useAssetLibraryManagement } from '@/components/asset'
 import { useSendFeedback } from '@/components/feedback'
+import { useLocalSpxRuntimeSelection } from '@/components/project/game/runner/local-runtime-selection'
 import enSvg from './icons/en.svg?raw'
 import zhSvg from './icons/zh.svg?raw'
 
@@ -46,6 +49,13 @@ function handleCourseManagement() {
 }
 
 const sendFeedback = useMessageHandle(useSendFeedback()).fn
+
+const localRuntime = useLocalSpxRuntimeSelection()
+const loadLocalRuntime = useMessageHandle(
+  (files: File[]) => localRuntime?.load(files),
+  { en: 'Failed to load local runtime', zh: '加载本地运行时失败' },
+  { en: 'Local runtime loaded.', zh: '已加载本地运行时。' }
+).fn
 
 async function handleSignOut() {
   await signedIn.signOut()
@@ -130,6 +140,24 @@ async function handleSignOut() {
       <UIMenuGroup v-if="canUseAdminConsole">
         <UIMenuItem @click="handleAdminConsole">
           {{ $t({ en: 'Admin console', zh: '管理后台' }) }}
+        </UIMenuItem>
+      </UIMenuGroup>
+      <UIMenuGroup v-if="localRuntime != null && (isDeveloperMode || localRuntime.runtime.value != null)">
+        <UIMenuItem
+          v-if="isDeveloperMode"
+          v-radar="{ name: 'load-local-runtime', desc: 'Choose a local spx runtime folder' }"
+          :disabled="localRuntime.isLoading.value"
+          @click="selectDirectory(loadLocalRuntime)"
+        >
+          {{ $t({ en: 'Load local runtime...', zh: '加载本地运行时...' }) }}
+        </UIMenuItem>
+        <UIMenuItem
+          v-if="localRuntime.runtime.value != null"
+          v-radar="{ name: 'use-default-runtime', desc: 'Restore the published spx runtime' }"
+          :disabled="localRuntime.isLoading.value"
+          @click="localRuntime.reset"
+        >
+          {{ $t({ en: 'Use default runtime', zh: '使用默认运行时' }) }}
         </UIMenuItem>
       </UIMenuGroup>
       <UIMenuGroup>

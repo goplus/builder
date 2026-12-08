@@ -12,12 +12,11 @@ function getProjectRunnerBaseUrl() {
   return `/spx_${spxVersion}`
 }
 
-function getProjectRunnerAssetURLs() {
-  const runnerBaseUrl = getProjectRunnerBaseUrl()
+function getProjectRunnerAssetURLs(localRuntimeBaseUrl: string | null = null) {
+  const runnerBaseUrl = localRuntimeBaseUrl ?? getProjectRunnerBaseUrl()
   return {
     // TODO: include these assets as "static asset" to generate immutable URLs
-    'engineres.zip': `${runnerBaseUrl}/engineres.zip`,
-    'ispx.wasm': ispxWasmUrl,
+    'ispx.wasm': localRuntimeBaseUrl == null ? ispxWasmUrl : `${runnerBaseUrl}/ispx.wasm`,
     'engine.wasm': `${runnerBaseUrl}/engine.wasm`,
     'engine.zip': `${runnerBaseUrl}/engine.zip`
   }
@@ -164,12 +163,17 @@ import { client } from '@/apis/common'
 import errorBgUrl from './error-bg.svg'
 import { parseSpxLog, type SpxExecutionLocation, type SpxLog } from './spx-log'
 
-const runnerBaseUrl = getProjectRunnerBaseUrl()
+const props = defineProps<{
+  project: GameProject
+  trackExecutionLocation?: boolean
+  /** Changing this URL requires remounting the runner. */
+  localRuntimeBaseUrl?: string | null
+}>()
+
+const runnerBaseUrl = props.localRuntimeBaseUrl ?? getProjectRunnerBaseUrl()
 const runnerUrl = new URL(`${runnerBaseUrl}/runner.html`, import.meta.url).href
 const aiInteractionEndpoint = client.urlFor('/ai-interaction').toString()
-const assetURLs = getProjectRunnerAssetURLs()
-
-const props = defineProps<{ project: GameProject; trackExecutionLocation?: boolean }>()
+const assetURLs = getProjectRunnerAssetURLs(props.localRuntimeBaseUrl)
 
 const emit = defineEmits<{
   /** Emitted right before the project's code starts running, so before any of its logs or its exit. */
@@ -412,10 +416,6 @@ defineExpose({
     if (iframeWindow == null) return
     await iframeWindow.stopGame()
     state.value = { type: 'initial' }
-  },
-  async rerun() {
-    await this.stop()
-    return this.run()
   }
 })
 </script>

@@ -105,6 +105,21 @@ export function selectFiles(options?: FileSelectOptions) {
   return _selectFile({ ...options, multiple: true })
 }
 
+/**
+ * Call `onSelect` when the browser returns the files from a directory.
+ * Dismissing the folder confirmation can leave the input without a cancel event.
+ */
+export function selectDirectory(onSelect: (files: globalThis.File[]) => void) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.setAttribute('webkitdirectory', '')
+  input.onchange = () => {
+    const files = input.files
+    if (files != null && files.length > 0) onSelect(Array.from(files))
+  }
+  input.click()
+}
+
 /** Get audio exts of formats that current browser support (to decode / play) */
 export async function getSupportedAudioExts() {
   // `audio.canPlayType` seems to be more reliable than `MediaRecorder.isTypeSupported` & `navigator.mediaCapabilities.decodingInfo`
