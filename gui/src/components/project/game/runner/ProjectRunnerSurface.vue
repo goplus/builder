@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { timeout, untilNotNull } from '@/utils/utils'
-import { useMessageHandle } from '@/utils/exception'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { timeout } from '@/utils/utils'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
 import { UIButton, UITooltip } from '@/components/ui'
+import { useLocalSpxRuntimeSelection } from './local-runtime-selection'
 import ProjectRunner from './ProjectRunner.vue'
 import type { SpxExecutionLocation, SpxLog } from './spx-log'
 
@@ -45,6 +46,10 @@ const emit = defineEmits<{
 }>()
 
 const runnerRef = ref<InstanceType<typeof ProjectRunner>>()
+const localRuntimeSelection = useLocalSpxRuntimeSelection()
+const runnerRuntime = shallowRef(localRuntimeSelection?.runtime.value ?? null)
+let releaseRunnerRuntime = runnerRuntime.value?.retain() ?? null
+onUnmounted(() => void releaseRunnerRuntime?.())
 const rootRef = ref<HTMLDivElement>()
 const wrapperRef = ref<HTMLDivElement>()
 const overlayActive = ref(false)
@@ -332,17 +337,17 @@ onMounted(() => {
 
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
 
-const handleInternalRun = useMessageHandle(() => runnerRef.value?.run(), {
+const handleInternalRun = useMessageHandle(run, {
   en: 'Failed to run project',
   zh: '运行项目失败'
 })
 
-const handleInternalRerun = useMessageHandle(() => runnerRef.value?.rerun(), {
+const handleInternalRerun = useMessageHandle(rerun, {
   en: 'Failed to rerun project',
   zh: '重新运行项目失败'
 })
 
-const handleInternalStop = useMessageHandle(() => runnerRef.value?.stop(), {
+const handleInternalStop = useMessageHandle(stop, {
   en: 'Failed to stop project',
   zh: '停止项目失败'
 })
@@ -382,22 +387,37 @@ function closeFullscreen() {
   emit('update:fullscreen', false)
 }
 
-defineExpose({
-  async run() {
-    const runner = await untilNotNull(runnerRef)
-    return runner.run()
-  },
-  async stop() {
-    const runner = runnerRef.value
-    if (runner == null) throw new Error('Runner is not available')
-    return runner.stop()
-  },
-  async rerun() {
-    const runner = runnerRef.value
-    if (runner == null) throw new Error('Runner is not available')
-    return runner.rerun()
+function getRunner() {
+  const runner = runnerRef.value
+  if (runner == null) throw new Cancelled('Preview closed')
+  return runner
+}
+
+async function run() {
+  let runner = getRunner()
+  const selected = localRuntimeSelection?.runtime.value ?? null
+  if (selected !== runnerRuntime.value) {
+    const releasePrevious = releaseRunnerRuntime
+    releaseRunnerRuntime = selected?.retain() ?? null
+    runnerRuntime.value = selected
+    // Wait for the old runner iframe to unmount before releasing its runtime.
+    await nextTick()
+    void releasePrevious?.()
+    runner = getRunner()
   }
-})
+  return runner.run()
+}
+
+async function stop() {
+  return getRunner().stop()
+}
+
+async function rerun() {
+  await stop()
+  return run()
+}
+
+defineExpose({ run, stop, rerun })
 </script>
 
 <template>
@@ -477,8 +497,10 @@ defineExpose({
       </div>
       <div class="runner-area">
         <ProjectRunner
+          :key="runnerRuntime?.baseUrl"
           ref="runnerRef"
           :track-execution-location="props.trackExecutionLocation"
+          :local-runtime-base-url="runnerRuntime?.baseUrl ?? null"
           class="runner"
           :project="project"
           @start="emit('start')"

@@ -27,6 +27,7 @@ import BrowserVersionReminder from '@/components/app/browser-check/BrowserVersio
 import UpdateNotificationWrapper from '@/components/app/update-check/UpdateNotificationWrapper.vue'
 import CopilotRoot from '@/components/copilot/CopilotRoot.vue'
 import CopilotUI from '@/components/copilot/CopilotUI.vue'
+import { useProvideLocalSpxRuntimeSelection } from '@/components/project/game/runner/local-runtime-selection'
 import TutorialRoot from '@/components/tutorials/TutorialRoot.vue'
 import { SpotlightUI } from '@/utils/spotlight'
 import { useI18n } from '@/utils/i18n'
@@ -42,4 +43,6 @@ const i18n = useI18n()
 const config = computed<Config>(() => getUIConfig(i18n))
 
 const routeReadiness = createReadinessScope()
+
+useProvideLocalSpxRuntimeSelection()
 </script>
