@@ -4,4 +4,3 @@ allowBuilds:
   vue-demi: true
 minimumReleaseAgeExclude:
   - '@xgo-pkgs/spx'
-  - fflate@0.8.4
