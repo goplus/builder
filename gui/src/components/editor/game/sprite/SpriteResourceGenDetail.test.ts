@@ -24,7 +24,7 @@ initDayjs()
 const i18n = createI18n({ lang: 'en' })
 const finishMock = vi.fn()
 const messageErrorMock = vi.fn()
-const renderableImage = ref<string | null>('blob:preview')
+const renderableImageElement = ref<HTMLImageElement | null>(null)
 const renderableLoading = ref(false)
 
 vi.mock('../EditorContextProvider.vue', () => ({
@@ -32,7 +32,12 @@ vi.mock('../EditorContextProvider.vue', () => ({
 }))
 
 vi.mock('@/utils/img-rendering', () => ({
-  useRenderableImageUrl: () => [renderableImage, renderableLoading]
+  useRenderableImage: () => [renderableImageElement, renderableLoading]
+}))
+
+vi.mock('@/utils/dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/dom')>()),
+  useContentSize: () => ref({ width: 640, height: 480 })
 }))
 
 vi.mock('@/components/ui', async (importOriginal) => ({
@@ -89,7 +94,7 @@ describe('SpriteResourceGenDetail', () => {
     mockSaveFile()
     finishMock.mockReset()
     messageErrorMock.mockReset()
-    renderableImage.value = 'blob:preview'
+    renderableImageElement.value = { src: 'blob:preview', naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement
     renderableLoading.value = false
     vi.spyOn(fileHelpers, 'getImageSize').mockResolvedValue({ width: 512, height: 512 })
   })
@@ -119,11 +124,14 @@ describe('SpriteResourceGenDetail', () => {
     const { item, wrapper } = setupGen()
     expect.assert(item.gen instanceof CostumeGen)
     await item.gen.generate()
-    renderableImage.value = null
+    renderableImageElement.value = null
     renderableLoading.value = true
     await flushPromises()
 
     expect(wrapper.findComponent(CheckerboardBackground).exists()).toBe(false)
+    const preview = wrapper.get('.bg-white').element.parentElement!
+    expect(preview.style.width).toBe('480px')
+    expect(preview.style.height).toBe('480px')
     expect(wrapper.findComponent({ name: 'UIImg' }).classes()).toContain('bg-white')
     expect(wrapper.findComponent({ name: 'UIImg' }).props('loading')).toBe(true)
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from '@/utils/i18n'
+import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
-import { useRenderableImageUrl } from '@/utils/img-rendering'
+import { useRenderableImage } from '@/utils/img-rendering'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, useConfirmDialog } from '@/components/ui'
@@ -30,7 +31,21 @@ const failedFinish = computed(() =>
     ? gen.value.finishState
     : null
 )
-const [image, loadingImage] = useRenderableImageUrl(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
+const preview = ref<HTMLElement | null>(null)
+const previewSize = useContentSize(preview)
+const [image, loadingImage] = useRenderableImage(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
+const previewStyle = computed(() => {
+  if (!(gen.value instanceof CostumeGen) || (gen.value.image == null && phase.value.status !== 'running')) {
+    return { width: '100%', maxWidth: '640px', height: '100%' }
+  }
+  const width = Math.max(80, Math.min(640, (previewSize.value?.width ?? 0) - 48))
+  const height = Math.max(80, previewSize.value?.height ?? 0)
+  const ratio = image.value == null ? 1 : image.value.naturalWidth / image.value.naturalHeight
+  return {
+    width: `${Math.min(width, height * ratio)}px`,
+    height: `${Math.min(height, width / ratio)}px`
+  }
+})
 
 const handleFinish = useMessageHandle(async () => {
   const item = props.item
@@ -129,48 +144,54 @@ const backToCurrentVersion = computed(() =>
         </div>
       </template>
     </div>
-    <div class="relative w-full max-w-160 min-h-32 flex-1 overflow-hidden rounded-md">
-      <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
-      <template v-else>
-        <template v-if="gen instanceof CostumeGen && gen.image != null">
-          <UIImg class="h-full w-full bg-white" :src="image" :loading="loadingImage" />
+    <div ref="preview" class="flex w-full min-h-32 flex-1 items-center justify-center">
+      <div class="relative overflow-hidden rounded-md" :style="previewStyle">
+        <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
+        <template v-else>
+          <template v-if="gen instanceof CostumeGen && gen.image != null">
+            <UIImg class="h-full w-full bg-white" :src="image?.src ?? null" :loading="loadingImage" />
+          </template>
+          <AnimationVideoPreview
+            v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
+            :key="`${item.id}:${item.index}:${item.versions.length}`"
+            controls-below
+            :inert="finishing"
+            :video="gen.video"
+            :frames-config="gen.framesConfig"
+            @update:frames-config="gen.setFramesConfig($event)"
+          />
+          <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
+            <template #default />
+          </UIEmpty>
+          <GenLoading v-if="gen instanceof CostumeGen && phase.status === 'running'" cover>
+            {{ $t({ en: 'Generating costume...', zh: '正在生成造型...' }) }}
+            {{ phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
+          </GenLoading>
+          <GenerationGameLoading
+            v-else-if="!(gen instanceof CostumeGen)"
+            cover
+            :visible="phase.status === 'running'"
+            :completed="phase.status === 'finished'"
+          >
+            {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+            {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
+          </GenerationGameLoading>
+          <GenLoading v-if="gen.finishState.status === 'running'" cover>{{
+            $t(
+              gen instanceof CostumeGen
+                ? { en: 'Saving costume...', zh: '正在保存造型...' }
+                : { en: 'Saving animation...', zh: '正在保存动画...' }
+            )
+          }}</GenLoading>
+          <UIError
+            v-else-if="failedFinish != null"
+            cover
+            :retry="handleFinish.fn"
+            :back="() => gen.resetFinishState()"
+            >{{ $t(failedFinish.error.userMessage) }}</UIError
+          >
         </template>
-        <AnimationVideoPreview
-          v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
-          :key="`${item.id}:${item.index}:${item.versions.length}`"
-          controls-below
-          :inert="finishing"
-          :video="gen.video"
-          :frames-config="gen.framesConfig"
-          @update:frames-config="gen.setFramesConfig($event)"
-        />
-        <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
-          <template #default />
-        </UIEmpty>
-        <GenLoading v-if="gen instanceof CostumeGen && phase.status === 'running'" cover>
-          {{ $t({ en: 'Generating costume...', zh: '正在生成造型...' }) }}
-          {{ phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
-        </GenLoading>
-        <GenerationGameLoading
-          v-else-if="!(gen instanceof CostumeGen)"
-          cover
-          :visible="phase.status === 'running'"
-          :completed="phase.status === 'finished'"
-        >
-          {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
-          {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
-        </GenerationGameLoading>
-        <GenLoading v-if="gen.finishState.status === 'running'" cover>{{
-          $t(
-            gen instanceof CostumeGen
-              ? { en: 'Saving costume...', zh: '正在保存造型...' }
-              : { en: 'Saving animation...', zh: '正在保存动画...' }
-          )
-        }}</GenLoading>
-        <UIError v-else-if="failedFinish != null" cover :retry="handleFinish.fn" :back="() => gen.resetFinishState()">{{
-          $t(failedFinish.error.userMessage)
-        }}</UIError>
-      </template>
+      </div>
     </div>
     <div class="w-full max-w-160 shrink-0" :inert="finishing">
       <p
