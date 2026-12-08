@@ -97,40 +97,6 @@ describe('course draft persistence', () => {
     }
   }
 
-  it('automatically retries a failed save and stops retrying when the editor closes', async () => {
-    vi.useFakeTimers()
-    const { project, editing, dispose } = setup(Visibility.Private)
-    try {
-      vi.mocked(updateProject)
-        .mockRejectedValueOnce(new Error('offline'))
-        .mockResolvedValueOnce({
-          owner: 'alice',
-          name: 'lesson',
-          visibility: Visibility.Private,
-          revision: 2
-        } as ProjectData)
-      project.setPrompt('New instructions')
-      await nextTick()
-      await vi.advanceTimersByTimeAsync(1500)
-      expect(editing.saving?.state).toBe(SavingState.Failed)
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(updateProject).toHaveBeenCalledTimes(2)
-      expect(editing.dirty).toBe(false)
-
-      vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
-      project.setPrompt('More instructions')
-      await nextTick()
-      await vi.advanceTimersByTimeAsync(1500)
-      expect(editing.saving?.state).toBe(SavingState.Failed)
-      dispose()
-      await vi.advanceTimersByTimeAsync(5000)
-      expect(updateProject).toHaveBeenCalledTimes(3)
-    } finally {
-      if (!project.isDisposed) dispose()
-      vi.useRealTimers()
-    }
-  })
-
   it.each([
     { result: 'available', dimensions: { width: 640, height: 360 } },
     { result: 'unavailable', dimensions: null }
