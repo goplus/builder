@@ -347,6 +347,24 @@ describe('Editing', () => {
     expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
   })
 
+  it('should not save again when scheduled timer fires after flushSaving completes', async () => {
+    const project = makeProject()
+    const cloudHelpers = makeCloudHelpers()
+    const localCacheHelper = makeLocalCache()
+    const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
+    editing.startEditing()
+
+    project.setFile('file1.txt', mockFile('file1.txt updated'))
+    await flushPromises()
+    await editing.flushSaving()
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+
+    vi.advanceTimersByTime(autoSaveToCloudDelay)
+    await flushPromises()
+    expect(localCacheHelper.save).toHaveBeenCalledTimes(0)
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(1)
+  })
+
   it.each([false, true])('should use the committed revision of a superseded save (cached: %s)', async (cached) => {
     const project = makeProject()
     project.revision = 1

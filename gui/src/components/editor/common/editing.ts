@@ -91,6 +91,7 @@ export class Saving {
   private saveToCloudPromise: Promise<void> | null = null
 
   private saveToCloud(): Promise<void> {
+    if (this.stateRef.value === SavingState.Completed) return Promise.resolve()
     if (this.saveToCloudPromise != null) return this.saveToCloudPromise
     const promise = this.saveToCloudOnce()
       .catch(async (error) => {

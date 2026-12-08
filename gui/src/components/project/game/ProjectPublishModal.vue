@@ -88,16 +88,19 @@ const handleSubmit = useMessageHandle(
       if (project.aiDescriptionHash !== prevHash) aiDescriptionDirty = true
     }
     const willSavePending = editing?.dirty === true && editing.saving?.state === SavingState.Pending
+    // Flush pending editor saves (including unfinished generations) before updating metadata and creating the release.
     await editing?.flushSaving()
     if (willSavePending) aiDescriptionDirty = false
-    await project.flushThumbnail()
-    const thumbnail = project.thumbnail != null ? await saveFile(project.thumbnail, { signal }) : undefined
     await writeProject(project, editing, async (applyWriteMetadata) => {
+      let thumbnail: string | undefined
       if (aiDescriptionDirty) {
         const serialized = await (editing?.project ?? project).export(signal)
         const { metadata } = await cloudHelpers.save(serialized, signal)
         applyWriteMetadata(metadata)
         aiDescriptionDirty = false
+      } else {
+        await project.flushThumbnail()
+        if (project.thumbnail != null) thumbnail = await saveFile(project.thumbnail, { signal })
       }
       const updated = await updateProjectMetadata(project, {
         visibility: Visibility.Public,

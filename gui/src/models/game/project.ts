@@ -130,6 +130,10 @@ export class GameProject extends Disposable implements IProject {
   likeCount?: number
   releaseCount?: number
   remixCount?: number
+  /** AI description generated from game content for AI interaction. */
+  aiDescription: string | null
+  /** Hash of game files when `aiDescription` was last generated. */
+  aiDescriptionHash: string | null
   maxFPS?: number
 
   stage: Stage
@@ -154,11 +158,6 @@ export class GameProject extends Disposable implements IProject {
     if (this.fonts.some((item) => item.name === font.name)) throw new Error(`font ${font.name} already exists`)
     this.fonts.push(font)
   }
-
-  /** AI description generated from game content for AI interaction. */
-  aiDescription: string | null
-  /** Hash of game files when `aiDescription` was last generated. */
-  aiDescriptionHash: string | null
 
   removeSprite(id: string) {
     const idx = this.sprites.findIndex((s) => s.id === id)
