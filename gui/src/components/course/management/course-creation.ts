@@ -10,7 +10,7 @@ import {
   type AddProjectParams,
   type ProjectData
 } from '@/apis/project'
-import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
+import { getTutorialCourse, type TutorialCourse } from '@/apis/course-series'
 import type { UpdateCourseSeries } from '@/stores/course-series'
 import { toUnitsParams } from './units'
 
@@ -25,7 +25,7 @@ export class CourseCreation {
 
   constructor(
     private courseSeriesID: string,
-    private updateCourseSeries: UpdateCourseSeries,
+    private updateTutorialCourse: UpdateCourseSeries,
     /** The unit to add the course to, in a series divided into units. */
     private unitID: string | null = null
   ) {}
@@ -35,14 +35,16 @@ export class CourseCreation {
   }
 
   /** Create the course from what `getParams` gives, unless an earlier run already did, then add it to the series. */
-  async run(getParams: () => Promise<AddProjectParams>): Promise<{ course: ProjectData; courseSeries: CourseSeries }> {
+  async run(
+    getParams: () => Promise<AddProjectParams>
+  ): Promise<{ course: ProjectData; courseSeries: TutorialCourse }> {
     if (this.created == null) this.created = await addProject(await getParams())
     const course = this.created
     try {
       const courseSeries = await appendCourseToSeries(
         this.courseSeriesID,
         stringifyProjectFullName(course.owner, course.name),
-        this.updateCourseSeries,
+        this.updateTutorialCourse,
         this.unitID
       )
       this.added = true
@@ -82,15 +84,15 @@ export class CourseCreation {
 export async function appendCourseToSeries(
   courseSeriesID: string,
   courseFullName: string,
-  updateCourseSeries: UpdateCourseSeries,
+  updateTutorialCourse: UpdateCourseSeries,
   unitID: string | null = null
-): Promise<CourseSeries> {
-  const current = await getCourseSeries(courseSeriesID)
+): Promise<TutorialCourse> {
+  const current = await getTutorialCourse(courseSeriesID)
   if (current.courses.includes(courseFullName)) return current
   if (current.units.length === 0) {
-    return updateCourseSeries(courseSeriesID, { courses: [...current.courses, courseFullName] })
+    return updateTutorialCourse(courseSeriesID, { courses: [...current.courses, courseFullName] })
   }
   const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
   const units = current.units.map((u) => (u === unit ? { ...u, courses: [...u.courses, courseFullName] } : u))
-  return updateCourseSeries(courseSeriesID, toUnitsParams(units, current.units))
+  return updateTutorialCourse(courseSeriesID, toUnitsParams(units, current.units))
 }

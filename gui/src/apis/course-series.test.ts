@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { client } from './common'
 import {
-  addCourseSeries,
-  deleteCourseSeries,
-  getCourseSeries,
-  listAllCourseSeriesCourses,
-  listCourseSeries,
-  listSignedInUserCourseSeries,
-  updateCourseSeries,
-  type CourseSeries
+  addTutorialCourse,
+  deleteTutorialCourse,
+  getTutorialCourse,
+  listAllTutorialCourseLessons,
+  listTutorialCourses,
+  listSignedInUserTutorialCourses,
+  updateTutorialCourse,
+  type TutorialCourse
 } from './course-series'
 
-function makeSeries(kind: CourseSeries['kind']): CourseSeries {
+function makeSeries(kind: TutorialCourse['kind']): TutorialCourse {
   return {
     id: 'series/a',
     owner: 'teacher',
@@ -27,27 +27,27 @@ function makeSeries(kind: CourseSeries['kind']): CourseSeries {
   }
 }
 
-function makeApiSeries({ courses, units, ...series }: CourseSeries) {
-  return { ...series, projects: courses, units: units.map(({ courses, ...unit }) => ({ ...unit, projects: courses })) }
+function makeApiSeries({ courses, units, ...series }: TutorialCourse) {
+  return { ...series, lessons: courses, units: units.map(({ courses, ...unit }) => ({ ...unit, lessons: courses })) }
 }
 
 describe('Course Series APIs', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it.each(['guided', 'playground'] as const)(
-    'loads a %s series with an encoded ID and ordered project full names',
+    'loads a %s series with an encoded ID and ordered lesson project full names',
     async (kind) => {
       const series = makeSeries(kind)
       const get = vi.spyOn(client, 'get').mockResolvedValue(makeApiSeries(series))
       const signal = new AbortController().signal
-      await expect(getCourseSeries(series.id, signal)).resolves.toEqual(series)
-      expect(get).toHaveBeenCalledWith('/course-project-series/series%2Fa', undefined, { signal })
+      await expect(getTutorialCourse(series.id, signal)).resolves.toEqual(series)
+      expect(get).toHaveBeenCalledWith('/tutorials/courses/series%2Fa', undefined, { signal })
     }
   )
 
   it.each([
-    { list: listCourseSeries, path: '/course-project-series' },
-    { list: listSignedInUserCourseSeries, path: '/user/course-project-series' }
+    { list: listTutorialCourses, path: '/tutorials/courses' },
+    { list: listSignedInUserTutorialCourses, path: '/user/tutorials/courses' }
   ])('loads a page from $path with both series kinds', async ({ list, path }) => {
     const result = { total: 10, data: [makeSeries('guided'), makeSeries('playground')] }
     const get = vi.spyOn(client, 'get').mockResolvedValue({ ...result, data: result.data.map(makeApiSeries) })
@@ -57,7 +57,7 @@ describe('Course Series APIs', () => {
     expect(get).toHaveBeenCalledWith(path, params, { signal })
   })
 
-  it('sends ordered projects and units when creating a series', async () => {
+  it('sends ordered lessons and units when creating a series', async () => {
     const series = makeSeries('guided')
     const { kind, title, thumbnail, description, courses, order, units } = series
     const response = makeApiSeries(series)
@@ -65,11 +65,11 @@ describe('Course Series APIs', () => {
     const signal = new AbortController().signal
 
     await expect(
-      addCourseSeries({ kind, title, thumbnail, description, courses, order, units }, signal)
+      addTutorialCourse({ kind, title, thumbnail, description, courses, order, units }, signal)
     ).resolves.toEqual(series)
     expect(post).toHaveBeenCalledWith(
-      '/user/course-project-series',
-      { kind, title, thumbnail, description, projects: response.projects, order, units: response.units },
+      '/user/tutorials/courses',
+      { kind, title, thumbnail, description, lessons: response.lessons, order, units: response.units },
       { signal }
     )
   })
@@ -77,19 +77,19 @@ describe('Course Series APIs', () => {
   it('updates series metadata without sending membership and preserves an explicit empty order', async () => {
     const series = makeSeries('playground')
     const patch = vi.spyOn(client, 'patch').mockResolvedValue(makeApiSeries(series))
-    const path = '/course-project-series/series%2Fa'
+    const path = '/tutorials/courses/series%2Fa'
     const signal = new AbortController().signal
 
-    await updateCourseSeries(series.id, { title: 'New title' }, signal)
+    await updateTutorialCourse(series.id, { title: 'New title' }, signal)
     expect(patch).toHaveBeenLastCalledWith(path, { title: 'New title' }, { signal })
-    await updateCourseSeries(series.id, { courses: [], units: [] }, signal)
-    expect(patch).toHaveBeenLastCalledWith(path, { projects: [], units: [] }, { signal })
+    await updateTutorialCourse(series.id, { courses: [], units: [] }, signal)
+    expect(patch).toHaveBeenLastCalledWith(path, { lessons: [], units: [] }, { signal })
   })
 
   it('deletes a project-backed series by its encoded ID', async () => {
     const remove = vi.spyOn(client, 'delete').mockResolvedValue(undefined)
-    await deleteCourseSeries('series/a')
-    expect(remove).toHaveBeenCalledWith('/course-project-series/series%2Fa')
+    await deleteTutorialCourse('series/a')
+    expect(remove).toHaveBeenCalledWith('/tutorials/courses/series%2Fa')
   })
 
   it('reads visible courses in series order across pages', async () => {
@@ -98,10 +98,10 @@ describe('Course Series APIs', () => {
       .mockResolvedValueOnce({ data: [{ name: 'b' }], total: 2 })
       .mockResolvedValueOnce({ data: [{ name: 'a' }], total: 2 })
     const signal = new AbortController().signal
-    expect(await listAllCourseSeriesCourses('series/a', signal)).toEqual([{ name: 'b' }, { name: 'a' }])
+    expect(await listAllTutorialCourseLessons('series/a', signal)).toEqual([{ name: 'b' }, { name: 'a' }])
     expect(get.mock.calls).toEqual([
-      ['/course-project-series/series%2Fa/projects', { pageIndex: 1, pageSize: 100 }, { signal }],
-      ['/course-project-series/series%2Fa/projects', { pageIndex: 2, pageSize: 100 }, { signal }]
+      ['/tutorials/courses/series%2Fa/lessons', { pageIndex: 1, pageSize: 100 }, { signal }],
+      ['/tutorials/courses/series%2Fa/lessons', { pageIndex: 2, pageSize: 100 }, { signal }]
     ])
   })
 })

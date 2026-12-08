@@ -27,9 +27,9 @@ const props = defineProps<{
 }>()
 
 const tutorial = useTutorial()
-const seriesID = useRouteQueryParamStr('series', '')
+const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+const seriesQuery = useSeries(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const openCompletion = useModal(CoursePlaygroundCompletionModal)
 const inPlaygroundRouter = useScopedRouterWithPathParam('inPlaygroundPath', () => props.inPlaygroundPath)
 const sessionQuery = useQueryV2({
@@ -57,7 +57,7 @@ const sessionQuery = useQueryV2({
 
     signal.throwIfAborted()
     const course = serialized.metadata
-    const identity = { owner: course.owner, name: course.name, seriesID: series.id }
+    const identity = { owner: course.owner, name: course.name, courseID: series.id }
     tutorial.notifyPlaygroundCourseStarted(identity)
     signal.addEventListener('abort', () => tutorial.notifyPlaygroundCourseEnded(identity), { once: true })
     reporter.report(1)
@@ -81,7 +81,7 @@ function handleProgressed() {
 const { fn: handleRestart } = useMessageHandle(
   async () => {
     const current = session.value
-    if (current != null) await tutorial.startCourse(current.identity)
+    if (current != null) await tutorial.startLesson(current.identity)
   },
   { en: 'Failed to restart course', zh: '重新开始课程失败' }
 )
@@ -102,9 +102,9 @@ const { fn: handleCompleted } = useMessageHandle(
       { signal: completed.project.getSignal() }
     )
     if (completed.project.isDisposed) return
-    if (action === 'retry') await tutorial.startCourse(completed.identity)
-    if (action === 'next' && nextCourse != null) await tutorial.startCourse(nextCourse)
-    if (action === 'exit') await tutorial.endCurrentCourse()
+    if (action === 'retry') await tutorial.startLesson(completed.identity)
+    if (action === 'next' && nextCourse != null) await tutorial.startLesson(nextCourse)
+    if (action === 'exit') await tutorial.endCurrentLesson()
   },
   { en: 'Failed to handle course completion', zh: '处理课程完成失败' }
 )

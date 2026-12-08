@@ -40,8 +40,8 @@ const projectQuery = useQueryV2({
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-const seriesID = useRouteQueryParamStr('series', '')
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+const courseID = useRouteQueryParamStr('course', '')
+const seriesQuery = useSeries(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [projectSession, series] = await Promise.all([
@@ -61,11 +61,11 @@ const course = computed(() => {
   const { owner, name } = current?.project.metadata ?? {}
   if (series?.kind !== 'guided' || owner == null || name == null) return null
   if (!series.courses.includes(stringifyProjectFullName(owner, name))) return null
-  return { owner, name, seriesID: series.id }
+  return { owner, name, courseID: series.id }
 })
 const { fn: learn, isLoading: isStartingCourse } = useMessageHandle(
   async () => {
-    if (course.value != null) await tutorial.startCourse(course.value)
+    if (course.value != null) await tutorial.startLesson(course.value)
   },
   { en: 'Failed to start course', zh: '开始课程失败' }
 )

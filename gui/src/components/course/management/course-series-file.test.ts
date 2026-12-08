@@ -6,7 +6,7 @@ import * as seriesAPI from '@/apis/course-series'
 import * as projectAPI from '@/apis/project'
 import { createProjectRelease, type ProjectRelease } from '@/apis/project-release'
 import { getProject, ProjectType, Visibility, type ProjectData } from '@/apis/project'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import { cloudHelpers, saveFile, saveFiles } from '@/models/common/cloud'
 import { fromConfig, fromText, toConfig, toText } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
@@ -73,7 +73,7 @@ function makeProject<T extends ProjectType>(
   }
 }
 
-function makeSeries(kind: CourseSeries['kind'], courses: ProjectData[]): CourseSeries {
+function makeSeries(kind: TutorialCourse['kind'], courses: ProjectData[]): TutorialCourse {
   return {
     id: '42',
     owner: 'curator',
@@ -330,7 +330,7 @@ function fail(code: ApiExceptionCode) {
 }
 function mockServer() {
   const projects = new Map<string, ProjectData>()
-  const series = new Map<string, seriesAPI.CourseSeries>()
+  const series = new Map<string, seriesAPI.TutorialCourse>()
   let sequence = 100
   function addProject(name: string, fields: Partial<ProjectData> = {}) {
     const project = {
@@ -347,7 +347,7 @@ function mockServer() {
     return project
   }
   function addSeries(courses: string[] = []) {
-    const row: seriesAPI.CourseSeries = {
+    const row: seriesAPI.TutorialCourse = {
       id: '41',
       owner,
       kind: 'guided',
@@ -368,7 +368,7 @@ function mockServer() {
     const courses = row.courses.map((fullName) => projects.get(projectAPI.parseProjectFullName(fullName).project)!)
     return { series: row, courses }
   }
-  function patch(id: string, changes: seriesAPI.UpdateCourseSeriesParams) {
+  function patch(id: string, changes: seriesAPI.UpdateTutorialCourseParams) {
     const result = { ...series.get(id)!, ...changes, updatedAt: 'after' }
     series.set(id, result)
     return result
@@ -404,17 +404,17 @@ function mockServer() {
     projects.set(name, { ...project, revision, latestRelease: release, releaseCount: project.releaseCount + 1 })
     return { ...release, projectRevision: revision }
   })
-  vi.mocked(seriesAPI.addCourseSeries).mockImplementation(async (fields) => {
+  vi.mocked(seriesAPI.addTutorialCourse).mockImplementation(async (fields) => {
     const row = { ...addSeries(), ...fields }
     series.set(row.id, row)
     return row
   })
-  vi.mocked(seriesAPI.getCourseSeries).mockImplementation(async (id) => series.get(id)!)
-  vi.mocked(seriesAPI.updateCourseSeries).mockImplementation(async (id, fields) => patch(id, fields))
-  vi.mocked(seriesAPI.deleteCourseSeries).mockImplementation(async (id) => {
+  vi.mocked(seriesAPI.getTutorialCourse).mockImplementation(async (id) => series.get(id)!)
+  vi.mocked(seriesAPI.updateTutorialCourse).mockImplementation(async (id, fields) => patch(id, fields))
+  vi.mocked(seriesAPI.deleteTutorialCourse).mockImplementation(async (id) => {
     series.delete(id)
   })
-  vi.mocked(seriesAPI.listSignedInUserCourseSeries).mockImplementation(async () => ({
+  vi.mocked(seriesAPI.listSignedInUserTutorialCourses).mockImplementation(async () => ({
     total: series.size,
     data: [...series.values()]
   }))
@@ -443,7 +443,7 @@ describe('importing a course series', () => {
       { title: 'Last chapter', courseCount: 1 }
     ]
     const onProgress = vi.fn(({ step }: CourseSeriesFileProgress) => {
-      if (step === 'commit') expect(seriesAPI.updateCourseSeries).not.toHaveBeenCalled()
+      if (step === 'commit') expect(seriesAPI.updateTutorialCourse).not.toHaveBeenCalled()
     })
     const { series: imported, retainedProjects } = await importCourseSeriesFile(file, { ...options, onProgress })
     expect(retainedProjects).toEqual([])
@@ -512,7 +512,7 @@ describe('importing a course series', () => {
     const server = mockServer()
     const old = server.addProject('orbit')
     server.addSeries([`${old.owner}/${old.name}`])
-    vi.mocked(seriesAPI.updateCourseSeries).mockImplementationOnce(async (id, params) => {
+    vi.mocked(seriesAPI.updateTutorialCourse).mockImplementationOnce(async (id, params) => {
       server.patch(id, params)
       throw new Error('lost response')
     })
@@ -524,7 +524,7 @@ describe('importing a course series', () => {
 
   it('rolls back newly created projects and the empty series when the commit did not take effect, then permits retry', async () => {
     const server = mockServer()
-    vi.mocked(seriesAPI.updateCourseSeries).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(seriesAPI.updateTutorialCourse).mockRejectedValueOnce(new Error('offline'))
     await expect(importCourseSeriesFile(archive(), { ...options, createReleases: true })).rejects.toThrow('offline')
     expect(server.projects.size).toBe(0)
     expect(server.series.size).toBe(0)
@@ -545,7 +545,7 @@ describe('importing a course series', () => {
         }
         throw new Error('lost release response')
       })
-      vi.mocked(seriesAPI.updateCourseSeries).mockRejectedValueOnce(new Error('cannot save series'))
+      vi.mocked(seriesAPI.updateTutorialCourse).mockRejectedValueOnce(new Error('cannot save series'))
       const name = 'course-41-1'
       await expect(importCourseSeriesFile(archive(), { ...options, createReleases: true })).rejects.toThrow(
         edited ? `curator/${name}` : 'cannot save series'
@@ -562,7 +562,7 @@ describe('importing a course series', () => {
     await expect(importCourseSeriesFile(archive(), { ...options, target })).rejects.toThrow('Reopen the import')
     expect(projectAPI.addProject).not.toHaveBeenCalled()
     expect(projectAPI.deleteProject).not.toHaveBeenCalled()
-    expect(seriesAPI.updateCourseSeries).not.toHaveBeenCalled()
+    expect(seriesAPI.updateTutorialCourse).not.toHaveBeenCalled()
   })
 
   it('preserves concurrent edits to the destination before commit', async () => {
@@ -573,20 +573,20 @@ describe('importing a course series', () => {
     await expect(importCourseSeriesFile(archive(), { ...options, target })).rejects.toThrow(
       'destination series changed'
     )
-    expect(seriesAPI.updateCourseSeries).not.toHaveBeenCalled()
+    expect(seriesAPI.updateTutorialCourse).not.toHaveBeenCalled()
     expect(server.series.get('41')!.title).toBe('Changed elsewhere')
     expect(server.projects.size).toBe(0)
   })
 
   it('keeps projects if the outcome of the final write cannot be verified', async () => {
     const server = mockServer()
-    vi.mocked(seriesAPI.updateCourseSeries).mockImplementationOnce(async () => {
-      vi.mocked(seriesAPI.getCourseSeries).mockRejectedValueOnce(new Error('still offline'))
+    vi.mocked(seriesAPI.updateTutorialCourse).mockImplementationOnce(async () => {
+      vi.mocked(seriesAPI.getTutorialCourse).mockRejectedValueOnce(new Error('still offline'))
       throw new Error('lost response')
     })
     await expect(importCourseSeriesFile(archive(), options)).rejects.toThrow('Could not confirm the import')
     expect(server.projects.size).toBe(1)
-    expect(seriesAPI.deleteCourseSeries).not.toHaveBeenCalled()
+    expect(seriesAPI.deleteTutorialCourse).not.toHaveBeenCalled()
   })
 
   it('reports a successful replacement separately from cleanup of a concurrently changed old project', async () => {
@@ -612,7 +612,7 @@ describe('importing a course series', () => {
     })
     await expect(importCourseSeriesFile(file, options)).rejects.toThrow('curator/course-41-1, curator/moon')
     expect([...server.projects.keys()]).toEqual(['moon', 'course-41-1'])
-    expect(seriesAPI.updateCourseSeries).not.toHaveBeenCalled()
+    expect(seriesAPI.updateTutorialCourse).not.toHaveBeenCalled()
   })
 
   it('imports a Playground course without an entrypoint and uses the destination order when the package has none', async () => {
