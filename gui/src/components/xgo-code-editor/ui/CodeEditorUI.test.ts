@@ -119,6 +119,53 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
+  it('opens snippet categories from the header of the right sidebar in Normal Mode', async () => {
+    vi.spyOn(APIReferenceController.prototype, 'items', 'get').mockReturnValue(
+      Array.from(
+        { length: 20 },
+        (_, i) =>
+          ({
+            definition: { name: `move${i}` },
+            categories: [['motion', 'default']]
+          }) as APIReferenceItem
+      )
+    )
+    vi.spyOn(APIReferenceController.prototype, 'categoryViewInfos', 'get').mockReturnValue([
+      {
+        id: 'motion',
+        label: { en: 'Motion', zh: '运动' },
+        icon: '',
+        subCategories: [{ id: 'default', label: { en: 'Movement', zh: '移动' } }]
+      }
+    ])
+    const wrapper = shallowMount(CodeEditorUI, {
+      props: { codeFilePath: 'Cat.spx' },
+      global: {
+        plugins: [createI18n({ lang: 'en' })],
+        directives: { radar: {} },
+        stubs: {
+          APIReferenceUI: false,
+          APIReferenceCategorized: false,
+          APIReferenceHeader: false,
+          APIReferenceCategoryMenu: false,
+          UITooltip: { template: '<slot name="trigger" />' },
+          UIDropdown: { props: ['visible'], template: '<div><slot name="trigger" /><slot v-if="visible" /></div>' },
+          CategoryMenuPanel: { template: '<ul><slot /></ul>' }
+        }
+      }
+    })
+    const sidebar = wrapper.get('aside.order-3')
+    const titleRow = sidebar.get('h4').element.parentElement!
+    const menu = sidebar.getComponent({ name: 'APIReferenceCategoryMenu' })
+    const toggle = menu.get('button')
+    expect(titleRow.contains(toggle.element)).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(menu.get('li button').text()).toBe('Motion')
+    wrapper.unmount()
+  })
+
   it.each([false, true])(
     'hides only completed empty results and restores the sidebar (simpleMode=%s)',
     async (simpleMode) => {

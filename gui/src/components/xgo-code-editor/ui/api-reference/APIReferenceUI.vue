@@ -11,7 +11,6 @@ import APIReferenceItemComp from './APIReferenceItem.vue'
 const props = defineProps<{
   controller: APIReferenceController
   simpleMode?: boolean
-  horizontalCategories?: boolean
   disabled?: boolean
 }>()
 
@@ -50,7 +49,6 @@ const err = computed(() => {
       :items="itemsForDisplay"
       :error="err"
       :simple-mode="simpleMode"
-      :horizontal-categories="horizontalCategories"
       :disabled="disabled"
     />
     <template v-else>

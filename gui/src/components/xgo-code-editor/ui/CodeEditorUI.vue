@@ -323,7 +323,6 @@ providePopupContainer(codeEditorEl)
         class="flex-[1_1_0]"
         :controller="uiRef.apiReferenceController"
         :simple-mode="simpleMode"
-        :horizontal-categories="!simpleMode"
         :disabled="readOnly"
       />
     </aside>

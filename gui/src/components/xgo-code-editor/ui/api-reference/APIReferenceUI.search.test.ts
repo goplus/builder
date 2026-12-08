@@ -40,7 +40,7 @@ const motionCategory: APICategoryViewInfo = {
 const searchToggle = '[aria-label="Toggle api search"]'
 const categoryToggle = '[aria-label="Api categories"]'
 
-function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true, horizontalCategories = false) {
+function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true) {
   ui.resolveAction
     .mockReset()
     .mockImplementation((action: Action) =>
@@ -71,8 +71,7 @@ function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true, horizontalCat
       provideRootContainer(ref(document.body))
       return () =>
         h(UIMessageProvider, null, {
-          default: () =>
-            h(APIReferenceUI, { controller: state as unknown as APIReferenceController, horizontalCategories })
+          default: () => h(APIReferenceUI, { controller: state as unknown as APIReferenceController })
         })
     }
   })
@@ -119,43 +118,6 @@ afterEach(() => {
 })
 
 describe('API Reference search lifecycle', () => {
-  it('keeps horizontal categories usable while searching and restores them after clearing', async () => {
-    const { state, wrapper, items, submitSearch } = setup('zh', true, true)
-    state.items = [...items, { ...items[0], definition: { name: 'move' }, categories: [['motion', 'default']] }]
-    state.categoryViewInfos = [...categoryViewInfos, motionCategory]
-    await flushPromises()
-    const category = (name: string) => wrapper.get(`nav button[aria-label="${name}"]`)
-    expect(wrapper.find(categoryToggle).exists()).toBe(false)
-    expect(category('外观').attributes('disabled')).toBeUndefined()
-    expect(category('运动').attributes('disabled')).toBeUndefined()
-
-    let finishSearch!: (items: APIReferenceItem[]) => void
-    state.search.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          finishSearch = resolve
-        })
-    )
-    await submitSearch('播放动画')
-    await flushPromises()
-    expect(category('外观').attributes('disabled')).toBeDefined()
-    expect(category('运动').attributes('disabled')).toBeDefined()
-
-    finishSearch([items[0]])
-    await flushPromises()
-    expect(category('外观').attributes('disabled')).toBeUndefined()
-    expect(category('运动').attributes('disabled')).toBeDefined()
-    const list = wrapper.get('[aria-busy="false"] [data-category-id="looks"]').element.parentElement!
-    const scrollTo = vi.fn()
-    list.scrollTo = scrollTo
-    await category('外观').trigger('click')
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }))
-
-    await wrapper.get('input').trigger('keydown', { key: 'Escape' })
-    expect(category('运动').attributes('disabled')).toBeUndefined()
-    expect(wrapper.find('input').exists()).toBe(false)
-  })
-
   it('debounces input, searches on Enter and clears back to browsing', async () => {
     vi.useFakeTimers()
     const { state, wrapper, items, radar } = setup()
