@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, useId } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, useId, watch } from 'vue'
 
-import { useContentSize } from '@/utils/dom'
 import { Cancelled } from '@/utils/exception'
 import { getFileMediaUrl } from '@/utils/media'
 import type { Video } from '@/models/tutorial/video'
@@ -30,9 +29,10 @@ const controller = new AbortController()
 const contentRef = ref<HTMLElement | null>(null)
 const continueButtonRef = ref<InstanceType<typeof UIButton> | null>(null)
 const soundButtonRef = ref<HTMLButtonElement | null>(null)
-const contentSize = useContentSize(contentRef)
-const continueButtonSize = useContentSize(() => continueButtonRef.value?.$el ?? null)
-const soundButtonSize = useContentSize(soundButtonRef)
+const contentSize = ref<{ width: number; height: number } | null>(null)
+const continueButtonWidth = ref<number | null>(null)
+const soundButtonWidth = ref<number | null>(null)
+const viewportHeight = ref(window.innerHeight)
 const soundTooltipId = useId()
 const soundTooltipHovered = ref(false)
 const soundTooltipFocused = ref(false)
@@ -41,11 +41,35 @@ const showSoundTooltip = computed(
   () => (soundTooltipHovered.value || soundTooltipFocused.value) && !soundTooltipDismissed.value
 )
 const separateSoundRow = computed(() => {
-  if (contentSize.value == null || continueButtonSize.value == null || soundButtonSize.value == null) return false
-  const continueWidth = continueButtonRef.value?.$el.offsetWidth ?? 0
-  const soundWidth = soundButtonRef.value?.offsetWidth ?? 0
-  return (contentSize.value.width - continueWidth) / 2 < soundWidth + 12
+  if (contentSize.value == null || continueButtonWidth.value == null || soundButtonWidth.value == null) return false
+  // The content box excludes p-6, matching the sound button's right-6 inset.
+  // Keep a 12px gap beside the centered action, using the buttons' border-box widths.
+  const sideSpace = (contentSize.value.width - continueButtonWidth.value) / 2
+  // Add p-6 above/below the content and the modal mask's p-4 above/below the dialog.
+  const dialogFits = contentSize.value.height + 2 * (24 + 16) <= viewportHeight.value
+  return sideSpace < soundButtonWidth.value + 12 || !dialogFits
 })
+
+watch(
+  [contentRef, () => continueButtonRef.value?.$el ?? null, soundButtonRef],
+  ([content, continueButton, soundButton], _, onCleanup) => {
+    contentSize.value = null
+    continueButtonWidth.value = null
+    soundButtonWidth.value = null
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === content) contentSize.value = entry.contentRect
+        else if (entry.target === continueButton) continueButtonWidth.value = entry.borderBoxSize[0].inlineSize
+        else if (entry.target === soundButton) soundButtonWidth.value = entry.borderBoxSize[0].inlineSize
+      }
+    })
+    for (const element of [content, continueButton, soundButton]) {
+      if (element != null) observer.observe(element, { box: 'border-box' })
+    }
+    onCleanup(() => observer.disconnect())
+  },
+  { flush: 'post' }
+)
 
 function onSoundFocus() {
   soundTooltipFocused.value = true
@@ -55,6 +79,14 @@ function onSoundFocus() {
 function onSoundMouseenter() {
   soundTooltipHovered.value = true
   soundTooltipDismissed.value = false
+}
+
+function onSoundMouseleave() {
+  if (!soundButtonRef.value?.matches(':focus-visible')) soundTooltipFocused.value = false
+}
+
+function onViewportResize() {
+  viewportHeight.value = window.innerHeight
 }
 
 function dismiss() {
@@ -102,8 +134,12 @@ function onPlaying() {
   })
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  void load()
+  window.addEventListener('resize', onViewportResize)
+})
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize)
   videoElement.value?.pause()
   controller.abort(new Cancelled('Video unmounted'))
 })
@@ -121,7 +157,7 @@ onBeforeUnmount(() => {
     <div
       ref="contentRef"
       class="course-video-content relative flex flex-col items-center gap-5 p-6"
-      :class="{ 'pb-29!': separateSoundRow }"
+      :class="{ 'separate-sound-row': separateSoundRow }"
     >
       <UITooltip
         v-if="src != null && !failed"
@@ -143,6 +179,7 @@ onBeforeUnmount(() => {
             :aria-pressed="!muted"
             v-bind="showSoundTooltip ? { 'aria-describedby': soundTooltipId } : {}"
             @mouseenter="onSoundMouseenter"
+            @mouseleave="onSoundMouseleave"
             @focus="onSoundFocus"
             @blur="soundTooltipFocused = false"
             @keydown.esc.stop.prevent="soundTooltipDismissed = true"
@@ -207,10 +244,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* Keep a flipped tooltip below the video in short windows. */
-@media (max-height: 400px) {
-  .course-video-content {
-    padding-bottom: 116px;
-  }
+/* Leave room for a second row and its tooltip without covering the video or primary action. */
+.course-video-content.separate-sound-row {
+  padding-bottom: 116px;
 }
 </style>
