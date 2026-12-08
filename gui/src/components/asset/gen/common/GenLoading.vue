@@ -114,7 +114,7 @@ watch([motion, size, reducedMotion, () => props.dots], ([motion, dimensions, red
     <div v-if="visible" class="gen-loading" :class="{ cover }">
       <canvas ref="canvas" class="flow" aria-hidden="true"></canvas>
       <slot name="overlay" :size="size">
-        <div v-if="$slots.default != null" class="message text-base text-text" role="status" aria-live="polite">
+        <div v-if="$slots.default != null" class="message text-xs text-hint-2" role="status" aria-live="polite">
           <slot></slot>
         </div>
       </slot>
@@ -148,14 +148,14 @@ watch([motion, size, reducedMotion, () => props.dots], ([motion, dimensions, red
 
 .message {
   position: absolute;
-  top: 50%;
-  left: 16px;
   right: 16px;
+  bottom: 8px;
+  left: 16px;
   display: flex;
   align-items: center;
-  justify-content: center;
-  transform: translateY(-50%);
-  text-align: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
 }
 
 .generation-leave-active,

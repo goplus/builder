@@ -131,6 +131,7 @@ describe('GenLoading', () => {
     expect(wrapper.get('.gen-loading').attributes('role')).toBeUndefined()
     expect(wrapper.get('.message').attributes('role')).toBe('status')
     expect(wrapper.get('.message').attributes('aria-live')).toBe('polite')
+    expect(wrapper.get('.message').classes()).toEqual(expect.arrayContaining(['text-xs', 'text-hint-2']))
   })
 
   it('omits role="status" for empty compact thumbnails', async () => {
