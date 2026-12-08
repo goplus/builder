@@ -196,5 +196,12 @@ describe('SpriteResourceGenDetail', () => {
     await flushPromises()
     expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
     expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('true')
+
+    const video = wrapper.getComponent({ name: 'AnimationVideoPreview' })
+    video.vm.$emit('update:mediaSize', { width: 1280, height: 720 })
+    await flushPromises()
+    const preview = video.element.parentElement!
+    expect(preview.style.width).toBe('592px')
+    expect(preview.style.height).toBe('369px')
   })
 })

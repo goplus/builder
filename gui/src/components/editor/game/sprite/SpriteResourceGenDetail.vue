@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useRenderableImage } from '@/utils/img-rendering'
+import type { Size } from '@/models/common'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, useConfirmDialog } from '@/components/ui'
@@ -34,16 +35,34 @@ const failedFinish = computed(() =>
 const preview = ref<HTMLElement | null>(null)
 const previewSize = useContentSize(preview)
 const [image, loadingImage] = useRenderableImage(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
+const animationMediaSize = ref<Size | null>(null)
+watch(
+  () => (gen.value instanceof CostumeGen ? null : gen.value.video),
+  () => {
+    animationMediaSize.value = null
+  }
+)
 const previewStyle = computed(() => {
-  if (!(gen.value instanceof CostumeGen) || (gen.value.image == null && phase.value.status !== 'running')) {
+  const isCostume = gen.value instanceof CostumeGen
+  if (isCostume && gen.value.image == null && phase.value.status !== 'running') {
     return { width: '100%', maxWidth: '640px', height: '100%' }
   }
+  const mediaSize = isCostume
+    ? image.value == null
+      ? { width: 1, height: 1 }
+      : { width: image.value.naturalWidth, height: image.value.naturalHeight }
+    : animationMediaSize.value
+  if (mediaSize == null || mediaSize.width <= 0 || mediaSize.height <= 0) {
+    return { width: '100%', maxWidth: '640px', height: '100%' }
+  }
+  // The animation's controls below the video are 24px tall with a 12px gap.
+  const controlsHeight = isCostume ? 0 : 36
   const width = Math.max(80, Math.min(640, (previewSize.value?.width ?? 0) - 48))
-  const height = Math.max(80, previewSize.value?.height ?? 0)
-  const ratio = image.value == null ? 1 : image.value.naturalWidth / image.value.naturalHeight
+  const height = Math.max(80, (previewSize.value?.height ?? 0) - controlsHeight)
+  const ratio = mediaSize.width / mediaSize.height
   return {
     width: `${Math.min(width, height * ratio)}px`,
-    height: `${Math.min(height, width / ratio)}px`
+    height: `${Math.min(height, width / ratio) + controlsHeight}px`
   }
 })
 
@@ -159,6 +178,7 @@ const backToCurrentVersion = computed(() =>
             :video="gen.video"
             :frames-config="gen.framesConfig"
             @update:frames-config="gen.setFramesConfig($event)"
+            @update:media-size="animationMediaSize = $event"
           />
           <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
             <template #default />

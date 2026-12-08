@@ -137,6 +137,7 @@ function useTick(fn: () => void) {
 import { computed, onScopeDispose, ref, toValue, watch, type Ref, type WatchSource } from 'vue'
 import { useFileUrl } from '@/utils/file'
 import { untilNotNull } from '@/utils/utils'
+import type { Size } from '@/models/common'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
@@ -150,10 +151,16 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:framesConfig': [FramesConfig]
+  'update:mediaSize': [Size | null]
 }>()
 
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
+
+function handleLoadedMetadata() {
+  const video = videoRef.value
+  emit('update:mediaSize', video == null ? null : { width: video.videoWidth, height: video.videoHeight })
+}
 
 /** Timepoint in ms to cut start */
 const cutStartRef = ref(0)
@@ -373,7 +380,16 @@ function formatTime(timeInMs: number) {
     :class="{ 'controls-below': controlsBelow }"
   >
     <div class="preview-area">
-      <video ref="videoRef" class="video" :src="videoSrc ?? undefined" playsinline preload="metadata" muted loop />
+      <video
+        ref="videoRef"
+        class="video"
+        :src="videoSrc ?? undefined"
+        playsinline
+        preload="metadata"
+        muted
+        loop
+        @loadedmetadata="handleLoadedMetadata"
+      />
     </div>
     <GenLoading :visible="videoDurationRef == null" cover>
       {{ $t({ en: 'Loading video...', zh: '正在加载视频...' }) }}
