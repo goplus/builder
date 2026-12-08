@@ -37,6 +37,7 @@ const soundTooltipId = useId()
 const soundTooltipHovered = ref(false)
 const soundTooltipFocused = ref(false)
 const soundTooltipDismissed = ref(false)
+const keyboardNavigation = ref(false)
 const showSoundTooltip = computed(
   () => (soundTooltipHovered.value || soundTooltipFocused.value) && !soundTooltipDismissed.value
 )
@@ -72,7 +73,7 @@ watch(
 )
 
 function onSoundFocus() {
-  soundTooltipFocused.value = true
+  soundTooltipFocused.value = keyboardNavigation.value
   soundTooltipDismissed.value = false
 }
 
@@ -81,8 +82,18 @@ function onSoundMouseenter() {
   soundTooltipDismissed.value = false
 }
 
-function onSoundMouseleave() {
-  if (!soundButtonRef.value?.matches(':focus-visible')) soundTooltipFocused.value = false
+function onKeydown(event: KeyboardEvent) {
+  // Modal autofocus alone must not open the tooltip; require explicit keyboard input.
+  if (event.key === 'Tab') keyboardNavigation.value = true
+  if (event.target === soundButtonRef.value && (event.key === 'Enter' || event.key === ' ')) {
+    soundTooltipFocused.value = true
+    soundTooltipDismissed.value = false
+  }
+}
+
+function onPointerdown() {
+  keyboardNavigation.value = false
+  soundTooltipFocused.value = false
 }
 
 function onViewportResize() {
@@ -137,9 +148,13 @@ function onPlaying() {
 onMounted(() => {
   void load()
   window.addEventListener('resize', onViewportResize)
+  window.addEventListener('keydown', onKeydown, true)
+  window.addEventListener('pointerdown', onPointerdown, true)
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
+  window.removeEventListener('keydown', onKeydown, true)
+  window.removeEventListener('pointerdown', onPointerdown, true)
   videoElement.value?.pause()
   controller.abort(new Cancelled('Video unmounted'))
 })
@@ -179,7 +194,6 @@ onBeforeUnmount(() => {
             :aria-pressed="!muted"
             v-bind="showSoundTooltip ? { 'aria-describedby': soundTooltipId } : {}"
             @mouseenter="onSoundMouseenter"
-            @mouseleave="onSoundMouseleave"
             @focus="onSoundFocus"
             @blur="soundTooltipFocused = false"
             @keydown.esc.stop.prevent="soundTooltipDismissed = true"

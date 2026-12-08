@@ -42,12 +42,14 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  document.body.innerHTML = ''
 })
 
 function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
   vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
   const wrapper = mount(CoursePlaygroundVideoModal, {
+    attachTo: document.body,
     props: { visible, buttonText: null, video: new Video('lesson', file) },
     global: {
       ...globalOptions,
@@ -223,6 +225,11 @@ describe('Course presentation', () => {
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
     expect(sound.text()).toBe('')
     expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    // Opening the modal can focus this button without any keyboard navigation.
+    await sound.trigger('focus')
+    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    await sound.trigger('blur')
+    await wrapper.getComponent({ name: 'UIModal' }).trigger('keydown', { key: 'Tab' })
     await sound.trigger('focus')
     expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.on)
     expect(sound.attributes('aria-describedby')).toBe(wrapper.get('[role="tooltip"]').attributes('id'))
@@ -250,8 +257,9 @@ describe('Course presentation', () => {
     await flushPromises()
     const sound = wrapper.get('button[aria-pressed]')
     const tooltip = wrapper.getComponent({ name: 'UITooltip' })
-    vi.spyOn(sound.element, 'matches').mockImplementation((selector) => selector === ':focus-visible' && keyboard)
     await sound.trigger('mouseenter')
+    if (keyboard) await wrapper.getComponent({ name: 'UIModal' }).trigger('keydown', { key: 'Tab' })
+    else await sound.trigger('pointerdown')
     await sound.trigger('focus')
     await sound.trigger('click')
     await sound.trigger('mouseleave')
