@@ -10,13 +10,13 @@ import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis
 import { cloudHelpers, saveFile } from '@/models/common/cloud'
 import type { GameProject } from '@/models/game/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
-import type { Editing } from '@/components/editor/common/editing'
+import { SavingState, type Editing } from '@/components/editor/common/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
 import { updateProjectMetadata, writeProject } from '../write'
 
 const props = defineProps<{
   project: GameProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'markDirty' | 'writeToCloud'>
+  editing?: Editing
   visible: boolean
 }>()
 
@@ -85,17 +85,17 @@ const handleSubmit = useMessageHandle(
     if (isProjectUsingAIInteraction(project)) {
       const prevHash = project.aiDescriptionHash
       await project.ensureAIDescription(true, signal)
-      if (project.aiDescriptionHash !== prevHash) {
-        if (editing != null) editing.markDirty()
-        else aiDescriptionDirty = true
-      }
+      if (project.aiDescriptionHash !== prevHash) aiDescriptionDirty = true
     }
+    const willSavePending = editing?.dirty === true && editing.saving?.state === SavingState.Pending
     await editing?.flushSaving()
+    if (willSavePending) aiDescriptionDirty = false
     await project.flushThumbnail()
     const thumbnail = project.thumbnail != null ? await saveFile(project.thumbnail, { signal }) : undefined
     await writeProject(project, editing, async (applyWriteMetadata) => {
-      if (editing == null && aiDescriptionDirty) {
-        const { metadata } = await cloudHelpers.save(await project.export(signal), signal)
+      if (aiDescriptionDirty) {
+        const serialized = await (editing?.project ?? project).export(signal)
+        const { metadata } = await cloudHelpers.save(serialized, signal)
         applyWriteMetadata(metadata)
         aiDescriptionDirty = false
       }
@@ -112,10 +112,7 @@ const handleSubmit = useMessageHandle(
         description: releaseDescription,
         expectedProjectRevision: revision
       })
-      applyWriteMetadata({
-        revision: release.projectRevision,
-        releaseCount: (project.releaseCount ?? 0) + 1
-      })
+      applyWriteMetadata({ revision: release.projectRevision })
     })
     emit('resolved')
   },

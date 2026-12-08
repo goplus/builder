@@ -1,4 +1,4 @@
-import { nextTick, watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
+import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
@@ -168,7 +168,7 @@ export class Editing extends Disposable {
   }
 
   constructor(
-    private project: IProject,
+    readonly project: IProject,
     private cloudHelpers: CloudHelpers,
     private localCacheHelper: ILocalCache,
     private isOnline: WatchSource<boolean>,
@@ -238,16 +238,9 @@ export class Editing extends Disposable {
   }
 
   private dirtyRef = shallowRef(false)
-  private dirtyTriggerRef = ref(0)
 
   get dirty() {
     return this.dirtyRef.value
-  }
-
-  /** Mark the project as having unsaved changes to be persisted to cloud. */
-  markDirty() {
-    this.dirtyRef.value = true
-    this.dirtyTriggerRef.value++
   }
 
   /** Clear the dirty flag without changing the project content. */
@@ -281,8 +274,6 @@ export class Editing extends Disposable {
   }
 
   async flushSaving() {
-    // Wait for pending dirty and auto-save watchers to schedule `this.saving`.
-    await nextTick()
     while (this.dirty && this.saving != null) {
       const saving = this.saving
       try {
@@ -291,16 +282,14 @@ export class Editing extends Disposable {
         if (this.saving === saving) throw error
       }
       if (this.saving === saving) return
-      // Wait for the auto-save watcher to create the replacement `Saving`.
-      await nextTick()
     }
   }
 
   private startAutoSave() {
     this.addDisposer(
       watch(
-        [() => this.project.exportFiles(), () => this.dirtyTriggerRef.value, () => this.mode],
-        ([, , mode], __, onCleanup) => {
+        [() => this.project.exportFiles(), () => this.mode],
+        ([, mode], __, onCleanup) => {
           if (mode === EditingMode.EffectFree || !this.dirty) return
 
           const signal = getCleanupSignal(onCleanup)
