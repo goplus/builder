@@ -5,7 +5,7 @@ export const courseListRowsPerPage = 2
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import type { ProjectData } from '@/apis/project'
 import { courseItemHeight } from '@/components/course/card-layout'
 import { UIEmpty, UIPagination } from '@/components/ui'
@@ -16,7 +16,7 @@ const height = courseListRowsPerPage * (courseItemHeight + coursePadding) - cour
 
 const props = defineProps<{
   /** A series not divided into units, whose courses are shown a page at a time. */
-  courseSeries: CourseSeries
+  courseSeries: TutorialCourse
   numInRow: number
   courses: ProjectData[]
 }>()

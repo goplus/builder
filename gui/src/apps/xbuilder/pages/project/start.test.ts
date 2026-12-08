@@ -39,7 +39,7 @@ describe('course start', () => {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
 
-    const { router, wrapper } = await mountPages('/project/alice/project-first-flight/start?series=space')
+    const { router, wrapper } = await mountPages('/project/alice/project-first-flight/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/editor/alice/sample/sprites'))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Welcome to the stage.'), { timeout: 4000 })
     expect(copilotApis.generateCopilotMessage).toHaveBeenCalledWith(
@@ -65,7 +65,7 @@ describe('course start', () => {
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
-    const start = '/project/alice/project-first-flight/start?series=space'
+    const start = '/project/alice/project-first-flight/start?course=space'
     const { router } = await mountPages(start)
     await vi.waitFor(() => expect(copilotApis.generateCopilotMessage).toHaveBeenCalled())
     expect(router.currentRoute.value.fullPath).toBe(start)
@@ -86,15 +86,15 @@ describe('course start', () => {
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
-    const { router } = await mountPages('/project/alice/project-first-flight/start?series=space')
+    const { router } = await mountPages('/project/alice/project-first-flight/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
     const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
-    expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, seriesID: 'space' })
+    expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, courseID: 'space' })
   })
 
   it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a nonmatching series address %s before loading', async (name) => {
     await signIn()
-    const path = `/project/alice/${name}/start?series=space`
+    const path = `/project/alice/${name}/start?course=space`
     const { router, wrapper } = await mountPages(path)
     await vi.waitFor(() => expect(wrapper.text()).toContain('This course does not belong to the selected series.'))
     expect(router.currentRoute.value.fullPath).toBe(path)

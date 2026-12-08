@@ -23,7 +23,7 @@ add <${predictionTagName} /> at the beginning of your message to trigger an aban
       onMounted(() => {
         const count = tutorial.predictAbandon()
         if (count > maxAbandonPredictionCount) {
-          tutorial.endCurrentCourse()
+          tutorial.endCurrentLesson()
         }
       })
 

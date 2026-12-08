@@ -11,12 +11,12 @@ import { useSeries } from '@/stores/course-series'
 import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
 import { getNextSeriesCourse } from '../series-navigation'
 
-import { useTutorial, type CourseIdentifier } from '../tutorial'
+import { useTutorial, type LessonIdentifier } from '../tutorial'
 import successImg from '../success.png'
 
 const props = defineProps<{
   visible: boolean
-  course: CourseIdentifier
+  course: LessonIdentifier
 }>()
 
 const emit = defineEmits<{
@@ -27,7 +27,7 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const router = useRouter()
 const tutorial = useTutorial()
-const seriesQueryRet = useSeries(() => props.course.seriesID)
+const seriesQueryRet = useSeries(() => props.course.courseID)
 
 const courseQuery = useQuery({
   queryFn: async ({ signal }) => {
@@ -59,7 +59,7 @@ const { fn: handleStartNextCourse } = useMessageHandle(
     const next = nextCourse.value
     if (next == null) return
     emit('cancelled')
-    await tutorial.startCourse(next)
+    await tutorial.startLesson(next)
   },
   {
     en: 'Failed to learn next course',

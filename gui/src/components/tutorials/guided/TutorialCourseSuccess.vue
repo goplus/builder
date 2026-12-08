@@ -32,12 +32,12 @@ const copilot = useCopilot()
 const open = useModal(TutorialCourseSuccessModal)
 
 onMounted(async () => {
-  const currentCourse = tutorial.currentCourse
-  if (currentCourse == null) throw new Error('No course in progress')
+  const currentLesson = tutorial.currentLesson
+  if (currentLesson == null) throw new Error('No course in progress')
   await timeout(500)
-  open({ course: currentCourse })
+  open({ course: currentLesson })
   copilot.close()
-  tutorial.endCurrentCourse()
+  tutorial.endCurrentLesson()
 })
 </script>
 

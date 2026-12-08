@@ -13,9 +13,9 @@ import { UIDetailedLoading, UIError } from '@/components/ui'
 
 const props = defineProps<{ ownerInput: string; nameInput: string }>()
 const tutorial = useTutorial()
-const seriesID = useRouteQueryParamStr('series', '')
+const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
+const seriesQuery = useSeries(() => courseID.value || null, { mode: QueryMode.Snapshot })
 usePageTitle(() => ({ en: 'Course', zh: '课程' }))
 
 const query = useQueryV2({
@@ -28,7 +28,7 @@ const query = useQueryV2({
     const course = { owner: props.ownerInput, name: props.nameInput }
     const series = requireCourseSeries(await composeQuery(ctx, seriesQuery))
     reporter.startAutoReport(1000, { signal })
-    await tutorial.enterCourse(course, series, signal)
+    await tutorial.enterLesson(course, series, signal)
   },
   failureSummaryMessage: { en: 'Failed to start course', zh: '启动课程失败' }
 })

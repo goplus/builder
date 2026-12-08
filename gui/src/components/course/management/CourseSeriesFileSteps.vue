@@ -4,7 +4,7 @@ export type StepStatus = 'pending' | 'running' | 'done' | 'failed' | 'stopped'
 </script>
 
 <script lang="ts" setup>
-/** The steps of an import or export of a course series file, with the progress of the one under way. */
+/** The steps of an import or export of a course file, with the progress of the one under way. */
 import { computed } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { UIIcon } from '@/components/ui'

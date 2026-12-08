@@ -1,5 +1,5 @@
 import { ConcurrencyLimitController } from '@/utils/concurrency-limit'
-import type { CourseSeries } from '@/apis/course-series'
+import type { TutorialCourse } from '@/apis/course-series'
 import { placeReordered } from './list-view'
 
 export type SeriesOrderUpdate = {
@@ -15,7 +15,7 @@ export type SeriesOrderUpdate = {
  * `order` is shared with the series of other authors, which learners see among these; renumbering moves these series
  * relative to them.
  */
-export function planSeriesOrder(all: CourseSeries[], reorderedShown: CourseSeries[]) {
+export function planSeriesOrder(all: TutorialCourse[], reorderedShown: TutorialCourse[]) {
   const next = placeReordered(all, reorderedShown, (series) => series.id)
 
   const updates: SeriesOrderUpdate[] = []
@@ -29,7 +29,7 @@ export function planSeriesOrder(all: CourseSeries[], reorderedShown: CourseSerie
 }
 
 /** The `order` for a new series, which comes after all of the author's series. */
-export function getNextSeriesOrder(all: CourseSeries[]) {
+export function getNextSeriesOrder(all: TutorialCourse[]) {
   return all.reduce((max, series) => Math.max(max, series.order), 0) + 1
 }
 
