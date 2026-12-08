@@ -43,9 +43,35 @@ export type CourseSeries = {
   updatedAt: string
 }
 
+type CourseProjectSeriesUnit = Omit<CourseSeriesUnit, 'courses'> & { projects: string[] }
+type CourseProjectSeries = Omit<CourseSeries, 'courses' | 'units'> & {
+  projects: string[]
+  units: CourseProjectSeriesUnit[]
+}
+
+function fromCourseProjectSeries(response: unknown): CourseSeries {
+  const { projects, units, ...series } = response as CourseProjectSeries
+  return { ...series, courses: projects, units: units.map(({ projects, ...unit }) => ({ ...unit, courses: projects })) }
+}
+
+function toCourseProjectSeriesParams({ courses, units, ...params }: AddCourseSeriesParams | UpdateCourseSeriesParams) {
+  return {
+    ...params,
+    projects: courses,
+    units: units?.map(({ courses, ...unit }) => ({ ...unit, projects: courses }))
+  }
+}
+
+function fromCourseProjectSeriesPage(response: unknown): ByPage<CourseSeries> {
+  const { total, data } = response as ByPage<CourseProjectSeries>
+  return { total, data: data.map(fromCourseProjectSeries) }
+}
+
 /** Get a course series by ID */
 export function getCourseSeries(id: string, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeries>
+  return client
+    .get(`/course-project-series/${encodeURIComponent(id)}`, undefined, { signal })
+    .then(fromCourseProjectSeries)
 }
 
 export type AddCourseSeriesParams = Pick<
@@ -64,17 +90,21 @@ export type UpdateCourseSeriesParams = Partial<Pick<CourseSeries, 'title' | 'thu
 
 /** Add a new course series */
 export function addCourseSeries(params: AddCourseSeriesParams, signal?: AbortSignal) {
-  return client.post('/user/course-series', params, { signal }) as Promise<CourseSeries>
+  return client
+    .post('/user/course-project-series', toCourseProjectSeriesParams(params), { signal })
+    .then(fromCourseProjectSeries)
 }
 
 /** Update an existing course series */
 export function updateCourseSeries(id: string, params: UpdateCourseSeriesParams, signal?: AbortSignal) {
-  return client.patch(`/course-series/${encodeURIComponent(id)}`, params, { signal }) as Promise<CourseSeries>
+  return client
+    .patch(`/course-project-series/${encodeURIComponent(id)}`, toCourseProjectSeriesParams(params), { signal })
+    .then(fromCourseProjectSeries)
 }
 
 /** Delete a course series */
 export function deleteCourseSeries(id: string) {
-  return client.delete(`/course-series/${encodeURIComponent(id)}`) as Promise<void>
+  return client.delete(`/course-project-series/${encodeURIComponent(id)}`) as Promise<void>
 }
 
 export type ListCourseSeriesParams = PaginationParams & {
@@ -86,16 +116,16 @@ export type ListCourseSeriesParams = PaginationParams & {
 }
 
 export function listCourseSeries(params?: ListCourseSeriesParams, signal?: AbortSignal) {
-  return client.get('/course-series', params, { signal }) as Promise<ByPage<CourseSeries>>
+  return client.get('/course-project-series', params, { signal }).then(fromCourseProjectSeriesPage)
 }
 
 export function listSignedInUserCourseSeries(params?: ListCourseSeriesParams, signal?: AbortSignal) {
-  return client.get('/user/course-series', params, { signal }) as Promise<ByPage<CourseSeries>>
+  return client.get('/user/course-project-series', params, { signal }).then(fromCourseProjectSeriesPage)
 }
 
 /** List the visible courses in lesson order. */
 export function listCourseSeriesCourses(id: string, params?: PaginationParams, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}/courses`, params, { signal }) as Promise<
+  return client.get(`/course-project-series/${encodeURIComponent(id)}/projects`, params, { signal }) as Promise<
     ByPage<ProjectData>
   >
 }
