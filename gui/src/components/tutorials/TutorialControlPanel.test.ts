@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { CourseSeries } from '@/apis/course-series'
 import type { Course } from '@/apis/course'
-import { EditingMode } from '@/components/editor/editing'
+import { EditingMode } from '@/components/editor/common/editing'
 import { CourseState } from './tutorial'
 import TutorialControlPanel from './TutorialControlPanel.vue'
 import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
@@ -44,7 +44,7 @@ vi.mock('./tutorial', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tutorial')>()),
   useTutorial: () => mocks.tutorial
 }))
-vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
   useEditorCtxRef: () => ({
     get value() {
       return mocks.editorCtx

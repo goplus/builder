@@ -108,7 +108,7 @@ describe('GenerationGame', () => {
       expect(game.turn).toBe(direction)
     }
     expect(radar.select('maze-game maze-board')?.getElement()).toBe(svg.element)
-    expect(svg.attributes('aria-label')).toBe('Maze game')
+    expect(svg.attributes('aria-label')).toBe('Maze board')
 
     await vi.advanceTimersByTimeAsync(500)
     expect(game.ticks).toBe(5)

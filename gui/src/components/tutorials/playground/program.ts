@@ -5,11 +5,8 @@ import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkH
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import type { TutorialProject } from '@/models/tutorial/project'
 import type { Copilot } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/editor-state'
-import { RuntimeOutputKind } from '@/components/editor/runtime'
-
-import type { APIWhitelist } from './api-whitelist'
-import type { Ruler } from './ruler'
+import type { EditorState } from '@/components/editor/game/editor-state'
+import { RuntimeOutputKind } from '@/components/editor/game/runtime'
 
 export type PlaygroundCoursePresentationOptions = {
   buttonText: string | null
@@ -31,8 +28,6 @@ export type PlaygroundCourseProgramOptions = {
   project: TutorialProject
   editorState: EditorState
   copilot: Copilot
-  apiWhitelist: APIWhitelist
-  ruler: Ruler
   presentation: PlaygroundCoursePresentation
   waitForHostReady(signal: AbortSignal): Promise<void>
   onStarted(signal: AbortSignal): Promise<void>
@@ -82,7 +77,7 @@ export class PlaygroundCourseProgram extends Disposable {
 
   private createHost(): TutorialFrameworkHost {
     const signal = this.getSignal()
-    const { project, copilot, apiWhitelist, ruler, presentation, formatWorkspace } = this.options
+    const { project, editorState, copilot, presentation, formatWorkspace } = this.options
     return {
       lifecycle: {
         waitForHostReady: () => {
@@ -112,7 +107,7 @@ export class PlaygroundCourseProgram extends Disposable {
       },
       editor: {
         codeEditor: {
-          filterAPIs: (apis) => apiWhitelist.set(apis),
+          filterAPIs: (apis) => editorState.setAPIWhitelist(apis),
           formatWorkspace: () => formatWorkspace()
         },
         project: {
@@ -123,7 +118,10 @@ export class PlaygroundCourseProgram extends Disposable {
           },
           listSprites: () => project.project.sprites.map((sprite) => sprite.name)
         },
-        ruler
+        ruler: {
+          enable: () => editorState.setRulerEnabled(true),
+          disable: () => editorState.setRulerEnabled(false)
+        }
       },
       copilot: {
         generateText: (content) => copilot.generateTextResponse(content, signal),

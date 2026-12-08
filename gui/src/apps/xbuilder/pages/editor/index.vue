@@ -12,7 +12,7 @@
       </UIError>
       <EditorContextProvider v-else :project="state!.project" :state="state!">
         <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <ProjectEditor />
+          <GameEditorView />
         </CodeEditorProvider>
       </EditorContextProvider>
     </main>
@@ -55,17 +55,17 @@ import { useNetwork } from '@/utils/network'
 import { untilNotNull, usePageTitle } from '@/utils/utils'
 import { Exception } from '@/utils/exception'
 import { useScopedRouterWithPathParam } from '@/utils/route'
-import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
-import { usePublishProject } from '@/components/project'
-import { EditingMode, type ILocalCache } from '@/components/editor/editing'
-import { EditorState } from '@/components/editor/editor-state'
+import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorView from '@/components/editor/game/GameEditorView.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
+import { usePublishProject } from '@/components/project/game'
+import { EditingMode, type ILocalCache } from '@/components/editor/common/editing'
+import { EditorState } from '@/components/editor/game/editor-state'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers, type LocalHelpers } from '@/models/common/local'
 import type { ProjectSerialized } from '@/models/project'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 
 const props = defineProps<{
   ownerNameInput: string
@@ -125,7 +125,7 @@ const stateQueryRet = useQuery({
     const ownerInput = routeProjectIdentifier.value.owner
     const projectNameInput = routeProjectIdentifier.value.name
 
-    const project = new SpxProject()
+    const project = new GameProject()
     project.disposeOnSignal(ctx.signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
     ctx.signal.throwIfAborted()
@@ -208,7 +208,7 @@ onMounted(async () => {
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
   if (shouldPublish) {
     const s = await untilNotNull(state)
-    publishProject(s.project, s.editing).finally(() => {
+    publishProject(s.project, s.editing, s.genState).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
     })
   }

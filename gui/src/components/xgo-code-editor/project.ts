@@ -5,7 +5,7 @@ import type { ICodeOwner } from './text-document'
 export type { ClassFramework } from '@/utils/xgo/gox-mod'
 
 /**
- * The key abstraction that replaces direct SpxProject usage in the Code Editor core.
+ * The key abstraction that replaces direct GameProject usage in the Code Editor core.
  * Provides structural information and code file enumeration without any framework-specific detail.
  */
 export interface IXGoProject {

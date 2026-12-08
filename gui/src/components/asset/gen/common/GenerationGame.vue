@@ -170,14 +170,7 @@ onScopeDispose(() => {
 <template>
   <div
     ref="root"
-    v-radar="{
-      name: 'maze-game',
-      label: $t({ en: 'Maze game', zh: '迷宫躲避' }),
-      desc: $t({
-        en: 'Use the arrow keys or WASD to start and move.',
-        zh: '使用方向键或 WASD 开始并移动。'
-      })
-    }"
+    v-radar="{ name: 'maze-game', desc: 'Use arrow keys or WASD to start and move' }"
     class="absolute inset-0"
     role="group"
     :tabindex="enabled && !hasFinished && game == null ? 0 : -1"
@@ -187,14 +180,7 @@ onScopeDispose(() => {
       <svg
         v-if="game != null && layout != null"
         ref="board"
-        v-radar="{
-          name: 'maze-board',
-          label: $t({ en: 'Maze game', zh: '迷宫躲避' }),
-          desc: $t({
-            en: 'Use arrow keys or WASD to move, Escape to exit.',
-            zh: '方向键或 WASD 移动，Esc 退出。'
-          })
-        }"
+        v-radar="{ name: 'maze-board', desc: 'Use arrow keys or WASD to move, Escape to exit' }"
         class="absolute inset-0 h-full w-full pointer-events-auto focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
         :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
         role="application"

@@ -1,5 +1,16 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, nextTick, onMounted, ref, shallowReactive, shallowRef } from 'vue'
+import {
+  defineComponent,
+  h,
+  inject,
+  nextTick,
+  onMounted,
+  provide,
+  ref,
+  shallowReactive,
+  shallowRef,
+  type InjectionKey
+} from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import saveAs from 'file-saver'
@@ -13,6 +24,7 @@ import type { TutorialProject } from '@/models/tutorial/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
+import { useEditorCtx, type EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import type { PlaygroundCourseProgramOptions } from './program'
 import type { PlaygroundCourseSessionOptions } from './session'
 import CoursePlayground from './CoursePlayground.vue'
@@ -42,8 +54,8 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project', () => ({ useSaveProjectAs: () => vi.fn() }))
-vi.mock('@/components/editor/editor-state', () => ({
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
+vi.mock('@/components/editor/game/editor-state', () => ({
   EditorState: class extends Disposable {
     editing = shallowReactive({
       dirty: false,
@@ -52,19 +64,39 @@ vi.mock('@/components/editor/editor-state', () => ({
         this.dirty = false
       }
     })
+    private apiWhitelistRef = shallowRef<string[] | null>(null)
+    get apiWhitelist() {
+      return this.apiWhitelistRef.value
+    }
+    setAPIWhitelist(apis: string[] | null) {
+      this.apiWhitelistRef.value = apis
+    }
+
+    private rulerEnabledRef = ref(false)
+    get rulerEnabled() {
+      return this.rulerEnabledRef.value
+    }
+    setRulerEnabled(enabled: boolean) {
+      this.rulerEnabledRef.value = enabled
+    }
+
     syncWithRouter() {}
   }
 }))
-vi.mock('@/components/editor/EditorContextProvider.vue', () => ({
-  default: defineComponent({
-    props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
-    setup:
-      (_, { slots }) =>
-      () =>
-        slots.default?.()
-  })
-}))
-vi.mock('@/components/editor/navbar/EditorNavbar.vue', () => ({
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => {
+  const key: InjectionKey<EditorCtx> = Symbol('editor-context')
+  return {
+    useEditorCtx: () => inject(key)!,
+    default: defineComponent({
+      props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
+      setup(props, { slots }) {
+        provide(key, props as EditorCtx)
+        return () => slots.default?.()
+      }
+    })
+  }
+})
+vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
     props: { project: { type: Object, default: null }, state: { type: Object, default: null } },
@@ -94,25 +126,32 @@ vi.mock('@/components/ui', () => ({
   useMessage: () => ({ withLoading: (work: Promise<unknown>) => work }),
   useModal: () => vi.fn()
 }))
-vi.mock('@/components/editor/spx-code-editor', () => ({
+vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
-    props: { apiWhitelist: { type: Array, default: null } },
     emits: ['ready'],
-    setup(props, { slots, emit }) {
+    setup(_, { slots, emit }) {
+      const editorCtx = useEditorCtx()
       const ready = ref(false)
       mocks.editors.push(ready)
       useRegisterLoading(() => !ready.value)
       onMounted(() => emit('ready', { formatWorkspace: vi.fn() }))
-      return () => h('div', [h('p', { class: 'apis' }, JSON.stringify(props.apiWhitelist)), slots.default?.()])
+      return () =>
+        h('div', [h('p', { class: 'apis' }, JSON.stringify(editorCtx.state.apiWhitelist)), slots.default?.()])
     }
   })
 }))
-vi.mock('@/components/editor/ProjectEditor.vue', () => ({
+vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: defineComponent({
-    props: { rulerEnabled: Boolean },
-    setup: (props) => () =>
-      h('div', { class: 'editor' }, mocks.copilot == null ? `Ruler: ${props.rulerEnabled}` : h(DockedCopilotUI))
+    setup() {
+      const editorCtx = useEditorCtx()
+      return () =>
+        h(
+          'div',
+          { class: 'editor' },
+          mocks.copilot == null ? `Ruler: ${editorCtx.state.rulerEnabled}` : h(DockedCopilotUI)
+        )
+    }
   })
 }))
 vi.mock('./program', () => ({
@@ -355,8 +394,8 @@ describe('Playground startup rendering', () => {
     expect(session.program.started).toBe(true)
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
 
-    session.apiWhitelist.set(['stepTo'])
-    session.ruler.enable()
+    session.editorState.setAPIWhitelist(['stepTo'])
+    session.editorState.setRulerEnabled(true)
     // A registered UI prerequisite can become pending before startup is acknowledged.
     mocks.editors[0].value = false
     const uncovered = session.program.options.onStarted(session.program.getSignal())
@@ -376,7 +415,7 @@ describe('Playground startup rendering', () => {
     const session = mocks.sessions[0]
     mocks.editors[0].value = true
     await flushPromises()
-    session.apiWhitelist.set(['stepTo'])
+    session.editorState.setAPIWhitelist(['stepTo'])
     mocks.editors[0].value = false
     session.program.complete()
     await flushPromises()

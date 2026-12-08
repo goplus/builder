@@ -31,14 +31,14 @@ const props = withDefaults(
     cover?: boolean
     visible?: boolean
     compact?: boolean
-    dots?: DotRenderer
+    dots?: DotRenderer | null
     animateUntil?: number
   }>(),
   {
     cover: false,
     visible: true,
     compact: false,
-    dots: undefined,
+    dots: null,
     animateUntil: Infinity
   }
 )

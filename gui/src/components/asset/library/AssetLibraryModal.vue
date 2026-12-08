@@ -37,27 +37,27 @@ import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useWatchResult } from '@/utils/utils'
 import { useQuery } from '@/utils/query'
-import { type SpxProject } from '@/models/spx/project'
+import { type GameProject } from '@/models/game/project'
 import {
   asset2Backdrop,
   asset2Sound,
   asset2Sprite,
   humanizeAssetType,
   type AssetModel
-} from '@/models/spx/common/asset'
+} from '@/models/game/common/asset'
+import type { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
+import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
+import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
+import SpriteGenPhaseSettings from '../gen/sprite/SpriteGenPhaseSettings.vue'
+import BackdropGenComp from '../gen/backdrop/BackdropGen.vue'
+import { initBackdropGen, initSpriteGen } from '../gen/modal'
 import { getAssetListEmptyMessage } from './empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
-import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
-import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
-import type { Sprite } from '@/models/spx/sprite'
-import { SpriteGen } from '@/models/spx/gen/sprite-gen'
-import { BackdropGen } from '@/models/spx/gen/backdrop-gen'
-import SpriteGenPhaseSettings from '../gen/sprite/SpriteGenPhaseSettings.vue'
-import BackdropGenComp from '../gen/backdrop/BackdropGen.vue'
-import { initBackdropGen, initSpriteGen } from '../gen/modal'
 import { assetListLoadError } from './messages'
 
 import genAssetIcon from './gen-asset.svg?raw'
@@ -68,7 +68,7 @@ import soundBanner from './asset-library-sound-banner.png'
 const props = defineProps<{
   type: AssetType
   visible: boolean
-  project: SpxProject
+  project: GameProject
   onGenerated?: (sprite: Sprite) => void
 }>()
 

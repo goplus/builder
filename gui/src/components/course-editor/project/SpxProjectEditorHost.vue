@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { IScopedRouter, PathSegments } from '@/utils/route'
-import type { ILocalCache } from '@/components/editor/editing'
+import type { ILocalCache } from '@/components/editor/common/editing'
 
 // The embedded learner project has no owner, so editing runs in EffectFree mode and never uses the local cache.
 const noopLocalCache: ILocalCache = {
@@ -23,17 +23,17 @@ import { useNetwork } from '@/utils/network'
 import { useQuery } from '@/utils/query'
 import { useSignedIn } from '@/stores/user'
 import { cloudHelpers } from '@/models/common/cloud'
-import type { SpxProject } from '@/models/spx/project'
-import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
-import { EditorState } from '@/components/editor/editor-state'
-import type { History } from '@/components/editor/history'
-import ProjectEditor from '@/components/editor/ProjectEditor.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/spx-code-editor'
+import type { GameProject } from '@/models/game/project'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { EditorState } from '@/components/editor/game/editor-state'
+import type { History } from '@/components/editor/common/history'
+import GameEditorView from '@/components/editor/game/GameEditorView.vue'
+import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 
 const props = defineProps<{
   /** The learner project to edit, already loaded. A new instance re-creates the editor state. */
-  project: SpxProject
+  project: GameProject
   /** Navigation scoped to the hosted SPX Project Editor. */
   router: IScopedRouter
   /** Where the edits of the project are recorded, together with those of the rest of the course. */
@@ -172,7 +172,7 @@ onUnmounted(() => {
     </UIError>
     <EditorContextProvider v-else-if="state != null" :project="state.project" :state="state">
       <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-        <ProjectEditor />
+        <GameEditorView />
       </CodeEditorProvider>
     </EditorContextProvider>
   </template>

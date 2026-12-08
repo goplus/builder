@@ -46,7 +46,7 @@ export function gameLoadingDots(options: DotFrame & { game: Game | null }): Load
     time: reduced ? 0 : ((game?.startedAt ?? now) - started) / 1000,
     reduced,
     blend: gameBlend(game, reduced, now),
-    targetAlpha: game == null ? undefined : (row, column) => pelletAlpha(game, row, column, reduced, now)
+    targetAlpha: game == null ? null : (row, column) => pelletAlpha(game, row, column, reduced, now)
   })
 }
 </script>

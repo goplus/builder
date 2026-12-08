@@ -24,7 +24,7 @@ import type { CourseSeries as CourseSeriesData } from '@/apis/course-series'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import { initSignedIn } from '@/stores/user'
-import { provideProjectConfig } from '@/components/project/config'
+import { provideProjectConfig } from '@/components/project/game/config'
 import { provideCommunityConfig } from '@/components/community/config'
 import { loadMonaco } from '@/components/xgo-code-editor/monaco'
 import App from '../App.vue'
@@ -136,8 +136,8 @@ export function makeFeedback(overrides: Partial<Feedback> = {}): Feedback {
   }
 }
 
-export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
-  const user = await userApis.getUser('alice')
+export async function signIn(capabilities: Partial<UserCapabilities> = {}, username = 'alice') {
+  const user = await userApis.getUser(username)
   vi.mocked(userApis.getSignedInUser).mockResolvedValue({
     ...user,
     capabilities: {
@@ -153,7 +153,7 @@ export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
   localStorage.setItem(
     'builder-user',
     JSON.stringify({
-      username: 'alice',
+      username,
       accessToken: 'test-token',
       accessTokenExpiresAt: Date.now() + 3_600_000,
       refreshToken: null

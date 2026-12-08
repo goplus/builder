@@ -6,12 +6,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { UIButton } from '@/components/ui'
-import { AssetType } from '@/apis/asset'
-import { asset2Sprite } from '@/models/spx/common/asset'
-import type { Sprite } from '@/models/spx/sprite'
-import type { SpriteGen } from '@/models/spx/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
+import { asset2Sprite } from '@/models/game/common/asset'
+import type { Sprite } from '@/models/game/sprite'
+import type { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { UIButton } from '@/components/ui'
+import SpriteItem from '@/components/asset/library/SpriteItem.vue'
 import { humanizeTimeLeft } from '../common/time-left'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
@@ -20,7 +21,6 @@ import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import SpriteSettingsInput from './SpriteSettingsInput.vue'
 import SpriteImageItem from './SpriteImageItem.vue'
-import SpriteItem from '@/components/asset/library/SpriteItem.vue'
 
 const props = withDefaults(
   defineProps<{

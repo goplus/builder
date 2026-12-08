@@ -5,7 +5,7 @@ import { useRegisterLoading } from '@/utils/readiness'
 import type { Files } from '@/models/common/file'
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import type { TutorialProject } from '@/models/tutorial/project'
-import type { History } from '@/components/editor/history'
+import type { History } from '@/components/editor/common/history'
 import {
   CodeChangeKind,
   CodeEditor,

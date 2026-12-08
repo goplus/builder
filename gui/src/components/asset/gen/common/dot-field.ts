@@ -112,7 +112,7 @@ export function fieldDots(options: {
   time: number
   reduced: boolean
   blend?: number
-  targetAlpha?: (row: number, column: number) => number
+  targetAlpha?: ((row: number, column: number) => number) | null
 }): LoadingDot[] | null {
   const { width, height, grid, clipped, radius, seed, time, reduced, blend = 0, targetAlpha } = options
   if (grid.spacing < 1 || width <= 0 || height <= 0) return null

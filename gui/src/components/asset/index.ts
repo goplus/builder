@@ -5,27 +5,27 @@ import { parseScratchFileAssets } from '@/utils/scratch'
 import { stripExt } from '@/utils/path'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { humanizeAssetType, type AssetGenModel, type AssetModel } from '@/models/spx/common/asset'
-import { resourceAnimationName, resourceMonitorName, resourceSpriteName } from '@/models/spx/common/resource'
+import { humanizeAssetType, type AssetGenModel, type AssetModel } from '@/models/game/common/asset'
+import { resourceAnimationName, resourceMonitorName, resourceSpriteName } from '@/models/game/common/resource'
 import { fromNativeFile } from '@/models/common/file'
-import { type SpxProject } from '@/models/spx/project'
-import { Backdrop } from '@/models/spx/backdrop'
-import { Sound } from '@/models/spx/sound'
-import { Sprite } from '@/models/spx/sprite'
-import { Animation } from '@/models/spx/animation'
+import { type GameProject } from '@/models/game/project'
+import { Backdrop } from '@/models/game/backdrop'
+import { Sound } from '@/models/game/sound'
+import { Sprite } from '@/models/game/sprite'
+import { Animation } from '@/models/game/animation'
 import { selectFileWithUploadLimit, selectFilesWithUploadLimit, saveFiles } from '@/models/common/cloud'
-import { Monitor } from '@/models/spx/widget/monitor'
-import * as assetName from '@/models/spx/common/asset-name'
-import { Costume } from '@/models/spx/costume'
-import type { Widget } from '@/models/spx/widget'
-import { SpriteGen } from '@/models/spx/gen/sprite-gen'
-import { BackdropGen } from '@/models/spx/gen/backdrop-gen'
-import type { CostumeGen } from '@/models/spx/gen/costume-gen'
-import type { AnimationGen } from '@/models/spx/gen/animation-gen'
+import { Monitor } from '@/models/game/widget/monitor'
+import * as assetName from '@/models/game/common/asset-name'
+import { Costume } from '@/models/game/costume'
+import type { Widget } from '@/models/game/widget'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import type { CostumeGen } from '@/models/game/gen/costume-gen'
+import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import RenameModal from '../common/RenameModal.vue'
-import SoundRecorderModal from '../editor/stage/sound/SoundRecorderModal.vue'
-import { useEditorCtx } from '../editor/EditorContextProvider.vue'
-import { getResourceIdentifier, useCodeEditor } from '../editor/spx-code-editor'
+import SoundRecorderModal from '../editor/game/stage/sound/SoundRecorderModal.vue'
+import { useEditorCtx } from '../editor/game/EditorContextProvider.vue'
+import { getResourceIdentifier, useCodeEditor } from '../editor/game/spx-code-editor'
 import AssetLibraryModal from './library/AssetLibraryModal.vue'
 import AssetSaveModal from './library/AssetSaveModal.vue'
 import LoadFromScratchModal from './scratch/LoadFromScratchModal.vue'
@@ -40,7 +40,10 @@ export function useGenerateSprite() {
   const editorCtx = useEditorCtx()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
-  return async function generateSprite(gen: SpriteGen | null = null) {
+  return async function generateSprite(
+    gen: SpriteGen | null = null,
+    options?: { onGenerated?: (sprite: Sprite) => void }
+  ) {
     const { project, state } = editorCtx
     let generated = false
     const sprite = await invokeModal({ project, gen, helpers, onGenerated: () => (generated = true) })
@@ -48,14 +51,17 @@ export function useGenerateSprite() {
       project.addSprite(sprite)
       await sprite.autoFit()
     })
-    if (generated) void state.genState.spriteResources.suggest(sprite)
+    if (generated) {
+      void state.genState.spriteResources.suggest(sprite)
+      options?.onGenerated?.(sprite)
+    }
     return sprite
   }
 }
 
 export function useBackdropGenModal() {
   const invokeModal = useModal(BackdropGenModal)
-  return function invokeBackdropGenModal(project: SpxProject) {
+  return function invokeBackdropGenModal(project: GameProject) {
     return invokeModal({ project })
   }
 }
@@ -64,7 +70,7 @@ export function useAddAssetFromLibrary() {
   const editorCtx = useEditorCtx()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
   return async function addAssetFromLibrary<T extends AssetType>(
-    project: SpxProject,
+    project: GameProject,
     type: T,
     options?: { onGenerated?: (sprite: Sprite) => void }
   ) {
@@ -118,7 +124,7 @@ export function useAssetLibraryManagement() {
 
 export function useLoadFromScratchModal() {
   const invokeModal = useModal(LoadFromScratchModal)
-  return async function loadFromScratchModal(project: SpxProject) {
+  return async function loadFromScratchModal(project: GameProject) {
     const file = await selectFile({ accept: ['sb3'] })
     const exportedScratchAssets = await parseScratchFileAssets(file)
     return invokeModal({ project, exportedScratchAssets })
@@ -129,7 +135,7 @@ export function useAddSpriteFromLocalFile() {
   const editorCtx = useEditorCtx()
   const i18n = useI18n()
   const preprocess = useModal(PreprocessModal)
-  return async function addSpriteFromLocalFile(project: SpxProject) {
+  return async function addSpriteFromLocalFile(project: GameProject) {
     const actionMessage = { en: 'Add sprite', zh: '添加精灵' }
     const nativeFiles = await selectFilesWithUploadLimit({ accept: imgExts })
     const files = nativeFiles.map((f) => fromNativeFile(f))
@@ -175,7 +181,7 @@ export function useAddSoundFromLocalFile() {
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
-  return async function addSoundFromLocalFile(project: SpxProject) {
+  return async function addSoundFromLocalFile(project: GameProject) {
     const audio = await selectFileWithUploadLimit({ accept: await getSupportedAudioExts() })
     const sound = await Sound.create(stripExt(audio.name), fromNativeFile(audio))
 
@@ -191,7 +197,7 @@ export function useAddSoundFromLocalFile() {
 
 export function useAddSoundByRecording() {
   const invokeSoundRecorderModal = useModal(SoundRecorderModal)
-  return async function addSoundFromRecording(project: SpxProject): Promise<Sound> {
+  return async function addSoundFromRecording(project: GameProject): Promise<Sound> {
     return invokeSoundRecorderModal({ project })
   }
 }
@@ -201,7 +207,7 @@ export function useAddBackdropFromLocalFile() {
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
-  return async function addBackdropFromLocalFile(project: SpxProject) {
+  return async function addBackdropFromLocalFile(project: GameProject) {
     const img = await selectFileWithUploadLimit({ accept: imgExts })
     const file = fromNativeFile(img)
     const backdrop = await Backdrop.create(stripExt(img.name), file)
@@ -224,7 +230,7 @@ export function useAddAnimationByGroupingCostumes() {
   const editorCtx = useEditorCtx()
   const i18n = useI18n()
   const invokeGroupCostumesModal = useModal(GroupCostumesModal)
-  return async function addAnimationByGroupingCostumes(project: SpxProject, sprite: Sprite) {
+  return async function addAnimationByGroupingCostumes(project: GameProject, sprite: Sprite) {
     const { selectedCostumes, removeCostumes } = await invokeGroupCostumesModal({ sprite })
     const action = { name: { en: 'Group costumes as animation', zh: '合并造型为动画' } }
     return editorCtx.state.history.doAction(action, () => {
@@ -246,7 +252,7 @@ export function useAddAnimationByGroupingCostumes() {
 export function useAddMonitor() {
   const editorCtx = useEditorCtx()
   const i18n = useI18n()
-  return async function addMonitor(project: SpxProject) {
+  return async function addMonitor(project: GameProject) {
     const monitor = await Monitor.create(i18n.t(resourceMonitorName) + '1')
     const action = { name: { en: 'Add monitor', zh: '添加监视器' } }
     await editorCtx.state.history.doAction(action, () => {

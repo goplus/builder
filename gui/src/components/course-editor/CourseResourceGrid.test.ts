@@ -8,7 +8,7 @@ import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import { TutorialProject, Video } from '@/models/tutorial/project'
 import { Cancelled } from '@/utils/exception'
-import { History } from '@/components/editor/history'
+import { History } from '@/components/editor/common/history'
 import type { ResourceView } from './course-views'
 import CourseResourceGrid from './CourseResourceGrid.vue'
 

@@ -8,6 +8,7 @@ export const directions = {
 }
 export type Direction = keyof typeof directions
 type Position = { x: number; y: number }
+type GridSize = { columns: number; rows: number }
 export type Game = ReturnType<typeof createGame>
 type Ghost = Game['ghosts'][number]
 
@@ -21,7 +22,7 @@ export function gameGrid(width: number, height: number) {
   return { columns, rows, ...gameLayout({ columns, rows }, width, height) }
 }
 
-export function gameLayout(game: Pick<Game, 'columns' | 'rows'>, width: number, height: number) {
+export function gameLayout(game: GridSize, width: number, height: number) {
   // Leave only the wall stroke inset and the loading status row outside the maze.
   const scale = Math.min(
     (width - 8) / ((game.columns - 1) * gameCellSize),

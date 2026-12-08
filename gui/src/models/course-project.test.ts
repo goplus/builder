@@ -3,7 +3,7 @@ import { nextTick, watch } from 'vue'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, toConfig, toText } from './common/file'
 import { xbpHelpers } from './common/xbp'
-import { SpxProject } from './spx/project'
+import { GameProject } from './game/project'
 import { GuidedCourseProject } from './guided-course/project'
 import { PlaygroundCourseProject } from './playground-course/project'
 
@@ -145,7 +145,7 @@ describe('course project models', () => {
     expect(playground.name).toBeUndefined()
     playground.dispose()
 
-    const game = new SpxProject()
+    const game = new GameProject()
     await expect(game.load({ metadata: { type: guided.type }, files: {} })).rejects.toThrow(
       'Expected game project, received guided-course'
     )
