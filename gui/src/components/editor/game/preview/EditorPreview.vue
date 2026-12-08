@@ -300,7 +300,16 @@ function handleExit(code: number) {
 const runAnywayText = { en: 'Run anyway', zh: '仍要运行' }
 
 async function checkAndNotifyCodeError() {
-  const r = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, (signal) => codeEditor.diagnosticWorkspace(signal))
+  if (props.simpleMode) codeEditor.getAttachedUI()?.revealDiagnostics()
+  const r = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, async (signal) => {
+    if (props.simpleMode) {
+      await editorCtx.project.mutex.runExclusive(async () => {})
+      // Wait for the synchronized project to reach the language-service context.
+      await nextTick()
+      signal.throwIfAborted()
+    }
+    return codeEditor.diagnosticWorkspace(signal)
+  })
   const codeFilesWithError: LocaleMessage[] = []
   for (const item of r.items) {
     if (!item.diagnostics.some((d) => d.severity === DiagnosticSeverity.Error)) continue
@@ -341,14 +350,21 @@ async function checkAndNotifyMonitorError() {
 }
 
 async function checkAndNotifyPreRunErrors() {
-  await checkAndNotifyCodeError()
-  await checkAndNotifyMonitorError()
+  try {
+    await checkAndNotifyCodeError()
+    await checkAndNotifyMonitorError()
+  } catch (error) {
+    // Cancellation means the user declined to run; other check failures should not block project execution.
+    if (error instanceof Cancelled) throw error
+    capture(error, 'Failed to check project before running')
+  }
 }
 
 async function executeRun(action: 'run' | 'rerun') {
   exitGuard.value = 'idle'
   runnerState.value = 'loading'
   lastPanicOutput.value = null
+  // Wait for the runner surface to mount after entering the loading state.
   await nextTick()
   const surface = await untilNotNull(projectRunnerSurfaceRef)
   runtime.value.clearOutputs()
@@ -383,11 +399,7 @@ const handlePublishProject = useMessageHandle(
 
 const handleRun = useMessageHandle(
   async () => {
-    await checkAndNotifyPreRunErrors().catch((error) => {
-      // Cancellation means the user declined to run; other check failures should not block project execution.
-      if (error instanceof Cancelled) throw error
-      capture(error, 'Failed to check project before running')
-    })
+    await checkAndNotifyPreRunErrors()
     await executeRun('run')
   },
   { en: 'Failed to run project', zh: '运行项目失败' }
@@ -395,6 +407,7 @@ const handleRun = useMessageHandle(
 
 const handleRerun = useMessageHandle(
   async () => {
+    if (props.simpleMode) await checkAndNotifyPreRunErrors()
     await executeRun('rerun')
   },
   { en: 'Failed to rerun project', zh: '重新运行项目失败' }

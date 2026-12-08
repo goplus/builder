@@ -59,6 +59,7 @@ export class SpxDiagnosticsProvider extends DiagnosticsProvider {
         message: output.message,
         range,
         severity: DiagnosticSeverity.Error,
+        origin: 'runtime',
         lspDiagnostic: null
       })
     }
