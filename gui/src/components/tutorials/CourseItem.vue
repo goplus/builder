@@ -1,13 +1,10 @@
-<script lang="ts">
-export const courseItemHeight = 230
-</script>
-
 <script lang="ts" setup>
 import { type Course } from '@/apis/course'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { useAsyncComputed } from '@/utils/utils'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
+import { courseItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
   course: Course

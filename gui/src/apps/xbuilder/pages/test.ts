@@ -136,8 +136,8 @@ export function makeFeedback(overrides: Partial<Feedback> = {}): Feedback {
   }
 }
 
-export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
-  const user = await userApis.getUser('alice')
+export async function signIn(capabilities: Partial<UserCapabilities> = {}, username = 'alice') {
+  const user = await userApis.getUser(username)
   vi.mocked(userApis.getSignedInUser).mockResolvedValue({
     ...user,
     capabilities: {
@@ -153,7 +153,7 @@ export async function signIn(capabilities: Partial<UserCapabilities> = {}) {
   localStorage.setItem(
     'builder-user',
     JSON.stringify({
-      username: 'alice',
+      username,
       accessToken: 'test-token',
       accessTokenExpiresAt: Date.now() + 3_600_000,
       refreshToken: null

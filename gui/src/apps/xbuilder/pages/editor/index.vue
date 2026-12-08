@@ -219,7 +219,7 @@ onMounted(async () => {
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
   if (shouldPublish) {
     const s = await untilNotNull(state)
-    publishProject(s.project, s.editing).finally(() => {
+    publishProject(s.project, s.editing, s.genState).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
     })
   }

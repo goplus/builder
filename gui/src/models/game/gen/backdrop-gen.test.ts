@@ -10,7 +10,7 @@ import { mockFile, sndFiles } from '@/models/common/test'
 import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { BackdropGen } from './backdrop-gen'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
 const i18n = createI18n({ lang: 'en' })
@@ -559,5 +559,35 @@ describe('BackdropGen', () => {
 
     const [loaded] = await BackdropGen.loadAll(i18n, project, files)
     expect(loaded?.name).toBe('a/b')
+  })
+
+  it('handles a missing restored task and creates a new task on regenerate', async () => {
+    const project = makeGameProject()
+    const gen = new BackdropGen(i18n, project, { settings: { name: 'Forest', description: 'Dark forest' } })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateBackdrop)
+    const pending = gen.genImages().catch(() => {})
+    let loaded: BackdropGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(1)
+      await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
+      const files = sndFiles(gen.export())
+      gen.dispose()
+
+      injectTaskNotFound(aigcMock)
+      loaded = await BackdropGen.load(gen.name, i18n, project, files)
+      await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
+      expect(loaded.imagesGenState.error?.userMessage?.zh).toBe('生成背景图片中断，请重试。')
+
+      const images = await loaded.genImages()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+      expect(images).toHaveLength(4)
+    } finally {
+      release()
+      gen.dispose()
+      loaded?.dispose()
+      await pending
+    }
   })
 })

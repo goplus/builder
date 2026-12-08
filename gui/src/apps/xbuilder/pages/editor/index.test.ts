@@ -1,15 +1,24 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
+import * as aigcApis from '@/apis/aigc'
+import { TaskStatus, TaskType } from '@/apis/aigc'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
+import * as releaseApis from '@/apis/project-release'
+import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
+import { Task } from '@/models/game/gen/common'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
+
+vi.mock('@/apis/aigc', { spy: true })
 
 describe('editor', () => {
   setupPageTests()
@@ -54,6 +63,161 @@ describe('editor', () => {
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
     expect(getEditor().project.stage.code).toBe(code)
     expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  async function clickNavbarPublish(wrapper: Awaited<ReturnType<typeof mountPages>>['wrapper']) {
+    const navbar = wrapper.getComponent(EditorNavbar)
+    await vi.waitFor(() =>
+      expect(navbar.findAll('button').some((button) => button.text().trim() === 'Publish')).toBe(true)
+    )
+    const button = navbar.findAll('button').find((candidate) => candidate.text().trim() === 'Publish')!
+    await button.trigger('click')
+  }
+
+  it('opens the publish dialog directly from the navbar without asset drafts', async () => {
+    await signIn()
+    const stored = { ...makeProject('First flight'), visibility: Visibility.Private }
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+
+    await clickNavbarPublish(wrapper)
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    expect(document.body.textContent).not.toContain('Continue publishing before finishing asset generation?')
+  })
+
+  it('confirms unfinished asset drafts before publishing and keeps them in the published project', async () => {
+    await signIn()
+    let stored = { ...makeProject('First flight'), visibility: Visibility.Private }
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+    vi.mocked(projectApis.updateProject).mockImplementation(async (_owner, _name, params) => {
+      stored = { ...stored, ...params, revision: stored.revision + 1 }
+      return stored
+    })
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const storedFiles: Record<string, string> = {}
+      for (const [path, file] of Object.entries(files)) {
+        if (file == null || path.startsWith('assets/fonts/')) continue
+        const url = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+        file.meta.universalUrl = url
+        storedFiles[path] = url
+      }
+      stored = { ...stored, revision: (metadata.revision ?? stored.revision) + 1, files: storedFiles }
+      const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
+      return { metadata: { ...savedMetadata, thumbnail: metadata.thumbnail ?? null }, files }
+    })
+    vi.mocked(releaseApis.createProjectRelease).mockImplementation(async (_owner, _name, params) => {
+      stored = { ...stored, releaseCount: stored.releaseCount + 1, revision: stored.revision + 1 }
+      return {
+        id: 'rel-1',
+        projectFullName: 'alice/First flight',
+        name: params.name,
+        description: params.description,
+        files: { ...stored.files },
+        thumbnail: stored.thumbnail,
+        projectRevision: stored.revision,
+        remixCount: 0,
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z'
+      }
+    })
+
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    const editor = getEditor()
+
+    editor.genState.addSprite(
+      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+        settings: { name: 'Hero', description: 'Brave knight' },
+        genImagesTask: new Task(TaskType.GenerateCostume, {
+          id: 'task-hero-1',
+          type: TaskType.GenerateCostume,
+          status: TaskStatus.Processing,
+          createdAt: '2026-01-01T00:00:00Z',
+          updatedAt: '2026-01-01T00:00:00Z'
+        })
+      })
+    )
+    await vi.waitFor(() => expect(editor.editing.dirty).toBe(true))
+    await editor.editing.flushSaving()
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+
+    async function clickPublish() {
+      await wrapper.get('[aria-label="Project menu"]').trigger('click')
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Publish project...'))
+      const item = Array.from(document.body.querySelectorAll('.ui-menu-item')).find((el) =>
+        el.textContent?.includes('Publish project...')
+      ) as HTMLElement
+      item.click()
+      await vi.waitFor(() =>
+        expect(document.body.textContent).toContain('Continue publishing before finishing asset generation?')
+      )
+    }
+    function clickDialogButton(label: string) {
+      const btn = Array.from(document.body.querySelectorAll('button')).find(
+        (el) => el.textContent?.trim() === label
+      ) as HTMLElement
+      btn.click()
+    }
+
+    // Cancelling stops before opening the publish modal.
+    await clickPublish()
+    clickDialogButton('Cancel')
+    await vi.waitFor(() =>
+      expect(document.body.textContent).not.toContain('Continue publishing before finishing asset generation?')
+    )
+    expect(releaseApis.createProjectRelease).not.toHaveBeenCalled()
+
+    // The visible navbar button must also warn before publishing.
+    await clickNavbarPublish(wrapper)
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Continue publishing before finishing asset generation?')
+    )
+    clickDialogButton('Continue')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
+
+    await vi.waitFor(() => expect(editor.project.revision).toBe(5))
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
+    wrapper.unmount()
+
+    // Signed-in non-owner gets 404 on task restore: sees interrupted message without dirtying the project.
+    vi.mocked(aigcApis.subscribeTaskEvents).mockImplementationOnce(async function* () {
+      await Promise.resolve()
+      throw new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+        req: new Request('https://example.com/aigc/tasks/task-hero-1/events')
+      })
+    })
+    await signIn({}, 'bob')
+    const { wrapper: viewerWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() =>
+      expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
+    )
+    await vi.waitFor(() => expect(getViewerEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
+    expect(getViewerEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+      'Could not continue to generate sprite images. Please try again.'
+    )
+    expect(getViewerEditor().editing.dirty).toBe(false)
+    viewerWrapper.unmount()
+
+    // Signed-out visitor gets 401 on task restore: sees interrupted message without dirtying the project.
+    vi.mocked(aigcApis.subscribeTaskEvents).mockImplementationOnce(async function* () {
+      await Promise.resolve()
+      throw new ApiException(ApiExceptionCode.errorUnauthorized, 'unauthorized', {
+        req: new Request('https://example.com/aigc/tasks/task-hero-1/events')
+      })
+    })
+    localStorage.removeItem('builder-user')
+    const { wrapper: guestWrapper } = await mountPages('/editor/alice/First%20flight')
+    const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('state')
+    await vi.waitFor(() => expect(guestWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true))
+    await vi.waitFor(() => expect(getGuestEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
+    expect(getGuestEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+      'Could not continue to generate sprite images. Please try again.'
+    )
+    expect(getGuestEditor().editing.dirty).toBe(false)
   })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {

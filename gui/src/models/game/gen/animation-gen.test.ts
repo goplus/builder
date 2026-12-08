@@ -10,7 +10,7 @@ import { Sprite } from '../sprite'
 import { createI18n } from '@/utils/i18n'
 import { AnimationGen } from './animation-gen'
 import { Costume } from '../costume'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
 const i18n = createI18n({ lang: 'en' })
@@ -687,5 +687,82 @@ describe('AnimationGen', () => {
     gen.dispose()
     loaded.dispose()
     project.dispose()
+  })
+
+  it('handles a missing restored video task and creates a new task on regenerate', async () => {
+    const project = makeGameProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'Walking cycle' },
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
+    })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateAnimationVideo)
+    const pending = gen.generateVideo().catch(() => {})
+    let loaded: AnimationGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(1)
+      await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
+      const [config, files] = gen.export()
+      gen.dispose()
+
+      injectTaskNotFound(aigcMock)
+      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      await vi.waitFor(() => expect(loaded!.generateVideoState.status).toBe('failed'))
+      expect(loaded.generateVideoState.error?.userMessage?.zh).toBe('生成动画视频中断，请重试。')
+
+      await loaded.generateVideo()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+      expect(loaded.video).not.toBeNull()
+    } finally {
+      release()
+      gen.dispose()
+      loaded?.dispose()
+      project.dispose()
+      await pending
+    }
+  })
+
+  it('handles a missing restored extract-frames task and creates a new task on retry', async () => {
+    const project = makeGameProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'Walking cycle' },
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
+    })
+    await gen.generateVideo()
+    gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
+
+    const release = blockFirstTask(aigcMock, TaskType.ExtractVideoFrames)
+    const pending = gen.finish().catch(() => {})
+    let loaded: AnimationGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(2)
+      await flushPromises()
+      const [videoTaskId, extractTaskId] = [...aigcMock.tasks.keys()]
+      const [config, files] = gen.export()
+      gen.dispose()
+
+      injectTaskNotFound(aigcMock)
+      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      await vi.waitFor(() => expect(loaded!.finishState.status).toBe('failed'))
+      expect(loaded.finishState.error?.userMessage?.zh).toBe('提取帧并保存动画中断，请重试。')
+
+      const animation = await loaded.finish()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect([...aigcMock.tasks.keys()]).toEqual([
+        videoTaskId,
+        extractTaskId,
+        expect.not.stringMatching(`^${extractTaskId}$`)
+      ])
+      expect(animation.costumes.length).toBeGreaterThan(0)
+    } finally {
+      release()
+      gen.dispose()
+      loaded?.dispose()
+      project.dispose()
+      await pending
+    }
   })
 })
