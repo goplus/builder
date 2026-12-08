@@ -3,6 +3,7 @@ import { onScopeDispose, ref } from 'vue'
 export type LoadingDot = { x: number; y: number; radius: number; alpha: number }
 export type DotGrid = { columns: number; rows: number; spacing: number; x: number; y: number }
 
+export const defaultCellSize = 20
 export const dotFramesPerSecond = 30
 const alphaBuckets = 20
 
@@ -62,15 +63,22 @@ export function compactGrid(width: number, height: number): DotGrid {
 }
 
 export function defaultGrid(width: number, height: number): DotGrid {
-  const spacing = 20
-  const columns = Math.max(1, Math.floor(width / spacing))
-  const rows = Math.max(1, Math.floor(height / spacing))
+  const statusHeight = 32
+  const inset = 8
+  const odd = (value: number) => Math.max(5, value - (value % 2 === 0 ? 1 : 0))
+  const columns = odd(Math.floor(width / defaultCellSize))
+  const rows = odd(Math.floor((height - statusHeight) / defaultCellSize))
+  const scale = Math.min(
+    (width - inset) / ((columns - 1) * defaultCellSize),
+    (height - statusHeight - inset) / ((rows - 1) * defaultCellSize)
+  )
+  const spacing = defaultCellSize * scale
   return {
     columns,
     rows,
     spacing,
     x: (width - (columns - 1) * spacing) / 2,
-    y: (height - (rows - 1) * spacing) / 2
+    y: (height - statusHeight - (rows - 1) * spacing) / 2
   }
 }
 

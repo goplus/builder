@@ -18,6 +18,7 @@ import { useContentSize } from '@/utils/dom'
 import { useUIVariables } from '@/components/ui'
 import {
   compactGrid,
+  defaultCellSize,
   defaultGrid,
   dotFramesPerSecond,
   fieldDots,
@@ -68,7 +69,7 @@ watch([motion, size, reducedMotion, () => props.dots], ([motion, dimensions, red
   const { width, height } = dimensions
   const { seed, started } = motion
   const grid = props.compact ? compactGrid(width, height) : defaultGrid(width, height)
-  const radius = props.compact ? 1.2 : 1.7
+  const radius = props.compact ? 1.2 : 1.7 * (grid.spacing / defaultCellSize)
   let frame: number | null = null
   let lastPaintedFrame = -1
 

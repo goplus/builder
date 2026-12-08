@@ -74,6 +74,15 @@ describe('fieldDots', () => {
     expect(dots.every((dot) => dot.radius === 1.2)).toBe(true)
   })
 
+  it('reserves the status row and scales the default grid to the available width', () => {
+    const grid = defaultGrid(400, 240)
+    expect(grid.columns).toBe(19)
+    expect(grid.rows).toBe(9)
+    expect(grid.spacing).toBeCloseTo(392 / 18)
+    expect(grid.x).toBeCloseTo(4)
+    expect(grid.y).toBeCloseTo(16.8888888889)
+  })
+
   it('returns null for a collapsed default viewport and draws static dots for reduced motion', () => {
     expect(
       fieldDots({
