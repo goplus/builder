@@ -1,6 +1,6 @@
 //go:build js && wasm
 
-package main
+package webstorage
 
 import (
 	"fmt"
@@ -9,35 +9,21 @@ import (
 	"github.com/goplus/builder/tools/runstate/store"
 )
 
-func init() {
-	store.Use(store.Unavailable)
-	js.Global().Set("xbuilder_set_run_identity", js.FuncOf(setRunIdentity))
-}
-
-// setRunIdentity sets the run identity from JavaScript. Entries of runstate
-// belong to it until it is set again. An empty identity leaves the run without
-// storage.
-func setRunIdentity(this js.Value, args []js.Value) any {
-	identity := ""
-	if len(args) > 0 && args[0].Type() == js.TypeString {
-		identity = args[0].String()
-	}
-	store.Use(runStateStoreFor(identity))
-	return nil
-}
-
-func runStateStoreFor(identity string) store.Store {
-	if identity == "" {
+// Session returns a store that keeps the entries of the project identified by
+// projectKey in the session storage of the window, or [store.Unavailable] when
+// projectKey is empty or the window has no session storage.
+func Session(projectKey string) store.Store {
+	if projectKey == "" {
 		return store.Unavailable
 	}
 	storage, ok := sessionStorage()
 	if !ok {
 		return store.Unavailable
 	}
-	return newRunStateStore(storage, identity)
+	return New(storage, projectKey)
 }
 
-// sessionStorage returns the session storage of the runner window. Reading it
+// sessionStorage returns the session storage of the window. Reading it
 // throws when the browser denies storage access.
 func sessionStorage() (storage jsStorage, ok bool) {
 	defer func() {
@@ -58,7 +44,7 @@ func getProperty(v js.Value, name string) js.Value {
 	return js.Global().Get("Reflect").Call("get", v, name)
 }
 
-// jsStorage adapts a JavaScript Storage object to [webStorage].
+// jsStorage adapts a JavaScript Storage object to [Storage].
 type jsStorage struct {
 	value js.Value
 }

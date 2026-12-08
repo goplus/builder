@@ -127,10 +127,6 @@ jobs:
         working-directory: tools/runstate
         run: go test -v -race ./...
 
-      - name: Run ispx unit tests
-        working-directory: tools/ispx
-        run: go test -v -race ./...
-
   tools-tutorial-test:
     runs-on: ubuntu-latest
     steps:

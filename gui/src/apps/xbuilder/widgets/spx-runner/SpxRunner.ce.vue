@@ -40,7 +40,7 @@
 import { computed, ref } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n } from '@/utils/i18n'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudHelpers, getCloudProjectKey } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import { UIConfigProvider, UIMessageProvider, UIModalProvider, UIError, UILoading, type Config } from '@/components/ui'
 import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
@@ -70,6 +70,7 @@ const {
     const project = new GameProject()
     const serialized = await cloudHelpers.load(owner, name, true)
     await project.load(serialized)
+    project.setKey(getCloudProjectKey(serialized.metadata.id))
     return project
   },
   failureSummaryMessage: { en: 'Failed to load the project', zh: '加载项目失败' }

@@ -1,4 +1,4 @@
-package main
+package webstorage
 
 import (
 	"errors"
@@ -50,23 +50,23 @@ func (s *fakeStorage) RemoveItem(key string) {
 	s.keys = slices.DeleteFunc(s.keys, func(k string) bool { return k == key })
 }
 
-func mustSet(t *testing.T, s *runStateStore, key, value string) {
+func mustSet(t *testing.T, s store.Store, key, value string) {
 	t.Helper()
 	if err := s.Set(key, value); err != nil {
 		t.Fatalf("Set(%q): %v", key, err)
 	}
 }
 
-func TestRunStateStoreEntries(t *testing.T) {
+func TestStoreEntries(t *testing.T) {
 	storage := newFakeStorage()
-	s := newRunStateStore(storage, "course:42")
+	s := New(storage, "course:42")
 
 	mustSet(t, s, "maturity", "true")
 	if value, ok := s.Get("maturity"); !ok || value != "true" {
 		t.Fatalf("Get = %q, %v; want %q, true", value, ok, "true")
 	}
-	if got := slices.Collect(maps.Keys(storage.items)); len(got) != 1 || !strings.HasPrefix(got[0], runStateKeyPrefix) {
-		t.Fatalf("storage keys = %q; want one key starting with %q", got, runStateKeyPrefix)
+	if got := slices.Collect(maps.Keys(storage.items)); len(got) != 1 || !strings.HasPrefix(got[0], keyPrefix) {
+		t.Fatalf("storage keys = %q; want one key starting with %q", got, keyPrefix)
 	}
 
 	s.Delete("maturity")
@@ -78,11 +78,11 @@ func TestRunStateStoreEntries(t *testing.T) {
 	}
 }
 
-func TestRunStateStoreIsolation(t *testing.T) {
+func TestStoreIsolation(t *testing.T) {
 	storage := newFakeStorage()
 	storage.SetItem("builder-copilot-session", "session")
-	course := newRunStateStore(storage, "course:42")
-	project := newRunStateStore(storage, "project:42")
+	course := New(storage, "course:42")
+	project := New(storage, "project:42")
 
 	mustSet(t, course, "seen", "course")
 	mustSet(t, project, "seen", "project")
@@ -98,18 +98,18 @@ func TestRunStateStoreIsolation(t *testing.T) {
 		t.Fatalf("course entry after deleting the project entry = %q, want %q", value, "course")
 	}
 	if _, ok := course.Get("builder-copilot-session"); ok {
-		t.Fatal("run state reached an item outside its identity")
+		t.Fatal("an entry reached an item outside its project")
 	}
 }
 
-func TestRunStateStoreKeysCannotCrossIdentities(t *testing.T) {
+func TestStoreKeysCannotCrossProjects(t *testing.T) {
 	storage := newFakeStorage()
-	outer := newRunStateStore(storage, "a")
-	inner := newRunStateStore(storage, "a:b")
+	outer := New(storage, "a")
+	inner := New(storage, "a:b")
 
 	mustSet(t, inner, "c", "inner")
 	if _, ok := outer.Get("b:c"); ok {
-		t.Fatal("a key of one identity addressed an entry of another")
+		t.Fatal("a key of one project addressed an entry of another")
 	}
 	mustSet(t, outer, "b:c", "outer")
 	if value, _ := inner.Get("c"); value != "inner" {
@@ -117,14 +117,14 @@ func TestRunStateStoreKeysCannotCrossIdentities(t *testing.T) {
 	}
 }
 
-func TestRunStateStoreLimit(t *testing.T) {
+func TestStoreLimit(t *testing.T) {
 	storage := newFakeStorage()
-	s := newRunStateStore(storage, "course:42")
-	other := newRunStateStore(storage, "course:43")
-	mustSet(t, other, "big", strings.Repeat("x", runStateLimit-3))
+	s := New(storage, "course:42")
+	other := New(storage, "course:43")
+	mustSet(t, other, "big", strings.Repeat("x", Limit-3))
 
-	mustSet(t, s, "big", strings.Repeat("x", runStateLimit-3))
-	mustSet(t, s, "big", strings.Repeat("y", runStateLimit-3))
+	mustSet(t, s, "big", strings.Repeat("x", Limit-3))
+	mustSet(t, s, "big", strings.Repeat("y", Limit-3))
 	if err := s.Set("more", "x"); !errors.Is(err, store.ErrLimitExceeded) {
 		t.Fatalf("Set beyond the limit: error = %v; want %v", err, store.ErrLimitExceeded)
 	}

@@ -91,6 +91,11 @@ export class CloudHelpers {
 // should be moved onto `CloudHelpers` and consumed through a configured helpers instance.
 export const cloudHelpers = new CloudHelpers()
 
+/** Returns the `GameProject` key of the cloud project with the given ID, or null when there is no ID. */
+export function getCloudProjectKey(id: string | null | undefined) {
+  return id ? `project:${id}` : null
+}
+
 async function load(
   owner: string,
   name: string,

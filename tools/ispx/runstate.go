@@ -1,78 +1,27 @@
+//go:build js && wasm
+
 package main
 
 import (
-	"net/url"
-	"strings"
-	"sync"
+	"syscall/js"
 
 	"github.com/goplus/builder/tools/runstate/store"
+	"github.com/goplus/builder/tools/runstate/webstorage"
 )
 
-const (
-	runStateKeyPrefix = "builder-run-state:"
-	// runStateLimit is the most bytes one run identity may keep, counting the
-	// escaped key and the value of each entry.
-	runStateLimit = 64 << 10
-)
-
-// webStorage is the part of the Web Storage API that [runStateStore] uses.
-type webStorage interface {
-	Length() int
-	Key(index int) (key string, ok bool)
-	GetItem(key string) (value string, ok bool)
-	SetItem(key, value string) error
-	RemoveItem(key string)
+func init() {
+	store.Use(store.Unavailable)
+	js.Global().Set("xbuilder_set_project_key", js.FuncOf(setProjectKey))
 }
 
-// runStateStore keeps the entries of one run identity in web storage, under
-// keys that no other run identity can address.
-type runStateStore struct {
-	mu      sync.Mutex
-	storage webStorage
-	prefix  string
-}
-
-var _ store.Store = (*runStateStore)(nil)
-
-func newRunStateStore(storage webStorage, identity string) *runStateStore {
-	return &runStateStore{
-		storage: storage,
-		prefix:  runStateKeyPrefix + url.QueryEscape(identity) + ":",
+// setProjectKey sets the key of the project being run from JavaScript. Entries
+// of runstate belong to that project until it is set again. An empty key leaves
+// the run without storage.
+func setProjectKey(this js.Value, args []js.Value) any {
+	key := ""
+	if len(args) > 0 && args[0].Type() == js.TypeString {
+		key = args[0].String()
 	}
-}
-
-func (s *runStateStore) itemKey(key string) string {
-	return s.prefix + url.QueryEscape(key)
-}
-
-func (s *runStateStore) Get(key string) (string, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.storage.GetItem(s.itemKey(key))
-}
-
-func (s *runStateStore) Set(key, value string) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	itemKey := s.itemKey(key)
-	size := len(itemKey) - len(s.prefix) + len(value)
-	for i := range s.storage.Length() {
-		other, ok := s.storage.Key(i)
-		if !ok || other == itemKey || !strings.HasPrefix(other, s.prefix) {
-			continue
-		}
-		if otherValue, ok := s.storage.GetItem(other); ok {
-			size += len(other) - len(s.prefix) + len(otherValue)
-		}
-	}
-	if size > runStateLimit {
-		return store.ErrLimitExceeded
-	}
-	return s.storage.SetItem(itemKey, value)
-}
-
-func (s *runStateStore) Delete(key string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.storage.RemoveItem(s.itemKey(key))
+	store.Use(webstorage.Session(key))
+	return nil
 }

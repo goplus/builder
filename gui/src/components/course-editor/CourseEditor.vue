@@ -24,7 +24,6 @@ import { History } from '@/components/editor/common/history'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '@/components/editor/common/navbar/EditorModeSwitch.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
-import { getCourseRunIdentity, useProvideRunIdentity } from '@/components/project/game/runner/run-identity'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
@@ -70,7 +69,6 @@ const m = useMessage()
 const confirm = useConfirmDialogWithResult()
 const openCompletion = useModal(CoursePlaygroundCompletionModal)
 const copilot = useCopilot()
-useProvideRunIdentity(() => getCourseRunIdentity(props.course.id))
 const updateCourse = useUpdateCourse()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')

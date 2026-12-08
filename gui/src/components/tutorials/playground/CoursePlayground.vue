@@ -22,7 +22,6 @@ import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExp
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
 import GameEditorView from '@/components/editor/game/GameEditorView.vue'
 import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
-import { getCourseRunIdentity, useProvideRunIdentity } from '@/components/project/game/runner/run-identity'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
 import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
@@ -48,7 +47,6 @@ const radar = useRadar()
 const spotlight = useSpotlight()
 const { isOnline } = useNetwork()
 const signedIn = useSignedIn()
-useProvideRunIdentity(() => getCourseRunIdentity(props.projectQueryRet.data.value?.id))
 const monacoQueryRet = useQuery({
   queryFn: async (ctx) => {
     const lang = i18n.lang.value

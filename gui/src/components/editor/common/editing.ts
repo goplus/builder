@@ -304,6 +304,7 @@ export class Editing extends Disposable {
     )
   }
 
+  /** Returns the metadata of the project as saved in the cloud. */
   async loadProject(
     ownerInput: string,
     projectNameInput: string,
@@ -390,6 +391,7 @@ export class Editing extends Disposable {
     signal.throwIfAborted()
     projectLoadReporter.report(1)
     if (restoredFromLocalCache) this.dirtyRef.value = true
+    return cloudData.metadata
   }
 
   startEditing() {

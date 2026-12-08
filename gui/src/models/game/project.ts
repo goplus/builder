@@ -6,7 +6,7 @@
 import { computed, reactive, watch, type ComputedRef, toValue, effectScope } from 'vue'
 
 import { join } from '@/utils/path'
-import { debounce } from 'lodash'
+import { debounce, omit } from 'lodash'
 import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { Cancelled, capture } from '@/utils/exception'
@@ -131,6 +131,11 @@ export class GameProject extends Disposable implements IProject {
   releaseCount?: number
   remixCount?: number
   maxFPS?: number
+  /**
+   * Identifies the project to features that keep data for it, such as the `runstate` entries of its runs.
+   * Whoever creates the instance chooses it; it is not part of the metadata, so loading never changes it.
+   */
+  key: string | null = null
 
   stage: Stage
   tilemap?: Tilemap | null
@@ -141,6 +146,10 @@ export class GameProject extends Disposable implements IProject {
   zorder: string[]
   fonts: FontFamily[]
   fontPreferences: string[]
+
+  setKey(key: string | null) {
+    this.key = key
+  }
 
   setThumbnail(thumbnail: File | null) {
     this.thumbnail = thumbnail
@@ -429,7 +438,8 @@ export class GameProject extends Disposable implements IProject {
     if (type != null && type !== this.type) {
       throw new Error(`Expected ${this.type} project, received ${type}`)
     }
-    assign<GameProject>(this, metadata)
+    // Metadata read from a file may carry any field, `key` included.
+    assign<GameProject>(this, omit(metadata, 'key'))
   }
 
   private exportMetadata(): PartialMetadata {

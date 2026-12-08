@@ -8,6 +8,7 @@ import { Animation } from './animation'
 import { Sound } from './sound'
 import { Costume } from './costume'
 import { fromConfig, fromText, toConfig, type Files } from '../common/file'
+import type { PartialMetadata } from '../project'
 import * as hashHelper from '../common/hash'
 import { Backdrop } from './backdrop'
 import { Monitor } from './widget/monitor'
@@ -340,6 +341,14 @@ describe('Project', () => {
     const files2 = project.exportFiles()
     const hash2 = await hashHelper.hashFiles(files2)
     expect(hash).toBe(hash2)
+  })
+
+  it('keeps its key when loading metadata that carries one', () => {
+    const project = makeProject()
+    project.setKey('project:42')
+    project.setMetadata({ id: '43', key: 'project:43' } as PartialMetadata)
+    expect(project.id).toBe('43')
+    expect(project.key).toBe('project:42')
   })
 
   it('preserves project and monitor font preferences and bundled font files', async () => {
