@@ -47,7 +47,7 @@ describe('Course Series APIs', () => {
 
   it.each([
     { list: listTutorialCourses, path: '/tutorials/courses' },
-    { list: listSignedInUserTutorialCourses, path: '/user/tutorials/courses' }
+    { list: listSignedInUserTutorialCourses, path: '/tutorials/user/courses' }
   ])('loads a page from $path with both series kinds', async ({ list, path }) => {
     const result = { total: 10, data: [makeSeries('guided'), makeSeries('playground')] }
     const get = vi.spyOn(client, 'get').mockResolvedValue({ ...result, data: result.data.map(makeApiSeries) })
@@ -68,7 +68,7 @@ describe('Course Series APIs', () => {
       addTutorialCourse({ kind, title, thumbnail, description, courses, order, units }, signal)
     ).resolves.toEqual(series)
     expect(post).toHaveBeenCalledWith(
-      '/user/tutorials/courses',
+      '/tutorials/user/courses',
       { kind, title, thumbnail, description, lessons: response.lessons, order, units: response.units },
       { signal }
     )
