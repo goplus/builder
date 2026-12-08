@@ -1,13 +1,16 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
+import { projectTemplates } from '@/components/project/game/templates'
 import type { SpxLog } from '@/components/project/game/runner/spx-log'
 import { Runtime, type RunningState } from '../runtime'
 import EditorPreview from './EditorPreview.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
+const { useEditorCtx, useContentSize } = vi.hoisted(() => ({ useEditorCtx: vi.fn(), useContentSize: vi.fn() }))
 vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+vi.mock('@/utils/dom', async (importOriginal) => ({ ...(await importOriginal<object>()), useContentSize }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (msg: { en: string }) => msg.en }) }))
 vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ user: null, username: null }) }))
 vi.mock('@/utils/network', async () => {
@@ -44,8 +47,10 @@ function spxLog(msg: string): SpxLog {
   return { level: 'INFO', time: '2026-11-12T00:00:00Z', msg, function: 'main', file: 'main.spx', line: 1 }
 }
 
-function mountPreview() {
-  const project = new GameProject()
+function mountPreview(viewportSize = { width: 480, height: 360 }, simpleMode = false) {
+  const project = new GameProject('alice', 'Game', { viewportSize })
+  const containerSize = ref({ width: 480, height: 360 })
+  useContentSize.mockReturnValue(containerSize)
   const runtime = new Runtime(project)
   useEditorCtx.mockReturnValue({ project, state: { runtime } })
   const run = vi.fn(async function (this: RunnerStub) {
@@ -53,17 +58,25 @@ function mountPreview() {
     return 'files-hash'
   })
   const stop = vi.fn(async () => {})
+  const enterFullscreen = vi.fn((event: MouseEvent) => ({
+    opener: event.currentTarget,
+    detail: event.detail
+  }))
   const wrapper = shallowMount(EditorPreview, {
+    props: { simpleMode },
     global: {
       directives: { radar: {} },
       mocks: { $t: (msg: { en: string }) => msg.en },
       renderStubDefaultSlot: true,
       stubs: {
+        UIButton: { template: '<button><slot /></button>' },
+        UITooltip: { template: '<div><slot name="trigger" /><slot /></div>' },
         ProjectRunnerSurface: {
           name: 'ProjectRunnerSurface',
           props: ['onRun', 'onRerun', 'onStop'],
           template: '<div />',
           methods: {
+            enterFullscreen,
             run,
             stop,
             async rerun() {
@@ -86,10 +99,55 @@ function mountPreview() {
     surface.vm.$emit('update:fullscreen', false)
     await flushPromises()
   }
-  return { runtime, surface, run, stop, toggleFullscreen }
+  return { wrapper, runtime, surface, run, stop, enterFullscreen, toggleFullscreen, containerSize }
 }
 
+describe('Editor Preview project viewport', () => {
+  it.each(projectTemplates)('fits $id in a wide or tall panel without stretching', async ({ viewportSize }) => {
+    const { wrapper, surface, containerSize } = mountPreview(viewportSize, true)
+    const stage = wrapper.get('.stage-viewer')
+    const aspectRatio = `${viewportSize.width} / ${viewportSize.height}`
+
+    containerSize.value = { width: 1200, height: 360 }
+    await flushPromises()
+    for (const preview of [stage, surface]) {
+      expect(preview.attributes('style')).toContain(`aspect-ratio: ${aspectRatio}`)
+      expect(preview.attributes('style')).toContain('width: auto')
+      expect(preview.attributes('style')).toContain('height: 100%')
+    }
+
+    containerSize.value = { width: 200, height: 800 }
+    await flushPromises()
+    for (const preview of [stage, surface]) {
+      expect(preview.attributes('style')).toContain('width: 100%')
+      expect(preview.attributes('style')).toContain('height: auto')
+    }
+  })
+
+  it.each(projectTemplates)('uses the $id project aspect ratio in the regular editor', ({ viewportSize }) => {
+    const { wrapper } = mountPreview(viewportSize)
+    expect(wrapper.get('.stage-viewer-container').attributes('style')).toContain(
+      `aspect-ratio: ${viewportSize.width} / ${viewportSize.height}`
+    )
+  })
+})
+
 describe('Editor Preview execution lifecycle', () => {
+  it('passes fullscreen button activation and its opener to the runner surface', async () => {
+    const { wrapper, surface, enterFullscreen } = mountPreview()
+    await surface.props('onRun')()
+    await flushPromises()
+    const button = wrapper.get('button[icon="enterFullScreen"]')
+
+    for (const detail of [0, 1]) {
+      const event = new MouseEvent('click', { bubbles: true, detail })
+      button.element.dispatchEvent(event)
+      expect(enterFullscreen).toHaveBeenLastCalledWith(event)
+      expect(enterFullscreen.mock.results.at(-1)?.value).toEqual({ opener: button.element, detail })
+    }
+    expect(enterFullscreen).toHaveBeenCalledTimes(2)
+  })
+
   it('emits a start for each run and rerun when the runner reports one, while still initializing', async () => {
     const { runtime, surface, run, toggleFullscreen } = mountPreview()
     const statesAtStart: RunningState[] = []

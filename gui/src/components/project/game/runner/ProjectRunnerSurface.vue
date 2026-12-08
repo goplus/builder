@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue'
-import { timeout, untilNotNull } from '@/utils/utils'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { untilNotNull } from '@/utils/utils'
+import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
-import { UIButton, UITooltip } from '@/components/ui'
+import { UIButton, UITooltip, providePopupContainer } from '@/components/ui'
 import ProjectRunner from './ProjectRunner.vue'
+import { getFullscreenToolbarOrientation } from './fullscreen-toolbar'
 import type { SpxExecutionLocation, SpxLog } from './spx-log'
 
 type RunnerState = 'initial' | 'loading' | 'running'
@@ -14,7 +16,6 @@ const props = withDefaults(
     project: GameProject
     trackExecutionLocation?: boolean
     fullscreen?: boolean
-    inlineAnchor?: () => HTMLElement | null
     onRun?: () => void | Promise<void>
     runLoading?: boolean
     onRerun?: () => void | Promise<void>
@@ -25,7 +26,6 @@ const props = withDefaults(
   }>(),
   {
     fullscreen: false,
-    inlineAnchor: undefined,
     onRun: undefined,
     runLoading: false,
     onRerun: undefined,
@@ -47,290 +47,125 @@ const emit = defineEmits<{
 const runnerRef = ref<InstanceType<typeof ProjectRunner>>()
 const rootRef = ref<HTMLDivElement>()
 const wrapperRef = ref<HTMLDivElement>()
+const toolbarRef = ref<HTMLDivElement | null>(null)
+const toolbarMetricsRef = ref<HTMLDivElement | null>(null)
 const overlayActive = ref(false)
-const overlayVisible = ref(false)
-const initialLoading = ref(false)
-const overlayTransitionSuspended = ref(false)
-const overlayClosing = ref(false)
-const overlayOpening = ref(false)
-const overlayCollapsedScaleX = ref(0.6)
-const overlayCollapsedScaleY = ref(0.6)
-const overlayCollapsedTranslateX = ref(0)
-const overlayCollapsedTranslateY = ref(0)
-const overlayTransitionDuration = 400
-type InlineMetrics = {
-  translateX: number
-  translateY: number
-  scaleX: number
-  scaleY: number
-  width: number
-  height: number
-}
-const inlineMetrics = shallowRef<InlineMetrics | null>(null)
+const viewportSize = useContentSize(() => wrapperRef.value ?? null)
+const toolbarSize = useContentSize(toolbarMetricsRef)
+providePopupContainer(rootRef)
 
-type OverlayTransform = {
-  scaleX: number
-  scaleY: number
-  translateX: number
-  translateY: number
+let fullscreenOpener: HTMLElement | null = null
+let fullscreenOpenerParent: HTMLElement | null = null
+let focusToolbarOnOpen = false
+let fullscreenPending = false
+let disposed = false
+let fullscreenChangeToken = 0
+
+const toolbarOrientation = computed(() => {
+  const viewport = viewportSize.value
+  const size = toolbarSize.value
+  if (viewport == null || size == null) return null
+  return getFullscreenToolbarOrientation(viewport, runnerAspectRatio.value, { right: size.width, top: size.height })
+})
+function focusToolbar(edge: 'first' | 'last') {
+  const buttons = toolbarRef.value?.querySelectorAll<HTMLButtonElement>('.header button:not(:disabled)')
+  const target = buttons?.[edge === 'first' ? 0 : buttons.length - 1] ?? wrapperRef.value
+  target?.focus({ preventScroll: true })
 }
 
-const overlayTransform = computed<OverlayTransform>(() => {
-  if (!overlayActive.value) {
-    return {
-      scaleX: 1,
-      scaleY: 1,
-      translateX: 0,
-      translateY: 0
-    }
+async function handleFullscreenChange() {
+  const root = rootRef.value
+  if (root == null || disposed) return
+  const doc = root.ownerDocument
+  const active = doc.fullscreenElement != null && root.contains(doc.fullscreenElement)
+  if (active === overlayActive.value) return
+  const token = ++fullscreenChangeToken
+  overlayActive.value = active
+  emit('update:fullscreen', active)
+  // Wait for the fullscreen controls to mount or unmount before moving focus.
+  await nextTick()
+  if (disposed || token !== fullscreenChangeToken) return
+
+  const focused = doc.activeElement
+  const wrapper = wrapperRef.value
+  if (active) {
+    if (focused != null && focused !== root && focused !== wrapper && root.contains(focused)) return
+    wrapper?.focus({ preventScroll: true })
+    if (focusToolbarOnOpen) focusToolbar('first')
+    return
   }
 
-  const suspended = overlayTransitionSuspended.value
-  const visible = overlayVisible.value
-  const collapsed = {
-    scaleX: overlayCollapsedScaleX.value,
-    scaleY: overlayCollapsedScaleY.value,
-    translateX: overlayCollapsedTranslateX.value,
-    translateY: overlayCollapsedTranslateY.value
+  if (focused === doc.body || focused == null || root.contains(focused)) {
+    const opener = fullscreenOpener
+    const replacement =
+      opener != null && !opener.isConnected
+        ? fullscreenOpenerParent?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+        : null
+    const target =
+      opener?.isConnected && !opener.matches(':disabled')
+        ? opener
+        : replacement ?? root.querySelector<HTMLButtonElement>('.runner-area button:not(:disabled)') ?? wrapper
+    target?.focus({ preventScroll: true })
   }
+  fullscreenOpener = null
+  fullscreenOpenerParent = null
+}
 
-  if (suspended || !visible) return collapsed
-
-  return {
-    scaleX: 1,
-    scaleY: 1,
-    translateX: 0,
-    translateY: 0
-  }
+onMounted(() => rootRef.value?.ownerDocument.addEventListener('fullscreenchange', handleFullscreenChange))
+onBeforeUnmount(() => {
+  disposed = true
+  rootRef.value?.ownerDocument.removeEventListener('fullscreenchange', handleFullscreenChange)
+  if (overlayActive.value) emit('update:fullscreen', false)
 })
 
-let overlayTransitionToken = 0
-
-function waitForAnimationFrame() {
-  return new Promise<void>((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => resolve())
-      return
-    }
-    resolve()
-  })
-}
-
-function clampScale(value: number) {
-  if (!Number.isFinite(value)) return 0.01
-  if (value <= 0) return 0.01
-  if (value > 10) return 10
-  return value
-}
-
-function getInlineRect() {
-  const anchor = props.inlineAnchor?.()
-  if (anchor != null) {
-    const rect = anchor.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) return rect
-  }
-
-  if (!overlayActive.value) {
-    const runnerEl = (runnerRef.value?.$el as HTMLElement | undefined) ?? null
-    if (runnerEl != null) {
-      const rect = runnerEl.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
-    }
-
-    const wrapper = wrapperRef.value
-    if (wrapper != null) {
-      const rect = wrapper.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
-    }
-
+const { fn: enterFullscreen } = useMessageHandle(
+  async (event: MouseEvent) => {
     const root = rootRef.value
-    if (root != null) {
-      const rect = root.getBoundingClientRect()
-      if (rect.width > 0 && rect.height > 0) return rect
+    if (root == null || fullscreenPending || overlayActive.value) return
+    fullscreenOpener = event.currentTarget instanceof HTMLElement ? event.currentTarget : null
+    fullscreenOpenerParent = fullscreenOpener?.parentElement ?? null
+    focusToolbarOnOpen = event.detail === 0
+    fullscreenPending = true
+    try {
+      // Request within the click handler to retain the browser's user activation.
+      await root.requestFullscreen({ navigationUI: 'hide' })
+    } catch (error) {
+      fullscreenOpener = null
+      fullscreenOpenerParent = null
+      if (!disposed) throw error
+    } finally {
+      fullscreenPending = false
     }
-  }
+  },
+  { en: 'Failed to enter full screen', zh: '进入全屏失败' }
+)
 
-  const root = rootRef.value
-  if (root != null) {
-    const rect = root.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) return rect
-  }
-
-  return null
-}
-
-function computeInlineMetrics(rect: DOMRect): InlineMetrics {
-  const viewportWidth =
-    typeof window !== 'undefined'
-      ? window.innerWidth || document?.documentElement?.clientWidth || rect.width
-      : rect.width
-  const viewportHeight =
-    typeof window !== 'undefined'
-      ? window.innerHeight || document?.documentElement?.clientHeight || rect.height
-      : rect.height
-
-  const scaleX = clampScale(rect.width / Math.max(viewportWidth, 1))
-  const scaleY = clampScale(rect.height / Math.max(viewportHeight, 1))
-  const translateX = rect.left
-  const translateY = rect.top
-
-  return {
-    translateX,
-    translateY,
-    scaleX,
-    scaleY,
-    width: rect.width,
-    height: rect.height
-  }
-}
-
-function applyInlineMetrics(metrics: InlineMetrics | null) {
-  if (metrics == null) {
-    if (inlineMetrics.value == null) {
-      overlayCollapsedScaleX.value = 0.6
-      overlayCollapsedScaleY.value = 0.6
-      overlayCollapsedTranslateX.value = 0
-      overlayCollapsedTranslateY.value = 0
+const { fn: closeFullscreen } = useMessageHandle(
+  async () => {
+    const root = rootRef.value
+    if (
+      root != null &&
+      root.ownerDocument.fullscreenElement != null &&
+      root.contains(root.ownerDocument.fullscreenElement)
+    ) {
+      await root.ownerDocument.exitFullscreen()
     }
-    return
-  }
-
-  overlayCollapsedScaleX.value = metrics.scaleX
-  overlayCollapsedScaleY.value = metrics.scaleY
-  overlayCollapsedTranslateX.value = metrics.translateX
-  overlayCollapsedTranslateY.value = metrics.translateY
-}
-
-function captureInlineMetrics() {
-  const rect = getInlineRect()
-  if (rect == null) {
-    inlineMetrics.value = null
-    applyInlineMetrics(null)
-    return null
-  }
-  const metrics = computeInlineMetrics(rect)
-  inlineMetrics.value = metrics
-  applyInlineMetrics(metrics)
-  return metrics
-}
-
-function ensureOverlayMetrics() {
-  captureInlineMetrics()
-}
-
-function updateOverlayTransformTargets() {
-  const metrics = inlineMetrics.value
-  if (metrics == null) return
-
-  const runnerEl = (runnerRef.value?.$el as HTMLElement | undefined) ?? null
-  const wrapper = wrapperRef.value
-  if (runnerEl == null || wrapper == null) return
-
-  const runnerRect = runnerEl.getBoundingClientRect()
-  const wrapperRect = wrapper.getBoundingClientRect()
-  if (runnerRect.width <= 0 || runnerRect.height <= 0 || wrapperRect.width <= 0 || wrapperRect.height <= 0) return
-
-  const transform = overlayTransform.value
-  const currentScaleX = Number.isFinite(transform.scaleX) && transform.scaleX > 0 ? transform.scaleX : 1
-  const currentScaleY = Number.isFinite(transform.scaleY) && transform.scaleY > 0 ? transform.scaleY : 1
-
-  const rawOffsetX = runnerRect.left - wrapperRect.left
-  const rawOffsetY = runnerRect.top - wrapperRect.top
-  const offsetX = rawOffsetX / currentScaleX
-  const offsetY = rawOffsetY / currentScaleY
-
-  const runnerWidth = runnerRect.width / currentScaleX
-  const runnerHeight = runnerRect.height / currentScaleY
-
-  const targetWidth = Math.max(metrics.width, 1)
-  const targetHeight = Math.max(metrics.height, 1)
-
-  const nextScaleX = clampScale(targetWidth / Math.max(runnerWidth, 1))
-  const nextScaleY = clampScale(targetHeight / Math.max(runnerHeight, 1))
-
-  overlayCollapsedScaleX.value = nextScaleX
-  overlayCollapsedScaleY.value = nextScaleY
-  overlayCollapsedTranslateX.value = metrics.translateX - nextScaleX * offsetX
-  overlayCollapsedTranslateY.value = metrics.translateY - nextScaleY * offsetY
-}
-
-async function openOverlay() {
-  const token = ++overlayTransitionToken
-
-  overlayClosing.value = false
-  overlayOpening.value = true
-  ensureOverlayMetrics()
-  overlayTransitionSuspended.value = true
-  overlayActive.value = true
-  overlayVisible.value = false
-  initialLoading.value = true
-
-  await nextTick()
-  if (token !== overlayTransitionToken) return
-
-  updateOverlayTransformTargets()
-  void wrapperRef.value?.getBoundingClientRect()
-  overlayTransitionSuspended.value = false
-  await waitForAnimationFrame()
-  if (token !== overlayTransitionToken) return
-  await waitForAnimationFrame()
-  if (token !== overlayTransitionToken) return
-
-  overlayVisible.value = true
-
-  await timeout(overlayTransitionDuration)
-  if (token !== overlayTransitionToken) return
-
-  overlayOpening.value = false
-  initialLoading.value = false
-}
-
-async function closeOverlay() {
-  overlayTransitionSuspended.value = false
-  ensureOverlayMetrics()
-  if (!overlayActive.value && !overlayVisible.value) {
-    overlayClosing.value = false
-    overlayOpening.value = false
-    initialLoading.value = false
-    captureInlineMetrics()
-    return
-  }
-
-  const token = ++overlayTransitionToken
-
-  overlayClosing.value = true
-  overlayOpening.value = false
-  updateOverlayTransformTargets()
-  overlayVisible.value = false
-
-  await timeout(overlayTransitionDuration)
-  if (token !== overlayTransitionToken) return
-
-  overlayTransitionSuspended.value = true
-  overlayActive.value = false
-  overlayClosing.value = false
-  overlayOpening.value = false
-  initialLoading.value = false
-  await nextTick()
-  captureInlineMetrics()
-  await waitForAnimationFrame()
-  overlayTransitionSuspended.value = false
-}
+  },
+  { en: 'Failed to exit full screen', zh: '退出全屏失败' }
+)
 
 watch(
   () => props.fullscreen,
   (value) => {
-    if (value) void openOverlay()
-    else void closeOverlay()
-  },
-  { immediate: true }
+    if (!value && overlayActive.value) void closeFullscreen()
+  }
 )
 
-onMounted(() => {
-  void nextTick().then(() => captureInlineMetrics())
-})
-
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
+const runnerAspectRatio = computed(() => {
+  const { width, height } = props.project.viewportSize
+  return width / height
+})
 
 const handleInternalRun = useMessageHandle(() => runnerRef.value?.run(), {
   en: 'Failed to run project',
@@ -378,11 +213,8 @@ function handleStopClick() {
   return fn()
 }
 
-function closeFullscreen() {
-  emit('update:fullscreen', false)
-}
-
 defineExpose({
+  enterFullscreen,
   async run() {
     const runner = await untilNotNull(runnerRef)
     return runner.run()
@@ -401,80 +233,115 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="rootRef" class="project-runner-surface" :class="{ fullscreen: overlayActive }">
-    <div v-if="overlayActive" class="h-full w-full"></div>
+  <div
+    ref="rootRef"
+    v-radar="{
+      name: 'project-runner-surface',
+      label: project.displayName,
+      desc: 'Container hosting project runner'
+    }"
+    class="project-runner-surface"
+    v-bind="overlayActive ? { role: 'dialog', 'aria-modal': 'true' } : {}"
+    :class="{ fullscreen: overlayActive }"
+  >
+    <!-- Keep Tab navigation inside fullscreen while letting the game handle its own keys. -->
+    <span v-if="overlayActive" class="sr-only" tabindex="0" @focus="focusToolbar('last')"></span>
     <div
       ref="wrapperRef"
-      v-radar="{ name: 'project-runner-surface', desc: 'Container hosting project runner' }"
       class="runner-wrapper"
-      :class="{
-        fullscreen: overlayActive,
-        visible: overlayVisible,
-        closing: overlayClosing,
-        opening: overlayOpening,
-        'no-transition': overlayTransitionSuspended
-      }"
-      :style="{
-        transformOrigin: '0 0',
-        '--overlay-scale-x': overlayTransform.scaleX,
-        '--overlay-scale-y': overlayTransform.scaleY,
-        '--overlay-translate-x': `${overlayTransform.translateX}px`,
-        '--overlay-translate-y': `${overlayTransform.translateY}px`
-      }"
+      tabindex="-1"
+      :class="{ fullscreen: overlayActive }"
+      :style="{ '--runner-aspect-ratio': runnerAspectRatio }"
     >
-      <div v-if="overlayActive && (overlayVisible || overlayClosing || overlayOpening)" class="header">
-        <div class="flex-[1_1_30%]"></div>
-        <div class="flex-[1_1_40%] truncate text-center">
-          {{ project.displayName }}
-        </div>
-        <div class="flex-[1_1_30%] grid grid-flow-col items-center justify-end justify-items-end gap-3">
-          <UIButton
-            v-if="runnerState === 'initial'"
-            v-radar="{ name: 'run-button', desc: 'Click to run the project in overlay' }"
-            type="primary"
-            icon="playHollow"
-            :loading="runButtonLoading"
-            @click="handleRunClick"
-          >
-            {{ $t({ en: 'Run', zh: '运行' }) }}
-          </UIButton>
-          <UIButton
-            v-else
-            v-radar="{ name: 'rerun-button', desc: 'Click to rerun the project in overlay' }"
-            icon="rotate"
-            :disabled="runnerState !== 'running' || stopButtonLoading"
-            :loading="rerunButtonLoading && !stopButtonLoading"
-            @click="handleRerunClick"
-          >
-            {{ $t({ en: 'Rerun', zh: '重新运行' }) }}
-          </UIButton>
-          <UIButton
-            v-if="runnerState !== 'initial'"
-            v-radar="{ name: 'stop-button', desc: 'Click to stop the project' }"
-            type="neutral"
-            icon="end"
-            :loading="stopButtonLoading"
-            @click="handleStopClick"
-          >
-            {{ $t({ en: 'Stop', zh: '停止' }) }}
-          </UIButton>
-          <UITooltip>
-            <template #trigger>
-              <UIButton
-                v-radar="{
-                  name: 'exit-full-screen-button',
-                  desc: 'Click to exit full screen for the running project'
-                }"
-                type="neutral"
-                shape="square"
-                icon="exitFullScreen"
-                @click="closeFullscreen"
-              ></UIButton>
-            </template>
-            {{ $t({ en: 'Exit full screen', zh: '退出全屏' }) }}
-          </UITooltip>
+      <div v-if="overlayActive" ref="toolbarRef" class="toolbar-zone" :class="toolbarOrientation ?? 'right'">
+        <div class="header rounded-full">
+          <div class="toolbar-title truncate text-center">
+            {{ project.displayName }}
+          </div>
+          <div class="toolbar-actions flex gap-md whitespace-nowrap">
+            <UITooltip v-if="runnerState === 'initial'">
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'run-button',
+                    label: $t({ en: 'Run', zh: '运行' }),
+                    desc: 'Click to run the project in overlay'
+                  }"
+                  type="neutral"
+                  size="medium"
+                  icon="playHollow"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
+                  :loading="runButtonLoading"
+                  @click="handleRunClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Run', zh: '运行' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Run', zh: '运行' }) }}
+            </UITooltip>
+            <UITooltip v-else>
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'rerun-button',
+                    label: $t({ en: 'Rerun', zh: '重新运行' }),
+                    desc: 'Click to rerun the project in overlay'
+                  }"
+                  type="neutral"
+                  size="medium"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
+                  icon="rotate"
+                  :disabled="runnerState !== 'running' || stopButtonLoading"
+                  :loading="rerunButtonLoading && !stopButtonLoading"
+                  @click="handleRerunClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Rerun', zh: '重新运行' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Rerun', zh: '重新运行' }) }}
+            </UITooltip>
+            <UITooltip v-if="runnerState !== 'initial'">
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'stop-button',
+                    label: $t({ en: 'Stop', zh: '停止' }),
+                    desc: 'Click to stop the project'
+                  }"
+                  class="toolbar-action fullscreen-compact-action rounded-full"
+                  type="neutral"
+                  size="medium"
+                  icon="end"
+                  :loading="stopButtonLoading"
+                  @click="handleStopClick"
+                >
+                  <span class="fullscreen-action-text">{{ $t({ en: 'Stop', zh: '停止' }) }}</span>
+                </UIButton>
+              </template>
+              {{ $t({ en: 'Stop', zh: '停止' }) }}
+            </UITooltip>
+            <UITooltip>
+              <template #trigger>
+                <UIButton
+                  v-radar="{
+                    name: 'exit-full-screen-button',
+                    label: $t({ en: 'Exit full screen', zh: '退出全屏' }),
+                    desc: 'Click to exit full screen'
+                  }"
+                  type="neutral"
+                  size="medium"
+                  shape="square"
+                  icon="exitFullScreen"
+                  class="toolbar-action fullscreen-exit rounded-full"
+                  @click="closeFullscreen"
+                ></UIButton>
+              </template>
+              {{ $t({ en: 'Exit full screen', zh: '退出全屏' }) }}
+            </UITooltip>
+          </div>
         </div>
       </div>
+      <div ref="toolbarMetricsRef" class="toolbar-metrics" aria-hidden="true"></div>
       <div class="runner-area">
         <ProjectRunner
           ref="runnerRef"
@@ -486,146 +353,178 @@ defineExpose({
           @execution-locations="emit('executionLocations', $event)"
           @exit="emit('exit', $event)"
         />
-        <slot v-if="!overlayActive" name="inline-overlay" />
-        <div v-if="overlayActive && initialLoading && !overlayOpening" class="overlay-loading"></div>
+        <slot name="inline-overlay" />
       </div>
+      <span v-if="overlayActive" class="sr-only" tabindex="0" @focus="focusToolbar('first')"></span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.project-runner-surface {
+.project-runner-surface,
+.runner-wrapper,
+.runner-area {
   position: relative;
   width: 100%;
   height: 100%;
 }
 
 .runner-wrapper {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.4s ease-in-out;
-  transform-origin: 0 0;
-  transform: translate3d(var(--overlay-translate-x, 0px), var(--overlay-translate-y, 0px), 0)
-    scale(var(--overlay-scale-x, 1), var(--overlay-scale-y, 1));
-  opacity: 1;
+  --toolbar-border-width: 1px;
+  --toolbar-width: var(--ui-line-height-lg);
+  --toolbar-height: var(--toolbar-width);
+  --toolbar-inset: var(--ui-spacing-lg);
 }
 
-.runner-wrapper.no-transition {
-  transition: none !important;
+.project-runner-surface:fullscreen,
+.runner-wrapper.fullscreen {
+  background-color: var(--ui-color-grey-300);
 }
 
 .runner-wrapper.fullscreen {
   position: fixed;
   z-index: 100;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  background-color: #fff;
-  opacity: 1;
-  pointer-events: none;
-  transition:
-    transform 0.4s ease-in-out,
-    background-color 0.2s ease;
+  container-type: size;
 }
 
-.runner-wrapper.fullscreen .header {
-  opacity: 1;
-  pointer-events: auto;
-  transition:
-    opacity 0.2s ease,
-    height 0.2s ease,
-    padding 0.2s ease,
-    border-bottom-color 0.2s ease;
-  transition-delay: 0s;
-}
-
-.runner-wrapper.fullscreen .runner-area {
-  padding: 20px;
-  background-color: var(--ui-color-grey-300);
-  transition:
-    padding 0.2s ease,
-    background-color 0.2s ease;
-}
-
-.runner-wrapper.fullscreen.visible {
-  pointer-events: auto;
-}
-
-.runner-wrapper.fullscreen.opening {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen.opening .header {
-  opacity: 0;
+.toolbar-metrics {
+  position: absolute;
+  width: calc(var(--toolbar-width) + 2 * var(--toolbar-inset));
+  height: calc(var(--toolbar-height) + 2 * var(--toolbar-inset));
   visibility: hidden;
-  border-bottom-color: transparent;
+  pointer-events: none;
 }
 
-.runner-wrapper.fullscreen.opening .runner-area {
-  padding: 20px;
-  background-color: transparent;
+.toolbar-zone {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
 }
 
-.runner-wrapper.fullscreen.opening.visible {
-  background-color: #fff;
+.toolbar-zone.right {
+  top: 50%;
+  right: var(--toolbar-inset);
+  width: var(--toolbar-width);
+  translate: 0 -50%;
 }
 
-.runner-wrapper.fullscreen.opening.visible .header {
-  opacity: 1;
-  visibility: visible;
-  height: 56px;
-  padding: 0 20px;
-  border-bottom-color: var(--ui-color-grey-400);
-  transition-delay: 0.15s;
-}
-
-.runner-wrapper.fullscreen.opening.visible .runner-area {
-  padding: 20px;
-  background-color: var(--ui-color-grey-300);
-  transition-delay: 0.15s;
-}
-
-.runner-wrapper.fullscreen.closing {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen.closing:not(.visible) .header {
-  opacity: 0;
-}
-
-.runner-wrapper.fullscreen.closing:not(.visible) .runner-area {
-  background-color: transparent;
-}
-
-.runner-wrapper.fullscreen:not(.visible):not(.closing):not(.opening) .header {
-  display: none;
-}
-
-.runner-wrapper.fullscreen:not(.visible):not(.closing):not(.opening) .runner-area {
-  padding: 0;
-  background-color: transparent;
+.toolbar-zone.top {
+  top: var(--toolbar-inset);
+  left: var(--toolbar-inset);
+  right: var(--toolbar-inset);
+  height: var(--toolbar-height);
 }
 
 .header {
-  flex: 0 0 auto;
-  height: 48px;
-  padding: 0 16px;
+  position: relative;
+  z-index: 2;
   display: flex;
-  align-items: center;
-  gap: 32px;
-  font-size: 16px;
-  border-bottom: 1px solid var(--ui-color-grey-400);
+  gap: var(--ui-spacing-md);
+  padding: calc(var(--ui-spacing-sm) - var(--toolbar-border-width));
+  border: var(--toolbar-border-width) solid var(--ui-color-grey-400);
+  box-shadow: var(--ui-box-shadow-control);
   color: var(--ui-color-title);
-  background-color: #fff;
-  box-sizing: border-box;
-  overflow: hidden;
+  background-color: var(--ui-color-grey-100);
+  pointer-events: auto;
 }
 
-.runner-area {
-  position: relative;
+.right .header {
+  flex-direction: column;
+  width: var(--toolbar-width);
+  max-height: calc(100cqh - 2 * var(--toolbar-inset));
+  overflow-y: auto;
+}
+
+.right .toolbar-actions {
+  flex-direction: column;
+}
+
+.right .toolbar-actions :deep(button) {
   width: 100%;
-  height: 100%;
+  padding-inline: 0;
+}
+
+.right .toolbar-title,
+.right .fullscreen-action-text {
+  display: none;
+}
+
+.top .header {
+  align-items: center;
+  width: fit-content;
+  max-width: 100%;
+  height: var(--toolbar-height);
+  margin-inline: auto;
+}
+
+.top .toolbar-title {
+  flex: 1;
+  min-width: 0;
+  max-width: 24ch;
+}
+
+.toolbar-title {
+  font-size: var(--ui-font-size-base);
+}
+
+.toolbar-action {
+  position: relative;
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.toolbar-action:enabled:hover,
+.toolbar-action:focus-visible {
+  background-color: var(--ui-button-hover-bg-color);
+}
+
+.toolbar-action:enabled:active {
+  background-color: var(--ui-button-active-bg-color);
+}
+
+.toolbar-action:focus-visible {
+  border-color: var(--ui-button-focus-border-color);
+}
+
+.toolbar-actions .toolbar-action + .toolbar-action::before {
+  content: '';
+  position: absolute;
+  background-color: var(--ui-color-grey-400);
+  pointer-events: none;
+}
+
+.right .toolbar-actions .toolbar-action + .toolbar-action::before {
+  top: calc(-1 * (var(--ui-spacing-sm) + var(--toolbar-border-width)));
+  left: 50%;
+  width: var(--ui-spacing-xl);
+  height: var(--toolbar-border-width);
+  translate: -50% 0;
+}
+
+.top .toolbar-actions .toolbar-action + .toolbar-action::before {
+  top: 50%;
+  left: calc(-1 * (var(--ui-spacing-sm) + var(--toolbar-border-width)));
+  width: var(--toolbar-border-width);
+  height: var(--ui-spacing-xl);
+  translate: 0 -50%;
+}
+
+@container (max-width: 440px) {
+  .top .fullscreen-compact-action {
+    width: var(--ui-line-height-md);
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .top .fullscreen-action-text,
+  .top .toolbar-title {
+    display: none;
+  }
+
+  .top .toolbar-actions {
+    margin-left: auto;
+  }
 }
 
 .runner-area .runner {
@@ -636,27 +535,15 @@ defineExpose({
 }
 
 .project-runner-surface.fullscreen .runner-area {
-  flex: 1 1 auto;
   display: flex;
+  align-items: center;
   justify-content: center;
-  min-width: 0;
-  min-height: 0;
-  padding: 20px;
-  background-color: var(--ui-color-grey-300);
+  container-type: size;
 }
 
-.project-runner-surface.fullscreen .runner-area .runner {
-  width: auto;
-  height: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-}
-
-.overlay-loading {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.1);
+.project-runner-surface.fullscreen .runner {
+  width: min(100cqw, 100cqh * var(--runner-aspect-ratio));
+  height: auto;
+  aspect-ratio: var(--runner-aspect-ratio);
 }
 </style>

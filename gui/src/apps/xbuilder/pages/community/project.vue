@@ -12,6 +12,7 @@ import { usePageTitle } from '@/utils/utils'
 import { ProjectType, listProjects, recordProjectView, stringifyRemixSource, Visibility } from '@/apis/project'
 import { listProjectReleases } from '@/apis/project-release'
 import { GameProject, type CloudProject } from '@/models/game/project'
+import { defaultMapSize } from '@/models/game/stage'
 import { useSignedIn, useUser } from '@/stores/user'
 import { getOwnProjectEditorRoute, getProjectEditorRoute, getProjectPageRoute, getUserPageRoute } from '../../router'
 import {
@@ -72,6 +73,10 @@ const {
 })
 
 const currentProjectIdentifier = computed(() => toProjectIdentifier(project.value?.owner, project.value?.name))
+const projectWrapperStyle = computed(() => {
+  const { width, height } = project.value?.viewportSize ?? defaultMapSize
+  return { aspectRatio: `${width} / ${height}` }
+})
 
 watch(currentProjectIdentifier, (currentIdentifier) => {
   if (currentIdentifier == null || isSameProjectIdentifier(currentIdentifier, routeProjectIdentifier.value)) return
@@ -172,6 +177,10 @@ function handleSignIn() {
 
 const handleRun = useMessageHandle(
   async () => {
+    if (needsSignInToRun.value) {
+      handleSignIn()
+      return
+    }
     runnerState.value = 'loading'
     try {
       await projectRunnerRef.value?.run()
@@ -194,6 +203,10 @@ const handleStop = useMessageHandle(
 
 const handleRerun = useMessageHandle(
   async () => {
+    if (needsSignInToRun.value) {
+      handleSignIn()
+      return
+    }
     runnerState.value = 'loading'
     try {
       await projectRunnerRef.value?.rerun()
@@ -360,7 +373,7 @@ const remixesRet = useQuery({
         {{ $t(error.userMessage) }}
       </UIError>
       <div class="left flex-[1_1_744px]">
-        <div class="project-wrapper">
+        <div class="project-wrapper" :style="projectWrapperStyle">
           <template v-if="project != null">
             <ProjectRunnerSurface
               ref="projectRunnerRef"
@@ -447,18 +460,18 @@ const remixesRet = useQuery({
           >
             {{ $t({ en: 'Stop', zh: '停止' }) }}
           </UIButton>
-          <UITooltip v-if="runnerState === 'loading' || runnerState === 'running'">
+          <UITooltip>
             <template #trigger>
               <UIButton
                 v-radar="{
                   name: 'enter-full-screen-button',
-                  desc: 'Click to enter full screen for the running project'
+                  desc: 'Click to enter full screen for the project'
                 }"
                 type="neutral"
                 shape="square"
                 icon="enterFullScreen"
-                :disabled="handleStop.isLoading.value"
-                @click="isFullScreenRunning = true"
+                :disabled="projectRunnerRef == null || handleStop.isLoading.value"
+                @click="projectRunnerRef?.enterFullscreen($event)"
               ></UIButton>
             </template>
             {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
@@ -669,7 +682,6 @@ const remixesRet = useQuery({
 .project-wrapper {
   position: relative;
   width: 100%;
-  aspect-ratio: 4 / 3;
   overflow: hidden;
 }
 </style>

@@ -489,6 +489,93 @@ describe('Project', () => {
     expect(projectConfig.audioAttenuation).toBe(1)
   })
 
+  describe('viewport size', () => {
+    it.each([
+      { width: 480, height: 360 },
+      { width: 545, height: 307 },
+      { width: 307, height: 545 }
+    ])('preserves a $width × $height viewport independently of an expanded map', async (viewportSize) => {
+      const project = new GameProject('owner', 'project', { viewportSize })
+      expect(project.viewportSize).toEqual(viewportSize)
+      expect(project.stage.getMapSize()).toEqual(viewportSize)
+
+      const expandedMap = { width: viewportSize.width + 200, height: viewportSize.height + 100 }
+      project.stage.setMapWidth(expandedMap.width)
+      project.stage.setMapHeight(expandedMap.height)
+      const exported = project.exportFiles()
+      expect(await toConfig(exported[projectConfigFilePath]!)).toMatchObject({
+        run: viewportSize,
+        map: expandedMap
+      })
+
+      const loaded = new GameProject()
+      await loaded.loadFiles(exported)
+      expect(loaded.viewportSize).toEqual(viewportSize)
+      expect(loaded.stage.getMapSize()).toEqual(expandedMap)
+      expect(await toConfig(loaded.exportFiles()[projectConfigFilePath]!)).toMatchObject({
+        run: viewportSize,
+        map: expandedMap
+      })
+    })
+
+    it('copies the initial viewport and keeps project instances independent', async () => {
+      const initialViewport = { width: 307, height: 545 }
+      const portrait = new GameProject('owner', 'portrait', { viewportSize: initialViewport })
+      initialViewport.width = 900
+      initialViewport.height = 1200
+      expect(portrait.viewportSize).toEqual({ width: 307, height: 545 })
+      expect(portrait.stage.getMapSize()).toEqual({ width: 307, height: 545 })
+
+      const first = new GameProject()
+      const second = new GameProject()
+      await first.loadFiles(portrait.exportFiles())
+      expect(first.viewportSize).toEqual({ width: 307, height: 545 })
+      expect(second.viewportSize).toEqual({ width: 480, height: 360 })
+      expect(second.stage.getMapSize()).toEqual({ width: 480, height: 360 })
+      expect(new GameProject().viewportSize).toEqual({ width: 480, height: 360 })
+    })
+
+    it.each([
+      { name: 'missing run config', config: {}, expected: { width: 480, height: 360 } },
+      { name: 'null run config', config: { run: null }, expected: { width: 480, height: 360 } },
+      { name: 'missing width', config: { run: { height: 545 } }, expected: { width: 480, height: 545 } },
+      { name: 'missing height', config: { run: { width: 545 } }, expected: { width: 545, height: 360 } },
+      { name: 'invalid width', config: { run: { width: 0, height: 545 } }, expected: { width: 480, height: 545 } },
+      { name: 'invalid height', config: { run: { width: 545, height: -1 } }, expected: { width: 545, height: 360 } },
+      {
+        name: 'non-numeric dimensions',
+        config: { run: { width: '307', height: '545' } },
+        expected: { width: 480, height: 360 }
+      },
+      {
+        name: 'non-finite dimensions',
+        config: { run: { width: Infinity, height: NaN } },
+        expected: { width: 480, height: 360 }
+      }
+    ])(
+      'uses per-dimension defaults for $name instead of dimensions from the previous files',
+      async ({ config, expected }) => {
+        const project = new GameProject()
+        await project.loadFiles({
+          [projectConfigFilePath]: fromConfig('index.json', { run: { width: 307, height: 545 } })
+        })
+        await project.loadFiles({ [projectConfigFilePath]: fromConfig('index.json', config) })
+        expect(project.viewportSize).toEqual(expected)
+        expect(await toConfig(project.exportFiles()[projectConfigFilePath]!)).toMatchObject({ run: expected })
+      }
+    )
+
+    it('preserves custom viewport dimensions without rewriting them to a preset', async () => {
+      const viewportSize = { width: 620, height: 900 }
+      const source = new GameProject('owner', 'custom', { viewportSize })
+      const loaded = new GameProject()
+      await loaded.loadFiles(source.exportFiles())
+      expect(loaded.viewportSize).toEqual(viewportSize)
+      expect(loaded.stage.getMapSize()).toEqual(viewportSize)
+      expect(await toConfig(loaded.exportFiles()[projectConfigFilePath]!)).toMatchObject({ run: viewportSize })
+    })
+  })
+
   it('should add sprite after correctly', () => {
     const project = new GameProject()
     const sprite1 = new Sprite('sprite1')

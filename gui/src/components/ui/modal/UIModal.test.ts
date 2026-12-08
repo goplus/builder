@@ -1,6 +1,6 @@
 import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   UI_LAYER_ROOT_ATTR,
   provideLayerStack,
@@ -9,7 +9,10 @@ import {
   useProvideLastClickEvent
 } from '../utils'
 import UIDropdown from '../UIDropdown.vue'
+import UIConfigProvider from '../UIConfigProvider.vue'
+import { useConfirmDialog } from '../dialog'
 import UIModal from './UIModal.vue'
+import UIModalProvider from './UIModalProvider.vue'
 
 async function flushModal() {
   await nextTick()
@@ -83,6 +86,116 @@ afterEach(() => {
 })
 
 describe('UIModal', () => {
+  describe('native fullscreen', () => {
+    let fullscreenElement: Element | null = null
+
+    beforeEach(() => {
+      fullscreenElement = null
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => fullscreenElement })
+    })
+
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+    })
+
+    async function changeFullscreen(element: Element | null) {
+      fullscreenElement = element
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushModal()
+    }
+
+    function mountConfirmHarness() {
+      let confirm!: ReturnType<typeof useConfirmDialog>
+      const Consumer = defineComponent({
+        setup() {
+          confirm = useConfirmDialog()
+          return () => h('div', { 'data-test-id': 'fullscreen-preview' })
+        }
+      })
+      const wrapper = mountWithModalProvider(
+        defineComponent({
+          setup: () => () =>
+            h(UIConfigProvider, null, {
+              default: () => h(UIModalProvider, null, { default: () => h(Consumer) })
+            })
+        })
+      )
+      if (confirm == null) throw new Error('Expected confirm dialog API')
+      return { wrapper, confirm, fullscreen: wrapper.get('[data-test-id="fullscreen-preview"]').element }
+    }
+
+    it('moves an open confirmation into owned fullscreen and restores its modal container on exit', async () => {
+      const { confirm, fullscreen } = mountConfirmHarness()
+      const result = confirm({ title: 'Error exists in code', content: 'Continue running?' })
+      await flushModal()
+      const surface = getLatestElement('.ui-modal-surface')!
+      const mask = getLatestElement('.bg-overlay-modal')!
+      const modalContainer = mask.parentElement
+      expect(fullscreen.contains(surface)).toBe(false)
+
+      await changeFullscreen(fullscreen)
+      expect(mask.parentElement).toBe(fullscreen)
+      expect(fullscreen.contains(surface)).toBe(true)
+      expect(getLatestElement('.ui-modal-surface')).toBe(surface)
+
+      await changeFullscreen(null)
+      expect(mask.parentElement).toBe(modalContainer)
+      expect(getLatestElement('.ui-modal-surface')).toBe(surface)
+      await new DOMWrapper(surface).get('button:last-child').trigger('click')
+      await expect(result).resolves.toBeUndefined()
+    })
+
+    it('opens a usable programmatic confirmation after fullscreen has already started', async () => {
+      const { confirm, fullscreen } = mountConfirmHarness()
+      await changeFullscreen(fullscreen)
+      const result = confirm({ title: 'Invalid monitor configuration', content: 'Continue running?' })
+      await flushModal()
+
+      const surface = fullscreen.querySelector('.ui-modal-surface') as HTMLElement
+      expect(surface).toBeInstanceOf(HTMLElement)
+      expect(surface.textContent).toContain('Continue running?')
+      await new DOMWrapper(surface).get('button:last-child').trigger('click')
+      await expect(result).resolves.toBeUndefined()
+    })
+
+    it('keeps the modal container for a foreign UI root or fullscreen iframe', async () => {
+      const { confirm, fullscreen } = mountConfirmHarness()
+      const otherFullscreen = document.createElement('div')
+      const iframe = document.createElement('iframe')
+      fullscreen.append(iframe)
+      document.body.append(otherFullscreen)
+      const result = confirm({ title: 'Run project', content: 'Continue running?' })
+      await flushModal()
+      const surface = getLatestElement('.ui-modal-surface')!
+      const mask = getLatestElement('.bg-overlay-modal')!
+      const modalContainer = mask.parentElement
+
+      for (const element of [otherFullscreen, iframe]) {
+        await changeFullscreen(element)
+        expect(mask.parentElement).toBe(modalContainer)
+        expect(element.contains(surface)).toBe(false)
+      }
+
+      await new DOMWrapper(surface).get('button:last-child').trigger('click')
+      await expect(result).resolves.toBeUndefined()
+    })
+
+    it('removes its fullscreen listener when the modal unmounts', async () => {
+      const addListener = vi.spyOn(document, 'addEventListener')
+      const removeListener = vi.spyOn(document, 'removeEventListener')
+      const { wrapper, confirm } = mountConfirmHarness()
+      const result = confirm({ title: 'Run project', content: 'Continue running?' })
+      await flushModal()
+      const handler = addListener.mock.calls.find(([type]) => type === 'fullscreenchange')?.[1]
+      expect(handler).toBeTypeOf('function')
+      await new DOMWrapper(getLatestElement('.ui-modal-surface')!).get('button:last-child').trigger('click')
+      await expect(result).resolves.toBeUndefined()
+
+      wrapper.unmount()
+      expect(removeListener).toHaveBeenCalledWith('fullscreenchange', handler)
+    })
+  })
+
   describe('rendering', () => {
     it('renders a teleported modal surface with the expected accessibility and size attributes', async () => {
       let popupContainerRef: Ref<HTMLElement | undefined> | null = null

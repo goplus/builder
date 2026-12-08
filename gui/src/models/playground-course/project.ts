@@ -58,7 +58,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   /** The embedded SPX game that the learner edits and runs. */
-  project = new GameProject(undefined, undefined, this.mutex)
+  project = new GameProject(undefined, undefined, { mutex: this.mutex })
 
   /** Course settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundCourseProjectConfig = {
@@ -152,7 +152,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       images.push(image)
     }
 
-    const project = new GameProject(undefined, undefined, this.mutex)
+    const project = new GameProject(undefined, undefined, { mutex: this.mutex })
     try {
       await project.loadFiles(unprefixFiles(files, config.project.root))
       signal?.throwIfAborted()
