@@ -171,7 +171,7 @@ onScopeDispose(() => {
   <div
     ref="root"
     v-radar="{ name: 'maze-game', desc: 'Use arrow keys or WASD to start and move' }"
-    class="absolute inset-0"
+    class="absolute inset-0 outline-none"
     role="group"
     :tabindex="enabled && !hasFinished && game == null ? 0 : -1"
     @keydown="handleKeydown"
@@ -181,7 +181,7 @@ onScopeDispose(() => {
         v-if="game != null && layout != null"
         ref="board"
         v-radar="{ name: 'maze-board', desc: 'Use arrow keys or WASD to move, Escape to exit' }"
-        class="absolute inset-0 h-full w-full pointer-events-auto focus-visible:outline-2 focus-visible:outline-primary-main focus-visible:-outline-offset-2"
+        class="absolute inset-0 h-full w-full pointer-events-auto focus:outline-none"
         :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
         role="application"
         tabindex="0"
