@@ -24,7 +24,7 @@ describe('unzip', () => {
   })
 
   it('sends each async unzip worker a buffer containing only its compressed entry', async () => {
-    // Highly compressible entries above 512 KiB take the async inflate path.
+    // Large, highly compressible entries trigger fflate's worker path.
     const contents = new Uint8Array(640 * 1024).fill(65)
     const archive = zipSync({ 'first.txt': contents, 'second.txt': contents })
     const originalArchive = archive.slice()
@@ -47,6 +47,7 @@ describe('unzip', () => {
       expect(payloads).toHaveLength(2)
       for (const { entrySize, bufferSize } of payloads) {
         expect(bufferSize).toBe(entrySize)
+        expect(bufferSize).toBeLessThan(originalArchive.byteLength)
       }
       expect(archive).toEqual(originalArchive)
       expect(Object.keys(files).sort()).toEqual(['first.txt', 'second.txt'])
