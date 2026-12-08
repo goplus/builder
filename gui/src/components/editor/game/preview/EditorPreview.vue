@@ -67,7 +67,7 @@
       </template>
     </UICardHeader>
 
-    <div v-if="rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
+    <div v-if="editorCtx.state.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
       <UITooltip placement="bottom-start">
         <template #trigger>
           <RulerToggle
@@ -199,13 +199,11 @@ const props = withDefaults(
     fillContainer?: boolean
     /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
     controlsAnchor?: HTMLElement | null
-    rulerEnabled?: boolean
   }>(),
   {
     simpleMode: false,
     fillContainer: false,
-    controlsAnchor: null,
-    rulerEnabled: false
+    controlsAnchor: null
   }
 )
 
@@ -228,7 +226,7 @@ const rulerTip = computed(() => {
     : { en: 'Measure distance and angle', zh: '测量距离和角度' }
 })
 
-watch([() => props.rulerEnabled, runnerState], ([enabled, state]) => {
+watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
   if (!enabled || state !== 'initial') rulerActive.value = false
 })
 

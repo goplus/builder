@@ -18,7 +18,7 @@
     </UICard>
     <EditorPlaceholder v-else />
     <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
-      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" :ruler-enabled="rulerEnabled" />
+      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
     </div>
   </template>
   <div
@@ -31,7 +31,7 @@
   >
     <div v-if="isPortraitLayout" class="min-h-full flex flex-none gap-xl">
       <div class="min-w-0 flex flex-[1_1_0] flex-col gap-xl">
-        <EditorPreview class="min-w-0 flex-none" :ruler-enabled="rulerEnabled" />
+        <EditorPreview class="min-w-0 flex-none" />
         <EditorPanels layout="portrait" />
       </div>
       <UICard
@@ -43,7 +43,7 @@
       </UICard>
     </div>
     <template v-else>
-      <EditorPreview class="min-w-0" :fill-container="isFocusedLayout" :ruler-enabled="rulerEnabled" />
+      <EditorPreview class="min-w-0" :fill-container="isFocusedLayout" />
       <EditorPanels v-if="!isFocusedLayout" layout="landscape" />
     </template>
   </div>
@@ -141,13 +141,7 @@ import { useSpxEditorCopilot } from './copilot'
 import { CodeEditorUI } from './spx-code-editor'
 import { getPaneLayout, type EditorLayout } from './pane-layout'
 
-const props = withDefaults(
-  defineProps<{
-    layout?: EditorLayout
-    rulerEnabled?: boolean
-  }>(),
-  { layout: 'landscape', rulerEnabled: false }
-)
+const props = withDefaults(defineProps<{ layout?: EditorLayout }>(), { layout: 'landscape' })
 
 const editorCtx = useEditorCtx()
 const project = computed(() => editorCtx.project)

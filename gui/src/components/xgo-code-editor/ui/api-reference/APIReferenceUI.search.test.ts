@@ -9,7 +9,6 @@ import { UIMessageProvider } from '@/components/ui/message'
 import { providePopupReady, provideRootContainer } from '@/components/ui/utils'
 import { SpxAPIReferenceProvider } from '@/components/editor/game/spx-code-editor/api-reference'
 import * as spxDefinitions from '@/components/editor/game/spx-code-editor/document-base'
-import { APIWhitelist } from '@/components/tutorials/playground/api-whitelist'
 import { getTextDocumentId, type Action } from '../../common'
 import { parseDefinitionId, stringifyDefinitionId } from '../../definition-id'
 import { DocumentBase } from '../../document-base'
@@ -489,9 +488,8 @@ describe('API Reference search lifecycle', () => {
     const defaultItems = await new SpxAPIReferenceProvider(documentBase).provideAPIReference(ctx)
     const monitorId = stringifyDefinitionId(monitor.definition)
     expect(defaultItems.some((item) => stringifyDefinitionId(item.definition) === monitorId)).toBe(false)
-    const whitelist = new APIWhitelist()
-    whitelist.set([monitorId, ...defaultItems.slice(0, 19).map((item) => stringifyDefinitionId(item.definition))])
-    const provider = new SpxAPIReferenceProvider(documentBase, whitelist.apis!.map(parseDefinitionId))
+    const whitelist = [monitorId, ...defaultItems.slice(0, 19).map((item) => stringifyDefinitionId(item.definition))]
+    const provider = new SpxAPIReferenceProvider(documentBase, whitelist.map(parseDefinitionId))
     const courseItems = await provider.provideAPIReference(ctx)
     expect(courseItems).toHaveLength(20)
 

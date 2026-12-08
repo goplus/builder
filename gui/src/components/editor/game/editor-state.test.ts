@@ -1,5 +1,5 @@
 import type { IScopedRouter } from '@/utils/route'
-import { computed, defineComponent, nextTick, ref, type PropType, type WatchSource } from 'vue'
+import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createI18n } from '@/utils/i18n'
@@ -159,6 +159,33 @@ describe('EditorState', () => {
       state.runtime.setRunning({ mode: 'none' })
       expect(state.codeReadOnly).toBe(false)
     } finally {
+      state.dispose()
+    }
+  })
+
+  it('defaults to an unrestricted API list and a hidden ruler and reacts to updates', () => {
+    const state = makeEditorState()
+    const changes: [string[] | null, boolean][] = []
+    const stop = watch([() => state.apiWhitelist, () => state.rulerEnabled], (value) => changes.push(value), {
+      flush: 'sync'
+    })
+    try {
+      expect(state.apiWhitelist).toBeNull()
+      expect(state.rulerEnabled).toBe(false)
+
+      state.setAPIWhitelist([])
+      state.setRulerEnabled(true)
+      state.setAPIWhitelist(null)
+      state.setRulerEnabled(false)
+
+      expect(changes).toEqual([
+        [[], false],
+        [[], true],
+        [null, true],
+        [null, false]
+      ])
+    } finally {
+      stop()
       state.dispose()
     }
   })

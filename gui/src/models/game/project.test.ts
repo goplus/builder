@@ -342,20 +342,35 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
-  it('should preserve project font collection and preferences', async () => {
+  it('preserves project and monitor font preferences and bundled font files', async () => {
     const project = new GameProject()
     project.setFontPreferences(['basic-chinese', 'default'])
-    project.fonts.push(new FontFamily('basic-chinese', fromText('basic-chinese.otf', 'font')))
+    const fontFiles = {
+      'basic-chinese': fromText('basic-chinese.otf', 'project font'),
+      'monitor-only': fromText('monitor.otf', 'monitor font')
+    }
+    for (const [name, file] of Object.entries(fontFiles)) {
+      project.addFont(new FontFamily(name, file))
+    }
+    const fontPreferences = ['Unknown Family', 'monitor-only', 'default']
+    project.stage.addWidget(new Monitor('score', { variableName: 'score', fontPreferences }))
+    project.stage.addWidget(new Monitor('empty', { variableName: 'empty', fontPreferences: [] }))
+    project.stage.addWidget(new Monitor('inherited', { variableName: 'inherited' }))
 
     const files = project.exportFiles()
-    expect(await toConfig(files[projectConfigFilePath]!)).toMatchObject({
-      fontPreferences: ['basic-chinese', 'default']
-    })
+    const config = await toConfig(files[projectConfigFilePath]!)
+    expect(config).toMatchObject({ fontPreferences: ['basic-chinese', 'default'] })
     const loaded = new GameProject()
     await loaded.loadFiles(files)
 
     expect(loaded.fontPreferences).toEqual(['basic-chinese', 'default'])
-    expect(loaded.fonts.map((font) => font.name)).toEqual(['basic-chinese'])
+    expect(loaded.fonts.map((font) => font.name)).toEqual(['basic-chinese', 'monitor-only'])
+    expect(loaded.stage.widgets.map((monitor) => monitor.fontPreferences)).toEqual([fontPreferences, [], null])
+    const reexported = loaded.exportFiles()
+    expect(await toConfig(reexported[projectConfigFilePath]!)).toEqual(config)
+    for (const [name, file] of Object.entries(fontFiles)) {
+      expect(await reexported[`assets/fonts/${name}/font.otf`]!.arrayBuffer()).toEqual(await file.arrayBuffer())
+    }
   })
 
   it('should reject duplicate font names', () => {

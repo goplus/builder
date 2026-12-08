@@ -25,7 +25,7 @@ func init() {
 
 // ispxInit initializes the ispx interpreter with extended capabilities.
 func ispxInit() error {
-	ixgoCtx := ixgo.NewContext(ixgo.SupportMultipleInterp | ixgo.EnableCachedReg)
+	ixgoCtx := ispx.NewContext(ixgo.SupportMultipleInterp | ixgo.EnableCachedReg)
 	ixgoCtx.Lookup = nil // Let [ispx.Init] handle the lookup.
 	ixgoCtx.SetPanic(logWithPanicInfo)
 	trackLocation := js.Global().Get("__xb_track_execution_location")
