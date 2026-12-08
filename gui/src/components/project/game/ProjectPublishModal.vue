@@ -60,6 +60,8 @@ const handleSubmit = useMessageHandle(
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
     await writeProject(project, editing, async (applyWriteMetadata) => {
+      // TODO: Reuse autosave once it can persist publish-only changes before release creation.
+      // https://github.com/goplus/builder/issues/3896
       const serialized = await project.export(signal)
       const { metadata } = await cloudHelpers.save(serialized)
       applyWriteMetadata(metadata)
