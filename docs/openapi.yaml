@@ -3036,7 +3036,7 @@ paths:
     get:
       operationId: listCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses
       description: Retrieve a list of courses visible to the request.
       security:
@@ -3092,7 +3092,7 @@ paths:
     get:
       operationId: listAuthenticatedUserCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses owned by the authenticated user
       description: Retrieve a list of courses owned by the authenticated user.
       parameters:
@@ -3145,7 +3145,7 @@ paths:
     post:
       operationId: createCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Create a course
       description: |
         Create a new course owned by the authenticated user.
@@ -3224,7 +3224,7 @@ paths:
     post:
       operationId: generatePlaygroundCourseCopilotContext
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Generate a playground course copilot context
       description: |
         Generate an editable Copilot context draft from the author's current, possibly unsaved, playground course
@@ -3285,7 +3285,7 @@ paths:
     get:
       operationId: getCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Get a course
       description: Retrieve details of a specific course.
       security:
@@ -3312,7 +3312,7 @@ paths:
     patch:
       operationId: updateCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Update a course
       description: |
         Update the details of a specific course.
@@ -3386,7 +3386,7 @@ paths:
     delete:
       operationId: deleteCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Delete a course
       description: |
         Permanently delete a specific course. The course is also taken out of every course series, and unit, that
@@ -3418,7 +3418,7 @@ paths:
     get:
       operationId: listUserCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses owned by a user
       description: Retrieve a list of courses owned by the specified user.
       security: []
@@ -3482,7 +3482,7 @@ paths:
     get:
       operationId: listCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series
       description: Retrieve a list of course series visible to the request.
       security:
@@ -3533,7 +3533,7 @@ paths:
     get:
       operationId: listAuthenticatedUserCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series owned by the authenticated user
       description: Retrieve a list of course series owned by the authenticated user.
       parameters:
@@ -3581,7 +3581,7 @@ paths:
     post:
       operationId: createCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Create a course series
       description: |
         Create a new course series owned by the authenticated user.
@@ -3653,7 +3653,7 @@ paths:
     get:
       operationId: getCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Get a course series
       description: Retrieve details of a specific course series.
       security:
@@ -3680,7 +3680,7 @@ paths:
     patch:
       operationId: updateCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Update a course series
       description: |
         Update the details of a specific course series.
@@ -3746,7 +3746,7 @@ paths:
     delete:
       operationId: deleteCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Delete a course series
       description: |
         Permanently delete a specific course series.
@@ -3777,7 +3777,7 @@ paths:
     get:
       operationId: listUserCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series owned by a user
       description: Retrieve a list of course series owned by the specified user.
       security: []
@@ -3832,22 +3832,22 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /course-project-series:
+  /tutorials/courses:
     get:
-      operationId: listCourseProjectSeries
+      operationId: listTutorialCourses
       tags:
-        - Course Project Series
-      summary: List course series
-      description: Retrieve a list of course series visible to the request.
+        - Tutorial Courses
+      summary: List tutorial courses
+      description: Retrieve a list of tutorial courses visible to the request.
       security:
         - {}
         - bearerAuth: []
       parameters:
         - name: kind
-          description: Filter course series by kind.
+          description: Filter tutorial courses by kind.
           in: query
           schema:
-            $ref: "#/components/schemas/CourseProjectSeries/properties/kind"
+            $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -3879,23 +3879,23 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/CourseProjectSeries"
+                      $ref: "#/components/schemas/TutorialCourse"
         "400":
           $ref: "#/components/responses/BadRequest"
 
-  /user/course-project-series:
+  /user/tutorials/courses:
     get:
-      operationId: listAuthenticatedUserCourseProjectSeries
+      operationId: listAuthenticatedUserTutorialCourses
       tags:
-        - Course Project Series
-      summary: List course series owned by the authenticated user
-      description: Retrieve a list of course series owned by the authenticated user.
+        - Tutorial Courses
+      summary: List tutorial courses owned by the authenticated user
+      description: Retrieve a list of tutorial courses owned by the authenticated user.
       parameters:
         - name: kind
-          description: Filter course series by kind.
+          description: Filter tutorial courses by kind.
           in: query
           schema:
-            $ref: "#/components/schemas/CourseProjectSeries/properties/kind"
+            $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -3927,28 +3927,28 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/CourseProjectSeries"
+                      $ref: "#/components/schemas/TutorialCourse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
     post:
-      operationId: createCourseProjectSeries
+      operationId: createTutorialCourse
       tags:
-        - Course Project Series
-      summary: Create a course series
+        - Tutorial Courses
+      summary: Create a tutorial course
       description: |
-        Create a new course series owned by the authenticated user.
+        Create a new tutorial course owned by the authenticated user.
 
-        Every project named in `projects` must belong to the series owner, have the course project type matching
-        the series kind, and be available for membership in this series. A missing or ineligible course project
+        Every project named in `lessons` must belong to the course owner, have the lesson project type matching
+        the course kind, and be available for membership in this course. A missing or ineligible lesson project
         results in `400 Bad Request`.
 
-        When `units` is nonempty, concatenating the full names from each unit in order must give `projects`.
+        When `units` is nonempty, concatenating the full names from each unit in order must give `lessons`.
 
         Permission requirements:
 
-        - Only users with the `courseAdmin` role can create course series.
+        - Only users with the `courseAdmin` role can create tutorial courses.
       requestBody:
         required: true
         content:
@@ -3959,42 +3959,42 @@ paths:
                 - kind
                 - title
                 - thumbnail
-                - projects
+                - lessons
                 - order
               properties:
                 kind:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/kind"
+                  $ref: "#/components/schemas/TutorialCourse/properties/kind"
                 title:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/title"
+                  $ref: "#/components/schemas/TutorialCourse/properties/title"
                 thumbnail:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/thumbnail"
+                  $ref: "#/components/schemas/TutorialCourse/properties/thumbnail"
                 description:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/description"
-                projects:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/projects"
+                  $ref: "#/components/schemas/TutorialCourse/properties/description"
+                lessons:
+                  $ref: "#/components/schemas/TutorialCourse/properties/lessons"
                 units:
-                  description: Units to divide the series into, in order. Omitted or empty, the series is undivided.
+                  description: Units to divide the course into, in order. Omitted or empty, the course is undivided.
                   type: array
                   items:
-                    $ref: "#/components/schemas/CourseProjectSeriesUnit"
+                    $ref: "#/components/schemas/TutorialCourseUnit"
                 order:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/order"
+                  $ref: "#/components/schemas/TutorialCourse/properties/order"
       responses:
         "201":
-          description: Successfully created the course series.
+          description: Successfully created the tutorial course.
           headers:
             Location:
-              description: Canonical API route of the created course project series.
+              description: Canonical API route of the created tutorial course.
               schema:
                 type: string
                 format: uri-reference
                 minLength: 1
                 examples:
-                  - /course-project-series/1
+                  - /tutorials/courses/1
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CourseProjectSeries"
+                $ref: "#/components/schemas/TutorialCourse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4004,19 +4004,19 @@ paths:
         "409":
           $ref: "#/components/responses/ResourceMoved"
 
-  /course-project-series/{courseProjectSeriesID}:
+  /tutorials/courses/{courseID}:
     get:
-      operationId: getCourseProjectSeries
+      operationId: getTutorialCourse
       tags:
-        - Course Project Series
-      summary: Get a course series
-      description: Retrieve the series, its ordered course project names and its units.
+        - Tutorial Courses
+      summary: Get a tutorial course
+      description: Retrieve the course, its ordered lesson project names and its units.
       security:
         - {}
         - bearerAuth: []
       parameters:
-        - name: courseProjectSeriesID
-          description: ID of the course series to get.
+        - name: courseID
+          description: ID of the tutorial course to get.
           in: path
           required: true
           schema:
@@ -4027,36 +4027,36 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CourseProjectSeries"
+                $ref: "#/components/schemas/TutorialCourse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
-      operationId: updateCourseProjectSeries
+      operationId: updateTutorialCourse
       tags:
-        - Course Project Series
-      summary: Update a course series
+        - Tutorial Courses
+      summary: Update a tutorial course
       description: |
-        Update the details of a specific course series.
+        Update the details of a specific tutorial course.
 
-        The course series kind is immutable: a `kind` field is accepted only when it matches the series' current kind.
-        Every project named in `projects` must belong to the series owner, have the course project type matching
-        that kind, and belong to at most this series. A missing or ineligible course project results in
-        `400 Bad Request`. If the series itself does not exist, the response is `404 Not Found`.
+        The tutorial course kind is immutable: a `kind` field is accepted only when it matches the course's current kind.
+        Every project named in `lessons` must belong to the course owner, have the lesson project type matching
+        that kind, and belong to at most this course. A missing or ineligible lesson project results in
+        `400 Bad Request`. If the course itself does not exist, the response is `404 Not Found`.
 
-        Send `projects` whenever updating `units`. If the series already has units, a request that includes
-        `projects` must also include `units`. For an undivided series, `projects` alone sets the course order.
-        When `units` is nonempty, concatenating the full names from each unit in order must give `projects`.
-        To remove grouping, send `units: []` with the ordered `projects` to keep. An empty list of names
-        removes all courses from the series. A metadata-only update can omit both fields.
+        Send `lessons` whenever updating `units`. If the course already has units, a request that includes
+        `lessons` must also include `units`. For an undivided course, `lessons` alone sets the lesson order.
+        When `units` is nonempty, concatenating the full names from each unit in order must give `lessons`.
+        To remove grouping, send `units: []` with the ordered `lessons` to keep. An empty list of names
+        removes all lessons from the course. A metadata-only update can omit both fields.
 
         Permission requirements:
 
-        - Only users with the `courseAdmin` role can update course series.
+        - Only users with the `courseAdmin` role can update tutorial courses.
       parameters:
-        - name: courseProjectSeriesID
-          description: ID of the course series to update.
+        - name: courseID
+          description: ID of the tutorial course to update.
           in: path
           required: true
           schema:
@@ -4070,32 +4070,32 @@ paths:
               minProperties: 1
               dependentRequired:
                 units:
-                  - projects
+                  - lessons
               properties:
                 kind:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/kind"
+                  $ref: "#/components/schemas/TutorialCourse/properties/kind"
                 title:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/title"
+                  $ref: "#/components/schemas/TutorialCourse/properties/title"
                 thumbnail:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/thumbnail"
+                  $ref: "#/components/schemas/TutorialCourse/properties/thumbnail"
                 description:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/description"
-                projects:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/projects"
+                  $ref: "#/components/schemas/TutorialCourse/properties/description"
+                lessons:
+                  $ref: "#/components/schemas/TutorialCourse/properties/lessons"
                 units:
                   description: Replaces the units in order. An empty array removes grouping.
                   type: array
                   items:
-                    $ref: "#/components/schemas/CourseProjectSeriesUnit"
+                    $ref: "#/components/schemas/TutorialCourseUnit"
                 order:
-                  $ref: "#/components/schemas/CourseProjectSeries/properties/order"
+                  $ref: "#/components/schemas/TutorialCourse/properties/order"
       responses:
         "200":
-          description: Successfully updated the course series.
+          description: Successfully updated the tutorial course.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CourseProjectSeries"
+                $ref: "#/components/schemas/TutorialCourse"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4107,26 +4107,26 @@ paths:
         "409":
           $ref: "#/components/responses/ResourceMoved"
     delete:
-      operationId: deleteCourseProjectSeries
+      operationId: deleteTutorialCourse
       tags:
-        - Course Project Series
-      summary: Delete a course series
+        - Tutorial Courses
+      summary: Delete a tutorial course
       description: |
-        Permanently delete a specific course series.
+        Permanently delete a specific tutorial course.
 
         Permission requirements:
 
-        - Only users with the `courseAdmin` role can delete course series.
+        - Only users with the `courseAdmin` role can delete tutorial courses.
       parameters:
-        - name: courseProjectSeriesID
-          description: ID of the course series to delete.
+        - name: courseID
+          description: ID of the tutorial course to delete.
           in: path
           required: true
           schema:
             $ref: "#/components/schemas/Model/properties/id"
       responses:
         "204":
-          description: Successfully deleted the course series.
+          description: Successfully deleted the tutorial course.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -4136,12 +4136,12 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /course-project-series/{courseProjectSeriesID}/projects:
+  /tutorials/courses/{courseID}/lessons:
     get:
-      operationId: listCourseProjectSeriesProjects
+      operationId: listTutorialCourseLessons
       tags:
-        - Course Project Series
-      summary: List the courses in a series
+        - Tutorial Courses
+      summary: List the lessons in a tutorial course
       description: |
         Return projects in lesson order. Only public projects and the caller's own projects count toward the total
         and appear in the results.
@@ -4149,8 +4149,8 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
-        - name: courseProjectSeriesID
-          description: ID of the course series.
+        - name: courseID
+          description: ID of the tutorial course.
           in: path
           required: true
           schema:
@@ -4179,26 +4179,26 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /users/{username}/course-project-series:
+  /users/{username}/tutorials/courses:
     get:
-      operationId: listUserCourseProjectSeries
+      operationId: listUserTutorialCourses
       tags:
-        - Course Project Series
-      summary: List course series owned by a user
-      description: Retrieve a list of course series owned by the specified user.
+        - Tutorial Courses
+      summary: List tutorial courses owned by a user
+      description: Retrieve a list of tutorial courses owned by the specified user.
       security: []
       parameters:
         - name: username
-          description: Username of the course series owner.
+          description: Username of the tutorial course owner.
           in: path
           required: true
           schema:
             $ref: "#/components/schemas/User/properties/username"
         - name: kind
-          description: Filter course series by kind.
+          description: Filter tutorial courses by kind.
           in: query
           schema:
-            $ref: "#/components/schemas/CourseProjectSeries/properties/kind"
+            $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -4230,7 +4230,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/CourseProjectSeries"
+                      $ref: "#/components/schemas/TutorialCourse"
         "301":
           $ref: "#/components/responses/MovedPermanently"
         "400":
@@ -9526,8 +9526,8 @@ components:
           examples:
             - ["1", "2"]
 
-    CourseProjectSeries:
-      description: Collection of related courses.
+    TutorialCourse:
+      description: A tutorial course made up of related lessons.
       type: object
       required:
         - id
@@ -9538,7 +9538,7 @@ components:
         - title
         - thumbnail
         - description
-        - projects
+        - lessons
         - units
         - order
       properties:
@@ -9549,35 +9549,35 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Model/properties/updatedAt"
         owner:
-          description: Username of the course series' owner.
+          description: Username of the tutorial course' owner.
           $ref: "#/components/schemas/User/properties/username"
         kind:
           description: |
-            The series kind is immutable. Every member must have the matching project type.
+            The course kind is immutable. Every member must have the matching project type.
             "guided" requires "guided-course" and "playground" requires "playground-course".
           $ref: "#/components/schemas/CourseKind"
         title:
-          description: Title of the course series.
+          description: Title of the tutorial course.
           type: string
           minLength: 1
           maxLength: 200
           examples:
             - XGo Programming Series
         thumbnail:
-          description: Thumbnail reference of the course series.
+          description: Thumbnail reference of the tutorial course.
           type: string
           format: uri-reference
           minLength: 1
           examples:
             - kodo://xbuilder-usercontent-test/files/FvYyHLNrtx8qFHSwnLjEe57UA2fF-2824936
         description:
-          description: Description of the course series.
+          description: Description of the tutorial course.
           type: string
           maxLength: 400
           examples:
-            - A series of courses on XBuilder programming.
-        projects:
-          description: Full names of the course projects in lesson order. Reads omit deleted projects and projects the caller cannot access.
+            - A course on XBuilder programming.
+        lessons:
+          description: Full names of the lesson projects in lesson order. Reads omit deleted projects and projects the caller cannot access.
           type: array
           uniqueItems: true
           items:
@@ -9586,29 +9586,29 @@ components:
             - ["curator/first-flight", "curator/landing"]
         units:
           description: |
-            Units in series order. An empty list denotes an undivided series. Each course in a divided series belongs
-            to one unit. Concatenating the units' `projects` lists in order gives the top-level `projects` list.
+            Units in lesson order. An empty list denotes an undivided course. Each lesson in a divided course belongs
+            to one unit. Concatenating the units' `lessons` lists in order gives the top-level `lessons` list.
           type: array
           items:
-            $ref: "#/components/schemas/CourseProjectSeriesUnit"
+            $ref: "#/components/schemas/TutorialCourseUnit"
         order:
-          description: Order/priority of the course series for sorting.
+          description: Order/priority of the tutorial course for sorting.
           type: integer
           format: int32
           examples:
             - 1
 
-    CourseProjectSeriesUnit:
-      description: A unit of a course series, a titled run of its courses.
+    TutorialCourseUnit:
+      description: A unit of a tutorial course, a titled group of its lessons.
       type: object
       required:
         - id
         - title
-        - projects
+        - lessons
       properties:
         id:
           description: |
-            Identifier of the unit within its series, unique there. The client that creates the unit chooses it, and it
+            Identifier of the unit within its course, unique there. The client that creates the unit chooses it, and it
             is stored as given.
           type: string
           minLength: 1
@@ -9622,8 +9622,8 @@ components:
           maxLength: 100
           examples:
             - Running, moving and planning routes
-        projects:
-          description: Full names of the accessible course projects in unit order.
+        lessons:
+          description: Full names of the accessible lesson projects in unit order.
           type: array
           uniqueItems: true
           items:
