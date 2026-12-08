@@ -1,4 +1,5 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
+import { shallowReactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
@@ -47,7 +48,8 @@ function spxLog(msg: string): SpxLog {
 function mountPreview() {
   const project = new GameProject()
   const runtime = new Runtime(project)
-  useEditorCtx.mockReturnValue({ project, state: { runtime } })
+  const state = shallowReactive({ runtime, rulerEnabled: false })
+  useEditorCtx.mockReturnValue({ project, state })
   const run = vi.fn(async function (this: RunnerStub) {
     this.$emit('start')
     return 'files-hash'
@@ -59,6 +61,7 @@ function mountPreview() {
       mocks: { $t: (msg: { en: string }) => msg.en },
       renderStubDefaultSlot: true,
       stubs: {
+        UITooltip: { template: '<slot name="trigger" />' },
         ProjectRunnerSurface: {
           name: 'ProjectRunnerSurface',
           props: ['onRun', 'onRerun', 'onStop'],
@@ -86,10 +89,30 @@ function mountPreview() {
     surface.vm.$emit('update:fullscreen', false)
     await flushPromises()
   }
-  return { runtime, surface, run, stop, toggleFullscreen }
+  return { wrapper, state, runtime, surface, run, stop, toggleFullscreen }
 }
 
 describe('Editor Preview execution lifecycle', () => {
+  it('puts the ruler away when disabled or when the game starts', async () => {
+    const { wrapper, state, surface } = mountPreview()
+    const toggle = () => wrapper.findComponent({ name: 'RulerToggle' })
+    expect(toggle().exists()).toBe(false)
+    state.rulerEnabled = true
+    await flushPromises()
+    await toggle().trigger('click')
+    expect(toggle().props('active')).toBe(true)
+    state.rulerEnabled = false
+    await flushPromises()
+    expect(toggle().exists()).toBe(false)
+    state.rulerEnabled = true
+    await flushPromises()
+    expect(toggle().props('active')).toBe(false)
+    await toggle().trigger('click')
+    await surface.props('onRun')()
+    await flushPromises()
+    expect(toggle().props('active')).toBe(false)
+  })
+
   it('emits a start for each run and rerun when the runner reports one, while still initializing', async () => {
     const { runtime, surface, run, toggleFullscreen } = mountPreview()
     const statesAtStart: RunningState[] = []

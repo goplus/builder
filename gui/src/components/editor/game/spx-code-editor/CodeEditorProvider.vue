@@ -9,13 +9,9 @@ import { keys as spxKeyDefinitions } from './document-base/key'
 import { SpxCodeEditorProject } from './spx-project'
 import CodeEditorInitializer from './CodeEditorInitializer.vue'
 
-const props = withDefaults(
-  defineProps<{
-    monaco: Monaco
-    apiWhitelist?: string[] | null
-  }>(),
-  { apiWhitelist: null }
-)
+const props = defineProps<{
+  monaco: Monaco
+}>()
 
 const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
 
@@ -63,11 +59,6 @@ useProvideCodeEditor(codeEditorRef)
 </script>
 
 <template>
-  <CodeEditorInitializer
-    v-if="codeEditorRef != null"
-    :code-editor="codeEditorRef"
-    :api-whitelist="apiWhitelist"
-    @ready="emit('ready', $event)"
-  />
+  <CodeEditorInitializer v-if="codeEditorRef != null" :code-editor="codeEditorRef" @ready="emit('ready', $event)" />
   <slot></slot>
 </template>

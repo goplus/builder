@@ -10,9 +10,7 @@ import type { EditorState } from '@/components/editor/game/editor-state'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
 import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type PlaygroundCoursePresentation } from './program'
-import { APIWhitelist } from './api-whitelist'
 import { getPlaygroundCopilotTopic } from './copilot-topic'
-import { Ruler } from './ruler'
 
 export type PlaygroundCourseSessionOptions = {
   project: TutorialProject
@@ -36,8 +34,6 @@ export class PlaygroundCourseSession extends Emitter<{
 }> {
   readonly project: TutorialProject
   readonly editorState: EditorState
-  readonly apiWhitelist = new APIWhitelist()
-  readonly ruler = new Ruler()
   private readonly copilot: Copilot
   private readonly program: PlaygroundCourseProgram
   private copilotSession: CopilotSession | null = null
@@ -79,8 +75,6 @@ export class PlaygroundCourseSession extends Emitter<{
       project: this.project,
       editorState: this.editorState,
       copilot: this.copilot,
-      apiWhitelist: this.apiWhitelist,
-      ruler: this.ruler,
       presentation: options.presentation,
       waitForHostReady: async (signal) => {
         await untilNotNull(this.codeEditorRef, signal)

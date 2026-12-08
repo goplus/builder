@@ -17,7 +17,6 @@ import { useEditorCtx } from '../EditorContextProvider.vue'
 
 const props = defineProps<{
   codeEditor: CodeEditor
-  apiWhitelist: string[] | null
 }>()
 
 const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
@@ -55,7 +54,7 @@ watch(
 
     const completionProvider = new SpxCompletionProvider(codeEditor.completionProvider, documentBase)
     const stopAPIWatch = watch(
-      () => props.apiWhitelist,
+      () => editorCtx.state.apiWhitelist,
       (apiWhitelist) => {
         const whitelist =
           apiWhitelist == null
