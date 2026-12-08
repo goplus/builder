@@ -14,6 +14,7 @@ const global = {
   directives: { radar: () => {} },
   stubs: {
     UIModal: { name: 'UIModal', props: ['visible'], template: '<div v-if="visible"><slot /></div>' },
+    UITooltip: { template: '<slot name="trigger" />' },
     UIModalClose: true,
     UIIcon: true,
     UIDropdown: true,
