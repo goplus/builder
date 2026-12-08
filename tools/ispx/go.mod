@@ -29,4 +29,4 @@ require (
 
 replace github.com/goplus/builder/tools/ai => ../ai
 
-replace github.com/goplus/spx/v4 v4.0.3 => github.com/nighca/spx/v4 v4.0.0-20261207103536-51d0d8cc20c9
+replace github.com/goplus/spx/v4 v4.0.3 => github.com/nighca/spx/v4 v4.0.0-20261208014843-f42a9d8ac74e
