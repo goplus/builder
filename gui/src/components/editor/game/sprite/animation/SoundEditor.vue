@@ -144,7 +144,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const sounds = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
+    const { models: sounds } = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
     selected.value = sounds[0].id
   },
   { en: 'Failed to add sound from asset library', zh: '从素材库添加失败' }

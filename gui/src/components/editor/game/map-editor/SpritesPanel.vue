@@ -47,7 +47,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const sprites = await addAssetFromLibrary(props.project, AssetType.Sprite)
+    const { models: sprites } = await addAssetFromLibrary(props.project, AssetType.Sprite)
     selectSprite(sprites[0])
   },
   {
@@ -59,7 +59,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const generateSprite = useGenerateSprite()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sprite = await generateSprite()
+    const { sprite } = await generateSprite()
     selectSprite(sprite)
   },
   {

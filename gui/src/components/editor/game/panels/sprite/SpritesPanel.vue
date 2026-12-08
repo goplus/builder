@@ -38,7 +38,6 @@
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
-import type { Sprite } from '@/models/game/sprite'
 import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useGenerateSprite } from '@/components/asset'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
@@ -65,16 +64,9 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    let generatedSprite: Sprite | null = null
-    const sprites = await addAssetFromLibrary(editorCtx.project, AssetType.Sprite, {
-      onGenerated: (sprite) => {
-        generatedSprite = sprite
-      }
-    })
+    const { models: sprites, generated } = await addAssetFromLibrary(editorCtx.project, AssetType.Sprite)
     editorCtx.state.selectSprite(sprites[0].id)
-    if (generatedSprite != null && sprites[0] === generatedSprite) {
-      editorCtx.state.spriteState?.select('costumes')
-    }
+    if (generated) editorCtx.state.spriteState?.select('costumes')
   },
   {
     en: 'Failed to add sprite from asset library',
@@ -85,16 +77,9 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const generateSprite = useGenerateSprite()
 const handleGenerate = useMessageHandle(
   async () => {
-    let generated = false
-    const sprite = await generateSprite(null, {
-      onGenerated: () => {
-        generated = true
-      }
-    })
+    const { sprite, generated } = await generateSprite()
     editorCtx.state.selectSprite(sprite.id)
-    if (generated) {
-      editorCtx.state.spriteState?.select('costumes')
-    }
+    if (generated) editorCtx.state.spriteState?.select('costumes')
   },
   {
     en: 'Failed to generate sprite',

@@ -47,7 +47,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const nextSounds = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
+    const { models: nextSounds } = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
     props.state.select(nextSounds[0].id)
   },
   {

@@ -85,8 +85,8 @@ const generateSprite = useGenerateSprite()
 
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
-    const result = await generateSprite(gen)
-    editorCtx.state.selectSprite(result.id)
+    const { sprite } = await generateSprite(gen)
+    editorCtx.state.selectSprite(sprite.id)
   },
   {
     en: 'Failed to add generated sprite',

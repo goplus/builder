@@ -56,7 +56,7 @@ provideLocalEditorCtx(editorCtxInGen)
     :gen="gen"
     :description-placeholder="descriptionPlaceholder"
     :library-search-enabled="librarySearchEnabled"
-    @resolved="emit('resolved', $event)"
+    @resolved="emit('resolved', $event.sprite)"
   >
     <template #submit="{ disabled }">
       <UIButton

@@ -40,22 +40,15 @@ export function useGenerateSprite() {
   const editorCtx = useEditorCtx()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
-  return async function generateSprite(
-    gen: SpriteGen | null = null,
-    options?: { onGenerated?: (sprite: Sprite) => void }
-  ) {
+  return async function generateSprite(gen: SpriteGen | null = null) {
     const { project, state } = editorCtx
-    let generated = false
-    const sprite = await invokeModal({ project, gen, helpers, onGenerated: () => (generated = true) })
+    const { sprite, generated } = await invokeModal({ project, gen, helpers })
     await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
       project.addSprite(sprite)
       await sprite.autoFit()
     })
-    if (generated) {
-      void state.genState.spriteResources.suggest(sprite)
-      options?.onGenerated?.(sprite)
-    }
-    return sprite
+    if (generated) void state.genState.spriteResources.suggest(sprite)
+    return { sprite, generated }
   }
 }
 
@@ -69,24 +62,16 @@ export function useBackdropGenModal() {
 export function useAddAssetFromLibrary() {
   const editorCtx = useEditorCtx()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
-  return async function addAssetFromLibrary<T extends AssetType>(
-    project: GameProject,
-    type: T,
-    options?: { onGenerated?: (sprite: Sprite) => void }
-  ) {
-    const generated = new Set<Sprite>()
-    const models = (await invokeAssetLibraryModal({
-      project,
-      type,
-      onGenerated: (sprite) => generated.add(sprite)
-    })) as Array<AssetModel<T>>
+  return async function addAssetFromLibrary<T extends AssetType>(project: GameProject, type: T) {
+    const { models, generated } = await invokeAssetLibraryModal({ project, type })
+    const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
     await editorCtx.state.history.doAction(
       {
         name: { en: `Add ${em.en}`, zh: `添加${em.zh}` }
       },
       async () => {
-        for (const model of models) {
+        for (const model of assetModels) {
           if (model instanceof Sprite) {
             project.addSprite(model)
             await model.autoFit()
@@ -98,13 +83,12 @@ export function useAddAssetFromLibrary() {
         }
       }
     )
-    for (const model of models) {
-      if (model instanceof Sprite && generated.has(model)) {
-        void editorCtx.state.genState.spriteResources.suggest(model)
-        options?.onGenerated?.(model)
+    if (generated) {
+      for (const model of assetModels) {
+        if (model instanceof Sprite) void editorCtx.state.genState.spriteResources.suggest(model)
       }
     }
-    return models
+    return { models: assetModels, generated }
   }
 }
 

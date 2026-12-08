@@ -273,7 +273,7 @@ export class SpriteResourceGens extends Disposable {
     for (const config of configs) {
       try {
         const stored = config as StoredSpriteResourceGen
-        const sprite = this.project.sprites.find((s) => s?.id === stored?.spriteId)
+        const sprite = this.project.sprites.find((s) => s.id === stored.spriteId)
         if (sprite == null) continue
         const owner = this.owner(sprite)
         const item = SpriteResourceGen.load(this.i18n, owner, this.project, stored, files)

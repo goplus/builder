@@ -16,11 +16,10 @@ const props = defineProps<{
   project: GameProject
   gen?: SpriteGenModel | null
   helpers: GenHelpers
-  onGenerated?: (sprite: Sprite) => void
 }>()
 
 const emit = defineEmits<{
-  resolved: [Sprite]
+  resolved: [result: { sprite: Sprite; generated: boolean }]
   cancelled: []
 }>()
 
@@ -88,14 +87,13 @@ const handleModalClose = useMessageHandle(
       :gen="gen"
       library-search-enabled
       @collapse="collapseGen"
-      @resolved="emit('resolved', $event)"
+      @resolved="emit('resolved', { sprite: $event, generated: false })"
     />
     <SpriteGenPhaseSettings
       v-else
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       library-search-enabled
-      @generated="props.onGenerated?.($event)"
       @resolved="emit('resolved', $event)"
     />
   </UIModal>

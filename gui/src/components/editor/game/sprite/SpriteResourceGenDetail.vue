@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import { Cancelled, useAction, useMessageHandle } from '@/utils/exception'
+import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
@@ -35,16 +35,17 @@ const [image, loadingImage] = useRenderableImageUrl(() => (gen.value instanceof 
 
 const handleFinish = useMessageHandle(async () => {
   const item = props.item
-  const summary =
-    item.gen instanceof CostumeGen
-      ? { en: 'Failed to finish costume generation', zh: '完成造型生成失败' }
-      : { en: 'Failed to finish animation generation', zh: '完成动画生成失败' }
   try {
-    await useAction(() => editorCtx.state.genState.spriteResources.finish(item, editorCtx.state.history), summary)()
+    await editorCtx.state.genState.spriteResources.finish(item, editorCtx.state.history)
   } catch (err) {
     // `gen.finishState` already renders an inline cover error with Retry/Back.
-    if (item.gen.finishState.status === 'failed') return
-    throw err
+    if (err instanceof Cancelled || item.gen.finishState.status === 'failed') return
+    throw new ActionException(
+      err,
+      item.gen instanceof CostumeGen
+        ? { en: 'Failed to finish costume generation', zh: '完成造型生成失败' }
+        : { en: 'Failed to finish animation generation', zh: '完成动画生成失败' }
+    )
   }
 })
 const finishing = computed(() => handleFinish.isLoading.value || gen.value.finishState.status === 'running')

@@ -35,8 +35,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  resolved: [Sprite]
-  generated: [Sprite]
+  resolved: [result: { sprite: Sprite; generated: boolean }]
 }>()
 
 const canSubmit = computed(() => props.gen.image != null && props.gen.imagesGenState.status !== 'running')
@@ -44,8 +43,7 @@ const canSubmit = computed(() => props.gen.image != null && props.gen.imagesGenS
 const handleSubmit = useMessageHandle(
   async () => {
     const sprite = await props.gen.finishWithDefaultCostume()
-    emit('generated', sprite)
-    emit('resolved', sprite)
+    emit('resolved', { sprite, generated: true })
   },
   { en: 'Failed to add sprite', zh: '添加精灵失败' }
 )
@@ -75,7 +73,7 @@ const handleUseAsset = useMessageHandle(
   async () => {
     if (selectedAsset.value == null) throw new Error('no asset selected')
     const sprite = await asset2Sprite(selectedAsset.value)
-    emit('resolved', sprite)
+    emit('resolved', { sprite, generated: false })
   },
   {
     en: 'Failed to use asset',

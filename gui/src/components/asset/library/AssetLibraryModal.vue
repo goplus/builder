@@ -69,12 +69,11 @@ const props = defineProps<{
   type: AssetType
   visible: boolean
   project: GameProject
-  onGenerated?: (sprite: Sprite) => void
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [AssetModel[]]
+  resolved: [result: { models: AssetModel[]; generated: boolean }]
 }>()
 
 const i18n = useI18n()
@@ -189,7 +188,7 @@ const handleConfirm = useMessageHandle(
         throw new Error(`Unsupported asset type: ${data.type}`)
       })
     )
-    emit('resolved', assetModels)
+    emit('resolved', { models: assetModels, generated: false })
   },
   { en: 'Failed to parse asset', zh: '素材解析失败' }
 )
@@ -236,7 +235,7 @@ const handleBackFromGen = useMessageHandle(
 ).fn
 
 function handleGenResolved(model: AssetModel) {
-  emit('resolved', [model])
+  emit('resolved', { models: [model], generated: false })
 }
 
 const GenComp = computed(() => {
@@ -247,8 +246,8 @@ const GenComp = computed(() => {
         ...attrs,
         gen: g,
         descriptionPlaceholder: keyword.value.trim(),
-        onResolved: handleGenResolved,
-        onGenerated: (sprite: Sprite) => props.onGenerated?.(sprite)
+        onResolved: ({ sprite, generated }: { sprite: Sprite; generated: boolean }) =>
+          emit('resolved', { models: [sprite], generated })
       })
   } else if (g instanceof BackdropGen) {
     return (attrs: Record<string, unknown>) =>
