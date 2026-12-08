@@ -90,7 +90,7 @@ export type UpdateTutorialCourseParams = Partial<
 
 /** Add a new tutorial course */
 export function addTutorialCourse(params: AddTutorialCourseParams, signal?: AbortSignal) {
-  return client.post('/user/tutorials/courses', toTutorialCourseParams(params), { signal }).then(fromTutorialCourse)
+  return client.post('/tutorials/user/courses', toTutorialCourseParams(params), { signal }).then(fromTutorialCourse)
 }
 
 /** Update an existing tutorial course */
@@ -118,7 +118,7 @@ export function listTutorialCourses(params?: ListTutorialCoursesParams, signal?:
 }
 
 export function listSignedInUserTutorialCourses(params?: ListTutorialCoursesParams, signal?: AbortSignal) {
-  return client.get('/user/tutorials/courses', params, { signal }).then(fromTutorialCoursePage)
+  return client.get('/tutorials/user/courses', params, { signal }).then(fromTutorialCoursePage)
 }
 
 /** List the visible lesson projects in course order. */
