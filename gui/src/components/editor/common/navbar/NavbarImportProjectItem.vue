@@ -21,6 +21,7 @@ export async function replaceProjectFromXbp(project: IProject, editing: Editing,
 
   // TODO: An in-flight autosave can apply older metadata while an import is replacing the draft.
   // TODO: Persist metadata-only imports when unchanged files leave no autosave scheduled.
+  // https://github.com/goplus/builder/issues/3896
   await history.doAction({ name: importProjectFileMessage }, async () => {
     signal.throwIfAborted()
     await project.load(serialized, signal)
