@@ -8,6 +8,11 @@ info:
     **The API endpoints documented here are not yet stable and may change or break without notice. Use them at your own
     risk.**
 
+    ## Tutorials
+
+    The legacy Courses and Course Series operations are deprecated. Use `/tutorials/courses` for the current course
+    and lesson API, and `/tutorials/user/courses` to list or create your own courses.
+
     ## Pagination
 
     List endpoints that support jumping to a page take `pageIndex` and `pageSize` and return `ByPage`. Those that only
@@ -3035,6 +3040,7 @@ paths:
   /courses:
     get:
       operationId: listCourses
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: List courses
@@ -3091,6 +3097,7 @@ paths:
   /user/courses:
     get:
       operationId: listAuthenticatedUserCourses
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: List courses owned by the authenticated user
@@ -3144,6 +3151,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
     post:
       operationId: createCourse
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: Create a course
@@ -3223,12 +3231,14 @@ paths:
   /user/courses/playground/copilot-context:
     post:
       operationId: generatePlaygroundCourseCopilotContext
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: Generate a playground course copilot context
       description: |
         Generate an editable Copilot context draft from the author's current, possibly unsaved, playground course
         content.
+        This operation has no direct counterpart in the Tutorial Courses API.
 
         Permission requirements:
 
@@ -3284,6 +3294,7 @@ paths:
   /courses/{courseID}:
     get:
       operationId: getCourse
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: Get a course
@@ -3311,6 +3322,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: updateCourse
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: Update a course
@@ -3385,6 +3397,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteCourse
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: Delete a course
@@ -3417,6 +3430,7 @@ paths:
   /users/{username}/courses:
     get:
       operationId: listUserCourses
+      deprecated: true
       tags:
         - Courses (Deprecated)
       summary: List courses owned by a user
@@ -3481,6 +3495,7 @@ paths:
   /course-series:
     get:
       operationId: listCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: List course series
@@ -3532,6 +3547,7 @@ paths:
   /user/course-series:
     get:
       operationId: listAuthenticatedUserCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: List course series owned by the authenticated user
@@ -3580,6 +3596,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
     post:
       operationId: createCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: Create a course series
@@ -3652,6 +3669,7 @@ paths:
   /course-series/{courseSeriesID}:
     get:
       operationId: getCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: Get a course series
@@ -3679,6 +3697,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     patch:
       operationId: updateCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: Update a course series
@@ -3745,6 +3764,7 @@ paths:
           $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: Delete a course series
@@ -3776,6 +3796,7 @@ paths:
   /users/{username}/course-series:
     get:
       operationId: listUserCourseSeries
+      deprecated: true
       tags:
         - Course Series (Deprecated)
       summary: List course series owned by a user
@@ -3838,7 +3859,7 @@ paths:
       tags:
         - Tutorial Courses
       summary: List tutorial courses
-      description: Retrieve a list of tutorial courses visible to the request.
+      description: List public tutorial courses. Lesson projects are filtered by the caller's access.
       security:
         - {}
         - bearerAuth: []
@@ -3849,7 +3870,7 @@ paths:
           schema:
             $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
-          description: Field by which to order the results.
+          description: Field by which to order the results. Ties are ordered by course ID in ascending order.
           in: query
           schema:
             type: string
@@ -3897,7 +3918,7 @@ paths:
           schema:
             $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
-          description: Field by which to order the results.
+          description: Field by which to order the results. Ties are ordered by course ID in ascending order.
           in: query
           schema:
             type: string
@@ -3940,9 +3961,10 @@ paths:
       description: |
         Create a new tutorial course owned by the authenticated user.
 
-        Every project named in `lessons` must belong to the course owner, have the lesson project type matching
-        the course kind, and be available for membership in this course. A missing or ineligible lesson project
-        results in `400 Bad Request`.
+        Every project named in `lessons` must belong to the course owner, have the project type required by the
+        course kind, and have no membership in another tutorial course. A missing or ineligible lesson project
+        results in `400 Bad Request`. If an old address resolves to a renamed lesson project owned by the course
+        owner, the response is `409 Conflict` with the project's canonical address.
 
         When `units` is nonempty, concatenating the full names from each unit in order must give `lessons`.
 
@@ -4010,7 +4032,7 @@ paths:
       tags:
         - Tutorial Courses
       summary: Get a tutorial course
-      description: Retrieve the course, its ordered lesson project names and its units.
+      description: Retrieve a public tutorial course and its units, with lesson project names filtered by the caller's access.
       security:
         - {}
         - bearerAuth: []
@@ -4041,9 +4063,11 @@ paths:
         Update the details of a specific tutorial course.
 
         The tutorial course kind is immutable: a `kind` field is accepted only when it matches the course's current kind.
-        Every project named in `lessons` must belong to the course owner, have the lesson project type matching
-        that kind, and belong to at most this course. A missing or ineligible lesson project results in
-        `400 Bad Request`. If the course itself does not exist, the response is `404 Not Found`.
+        Every project named in `lessons` must belong to the course owner, have the project type required by the
+        course kind, and have no membership in another tutorial course. A missing or ineligible lesson project
+        results in `400 Bad Request`. If an old address resolves to a renamed lesson project owned by the course
+        owner, the response is `409 Conflict` with the project's canonical address.
+        A nonexistent course returns `404 Not Found`.
 
         Send `lessons` whenever updating `units`. If the course already has units, a request that includes
         `lessons` must also include `units`. For an undivided course, `lessons` alone sets the lesson order.
@@ -4083,7 +4107,7 @@ paths:
                 lessons:
                   $ref: "#/components/schemas/TutorialCourse/properties/lessons"
                 units:
-                  description: Replaces the units in order. An empty array removes grouping.
+                  description: Replaces the units in the supplied order, with their supplied IDs. An empty array removes grouping.
                   type: array
                   items:
                     $ref: "#/components/schemas/TutorialCourseUnit"
@@ -4112,7 +4136,7 @@ paths:
         - Tutorial Courses
       summary: Delete a tutorial course
       description: |
-        Permanently delete a specific tutorial course.
+        Permanently delete a tutorial course. Its lesson projects remain and can be added to another course.
 
         Permission requirements:
 
@@ -4185,7 +4209,7 @@ paths:
       tags:
         - Tutorial Courses
       summary: List tutorial courses owned by a user
-      description: Retrieve a list of tutorial courses owned by the specified user.
+      description: List public tutorial courses owned by the specified user.
       security: []
       parameters:
         - name: username
@@ -4200,7 +4224,7 @@ paths:
           schema:
             $ref: "#/components/schemas/TutorialCourse/properties/kind"
         - name: orderBy
-          description: Field by which to order the results.
+          description: Field by which to order the results. Ties are ordered by course ID in ascending order.
           in: query
           schema:
             type: string
@@ -9318,6 +9342,7 @@ components:
         - guided
 
     Course:
+      deprecated: true
       description: Educational course with learning content.
       type: object
       required:
@@ -9386,6 +9411,7 @@ components:
           type: object
 
     GuidedCourseContent:
+      deprecated: true
       description: Content of a `guided` course, driven by Copilot.
       type: object
       required:
@@ -9407,6 +9433,7 @@ components:
             - Learn the basics of XGo programming language
 
     PlaygroundCourseContent:
+      deprecated: true
       description: |
         Content of a `playground` course, driven by course code: a file collection mapping file paths to universal URLs.
         The referenced files form the Tutorial project; its layout is owned by the
@@ -9422,6 +9449,7 @@ components:
           assets/videos/step-to/index.json: data:application/json,%7B%22path%22%3A%22step-to.mp4%22%7D
 
     CourseSeries:
+      deprecated: true
       description: Collection of related courses.
       type: object
       required:
@@ -9494,6 +9522,7 @@ components:
             - 1
 
     CourseSeriesUnit:
+      deprecated: true
       description: A unit of a course series, a titled run of its courses.
       type: object
       required:
@@ -9527,7 +9556,7 @@ components:
             - ["1", "2"]
 
     TutorialCourse:
-      description: A tutorial course made up of related lessons.
+      description: A publicly readable tutorial course made up of related lessons.
       type: object
       required:
         - id
@@ -9549,12 +9578,12 @@ components:
         updatedAt:
           $ref: "#/components/schemas/Model/properties/updatedAt"
         owner:
-          description: Username of the tutorial course' owner.
+          description: Username of the tutorial course's owner.
           $ref: "#/components/schemas/User/properties/username"
         kind:
           description: |
-            The course kind is immutable. Every member must have the matching project type.
-            "guided" requires "guided-course" and "playground" requires "playground-course".
+            The course kind is immutable. Every lesson must have the matching project type.
+            `guided` requires `guided-course` and `playground` requires `playground-course`.
           $ref: "#/components/schemas/CourseKind"
         title:
           description: Title of the tutorial course.
@@ -9562,7 +9591,7 @@ components:
           minLength: 1
           maxLength: 200
           examples:
-            - XGo Programming Series
+            - Introduction to XGo
         thumbnail:
           description: Thumbnail reference of the tutorial course.
           type: string
@@ -9588,6 +9617,7 @@ components:
           description: |
             Units in lesson order. An empty list denotes an undivided course. Each lesson in a divided course belongs
             to one unit. Concatenating the units' `lessons` lists in order gives the top-level `lessons` list.
+            Unit IDs must be unique within the course.
           type: array
           items:
             $ref: "#/components/schemas/TutorialCourseUnit"
