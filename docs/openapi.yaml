@@ -3036,7 +3036,7 @@ paths:
     get:
       operationId: listCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses
       description: Retrieve a list of courses visible to the request.
       security:
@@ -3092,7 +3092,7 @@ paths:
     get:
       operationId: listAuthenticatedUserCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses owned by the authenticated user
       description: Retrieve a list of courses owned by the authenticated user.
       parameters:
@@ -3145,7 +3145,7 @@ paths:
     post:
       operationId: createCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Create a course
       description: |
         Create a new course owned by the authenticated user.
@@ -3224,7 +3224,7 @@ paths:
     post:
       operationId: generatePlaygroundCourseCopilotContext
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Generate a playground course copilot context
       description: |
         Generate an editable Copilot context draft from the author's current, possibly unsaved, playground course
@@ -3285,7 +3285,7 @@ paths:
     get:
       operationId: getCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Get a course
       description: Retrieve details of a specific course.
       security:
@@ -3312,7 +3312,7 @@ paths:
     patch:
       operationId: updateCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Update a course
       description: |
         Update the details of a specific course.
@@ -3386,7 +3386,7 @@ paths:
     delete:
       operationId: deleteCourse
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: Delete a course
       description: |
         Permanently delete a specific course. The course is also taken out of every course series, and unit, that
@@ -3418,7 +3418,7 @@ paths:
     get:
       operationId: listUserCourses
       tags:
-        - Courses
+        - Courses (Deprecated)
       summary: List courses owned by a user
       description: Retrieve a list of courses owned by the specified user.
       security: []
@@ -3482,7 +3482,7 @@ paths:
     get:
       operationId: listCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series
       description: Retrieve a list of course series visible to the request.
       security:
@@ -3533,7 +3533,7 @@ paths:
     get:
       operationId: listAuthenticatedUserCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series owned by the authenticated user
       description: Retrieve a list of course series owned by the authenticated user.
       parameters:
@@ -3581,7 +3581,7 @@ paths:
     post:
       operationId: createCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Create a course series
       description: |
         Create a new course series owned by the authenticated user.
@@ -3653,7 +3653,7 @@ paths:
     get:
       operationId: getCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Get a course series
       description: Retrieve details of a specific course series.
       security:
@@ -3680,7 +3680,7 @@ paths:
     patch:
       operationId: updateCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Update a course series
       description: |
         Update the details of a specific course series.
@@ -3746,7 +3746,7 @@ paths:
     delete:
       operationId: deleteCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: Delete a course series
       description: |
         Permanently delete a specific course series.
@@ -3777,7 +3777,7 @@ paths:
     get:
       operationId: listUserCourseSeries
       tags:
-        - Course Series
+        - Course Series (Deprecated)
       summary: List course series owned by a user
       description: Retrieve a list of course series owned by the specified user.
       security: []
