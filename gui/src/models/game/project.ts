@@ -131,6 +131,7 @@ export class GameProject extends Disposable implements IProject {
   releaseCount?: number
   remixCount?: number
   maxFPS?: number
+  private customKey: string | null = null
 
   stage: Stage
   tilemap?: Tilemap | null
@@ -141,6 +142,18 @@ export class GameProject extends Disposable implements IProject {
   zorder: string[]
   fonts: FontFamily[]
   fontPreferences: string[]
+
+  /**
+   * Identifies the project to features that keep data for it, such as the `runstate` entries of its runs.
+   * It is `project:<id>` unless set with `setKey`, and null when neither gives one.
+   */
+  get key() {
+    return this.customKey ?? (this.id ? `project:${this.id}` : null)
+  }
+
+  setKey(key: string | null) {
+    this.customKey = key
+  }
 
   setThumbnail(thumbnail: File | null) {
     this.thumbnail = thumbnail
