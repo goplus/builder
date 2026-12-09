@@ -7,7 +7,6 @@ import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
 import GenLoading from '../common/GenLoading.vue'
-import GenerationGameLoading from '../common/GenerationGameLoading.vue'
 import GenPreview from '../common/GenPreview.vue'
 import PreviewWithCheckerboardBg from '../common/PreviewWithCheckerboardBg.vue'
 import GenStateFailed from '../common/GenStateFailed.vue'
@@ -79,19 +78,14 @@ const videoPreviewKey = computed(() => {
         {{ $t(gen.finishState.error.userMessage) }}
       </UIError>
     </PreviewWithCheckerboardBg>
-    <GenerationGameLoading
-      :key="gen.id"
-      cover
-      :visible="gen.generateVideoState.status === 'running'"
-      :completed="gen.generateVideoState.status === 'finished'"
-    >
+    <GenLoading cover :visible="gen.generateVideoState.status === 'running'">
       {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
       {{
         gen.generateVideoState.status === 'running' && gen.generateVideoState.timeLeft != null
           ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft))
           : ''
       }}
-    </GenerationGameLoading>
+    </GenLoading>
   </GenPreview>
   <AnimationDetail
     v-else

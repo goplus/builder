@@ -10,7 +10,6 @@ import type { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
-import GenerationGameLoading from '@/components/asset/gen/common/GenerationGameLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettingsInput.vue'
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
@@ -65,16 +64,25 @@ watch(
   },
   { immediate: true }
 )
+const maxPreviewWidth = 640
+const previewHorizontalPadding = 48
+const minPreviewSize = 80
+// The animation's trim controls below the video are 54px tall with a 4px gap.
+const animationControlsHeight = 58
+
 const showAnimationLoading = computed(
   () =>
     !(gen.value instanceof CostumeGen) &&
     (phase.value.status === 'running' ||
       (animationLoadingMounted.value && gen.value.video != null && !videoReady.value))
 )
+const showLoading = computed(() =>
+  gen.value instanceof CostumeGen ? phase.value.status === 'running' : showAnimationLoading.value
+)
 const previewStyle = computed(() => {
   const isCostume = gen.value instanceof CostumeGen
   if (isCostume && gen.value.image == null && phase.value.status !== 'running') {
-    return { width: '100%', maxWidth: '640px', height: '100%' }
+    return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
   const mediaSize = isCostume
     ? image.value == null
@@ -82,12 +90,14 @@ const previewStyle = computed(() => {
       : { width: image.value.naturalWidth, height: image.value.naturalHeight }
     : animationMediaSize.value
   if (mediaSize == null || mediaSize.width <= 0 || mediaSize.height <= 0) {
-    return { width: '100%', maxWidth: '640px', height: '100%' }
+    return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
-  // The animation's trim controls below the video are 54px tall with a 4px gap.
-  const controlsHeight = isCostume ? 0 : 58
-  const width = Math.max(80, Math.min(640, (previewSize.value?.width ?? 0) - 48))
-  const height = Math.max(80, (previewSize.value?.height ?? 0) - controlsHeight)
+  const controlsHeight = isCostume ? 0 : animationControlsHeight
+  const width = Math.max(
+    minPreviewSize,
+    Math.min(maxPreviewWidth, (previewSize.value?.width ?? 0) - previewHorizontalPadding)
+  )
+  const height = Math.max(minPreviewSize, (previewSize.value?.height ?? 0) - controlsHeight)
   const ratio = mediaSize.width / mediaSize.height
   return {
     width: `${Math.min(width, height * ratio)}px`,
@@ -238,19 +248,15 @@ const backToCurrentVersion = computed(() =>
           <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
             <template #default />
           </UIEmpty>
-          <GenLoading v-if="gen instanceof CostumeGen && phase.status === 'running'" cover>
-            {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
+          <GenLoading cover :visible="showLoading">
+            <template v-if="gen instanceof CostumeGen">
+              {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
+            </template>
+            <template v-else>
+              {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+              {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
+            </template>
           </GenLoading>
-          <GenerationGameLoading
-            v-else-if="!(gen instanceof CostumeGen)"
-            cover
-            :visible="showAnimationLoading"
-            :playable="phase.status === 'running'"
-            :completed="phase.status === 'finished'"
-          >
-            {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
-            {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
-          </GenerationGameLoading>
           <GenLoading v-if="gen.finishState.status === 'running'" cover>{{
             $t(
               gen instanceof CostumeGen

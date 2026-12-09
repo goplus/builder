@@ -70,11 +70,9 @@ function setupGen(type: 'costume' | 'animation' = 'costume') {
           CostumeSettingsInput: true,
           AnimationSettingsInput: true,
           AnimationVideoPreview: true,
-          GenLoading: { template: '<div class="gen-loading-stub"><slot /></div>' },
-          GenerationGameLoading: {
-            props: ['visible', 'completed', 'cover'],
-            template:
-              '<div class="gen-game-loading-stub" :data-visible="visible" :data-completed="completed"><slot /></div>'
+          GenLoading: {
+            props: { visible: { type: Boolean, default: true }, cover: Boolean },
+            template: '<div class="gen-loading-stub" :data-visible="visible"><slot /></div>'
           }
         }
       }
@@ -172,7 +170,7 @@ describe('SpriteResourceGenDetail', () => {
     expect(messageErrorMock).toHaveBeenCalledWith('Failed to finish costume generation (changed)')
   })
 
-  it('drives GenerationGameLoading across running and finished animation states', async () => {
+  it('keeps GenLoading visible until the generated animation video is ready', async () => {
     const { gen, wrapper } = setupGen('animation')
     expect.assert(gen instanceof AnimationGen)
 
@@ -182,26 +180,24 @@ describe('SpriteResourceGenDetail', () => {
       yield* defaultHandler()
     })
 
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('false')
+    expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('false')
 
     const generating = gen.generateVideo()
     await api.waitForTaskCount(1)
     await flushPromises()
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('true')
-    expect(wrapper.find('.gen-game-loading-stub').text()).toContain('Generating animation...')
+    expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('true')
+    expect(wrapper.find('.gen-loading-stub').text()).toContain('Generating animation...')
 
     releaseVideo()
     await generating
     await flushPromises()
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('true')
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('true')
+    expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('true')
 
     const video = wrapper.getComponent({ name: 'AnimationVideoPreview' })
     video.vm.$emit('ready')
     video.vm.$emit('update:mediaSize', { width: 1280, height: 720 })
     await flushPromises()
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
+    expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('false')
     const preview = video.element.parentElement!
     expect(preview.style.width).toBe('592px')
     expect(preview.style.height).toBe('391px')

@@ -165,20 +165,16 @@ export class SpriteResourceGen extends Disposable {
           const selected = this.versions[this.index]
           const selectedMedia = selected == null ? null : selected.type === 'costume' ? selected.image : selected.video
           if (media == null || media === selectedMedia) return
+          const referenceImageSelection = gen.referenceImageSelection
           if (gen instanceof CostumeGen) {
             const { name: _, ...settings } = gen.settings
-            this.versions.push({
-              type: 'costume',
-              settings,
-              referenceImageSelection: gen.referenceImageSelection,
-              image: media
-            })
+            this.versions.push({ type: 'costume', settings, referenceImageSelection, image: media })
           } else {
             const { name: _, ...settings } = gen.settings
             this.versions.push({
               type: 'animation',
               settings,
-              referenceImageSelection: gen.referenceImageSelection,
+              referenceImageSelection,
               video: media,
               framesConfig: gen.framesConfig == null ? null : { ...gen.framesConfig }
             })
@@ -246,17 +242,11 @@ export class SpriteResourceGen extends Disposable {
   /** Serializes the generation state and all version snapshots into config and project files. */
   export(): [StoredSpriteResourceGen, Files] {
     const basePath = assetsPathFor(this.id)
-    let current: StoredCurrent
-    let files: Files
-    if (this.gen instanceof CostumeGen) {
-      const [config, exportedFiles] = this.gen.export(basePath, { includeFinishResult: false })
-      current = { type: 'costume', config }
-      files = exportedFiles
-    } else {
-      const [config, exportedFiles] = this.gen.export(basePath, { includeFinishResult: false })
-      current = { type: 'animation', config }
-      files = exportedFiles
-    }
+    const [config, files] = this.gen.export(basePath, { includeFinishResult: false })
+    const current: StoredCurrent =
+      this.gen instanceof CostumeGen
+        ? { type: 'costume', config: config as RawCostumeGenConfig }
+        : { type: 'animation', config: config as RawAnimationGenConfig }
     const versions = this.versions.map((version, i) => exportVersion(version, `${basePath}/versions/${i}`, files))
     return [
       {

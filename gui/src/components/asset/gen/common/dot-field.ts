@@ -1,10 +1,9 @@
 import { onScopeDispose, ref } from 'vue'
 
 export type LoadingDot = { x: number; y: number; radius: number; alpha: number }
-export type DotGrid = { columns: number; rows: number; spacing: number; x: number; y: number }
 
-export const defaultCellSize = 20
 export const dotFramesPerSecond = 30
+const defaultCellSize = 20
 const alphaBuckets = 20
 
 /** Prepares a 2D canvas at device pixel ratio, or returns null when there is nothing to draw on. */
@@ -49,20 +48,20 @@ export function useReducedMotion() {
   return reducedMotion
 }
 
-export function compactGrid(width: number, height: number): DotGrid {
-  const spacing = 12
-  const columns = Math.max(1, Math.floor((width - 16) / spacing) + 1)
-  const rows = Math.max(1, Math.floor((height - 16) / spacing) + 1)
-  return {
-    columns,
-    rows,
-    spacing,
-    x: (width - (columns - 1) * spacing) / 2,
-    y: (height - (rows - 1) * spacing) / 2
+function getGrid(width: number, height: number, compact: boolean) {
+  if (compact) {
+    const spacing = 12
+    const columns = Math.max(1, Math.floor((width - 16) / spacing) + 1)
+    const rows = Math.max(1, Math.floor((height - 16) / spacing) + 1)
+    return {
+      columns,
+      rows,
+      spacing,
+      radius: 1.2,
+      x: (width - (columns - 1) * spacing) / 2,
+      y: (height - (rows - 1) * spacing) / 2
+    }
   }
-}
-
-export function defaultGrid(width: number, height: number): DotGrid {
   const statusHeight = 32
   const inset = 8
   const odd = (value: number) => Math.max(5, value - (value % 2 === 0 ? 1 : 0))
@@ -77,6 +76,7 @@ export function defaultGrid(width: number, height: number): DotGrid {
     columns,
     rows,
     spacing,
+    radius: 1.7 * scale,
     x: (width - (columns - 1) * spacing) / 2,
     y: (height - statusHeight - (rows - 1) * spacing) / 2
   }
@@ -97,45 +97,33 @@ function lightIntensity(nx: number, ny: number, time: number, seed: number) {
   return smooth(Math.max(0, Math.min(1, (field - 0.12) / 0.48)))
 }
 
-function dotRange(grid: DotGrid, width: number, height: number, clipped: boolean) {
-  return {
-    firstRow: clipped ? 0 : Math.ceil(-grid.y / grid.spacing),
-    firstColumn: clipped ? 0 : Math.ceil(-grid.x / grid.spacing),
-    rowCount: clipped ? grid.rows : Math.ceil((height - grid.y) / grid.spacing),
-    columnCount: clipped ? grid.columns : Math.ceil((width - grid.x) / grid.spacing)
-  }
-}
-
 /**
- * Computes one frame of dots across the given grid.
- * @returns The dots to paint, or null when the spacing is collapsed below 1px.
+ * Computes one frame of dots for the loading canvas.
+ * @returns The dots to paint, or null when the viewport is too small to draw.
  */
 export function fieldDots(options: {
   width: number
   height: number
-  grid: DotGrid
-  clipped: boolean
-  radius: number
+  compact: boolean
   seed: number
   time: number
   reduced: boolean
-  blend?: number
-  targetAlpha?: ((row: number, column: number) => number) | null
 }): LoadingDot[] | null {
-  const { width, height, grid, clipped, radius, seed, time, reduced, blend = 0, targetAlpha } = options
-  if (grid.spacing < 1 || width <= 0 || height <= 0) return null
-  const { firstRow, firstColumn, rowCount, columnCount } = dotRange(grid, width, height, clipped)
+  const { width, height, compact, seed, time, reduced } = options
+  if (width <= 0 || height <= 0) return null
+  const grid = getGrid(width, height, compact)
+  if (grid.spacing < 1) return null
+  const firstRow = compact ? 0 : Math.ceil(-grid.y / grid.spacing)
+  const firstColumn = compact ? 0 : Math.ceil(-grid.x / grid.spacing)
+  const rowCount = compact ? grid.rows : Math.ceil((height - grid.y) / grid.spacing)
+  const columnCount = compact ? grid.columns : Math.ceil((width - grid.x) / grid.spacing)
   const dots: LoadingDot[] = []
   for (let row = firstRow; row < rowCount; row++) {
     for (let column = firstColumn; column < columnCount; column++) {
       const x = grid.x + column * grid.spacing
       const y = grid.y + row * grid.spacing
-      let alpha = targetAlpha == null ? 0 : targetAlpha(row, column)
-      if (blend < 1) {
-        const loading = reduced ? 0.45 : 0.04 + lightIntensity(x / width, y / height, time, seed) * 0.96
-        alpha = loading + (alpha - loading) * blend
-      }
-      dots.push({ x, y, radius, alpha })
+      const alpha = reduced ? 0.45 : 0.04 + lightIntensity(x / width, y / height, time, seed) * 0.96
+      dots.push({ x, y, radius: grid.radius, alpha })
     }
   }
   return dots

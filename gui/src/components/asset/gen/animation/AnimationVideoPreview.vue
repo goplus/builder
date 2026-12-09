@@ -369,7 +369,7 @@ function handleDragEnd(e: PointerEvent) {
     seek(getPreviewTimeForDragTarget(target))
     notifyFramesConfigChanged()
   }
-  if (wasPlaying) play()
+  if (wasPlaying) void handlePlay.fn()
 }
 
 function handleTimelineKeydown(target: DragTarget, event: KeyboardEvent) {
