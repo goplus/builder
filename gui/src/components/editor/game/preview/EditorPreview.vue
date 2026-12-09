@@ -66,7 +66,7 @@
       </template>
     </UICardHeader>
 
-    <div v-if="rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
+    <div v-if="editorCtx.state.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
       <UITooltip placement="bottom-start">
         <template #trigger>
           <RulerToggle
@@ -185,12 +185,10 @@ const props = withDefaults(
     simpleMode?: boolean
     /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
     controlsAnchor?: HTMLElement | null
-    rulerEnabled?: boolean
   }>(),
   {
     simpleMode: false,
-    controlsAnchor: null,
-    rulerEnabled: false
+    controlsAnchor: null
   }
 )
 
@@ -214,7 +212,7 @@ const rulerTip = computed(() => {
     : { en: 'Measure distance and angle', zh: '测量距离和角度' }
 })
 
-watch([() => props.rulerEnabled, runnerState], ([enabled, state]) => {
+watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
   if (!enabled || state !== 'initial') rulerActive.value = false
 })
 
@@ -373,10 +371,13 @@ const canManageProject = computed(() => {
   return true
 })
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(editorCtx.project, editorCtx.state.editing), {
-  en: 'Failed to publish project',
-  zh: '发布项目失败'
-}).fn
+const handlePublishProject = useMessageHandle(
+  () => publishProject(editorCtx.project, editorCtx.state.editing, editorCtx.state.genState),
+  {
+    en: 'Failed to publish project',
+    zh: '发布项目失败'
+  }
+).fn
 
 const handleRun = useMessageHandle(
   async () => {

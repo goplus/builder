@@ -18,7 +18,7 @@
     </UICard>
     <EditorPlaceholder v-else />
     <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
-      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" :ruler-enabled="rulerEnabled" />
+      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
     </div>
   </template>
   <!-- Using v-show preserves some page states, e.g. code editor scroll pos -->
@@ -53,7 +53,7 @@
     v-show="mode === EditMode.Default"
     class="min-w-0 flex-[0_0_496px] flex flex-col gap-xl"
   >
-    <EditorPreview :ruler-enabled="rulerEnabled" />
+    <EditorPreview />
     <EditorPanels />
   </div>
   <MapEditor
@@ -78,13 +78,6 @@ import { EditMode } from './editor-state'
 import MapEditor from './map-editor/MapEditor.vue'
 import { useSpxEditorCopilot } from './copilot'
 import { CodeEditorUI } from './spx-code-editor'
-
-withDefaults(
-  defineProps<{
-    rulerEnabled?: boolean
-  }>(),
-  { rulerEnabled: false }
-)
 
 const editorCtx = useEditorCtx()
 const project = computed(() => editorCtx.project)

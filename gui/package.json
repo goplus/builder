@@ -20,7 +20,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@ethanlita/fflate": "^0.8.4",
     "@floating-ui/dom": "^1.7.6",
     "@lottiefiles/dotlottie-vue": "^0.5.8",
     "@lottiefiles/dotlottie-web": "0.41.0",
@@ -46,7 +45,7 @@
     "@vue/runtime-core": "3.5.25",
     "@vue/test-utils": "^2.4.5",
     "@vue/tsconfig": "^0.8.1",
-    "@xgo-pkgs/spx": "4.0.3",
+    "@xgo-pkgs/spx": "4.0.4",
     "bowser": "^2.14.1",
     "browserslist": "^4.28.0",
     "browserslist-to-esbuild": "^2.1.1",
@@ -58,6 +57,7 @@
     "eslint": "^9.39.1",
     "eslint-plugin-compat": "^6.0.2",
     "eslint-plugin-vue": "^10.6.2",
+    "fflate": "^0.8.4",
     "file-saver": "^2.0.5",
     "happy-dom": "^20.0.11",
     "hast": "^1.0.0",

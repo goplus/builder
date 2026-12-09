@@ -7,7 +7,7 @@ import { computed } from 'vue'
 
 import type { Course } from '@/apis/course'
 import type { CourseSeries } from '@/apis/course-series'
-import { courseItemHeight } from '@/components/tutorials/CourseItem.vue'
+import { courseItemHeight } from '@/components/course/card-layout'
 import { UIEmpty, UIPagination } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
 
