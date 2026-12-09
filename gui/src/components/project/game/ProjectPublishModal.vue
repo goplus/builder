@@ -1,18 +1,18 @@
 <script lang="ts" setup>
-import dayjs from 'dayjs'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
-import { createProjectRelease, projectReleaseDescriptionMaxLength } from '@/apis/project-release'
+import { createProjectRelease } from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
-import type { GameProject } from '@/models/game/project'
-import { isProjectUsingAIInteraction } from '@/utils/project'
+import { generateReleaseName } from '@/models/project'
+import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
 import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/common/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
-import { updateProjectMetadata, writeProject } from '../write'
+import ReleaseDescriptionField, { useReleaseDescriptionField } from '../common/ReleaseDescriptionField.vue'
+import { updateProjectMetadata, writeProject } from '../common/write'
 
 const props = defineProps<{
   project: GameProject
@@ -28,19 +28,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => props.project.thumbnail)
 
-/** If this is the first time the project is published */
-const firstTime = props.project.releaseCount === 0
-
-let defaultDescription = ''
-if (firstTime) {
-  defaultDescription = t({
-    en: '🎉 First release!',
-    zh: '🎉 第一版正式发布！'
-  })
-}
-
 const form = useForm({
-  releaseDescription: [defaultDescription, validateReleaseDescription],
+  releaseDescription: useReleaseDescriptionField(props.project.releaseCount === 0),
   projectDescription: [
     props.project.description ?? '',
     (val: string) => validateText(val, projectDescriptionMaxLength)
@@ -60,19 +49,8 @@ function validateText(val: string, maxLength: number) {
   return null
 }
 
-function validateReleaseDescription(val: string) {
-  if (val.trim() === '') return t({ en: 'Enter a release description.', zh: '请填写本次发布内容。' })
-  return validateText(val, projectReleaseDescriptionMaxLength)
-}
-
 function handleCancel() {
   emit('cancelled')
-}
-
-function generateReleaseName() {
-  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
-  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
-  return `v0.0.0+${build}`
 }
 
 const handleSubmit = useMessageHandle(
@@ -82,6 +60,8 @@ const handleSubmit = useMessageHandle(
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
     await writeProject(project, editing, async (applyWriteMetadata) => {
+      // TODO: Reuse autosave once it can persist publish-only changes before release creation.
+      // https://github.com/goplus/builder/issues/3896
       // Export the full editor project (including unfinished generations) so publishing preserves them in cloud.
       const serialized = await (editing?.project ?? project).export(signal)
       const { metadata } = await cloudHelpers.save(serialized)
@@ -129,14 +109,7 @@ const handleSubmit = useMessageHandle(
       >
         <UIImg class="h-full w-full" :src="thumbnailUrl" :loading="thumbnailUrlLoading" size="contain" />
       </div>
-      <UIFormItem :label="$t({ en: 'Release description', zh: '发布内容' })" path="releaseDescription">
-        <UITextInput
-          v-model:value="form.value.releaseDescription"
-          v-radar="{ name: 'release-description-input', desc: 'Input field for release description' }"
-          type="textarea"
-          :placeholder="$t({ en: 'What is new in this release?', zh: '这次发布有什么新内容？' })"
-        />
-      </UIFormItem>
+      <ReleaseDescriptionField v-model:value="form.value.releaseDescription" />
       <UIFormItem :label="$t({ en: 'Project description', zh: '项目描述' })" path="projectDescription">
         <UITextInput
           ref="aboutProjectInput"

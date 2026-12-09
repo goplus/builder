@@ -4,7 +4,7 @@ Import query utilities from `@/utils/query`. Call the composables during compone
 
 ## Query results
 
-Both `useQuery` and `useQueryWithCache` return reactive `data`, `error`, `isLoading` and `progress`, plus `refetch()`.
+Both `useQueryV2` and `useQueryWithCache` return reactive `data`, `error`, `isLoading` and `progress`, plus `refetch()`.
 
 - Data is null before a result is available; a successful result may itself be null or false. Use loading/error state rather than data truthiness to determine readiness.
 - Errors exposed by either query helper are `ActionException` instances with a translatable `userMessage`. `failureSummaryMessage` supplies a contextual summary; without it, existing action exceptions are preserved and other errors receive a generic loading-failure summary while retaining their original cause.
@@ -12,23 +12,23 @@ Both `useQuery` and `useQueryWithCache` return reactive `data`, `error`, `isLoad
 
 ## Ordinary queries
 
-`useQuery({ queryFn, failureSummaryMessage?, mode?, queryKey? })` runs automatically when reactive dependencies read synchronously by `queryFn` change, unless an explicit `queryKey` is provided. `refetch()` also starts a new request. Each request gets a context with `signal`, `source` (`auto` or `refetch`) and a progress `reporter`.
+Use `useQueryV2({ queryFn, failureSummaryMessage?, mode?, queryKey? })` for new ordinary queries. It runs automatically when reactive dependencies read synchronously by `queryFn` change, unless an explicit `queryKey` is provided. `refetch()` also starts a new request. Each request gets a context with `signal`, `source` (`auto` or `refetch`) and a progress `reporter`.
 
 ```ts
-const query = useQuery({
+const query = useQueryV2({
   queryFn: async ({ signal }) => loadProject(owner.value, name.value, signal)
 })
 ```
 
-Each request sets loading to true while retaining the previous data/error. Success replaces data and clears the error; failure exposes an error and retains previous data. Replaced or aborted requests cannot publish late results. Ordinary queries do not share a cache. The optional `mode` field defaults to `'legacy'`, which preserves the behavior above and is available only to `useQuery`.
+Ordinary queries do not share a cache. Replaced or aborted requests cannot publish late results. `useQueryV2` defaults to `QueryMode.BlockingRefresh` and accepts an explicit `QueryMode`. The deprecated `useQuery` defaults to `'legacy'` mode, which sets loading to true during refresh while retaining the previous data and error until the request settles.
 
-Both query hooks support these `QueryMode` values:
+Ordinary and cached queries support these `QueryMode` values:
 
 - `BackgroundRefresh`: keep the previous successful result and loading state during refresh; publish new data on success or retain data and expose the refresh error.
 - `BlockingRefresh`: clear data/error and enter loading while awaiting a new result, including paused cached requests. Failure ends loading with null data and an error.
 - `Snapshot`: retain the first valid success, including null/falsy data, until explicit refetch. Refetch clears the result and error and starts loading again. Snapshots also reset when their key changes. Ordinary snapshots without a key do not distinguish input identity changes; use a new instance or explicit refetch.
 
-`useQuery` also accepts an optional `queryKey` array or reactive source, for example `{ queryKey: () => [seriesID.value], mode: QueryMode.Snapshot }`. Keys are compared by value using the same hash as cached queries. A changed key cancels the previous read, clears data/error and enters loading in every mode. With a key, ordinary reactive reads in `queryFn` are not collected; the key supplies its explicit inputs. This identifies the result only; ordinary queries still do not cache or share requests. Omitting the key preserves dependency-driven behavior, including identity-agnostic snapshots.
+Ordinary queries also accept an optional `queryKey` array or reactive source, for example `{ queryKey: () => [seriesID.value], mode: QueryMode.Snapshot }`. Keys are compared by value using the same hash as cached queries. A changed key cancels the previous read, clears data/error and enters loading in every mode. With a key, ordinary reactive reads in `queryFn` are not collected; the key supplies its explicit inputs. This identifies the result only; ordinary queries still do not cache or share requests. Omitting the key preserves dependency-driven behavior, including identity-agnostic snapshots.
 
 `composeQuery` can combine blocking child queries under a background or snapshot parent. The parent publishes a result only after all required children complete. Related cache entries must be invalidated together by store writes; this provides a coherent client result, not a server transaction snapshot.
 
@@ -85,10 +85,12 @@ It always behaves like `QueryMode.BackgroundRefresh` and has no `mode` option. `
 
 `untilLoaded(query, signal?)` waits for the query's observable loading state to end, then returns its data or throws its error. It follows the selected mode: a `backgroundRefresh` query can return its retained result during refresh. It does not independently require fresh cache data.
 
-`composeQuery(ctx, query, subReportParams?)` reads another query inside `useQuery`, explicitly registers it as a dependency and aggregates progress. Registration also works after `await` and when the parent has an explicit key. Data/error/loading changes restart the parent; progress changes only update progress. Explicit refetch of the composed query also refetches its dependency once. The new read continues tracking dependencies, so subsequent changes restart an incomplete combination without repeating the explicit child refetch.
+`composeQuery(ctx, query, subReportParams?)` reads another query inside `useQueryV2`, explicitly registers it as a dependency and aggregates progress. Registration also works after `await` and when the parent has an explicit key. Data/error/loading changes restart the parent; progress changes only update progress. Calling `refetch()` on a composed query also refetches each dependency once. Calling `refetch({ failedOnly: true })` reruns the parent operation and recursively retries only dependencies with an error. The new read continues tracking dependencies, so subsequent changes restart an incomplete combination without repeating the explicit child refetch.
+
+For a query exposed by a replaceable child component, create a stable result with `const editorQuery = followQuery(() => editor.value?.initQuery)`, then use `composeQuery(ctx, editorQuery)`. It reports loading while the component is absent and follows the currently mounted component.
 
 ```ts
-const session = useQuery({
+const session = useQueryV2({
   queryFn: async (ctx) => {
     const data = await composeQuery(ctx, query)
     return createSession(data, ctx.signal)
@@ -106,6 +108,6 @@ const session = useQuery({
 
 Both optimistic methods cancel older matching in-flight requests before writing so they cannot overwrite the new values.
 
-The methods are generic per call, so one cache instance can handle different data types. Values infer their type; updater calls can specify it explicitly, for example `cache.invalidateMatchingWithOptimisticUpdater<ByPage<Course>>(prefix, updater)`.
+The methods are generic per call, so one cache instance can handle different data types. Values infer their type; updater calls can specify it explicitly, for example `cache.invalidateMatchingWithOptimisticUpdater<ByPage<ProjectData>>(prefix, updater)`.
 
 Write cache data after mutations so `backgroundRefresh` consumers reflect the change. A snapshot consumer keeps its accepted result until its key changes or it explicitly refetches.

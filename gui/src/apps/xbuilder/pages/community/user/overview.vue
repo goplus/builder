@@ -13,7 +13,7 @@ import {
 import { useSignedIn, useUser } from '@/stores/user'
 import { UICard, useResponsive } from '@/components/ui'
 import ProjectsSection from '@/components/community/ProjectsSection.vue'
-import ProjectItem from '@/components/project/ProjectItem.vue'
+import ProjectItem from '@/components/project/game/ProjectItem.vue'
 import MyProjectsEmpty from '@/components/community/MyProjectsEmpty.vue'
 
 const props = defineProps<{

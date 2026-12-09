@@ -1,16 +1,5 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import {
-  defineComponent,
-  h,
-  inject,
-  nextTick,
-  onMounted,
-  provide,
-  ref,
-  shallowReactive,
-  shallowRef,
-  type InjectionKey
-} from 'vue'
+import { defineComponent, h, inject, nextTick, provide, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import saveAs from 'file-saver'
@@ -19,8 +8,8 @@ import { DefaultException } from '@/utils/exception/base'
 import { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Progress } from '@/utils/progress'
-import type { QueryRet } from '@/utils/query'
-import type { TutorialProject } from '@/models/tutorial/project'
+import { createResolvedQueryRet, type QueryRet } from '@/utils/query'
+import { PlaygroundCourseProject } from '@/models/playground-course/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -38,15 +27,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('file-saver', () => ({ default: vi.fn() }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ currentRoute: ref({ params: {}, query: {} }), push: vi.fn() }) }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ lang: ref('en'), t: (message: { en: string }) => message.en }) }))
-vi.mock('@/utils/network', () => ({ useNetwork: () => ({ isOnline: ref(true) }) }))
 vi.mock('@/utils/user', () => ({ useEnsureSignedIn: () => vi.fn() }))
 vi.mock('@/utils/exception', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/exception')>()),
   useMessageHandle: (fn: unknown) => ({ fn })
 }))
 vi.mock('@/apps/xbuilder/router', () => ({ getOwnProjectEditorRoute: vi.fn() }))
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({}) }))
-vi.mock('@/models/common/cloud', () => ({ cloudHelpers: {} }))
 vi.mock('@/components/copilot/context', () => ({
   useCopilot: () => mocks.copilot ?? { startSession: vi.fn().mockResolvedValue(undefined), endCurrentSession: vi.fn() }
 }))
@@ -55,33 +41,28 @@ vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template:
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
 vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
-vi.mock('@/components/editor/game/editor-state', () => ({
-  EditorState: class extends Disposable {
-    editing = shallowReactive({
-      dirty: false,
-      startEditing: vi.fn(),
-      resetDirty() {
-        this.dirty = false
-      }
+vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
+  useCreateGameEditorState: () => () =>
+    shallowReactive({
+      editing: shallowReactive({
+        dirty: false,
+        startEditing: vi.fn(),
+        resetDirty() {
+          this.dirty = false
+        }
+      }),
+      apiWhitelist: null as string[] | null,
+      setAPIWhitelist(apis: string[] | null) {
+        this.apiWhitelist = apis
+      },
+      rulerEnabled: false,
+      setRulerEnabled(enabled: boolean) {
+        this.rulerEnabled = enabled
+      },
+      disposeOnSignal: vi.fn(),
+      syncWithRouter: vi.fn()
     })
-    private apiWhitelistRef = shallowRef<string[] | null>(null)
-    get apiWhitelist() {
-      return this.apiWhitelistRef.value
-    }
-    setAPIWhitelist(apis: string[] | null) {
-      this.apiWhitelistRef.value = apis
-    }
-
-    private rulerEnabledRef = ref(false)
-    get rulerEnabled() {
-      return this.rulerEnabledRef.value
-    }
-    setRulerEnabled(enabled: boolean) {
-      this.rulerEnabledRef.value = enabled
-    }
-
-    syncWithRouter() {}
-  }
 }))
 vi.mock('@/components/editor/game/EditorContextProvider.vue', () => {
   const key: InjectionKey<EditorCtx> = Symbol('editor-context')
@@ -129,13 +110,12 @@ vi.mock('@/components/ui', () => ({
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
-    emits: ['ready'],
-    setup(_, { slots, emit }) {
+    setup(_, { slots, expose }) {
       const editorCtx = useEditorCtx()
       const ready = ref(false)
       mocks.editors.push(ready)
       useRegisterLoading(() => !ready.value)
-      onMounted(() => emit('ready', { formatWorkspace: vi.fn() }))
+      expose({ initQuery: createResolvedQueryRet(shallowRef({ formatWorkspace: vi.fn() })) })
       return () =>
         h('div', [h('p', { class: 'apis' }, JSON.stringify(editorCtx.state.apiWhitelist)), slots.default?.()])
     }
@@ -203,9 +183,15 @@ beforeEach(() => {
   mocks.loadMonaco.mockReset().mockResolvedValue({})
 })
 
+function makeCourseProject(displayName = 'Course') {
+  const project = new PlaygroundCourseProject()
+  project.setMetadata({ displayName })
+  return project
+}
+
 function createProjectQueryRet(
-  project: TutorialProject | null = { title: 'Course', project: {} } as TutorialProject
-): QueryRet<TutorialProject> {
+  project: PlaygroundCourseProject | null = makeCourseProject()
+): QueryRet<PlaygroundCourseProject> {
   return {
     data: shallowRef(project),
     isLoading: ref(project == null),
@@ -266,7 +252,9 @@ describe('Playground project menu', () => {
       getSignal: () => new AbortController().signal,
       export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
     }
-    const wrapper = mountPlayground(createProjectQueryRet({ title: 'Course', project } as unknown as TutorialProject))
+    const wrapper = mountPlayground(
+      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundCourseProject)
+    )
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')
     expect(items.map((item) => item.text())).toEqual(['Save as my project...', 'Export project file'])
@@ -282,25 +270,29 @@ describe('Playground startup rendering', () => {
     const queryRet = createProjectQueryRet(null)
     const wrapper = mountPlayground(queryRet)
     await flushPromises()
-    const loader = wrapper.find('.detailed-loading').element
+    const loader = wrapper.find('[role="status"] .detailed-loading').element
     queryRet.progress.value = { percentage: 0.5, timeLeft: null, desc: null }
     await nextTick()
-    const before = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
+    const before = Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))
     expect(before).toBeGreaterThan(0)
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
-    expect(wrapper.find('.detailed-loading').element).toBe(loader)
-    expect(Number(wrapper.find('.detailed-loading').attributes('data-percentage'))).toBeGreaterThanOrEqual(before)
+    expect(wrapper.find('[role="status"] .detailed-loading').element).toBe(loader)
+    expect(
+      Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))
+    ).toBeGreaterThanOrEqual(before)
     expect(mocks.sessions).toHaveLength(1)
     mocks.editors[0].value = true
     await flushPromises()
-    const startup = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
+    const startup = Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))
     vi.advanceTimersByTime(500)
     await nextTick()
-    expect(Number(wrapper.find('.detailed-loading').attributes('data-percentage'))).toBeGreaterThan(startup)
-    expect(wrapper.find('.detailed-loading').element).toBe(loader)
+    expect(Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))).toBeGreaterThan(
+      startup
+    )
+    expect(wrapper.find('[role="status"] .detailed-loading').element).toBe(loader)
     await mocks.sessions[0].program.options.onStarted(mocks.sessions[0].program.getSignal())
     await nextTick()
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
@@ -323,14 +315,14 @@ describe('Playground startup rendering', () => {
       queryRet.error.value = null
       queryRet.isLoading.value = true
     })
-    await wrapper.find('button').trigger('click')
+    await wrapper.find('[role="alert"] button').trigger('click')
     expect(queryRet.refetch).toHaveBeenCalledOnce()
-    queryRet.data.value = { title: 'Course', project: {} } as TutorialProject
+    queryRet.data.value = makeCourseProject()
     queryRet.progress.value = { percentage: 1, timeLeft: null, desc: null }
     queryRet.isLoading.value = false
     await flushPromises()
     expect(mocks.sessions).toHaveLength(1)
-    expect(wrapper.find('.detailed-loading').exists()).toBe(true)
+    expect(wrapper.find('[role="status"] .detailed-loading').exists()).toBe(true)
   })
 
   it('advances progress during Monaco loading and continues until Session startup is acknowledged', async () => {
@@ -341,7 +333,7 @@ describe('Playground startup rendering', () => {
     await flushPromises()
     vi.advanceTimersByTime(500)
     await nextTick()
-    const progressDuringLoad = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
+    const progressDuringLoad = Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))
     expect(progressDuringLoad).toBeGreaterThan(0)
     expect(progressDuringLoad).toBeLessThan(1)
 
@@ -349,10 +341,12 @@ describe('Playground startup rendering', () => {
     await flushPromises()
     mocks.editors[0].value = true
     await flushPromises()
-    const progressDuringStartup = Number(wrapper.find('.detailed-loading').attributes('data-percentage'))
+    const progressDuringStartup = Number(
+      wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage')
+    )
     vi.advanceTimersByTime(500)
     await nextTick()
-    expect(Number(wrapper.find('.detailed-loading').attributes('data-percentage'))).toBeGreaterThan(
+    expect(Number(wrapper.find('[role="status"] .detailed-loading').attributes('data-percentage'))).toBeGreaterThan(
       progressDuringStartup
     )
     expect(mocks.sessions[0].starting).toBe(true)
@@ -385,7 +379,7 @@ describe('Playground startup rendering', () => {
     await flushPromises()
     const session = mocks.sessions[0]
     expect(wrapper.find('.editor').exists()).toBe(true)
-    expect(wrapper.findAll('.detailed-loading')).toHaveLength(1)
+    expect(wrapper.findAll('[role="status"] .detailed-loading')).toHaveLength(1)
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
     expect(session.program.started).toBe(false)
 
@@ -444,11 +438,11 @@ describe('Playground startup rendering', () => {
     expect(wrapper.find('[inert] button').exists()).toBe(false)
     expect(wrapper.find('header [inert]').exists()).toBe(false)
     expect(wrapper.find('.editor').exists()).toBe(true)
-    await wrapper.find('button').trigger('click')
+    await wrapper.find('[role="alert"] button').trigger('click')
     expect(wrapper.emitted('courseRestart')).toEqual([[]])
     wrapper.props('projectQueryRet').isLoading.value = true
     await nextTick()
-    wrapper.props('projectQueryRet').data.value = { title: 'Restarted course', project: {} } as TutorialProject
+    wrapper.props('projectQueryRet').data.value = makeCourseProject('Restarted course')
     wrapper.props('projectQueryRet').isLoading.value = false
     await nextTick()
     await flushPromises()
@@ -481,16 +475,16 @@ describe('Playground startup rendering', () => {
     const wrapper = mountPlayground()
     await flushPromises()
     const session = mocks.sessions[0]
-    expect(wrapper.find('button').text()).toBe('Retry')
+    expect(wrapper.find('[role="alert"] button').text()).toBe('Retry')
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.find('[role="alert"] button').exists()).toBe(true)
     expect(wrapper.find('main > [inert]').exists()).toBe(true)
 
     let loaded!: (monaco: object) => void
     mocks.loadMonaco.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)))
-    await wrapper.find('button').trigger('click')
-    expect(wrapper.find('button').exists()).toBe(false)
-    expect(wrapper.findAll('.detailed-loading')).toHaveLength(1)
+    await wrapper.find('[role="alert"] button').trigger('click')
+    expect(wrapper.find('[role="alert"] button').exists()).toBe(false)
+    expect(wrapper.findAll('[role="status"] .detailed-loading')).toHaveLength(1)
     expect(wrapper.find('.editor').exists()).toBe(false)
 
     loaded({})

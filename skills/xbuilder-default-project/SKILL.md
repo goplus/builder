@@ -1,15 +1,15 @@
 ---
 name: xbuilder-default-project
-description: Maintain the XBuilder frontend's default project. Use when changing the initial sprites, backdrop, sounds, animation configuration, or thumbnail; do not use for general asset-library work.
+description: Maintain the XBuilder frontend's default Game project template, including its initial sprites, backdrop, sounds, animation configuration, and thumbnail.
 ---
 
-# XBuilder Default Project
+# XBuilder Default Game Project
 
-Use this skill when updating the template created by **New project...**. The template lives in `gui/src/components/project/game/default-project/`; its construction code is `gui/src/components/project/game/default-project.ts`.
+Use this skill to update the Game template used by **New project...**. The assets live in `gui/src/components/project/game/default-project/`, and `gui/src/components/project/game/default-project.ts` builds the Game project. Guided and Playground courses have their own starter content and share a separate course thumbnail. The Playground starter uses the Game template's files for its embedded game.
 
 ## Prepare and export in XBuilder
 
-Ask the project author to prepare the desired first-run state in the XBuilder editor before exporting:
+Ask the project author to prepare the desired first-run state in the XBuilder Game editor before exporting:
 
 - Set the stage's active backdrop, sprite order, sprite position/size, costumes, and animation bindings.
 - Add every sound referenced by an animation and confirm the sound association in the animation editor.
@@ -33,7 +33,7 @@ Copy only the requested user-facing defaults. The normal set is:
 1. The selected backdrop file.
 2. Each selected sprite directory, including its `index.json` and every referenced costume/animation file.
 3. Sounds required by selected animations, including each sound's configuration and audio file.
-4. The exported `builder-thumbnail.*` when the template preview should match the exported project. Copy it to `default-project/thumbnail.jpeg`, outside `assets/`.
+4. The exported `builder-thumbnail.*` when the template preview should match the exported project. Copy it to `gui/src/components/project/game/default-project/thumbnail.jpeg`, the default cover for Game projects.
 
 Do not copy `main.spx`, `<Sprite>.spx`, fonts, `builder-meta.json`, inactive backdrops, or unrelated stage configuration unless the request explicitly calls for them. Delete obsolete template assets when replacing a default, so the frontend bundle does not retain unused old resources.
 
@@ -41,7 +41,7 @@ Use English asset filenames and display names when requested. Update both the co
 
 ## Wire the selected resources into the template
 
-`default-project.ts` loads stage, sprite, and sound files under `default-project/assets/` through `import.meta.glob`. Keep those files under that tree so `getTemplateAssets()` exposes their archive-relative paths. The thumbnail is an exception: it is loaded separately from `default-project/thumbnail.jpeg` with `new URL(...)`.
+`default-project.ts` loads stage, sprite, and sound files under `default-project/assets/` through `import.meta.glob`. Keep those files under that tree so `getTemplateAssets()` exposes their archive-relative paths. The same module loads `default-project/thumbnail.jpeg` separately with `new URL(...)`.
 
 - Create the stage backdrop from the selected asset and use the intended display name.
 - Load all template sounds with `Sound.loadAll(files)` and add them to the `GameProject` before loading sprites. Pass the same `sounds` array to `Sprite.load` so animation sound names resolve to sound IDs.
@@ -50,7 +50,7 @@ Use English asset filenames and display names when requested. Update both the co
 
 ## Verify in the editor
 
-For an end-to-end check, start the local app and create a uniquely named temporary project. Creating it writes to the configured service, so obtain explicit authorization before submitting the creation form or logging in with a test account.
+For an end-to-end check, start the local app and create a uniquely named temporary Game project. Creating it writes to the configured service, so obtain explicit authorization before submitting the creation form or logging in with a test account.
 
 In the created editor, verify:
 

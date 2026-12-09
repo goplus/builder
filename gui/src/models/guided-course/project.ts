@@ -1,4 +1,4 @@
-import { computed, reactive, toValue, type ComputedRef } from 'vue'
+import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
@@ -27,6 +27,10 @@ export class GuidedCourseProject extends Disposable implements IProject {
 
   get name() {
     return this.metadata.name
+  }
+
+  get revision() {
+    return this.metadata.revision
   }
 
   private checkType(type: PartialMetadata['type']) {
@@ -91,7 +95,7 @@ export class GuidedCourseProject extends Disposable implements IProject {
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(() => {
       signal?.throwIfAborted()
-      return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
+      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
     })
   }
 }

@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { useTemplateRef } from 'vue'
 
-import type { Course } from '@/apis/course'
+import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIButton, UIImg } from '@/components/ui'
 import { useFileUrl } from '@/utils/file'
@@ -10,7 +10,7 @@ import { CourseState } from './tutorial'
 
 const props = withDefaults(
   defineProps<{
-    course: Course
+    course: ProjectData
     sequence: number
     active: boolean
     state: CourseState | null
@@ -32,8 +32,8 @@ const [thumbnailUrl] = useFileUrl(() =>
 const row = useTemplateRef<HTMLLIElement>('row')
 
 defineExpose({
-  get courseID() {
-    return props.course.id
+  get courseFullName() {
+    return stringifyProjectFullName(props.course.owner, props.course.name)
   },
   scrollIntoView() {
     row.value?.scrollIntoView({ block: 'center', inline: 'nearest' })
@@ -47,7 +47,7 @@ defineExpose({
     v-radar="{
       name: 'tutorial-course-row',
       desc: active ? 'Current course in the series' : 'Click to open this course',
-      attrs: { name: course.title }
+      attrs: { name: course.displayName }
     }"
     :aria-current="active ? (editing ? 'page' : 'step') : undefined"
     :role="editing ? 'button' : undefined"
@@ -69,7 +69,7 @@ defineExpose({
       </span>
       <UIImg v-if="course.thumbnail !== ''" class="absolute inset-0 h-full w-full" :src="thumbnailUrl" size="cover" />
     </div>
-    <span class="min-w-0 truncate text-base font-medium text-text">{{ course.title }}</span>
+    <span class="min-w-0 truncate text-base font-medium text-text">{{ course.displayName }}</span>
     <span
       v-if="(editing && active) || (!editing && state != null)"
       class="flex-none px-1 text-xs font-medium text-primary-main"

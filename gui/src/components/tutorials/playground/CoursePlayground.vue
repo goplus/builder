@@ -1,36 +1,30 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 
-import { useI18n } from '@/utils/i18n'
-import { useNetwork } from '@/utils/network'
 import { ProgressCollector, type Progress } from '@/utils/progress'
-import { QueryMode, composeQuery, useQuery, type QueryRet } from '@/utils/query'
+import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
 import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
-import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
-import type { TutorialProject } from '@/models/tutorial/project'
-import { useCopilot } from '@/components/copilot/context'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
 import type { SpotlightOptions } from '@/utils/tutorial-framework'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { useCopilot } from '@/components/copilot/context'
+import GameEditor from '@/components/editor/game/GameEditor.vue'
 import type { ILocalCache } from '@/components/editor/common/editing'
-import { EditorState } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
-import GameEditorView from '@/components/editor/game/GameEditorView.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
-import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 
+import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 import type { PlaygroundCourseCompletion, PlaygroundCoursePresentationOptions } from './program'
 import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
 import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
 import { PlaygroundCourseSession } from './session'
 
 const props = defineProps<{
-  projectQueryRet: QueryRet<TutorialProject>
+  projectQueryRet: QueryRet<PlaygroundCourseProject>
   /** Navigation scoped to this Course Playground. */
   router: IScopedRouter
 }>()
@@ -41,23 +35,9 @@ const emit = defineEmits<{
   courseRestart: []
 }>()
 
-const i18n = useI18n()
 const copilot = useCopilot()
 const radar = useRadar()
 const spotlight = useSpotlight()
-const { isOnline } = useNetwork()
-const signedIn = useSignedIn()
-const monacoQueryRet = useQuery({
-  queryFn: async (ctx) => {
-    const lang = i18n.lang.value
-    ctx.reporter.startAutoReport(1000, { signal: ctx.signal })
-    const monaco = await loadMonaco(lang)
-    ctx.reporter.report(1)
-    return monaco
-  },
-  failureSummaryMessage: { en: 'Failed to load code editor', zh: '加载代码编辑器失败' }
-})
-
 const openMessage = useModal(CoursePlaygroundMessageModal)
 const openVideo = useModal(CoursePlaygroundVideoModal)
 
@@ -91,7 +71,10 @@ const noLocalCache: ILocalCache = {
   async clear() {}
 }
 
+const createEditorState = useCreateGameEditorState(noLocalCache)
 const readiness = useProvideReadiness()
+// TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
+// and following their query-based initialization and state management patterns.
 // Query preparation completes when Session is constructed; Course startup continues separately.
 const progress = shallowRef<Progress>({ percentage: 0, timeLeft: null, desc: null })
 const progressCollector = new ProgressCollector()
@@ -101,12 +84,13 @@ progressCollector.onProgress((value) => {
 const preparationReporter = progressCollector.getSubReporter(null, 0.5)
 const startProgressReporter = progressCollector.getSubReporter({ en: 'Starting course...', zh: '启动课程中...' }, 0.5)
 
-const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQuery({
+const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQueryV2({
   queryFn: async (ctx) => {
     startProgressReporter.report(0)
     const project = await composeQuery(ctx, props.projectQueryRet)
     ctx.signal.throwIfAborted()
-    const editorState = new EditorState(i18n, project.project, isOnline, signedIn, cloudHelpers, noLocalCache)
+    const editorState = createEditorState(project.project)
+    editorState.disposeOnSignal(ctx.signal)
     editorState.editing.startEditing()
     editorState.syncWithRouter(props.router)
     const session = new PlaygroundCourseSession({
@@ -118,7 +102,6 @@ const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQuery({
       startReporter: startProgressReporter
     })
     session.disposeOnSignal(ctx.signal)
-    editorState.disposeOnSignal(ctx.signal)
     session.on('progressed', () => emit('courseProgressed'))
     session.on('completed', (completion) => emit('courseCompleted', completion))
     void session.start()
@@ -128,27 +111,32 @@ const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQuery({
   failureSummaryMessage: {
     en: 'Failed to start course',
     zh: '启动课程失败'
-  },
-  mode: QueryMode.BlockingRefresh
+  }
 })
 
-const preparedQueryRet = useQuery({
+const session = sessionQueryRet.data
+const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
+const editorQuery = followQuery(() => gameEditor.value?.initQuery)
+watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
+const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
       composeQuery(ctx, sessionQueryRet, [{ en: 'Loading course...', zh: '加载课程中...' }, 4]),
-      composeQuery(ctx, monacoQueryRet, [{ en: 'Loading editor...', zh: '加载编辑器中...' }, 1])
-    ]),
-  failureSummaryMessage: { en: 'Failed to prepare course', zh: '准备课程失败' },
-  mode: QueryMode.BlockingRefresh
+      composeQuery(ctx, editorQuery, [{ en: 'Loading editor...', zh: '加载编辑器中...' }])
+    ])
 })
-
 watch(preparedQueryRet.progress, (value) => preparationReporter.report(value), { immediate: true })
 
-const session = sessionQueryRet.data
+function retryEditor() {
+  sessionQueryRet.refetch()
+  editorQuery.refetch({ failedOnly: true })
+}
+
 const error = computed(() => {
-  if (preparedQueryRet.error.value != null) {
-    return { exception: preparedQueryRet.error.value, retry: preparedQueryRet.refetch }
+  if (sessionQueryRet.error.value != null) {
+    return { exception: sessionQueryRet.error.value, retry: sessionQueryRet.refetch }
   }
+  if (editorQuery.error.value != null) return { exception: editorQuery.error.value, retry: retryEditor }
   if (session.value?.error != null) {
     return { exception: session.value.error, retry: () => emit('courseRestart') }
   }
@@ -167,7 +155,7 @@ useRegisterLoading(loading)
       <EditorNavbar
         :project="session?.project.project ?? null"
         :state="session?.editorState ?? null"
-        :title="projectQueryRet.data.value?.title"
+        :title="session == null ? undefined : session.project.metadata.displayName ?? ''"
       >
         <template #project-menu>
           <UIMenuGroup :disabled="session == null">
@@ -179,15 +167,7 @@ useRegisterLoading(loading)
     </header>
     <main class="relative flex-[1_1_0] flex p-4 pt-2">
       <div class="flex flex-1 min-w-0 gap-xl" :inert="covered">
-        <EditorContextProvider
-          v-if="session != null && monacoQueryRet.data.value != null"
-          :project="session.project.project"
-          :state="session.editorState"
-        >
-          <CodeEditorProvider :monaco="monacoQueryRet.data.value" @ready="session.setCodeEditor($event)">
-            <GameEditorView />
-          </CodeEditorProvider>
-        </EditorContextProvider>
+        <GameEditor ref="gameEditor" :state="session?.editorState ?? null" />
       </div>
       <div
         v-if="covered"

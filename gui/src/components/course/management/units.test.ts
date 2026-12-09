@@ -13,24 +13,24 @@ import {
 } from './units'
 
 const units = [
-  { id: 'u1', title: 'Unit 1', courseIDs: ['a', 'b'] },
-  { id: 'u2', title: 'Unit 2', courseIDs: ['c'] },
-  { id: 'u3', title: 'Unit 3', courseIDs: [] }
+  { id: 'u1', title: 'Unit 1', courses: ['a', 'b'] },
+  { id: 'u2', title: 'Unit 2', courses: ['c'] },
+  { id: 'u3', title: 'Unit 3', courses: [] }
 ]
 
 /** The units as their titles and courses, to compare without IDs. */
-function brief(edited: Array<{ title: string; courseIDs: string[] }>) {
-  return edited.map((unit) => `${unit.title}: ${unit.courseIDs.join(' ')}`.trim())
+function brief(edited: Array<{ title: string; courses: string[] }>) {
+  return edited.map((unit) => `${unit.title}: ${unit.courses.join(' ')}`.trim())
 }
 
 describe('unit list', () => {
   it('shows each unit as its header followed by its courses', () => {
     expect(toUnitList(units)).toEqual([
       { type: 'unit', unitIndex: 0 },
-      { type: 'course', courseID: 'a' },
-      { type: 'course', courseID: 'b' },
+      { type: 'course', courseFullName: 'a' },
+      { type: 'course', courseFullName: 'b' },
       { type: 'unit', unitIndex: 1 },
-      { type: 'course', courseID: 'c' },
+      { type: 'course', courseFullName: 'c' },
       { type: 'unit', unitIndex: 2 }
     ])
   })
@@ -100,13 +100,14 @@ describe('unit edits', () => {
 
 describe('unit writes', () => {
   it('writes the courses of the units with them', () => {
-    expect(toUnitsParams(moveUnit(units, 1, -1))).toEqual({
+    expect(toUnitsParams(moveUnit(units, 1, -1), units)).toEqual({
       units: moveUnit(units, 1, -1),
-      courseIDs: ['c', 'a', 'b']
+      courses: ['c', 'a', 'b']
     })
   })
 
   it('leaves the courses as they are when no unit is left', () => {
-    expect(toUnitsParams(removeUnit(units.slice(0, 1), 0))).toEqual({ units: [] })
+    const onlyUnit = [units[0]]
+    expect(toUnitsParams(removeUnit(onlyUnit, 0), onlyUnit)).toEqual({ units: [], courses: ['a', 'b'] })
   })
 })

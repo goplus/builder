@@ -1,14 +1,19 @@
 import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
+import { useRouter } from 'vue-router'
+import { useI18n } from '@/utils/i18n'
+import { useNetwork } from '@/utils/network'
 import { Disposable, getCleanupSignal } from '@/utils/disposable'
 import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
 import { timeout, until } from '@/utils/utils'
 import { Cancelled, capture, DefaultException, type Exception } from '@/utils/exception'
 import Mutex from '@/utils/mutex'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import type { ProjectData } from '@/apis/project'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
-import { getPublishedContent, type CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
-import type { SignedIn } from '@/stores/user'
+import type { IProject, Metadata, PartialMetadata, ProjectSerialized } from '@/models/project'
+import { cloudHelpers, type CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
+import { localHelpers } from '@/models/common/local'
+import { useSignedIn, type SignedIn } from '@/stores/user'
+import { useConfirmDialogWithResult } from '@/components/ui'
+import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 
 export enum SavingState {
   Pending,
@@ -172,7 +177,8 @@ export class Editing extends Disposable {
     private cloudHelpers: CloudHelpers,
     private localCacheHelper: ILocalCache,
     private isOnline: WatchSource<boolean>,
-    private signedIn: Pick<SignedIn, 'username'>
+    private signedIn: Pick<SignedIn, 'username'>,
+    private uiHelpers: UIHelpersForLoadingProject
   ) {
     super()
   }
@@ -305,33 +311,16 @@ export class Editing extends Disposable {
   }
 
   async loadProject(
-    ownerInput: string,
-    projectNameInput: string,
-    helpers: UIHelpersForLoadingProject,
-    reporter: ProgressReporter,
-    signal: AbortSignal
+    cloudData: ProjectSerialized<Metadata>,
+    { reporter, signal }: { reporter: ProgressReporter; signal: AbortSignal }
   ) {
+    const helpers = this.uiHelpers
     const collector = ProgressCollector.collectorFor(reporter)
-    const loadFromCloudReporter = collector.getSubReporter(
-      { en: 'Loading project from cloud...', zh: '从云端加载项目中...' },
-      5
-    )
     const loadFromLocalCacheReporter = collector.getSubReporter(
       { en: 'Reading local cache...', zh: '读取本地缓存中...' },
       1
     )
     const projectLoadReporter = collector.getSubReporter({ en: 'Loading project...', zh: '加载项目中...' }, 5)
-
-    let loadedPublished = false
-    const preferPublished = async (projectData: ProjectData) => {
-      const ownedBySignedInUser = this.signedIn.username === projectData.owner
-      loadedPublished = !ownedBySignedInUser && getPublishedContent(projectData) != null
-      return !ownedBySignedInUser
-    }
-    loadFromCloudReporter.startAutoReport(1000, { signal })
-    const cloudData = await this.cloudHelpers.load(ownerInput, projectNameInput, preferPublished, signal)
-    signal.throwIfAborted()
-    loadFromCloudReporter.report(1)
 
     // For details about local-cache saving & restoring
     // https://github.com/goplus/builder/issues/259
@@ -380,10 +369,8 @@ export class Editing extends Disposable {
         if (staleCache) this.conflictRef.value = staleProject()
       }
     }
-    if (loadedPublished && !restoredFromLocalCache) {
-      this.conflictRef.value = staleProject()
-      finalData = { ...finalData, metadata: { ...finalData.metadata, revision: undefined } }
-    }
+    // Published files can carry the current draft's revision. Using that revision to save could overwrite the draft.
+    // The editor only loads releases for effect-free viewers and reloads the project when the signed-in user changes.
     signal.throwIfAborted()
     projectLoadReporter.startAutoReport(1000, { signal })
     await this.project.load(finalData, signal)
@@ -404,4 +391,63 @@ function staleProject() {
     en: 'The local version differs from the cloud version',
     zh: '本地版本与云端版本不一致'
   })
+}
+
+/** Creates Editing instances with the shared project draft cache by default. */
+export function useCreateEditing(localCache?: ILocalCache) {
+  const signedIn = useSignedIn()
+  const { isOnline } = useNetwork()
+  const uiHelpers = useUIHelpersForLoadingProject()
+
+  const localCacheKey = 'XBUILDER_CACHED_PROJECT'
+  const cache: ILocalCache = localCache ?? {
+    load: (signal) => localHelpers.load(localCacheKey, signal),
+    save: (serialized, signal) => localHelpers.save(localCacheKey, serialized, signal),
+    clear: () => localHelpers.clear(localCacheKey)
+  }
+
+  return (project: IProject) => new Editing(project, cloudHelpers, cache, isOnline, signedIn, uiHelpers)
+}
+
+function useUIHelpersForLoadingProject() {
+  const { t } = useI18n()
+  const confirm = useConfirmDialogWithResult()
+  const router = useRouter()
+
+  function confirmOpenTargetWithAnotherInCache(targetName: string, cachedName: string) {
+    return confirm({
+      title: t({
+        en: `Open project ${targetName}?`,
+        zh: `打开项目 ${targetName}？`
+      }),
+      content: t({
+        en: `There are unsaved changes for project ${cachedName}. The changes will be discarded if you continue to open project ${targetName}. Are you sure to continue?`,
+        zh: `项目 ${cachedName} 存在未保存的变更，若继续打开项目 ${targetName}，项目 ${cachedName} 的变更将被丢弃。确定继续吗？`
+      }),
+      cancelText: t({
+        en: `Open project ${cachedName}`,
+        zh: `打开项目 ${cachedName}`
+      })
+    })
+  }
+
+  function confirmDiscardStaleCache() {
+    return confirm({
+      title: t({ en: 'Open the cloud version?', zh: '打开云端版本？' }),
+      content: t({
+        en: 'The local draft differs from the cloud version and cannot be saved to the cloud or published. Opening the cloud version discards the draft.',
+        zh: '本地草稿与云端版本不一致，无法保存到云端或发布。打开云端版本会丢弃本地草稿。'
+      }),
+      cancelText: t({ en: 'Open local draft', zh: '打开本地草稿' }),
+      confirmText: t({ en: 'Open cloud version', zh: '打开云端版本' })
+    })
+  }
+
+  return {
+    confirmOpenTargetWithAnotherInCache,
+    confirmDiscardStaleCache,
+    openProject(owner: string, name: string) {
+      void router.push(getProjectEditorRoute(owner, name))
+    }
+  }
 }

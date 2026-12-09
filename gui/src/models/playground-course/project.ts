@@ -1,4 +1,4 @@
-import { computed, reactive, toValue, type ComputedRef } from 'vue'
+import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
@@ -11,7 +11,7 @@ import { Image } from './image'
 import { Video } from './video'
 
 export const configFilePath = 'index.json'
-const mainCourseFilePath = 'main_course.gox'
+export const mainCourseFilePath = 'main_course.gox'
 
 const playgroundCourseProjectConfigSchema = z.object({
   /** The embedded learner project. */
@@ -42,6 +42,10 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     return this.metadata.name
   }
 
+  get revision() {
+    return this.metadata.revision
+  }
+
   private checkType(type: PartialMetadata['type']) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }
@@ -49,6 +53,9 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   setMetadata(metadata: PartialMetadata) {
     this.checkType(metadata.type)
     Object.assign(this.metadata, metadata)
+    const { id } = this.metadata
+    // The project ID and the legacy course ID belong to different namespaces.
+    this.project.setKey(id ? `playground-course:${id}` : null)
   }
 
   /** XGo source for the author-written program that drives the lesson. */
@@ -125,7 +132,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
     this.checkType(metadata.type)
     await this.loadFiles(files, signal)
-    Object.assign(this.metadata, metadata)
+    this.setMetadata(metadata)
   }
 
   async loadFiles(files: Files, signal?: AbortSignal) {
@@ -152,18 +159,13 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       images.push(image)
     }
 
-    const project = new GameProject(undefined, undefined, this.mutex)
-    try {
-      await project.loadFiles(unprefixFiles(files, config.project.root))
-      signal?.throwIfAborted()
-      this.getSignal().throwIfAborted()
-    } catch (error) {
-      project.dispose()
-      throw error
-    }
-
-    this.project.dispose()
-    this.project = project
+    // Keep the practice project instance so restoring a snapshot during undo or redo
+    // does not recreate its editor state.
+    // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
+    // practice project out of sync with the rest of the course.
+    await this.project.loadFiles(unprefixFiles(files, config.project.root))
+    signal?.throwIfAborted()
+    this.getSignal().throwIfAborted()
     this.config = config
     this.setCourseCode(courseCode)
     this.clearMedia()
@@ -193,9 +195,10 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   }
 
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(() => {
+    return this.mutex.runExclusive(async () => {
+      await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
       signal?.throwIfAborted()
-      return { metadata: { ...this.metadata, type: this.type }, files: this.exportFiles() }
+      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
     })
   }
 }

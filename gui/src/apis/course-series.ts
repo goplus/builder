@@ -1,5 +1,7 @@
 import { client, type ByPage, type PaginationParams } from './common'
-import type { CourseKind } from './course'
+import type { ProjectData } from './project'
+
+export type CourseKind = 'guided' | 'playground'
 
 export const courseSeriesTitleMaxLength = 200
 export const courseSeriesDescriptionMaxLength = 400
@@ -11,8 +13,8 @@ export type CourseSeriesUnit = {
   id: string
   /** Title of the unit */
   title: string
-  /** IDs of the courses in the unit, in order */
-  courseIDs: string[]
+  /** Course project full names in unit order */
+  courses: string[]
 }
 
 export type CourseSeries = {
@@ -20,7 +22,7 @@ export type CourseSeries = {
   id: string
   /** Username of the course series's owner */
   owner: string
-  /** Selects the Course kinds included in this series. */
+  /** Selects the required project type for courses in this series. */
   kind: CourseKind
   /** Title of the course series */
   title: string
@@ -28,11 +30,11 @@ export type CourseSeries = {
   thumbnail: string
   /** Description of the course series */
   description: string
-  /** Array of course IDs that included in this series */
-  courseIDs: string[]
+  /** Course project full names in lesson order, filtered by project visibility on read */
+  courses: string[]
   /**
-   * Units the series is divided into, empty if it is not. Their course IDs, joined in unit order, are `courseIDs`.
-   * While the series is divided into units, its courses change only through `units`.
+   * Units the series is divided into, empty if it is not. Their project full names, joined in unit order, are `courses`.
+   * A divided series takes course order and units together on update.
    */
   units: CourseSeriesUnit[]
   /** Order/priority of the course series for sorting */
@@ -41,41 +43,64 @@ export type CourseSeries = {
   updatedAt: string
 }
 
+type TutorialCourseUnitResponse = Omit<CourseSeriesUnit, 'courses'> & { lessons: string[] }
+type TutorialCourseResponse = Omit<CourseSeries, 'courses' | 'units'> & {
+  lessons: string[]
+  units: TutorialCourseUnitResponse[]
+}
+
+function fromTutorialCourse(response: unknown): CourseSeries {
+  const { lessons, units, ...series } = response as TutorialCourseResponse
+  return { ...series, courses: lessons, units: units.map(({ lessons, ...unit }) => ({ ...unit, courses: lessons })) }
+}
+
+function toTutorialCourseParams({ courses, units, ...params }: AddCourseSeriesParams | UpdateCourseSeriesParams) {
+  return {
+    ...params,
+    lessons: courses,
+    units: units?.map(({ courses, ...unit }) => ({ ...unit, lessons: courses }))
+  }
+}
+
+function fromTutorialCoursePage(response: unknown): ByPage<CourseSeries> {
+  const { total, data } = response as ByPage<TutorialCourseResponse>
+  return { total, data: data.map(fromTutorialCourse) }
+}
+
 /** Get a course series by ID */
 export function getCourseSeries(id: string, signal?: AbortSignal) {
-  return client.get(`/course-series/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<CourseSeries>
+  return client.get(`/tutorials/courses/${encodeURIComponent(id)}`, undefined, { signal }).then(fromTutorialCourse)
 }
 
 export type AddCourseSeriesParams = Pick<
   CourseSeries,
-  'kind' | 'title' | 'thumbnail' | 'description' | 'courseIDs' | 'order'
+  'kind' | 'title' | 'thumbnail' | 'description' | 'courses' | 'order'
 > & {
   units?: CourseSeriesUnit[]
 }
-/** Fields to update; omitted fields keep their stored values. */
-export type UpdateCourseSeriesParams = Partial<
-  Pick<CourseSeries, 'title' | 'thumbnail' | 'description' | 'courseIDs' | 'order'> & {
-    /**
-     * Replaces the units. While the series is divided into units, their courses joined in unit order must be its
-     * courses, whether given in `courseIDs` or kept.
-     */
-    units: CourseSeriesUnit[]
-  }
->
+/**
+ * Omitted fields keep their stored values. Send `courses` whenever updating `units`.
+ * If the series already has units, updating `courses` also requires `units`.
+ * When `units` is nonempty, concatenating the units' course lists in order must yield `courses`.
+ */
+export type UpdateCourseSeriesParams = Partial<Pick<CourseSeries, 'title' | 'thumbnail' | 'description' | 'order'>> &
+  ({ units?: never; courses?: string[] } | Pick<CourseSeries, 'units' | 'courses'>)
 
 /** Add a new course series */
 export function addCourseSeries(params: AddCourseSeriesParams, signal?: AbortSignal) {
-  return client.post('/user/course-series', params, { signal }) as Promise<CourseSeries>
+  return client.post('/tutorials/user/courses', toTutorialCourseParams(params), { signal }).then(fromTutorialCourse)
 }
 
 /** Update an existing course series */
 export function updateCourseSeries(id: string, params: UpdateCourseSeriesParams, signal?: AbortSignal) {
-  return client.patch(`/course-series/${encodeURIComponent(id)}`, params, { signal }) as Promise<CourseSeries>
+  return client
+    .patch(`/tutorials/courses/${encodeURIComponent(id)}`, toTutorialCourseParams(params), { signal })
+    .then(fromTutorialCourse)
 }
 
 /** Delete a course series */
 export function deleteCourseSeries(id: string) {
-  return client.delete(`/course-series/${encodeURIComponent(id)}`) as Promise<void>
+  return client.delete(`/tutorials/courses/${encodeURIComponent(id)}`) as Promise<void>
 }
 
 export type ListCourseSeriesParams = PaginationParams & {
@@ -87,9 +112,25 @@ export type ListCourseSeriesParams = PaginationParams & {
 }
 
 export function listCourseSeries(params?: ListCourseSeriesParams, signal?: AbortSignal) {
-  return client.get('/course-series', params, { signal }) as Promise<ByPage<CourseSeries>>
+  return client.get('/tutorials/courses', params, { signal }).then(fromTutorialCoursePage)
 }
 
 export function listSignedInUserCourseSeries(params?: ListCourseSeriesParams, signal?: AbortSignal) {
-  return client.get('/user/course-series', params, { signal }) as Promise<ByPage<CourseSeries>>
+  return client.get('/tutorials/user/courses', params, { signal }).then(fromTutorialCoursePage)
+}
+
+/** List the visible courses in lesson order. */
+export function listCourseSeriesCourses(id: string, params?: PaginationParams, signal?: AbortSignal) {
+  return client.get(`/tutorials/courses/${encodeURIComponent(id)}/lessons`, params, { signal }) as Promise<
+    ByPage<ProjectData>
+  >
+}
+
+export async function listAllCourseSeriesCourses(id: string, signal?: AbortSignal) {
+  const courses: ProjectData[] = []
+  for (let pageIndex = 1; ; pageIndex++) {
+    const { data, total } = await listCourseSeriesCourses(id, { pageIndex, pageSize: 100 }, signal)
+    courses.push(...data)
+    if (data.length === 0 || courses.length >= total) return courses
+  }
 }

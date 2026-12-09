@@ -6,13 +6,15 @@
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 import {
   addCourseSeries,
   courseSeriesDescriptionMaxLength,
   courseSeriesTitleMaxLength,
   type CourseSeries
 } from '@/apis/course-series'
+import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
+import type { File } from '@/models/common/file'
 import { useUpdateCourseSeries } from '@/stores/course-series'
 import {
   UIButton,
@@ -26,7 +28,6 @@ import {
   useMessage
 } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
-import { useDrawerFormChanges } from './drawer-form'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
@@ -50,6 +51,9 @@ const updateCourseSeries = useUpdateCourseSeries()
 
 const isEditMode = computed(() => props.courseSeries != null)
 
+const thumbnailUrl = props.courseSeries?.thumbnail ?? ''
+const initialThumbnail = thumbnailUrl === '' ? null : createFileWithUniversalUrl(thumbnailUrl)
+
 const form = useForm({
   kind: [props.courseSeries?.kind ?? props.kind],
   title: [
@@ -65,9 +69,9 @@ const form = useForm({
     }
   ],
   thumbnail: [
-    props.courseSeries?.thumbnail ?? '',
-    (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
+    initialThumbnail,
+    (v: File | null) => {
+      if (v == null) return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
       return null
     }
   ],
@@ -84,18 +88,17 @@ const form = useForm({
   ]
 })
 
-const { confirmDiscard } = useDrawerFormChanges(() => form.value)
-
-const handleClose = useMessageHandle(async () => {
+function handleClose() {
   // A save under way goes on after the drawer closes, and the page would not take in what it saved.
   if (handleSubmit.isLoading.value) return
-  await confirmDiscard()
   emit('cancelled')
-}).fn
+}
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const { title, thumbnail, description } = form.value
+    const { kind, title, thumbnail: file, description } = form.value
+    if (file == null) return
+    const thumbnail = await saveFile(file)
     if (props.courseSeries != null) {
       const updated = await m.withLoading(
         updateCourseSeries(props.courseSeries.id, { title, thumbnail, description }),
@@ -106,7 +109,7 @@ const handleSubmit = useMessageHandle(
       return
     }
     const created = await m.withLoading(
-      addCourseSeries({ kind: form.value.kind, title, thumbnail, description, order: props.order, courseIDs: [] }),
+      addCourseSeries({ kind, title, thumbnail, description, order: props.order, courses: [] }),
       i18n.t({ en: 'Creating course series', zh: '创建课程系列中' })
     )
     m.success(i18n.t({ en: 'Course series created', zh: '课程系列已创建' }))
@@ -163,7 +166,11 @@ async function submit() {
       </UIFormItem>
 
       <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
-        <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" class="h-50 w-full" />
+        <ThumbnailUploader
+          v-model:thumbnail="form.value.thumbnail"
+          :disabled="handleSubmit.isLoading.value"
+          class="h-50 w-full"
+        />
       </UIFormItem>
 
       <UIFormItem path="description" :label="$t({ en: 'Description', zh: '描述' })">

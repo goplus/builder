@@ -49,6 +49,14 @@ describe('CloudHelpers.getFileWebUrl', () => {
     }
   )
 
+  it.each(['', 'cover.jpg'])('uses the inline MIME type for a file named "%s"', (name) => {
+    expect(createFileWithUniversalUrl('data:image/png;base64,AA==', name).type).toBe('image/png')
+  })
+
+  it('infers the MIME type from the filename when the URL only specifies binary data', () => {
+    expect(createFileWithUniversalUrl('data:application/octet-stream;base64,AA==', 'cover.png').type).toBe('image/png')
+  })
+
   it('returns null for an unsaved Web URL file without marking it as saved', async () => {
     const file = createFileWithWebUrl('https://example.com/video.mp4')
     await expect(cloudHelpers.getFileWebUrl(file, new AbortController().signal)).resolves.toBeNull()

@@ -6,10 +6,9 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import type { CourseKind } from '@/apis/course'
+import type { CourseKind } from '@/apis/course-series'
 import { listSignedInUserCourseSeries, type CourseSeries } from '@/apis/course-series'
-import { useDeleteCourse } from '@/stores/course'
-import { useDeleteCourseSeries, useUpdateCourseSeries } from '@/stores/course-series'
+import { useCourseChangesInSeries, useDeleteCourseSeries, useUpdateCourseSeries } from '@/stores/course-series'
 import {
   UIButton,
   UIEmpty,
@@ -52,7 +51,7 @@ const confirm = useConfirmDialog()
 const route = useRoute()
 const router = useRouter()
 const updateCourseSeries = useUpdateCourseSeries()
-const deleteCourse = useDeleteCourse()
+const { invalidateCourses } = useCourseChangesInSeries()
 const deleteCourseSeries = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
@@ -175,7 +174,7 @@ const handleImport = useMessageHandle(async () => {
 
 const handleRemove = useMessageHandle(
   async (courseSeries: CourseSeries) => {
-    const courseCount = courseSeries.courseIDs.length
+    const courseCount = courseSeries.courses.length
     await keepPageFor(
       confirm({
         type: 'warning',
@@ -189,9 +188,12 @@ const handleRemove = useMessageHandle(
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(courseSeries.id, { deleteCourse, deleteCourseSeries }),
+        deleteCourseSeriesWithCourses(courseSeries.id, deleteCourseSeries),
         i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
+    } catch (error) {
+      invalidateCourses()
+      throw error
     } finally {
       seriesQueryRet.refetch()
     }

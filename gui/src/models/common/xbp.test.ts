@@ -6,7 +6,7 @@ import { Sound } from '../game/sound'
 import { Costume } from '../game/costume'
 import { fromText, toText } from './file'
 import { GameProject } from '../game/project'
-import { ProjectType } from '@/apis/project'
+import { ProjectExtraSettingsSource, ProjectType, Visibility } from '@/apis/project'
 import { load, save } from './xbp'
 import { unzip, zip } from '@/utils/zip'
 
@@ -87,6 +87,49 @@ describe('save & load', () => {
     expect(project2.displayName).toBe('Test Project')
     expect(project2.description).toBe('test description')
     expect(project2.instructions).toBe('test instructions')
+  })
+
+  it('imports portable metadata without replacing the destination identity', async () => {
+    const file = await save({ type: ProjectType.Game, displayName: 'Imported' }, {})
+    const archive = await rewriteBuilderMetadata(file, (metadata) => ({
+      ...metadata,
+      owner: 'someone-else',
+      name: 'other-project',
+      id: 'other-id',
+      revision: 100,
+      visibility: 'public',
+      releaseCount: 10
+    }))
+    const project = new GameProject('alice', 'destination')
+    project.setMetadata({
+      id: 'destination-id',
+      revision: 2,
+      visibility: Visibility.Private,
+      releaseCount: 1,
+      description: 'Old description',
+      instructions: 'Old instructions',
+      extraSettings: { source: ProjectExtraSettingsSource.Manual },
+      thumbnail: mockFile('old-cover.png', 'image/png')
+    })
+    try {
+      await project.load(await load(archive))
+      expect(project.metadata).toMatchObject({
+        owner: 'alice',
+        name: 'destination',
+        id: 'destination-id',
+        revision: 2,
+        visibility: Visibility.Private,
+        releaseCount: 1,
+        displayName: 'Imported',
+        description: '',
+        instructions: '',
+        extraSettings: {},
+        thumbnail: null
+      })
+      expect(project.extraSettings).toEqual({})
+    } finally {
+      project.dispose()
+    }
   })
 
   it('should default missing metadata type to game when loading', async () => {

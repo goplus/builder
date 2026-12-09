@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
-import { useI18n } from '@/utils/i18n'
-import { useNetwork } from '@/utils/network'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
-import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
 import { provideLocalEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import { EditorState } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import type { ILocalCache } from '@/components/editor/common/editing'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
@@ -23,19 +19,15 @@ const emit = defineEmits<{
   resolved: [Sprite]
 }>()
 
-const i18n = useI18n()
-const signedIn = useSignedIn()
-const { isOnline } = useNetwork()
 // Local cache is not really used in sprite gen, so a dummy implementation is sufficient.
 const localCache: ILocalCache = {
   load: () => Promise.reject(new Error('Not implemented')),
   save: () => Promise.reject(new Error('Not implemented')),
   clear: () => Promise.reject(new Error('Not implemented'))
 }
+const createEditorState = useCreateGameEditorState(localCache)
 // We should override the state to avoid history operations caused by animation / costume changes within sprite gen.
-const editorStateInGen = useComputedDisposable(
-  () => new EditorState(i18n, props.gen.previewProject, isOnline, signedIn, cloudHelpers, localCache)
-)
+const editorStateInGen = useComputedDisposable(() => createEditorState(props.gen.previewProject))
 const editorCtxInGen = computedShallowReactive(() => ({
   project: props.gen.previewProject,
   state: editorStateInGen.value
