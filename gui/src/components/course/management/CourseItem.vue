@@ -41,12 +41,13 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 
 <style scoped>
 .action-section :deep(.corner-menu) {
+  visibility: hidden;
   opacity: 0;
   transition: 0.1s;
 }
 
-.course-item:hover .action-section :deep(.corner-menu),
-.course-item:focus-within .action-section :deep(.corner-menu) {
+.course-item:hover .action-section :deep(.corner-menu) {
+  visibility: visible;
   opacity: 1;
 }
 </style>

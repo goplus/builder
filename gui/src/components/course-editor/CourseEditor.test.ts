@@ -10,7 +10,6 @@ import { fromConfig, fromText, toConfig, type Files } from '@/models/common/file
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import { Sprite } from '@/models/game/sprite'
 import { TutorialProject } from '@/models/tutorial/project'
-import { startCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -219,7 +218,7 @@ function deferred<T>() {
 async function mountPreviewing(
   course: PlaygroundCourse,
   series: CourseSeries,
-  options?: { editing?: boolean; inEditorPath?: string; saveLocally?: (files: Files) => PlaygroundCourse }
+  options?: { editing?: boolean; inEditorPath?: string }
 ) {
   const router = createRouter({ history: createMemoryHistory(), routes: courseEditorRoutes })
   if (options?.editing) {
@@ -238,10 +237,7 @@ async function mountPreviewing(
   const shown = ref(true)
   const Page = defineComponent(() => {
     const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
-    return () =>
-      shown.value
-        ? h(CourseEditor, { course, series, project, router: inEditorRouter, saveLocally: options?.saveLocally })
-        : null
+    return () => (shown.value ? h(CourseEditor, { course, series, project, router: inEditorRouter }) : null)
   })
   const wrapper = mount(Page, {
     global: {
@@ -678,22 +674,6 @@ describe('CourseEditor unsaved changes', () => {
 describe('CourseEditor saving', () => {
   beforeEach(() => mocks.updateCourse.mockClear())
 
-  it('saves demo edits locally without uploading files or updating a backend course', async () => {
-    const course = makeCourse('demo-copy', 'First-副本')
-    const saveLocally = vi.fn((_files: Files) => course)
-    const { project, wrapper } = await mountPreviewing(course, makeSeries([course.id]), { editing: true, saveLocally })
-    mocks.saveFiles.mockClear()
-    project.mainCourse.setCode('onStart => { completeWith "Local changes" }')
-    await flushPromises()
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
-    await flushPromises()
-    expect(saveLocally).toHaveBeenCalledOnce()
-    expect(saveLocally.mock.calls[0][0]).toEqual(project.exportFiles())
-    expect(mocks.saveFiles).not.toHaveBeenCalled()
-    expect(mocks.updateCourse).not.toHaveBeenCalled()
-    expect(wrapper.findComponent(CourseEditor).emitted('saved')?.[0]).toEqual([course])
-  })
-
   it.each([null, { width: 640, height: 480 }])(
     'saves legacy videos after best-effort metadata extraction: %j',
     async (dimensions) => {
@@ -733,29 +713,6 @@ describe('CourseEditor saving', () => {
       thumbnail: 'kodo://bucket/new',
       updatedAt: '2026-10-22T08:00:00Z'
     })
-  })
-})
-
-describe('CourseEditor duplication demo preview', () => {
-  it('walks into a saved local copy without querying a server course', async () => {
-    const source = makeCourse('demo-preview-source', 'Source')
-    const series = { ...makeSeries([source.id]), id: 'demo-preview-series', units: [] }
-    const demo = startCourseDuplicationDemo(series, [source], [])
-    const copy = demo.duplicate(source.id, '-Copy')
-    demo.saveFiles(copy.id, {
-      ...makeFiles(),
-      [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => { completeWith "Local copy" }')
-    })
-    mocks.getCourse.mockClear()
-    mocks.completionAction = 'next'
-    mocks.completionAnswer = null
-    const { wrapper } = await mountPreviewing(source, demo.data.value.series)
-    await completePreviewedCourse(wrapper)
-    const preview = wrapper.findComponent({ name: 'CoursePlayground' }).props('projectQueryRet').data
-      .value as TutorialProject
-    expect(preview.title).toBe(copy.title)
-    expect(preview.mainCourse.code).toBe('onStart => { completeWith "Local copy" }')
-    expect(mocks.getCourse).not.toHaveBeenCalled()
   })
 })
 

@@ -28,7 +28,6 @@ import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vu
 import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
 import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
-import { findCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import {
   UIButton,
   UICard,
@@ -58,8 +57,6 @@ const props = defineProps<{
   project: TutorialProject
   /** Navigation scoped to this Course Editor. */
   router: IScopedRouter
-  /** Frontend demo persistence; skips uploads and backend writes. */
-  saveLocally?: ((files: Files) => PlaygroundCourse) | null
 }>()
 
 const emit = defineEmits<{
@@ -75,7 +72,6 @@ const copilot = useCopilot()
 const updateCourse = useUpdateCourse()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
-const duplicationDemo = computed(() => findCourseDuplicationDemo(props.course))
 
 const config = computed(() => {
   const config = props.project.config
@@ -163,14 +159,10 @@ async function save(signal: AbortSignal) {
   // Unlike `exportFiles()`, `export()` waits for in-flight transactions of the course and its embedded project.
   const { files } = await props.project.export()
   const savedRevision = revision.value
-  let saved: PlaygroundCourse
-  if (props.saveLocally != null) saved = props.saveLocally(files)
-  else {
-    const { fileCollection } = await saveFiles(files, signal)
-    signal.throwIfAborted()
-    // Only the content is written; title and thumbnail belong to course management.
-    saved = (await updateCourse(props.course.id, { content: fileCollection }, signal)) as PlaygroundCourse
-  }
+  const { fileCollection } = await saveFiles(files, signal)
+  signal.throwIfAborted()
+  // Only the content is written; title and thumbnail belong to course management.
+  const saved = (await updateCourse(props.course.id, { content: fileCollection }, signal)) as PlaygroundCourse
   if (revision.value === savedRevision) dirty.value = false
   filesBaseline.value = files
   // Pick up metadata edited elsewhere in the meantime, and the time of this save.
@@ -314,10 +306,7 @@ async function enterPreviewFromRoute() {
  * @throws `Cancelled` when the preview moved on while loading.
  */
 async function loadSavedCourseSnapshot(courseID: string, generation: number) {
-  const demo = duplicationDemo.value
-  const course =
-    demo == null ? await getCourse(courseID) : demo.data.value.courses.find((course) => course.id === courseID)
-  if (course == null) throw new Error('Course not found')
+  const course = await getCourse(courseID)
   // A series holds courses of one kind, so this only fires on data the playground could not run anyway.
   if (course.kind !== 'playground') {
     throw new DefaultException({
@@ -325,18 +314,7 @@ async function loadSavedCourseSnapshot(courseID: string, generation: number) {
       zh: `课程"${course.title}"不是目标式课程`
     })
   }
-  const localFiles = demo?.getFiles(courseID) ?? null
-  let snapshot: TutorialProject
-  if (localFiles == null) snapshot = await TutorialProject.load(course)
-  else {
-    snapshot = new TutorialProject()
-    try {
-      await snapshot.load({ metadata: course, files: localFiles })
-    } catch (error) {
-      snapshot.dispose()
-      throw error
-    }
-  }
+  const snapshot = await TutorialProject.load(course)
   if (!isCurrentPreview(generation)) {
     snapshot.dispose()
     throw new Cancelled('preview superseded')
@@ -580,7 +558,6 @@ onUnmounted(() => {
               <TutorialControlPanel
                 :id="courseListID"
                 :editing-course="{ id: course.id, seriesID: series.id }"
-                :authored-series="duplicationDemo?.data.value ?? null"
                 @keydown.esc="courseListTrigger?.focus()"
               />
             </template>

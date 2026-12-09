@@ -11,6 +11,8 @@ import * as courseSeriesFile from '@/components/course/management/course-series-
 import type { CourseSeries, CourseSeriesUnit, UpdateCourseSeriesParams } from '@/apis/course-series'
 import GuidedCourseDrawer from '@/components/course/management/GuidedCourseDrawer.vue'
 import CourseSeriesDrawer from '@/components/course/management/CourseSeriesDrawer.vue'
+import CourseItem from '@/components/course/management/CourseItem.vue'
+import CourseItemCornerMenu from '@/components/course/management/CourseItemCornerMenu.vue'
 
 vi.mock('@/components/course/management/course-series-file', { spy: true })
 
@@ -125,6 +127,12 @@ async function mountSeriesPage() {
   const mounted = await mountPages('/course-management/space')
   await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeDefined())
   return mounted
+}
+
+async function duplicateCourse(title = 'First flight') {
+  await click(getByText('.course-item', title).querySelector('.corner-menu')!)
+  await click(getByText('.ui-menu-item', 'Duplicate'))
+  await vi.waitFor(() => expect(findByText('.course-item', `${title} (copy)`)).toBeDefined())
 }
 
 describe('course management series page', () => {
@@ -393,34 +401,70 @@ describe('course management series page', () => {
     expect(exported.units.map((unit) => unit.title)).toEqual(['Basics', 'Arrival', 'Deep space'])
   })
 
-  it('duplicates and renames a course locally without writing to any course or series API', async () => {
-    const { setSeries } = serveSeries()
-    setSeries({ id: 'duplication-demo' })
-    await signIn({ canManageCourses: true })
-    const { wrapper } = await mountPages('/course-management/duplication-demo')
-    await vi.waitFor(() => expect(findByText('h3', 'Basics')).toBeDefined())
-    await click(document.querySelector('[aria-label^="Course item"] .corner-menu')!)
-    const actions = [...document.querySelectorAll('.ui-menu-item')].map((item) => item.textContent?.trim())
-    expect(actions.slice(0, 2)).toEqual(['Edit', 'Duplicate'])
-    await click(getByText('.ui-menu-item', 'Duplicate'))
-    await vi.waitFor(() => expect(document.body.textContent).toContain('First flight-Copy'))
+  it('previews independent copies in the same unit without course writes or editor navigation', async () => {
+    serveSeries()
+    const { wrapper, router } = await mountSeriesPage()
+    await duplicateCourse()
+    const cards = wrapper.findAllComponents(CourseItem)
+    const source = cards[0].props('course')
+    const copy = cards[1].props('course')
+    expect(copy.title).toBe('First flight (copy)')
+    expect(copy.id).not.toBe(source.id)
+    expect(copy.content).toEqual(source.content)
+    expect(copy.content).not.toBe(source.content)
+    expect(copy.thumbnail).toBe(source.thumbnail)
     expect(getUnitHeader('Basics').textContent).toContain('2 courses')
     expect(document.body.textContent).toContain('Courses (3)')
-
-    const copy = getByText('.course-item', 'First flight-Copy')
-    await click(copy)
-    await vi.waitFor(() => expect(wrapper.findComponent(GuidedCourseDrawer).exists()).toBe(true))
-    const drawer = wrapper.findComponent(GuidedCourseDrawer)
-    expect(drawer.props('course')?.content).toEqual(makeCourse('first-flight', 'First flight').content)
-    await enterTitle('input[placeholder="Enter course title"]', 'Renamed copy')
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Renamed copy'))
-    await vi.waitFor(() => expect(wrapper.findComponent(GuidedCourseDrawer).exists()).toBe(false))
-    await flushPromises()
-    const cardTitles = [...document.querySelectorAll('.course-item')].map((card) => card.textContent?.trim())
-    expect(cardTitles).toEqual(expect.arrayContaining(['First flight', 'Renamed copy']))
+    expect(cards[1].findComponent(CourseItemCornerMenu).props('previewOnly')).toBe(true)
+    expect((getByText('button', 'Export to file') as HTMLButtonElement).disabled).toBe(true)
+    await cards[1].trigger('click')
+    expect(wrapper.findComponent(GuidedCourseDrawer).exists()).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/course-management/space')
+    await duplicateCourse(copy.title)
+    await click(getByText('.course-item', `${copy.title} (copy)`).querySelector('.corner-menu')!)
+    await click(getByText('.ui-menu-item', 'Delete'))
+    expect(document.body.textContent).toContain('Courses (3)')
+    await click(getByText('button', 'Clear copies'))
+    expect(document.body.textContent).toContain('Courses (2)')
     expect(courseApis.addCourse).not.toHaveBeenCalled()
     expect(courseApis.updateCourse).not.toHaveBeenCalled()
     expect(courseApis.deleteCourse).not.toHaveBeenCalled()
     expect(courseSeriesApis.updateCourseSeries).not.toHaveBeenCalled()
+  })
+
+  it('preserves normal server saves for the original course after previewing a copy', async () => {
+    serveSeries()
+    vi.mocked(courseApis.updateCourse).mockImplementation(async (id, params) => {
+      const updated = { ...makeCourse(id, 'First flight'), ...params } as courseApis.Course
+      vi.mocked(courseApis.listAllSeriesCourses).mockResolvedValue([updated, makeCourse('landing', 'Landing')])
+      return updated
+    })
+    const { wrapper } = await mountSeriesPage()
+    await duplicateCourse()
+    await click(getByText('.course-item', 'First flight'))
+    await vi.waitFor(() => expect(wrapper.findComponent(GuidedCourseDrawer).exists()).toBe(true))
+    await enterTitle('input[placeholder="Enter course title"]', 'Server title')
+    await vi.waitFor(() => expect(wrapper.findComponent(GuidedCourseDrawer).exists()).toBe(false))
+    await vi.waitFor(() => expect(findByText('.course-item', 'Server title')).toBeDefined())
+    expect(courseApis.updateCourse).toHaveBeenCalledOnce()
+    expect(vi.mocked(courseApis.updateCourse).mock.calls[0][0]).toBe('first-flight')
+    expect(findByText('.course-item', 'First flight (copy)')).toBeUndefined()
+    await vi.waitFor(() => expect(courseApis.listAllSeriesCourses).toHaveBeenCalledTimes(3))
+    await flushPromises()
+  })
+
+  it('keeps temporary IDs out of real reorder requests', async () => {
+    const { writes } = serveSeries([])
+    await signIn({ canManageCourses: true })
+    await mountPages('/course-management/space')
+    await vi.waitFor(() => expect(findByText('.course-item', 'First flight')).toBeDefined())
+    await duplicateCourse()
+    const list = document.querySelector<HTMLElement>('ul[aria-label="Course list"]')!
+    const sortable = Sortable.get(list)!
+    sortable.option('onEnd')!.call(sortable, { oldDraggableIndex: 0, newDraggableIndex: 2 } as Sortable.SortableEvent)
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].params.courseIDs).toEqual(['landing', 'first-flight'])
+    await writes[0].answer()
+    expect(document.body.textContent).toContain('Courses (2)')
   })
 })

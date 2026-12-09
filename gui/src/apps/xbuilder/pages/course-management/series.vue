@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { cloneDeep } from 'lodash'
+import { nanoid } from 'nanoid'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { QueryMode } from '@/utils/query'
 import { useI18n } from '@/utils/i18n'
@@ -7,7 +9,7 @@ import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { getCleanupSignal } from '@/utils/disposable'
 import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
-import { isGuidedCourse, type Course } from '@/apis/course'
+import { courseTitleMaxLength, isGuidedCourse, type Course } from '@/apis/course'
 import { getCourseSeries, type CourseSeries, type CourseSeriesUnit } from '@/apis/course-series'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { useDeleteCourse } from '@/stores/course'
@@ -62,7 +64,6 @@ import {
   updatedAtIndex
 } from '@/components/course/management/list-view'
 import { useListViewQuery } from '@/components/course/management/list-view-query'
-import { getCourseDuplicationDemo, startCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import { getCourseEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
 
 const props = defineProps<{
@@ -84,12 +85,7 @@ const invokePlaygroundCourseDrawer = useModal(PlaygroundCourseDrawer)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
 const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
-const duplicationDemo = computed(() =>
-  signedIn.username == null ? null : getCourseDuplicationDemo(signedIn.username, props.courseSeriesIdInput)
-)
-const courseSeries = computed(
-  () => duplicationDemo.value?.data.value.series ?? seriesWithCoursesQuery.data.value?.series ?? null
-)
+const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
 // Only the author's own series are managed here; another author's could be read but not changed.
 const isOwnSeries = computed(() => courseSeries.value != null && courseSeries.value.owner === signedIn.username)
 
@@ -111,9 +107,13 @@ const seriesWrites = new WriteQueue()
 
 /** The courses as shown, which a drag reorders before the server has the new order. */
 const { value: courses, edit: editCourses } = useLocalEdits(
-  () => duplicationDemo.value?.data.value.courses ?? seriesWithCoursesQuery.data.value?.courses ?? [],
+  () => seriesWithCoursesQuery.data.value?.courses ?? [],
   seriesWrites
 )
+
+// Copies are a page-local UI preview and never receive a server course ID.
+const localCopyIDs = ref(new Set<string>())
+const isLocalCopy = (course: Course) => localCopyIDs.value.has(course.id)
 
 const { query, sortBy } = useListViewQuery()
 const shownCourses = computed(() => courses.value.filter((course) => matchesQuery([course.title], query.value)))
@@ -126,8 +126,8 @@ const sections = computed(() => {
 const indexMinCourseCount = 20
 
 async function refetch() {
-  if (duplicationDemo.value != null) return
   await seriesWrites.settled()
+  clearLocalCopies()
   if (!pageSignal.aborted) seriesWithCoursesQuery.refetch()
 }
 
@@ -141,12 +141,14 @@ const handleSorted = useMessageHandle(
     const [moved] = reorderedShown.splice(oldIndex, 1)
     reorderedShown.splice(newIndex, 0, moved)
     const reordered = placeReordered(courses.value, reorderedShown, (course) => course.id)
-    if (duplicationDemo.value != null) {
-      duplicationDemo.value.setOrder(reordered.map((course) => course.id))
+    if (isLocalCopy(shownCourses.value[oldIndex])) {
+      courses.value = reordered
       return
     }
+    const savedOrder = reordered.filter((course) => !isLocalCopy(course))
+    clearLocalCopies()
     try {
-      await editCourses(reordered, async (edited) => {
+      await editCourses(savedOrder, async (edited) => {
         await updateCourseSeries(series.id, { courseIDs: edited.map((course) => course.id) })
       })
     } catch (e) {
@@ -167,6 +169,18 @@ const { value: units, edit: editUnits } = useLocalEdits<CourseSeriesUnit[]>(
   () => courseSeries.value?.units ?? [],
   seriesWrites
 )
+
+function clearLocalCopies() {
+  if (localCopyIDs.value.size === 0) return
+  courses.value = courses.value.filter((course) => !isLocalCopy(course))
+  units.value = units.value.map((unit) => ({
+    ...unit,
+    courseIDs: unit.courseIDs.filter((id) => !localCopyIDs.value.has(id))
+  }))
+  localCopyIDs.value.clear()
+}
+
+watch([() => props.courseSeriesIdInput, () => signedIn.username], clearLocalCopies)
 
 const { keepPageFor } = usePageModals()
 
@@ -202,12 +216,8 @@ const canDragUnitList = computed(() => shownUnitList.value.length === toUnitList
 const unitListRef = ref<HTMLElement>()
 
 async function writeUnits(series: CourseSeries, edited: CourseSeriesUnit[]) {
-  if (duplicationDemo.value != null) {
-    const courseIDs =
-      edited.length === 0 ? courses.value.map((course) => course.id) : edited.flatMap((unit) => unit.courseIDs)
-    duplicationDemo.value.setOrder(courseIDs, edited)
-    return
-  }
+  edited = edited.map((unit) => ({ ...unit, courseIDs: unit.courseIDs.filter((id) => !localCopyIDs.value.has(id)) }))
+  clearLocalCopies()
   try {
     await editUnits(edited, async (units) => {
       const saved = await updateCourseSeries(series.id, toUnitsParams(units))
@@ -238,7 +248,10 @@ const handleUnitListSorted = useMessageHandle(
   async (oldIndex: number, newIndex: number) => {
     const series = courseSeries.value
     if (series == null) return
-    await writeUnits(series, moveCourseInUnitList(units.value, oldIndex, newIndex))
+    const edited = moveCourseInUnitList(units.value, oldIndex, newIndex)
+    const moved = shownUnitList.value[oldIndex]
+    if (moved.type === 'course' && isLocalCopy(moved.course)) units.value = edited
+    else await writeUnits(series, edited)
   },
   { en: 'Failed to move course', zh: '移动课程失败' }
 ).fn
@@ -366,18 +379,48 @@ function handleBack() {
 }
 
 function openInCourseEditor(series: CourseSeries, course: Course) {
+  if (isLocalCopy(course)) return explainPreviewCopy()
   return router.push(getCourseEditorRoute(series.id, course.id))
 }
 
+function explainPreviewCopy() {
+  m.info(
+    i18n.t({
+      en: 'This is a temporary UI preview. Editing is not connected in this demo.',
+      zh: '这是临时界面预览，本次 demo 尚未接入副本编辑。'
+    })
+  )
+}
+
 const handleDuplicateCourse = useMessageHandle(
-  async (series: CourseSeries, course: Course) => {
+  async (course: Course) => {
     await seriesWrites.settled()
     pageSignal.throwIfAborted()
-    const demo = startCourseDuplicationDemo(series, courses.value, units.value)
-    demo.duplicate(course.id, i18n.t({ en: '-Copy', zh: '-副本' }))
+    const index = courses.value.findIndex((item) => item.id === course.id)
+    if (index < 0)
+      throw new DefaultException({
+        en: 'The source course is no longer available. Refresh the list.',
+        zh: '原课程已不存在，请刷新列表。'
+      })
+    const suffix = i18n.t({ en: ' (copy)', zh: '-副本' })
+    const now = new Date().toISOString()
+    const copy: Course = {
+      ...cloneDeep(course),
+      id: `preview-${nanoid()}`,
+      title: course.title.slice(0, courseTitleMaxLength - suffix.length).replace(/[\uD800-\uDBFF]$/, '') + suffix,
+      createdAt: now,
+      updatedAt: now
+    }
+    localCopyIDs.value.add(copy.id)
+    courses.value = [...courses.value.slice(0, index + 1), copy, ...courses.value.slice(index + 1)]
+    units.value = units.value.map((unit) => {
+      const index = unit.courseIDs.indexOf(course.id)
+      return index < 0
+        ? unit
+        : { ...unit, courseIDs: [...unit.courseIDs.slice(0, index + 1), copy.id, ...unit.courseIDs.slice(index + 1)] }
+    })
   },
-  { en: 'Failed to duplicate course', zh: '复制课程失败' },
-  { en: 'Course duplicated', zh: '课程已复制' }
+  { en: 'Failed to duplicate course', zh: '复制课程失败' }
 ).fn
 
 const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
@@ -394,6 +437,7 @@ const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID:
 }).fn
 
 const handleOpenCourse = useMessageHandle(async (series: CourseSeries, course: Course) => {
+  if (isLocalCopy(course)) return explainPreviewCopy()
   if (isGuidedCourse(course)) {
     await keepPageFor(invokeGuidedCourseDrawer({ course, courseSeriesID: series.id }))
     refetch()
@@ -406,6 +450,12 @@ const handleOpenCourse = useMessageHandle(async (series: CourseSeries, course: C
 
 const handleRemoveCourse = useMessageHandle(
   async (course: Course) => {
+    if (isLocalCopy(course)) {
+      courses.value = courses.value.filter((item) => item.id !== course.id)
+      units.value = units.value.map((unit) => ({ ...unit, courseIDs: unit.courseIDs.filter((id) => id !== course.id) }))
+      localCopyIDs.value.delete(course.id)
+      return
+    }
     await keepPageFor(
       confirm({
         type: 'warning',
@@ -417,8 +467,7 @@ const handleRemoveCourse = useMessageHandle(
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    if (duplicationDemo.value != null) duplicationDemo.value.removeCourse(course.id)
-    else await m.withLoading(deleteCourse(course.id), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
+    await m.withLoading(deleteCourse(course.id), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
     refetch()
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -529,6 +578,12 @@ const handleRemoveSeries = useMessageHandle(
             <UIButton
               v-radar="{ name: 'export-button', desc: 'Click to export the series to a course series file' }"
               type="neutral"
+              :disabled="localCopyIDs.size > 0"
+              :title="
+                localCopyIDs.size === 0
+                  ? ''
+                  : $t({ en: 'Clear preview copies before exporting.', zh: '请先清除预览副本，再导出系列。' })
+              "
               @click="handleExport(courseSeries)"
             >
               {{ $t({ en: 'Export to file', zh: '导出到文件' }) }}
@@ -557,6 +612,17 @@ const handleRemoveSeries = useMessageHandle(
       </section>
 
       <section class="flex flex-col gap-4">
+        <p v-if="localCopyIDs.size > 0" class="m-0 text-sm text-grey-700" role="status">
+          {{
+            $t({
+              en: 'Copies are temporary previews. Editing is not connected; leaving this page or refreshing its data clears them.',
+              zh: '副本仅用于临时预览，尚未接入编辑；离开页面或刷新数据后清除。'
+            })
+          }}
+          <UIButton type="neutral" size="small" @click="clearLocalCopies">{{
+            $t({ en: 'Clear copies', zh: '清除副本' })
+          }}</UIButton>
+        </p>
         <header class="flex flex-wrap items-center gap-4">
           <h2 class="m-0 text-xl text-title">
             {{ $t({ en: `Courses (${courses.length})`, zh: `课程（${courses.length}）` }) }}
@@ -608,11 +674,12 @@ const handleRemoveSeries = useMessageHandle(
               >
                 <CourseItemCornerMenu
                   :course="course"
+                  :preview-only="isLocalCopy(course)"
                   :move-targets="getMoveTargets(course.id)"
                   :can-split="canSplitAt(course.id)"
                   @edit="handleOpenCourse(courseSeries, course)"
                   @open-editor="openInCourseEditor(courseSeries, course)"
-                  @duplicate="handleDuplicateCourse(courseSeries, course)"
+                  @duplicate="handleDuplicateCourse(course)"
                   @split="handleSplitUnit(courseSeries, course)"
                   @move-to-unit="handleMoveCourseToUnit(courseSeries, course, $event)"
                   @remove="handleRemoveCourse(course)"
@@ -655,11 +722,12 @@ const handleRemoveSeries = useMessageHandle(
             >
               <CourseItemCornerMenu
                 :course="item.course"
+                :preview-only="isLocalCopy(item.course)"
                 :move-targets="getMoveTargets(item.course.id)"
                 :can-split="canSplitAt(item.course.id)"
                 @edit="handleOpenCourse(courseSeries, item.course)"
                 @open-editor="openInCourseEditor(courseSeries, item.course)"
-                @duplicate="handleDuplicateCourse(courseSeries, item.course)"
+                @duplicate="handleDuplicateCourse(item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"
                 @move-to-unit="handleMoveCourseToUnit(courseSeries, item.course, $event)"
                 @remove="handleRemoveCourse(item.course)"
@@ -682,9 +750,10 @@ const handleRemoveSeries = useMessageHandle(
           >
             <CourseItemCornerMenu
               :course="course"
+              :preview-only="isLocalCopy(course)"
               @edit="handleOpenCourse(courseSeries, course)"
               @open-editor="openInCourseEditor(courseSeries, course)"
-              @duplicate="handleDuplicateCourse(courseSeries, course)"
+              @duplicate="handleDuplicateCourse(course)"
               @remove="handleRemoveCourse(course)"
             />
           </CourseItem>

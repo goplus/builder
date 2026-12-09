@@ -7,8 +7,6 @@ import { getCleanupSignal } from '@/utils/disposable'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
-import type { Course } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
 import { useSeriesWithCourses } from '@/stores/course-series'
 import { EditingMode } from '@/components/editor/common/editing'
 import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
@@ -22,10 +20,8 @@ const props = withDefaults(
   defineProps<{
     /** The course the author is editing; when omitted, use the current learning session. */
     editingCourse?: { id: string; seriesID: string } | null
-    /** Session-local authoring data, including courses that have no server record. */
-    authoredSeries?: { series: CourseSeries; courses: Course[] } | null
   }>(),
-  { editingCourse: null, authoredSeries: null }
+  { editingCourse: null }
 )
 
 const router = useRouter()
@@ -36,17 +32,16 @@ const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
 const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const localSeries = computed(() => (props.editingCourse == null ? null : props.authoredSeries))
-const seriesWithCoursesQuery = useSeriesWithCourses(() =>
-  localSeries.value == null ? activeCourse.value?.seriesID ?? null : null
-)
-const seriesWithCourses = computed(() => localSeries.value ?? seriesWithCoursesQuery.data.value)
-const courseSeries = computed(() => seriesWithCourses.value?.series ?? null)
+const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
+const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
 
 const units = computed(() => (courseSeries.value == null ? [] : getSeriesUnits(courseSeries.value)))
 const courseGroups = computed(() => {
   const coursesByID = new Map(
-    (seriesWithCourses.value?.courses ?? []).map((course, index) => [course.id, { course, sequence: index + 1 }])
+    (seriesWithCoursesQuery.data.value?.courses ?? []).map((course, index) => [
+      course.id,
+      { course, sequence: index + 1 }
+    ])
   )
   return units.value.map((unit) => ({
     title: unit.title,
@@ -201,11 +196,8 @@ const { fn: handleRestartCourse } = useMessageHandle(
     <div class="mx-2 my-1 h-px flex-none bg-dividing-line-2"></div>
 
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
-      <UILoading v-if="localSeries == null && seriesWithCoursesQuery.isLoading.value" class="h-24" />
-      <UIError
-        v-else-if="localSeries == null && seriesWithCoursesQuery.error.value != null"
-        :retry="seriesWithCoursesQuery.refetch"
-      >
+      <UILoading v-if="seriesWithCoursesQuery.isLoading.value" class="h-24" />
+      <UIError v-else-if="seriesWithCoursesQuery.error.value != null" :retry="seriesWithCoursesQuery.refetch">
         {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
       </UIError>
       <template v-for="(group, index) in courseGroups" v-else :key="index">

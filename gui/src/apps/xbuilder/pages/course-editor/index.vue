@@ -12,11 +12,9 @@ import { usePageTitle } from '@/utils/utils'
 import { getCourse, type PlaygroundCourse } from '@/apis/course'
 import { getCourseSeries, type CourseSeries } from '@/apis/course-series'
 import { useSignedIn } from '@/stores/user'
-import type { Files } from '@/models/common/file'
 import { TutorialProject } from '@/models/tutorial/project'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 import CourseEditor from '@/components/course-editor/CourseEditor.vue'
-import { getCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 
 const props = defineProps<{
   courseSeriesIdInput: string
@@ -42,7 +40,6 @@ type EditingSession = {
   course: PlaygroundCourse
   series: CourseSeries
   project: TutorialProject
-  saveLocally: ((files: Files) => PlaygroundCourse) | null
 }
 
 /** The session on screen, or `null` while loading, after a failure, or while switching courses. */
@@ -69,12 +66,10 @@ const entryQueryRet = useQuery({
       throw new DefaultException({ en: 'You are not allowed to edit courses', zh: '你没有编辑课程的权限' })
     }
 
-    const demo = signedIn.username == null ? null : getCourseDuplicationDemo(signedIn.username, courseSeriesIdInput)
-    const [course, series] =
-      demo != null
-        ? [demo.data.value.courses.find((course) => course.id === courseIdInput), demo.data.value.series]
-        : await Promise.all([getCourse(courseIdInput, ctx.signal), getCourseSeries(courseSeriesIdInput, ctx.signal)])
-    if (course == null) throw new Error('Course not found')
+    const [course, series] = await Promise.all([
+      getCourse(courseIdInput, ctx.signal),
+      getCourseSeries(courseSeriesIdInput, ctx.signal)
+    ])
     if (course.kind !== 'playground') {
       throw new DefaultException({
         en: 'Only Playground Courses are edited here; Guided Courses are edited from course management',
@@ -90,28 +85,13 @@ const entryQueryRet = useQuery({
 
     // `TutorialProject.load` takes no signal, so check for an abort afterwards. `useQuery` discards a superseded
     // result, so the project must be disposed here.
-    const localFiles = demo?.getFiles(course.id) ?? null
-    let project: TutorialProject
-    if (localFiles != null) {
-      project = new TutorialProject()
-      try {
-        await project.load({ metadata: course, files: localFiles })
-      } catch (error) {
-        project.dispose()
-        throw error
-      }
-    } else project = await TutorialProject.load(course)
+    const project = await TutorialProject.load(course)
     if (ctx.signal.aborted) {
       project.dispose()
       throw new Cancelled('superseded')
     }
     ctx.reporter.report(1)
-    return {
-      course,
-      series,
-      project,
-      saveLocally: demo == null ? null : (files: Files) => demo.saveFiles(course.id, files) as PlaygroundCourse
-    }
+    return { course, series, project }
   },
   failureSummaryMessage: {
     en: 'Failed to load course',
@@ -161,7 +141,6 @@ function handleSaved(course: PlaygroundCourse) {
     :series="session.series"
     :project="session.project"
     :router="inEditorRouter"
-    :save-locally="session.saveLocally"
     @saved="handleSaved"
   />
   <section v-else class="h-full w-full flex items-center justify-center">
