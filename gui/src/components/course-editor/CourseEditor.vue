@@ -28,6 +28,7 @@ import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vu
 import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
 import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
+import { findCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import {
   UIButton,
   UICard,
@@ -74,6 +75,7 @@ const copilot = useCopilot()
 const updateCourse = useUpdateCourse()
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
+const duplicationDemo = computed(() => findCourseDuplicationDemo(props.course))
 
 const config = computed(() => {
   const config = props.project.config
@@ -312,7 +314,10 @@ async function enterPreviewFromRoute() {
  * @throws `Cancelled` when the preview moved on while loading.
  */
 async function loadSavedCourseSnapshot(courseID: string, generation: number) {
-  const course = await getCourse(courseID)
+  const demo = duplicationDemo.value
+  const course =
+    demo == null ? await getCourse(courseID) : demo.data.value.courses.find((course) => course.id === courseID)
+  if (course == null) throw new Error('Course not found')
   // A series holds courses of one kind, so this only fires on data the playground could not run anyway.
   if (course.kind !== 'playground') {
     throw new DefaultException({
@@ -320,7 +325,18 @@ async function loadSavedCourseSnapshot(courseID: string, generation: number) {
       zh: `课程"${course.title}"不是目标式课程`
     })
   }
-  const snapshot = await TutorialProject.load(course)
+  const localFiles = demo?.getFiles(courseID) ?? null
+  let snapshot: TutorialProject
+  if (localFiles == null) snapshot = await TutorialProject.load(course)
+  else {
+    snapshot = new TutorialProject()
+    try {
+      await snapshot.load({ metadata: course, files: localFiles })
+    } catch (error) {
+      snapshot.dispose()
+      throw error
+    }
+  }
   if (!isCurrentPreview(generation)) {
     snapshot.dispose()
     throw new Cancelled('preview superseded')
@@ -564,6 +580,7 @@ onUnmounted(() => {
               <TutorialControlPanel
                 :id="courseListID"
                 :editing-course="{ id: course.id, seriesID: series.id }"
+                :authored-series="duplicationDemo?.data.value ?? null"
                 @keydown.esc="courseListTrigger?.focus()"
               />
             </template>

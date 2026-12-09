@@ -10,6 +10,7 @@ import { fromConfig, fromText, toConfig, type Files } from '@/models/common/file
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import { Sprite } from '@/models/game/sprite'
 import { TutorialProject } from '@/models/tutorial/project'
+import { startCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -732,6 +733,29 @@ describe('CourseEditor saving', () => {
       thumbnail: 'kodo://bucket/new',
       updatedAt: '2026-10-22T08:00:00Z'
     })
+  })
+})
+
+describe('CourseEditor duplication demo preview', () => {
+  it('walks into a saved local copy without querying a server course', async () => {
+    const source = makeCourse('demo-preview-source', 'Source')
+    const series = { ...makeSeries([source.id]), id: 'demo-preview-series', units: [] }
+    const demo = startCourseDuplicationDemo(series, [source], [])
+    const copy = demo.duplicate(source.id, '-Copy')
+    demo.saveFiles(copy.id, {
+      ...makeFiles(),
+      [mainCourseFilePath]: fromText(mainCourseFilePath, 'onStart => { completeWith "Local copy" }')
+    })
+    mocks.getCourse.mockClear()
+    mocks.completionAction = 'next'
+    mocks.completionAnswer = null
+    const { wrapper } = await mountPreviewing(source, demo.data.value.series)
+    await completePreviewedCourse(wrapper)
+    const preview = wrapper.findComponent({ name: 'CoursePlayground' }).props('projectQueryRet').data
+      .value as TutorialProject
+    expect(preview.title).toBe(copy.title)
+    expect(preview.mainCourse.code).toBe('onStart => { completeWith "Local copy" }')
+    expect(mocks.getCourse).not.toHaveBeenCalled()
   })
 })
 

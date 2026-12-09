@@ -327,6 +327,32 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentCourse).not.toHaveBeenCalled()
   })
 
+  it('includes session-local copies in the author course switcher without requesting server data', async () => {
+    const copy = makeCourse('demo-copy')
+    const series: CourseSeries = {
+      ...mocks.series.data.value,
+      courseIDs: ['a', copy.id, 'b', 'c'],
+      units: [
+        { id: 'u1', title: 'Basics', courseIDs: ['a', copy.id, 'b'] },
+        { id: 'u2', title: 'Advanced', courseIDs: ['c'] }
+      ]
+    }
+    mocks.series.isLoading.value = true
+    const wrapper = mountPanel({ id: copy.id, seriesID: series.id })
+    await wrapper.setProps({ authoredSeries: { series, courses: ['a', copy.id, 'b', 'c'].map(makeCourse) } })
+    await flushPromises()
+    expect(mocks.seriesSource?.()).toBeNull()
+    expect(wrapper.findAllComponents(TutorialStatusCourseRow).map((row) => row.props('course').id)).toEqual([
+      'a',
+      copy.id,
+      'b',
+      'c'
+    ])
+    expect(wrapper.get('[aria-current="page"]').text()).toContain(copy.title)
+    await wrapper.findAll('li')[0].trigger('click')
+    expect(mocks.push).toHaveBeenCalledWith('/course-editor/series/a/edit')
+  })
+
   const courseActions = [
     {
       name: 'exit',
