@@ -467,4 +467,42 @@ describe('course management series page', () => {
     await writes[0].answer()
     expect(document.body.textContent).toContain('Courses (2)')
   })
+
+  it('keeps temporary IDs out of unit writes and clears copies even when saving fails', async () => {
+    const { writes } = serveSeries()
+    await mountSeriesPage()
+    await duplicateCourse()
+    expect(document.querySelector('p[role="status"]')?.textContent).toContain('even if saving fails')
+    await click(getByText('.course-item', 'First flight').querySelector('.corner-menu')!)
+    await click(getByText('.ui-menu-item', 'Move to Unit 2'))
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0].params.courseIDs).toEqual(['landing', 'first-flight'])
+    expect(writes[0].params.units).toEqual([
+      { id: 'basics', title: 'Basics', courseIDs: [] },
+      { id: 'arrival', title: 'Arrival', courseIDs: ['landing', 'first-flight'] }
+    ])
+    expect(findByText('.course-item', 'First flight (copy)')).toBeUndefined()
+    await writes[0].answer(false)
+    await vi.waitFor(() => expect(getUnitHeader('Basics').textContent).toContain('1 course'))
+    expect(findByText('.course-item', 'First flight (copy)')).toBeUndefined()
+  })
+
+  it('moves a preview copy between units without writing to the server', async () => {
+    const { writes } = serveSeries()
+    await mountSeriesPage()
+    await duplicateCourse()
+    const list = document.querySelector<HTMLElement>('ul[aria-label="Unit list"]')!
+    const sortable = Sortable.get(list)!
+    sortable.option('onEnd')!.call(sortable, { oldDraggableIndex: 2, newDraggableIndex: 4 } as Sortable.SortableEvent)
+    await flushPromises()
+    expect(getUnitHeader('Basics').textContent).toContain('1 course')
+    expect(getUnitHeader('Arrival').textContent).toContain('2 courses')
+    expect([...list.children].map((item) => item.textContent?.trim()).slice(-2)).toEqual([
+      'Landing',
+      'First flight (copy)'
+    ])
+    expect(writes).toHaveLength(0)
+    expect(courseApis.addCourse).not.toHaveBeenCalled()
+    expect(courseApis.updateCourse).not.toHaveBeenCalled()
+  })
 })

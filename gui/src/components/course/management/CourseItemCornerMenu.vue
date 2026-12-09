@@ -1,5 +1,4 @@
 <script lang="ts" setup>
-import { ref } from 'vue'
 import { isPlaygroundCourse, type Course } from '@/apis/course'
 import type { LocaleMessage } from '@/utils/i18n'
 import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
@@ -11,6 +10,7 @@ withDefaults(
     moveTargets?: Array<{ unitIndex: number; label: LocaleMessage }>
     /** Whether a new unit can start at the course, which is then not the first of its unit. */
     canSplit?: boolean
+    /** Limit cards without a server ID to local Duplicate and Delete actions. */
     previewOnly?: boolean
   }>(),
   {
@@ -25,23 +25,17 @@ const emit = defineEmits<{
   edit: []
   /** Open a Playground Course in the Course Editor. */
   openEditor: []
+  /** Request a page-local preview copy of the course. */
   duplicate: []
   /** Start a new unit at the course. */
   split: []
   moveToUnit: [unitIndex: number]
   remove: []
 }>()
-
-const visible = ref(false)
-
-function duplicate() {
-  visible.value = false
-  emit('duplicate')
-}
 </script>
 
 <template>
-  <UIDropdown v-model:visible="visible" trigger="click" placement="bottom-end">
+  <UIDropdown trigger="click" placement="bottom-end">
     <template #trigger>
       <div
         v-radar="{ name: 'course-menu', desc: 'Click to open the actions for the course' }"
@@ -59,14 +53,12 @@ function duplicate() {
         <UIMenuItem v-else :disabled="previewOnly" @click="emit('edit')">
           {{ $t({ en: 'Edit', zh: '编辑' }) }}
         </UIMenuItem>
-        <button
+        <UIMenuItem
           v-radar="{ name: 'duplicate-course-button', label: $t({ en: 'Duplicate', zh: '复制' }), desc: '' }"
-          type="button"
-          class="ui-menu-item in-group w-full cursor-pointer rounded-sm border-none bg-transparent px-2 py-2 pr-10 text-left text-grey-1000 hover:bg-grey-300"
-          @click="duplicate"
+          @click="emit('duplicate')"
         >
           {{ $t({ en: 'Duplicate', zh: '复制' }) }}
-        </button>
+        </UIMenuItem>
       </UIMenuGroup>
 
       <UIMenuGroup v-if="!previewOnly && (canSplit || moveTargets.length > 0)">

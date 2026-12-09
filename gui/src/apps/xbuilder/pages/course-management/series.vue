@@ -386,8 +386,8 @@ function openInCourseEditor(series: CourseSeries, course: Course) {
 function explainPreviewCopy() {
   m.info(
     i18n.t({
-      en: 'This is a temporary UI preview. Editing is not connected in this demo.',
-      zh: '这是临时界面预览，本次 demo 尚未接入副本编辑。'
+      en: "This copy is a preview and can't be edited. You can delete it or clear all copies.",
+      zh: '此副本仅供预览，无法编辑。你可以删除它，或清除所有副本。'
     })
   )
 }
@@ -615,8 +615,8 @@ const handleRemoveSeries = useMessageHandle(
         <p v-if="localCopyIDs.size > 0" class="m-0 text-sm text-grey-700" role="status">
           {{
             $t({
-              en: 'Copies are temporary previews. Editing is not connected; leaving this page or refreshing its data clears them.',
-              zh: '副本仅用于临时预览，尚未接入编辑；离开页面或刷新数据后清除。'
+              en: "Copies are previews and can't be edited. Leaving this page or refreshing data after course or series changes clears them. Reordering courses or changing units also clears them, even if saving fails.",
+              zh: '副本仅供预览，无法编辑。离开页面，或课程、系列变更后刷新数据，都会清除副本。调整课程顺序或单元也会清除副本，即使保存失败。'
             })
           }}
           <UIButton type="neutral" size="small" @click="clearLocalCopies">{{
