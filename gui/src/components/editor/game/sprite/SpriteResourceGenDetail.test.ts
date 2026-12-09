@@ -186,7 +186,7 @@ describe('SpriteResourceGenDetail', () => {
     await api.waitForTaskCount(1)
     await flushPromises()
     expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('true')
-    expect(wrapper.find('.gen-loading-stub').text()).toContain('Generating animation...')
+    expect(wrapper.find('.gen-loading-stub').text()).toContain('Generating an animation...')
 
     releaseVideo()
     await generating

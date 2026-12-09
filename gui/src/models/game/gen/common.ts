@@ -49,7 +49,7 @@ function inferProjectPerspective(project: GameProject): Perspective {
 }
 
 /** The sprite being previewed and the names reserved by its existing and pending resources. */
-export interface SpriteResourceOwner {
+export type SpriteResourceOwner = {
   previewSprite: Sprite
   costumes: { name: string }[]
   animations: { name: string }[]

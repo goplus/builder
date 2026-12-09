@@ -88,7 +88,7 @@ watch(
     </PreviewWithCheckerboardBg>
     <GenLoading cover :visible="gen.generateVideoState.status === 'running' || (gen.video != null && !videoReady)">
       <template v-if="gen.generateVideoState.status === 'running'">
-        {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+        {{ $t({ en: 'Generating an animation...', zh: '正在生成动画...' }) }}
         {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
       </template>
     </GenLoading>

@@ -1,5 +1,5 @@
 import { isEqual } from 'lodash'
-import { shallowReactive, watch } from 'vue'
+import { computed, shallowReactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { Cancelled, capture, DefaultException } from '@/utils/exception'
 import type { I18n } from '@/utils/i18n'
@@ -62,11 +62,15 @@ export class SpriteResourceGens extends Disposable {
     this.addDisposer(() => this.clear())
   }
 
+  private readonly gensComputed = computed(() => {
+    const spriteIds = new Set(this.project.sprites.map((sprite) => sprite.id))
+    return this.allGens.filter((item) => spriteIds.has(item.spriteId))
+  })
+
   // Project history can temporarily remove a sprite or replace its instance.
   // Its generations stay available for redo but are only displayed and saved while it belongs to the project.
   get gens() {
-    const spriteIds = new Set(this.project.sprites.map((sprite) => sprite.id))
-    return this.allGens.filter((item) => spriteIds.has(item.spriteId))
+    return this.gensComputed.value
   }
 
   gensFor<T extends typeof CostumeGen | typeof AnimationGen>(sprite: Sprite | null, type: T) {
@@ -236,7 +240,7 @@ export class SpriteResourceGens extends Disposable {
     const index = this.allGens.indexOf(item)
     if (index < 0) return
     this.allGens.splice(index, 1)
-    item.gen.cancel()
+    void item.gen.cancel()
     item.dispose()
   }
 

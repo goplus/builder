@@ -259,7 +259,7 @@ const backToCurrentVersion = computed(() =>
               {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
             </template>
             <template v-else>
-              {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+              {{ $t({ en: 'Generating an animation...', zh: '正在生成动画...' }) }}
               {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
             </template>
           </GenLoading>

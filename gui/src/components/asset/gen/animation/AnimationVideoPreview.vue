@@ -226,8 +226,12 @@ watch(
   ([newDuration, config]) => {
     if (newDuration == null || newDuration <= 0) return
     if (config != null) {
-      cutStartRef.value = clamp(config.startTime ?? 0, 0, newDuration)
+      const startTime = config.startTime ?? 0
+      cutStartRef.value = clamp(startTime, 0, newDuration)
       cutEndRef.value = clamp(cutStartRef.value + config.duration, cutStartRef.value, newDuration)
+      if (cutStartRef.value !== startTime || cutEndRef.value - cutStartRef.value !== config.duration) {
+        notifyFramesConfigChanged()
+      }
     } else if (cutEndRef.value === 0) {
       cutStartRef.value = 0
       cutEndRef.value = newDuration

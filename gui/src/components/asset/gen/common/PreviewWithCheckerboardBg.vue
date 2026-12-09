@@ -1,6 +1,6 @@
 <!--
   Preview component with a checkerboard background.
-  Typically used in costume / animation gen UI within sprite gen.
+  Typically used in legacy animation gen UI within sprite gen.
 -->
 
 <script setup lang="ts">

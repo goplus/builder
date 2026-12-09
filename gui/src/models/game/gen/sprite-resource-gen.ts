@@ -1,7 +1,7 @@
 import { reactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { I18n } from '@/utils/i18n'
-import { extname } from '@/utils/path'
+import { encodePathSegment, extname, validatePathSegment } from '@/utils/path'
 import type { AnimationSettings, CostumeSettings } from '@/apis/aigc'
 import type { File, Files } from '../../common/file'
 import type { GameProject } from '../project'
@@ -62,7 +62,7 @@ export type StoredSpriteResourceGen = {
 }
 
 function assetsPathFor(id: string) {
-  return `gen/sprite-resources/${id}`
+  return `gen/sprite-resources/${encodePathSegment(id)}`
 }
 
 function exportVersion(version: Version, basePath: string, files: Files): StoredVersion {
@@ -271,8 +271,8 @@ export class SpriteResourceGen extends Disposable {
     files: Files
   ) {
     const id = stored.current?.config?.id
-    if (typeof id !== 'string' || id === '') {
-      throw new Error('id expected in sprite resource gen config')
+    if (typeof id !== 'string' || id === '' || validatePathSegment(id) != null) {
+      throw new Error('valid id expected in sprite resource gen config')
     }
     const versions = Array.isArray(stored.versions) ? stored.versions.map((version) => loadVersion(version, files)) : []
     const basePath = assetsPathFor(id)
