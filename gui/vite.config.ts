@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 
+import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -8,6 +9,7 @@ import { ViteEjsPlugin } from 'vite-plugin-ejs'
 import browserslistToEsbuild from 'browserslist-to-esbuild'
 
 import { createAppHtmlEntryPlugin } from './build/vite-plugins/app-html-entry-plugin.js'
+import { createIspxWasmPlugin } from './build/vite-plugins/ispx-wasm-plugin.js'
 import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plugin.js'
 import { getDefaultLang } from './build/lang.js'
 import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
@@ -15,8 +17,13 @@ import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 const resolve = (dir: string) => path.join(__dirname, dir)
 const xbuilderEnvDir = resolve('src/apps/xbuilder')
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, xbuilderEnvDir, '')
+  const debugIspx = env.VITE_ISPX_DEBUG === 'true'
+  const ispxWasm = resolve(debugIspx ? 'src/assets/wasm/ispx-debug.wasm' : 'src/assets/wasm/ispx.wasm')
+  if (command === 'serve' && debugIspx && !isPreview) {
+    execFileSync(resolve('build-ispx-debug.sh'), { stdio: 'inherit' })
+  }
   const defaultLang = getDefaultLang(env.VITE_DEFAULT_LANG)
   const vercelProxiedApiBaseURL =
     env.VITE_VERCEL_PROXIED_API_BASE_URL == null ? null : env.VITE_VERCEL_PROXIED_API_BASE_URL
@@ -38,6 +45,7 @@ export default defineConfig(({ mode }) => {
       vue(),
       tailwindcss(),
       ViteEjsPlugin({ defaultLang, pageMeta: pageMeta[defaultLang] }),
+      createIspxWasmPlugin(ispxWasm, debugIspx),
       createVercelOutputPlugin({
         headers: [
           {
@@ -99,6 +107,7 @@ export default defineConfig(({ mode }) => {
     ],
     resolve: {
       alias: {
+        '@/assets/wasm/ispx.wasm': ispxWasm,
         '@': resolve('src'),
         '@docs': resolve('../docs')
       }

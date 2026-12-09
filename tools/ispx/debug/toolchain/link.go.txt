@@ -1,0 +1,20 @@
+package wasm
+
+import (
+	"cmd/internal/obj/wasm"
+	"encoding/json"
+	"os"
+)
+
+// writeISPXPositions writes the final binary offsets for the source map generator.
+func writeISPXPositions(positions []wasm.ISPXSourcePoint) error {
+	f, err := os.Create(os.Getenv("ISPX_DEBUG_POSITIONS"))
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(f).Encode(positions); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

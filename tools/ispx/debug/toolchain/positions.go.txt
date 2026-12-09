@@ -1,0 +1,110 @@
+package wasm
+
+import (
+	"bytes"
+	"cmd/internal/src"
+	"encoding/binary"
+	"encoding/json"
+	"os"
+	"strings"
+)
+
+// ispxPositionsTag marks the trailer attached to text symbols in the Go object file.
+const ispxPositionsTag = "ispx-source-positions"
+
+// ISPXSourcePoint maps a byte offset to a physical Go source position.
+type ISPXSourcePoint struct {
+	Offset int    `json:"offset"`
+	File   string `json:"file,omitempty"`
+	Line   uint   `json:"line,omitempty"`
+	Column uint   `json:"column,omitempty"`
+}
+
+// ispxPositions retains changes in source position across emitted instructions.
+type ispxPositions struct {
+	points  []ISPXSourcePoint
+	pending ISPXSourcePoint
+}
+
+// ispxDebugPackages lists the packages selected by the debug build.
+var ispxDebugPackages = strings.Split(os.Getenv("ISPX_DEBUG_PACKAGES"), ",")
+
+// ispxDebugPackage reports whether to record positions for this compiler invocation.
+func ispxDebugPackage() bool {
+	pkg := os.Getenv("TOOLEXEC_IMPORTPATH")
+	for _, selected := range ispxDebugPackages {
+		if selected == pkg && pkg != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// mark remembers the position at the start of an instruction.
+func (p *ispxPositions) mark(offset int, pos src.Pos) {
+	p.flush(offset)
+	p.pending = ISPXSourcePoint{Offset: offset}
+	// Follow any line directives back to the file containing the Go code.
+	base := pos.Base()
+	for base != base.Pos().Base() {
+		base = base.Pos().Base()
+	}
+	if file := base.AbsFilename(); pos.Line() > 0 && strings.HasSuffix(file, ".go") {
+		p.pending.File = file
+		p.pending.Line = pos.Line()
+		p.pending.Column = pos.Col()
+	}
+}
+
+// flush emits the preceding position if the instruction produced bytes.
+func (p *ispxPositions) flush(nextOffset int) {
+	if nextOffset == p.pending.Offset {
+		return
+	}
+	var previous ISPXSourcePoint
+	if len(p.points) > 0 {
+		previous = p.points[len(p.points)-1]
+	}
+	if p.pending.File != previous.File || p.pending.Line != previous.Line || p.pending.Column != previous.Column {
+		p.points = append(p.points, p.pending)
+	}
+}
+
+// finish appends the positions to an object function body so cached objects carry
+// their own metadata. The linker removes the trailer before writing Wasm code.
+func (p *ispxPositions) finish(body *bytes.Buffer) {
+	p.flush(body.Len())
+	if len(p.points) == 0 {
+		return
+	}
+	data, err := json.Marshal(p.points)
+	if err != nil {
+		panic(err)
+	}
+	body.Write(data)
+	var size [4]byte
+	binary.LittleEndian.PutUint32(size[:], uint32(len(data)))
+	body.Write(size[:])
+	body.WriteString(ispxPositionsTag)
+}
+
+// SplitISPXPositions extracts the position trailer from an object function body.
+func SplitISPXPositions(body []byte) ([]byte, []ISPXSourcePoint) {
+	if !bytes.HasSuffix(body, []byte(ispxPositionsTag)) {
+		return body, nil
+	}
+	end := len(body) - len(ispxPositionsTag)
+	if end < 4 {
+		panic("invalid ispx position trailer")
+	}
+	size := int(binary.LittleEndian.Uint32(body[end-4 : end]))
+	start := end - 4 - size
+	if start < 0 {
+		panic("invalid ispx position trailer length")
+	}
+	var points []ISPXSourcePoint
+	if err := json.Unmarshal(body[start:end-4], &points); err != nil {
+		panic(err)
+	}
+	return body[:start], points
+}
