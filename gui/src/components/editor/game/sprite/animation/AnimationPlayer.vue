@@ -3,7 +3,6 @@
     v-radar="{ name: 'animation-player', desc: 'Provides preview for animation' }"
     class="relative overflow-hidden rounded-sm"
   >
-    <CheckerboardBackground class="absolute inset-0" />
     <CostumesPlayer ref="costumesPlayerRef" class="absolute h-full w-full" />
     <MuteSwitch v-if="sound != null" class="absolute top-3 right-3" :muted="mutedRef" @click="setMuted(!mutedRef)" />
     <UILoading :visible="loading" cover />
@@ -19,7 +18,6 @@ import type { Costume } from '@/models/game/costume'
 import type { Sound } from '@/models/game/sound'
 import { UILoading } from '@/components/ui'
 import CostumesPlayer from '@/components/common/CostumesPlayer.vue'
-import CheckerboardBackground from '../CheckerboardBackground.vue'
 import MuteSwitch from './MuteSwitch.vue'
 
 const props = withDefaults(
