@@ -24,11 +24,11 @@ import SpriteImageItem from './SpriteImageItem.vue'
 const props = withDefaults(
   defineProps<{
     gen: SpriteGen
-    descriptionPlaceholder?: string
+    descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
   }>(),
   {
-    descriptionPlaceholder: undefined,
+    descriptionPlaceholder: null,
     librarySearchEnabled: false
   }
 )

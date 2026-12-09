@@ -20,8 +20,8 @@ import {
   watchEffect
 } from 'vue'
 
-import { useContentSize } from '@/utils/dom'
 import { DotLottieVue } from '@lottiefiles/dotlottie-vue'
+import { useContentSize } from '@/utils/dom'
 
 import enrichIcon from './enrich.svg?raw'
 
@@ -34,14 +34,14 @@ const props = withDefaults(
      * If `descriptionPlaceholder` is provided and `description` is empty,
      * `description` will be synchronized with the placeholder value on the first focus.
      */
-    descriptionPlaceholder?: string
+    descriptionPlaceholder?: string | null
     enriching?: boolean
     disabled?: boolean
     readonly?: boolean
   }>(),
   {
+    descriptionPlaceholder: null,
     enriching: false,
-    descriptionPlaceholder: undefined,
     disabled: false,
     readonly: false
   }
@@ -157,7 +157,7 @@ provide(settingsInputCtxKey, ctx)
   min-height: 172px;
   max-height: 300px;
   border: 1px solid var(--ui-color-grey-400);
-  border-radius: var(--ui-border-radius-lg);
+  border-radius: var(--ui-border-radius-md);
   background: var(--ui-color-grey-100);
   padding: 12px;
   display: flex;
@@ -216,7 +216,7 @@ provide(settingsInputCtxKey, ctx)
   caret-color: var(--ui-color-turquoise-500);
 }
 
-.description-input .main .description:read-only {
+.description-input .main .description[readonly]:not(:disabled) {
   color: var(--ui-color-grey-1000);
 }
 

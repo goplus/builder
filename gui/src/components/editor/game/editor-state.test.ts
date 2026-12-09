@@ -1,7 +1,7 @@
-import type { IScopedRouter } from '@/utils/route'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import type { IScopedRouter } from '@/utils/route'
 import { createI18n } from '@/utils/i18n'
 import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
@@ -563,6 +563,7 @@ describe('EditorState', () => {
             queryRet = useQuery({
               queryFn: async (ctx) => {
                 const id = props.id
+                // Yield one Vue tick so prop updates can overlap with the previous query.
                 await nextTick()
                 const editorState = makeEditorState(projects[id])
                 editorState.disposeOnSignal(ctx.signal)

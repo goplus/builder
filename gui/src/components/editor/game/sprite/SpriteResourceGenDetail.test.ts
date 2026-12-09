@@ -5,10 +5,10 @@ import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before imp
 import { initDayjs } from '@/setup/dayjs'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled, DefaultException } from '@/utils/exception'
+import { TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
 import { makeGameProject } from '@/models/game/common/test'
-import { TaskType } from '@/apis/aigc'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
@@ -154,7 +154,7 @@ describe('SpriteResourceGenDetail', () => {
       vi.spyOn(Costume, 'create').mockRejectedValueOnce(new Error('disk full'))
       return item.gen.finish()
     })
-    const finishBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Finish')!
+    const finishBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Apply')!
     await finishBtn.trigger('click')
     await flushPromises()
     expect(wrapper.findComponent({ name: 'UIError' }).exists()).toBe(true)
@@ -194,14 +194,16 @@ describe('SpriteResourceGenDetail', () => {
     releaseVideo()
     await generating
     await flushPromises()
-    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('true')
     expect(wrapper.find('.gen-game-loading-stub').attributes('data-completed')).toBe('true')
 
     const video = wrapper.getComponent({ name: 'AnimationVideoPreview' })
+    video.vm.$emit('ready')
     video.vm.$emit('update:mediaSize', { width: 1280, height: 720 })
     await flushPromises()
+    expect(wrapper.find('.gen-game-loading-stub').attributes('data-visible')).toBe('false')
     const preview = video.element.parentElement!
     expect(preview.style.width).toBe('592px')
-    expect(preview.style.height).toBe('369px')
+    expect(preview.style.height).toBe('391px')
   })
 })

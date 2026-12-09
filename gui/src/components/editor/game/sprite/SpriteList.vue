@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
-import { Sprite } from '@/models/game/sprite'
-import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
 import { untilNotNull } from '@/utils/utils'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
-
-import { useGenerateSprite } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
-import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
+import { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty } from '@/components/ui'
+import { useGenerateSprite } from '@/components/asset'
+import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 
 const editorCtx = useEditorCtx()
 const sprites = computed(() => editorCtx.project.sprites)

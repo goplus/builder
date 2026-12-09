@@ -15,6 +15,17 @@ import {
   TaskType,
   isTerminalTaskStatus
 } from '@/apis/aigc'
+import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
+import type { File, Files } from '../../common/file'
+import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
+import {
+  ensureValidSpriteName,
+  getAnimationName,
+  getCostumeName,
+  validateSpriteName,
+  type SpriteLikeParent
+} from '../common/asset-name'
+import { resourceAnimationName, resourceCostumeName } from '../common/resource'
 import { GameProject } from '../project'
 import { RotationStyle, Sprite, State } from '../sprite'
 import { Costume, type Pivot as CostumePivot } from '../costume'
@@ -31,17 +42,6 @@ import {
 import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
-import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
-import type { File, Files } from '../../common/file'
-import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
-import {
-  ensureValidSpriteName,
-  getAnimationName,
-  getCostumeName,
-  validateSpriteName,
-  type SpriteLikeParent
-} from '../common/asset-name'
-import { resourceAnimationName, resourceCostumeName } from '../common/resource'
 
 /** User selected item in sprite gen */
 type SpriteGenSelected = {

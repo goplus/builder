@@ -48,7 +48,7 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.image)
       }}</UIButton>
     </template>
     <GenLoading v-if="gen.generateState.status === 'running'">
-      {{ $t({ en: 'Generating a costume…', zh: '正在生成造型…' }) }}
+      {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
     </GenLoading>
     <GenStateFailed v-else-if="gen.generateState.status === 'failed'" :state-failed="gen.generateState" />
     <GenLoading v-else-if="imgLoading">

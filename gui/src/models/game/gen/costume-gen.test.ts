@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { createI18n } from '@/utils/i18n'
 import { ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { Facing, TaskStatus, TaskType } from '@/apis/aigc'
@@ -8,7 +9,6 @@ import { mockFile, sndConfig, sndFiles } from '@/models/common/test'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { Costume } from '../costume'
-import { createI18n } from '@/utils/i18n'
 import { CostumeGen } from './costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 

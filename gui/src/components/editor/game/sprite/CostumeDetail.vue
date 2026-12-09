@@ -7,9 +7,9 @@
 </template>
 
 <script setup lang="ts">
-import { UIImg } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { Costume } from '@/models/game/costume'
+import { UIImg } from '@/components/ui'
 import EditorItemDetail from '../common/EditorItemDetail.vue'
 
 const props = defineProps<{

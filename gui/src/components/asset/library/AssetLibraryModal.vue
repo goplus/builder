@@ -20,6 +20,13 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 
 <script lang="ts" setup>
 import { computed, ref, shallowReactive, shallowRef, watch, type Component, h } from 'vue'
+import { debounce } from 'lodash'
+import { useI18n, type LocaleMessage } from '@/utils/i18n'
+import { useMessageHandle } from '@/utils/exception'
+import { useWatchResult } from '@/utils/utils'
+import { useQuery } from '@/utils/query'
+import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
+import { type GameProject } from '@/models/game/project'
 import {
   UITextInput,
   UIPagination,
@@ -31,13 +38,6 @@ import {
   UIModalClose,
   useConfirmDialog
 } from '@/components/ui'
-import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
-import { debounce } from 'lodash'
-import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
-import { useWatchResult } from '@/utils/utils'
-import { useQuery } from '@/utils/query'
-import { type GameProject } from '@/models/game/project'
 import {
   asset2Backdrop,
   asset2Sound,

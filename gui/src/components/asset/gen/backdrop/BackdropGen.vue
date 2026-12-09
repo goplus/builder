@@ -1,28 +1,28 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { UIButton } from '@/components/ui'
+import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import type { Backdrop } from '@/models/game/backdrop'
 import { asset2Backdrop } from '@/models/game/common/asset'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
-import { useMessageHandle } from '@/utils/exception'
-import BackdropSettingInput from './BackdropSettingsInput.vue'
+import { UIButton } from '@/components/ui'
+import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
 import ImageSelector from '../common/ImageSelector.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
+import BackdropSettingInput from './BackdropSettingsInput.vue'
 import BackdropImageItem from './BackdropImageItem.vue'
-import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    descriptionPlaceholder?: string
+    descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
   }>(),
   {
-    descriptionPlaceholder: undefined,
+    descriptionPlaceholder: null,
     librarySearchEnabled: false
   }
 )

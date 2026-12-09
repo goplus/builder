@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { AssetType, type AssetData } from '@/apis/asset'
-import { UILoading } from '@/components/ui'
 import { humanizeAssetType } from '@/models/game/common/asset'
+import { UILoading } from '@/components/ui'
 
 const props = defineProps<{
   type: AssetType

@@ -60,11 +60,13 @@ const props = withDefaults(
   defineProps<{
     cover?: boolean
     visible?: boolean
+    playable?: boolean | null
     completed?: boolean
   }>(),
   {
     cover: false,
     visible: true,
+    playable: null,
     completed: false
   }
 )
@@ -103,7 +105,7 @@ const renderDots = computed(() => {
     <template #overlay="{ size }">
       <GenerationGame
         v-if="size != null"
-        :enabled="visible"
+        :enabled="playable ?? visible"
         :completed="completed"
         :viewport="size"
         @change="game = $event"
@@ -113,7 +115,7 @@ const renderDots = computed(() => {
         class="message absolute right-4 bottom-2 left-4 flex items-center justify-between gap-4 text-left text-xs text-hint-2"
       >
         <div v-if="$slots.default != null" class="min-w-0" role="status" aria-live="polite"><slot></slot></div>
-        <div v-if="game?.status === 'playing'" class="flex shrink-0 items-center gap-2 text-text tabular-nums">
+        <div v-if="game?.status === 'playing'" class="flex flex-none items-center gap-2 text-text tabular-nums">
           <span class="sr-only">
             {{
               $t({

@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
+import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
-import { AssetType } from '@/apis/asset'
-import { useMessageHandle } from '@/utils/exception'
-
 import { UICard, UIIcon, UIMenu, UIMenuItem, UITooltip } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useGenerateSprite } from '@/components/asset'
 import SpriteList from '../sprite/SpriteList.vue'

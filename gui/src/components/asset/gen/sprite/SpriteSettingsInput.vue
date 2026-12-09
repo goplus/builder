@@ -3,16 +3,16 @@ import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import SettingsInput from '../common/SettingsInput.vue'
-import SpriteCategoryInput from './SpriteCategoryInput.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
+import SpriteCategoryInput from './SpriteCategoryInput.vue'
 
 const props = defineProps<{
   gen: SpriteGen
   disabled?: boolean
-  descriptionPlaceholder?: string
+  descriptionPlaceholder?: string | null
 }>()
 
 const emit = defineEmits<{

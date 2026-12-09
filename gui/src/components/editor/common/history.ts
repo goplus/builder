@@ -5,8 +5,8 @@
 
 import { shallowReactive } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
 import type Mutex from '@/utils/mutex'
+import type { Files } from '@/models/common/file'
 import type { IProject } from '@/models/project'
 
 export type Action = {

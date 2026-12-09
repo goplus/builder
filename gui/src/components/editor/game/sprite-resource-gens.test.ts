@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest'
-import { setupAigcMock } from '@/models/game/gen/aigc-mock'
 import * as exception from '@/utils/exception'
 import { Cancelled, DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
+import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import * as aigc from '@/apis/aigc'
 import * as files from '@/models/common/file'
 import { mockFile } from '@/models/common/test'

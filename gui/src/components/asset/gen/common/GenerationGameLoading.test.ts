@@ -11,7 +11,7 @@ import { createGame, gameGrid, type Game } from './generation-game'
 
 vi.mock('@/utils/dom', () => ({ useContentSize: vi.fn() }))
 vi.mock('@/components/ui', () => ({
-  useUIVariables: () => ({ color: { primary: { main: '#36c2cf' } } })
+  useUIVariables: () => ({ color: { primary: { main: '#36c2cf', 300: '#8ee6ee' }, yellow: { main: '#f5b800' } } })
 }))
 
 type Field = Parameters<typeof gameLoadingDots>[0]
@@ -50,7 +50,7 @@ async function setup({ mountGame = false } = {}) {
     attachTo: document.body,
     slots: { default: 'Generating...' },
     global: {
-      stubs: { GenLoading: false, GenerationGame: !mountGame },
+      stubs: { GenLoading: false, GenerationGame: !mountGame, GenerationGameResult: !mountGame },
       plugins: [createI18n({ lang: 'en' }), createRadar()]
     }
   })

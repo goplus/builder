@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { createI18n } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
-import { makeGameProject } from '../common/test'
 import { mockFile, sndConfig, sndFiles } from '../../common/test'
-import { Sprite } from '../sprite'
-import { createI18n } from '@/utils/i18n'
-import { AnimationGen } from './animation-gen'
+import { makeGameProject } from '../common/test'
 import { Costume } from '../costume'
+import { Sprite } from '../sprite'
+import { AnimationGen } from './animation-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()

@@ -5,19 +5,19 @@ import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import SettingsInput from '../common/SettingsInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
-import BackdropCategoryInput from './BackdropCategoryInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
+import BackdropCategoryInput from './BackdropCategoryInput.vue'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    descriptionPlaceholder?: string
+    descriptionPlaceholder?: string | null
     // TODO: Clarify if disabled logic should live in this component or be delegated to parent
     disabled?: boolean
   }>(),
   {
-    descriptionPlaceholder: undefined,
+    descriptionPlaceholder: null,
     disabled: false
   }
 )

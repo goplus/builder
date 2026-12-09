@@ -10,8 +10,8 @@ import GenLoading from '../common/GenLoading.vue'
 import GenerationGameLoading from '../common/GenerationGameLoading.vue'
 import GenPreview from '../common/GenPreview.vue'
 import PreviewWithCheckerboardBg from '../common/PreviewWithCheckerboardBg.vue'
-import AnimationVideoPreview from './AnimationVideoPreview.vue'
 import GenStateFailed from '../common/GenStateFailed.vue'
+import AnimationVideoPreview from './AnimationVideoPreview.vue'
 
 const props = defineProps<{
   gen: AnimationGen

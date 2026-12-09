@@ -8,13 +8,15 @@ const wasdDirections: Record<string, Direction> = {
   d: 'ArrowRight'
 }
 
+const blockedTargetSelector =
+  'input, textarea, select, canvas, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="slider"], [role="toolbar"], [role="menu"], [role="listbox"], [role="tablist"], [role="tree"], [role="grid"]'
+
 function hasModifier(event: KeyboardEvent) {
   return event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
 }
 
-function isEditableTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false
-  return target.isContentEditable || target.matches('input, textarea, select')
+function isBlockedTarget(target: EventTarget | null) {
+  return target instanceof Element && target.closest(blockedTargetSelector) != null
 }
 
 function consume(event: KeyboardEvent) {
@@ -26,6 +28,7 @@ function consume(event: KeyboardEvent) {
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { createGame, directions, gameCellSize, gameGrid, gameLayout, gameStepMs, stepGame } from './generation-game'
+import GenerationGameResult from './GenerationGameResult.vue'
 
 const props = defineProps<{ enabled: boolean; completed?: boolean; viewport: { width: number; height: number } }>()
 const emit = defineEmits<{ change: [Game | null] }>()
@@ -91,7 +94,7 @@ watch(
 function tick() {
   const current = game.value
   if (!props.enabled || current == null || document.hidden || document.activeElement !== board.value) return
-  stepGame(current, performance.now())
+  if (current.status === 'playing') stepGame(current, performance.now())
 }
 
 function start(direction: Direction) {
@@ -115,12 +118,13 @@ function isWithinTopModal() {
 
 function acceptsKey(event: KeyboardEvent) {
   if (!props.enabled || event.defaultPrevented || event.isComposing || hasModifier(event) || !isShown()) return false
+  if (isBlockedTarget(event.target)) return false
   return isWithinTopModal()
 }
 
 function handleResultKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing || hasModifier(event) || !isShown() || !isWithinTopModal()) return
-  if (isEditableTarget(event.target)) return
+  if (isBlockedTarget(event.target)) return
   if (event.key !== 'Escape' && event.key !== 'Enter') return
   consume(event)
   exit()
@@ -152,17 +156,10 @@ async function handleKeydown(event: KeyboardEvent) {
   else if (acceptsKey(event)) await handleGameKey(event)
 }
 
-function handleDocumentKeydown(event: KeyboardEvent) {
-  const inRoot = event.target instanceof Node && root.value?.contains(event.target)
-  const pageOwnsFocus = document.activeElement === document.body || document.activeElement === document.documentElement
-  const onPage = pageOwnsFocus && (event.target === document.body || event.target === document.documentElement)
-  if (inRoot || onPage) void handleKeydown(event)
-}
-
-// Listen in capture phase so Escape/Enter dismisses an active game before enclosing UIModal Escape handlers run.
-onMounted(() => document.addEventListener('keydown', handleDocumentKeydown, true))
+// Listen in capture phase so arrow keys start the game from any non-input focus and Escape runs before UIModal.
+onMounted(() => window.addEventListener('keydown', handleKeydown, true))
 onScopeDispose(() => {
-  document.removeEventListener('keydown', handleDocumentKeydown, true)
+  window.removeEventListener('keydown', handleKeydown, true)
   exit()
 })
 </script>
@@ -171,10 +168,7 @@ onScopeDispose(() => {
   <div
     ref="root"
     v-radar="{ name: 'maze-game', desc: 'Use arrow keys or WASD to start and move' }"
-    class="absolute inset-0 outline-none"
-    role="group"
-    :tabindex="enabled && !hasFinished && game == null ? 0 : -1"
-    @keydown="handleKeydown"
+    class="absolute inset-0 pointer-events-none"
   >
     <Transition name="characters">
       <svg
@@ -184,7 +178,7 @@ onScopeDispose(() => {
         class="absolute inset-0 h-full w-full pointer-events-auto focus:outline-none"
         :viewBox="`0 0 ${viewport.width} ${viewport.height}`"
         role="application"
-        tabindex="0"
+        tabindex="-1"
       >
         <g :transform="`translate(${layout.x} ${layout.y}) scale(${layout.scale})`">
           <path
@@ -229,7 +223,10 @@ onScopeDispose(() => {
               '--move-duration': `${gameStepMs * 2}ms`
             }"
           >
-            <path d="M-5 5V0a5 5 0 0 1 10 0v5L2.5 3.5 0 5-2.5 3.5Z" class="fill-grey-900" />
+            <path
+              d="M-5 5V0a5 5 0 0 1 10 0v5L2.5 3.5 0 5-2.5 3.5Z"
+              :class="index === 0 ? 'fill-grey-900' : 'fill-grey-800'"
+            />
             <circle cx="-1.8" cy="0" r="1.3" class="fill-grey-100" />
             <circle cx="1.8" cy="0" r="1.3" class="fill-grey-100" />
           </g>
@@ -239,116 +236,65 @@ onScopeDispose(() => {
     <span v-if="game?.status === 'caught'" class="sr-only" role="status">
       {{ $t({ en: 'Caught. Returning to loading.', zh: '被抓到了，返回加载。' }) }}
     </span>
-    <div
-      v-if="game != null && game.status === 'won'"
-      class="game-result absolute inset-0 flex items-center justify-center pointer-events-auto"
-    >
-      <div class="result-backdrop absolute inset-0" aria-hidden="true"></div>
-      <div class="relative flex flex-col items-center text-center" role="status">
-        <span class="sr-only">
-          {{ $t({ en: `You made it! Score: ${game.eaten.size}`, zh: `挑战成功，得分 ${game.eaten.size}` }) }}
-        </span>
-        <strong class="result-title font-semibold text-title" aria-hidden="true">
-          {{ $t({ en: 'Complete', zh: '通关' }) }}
-        </strong>
-        <div class="result-score mt-5 flex flex-col items-center gap-2" aria-hidden="true">
-          <span class="score-value font-semibold tabular-nums text-primary-main">{{ game.eaten.size }}</span>
-          <span class="text-base text-grey-900">{{ $t({ en: 'Score', zh: '得分' }) }}</span>
-        </div>
-      </div>
-    </div>
+    <GenerationGameResult v-if="game != null && game.status === 'won'" :score="game.eaten.size" />
   </div>
 </template>
 
 <style scoped>
-.game-result {
-  container-type: inline-size;
-}
-.result-backdrop {
-  background: var(--ui-color-grey-200);
-  animation: backdrop-in 300ms 160ms ease-out both;
-}
-.result-title {
-  font-size: clamp(28px, 6cqi, 40px);
-  line-height: 1.2;
-  animation: result-in 360ms 240ms cubic-bezier(0.2, 0, 0, 1) both;
-}
-.result-score {
-  animation: result-in 400ms 340ms cubic-bezier(0.2, 0, 0, 1) both;
-}
-.score-value {
-  font-size: clamp(48px, 12cqi, 80px);
-  line-height: 1;
-  letter-spacing: -0.04em;
-}
-@keyframes backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 0.96;
-  }
-}
-@keyframes result-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.94);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
 .won {
   animation: maze-complete 500ms ease-out both;
 }
+
 @keyframes maze-complete {
   35% {
     stroke: var(--ui-color-primary-main);
   }
 }
+
 .collision {
   transform-box: fill-box;
   transform-origin: center;
   animation: collision 400ms ease-out both;
 }
+
 @keyframes collision {
   to {
     transform: scale(2);
     opacity: 0;
   }
 }
+
 .player,
 .ghost {
   transition:
     transform var(--move-duration) linear,
     opacity 180ms ease-out;
 }
+
 .reset {
   transition: opacity 180ms ease-out;
 }
+
 .caught {
   opacity: 0;
 }
+
 .characters-enter-active,
 .characters-leave-active {
   transition: opacity 240ms ease-out;
 }
+
 .characters-enter-from,
 .characters-leave-to {
   opacity: 0;
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .result-backdrop {
-    animation: none;
-    opacity: 0.96;
-  }
-  .result-title,
-  .result-score,
   .collision,
   .won {
     animation: none;
   }
+
   .player,
   .ghost,
   .characters-enter-active,
