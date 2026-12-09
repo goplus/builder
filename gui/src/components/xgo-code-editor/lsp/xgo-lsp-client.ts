@@ -31,7 +31,7 @@ import type { Files as SpxlsFiles, MessageID, RequestMessage, ResponseMessage, N
 import { xgoGetInputSlots, xgoGetProperties, xgoRenameResources } from './spxls/commands'
 import { xgoPropertyRenamedNotification } from './spxls/notifications'
 import { isDocumentLinkForResourceReference, parseDocumentLinkForDefinition } from './spxls/methods'
-import type { WorkerHandler } from './worker'
+import type { InitializeMessage, WorkerHandler } from './worker'
 
 interface IConnectionWithFiles extends IConnection {
   sendFiles(files: SpxlsFiles): void
@@ -45,9 +45,9 @@ function isServerNotInitializedError(error: unknown): error is ResponseError {
 /** Connection between LS client and server when the server runs in a Web Worker. */
 class WorkerConnection implements IConnectionWithFiles {
   private worker: WorkerHandler
-  constructor(classFrameworkConfig: string) {
+  constructor(options: Omit<InitializeMessage, 'type'>) {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-    this.worker.postMessage({ type: 'initialize', classFrameworkConfig })
+    this.worker.postMessage({ type: 'initialize', ...options })
   }
   sendMessage(message: RequestMessage | NotificationMessage) {
     this.worker.postMessage({ type: 'lsp', message })
@@ -193,14 +193,15 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   }
 
   init() {
-    this.connection = new WorkerConnection(
-      serializeGoxMod({
+    this.connection = new WorkerConnection({
+      classFrameworkConfig: serializeGoxMod({
         // Omit the xgo version directive because the bundled WASM determines the running XGo version.
         xgoVersion: null,
         // Each editor project uses one class framework. Only its registration is sent to the server.
         projects: [this.project.classFramework]
-      })
-    )
+      }),
+      unsupportedImports: this.project.unsupportedImports
+    })
     this.addDisposer(
       watchEffect(async (cleanUp) => {
         const signal = getCleanupSignal(cleanUp)

@@ -6,12 +6,19 @@ import { serializeGoxMod, type ClassFramework } from '@/utils/xgo/gox-mod'
 import { XGoLanguageClient } from './spxls/client'
 import type { Files } from './spxls'
 import { xgoPropertyRenamedNotification } from './spxls/notifications'
-import type { MainMessage, WorkerMessage } from './worker'
+import type { InitializeMessage, MainMessage, WorkerMessage } from './worker'
 
 export async function startWorker(
   initialSources: Record<string, string>,
-  classFramework: ClassFramework | null = null,
-  completionItemCapabilities: lsp.CompletionClientCapabilities['completionItem'] = {}
+  {
+    classFramework = null,
+    unsupportedImports,
+    completionItemCapabilities = {}
+  }: {
+    classFramework?: ClassFramework | null
+    unsupportedImports?: InitializeMessage['unsupportedImports']
+    completionItemCapabilities?: lsp.CompletionClientCapabilities['completionItem']
+  } = {}
 ) {
   const incoming = new EventTarget()
   const outgoing = new EventTarget()
@@ -62,6 +69,7 @@ export async function startWorker(
   )
   send({
     type: 'initialize',
+    unsupportedImports,
     classFrameworkConfig: serializeGoxMod({
       xgoVersion: null,
       projects: classFramework == null ? [] : [classFramework]

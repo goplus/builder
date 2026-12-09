@@ -13,7 +13,10 @@ describe('Tutorial language server Worker', () => {
       'onStart => {\nshowPrelude ["A", "B"], "Next"\nshowPrelude "A", "Start"\nshowMessage "Hint", "Next"\nshowVideo "intro", "Start"\n}\n'
     const source = 'var title = "hello"\nonStart => { showMessage title }\n'
     const textDocument = { uri: 'file:///main_course.gox' }
-    const { request, setFiles } = await startWorker({ 'main_course.gox': source }, tutorialClassFramework)
+    const { request, setFiles } = await startWorker(
+      { 'main_course.gox': source },
+      { classFramework: tutorialClassFramework }
+    )
     const diagnostics = () => request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
     expect((await diagnostics()).items).toContainEqual(expect.objectContaining({ ...textDocument, items: [] }))
     const hover = await request<lsp.Hover>('textDocument/hover', { textDocument, position: { line: 1, character: 16 } })

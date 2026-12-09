@@ -11,6 +11,7 @@ export type { ClassFramework } from '@/utils/xgo/gox-mod'
 export interface IXGoProject {
   /** Class framework metadata for this project */
   classFramework: ClassFramework
+  unsupportedImports?: string[]
   /** List paths of all code files in this project */
   getCodeFiles(): string[]
   /** Get the code owner for a code file path (for TextDocument creation and display name) */

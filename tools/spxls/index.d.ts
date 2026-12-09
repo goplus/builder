@@ -37,6 +37,12 @@ export interface XGoLanguageServerOptions {
    * An omitted or empty `Uint8Array` uses only embedded data. The server copies the supplied bytes.
    */
   pkgDataZip?: Uint8Array
+
+  /**
+   * Package paths that workspace source files cannot import directly.
+   * Precompiled dependencies and framework imports can still load these packages.
+   */
+  unsupportedImports?: string[]
 }
 
 declare global {

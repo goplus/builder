@@ -8,7 +8,15 @@
 declare const self: DedicatedWorkerGlobalScope
 
 import '@/assets/wasm/wasm_exec.js'
-import type { Files, Message, NotificationMessage, RequestMessage, ResponseMessage, XGoLanguageServer } from './spxls'
+import type {
+  Files,
+  Message,
+  NotificationMessage,
+  RequestMessage,
+  ResponseMessage,
+  XGoLanguageServer,
+  XGoLanguageServerOptions
+} from './spxls'
 
 const languageServerWasmUrl = new URL('@/assets/wasm/spxls.wasm', import.meta.url).href
 const packageDataZipUrl = new URL('@/assets/wasm/spxls-pkgdata.zip', import.meta.url).href
@@ -29,7 +37,7 @@ export type LSPMessage<M extends Message> = {
 export type InitializeMessage = {
   type: 'initialize'
   classFrameworkConfig: string
-}
+} & Pick<XGoLanguageServerOptions, 'unsupportedImports'>
 
 /** Message that worker send to main thread. */
 export type WorkerMessage = LSPMessage<ResponseMessage | NotificationMessage>
@@ -64,7 +72,7 @@ type LSState =
       startAt: number
     }
 
-function main(classFrameworkConfig: string) {
+function main({ classFrameworkConfig, unsupportedImports }: InitializeMessage) {
   let files: Files = {}
   let lsState: LSState
 
@@ -80,6 +88,7 @@ function main(classFrameworkConfig: string) {
       (message) => scope.postMessage({ type: 'lsp', message }),
       {
         classFrameworkConfig,
+        unsupportedImports,
         pkgDataZip: new Uint8Array(packageDataZip)
       }
     )
@@ -150,6 +159,6 @@ function main(classFrameworkConfig: string) {
   startLS()
 }
 
-scope.addEventListener('message', (event: MessageEvent<InitializeMessage>) => main(event.data.classFrameworkConfig), {
+scope.addEventListener('message', (event: MessageEvent<InitializeMessage>) => main(event.data), {
   once: true
 })

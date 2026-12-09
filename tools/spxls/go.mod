@@ -38,3 +38,6 @@ replace github.com/goplus/builder/tools/runstate => ../runstate
 replace github.com/goplus/builder/tools/tutorial => ../tutorial
 
 replace github.com/goplus/builder/tools/xgoexec => ../xgoexec
+
+// Switch to the upstream version after goplus/xgolsw#454 is merged.
+replace github.com/goplus/xgolsw => github.com/nighca/goxlsw v0.0.0-20261209040515-502fede66f50
