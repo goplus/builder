@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { ActionException } from '@/utils/exception'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { unzip, zip, type Unzipped } from '@/utils/zip'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
@@ -698,6 +699,51 @@ describe('importing a course series', () => {
       else expect(failure).toBe(ctrl.signal.reason)
     }
   )
+
+  it('reports an unconfirmed example project without marking rollback done while removing earlier examples', async () => {
+    const server = mockServer()
+    const file = archive('/editor/source/moon')
+    file.projects = [
+      { owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } },
+      { owner: 'source', name: 'mars', project: { metadata: { type: ProjectType.Game }, files: {} } }
+    ]
+    vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
+      const result = server.addProject(params.name, params as Partial<ProjectData>)
+      if (params.name === 'mars') throw new Error('lost receipt')
+      return result
+    })
+    const onProgress = vi.fn()
+    await expect(importCourseSeriesFile(file, { ...options, onProgress })).rejects.toThrow('curator/mars')
+    expect([...server.projects.keys()]).toEqual(['mars'])
+    expect(server.series.size).toBe(0)
+    expect(onProgress).not.toHaveBeenCalledWith({ step: 'undo', done: 1, total: 1, files: null })
+  })
+
+  it('reports cancellation after cleanup when an aborted upload fails with ActionException', async () => {
+    const server = mockServer()
+    const file = archive()
+    file.courses.push(file.courses[0])
+    const ctrl = new AbortController()
+    const onProgress = vi.fn()
+    const upload = vi.mocked(saveFiles).getMockImplementation()!
+    vi.mocked(saveFiles)
+      .mockImplementationOnce(upload)
+      .mockImplementationOnce(async () => {
+        ctrl.abort(new Error('Cancelled by user'))
+        throw new ActionException(new DOMException('Aborted', 'AbortError'), {
+          en: 'Failed to save file',
+          zh: '保存文件失败'
+        })
+      })
+
+    const failure = await importCourseSeriesFile(file, { ...options, signal: ctrl.signal, onProgress }).catch(
+      (error) => error
+    )
+    expect(failure).toBe(ctrl.signal.reason)
+    expect(server.projects.size).toBe(0)
+    expect(server.series.size).toBe(0)
+    expect(onProgress).toHaveBeenLastCalledWith({ step: 'undo', done: 1, total: 1, files: null })
+  })
 
   it('creates the first release for a Guided course without a starting path', async () => {
     mockServer()
