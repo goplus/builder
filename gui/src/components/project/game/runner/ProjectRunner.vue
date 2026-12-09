@@ -53,8 +53,7 @@ type RunnerFiles = {
 }
 
 interface RunnerIframeWindow extends Window {
-  xbuilder_set_ai_interaction_api_endpoint: (endpoint: string) => void
-  xbuilder_set_ai_interaction_api_token_provider: (provider: () => Promise<string>) => void
+  xbuilder_set_ai_interaction_transport: (transport: HostHTTPTransport | null) => void
   xbuilder_set_ai_description: (description: string) => void
   /** Set the current logged-in username, injected into the spx runtime before running. */
   xbuilder_set_username: (username: string) => void
@@ -150,6 +149,8 @@ type State =
 <script setup lang="ts">
 import { throttle } from 'lodash'
 import { computed, onBeforeUnmount, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
+import { mergeSignals } from '@/utils/disposable'
+import { createHostHTTPTransport, type HostHTTPTransport } from '@/utils/hosthttp'
 import { timeout, untilNotNull } from '@/utils/utils'
 import { ProgressCollector, ProgressReporter, type Progress } from '@/utils/progress'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
@@ -168,7 +169,6 @@ import { parseSpxLog, type SpxExecutionLocation, type SpxLog } from './spx-log'
 
 const runnerBaseUrl = getProjectRunnerBaseUrl()
 const runnerUrl = new URL(`${runnerBaseUrl}/runner.html`, import.meta.url).href
-const aiInteractionEndpoint = client.urlFor('/ai-interaction').toString()
 const assetURLs = getProjectRunnerAssetURLs()
 
 const props = defineProps<{ project: GameProject; trackExecutionLocation?: boolean }>()
@@ -234,6 +234,7 @@ function handleIframeWindow(iframeWindow: RunnerIframeWindow) {
     iframeWindow.onEngineCrash((err: string) => {
       state.value = { type: 'failed', err }
       capture(err, 'ProjectRunner engine crash')
+      runCtrl?.abort(new Cancelled('engine crash'))
       reloadIframe() // The engine crashed and failed to recover by itself, so we reload the iframe.
     })
     engineInitPromise = iframeWindow.initEngine(assetURLs, { logLevel: logLevels.LOG_LEVEL_ERROR, useProfiler: false })
@@ -278,25 +279,10 @@ async function reloadIframe() {
   }
 }
 
-async function prepareAIInteraction(
-  project: GameProject,
-  iframeWindow: RunnerIframeWindow,
-  reporter: ProgressReporter,
-  signal?: AbortSignal
-) {
-  const isUsingAIInteraction = isProjectUsingAIInteraction(project)
-  if (!isUsingAIInteraction) {
-    reporter.report(1)
-    return
-  }
-  const aiDescription = await project.ensureAIDescription(false, signal)
-  if (engineInitPromise == null) throw new Error('engineInitPromise expected')
-  await engineInitPromise
-  iframeWindow.xbuilder_set_ai_description(aiDescription)
-  iframeWindow.xbuilder_set_ai_interaction_api_endpoint(aiInteractionEndpoint)
-  iframeWindow.xbuilder_set_ai_interaction_api_token_provider(async () => (await signedIn.ensureAccessToken()) ?? '')
+async function prepareAIInteraction(project: GameProject, reporter: ProgressReporter, signal: AbortSignal) {
+  const description = isProjectUsingAIInteraction(project) ? await project.ensureAIDescription(false, signal) : null
   reporter.report(1)
-  return
+  return description
 }
 
 const audioPlayerRegistered = registerPlayer(() => {
@@ -346,15 +332,16 @@ async function runInternal(ctrl: AbortController) {
     const initGameReporter = collector.getSubReporter({ en: 'Initializing project...', zh: '初始化项目中...' }, 5)
     const startGameReporter = collector.getSubReporter({ en: 'Starting project...', zh: '启动项目中...' }, 5)
 
-    const files = props.project.exportFiles()
-    const projectKey = props.project.key
+    const project = props.project
+    const files = project.exportFiles()
+    const projectKey = project.key
 
     const iframeWindow = await untilNotNull(runnerIframeWindowRef, ctrl.signal)
     iframeLoadReporter.report(1)
 
     if (engineInitPromise == null) throw new Error('engineInitPromise expected')
 
-    await Promise.all([
+    const [, aiDescription] = await Promise.all([
       Promise.all([
         engineInitPromise.then(() => initEngineReporter.report(1)),
         loadFiles(files, getProjectDataReporter, ctrl.signal)
@@ -364,10 +351,28 @@ async function runInternal(ctrl: AbortController) {
         ctrl.signal.throwIfAborted()
         initGameReporter.report(1)
       }),
-      prepareAIInteraction(props.project, iframeWindow, prepareAIInteractionReporter, ctrl.signal)
+      prepareAIInteraction(project, prepareAIInteractionReporter, ctrl.signal)
     ])
 
     await uiUpdated(ctrl.signal)
+
+    if (aiDescription != null) {
+      const transport = createHostHTTPTransport({
+        baseUrl: client.urlFor(''),
+        getAccessToken: () => signedIn.ensureAccessToken(),
+        allowedRequests: [
+          { method: 'POST', path: '/ai-interaction/turns' },
+          { method: 'POST', path: '/ai-interaction/archives' }
+        ]
+      })
+      iframeWindow.xbuilder_set_ai_description(aiDescription)
+      iframeWindow.xbuilder_set_ai_interaction_transport({
+        request: (method, path, body, signal) =>
+          transport.request(method, path, body, mergeSignals(signal, ctrl.signal))
+      })
+    } else {
+      iframeWindow.xbuilder_set_ai_interaction_transport(null)
+    }
 
     // Inject the current logged-in username into the spx runtime before running.
     // Some projects (e.g. Scratch-converted ones) rely on Scratch's `username` capability.

@@ -64,6 +64,7 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_ai_interaction_transport: () => {},
       xbuilder_set_project_key: () => {},
       onGameError: () => {},
       onGameExit: () => {},
@@ -99,6 +100,7 @@ describe('ProjectRunner', () => {
           await nextTick()
         },
         xbuilder_set_username: () => {},
+        xbuilder_set_ai_interaction_transport: () => {},
         xbuilder_set_project_key: (key: string) => keys.push(key),
         onGameError: () => {},
         onGameExit: () => {},

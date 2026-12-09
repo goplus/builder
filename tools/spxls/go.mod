@@ -38,3 +38,5 @@ replace github.com/goplus/builder/tools/runstate => ../runstate
 replace github.com/goplus/builder/tools/tutorial => ../tutorial
 
 replace github.com/goplus/builder/tools/xgoexec => ../xgoexec
+
+replace github.com/goplus/builder/tools/hosthttp => ../hosthttp
