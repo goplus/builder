@@ -117,7 +117,7 @@ const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQueryV2({
 const session = sessionQueryRet.data
 const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
 const editorQuery = followQuery(() => gameEditor.value?.initQuery)
-watch(editorQuery.data, (editor) => session.value?.setCodeEditor(editor))
+watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([

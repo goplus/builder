@@ -1,4 +1,5 @@
 import { capture, DefaultException } from '@/utils/exception'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { getCourseSeries } from '@/apis/course-series'
 import { deleteProject, parseProjectFullName } from '@/apis/project'
 import type { DeleteCourseSeries } from '@/stores/course-series'
@@ -13,7 +14,12 @@ export async function deleteCourseSeriesWithCourses(courseSeriesID: string, dele
   const results = await Promise.allSettled(
     courses.map(async (fullName) => {
       const { owner, project } = parseProjectFullName(fullName)
-      await deleteProject(owner, project)
+      try {
+        await deleteProject(owner, project)
+      } catch (error) {
+        if (error instanceof ApiException && error.code === ApiExceptionCode.errorNotFound) return
+        throw error
+      }
     })
   )
   const failures = results.filter((result) => result.status === 'rejected')

@@ -382,6 +382,7 @@ export async function importCourseSeriesFile(
   const createdCourses: ImportedProject[] = []
   const createdExamples: ImportedProject[] = []
   let unconfirmedCourse: string | null = null
+  let unconfirmedExample: string | null = null
   // A suffix chosen for a collision should not take a name explicitly requested later in the file.
   const requestedNames = new Set([
     ...archive.projects.map(({ name }) => name.toLowerCase()),
@@ -448,11 +449,9 @@ export async function importCourseSeriesFile(
         } catch (readError) {
           if (apiError(readError, ApiExceptionCode.errorNotFound)) throw error
         }
-        if (type !== ProjectType.Game) unconfirmedCourse = `${owner}/${name}`
-        throw new ActionException(error, {
-          en: `Could not confirm creation of ${owner}/${name}. Check the project before importing again.`,
-          zh: `无法确认项目 ${owner}/${name} 是否已创建。请先检查项目再决定是否重新导入。`
-        })
+        if (type === ProjectType.Game) unconfirmedExample = `${owner}/${name}`
+        else unconfirmedCourse = `${owner}/${name}`
+        throw error
       }
       const record: ImportedProject = {
         id: project.id,
@@ -566,6 +565,7 @@ export async function importCourseSeriesFile(
     // A retained Guided course may still link to its imported Game. Undo the dependents first.
     if (kept.length === 0) kept.push(...(await removeProjects(createdExamples)))
     else kept.push(...createdExamples.map(({ owner, name }) => `${owner}/${name}`))
+    if (unconfirmedExample != null) kept.push(unconfirmedExample)
     if (target == null) {
       try {
         const fresh = await getCourseSeries(destination.id)
@@ -578,7 +578,7 @@ export async function importCourseSeriesFile(
     if (kept.length === 0) {
       options.onProgress?.({ step: 'undo', done: 1, total: 1, files: null })
       // Different transports can reject differently on abort. Once cleanup is complete, report the original cancellation.
-      if (!(error instanceof ActionException)) signal?.throwIfAborted()
+      signal?.throwIfAborted()
       throw error
     }
     throw new ActionException(error, {
