@@ -55,9 +55,20 @@ const AMBIENCE_PROMPT_PATTERN = /风|雨|森林|海浪|环境|氛围|鸟|溪|夜
 
 const voicePreviewCache = new Map<string, VoicePreview>()
 
+export let soundGenDemoEnabled = false
+
+export function setSoundGenDemoEnabled(enabled: boolean) {
+  soundGenDemoEnabled = enabled
+}
+
 /** Returns true when `project` is the unauthenticated `/editor/~demo/sound-lab` preview project. */
 export function isSoundDemoProject(project: SpxProject | null | undefined): boolean {
   return project != null && project.owner == null && project.name === 'sound-lab'
+}
+
+/** Returns true when sound enrichment and generation should use local demo simulation instead of backend APIs. */
+export function shouldUseSoundDemo(project: SpxProject | null | undefined): boolean {
+  return soundGenDemoEnabled || isSoundDemoProject(project)
 }
 
 function delayWithAbort(ms: number, signal: AbortSignal): Promise<void> {

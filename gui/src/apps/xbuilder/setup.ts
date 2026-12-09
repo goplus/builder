@@ -6,6 +6,7 @@ import { accountOAuthClientForXBuilder } from '@/apis/account/oauth'
 import { cloudHelpers } from '@/models/common/cloud'
 import { initSignedIn } from '@/stores/user'
 import { configureApp, setup } from '@/setup'
+import { setSoundGenDemoEnabled } from '@/components/asset/gen/sound/samples'
 import { provideDisableAIGC } from '@/components/asset/preprocessing/config'
 import { provideCommunityConfig } from '@/components/community/config'
 import { provideProjectConfig } from '@/components/project/config'
@@ -13,6 +14,8 @@ import { provideProjectConfig } from '@/components/project/config'
 import * as env from './env'
 
 export function setupXBuilder() {
+  // Demo: simulate sound prompt enrichment and audio generation when backend sound endpoints are not deployed.
+  setSoundGenDemoEnabled(env.soundGenDemoEnabled)
   client.setBaseUrl(env.apiBaseUrl)
   accountOAuthClientForXBuilder.setBaseUrl(env.apiBaseUrl + '/account')
   cloudHelpers.setConfig({

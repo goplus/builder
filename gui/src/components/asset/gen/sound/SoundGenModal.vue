@@ -20,7 +20,7 @@ import leftBottomBgUrl from '../common/phase-settings-left-bottom-bg.png'
 import rightTopBgUrl from '../common/phase-settings-right-top-bg.png'
 import SoundTakeCard from './SoundTakeCard.vue'
 import { derivePromptBaseName, useSoundPreviewPlayer } from './audio-preview'
-import { enrichDemoSoundSettings, generateSoundTakes, isSoundDemoProject, type Sample } from './samples'
+import { enrichDemoSoundSettings, generateSoundTakes, shouldUseSoundDemo, type Sample } from './samples'
 
 const props = withDefaults(
   defineProps<{
@@ -109,7 +109,7 @@ const handleEnrich = useMessageHandle(
     enriching.value = true
 
     try {
-      const enrichedSettings = isSoundDemoProject(props.project)
+      const enrichedSettings = shouldUseSoundDemo(props.project)
         ? await enrichDemoSoundSettings(trimmed, i18n.lang.value, controller.signal)
         : await enrichSoundSettings(
             trimmed,
@@ -161,7 +161,7 @@ const generate = useMessageHandle(
           if (controller.signal.aborted) return
           results.value[index] = markRaw(sample)
         },
-        { demo: isSoundDemoProject(props.project) }
+        { demo: shouldUseSoundDemo(props.project) }
       )
     } catch (error) {
       if (controller.signal.aborted) return

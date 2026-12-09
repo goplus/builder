@@ -33,7 +33,7 @@ import SpeechVoiceCascader, {
   type SpeechVoiceCategory
 } from './SpeechVoiceCascader.vue'
 import { derivePromptBaseName, useSoundPreviewPlayer } from './audio-preview'
-import { generateSoundTakes, getVoicePreview, isSoundDemoProject, type Sample } from './samples'
+import { generateSoundTakes, getVoicePreview, shouldUseSoundDemo, type Sample } from './samples'
 
 const props = withDefaults(
   defineProps<{
@@ -141,7 +141,7 @@ const generate = useMessageHandle(
           if (controller.signal.aborted) return
           results.value[index] = markRaw(sample)
         },
-        { demo: isSoundDemoProject(props.project) }
+        { demo: shouldUseSoundDemo(props.project) }
       )
     } catch (error) {
       if (controller.signal.aborted) return

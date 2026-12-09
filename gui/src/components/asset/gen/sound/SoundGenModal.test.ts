@@ -764,16 +764,52 @@ describe('SpeechGenModal (Text to Speech)', () => {
     expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
     expect(mockGenerateSoundTakes.mock.calls[0][4]).toEqual({ demo: true })
   })
+
+  it('uses local demo mode on signed-in projects when soundGenDemoEnabled is active on preview builds', async () => {
+    const { setSoundGenDemoEnabled } = await import('./samples')
+    setSoundGenDemoEnabled(true)
+    try {
+      const signedInProject = {
+        owner: 'alice',
+        name: 'my-game',
+        sounds: []
+      } as unknown as SpxProject
+
+      mockEnrichDemoSoundSettings.mockResolvedValue({
+        name: '清脆金币',
+        description: '清脆金币，起音干脆利落，尾音短促干净，时长约1.5秒。'
+      })
+      mockGenerateSoundTakes.mockResolvedValue([makeSample(1.5), makeSample(1.5), makeSample(1.5), makeSample(1.5)])
+
+      const soundWrapper = mountSoundModal(signedInProject)
+      await soundWrapper.get('textarea').setValue('清脆金币')
+      const soundSubmit = soundWrapper.findAll('button').find((b) => b.text() === '生成')!
+      await soundSubmit.trigger('click')
+      await flushPromises()
+
+      expect(mockEnrichDemoSoundSettings).toHaveBeenCalledTimes(1)
+      expect(mockEnrichSoundSettings).not.toHaveBeenCalled()
+
+      await soundSubmit.trigger('click')
+      await flushPromises()
+      expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+      expect(mockGenerateSoundTakes.mock.calls[0][4]).toEqual({ demo: true })
+    } finally {
+      setSoundGenDemoEnabled(false)
+    }
+  })
 })
 
 describe('samples demo helpers', () => {
-  afterEach(() => {
+  afterEach(async () => {
+    const actualSamples = await vi.importActual<typeof import('./samples')>('./samples')
+    actualSamples.setSoundGenDemoEnabled(false)
     vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
-  it('identifies only unauthenticated sound-lab projects as demo and enriches music/ambience/effect prompts locally', async () => {
+  it('identifies demo projects or preview demo flag and enriches music/ambience/effect prompts locally', async () => {
     const actualSamples = await vi.importActual<typeof import('./samples')>('./samples')
     vi.useFakeTimers()
     expect(actualSamples.isSoundDemoProject(null)).toBe(false)
@@ -782,6 +818,10 @@ describe('samples demo helpers', () => {
     expect(actualSamples.isSoundDemoProject({ owner: undefined, name: 'sound-lab' } as unknown as SpxProject)).toBe(
       true
     )
+    expect(actualSamples.shouldUseSoundDemo({ owner: 'alice', name: 'my-game' } as unknown as SpxProject)).toBe(false)
+    actualSamples.setSoundGenDemoEnabled(true)
+    expect(actualSamples.shouldUseSoundDemo({ owner: 'alice', name: 'my-game' } as unknown as SpxProject)).toBe(true)
+    actualSamples.setSoundGenDemoEnabled(false)
 
     const ctrl = new AbortController()
     const pMusic = actualSamples.enrichDemoSoundSettings('欢快的森林背景音乐', 'zh', ctrl.signal)
