@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
@@ -48,6 +48,13 @@ const videoPreviewKey = computed(() => {
   const gen = props.gen
   return gen.name + ':' + (gen.video != null ? gen.video.name : '')
 })
+const videoReady = ref(false)
+watch(
+  () => props.gen.video,
+  () => {
+    videoReady.value = false
+  }
+)
 </script>
 
 <template>
@@ -64,6 +71,7 @@ const videoPreviewKey = computed(() => {
         :key="videoPreviewKey"
         :video="gen.video"
         :frames-config="gen.framesConfig"
+        @ready="videoReady = true"
         @update:frames-config="gen.setFramesConfig($event)"
       />
       <GenLoading v-if="gen.finishState.status === 'running'" cover>
@@ -78,13 +86,11 @@ const videoPreviewKey = computed(() => {
         {{ $t(gen.finishState.error.userMessage) }}
       </UIError>
     </PreviewWithCheckerboardBg>
-    <GenLoading cover :visible="gen.generateVideoState.status === 'running'">
-      {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
-      {{
-        gen.generateVideoState.status === 'running' && gen.generateVideoState.timeLeft != null
-          ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft))
-          : ''
-      }}
+    <GenLoading cover :visible="gen.generateVideoState.status === 'running' || (gen.video != null && !videoReady)">
+      <template v-if="gen.generateVideoState.status === 'running'">
+        {{ $t({ en: 'Generating animation...', zh: '正在生成动画...' }) }}
+        {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
+      </template>
     </GenLoading>
   </GenPreview>
   <AnimationDetail

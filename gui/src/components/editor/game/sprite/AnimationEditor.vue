@@ -103,7 +103,7 @@ export class AnimationsEditorState {
       capture(new Error(`Animation with name "${name}" not found`))
       return
     }
-    if (this.selected?.id !== animation.id) this.select(animation.id)
+    this.select(animation.id)
   }
 }
 </script>

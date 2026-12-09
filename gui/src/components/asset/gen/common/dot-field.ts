@@ -1,6 +1,6 @@
 import { onScopeDispose, ref } from 'vue'
 
-export type LoadingDot = { x: number; y: number; radius: number; alpha: number }
+type LoadingDot = { x: number; y: number; radius: number; alpha: number }
 
 export const dotFramesPerSecond = 30
 const defaultCellSize = 20

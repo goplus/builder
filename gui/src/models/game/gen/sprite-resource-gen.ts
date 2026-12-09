@@ -1,4 +1,3 @@
-import { nanoid } from 'nanoid'
 import { reactive, watch } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { I18n } from '@/utils/i18n'
@@ -54,7 +53,6 @@ type StoredCurrent =
   | { type: 'animation'; config: RawAnimationGenConfig }
 
 export type StoredSpriteResourceGen = {
-  id: string
   spriteId: string
   suggested: boolean
   boundStates: State[]
@@ -118,9 +116,7 @@ export class SpriteResourceGen extends Disposable {
     /** Whether this generation was auto-suggested after sprite creation. */
     readonly suggested = false,
     /** Sprite animation states to bind automatically when an animation generation finishes. */
-    readonly boundStates: State[] = [],
-    /** Stable identifier used for storage paths, routing, and undo/redo selection continuity. */
-    readonly id = nanoid()
+    readonly boundStates: State[] = []
   ) {
     super()
     this.spriteId = gen.sprite.id
@@ -128,6 +124,11 @@ export class SpriteResourceGen extends Disposable {
     const reactiveThis = reactive(this) as this
     reactiveThis.observe()
     return reactiveThis
+  }
+
+  /** Stable identifier used for storage paths, routing, and undo/redo selection continuity. */
+  get id() {
+    return this.gen.id
   }
 
   /** Whether any enrichment, generation, or finishing work is currently running. */
@@ -250,7 +251,6 @@ export class SpriteResourceGen extends Disposable {
     const versions = this.versions.map((version, i) => exportVersion(version, `${basePath}/versions/${i}`, files))
     return [
       {
-        id: this.id,
         spriteId: this.spriteId,
         suggested: this.suggested,
         boundStates: this.boundStates,
@@ -270,30 +270,30 @@ export class SpriteResourceGen extends Disposable {
     stored: StoredSpriteResourceGen,
     files: Files
   ) {
-    if (typeof stored.id !== 'string' || stored.id === '') {
+    const id = stored.current?.config?.id
+    if (typeof id !== 'string' || id === '') {
       throw new Error('id expected in sprite resource gen config')
     }
-    const basePath = assetsPathFor(stored.id)
+    const versions = Array.isArray(stored.versions) ? stored.versions.map((version) => loadVersion(version, files)) : []
+    const basePath = assetsPathFor(id)
     let gen: Gen
-    if (stored.current?.type === 'costume') {
+    if (stored.current.type === 'costume') {
       gen = CostumeGen.load(i18n, owner, project, stored.current.config, files, basePath)
-    } else if (stored.current?.type === 'animation') {
+    } else if (stored.current.type === 'animation') {
       gen = AnimationGen.load(i18n, owner, project, stored.current.config, files, basePath)
     } else {
-      throw new Error(`invalid current generation in sprite resource gen ${stored.id}`)
+      throw new Error(`invalid current generation in sprite resource gen ${id}`)
     }
     const item = new SpriteResourceGen(
       gen,
       Boolean(stored.suggested),
-      Array.isArray(stored.boundStates) ? stored.boundStates : [],
-      stored.id
+      Array.isArray(stored.boundStates) ? stored.boundStates : []
     )
-    if (Array.isArray(stored.versions)) {
-      for (const version of stored.versions) item.versions.push(loadVersion(version, files))
-    }
+    item.versions.push(...versions)
     const storedIndex =
       typeof stored.index === 'number' && Number.isFinite(stored.index) ? Math.trunc(stored.index) : -1
-    item.index = Math.min(Math.max(storedIndex, -1), item.versions.length - 1)
+    const index = Math.min(Math.max(storedIndex, -1), item.versions.length - 1)
+    item.index = !item.busy && !item.hasMedia && index >= 0 ? -1 : index
     return item
   }
 }

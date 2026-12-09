@@ -206,6 +206,7 @@ export class AnimationGen extends Disposable {
       throw new Error('cannot regenerate video while extracting frames')
     }
     this.resetFinishState()
+    this.resetExtractFramesTask()
     this.setVideo(null)
     this.setFramesConfig(null)
     this.resetGenerateVideoTasks()

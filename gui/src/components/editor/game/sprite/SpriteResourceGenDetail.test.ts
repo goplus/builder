@@ -1,10 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { h, ref } from 'vue'
-import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
-import { initDayjs } from '@/setup/dayjs'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled, DefaultException } from '@/utils/exception'
+import { initDayjs } from '@/setup/dayjs'
+import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile } from '@/models/common/test'

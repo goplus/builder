@@ -108,19 +108,25 @@ export class GenState extends Disposable {
     return this.sprites.length > 0 || this.backdrops.length > 0 || this.spriteResources.gens.length > 0
   }
 
-  clear() {
+  private clear() {
     this.sprites.splice(0).forEach((gen) => gen.dispose())
     this.backdrops.splice(0).forEach((gen) => gen.dispose())
     this.spriteResources.clear()
   }
 
   async load(files: Files): Promise<void> {
+    if (this.isDisposed) return
     this.clear()
     const [loadedSprites, loadedBackdrops] = await Promise.all([
       SpriteGen.loadAll(this.i18n, this.project, files),
       BackdropGen.loadAll(this.i18n, this.project, files),
       this.spriteResources.load(files)
     ])
+    if (this.isDisposed) {
+      loadedSprites.forEach((gen) => gen.dispose())
+      loadedBackdrops.forEach((gen) => gen.dispose())
+      return
+    }
     loadedSprites.forEach((gen) => this.addSprite(gen))
     loadedBackdrops.forEach((gen) => this.addBackdrop(gen))
   }

@@ -57,11 +57,11 @@ function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchS
     currentTime.value = video.currentTime * 1000
   })
 
-  // Keep preview time inside the current play range when the range changes.
+  // Keep preview time inside the current play range when the range or video changes.
   watch(
-    rangeRef,
-    (newRange) => {
-      if (newRange == null || videoRef.value == null) return
+    [rangeRef, videoRef, duration],
+    ([newRange, video]) => {
+      if (newRange == null || video == null) return
       if (currentTime.value >= newRange.start && currentTime.value < newRange.end) return
       seek(newRange.start)
     },
@@ -73,7 +73,8 @@ function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchS
     (video, _, onCleanup) => {
       if (video == null) return
       const handleLoadedMetadata = () => {
-        duration.value = Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : 0
+        duration.value =
+          Number.isFinite(video.duration) && video.duration > 0 ? Math.round(video.duration * 1000) : null
       }
       video.addEventListener('loadedmetadata', handleLoadedMetadata)
       const handleSeeked = () => flushPendingSeek(video)
@@ -134,7 +135,7 @@ function useTick(fn: () => void) {
 </script>
 
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, toValue, watch, type Ref, type WatchSource } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type Ref, type WatchSource } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
 import { untilNotNull } from '@/utils/utils'
@@ -237,7 +238,6 @@ watch(
 )
 
 const trackInnerRef = ref<HTMLDivElement | null>(null)
-const dragTarget = ref<DragTarget | null>(null)
 // Shows nudge animation on mount, hides after first user hover or focus
 const shouldNudge = ref(true)
 
@@ -280,17 +280,26 @@ type Dragging = {
 
 // TODO: Check if we can reuse `useDraggable` from utils
 
-let dragging: Dragging | null = null
+const draggingRef = shallowRef<Dragging | null>(null)
 
 function stopDragging() {
-  dragging = null
-  dragTarget.value = null
+  draggingRef.value = null
   window.removeEventListener('pointermove', handleDragMove)
   window.removeEventListener('pointerup', handleDragEnd)
   window.removeEventListener('pointercancel', handleDragEnd)
 }
 
 onScopeDispose(stopDragging)
+
+watch(
+  () => props.showControls,
+  (visible) => {
+    if (!visible) {
+      stop()
+      stopDragging()
+    }
+  }
+)
 
 function getTimeFromPointer(clientX: number, rect: DOMRect, duration: number) {
   if (rect.width <= 0) return 0
@@ -306,7 +315,7 @@ function getPreviewTimeForDragTarget(target: Exclude<DragTarget, 'preview'>) {
 
 function handleDragStart(target: DragTarget, e: PointerEvent) {
   // Ignore extra pointerdowns (for example from multi-touch) until the current drag finishes.
-  if (dragging != null) return
+  if (draggingRef.value != null) return
   const rect = trackInnerRef.value?.getBoundingClientRect() ?? null
   if (rect == null || rect.width <= 0) return
   const videoDuration = videoDurationRef.value
@@ -314,10 +323,9 @@ function handleDragStart(target: DragTarget, e: PointerEvent) {
   const handle = e.currentTarget as HTMLElement
   handle.setPointerCapture(e.pointerId)
   shouldNudge.value = false
-  dragTarget.value = target
   const wasPlaying = isPlaying.value
   stop()
-  dragging = {
+  const dragging: Dragging = {
     target,
     pointerId: e.pointerId,
     rect,
@@ -325,9 +333,10 @@ function handleDragStart(target: DragTarget, e: PointerEvent) {
     initialTime: target === 'start' ? cutStartRef.value : cutEndRef.value,
     wasPlaying
   }
+  draggingRef.value = dragging
   if (target === 'preview') {
     const time = getTimeFromPointer(e.clientX, dragging.rect, videoDuration)
-    seek(clamp(time, cutStartRef.value, cutEndRef.value))
+    seek(clamp(time, cutStartRef.value, Math.max(cutStartRef.value, cutEndRef.value - 1)))
   } else {
     seek(getPreviewTimeForDragTarget(target))
   }
@@ -338,12 +347,13 @@ function handleDragStart(target: DragTarget, e: PointerEvent) {
 }
 
 function handleDragMove(e: PointerEvent) {
+  const dragging = draggingRef.value
   if (dragging == null || e.pointerId !== dragging.pointerId) return
   const videoDuration = videoDurationRef.value
   if (videoDuration == null) return
   if (dragging.target === 'preview') {
     const time = getTimeFromPointer(e.clientX, dragging.rect, videoDuration)
-    seek(clamp(time, cutStartRef.value, cutEndRef.value))
+    seek(clamp(time, cutStartRef.value, Math.max(cutStartRef.value, cutEndRef.value - 1)))
     return
   }
   // Move the original cut boundary by the pointer displacement to preserve the grab offset.
@@ -357,6 +367,7 @@ function handleDragMove(e: PointerEvent) {
 }
 
 function handleDragEnd(e: PointerEvent) {
+  const dragging = draggingRef.value
   if (dragging == null || e.pointerId !== dragging.pointerId) return
   const { target, wasPlaying } = dragging
   stopDragging()
@@ -516,7 +527,7 @@ function formatTime(timeInMs: number) {
               <button
                 v-radar="{ name: 'start-marker', desc: 'Drag to adjust start time of extracted segment' }"
                 class="segment-marker left"
-                :class="{ dragging: dragTarget === 'start' }"
+                :class="{ dragging: draggingRef?.target === 'start' }"
                 type="button"
                 role="slider"
                 :aria-valuemin="0"
@@ -532,7 +543,7 @@ function formatTime(timeInMs: number) {
               <button
                 v-radar="{ name: 'end-marker', desc: 'Drag to adjust end time of extracted segment' }"
                 class="segment-marker right"
-                :class="{ dragging: dragTarget === 'end' }"
+                :class="{ dragging: draggingRef?.target === 'end' }"
                 type="button"
                 role="slider"
                 :aria-valuemin="Math.min(videoDurationRef, cutStartRef + minDuration) / 1000"

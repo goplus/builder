@@ -58,9 +58,8 @@ const animationLoadingMounted = ref(false)
 watch(
   [() => props.item, () => phase.value.status, videoReady],
   ([item, status, ready], [previousItem]) => {
-    if (item !== previousItem || status === 'failed') animationLoadingMounted.value = false
-    else if (status === 'running') animationLoadingMounted.value = true
-    else if (ready) animationLoadingMounted.value = false
+    if (status === 'running') animationLoadingMounted.value = true
+    else if (item !== previousItem || status === 'failed' || ready) animationLoadingMounted.value = false
   },
   { immediate: true }
 )
@@ -149,7 +148,7 @@ const canFinish = computed(
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
-  return props.item.index < 0
+  return props.item.index < 0 || !props.item.hasMedia
     ? { en: 'Not generated', zh: '未生成' }
     : { en: `Version ${props.item.index + 1}`, zh: `第 ${props.item.index + 1} 版` }
 })
@@ -159,7 +158,14 @@ const backToCurrentVersion = computed(() =>
 </script>
 
 <template>
-  <div class="flex flex-[1_1_0] min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto bg-grey-200 p-4">
+  <div
+    v-radar="{
+      name: 'sprite-resource-gen-detail',
+      desc: `Detail view of the selected generation \u0022${gen.name}\u0022`,
+      attrs: { name: gen.name }
+    }"
+    class="flex flex-[1_1_0] min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto bg-grey-200 p-4"
+  >
     <div class="flex h-8 w-full flex-none items-center justify-between">
       <template v-if="item.versions.length > 0">
         <div class="flex items-center gap-2">
@@ -172,7 +178,7 @@ const backToCurrentVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="item.busy || item.index < 0"
+                :disabled="item.busy || finishing || item.index < 0"
                 @click="item.previousVersion()"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4" /></template>
@@ -191,7 +197,7 @@ const backToCurrentVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="item.busy || item.index >= item.versions.length - 1"
+                :disabled="item.busy || finishing || item.index >= item.versions.length - 1"
                 @click="item.nextVersion()"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4 rotate-180" /></template>
@@ -205,7 +211,7 @@ const backToCurrentVersion = computed(() =>
             type="white"
             class="border-transparent! bg-transparent flex-none"
             size="medium"
-            :disabled="item.busy"
+            :disabled="item.busy || finishing"
             @click="discard"
             >{{ $t({ en: 'Discard', zh: '放弃' }) }}</UIButton
           >
@@ -213,7 +219,7 @@ const backToCurrentVersion = computed(() =>
             v-radar="{ name: 'finish-generation', desc: 'Apply and add this version to the sprite' }"
             type="primary"
             size="medium"
-            :disabled="item.busy || !canFinish"
+            :disabled="item.busy || finishing || !canFinish"
             :loading="handleFinish.isLoading.value"
             @click="handleFinish.fn"
             >{{ $t({ en: 'Apply', zh: '采用' }) }}</UIButton
@@ -257,7 +263,7 @@ const backToCurrentVersion = computed(() =>
               {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
             </template>
           </GenLoading>
-          <GenLoading v-if="gen.finishState.status === 'running'" cover>{{
+          <GenLoading v-if="finishing" cover>{{
             $t(
               gen instanceof CostumeGen
                 ? { en: 'Saving costume...', zh: '正在保存造型...' }

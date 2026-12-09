@@ -76,7 +76,7 @@ export class SpriteResourceGens extends Disposable {
     )
   }
 
-  owner(sprite: Sprite): SpriteResourceOwner {
+  private owner(sprite: Sprite): SpriteResourceOwner {
     const project = this.project
     const pending = (type: typeof CostumeGen | typeof AnimationGen) => this.gensFor(sprite, type).map((g) => g.gen)
     return {
@@ -181,6 +181,7 @@ export class SpriteResourceGens extends Disposable {
         onUndo: () => this.restoreGen(archived),
         onRedo: () => {
           archived = this.archiveGen(id)
+          void archived?.item.gen.cancel()
         }
       }
       return await history.doAction(
@@ -259,14 +260,17 @@ export class SpriteResourceGens extends Disposable {
   }
 
   async load(files: Files) {
+    if (this.isDisposed) return
     this.clear()
     const index = files[indexPath]
     if (index == null) return
     let configs: unknown
     try {
-      configs = await toConfig(index)
+      configs = await toConfig(index, this.getSignal())
+      if (this.isDisposed) return
       if (!Array.isArray(configs)) throw new Error('Invalid sprite resource generations index')
     } catch (err) {
+      if (this.isDisposed) return
       capture(err, 'Failed to load sprite resource generations')
       return
     }

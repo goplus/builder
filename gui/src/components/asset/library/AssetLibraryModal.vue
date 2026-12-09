@@ -28,6 +28,16 @@ import { useQuery } from '@/utils/query'
 import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
 import { type GameProject } from '@/models/game/project'
 import {
+  asset2Backdrop,
+  asset2Sound,
+  asset2Sprite,
+  humanizeAssetType,
+  type AssetModel
+} from '@/models/game/common/asset'
+import type { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import {
   UITextInput,
   UIPagination,
   UIButton,
@@ -38,16 +48,6 @@ import {
   UIModalClose,
   useConfirmDialog
 } from '@/components/ui'
-import {
-  asset2Backdrop,
-  asset2Sound,
-  asset2Sprite,
-  humanizeAssetType,
-  type AssetModel
-} from '@/models/game/common/asset'
-import type { Sprite } from '@/models/game/sprite'
-import { SpriteGen } from '@/models/game/gen/sprite-gen'
-import { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
 import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
