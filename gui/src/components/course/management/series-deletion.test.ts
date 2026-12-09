@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { deleteProject } from '@/apis/project'
 import type { CourseSeries } from '@/apis/course-series'
 import { deleteCourseSeriesWithCourses } from './series-deletion'
@@ -45,6 +46,20 @@ describe('deleteCourseSeriesWithCourses', () => {
       userMessage: { en: expect.stringContaining('2 of 3 courses were deleted') }
     })
     expect(deleteCourseSeries).not.toHaveBeenCalled()
+  })
+
+  it('ignores courses that were already deleted and still deletes the series', async () => {
+    deleteCourse.mockImplementation(async (_owner, name) => {
+      if (name === 'two') {
+        throw new ApiException(ApiExceptionCode.errorNotFound, 'not found', {
+          req: new Request('https://example.test/projects/alice/two')
+        })
+      }
+    })
+
+    await deleteCourseSeriesWithCourses('39', deleteCourseSeries)
+
+    expect(deleteCourseSeries).toHaveBeenCalledWith('39')
   })
 
   it('deletes an empty series', async () => {

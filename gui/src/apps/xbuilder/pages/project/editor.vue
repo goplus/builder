@@ -35,13 +35,8 @@ const projectQuery = useQueryV2({
 function syncProjectRoute(project: ProjectIdentifier) {
   const { params, query, hash } = router.currentRoute.value
   const { ownerNameInput, projectNameInput } = params
-  if (
-    typeof ownerNameInput === 'string' &&
-    typeof projectNameInput === 'string' &&
-    isSameProjectIdentifier(project, { owner: ownerNameInput, name: projectNameInput })
-  ) {
-    return
-  }
+  if (typeof ownerNameInput !== 'string' || typeof projectNameInput !== 'string') return
+  if (isSameProjectIdentifier(project, { owner: ownerNameInput, name: projectNameInput })) return
   return router.replace({ params: getProjectEditorRouteParams(params, project), query, hash })
 }
 
