@@ -6,7 +6,7 @@
     <TutorialsBanner />
 
     <CenteredWrapper
-      v-radar="{ name: 'course-series-list', desc: 'Scroll to view the courses' }"
+      v-radar="{ name: 'course-series-list', desc: 'Scroll to view the course series' }"
       class="mt-10 mb-15 flex-1 flex flex-col items-center"
       :style="{ '--num-in-row': numInRow }"
     >
@@ -14,7 +14,7 @@
       <ListResultWrapper :query-ret="courseSeriesQuery" :height="height">
         <template #empty>
           <UIEmpty size="extra-large">
-            {{ $t({ en: 'No courses available', zh: '没有可用的课程' }) }}
+            {{ $t({ en: 'No course series available', zh: '没有可用的课程系列' }) }}
           </UIEmpty>
         </template>
         <template #default="{ data }">
@@ -37,7 +37,7 @@ import { computed } from 'vue'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 
-import { listTutorialCourses } from '@/apis/course-series'
+import { listCourseSeries } from '@/apis/course-series'
 
 import { UIEmpty, UIPagination, useResponsive } from '@/components/ui'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
@@ -66,7 +66,7 @@ const pageTotal = computed(() => Math.ceil((courseSeriesQuery.data.value?.total 
 
 const courseSeriesQuery = useQuery({
   queryFn: (ctx) =>
-    listTutorialCourses(
+    listCourseSeries(
       {
         pageIndex: page.value,
         pageSize: pageSize.value,
@@ -76,8 +76,8 @@ const courseSeriesQuery = useQuery({
       ctx.signal
     ),
   failureSummaryMessage: {
-    en: 'Failed to load course',
-    zh: '加载课程失败'
+    en: 'Failed to load course series',
+    zh: '加载课程系列失败'
   }
 })
 </script>

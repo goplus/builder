@@ -8,7 +8,7 @@ import { GuidedCourseProject } from '@/models/guided-course/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
-import type { LessonIdentifier } from '../tutorial'
+import type { CourseIdentifier } from '../tutorial'
 import { tagName as tutorialCourseSuccessTagName } from './TutorialCourseSuccess.vue'
 import { tutorialCourseAbandonDismissal, tutorialCourseAbandonPrediction } from './tutorial-course-abandon'
 
@@ -37,15 +37,15 @@ export class GuidedTutorial {
     private copilot: Copilot,
     private router: Router,
     private routeReadiness: ReadinessScope,
-    private currentCourseRef: WritableComputedRef<LessonIdentifier | null>
+    private currentCourseRef: WritableComputedRef<CourseIdentifier | null>
   ) {}
 
-  get currentLesson() {
+  get currentCourse() {
     return this.currentCourseRef.value
   }
 
   /** Whether the learner has not interacted in the Copilot session of the current course. */
-  isCurrentLessonInInitialState(): boolean {
+  isCurrentCourseInInitialState(): boolean {
     const session = this.copilot.currentSession
     return session == null || !isGuidedTutorialTopic(session.topic) || !session.userInteracted
   }
@@ -58,7 +58,7 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterLesson(courseData: ProjectSerialized<Metadata>, courseID: string, signal: AbortSignal): Promise<void> {
+  async enterCourse(courseData: ProjectSerialized<Metadata>, seriesID: string, signal: AbortSignal): Promise<void> {
     const course = new GuidedCourseProject()
     course.disposeOnSignal(signal)
     await course.load(courseData, signal)
@@ -68,7 +68,7 @@ export class GuidedTutorial {
     const topic = this.generateTopic(course)
     try {
       this.copilot.endCurrentSession()
-      this.currentCourseRef.value = { owner, name, courseID }
+      this.currentCourseRef.value = { owner, name, seriesID }
       this.abandonPredictionCountRef.value = 0
 
       if (course.entrypoint) {
@@ -89,7 +89,7 @@ export class GuidedTutorial {
       )
     } catch (error) {
       console.error('Failed to enter course:', error)
-      this.endCurrentLesson()
+      this.endCurrentCourse()
       throw error
     }
   }
@@ -211,7 +211,7 @@ This is an example for messages between you and the user in a course:
     }
   }
 
-  endCurrentLesson() {
+  endCurrentCourse() {
     this.copilot.close()
     this.copilot.endCurrentSession()
     this.currentCourseRef.value = null

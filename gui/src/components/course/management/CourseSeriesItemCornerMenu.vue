@@ -1,9 +1,9 @@
 <script lang="ts" setup>
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { UIDropdown, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
 
 defineProps<{
-  courseSeries: TutorialCourse
+  courseSeries: CourseSeries
 }>()
 
 const emit = defineEmits<{
@@ -16,7 +16,7 @@ const emit = defineEmits<{
   <UIDropdown trigger="click" placement="bottom-end">
     <template #trigger>
       <div
-        v-radar="{ name: 'course-series-menu', desc: 'Click to open the actions for the course' }"
+        v-radar="{ name: 'course-series-menu', desc: 'Click to open the actions for the course series' }"
         class="corner-menu h-8 w-8 cursor-pointer flex items-center justify-center rounded-full bg-grey-100 text-grey-800 transition-all duration-100 hover:bg-primary-main hover:text-grey-100"
         @click.stop.prevent
       >

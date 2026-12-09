@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 // Register page-test mocks before loading modules that use them.
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import * as fileUtils from '@/utils/file'
-import { getTutorialCourse, listAllTutorialCourseLessons } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
 import {
   getProject,
   ProjectExtraSettingsSource,
@@ -215,9 +215,9 @@ describe('editor project selection', () => {
       let finishProject!: (project: ProjectData) => void
       vi.mocked(getProject).mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
       let failSeries!: (error: Error) => void
-      vi.mocked(getTutorialCourse).mockImplementationOnce(() => new Promise((_, reject) => (failSeries = reject)))
+      vi.mocked(getCourseSeries).mockImplementationOnce(() => new Promise((_, reject) => (failSeries = reject)))
 
-      const { wrapper, router } = await mountPages('/editor/alice/lesson?course=space')
+      const { wrapper, router } = await mountPages('/editor/alice/lesson?series=space')
       const navbar = wrapper.get(overlayNavbar).element
       const loading = wrapper.getComponent(UIDetailedLoading)
       finishProject({
@@ -240,7 +240,7 @@ describe('editor project selection', () => {
                 'project/assets/index.json': 'data:application/json,%7B%7D'
               }
       })
-      await vi.waitFor(() => expect(getTutorialCourse).toHaveBeenCalled())
+      await vi.waitFor(() => expect(getCourseSeries).toHaveBeenCalled())
       expect(wrapper.get(overlayNavbar).element).toBe(navbar)
       expect(navbar.textContent).not.toContain('First steps')
       expect(navbar.querySelector('.auto-save-state-icon')).toBeNull()
@@ -255,8 +255,8 @@ describe('editor project selection', () => {
       const { editing, series } = wrapper.getComponent(CourseEditorNavbar).props()
       const nextSeries = { ...series!, id: 'another-series' }
       let finishSeries!: (value: typeof nextSeries) => void
-      vi.mocked(getTutorialCourse).mockImplementationOnce(() => new Promise((resolve) => (finishSeries = resolve)))
-      await router.push({ query: { course: nextSeries.id } })
+      vi.mocked(getCourseSeries).mockImplementationOnce(() => new Promise((resolve) => (finishSeries = resolve)))
+      await router.push({ query: { series: nextSeries.id } })
       await vi.waitFor(() => expect(wrapper.get(overlayNavbar).isVisible()).toBe(true))
       finishSeries(nextSeries)
       await vi.waitFor(() => expect(wrapper.getComponent(CourseEditorNavbar).props('series')?.id).toBe(nextSeries.id))
@@ -400,7 +400,7 @@ describe('editor project selection', () => {
         const { metadata: stored } = await cloud.cloudHelpers.load(metadata.owner!, metadata.name!)
         return { metadata: { ...stored, ...metadata, latestRelease: null, revision: stored.revision + 1 }, files }
       })
-      const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?course=space')
+      const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?series=space')
       const trigger = '[aria-label="Course list button"]'
       await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
       const pathInput = () => wrapper.get<HTMLInputElement>('input[placeholder="/sprites/Lita/code"]')
@@ -417,7 +417,7 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(landing()).toBeDefined())
       landing()!.click()
       await vi.waitFor(() =>
-        expect(router.currentRoute.value.fullPath).toBe('/editor/alice/project-landing?course=space')
+        expect(router.currentRoute.value.fullPath).toBe('/editor/alice/project-landing?series=space')
       )
       if (type === ProjectType.PlaygroundCourse) {
         await vi.waitFor(() => expect(pathInput().element.value).toBe(''))
@@ -436,8 +436,8 @@ describe('editor project selection', () => {
         'prompt.md': 'data:text/plain,prompt'
       }
     })
-    const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?course=space')
-    const startPath = '/project/alice/project-first-flight/start?course=space'
+    const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?series=space')
+    const startPath = '/project/alice/project-first-flight/start?series=space'
     const navigate = vi.fn()
     router.beforeEach((to) => {
       navigate(to.fullPath)
@@ -459,12 +459,12 @@ describe('editor project selection', () => {
         'prompt.md': 'data:text/plain,prompt'
       }
     })
-    const { wrapper, router } = await mountPages('/editor/alice/lesson?course=space')
+    const { wrapper, router } = await mountPages('/editor/alice/lesson?series=space')
     const courseList = () => wrapper.find('[aria-label="Course list button"]')
     await vi.waitFor(() => expect(courseList().exists()).toBe(true))
     expect(wrapper.find('[aria-label="Preview button"]').exists()).toBe(false)
     expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea').element.value).toBe('prompt')
-    expect(getTutorialCourse).toHaveBeenCalledWith('space', expect.any(AbortSignal))
+    expect(getCourseSeries).toHaveBeenCalledWith('space', expect.any(AbortSignal))
     await router.replace({ query: {} })
     await vi.waitFor(() => {
       expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea').element.value).toBe('prompt')
@@ -476,7 +476,7 @@ describe('editor project selection', () => {
     await signIn()
     const invalidateCourses = vi.fn()
     vi.spyOn(courseSeriesStore, 'useCourseChangesInSeries').mockReturnValue({ invalidateCourses })
-    const path = '/editor/alice/first-flight?course=space#editor'
+    const path = '/editor/alice/first-flight?series=space#editor'
     const initialCover = 'data:image/png;base64,AQ=='
     const updatedCover = 'kodo://test/new-cover.png'
     const coverPreview = 'data:image/png;base64,Ag=='
@@ -496,8 +496,8 @@ describe('editor project selection', () => {
       }
     }
     vi.mocked(getProject).mockResolvedValue(course)
-    vi.mocked(listAllTutorialCourseLessons).mockResolvedValue([course])
-    vi.mocked(getTutorialCourse).mockResolvedValue({
+    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue([course])
+    vi.mocked(getCourseSeries).mockResolvedValue({
       ...course,
       id: 'space',
       kind: 'playground',
@@ -518,7 +518,7 @@ describe('editor project selection', () => {
       url === updatedCover ? coverPreview : url
     )
 
-    const { wrapper, router } = await mountPages('/editor/ALICE/FIRST-FLIGHT?course=space#editor')
+    const { wrapper, router } = await mountPages('/editor/ALICE/FIRST-FLIGHT?series=space#editor')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
     await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('First flight'))
     expect(invalidateCourses).not.toHaveBeenCalled()
@@ -592,7 +592,7 @@ describe('editor project selection', () => {
     vi.mocked(createProjectRelease).mockResolvedValue({ id: 'release', projectRevision: 20 } as Awaited<
       ReturnType<typeof createProjectRelease>
     >)
-    const editorPath = '/editor/alice/lesson?course='
+    const editorPath = '/editor/alice/lesson?series='
     const { wrapper, router } = await mountPages(editorPath)
     const publish = '[aria-label="Publish button"]'
     const modal = '[aria-label="Course publish modal"]'
@@ -603,7 +603,7 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Change cover button"]').exists()).toBe(true))
     expect(wrapper.find(makePrivate).exists()).toBe(false)
     await projectMenu.trigger('click')
-    expect(getTutorialCourse).not.toHaveBeenCalled()
+    expect(getCourseSeries).not.toHaveBeenCalled()
     await wrapper.get(publish).trigger('click')
     await vi.waitFor(() => expect(wrapper.get(modal).text()).toContain('make this private course public'))
     const dialog = wrapper.get(modal)

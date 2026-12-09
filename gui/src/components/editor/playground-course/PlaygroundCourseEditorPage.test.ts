@@ -4,7 +4,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { createResolvedQueryRet } from '@/utils/query'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { ProjectType } from '@/apis/project'
 import { makeProject as makeProjectData } from '@/apis/project-test'
 import { cloudHelpers } from '@/models/common/cloud'
@@ -55,7 +55,7 @@ async function makeProject(id: string) {
   return project
 }
 
-function makeSeries(): TutorialCourse {
+function makeSeries(): CourseSeries {
   const courseProjects = ['first', 'second'].map((name) => ({
     ...makeProjectData(name),
     type: ProjectType.PlaygroundCourse
@@ -90,7 +90,7 @@ function deferred<T>() {
 
 async function mountPreview(
   project: PlaygroundCourseProject,
-  series?: TutorialCourse,
+  series?: CourseSeries,
   copilot = new Copilot(new InMemorySkillRegistry())
 ) {
   useCreateEditing.mockReturnValue((workingProject: PlaygroundCourseProject) => ({

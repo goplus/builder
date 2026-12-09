@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { client } from './common'
 import {
-  addTutorialCourse,
-  deleteTutorialCourse,
-  getTutorialCourse,
-  listAllTutorialCourseLessons,
-  listTutorialCourses,
-  listSignedInUserTutorialCourses,
-  updateTutorialCourse,
-  type TutorialCourse
+  addCourseSeries,
+  deleteCourseSeries,
+  getCourseSeries,
+  listAllCourseSeriesCourses,
+  listCourseSeries,
+  listSignedInUserCourseSeries,
+  updateCourseSeries,
+  type CourseSeries
 } from './course-series'
 
-function makeSeries(kind: TutorialCourse['kind']): TutorialCourse {
+function makeSeries(kind: CourseSeries['kind']): CourseSeries {
   return {
     id: 'series/a',
     owner: 'teacher',
@@ -27,7 +27,7 @@ function makeSeries(kind: TutorialCourse['kind']): TutorialCourse {
   }
 }
 
-function makeApiSeries({ courses, units, ...series }: TutorialCourse) {
+function makeApiSeries({ courses, units, ...series }: CourseSeries) {
   return { ...series, lessons: courses, units: units.map(({ courses, ...unit }) => ({ ...unit, lessons: courses })) }
 }
 
@@ -35,19 +35,19 @@ describe('Course Series APIs', () => {
   afterEach(() => vi.restoreAllMocks())
 
   it.each(['guided', 'playground'] as const)(
-    'loads a %s series with an encoded ID and ordered lesson project full names',
+    'loads a %s series with an encoded ID and ordered project full names',
     async (kind) => {
       const series = makeSeries(kind)
       const get = vi.spyOn(client, 'get').mockResolvedValue(makeApiSeries(series))
       const signal = new AbortController().signal
-      await expect(getTutorialCourse(series.id, signal)).resolves.toEqual(series)
+      await expect(getCourseSeries(series.id, signal)).resolves.toEqual(series)
       expect(get).toHaveBeenCalledWith('/tutorials/courses/series%2Fa', undefined, { signal })
     }
   )
 
   it.each([
-    { list: listTutorialCourses, path: '/tutorials/courses' },
-    { list: listSignedInUserTutorialCourses, path: '/tutorials/user/courses' }
+    { list: listCourseSeries, path: '/tutorials/courses' },
+    { list: listSignedInUserCourseSeries, path: '/tutorials/user/courses' }
   ])('loads a page from $path with both series kinds', async ({ list, path }) => {
     const result = { total: 10, data: [makeSeries('guided'), makeSeries('playground')] }
     const get = vi.spyOn(client, 'get').mockResolvedValue({ ...result, data: result.data.map(makeApiSeries) })
@@ -57,7 +57,7 @@ describe('Course Series APIs', () => {
     expect(get).toHaveBeenCalledWith(path, params, { signal })
   })
 
-  it('sends ordered lessons and units when creating a series', async () => {
+  it('sends ordered lesson project names and units when creating a series', async () => {
     const series = makeSeries('guided')
     const { kind, title, thumbnail, description, courses, order, units } = series
     const response = makeApiSeries(series)
@@ -65,7 +65,7 @@ describe('Course Series APIs', () => {
     const signal = new AbortController().signal
 
     await expect(
-      addTutorialCourse({ kind, title, thumbnail, description, courses, order, units }, signal)
+      addCourseSeries({ kind, title, thumbnail, description, courses, order, units }, signal)
     ).resolves.toEqual(series)
     expect(post).toHaveBeenCalledWith(
       '/tutorials/user/courses',
@@ -80,15 +80,15 @@ describe('Course Series APIs', () => {
     const path = '/tutorials/courses/series%2Fa'
     const signal = new AbortController().signal
 
-    await updateTutorialCourse(series.id, { title: 'New title' }, signal)
+    await updateCourseSeries(series.id, { title: 'New title' }, signal)
     expect(patch).toHaveBeenLastCalledWith(path, { title: 'New title' }, { signal })
-    await updateTutorialCourse(series.id, { courses: [], units: [] }, signal)
+    await updateCourseSeries(series.id, { courses: [], units: [] }, signal)
     expect(patch).toHaveBeenLastCalledWith(path, { lessons: [], units: [] }, { signal })
   })
 
   it('deletes a project-backed series by its encoded ID', async () => {
     const remove = vi.spyOn(client, 'delete').mockResolvedValue(undefined)
-    await deleteTutorialCourse('series/a')
+    await deleteCourseSeries('series/a')
     expect(remove).toHaveBeenCalledWith('/tutorials/courses/series%2Fa')
   })
 
@@ -98,7 +98,7 @@ describe('Course Series APIs', () => {
       .mockResolvedValueOnce({ data: [{ name: 'b' }], total: 2 })
       .mockResolvedValueOnce({ data: [{ name: 'a' }], total: 2 })
     const signal = new AbortController().signal
-    expect(await listAllTutorialCourseLessons('series/a', signal)).toEqual([{ name: 'b' }, { name: 'a' }])
+    expect(await listAllCourseSeriesCourses('series/a', signal)).toEqual([{ name: 'b' }, { name: 'a' }])
     expect(get.mock.calls).toEqual([
       ['/tutorials/courses/series%2Fa/lessons', { pageIndex: 1, pageSize: 100 }, { signal }],
       ['/tutorials/courses/series%2Fa/lessons', { pageIndex: 2, pageSize: 100 }, { signal }]
