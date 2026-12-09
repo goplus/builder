@@ -8,15 +8,15 @@ import { ProgressReporter } from '@/utils/progress'
 import { unzip, zip, type Unzipped, type Zippable } from '@/utils/zip'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import {
-  addTutorialCourse,
-  deleteTutorialCourse,
-  getTutorialCourse,
-  listSignedInUserTutorialCourses,
-  updateTutorialCourse,
+  addCourseSeries,
+  deleteCourseSeries,
+  getCourseSeries,
+  listSignedInUserCourseSeries,
+  updateCourseSeries,
   courseSeriesDescriptionMaxLength,
   courseSeriesTitleMaxLength,
   courseSeriesUnitTitleMaxLength,
-  type TutorialCourse
+  type CourseSeries
 } from '@/apis/course-series'
 import {
   addProject,
@@ -89,7 +89,7 @@ function checkType(project: ProjectSerialized, expected: ProjectType, label: str
 type ProjectAddress = { owner: string; name: string }
 
 export async function exportCourseSeriesFile(
-  series: TutorialCourse,
+  series: CourseSeries,
   { signal, onProgress }: CourseSeriesFileTaskOptions = {}
 ): Promise<globalThis.File> {
   signal?.throwIfAborted()
@@ -269,11 +269,11 @@ function requestRejected(error: unknown) {
   return error instanceof ApiException && error.code >= 40000 && error.code < 50000
 }
 
-function seriesFields({ title, description, thumbnail, order, units, courses }: TutorialCourse) {
+function seriesFields({ title, description, thumbnail, order, units, courses }: CourseSeries) {
   return { title, description, thumbnail, order, units, courses }
 }
 
-function unchanged(before: TutorialCourse, after: TutorialCourse) {
+function unchanged(before: CourseSeries, after: CourseSeries) {
   return before.updatedAt === after.updatedAt && isEqual(seriesFields(before), seriesFields(after))
 }
 
@@ -286,7 +286,7 @@ async function removeProjects(projects: (ImportedProject & { updatedAt?: string 
   try {
     for (let pageIndex = 1; ; pageIndex++) {
       const pageSize = 100
-      const { data, total } = await listSignedInUserTutorialCourses({ pageIndex, pageSize })
+      const { data, total } = await listSignedInUserCourseSeries({ pageIndex, pageSize })
       for (const series of data) for (const fullName of series.courses) referenced.add(fullName)
       if (pageIndex * pageSize >= total) break
     }
@@ -332,7 +332,7 @@ type ImportOptions = CourseSeriesFileTaskOptions & {
 export async function importCourseSeriesFile(
   archive: SeriesArchive,
   options: ImportOptions
-): Promise<{ series: TutorialCourse; retainedProjects: string[] }> {
+): Promise<{ series: CourseSeries; retainedProjects: string[] }> {
   const { target, owner, createReleases, signal } = options
   const { kind, title, description } = archive.series
   if (target != null && (target.series.owner !== owner || target.series.kind !== kind)) {
@@ -487,11 +487,11 @@ export async function importCourseSeriesFile(
   }
 
   signal?.throwIfAborted()
-  let destination: TutorialCourse
+  let destination: CourseSeries
   if (target != null) destination = target.series
   else {
     try {
-      destination = await addTutorialCourse({ ...fields, kind, courses: [] })
+      destination = await addCourseSeries({ ...fields, kind, courses: [] })
     } catch (error) {
       if (requestRejected(error)) throw error
       throw new ActionException(error, {
@@ -501,7 +501,7 @@ export async function importCourseSeriesFile(
     }
   }
 
-  let imported: TutorialCourse
+  let imported: CourseSeries
   let commitUncertain = false
   try {
     const examples = new Map<string, ImportedProject>()
@@ -529,7 +529,7 @@ export async function importCourseSeriesFile(
       return { id: nanoid(), title, courses: courseFullNames.slice(start, offset) }
     })
     const params = { ...fields, courses: courseFullNames, units }
-    const beforeWrite = await getTutorialCourse(destination.id, signal)
+    const beforeWrite = await getCourseSeries(destination.id, signal)
     if (!unchanged(destination, beforeWrite)) {
       throw new DefaultException({
         en: 'The destination series changed during the import. Review its current contents and try again.',
@@ -540,12 +540,12 @@ export async function importCourseSeriesFile(
     options.onProgress?.({ step: 'commit', done: 0, total: 0, files: null })
     // From this point a cancelled import could leave the series pointing to projects that rollback would delete.
     try {
-      imported = await updateTutorialCourse(destination.id, params)
+      imported = await updateCourseSeries(destination.id, params)
     } catch (error) {
       if (requestRejected(error)) throw error
       // A failed response can arrive after the write. Only the complete expected series confirms the commit.
       commitUncertain = true
-      const current = await getTutorialCourse(destination.id)
+      const current = await getCourseSeries(destination.id)
       if (!isEqual(seriesFields(current), params)) {
         // An unchanged destination confirms that our members were not installed. A different edit needs inspection.
         commitUncertain = !unchanged(destination, current)
@@ -568,8 +568,8 @@ export async function importCourseSeriesFile(
     else kept.push(...createdExamples.map(({ owner, name }) => `${owner}/${name}`))
     if (target == null) {
       try {
-        const fresh = await getTutorialCourse(destination.id)
-        if (unchanged(destination, fresh)) await deleteTutorialCourse(destination.id)
+        const fresh = await getCourseSeries(destination.id)
+        if (unchanged(destination, fresh)) await deleteCourseSeries(destination.id)
         else kept.push(`series ${destination.id}`)
       } catch (cleanupError) {
         if (!apiError(cleanupError, ApiExceptionCode.errorNotFound)) kept.push(`series ${destination.id}`)

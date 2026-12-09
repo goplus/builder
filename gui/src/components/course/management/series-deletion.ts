@@ -1,5 +1,5 @@
 import { capture, DefaultException } from '@/utils/exception'
-import { getTutorialCourse } from '@/apis/course-series'
+import { getCourseSeries } from '@/apis/course-series'
 import { deleteProject, parseProjectFullName } from '@/apis/project'
 import type { DeleteCourseSeries } from '@/stores/course-series'
 
@@ -9,7 +9,7 @@ import type { DeleteCourseSeries } from '@/stores/course-series'
  * than in no series. The series is read first, for the courses it holds now.
  */
 export async function deleteCourseSeriesWithCourses(courseSeriesID: string, deleteSeries: DeleteCourseSeries) {
-  const { courses } = await getTutorialCourse(courseSeriesID)
+  const { courses } = await getCourseSeries(courseSeriesID)
   const results = await Promise.allSettled(
     courses.map(async (fullName) => {
       const { owner, project } = parseProjectFullName(fullName)

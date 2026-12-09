@@ -1,10 +1,10 @@
 import { DefaultException } from '@/utils/exception'
 import type { ProjectIdentifier } from '@/utils/project-route'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
-import type { LessonIdentifier } from './tutorial'
+import type { CourseIdentifier } from './tutorial'
 
-export function requireCourseSeries(series: TutorialCourse | null): TutorialCourse {
+export function requireCourseSeries(series: CourseSeries | null): CourseSeries {
   if (series == null) {
     throw new DefaultException({
       en: 'open this course from its course series',
@@ -14,7 +14,7 @@ export function requireCourseSeries(series: TutorialCourse | null): TutorialCour
   return series
 }
 
-export function assertCourseInSeries(series: TutorialCourse, project: ProjectIdentifier) {
+export function assertCourseInSeries(series: CourseSeries, project: ProjectIdentifier) {
   if (!series.courses.includes(stringifyProjectFullName(project.owner, project.name))) {
     throw new DefaultException({
       en: 'This course does not belong to the selected series.',
@@ -23,13 +23,10 @@ export function assertCourseInSeries(series: TutorialCourse, project: ProjectIde
   }
 }
 
-export function getNextSeriesCourse(
-  series: TutorialCourse | null,
-  project: ProjectIdentifier
-): LessonIdentifier | null {
+export function getNextSeriesCourse(series: CourseSeries | null, project: ProjectIdentifier): CourseIdentifier | null {
   if (series == null) return null
   const index = series.courses.indexOf(stringifyProjectFullName(project.owner, project.name))
   if (index < 0 || index + 1 >= series.courses.length) return null
   const { owner, project: name } = parseProjectFullName(series.courses[index + 1])
-  return { owner, name, courseID: series.id }
+  return { owner, name, seriesID: series.id }
 }

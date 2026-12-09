@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 /**
- * Create a course, or edit its title, thumbnail and description. A new series starts empty: courses are created
+ * Create a course series, or edit its title, thumbnail and description. A new series starts empty: courses are created
  * in it from its page. Its order is decided by where it is dragged among the series.
  */
 import { computed } from 'vue'
@@ -8,10 +8,10 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind } from '@/apis/course-series'
 import {
-  addTutorialCourse,
+  addCourseSeries,
   courseSeriesDescriptionMaxLength,
   courseSeriesTitleMaxLength,
-  type TutorialCourse
+  type CourseSeries
 } from '@/apis/course-series'
 import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
 import type { File } from '@/models/common/file'
@@ -33,7 +33,7 @@ import { courseKindNames } from './kind'
 const props = defineProps<{
   visible: boolean
   /** The series to edit, or null to create one. */
-  courseSeries: TutorialCourse | null
+  courseSeries: CourseSeries | null
   /** The kind first chosen for a new series. */
   kind: CourseKind
   /** The `order` for a new series. */
@@ -42,12 +42,12 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [courseSeries: TutorialCourse]
+  resolved: [courseSeries: CourseSeries]
 }>()
 
 const i18n = useI18n()
 const m = useMessage()
-const updateTutorialCourse = useUpdateCourseSeries()
+const updateCourseSeries = useUpdateCourseSeries()
 
 const isEditMode = computed(() => props.courseSeries != null)
 
@@ -101,23 +101,23 @@ const handleSubmit = useMessageHandle(
     const thumbnail = await saveFile(file)
     if (props.courseSeries != null) {
       const updated = await m.withLoading(
-        updateTutorialCourse(props.courseSeries.id, { title, thumbnail, description }),
-        i18n.t({ en: 'Updating course', zh: '更新课程中' })
+        updateCourseSeries(props.courseSeries.id, { title, thumbnail, description }),
+        i18n.t({ en: 'Updating course series', zh: '更新课程系列中' })
       )
-      m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
+      m.success(i18n.t({ en: 'Course series updated', zh: '课程系列已更新' }))
       emit('resolved', updated)
       return
     }
     const created = await m.withLoading(
-      addTutorialCourse({ kind, title, thumbnail, description, order: props.order, courses: [] }),
-      i18n.t({ en: 'Creating course', zh: '创建课程中' })
+      addCourseSeries({ kind, title, thumbnail, description, order: props.order, courses: [] }),
+      i18n.t({ en: 'Creating course series', zh: '创建课程系列中' })
     )
-    m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
+    m.success(i18n.t({ en: 'Course series created', zh: '课程系列已创建' }))
     emit('resolved', created)
   },
   {
-    en: isEditMode.value ? 'Failed to update course' : 'Failed to create course',
-    zh: isEditMode.value ? '更新课程失败' : '创建课程失败'
+    en: isEditMode.value ? 'Failed to update course series' : 'Failed to create course series',
+    zh: isEditMode.value ? '更新课程系列失败' : '创建课程系列失败'
   }
 )
 
@@ -134,9 +134,13 @@ async function submit() {
 
 <template>
   <UIDrawer
-    :radar="{ name: 'course-series-drawer', desc: 'Drawer for creating or editing a course' }"
+    :radar="{ name: 'course-series-drawer', desc: 'Drawer for creating or editing a course series' }"
     :visible="visible"
-    :title="isEditMode ? $t({ en: 'Edit course', zh: '编辑课程' }) : $t({ en: 'Create course', zh: '新建课程' })"
+    :title="
+      isEditMode
+        ? $t({ en: 'Edit course series', zh: '编辑课程系列' })
+        : $t({ en: 'Create course series', zh: '新建课程系列' })
+    "
     @update:visible="handleClose"
   >
     <UIForm :form="form" @submit="submitIfIdle">
@@ -156,8 +160,8 @@ async function submit() {
       <UIFormItem path="title" :label="$t({ en: 'Title', zh: '标题' })">
         <UITextInput
           v-model:value="form.value.title"
-          v-radar="{ name: 'title-input', desc: 'Input for the course title' }"
-          :placeholder="$t({ en: 'Enter course title', zh: '请输入课程标题' })"
+          v-radar="{ name: 'title-input', desc: 'Input for the course series title' }"
+          :placeholder="$t({ en: 'Enter course series title', zh: '请输入课程系列标题' })"
         />
       </UIFormItem>
 
@@ -172,10 +176,10 @@ async function submit() {
       <UIFormItem path="description" :label="$t({ en: 'Description', zh: '描述' })">
         <UITextInput
           v-model:value="form.value.description"
-          v-radar="{ name: 'description-input', desc: 'Input for the course description' }"
+          v-radar="{ name: 'description-input', desc: 'Input for the course series description' }"
           type="textarea"
           :rows="4"
-          :placeholder="$t({ en: 'Enter course description', zh: '请输入课程描述' })"
+          :placeholder="$t({ en: 'Enter course series description', zh: '请输入课程系列描述' })"
         />
       </UIFormItem>
     </UIForm>
@@ -185,7 +189,7 @@ async function submit() {
         {{ $t({ en: 'Cancel', zh: '取消' }) }}
       </UIButton>
       <UIButton
-        v-radar="{ name: 'submit-button', desc: 'Click to save the course' }"
+        v-radar="{ name: 'submit-button', desc: 'Click to save the course series' }"
         type="primary"
         :loading="handleSubmit.isLoading.value"
         @click="submit"

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
@@ -8,7 +8,7 @@ import { courseSeriesItemHeight } from '@/components/course/card-layout'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
-  courseSeries: TutorialCourse
+  courseSeries: CourseSeries
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
@@ -40,8 +40,8 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
       <div class="mt-1 text-sm text-hint-2">
         {{
           $t({
-            en: `${courseSeries.courses.length} lesson${courseSeries.courses.length !== 1 ? 's' : ''}`,
-            zh: `${courseSeries.courses.length} 节课`
+            en: `${courseSeries.courses.length} course${courseSeries.courses.length !== 1 ? 's' : ''}`,
+            zh: `${courseSeries.courses.length} 个课程`
           })
         }}
       </div>

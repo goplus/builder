@@ -1,21 +1,21 @@
 <script lang="ts">
 import { onBeforeUnmount, onMounted, toValue, type WatchSource } from 'vue'
 import { useRouter } from 'vue-router'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { getCleanupSignal } from '@/utils/disposable'
 import { untilNotNull } from '@/utils/utils'
 import { findUnitIndexOfCourse, getSeriesUnits } from '@/components/tutorials/units'
 import { courseListRowsPerPage } from '@/components/tutorials/PagedCourseList.vue'
 
 /** On entry, locate the course from the hash in its unit or page, then clear the navigation hint. */
-function useCourseHashNavigation(courseSeries: WatchSource<TutorialCourse | null>, numInRow: WatchSource<number>) {
+function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>, numInRow: WatchSource<number>) {
   const router = useRouter()
   const signal = getCleanupSignal(onBeforeUnmount)
   onMounted(async () => {
     const hash = router.currentRoute.value.hash
-    if (!hash.startsWith('#lesson-')) return
+    if (!hash.startsWith('#course-')) return
     const series = await untilNotNull(courseSeries, signal)
-    const courseFullName = hash.slice('#lesson-'.length)
+    const courseFullName = hash.slice('#course-'.length)
     const query = { ...router.currentRoute.value.query }
     if (series.courses.includes(courseFullName)) {
       delete query.unit
@@ -56,13 +56,13 @@ import CommunityFooter from '@/components/community/footer/CommunityFooter.vue'
 import stageBg from '@/assets/images/stage-bg.svg'
 
 const props = defineProps<{
-  courseIdInput: string
+  courseSeriesIdInput: string
 }>()
 
 const tutorial = useTutorial()
 const ensureSignedIn = useEnsureSignedIn()
 
-const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseIdInput)
+const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput)
 
 const {
   data: seriesWithCourses,
@@ -78,7 +78,7 @@ usePageTitle(() => {
   if (courseSeries.value != null) {
     parts.push({ en: courseSeries.value.title, zh: courseSeries.value.title })
   }
-  parts.push({ en: 'Tutorial Course', zh: '课程' })
+  parts.push({ en: 'Course Series', zh: '课程系列' })
   return parts
 })
 
@@ -94,22 +94,22 @@ const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
 useCourseHashNavigation(courseSeries, numInRow)
 
 const { fn: handleCourseClick } = useMessageHandle(
-  async (event: MouseEvent, course: ProjectData, courseSeries: TutorialCourse) => {
+  async (event: MouseEvent, course: ProjectData, courseSeries: CourseSeries) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
     }
 
     event.preventDefault()
-    const courseIdentifier = { owner: course.owner, name: course.name, courseID: courseSeries.id }
-    const destination = tutorial.getLessonStartRoute(courseIdentifier)
+    const courseIdentifier = { owner: course.owner, name: course.name, seriesID: courseSeries.id }
+    const destination = tutorial.getCourseStartRoute(courseIdentifier)
     await ensureSignedIn({
       returnTo: destination,
       content: {
         en: 'Sign in to start learning this course.',
-        zh: '登录后即可开始学习这节课。'
+        zh: '登录后即可开始学习这节课程。'
       }
     })
-    return tutorial.startLesson(courseIdentifier)
+    return tutorial.startCourse(courseIdentifier)
   },
   {
     en: 'Failed to start course',
@@ -144,7 +144,7 @@ const { fn: handleCourseClick } = useMessageHandle(
             <div
               v-radar="{
                 name: 'course-series-details',
-                desc: 'Course description'
+                desc: 'Course series description'
               }"
               class="flex-auto overflow-auto"
             >
@@ -169,7 +169,7 @@ const { fn: handleCourseClick } = useMessageHandle(
             <!-- a tag are used for: link preview on hover, context menu support, and better accessibility -->
             <a
               :href="
-                tutorial.getLessonStartRoute({ owner: course.owner, name: course.name, courseID: courseSeries.id })
+                tutorial.getCourseStartRoute({ owner: course.owner, name: course.name, seriesID: courseSeries.id })
               "
               class="no-underline"
               @click="handleCourseClick($event, course, courseSeries)"

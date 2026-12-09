@@ -31,7 +31,7 @@ import CoursePlayground from '@/components/tutorials/playground/CoursePlayground
 import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
 import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
 import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
-import { getCourseManagementRoute, getTutorialCoursePageRoute } from '@/apps/xbuilder/router'
+import { getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import CourseActivityBar from './CourseActivityBar.vue'
 import CourseConfigDoc from './CourseConfigDoc.vue'
 import CourseResourceGrid from './CourseResourceGrid.vue'
@@ -73,8 +73,8 @@ const projectQuery = useQueryV2({
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
 useInvalidateSeriesCourses(() => projectQuery.data.value?.project ?? null)
-const courseID = useRouteQueryParamStr('course', '')
-const seriesQuery = useSeries(() => courseID.value || null, { mode: QueryMode.Snapshot })
+const seriesID = useRouteQueryParamStr('series', '')
+const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [session, series] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, seriesQuery)])
@@ -342,7 +342,7 @@ onUnmounted(() => {
             :to="
               series.owner === signedIn.username
                 ? getCourseManagementRoute(series.id)
-                : getTutorialCoursePageRoute(series.id)
+                : getCourseSeriesPageRoute(series.id)
             "
             >{{ series.title }}</RouterLink
           >

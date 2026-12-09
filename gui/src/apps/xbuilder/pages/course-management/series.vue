@@ -9,7 +9,7 @@ import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import { deleteProject, stringifyProjectFullName, type ProjectData } from '@/apis/project'
-import { getTutorialCourse, type TutorialCourse, type TutorialCourseUnit } from '@/apis/course-series'
+import { getCourseSeries, type CourseSeries, type CourseSeriesUnit } from '@/apis/course-series'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import {
   useCourseChangesInSeries,
@@ -66,10 +66,10 @@ import {
   updatedAtIndex
 } from '@/components/course/management/list-view'
 import { useListViewQuery } from '@/components/course/management/list-view-query'
-import { getLessonEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
+import { getCourseEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
 
 const props = defineProps<{
-  courseIdInput: string
+  courseSeriesIdInput: string
 }>()
 
 const i18n = useI18n()
@@ -77,15 +77,15 @@ const m = useMessage()
 const confirm = useConfirmDialog()
 const router = useRouter()
 const signedIn = useSignedIn()
-const updateTutorialCourse = useUpdateCourseSeries()
+const updateCourseSeries = useUpdateCourseSeries()
 const { invalidateCourses } = useCourseChangesInSeries()
-const deleteTutorialCourse = useDeleteCourseSeries()
+const deleteCourseSeries = useDeleteCourseSeries()
 const fileActions = useCourseSeriesFileActions()
 const invokeSeriesDrawer = useModal(CourseSeriesDrawer)
 const invokeCourseCreateModal = useModal(CourseCreateModal)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
-const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseIdInput, { mode: QueryMode.Snapshot })
+const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
 const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
 // Only the author's own series are managed here; another author's could be read but not changed.
 const isOwnSeries = computed(() => courseSeries.value != null && courseSeries.value.owner === signedIn.username)
@@ -139,7 +139,7 @@ const handleSorted = useMessageHandle(
     const reordered = placeReordered(courses.value, reorderedShown, (course) => course.id)
     try {
       await editCourses(reordered, async (edited) => {
-        await updateTutorialCourse(series.id, { courses: edited.map(fullName) })
+        await updateCourseSeries(series.id, { courses: edited.map(fullName) })
       })
     } catch (e) {
       refetch()
@@ -155,7 +155,7 @@ useDragSortable(shownCourses, listRef, {
 })
 
 /** The units as shown, which an edit changes before the server has them. */
-const { value: units, edit: editUnits } = useLocalEdits<TutorialCourseUnit[]>(
+const { value: units, edit: editUnits } = useLocalEdits<CourseSeriesUnit[]>(
   () => courseSeries.value?.units ?? [],
   seriesWrites
 )
@@ -197,11 +197,11 @@ const canDragUnitList = computed(() => shownUnitList.value.length === toUnitList
 
 const unitListRef = ref<HTMLElement>()
 
-async function writeUnits(series: TutorialCourse, edited: TutorialCourseUnit[]) {
+async function writeUnits(series: CourseSeries, edited: CourseSeriesUnit[]) {
   const params = toUnitsParams(edited, units.value)
   try {
     await editUnits(edited, async () => {
-      const saved = await updateTutorialCourse(series.id, params)
+      const saved = await updateCourseSeries(series.id, params)
       return saved.units
     })
   } catch (e) {
@@ -247,7 +247,7 @@ function askUnitTitle(action: { en: string; zh: string }, title = '') {
 }
 
 const handleAddUnit = useMessageHandle(
-  async (series: TutorialCourse) => {
+  async (series: CourseSeries) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
     // The courses as shown, in an order a reorder still being written may have given them, go into the first unit.
     const courseFullNames = courses.value.map(fullName)
@@ -257,7 +257,7 @@ const handleAddUnit = useMessageHandle(
 ).fn
 
 const handleRenameUnit = useMessageHandle(
-  async (series: TutorialCourse, unitID: string) => {
+  async (series: CourseSeries, unitID: string) => {
     const title = await askUnitTitle({ en: 'Rename unit', zh: '重命名单元' }, units.value[findUnitIndex(unitID)].title)
     await writeUnits(series, renameUnit(units.value, findUnitIndex(unitID), title))
   },
@@ -265,7 +265,7 @@ const handleRenameUnit = useMessageHandle(
 ).fn
 
 const handleMoveUnit = useMessageHandle(
-  (series: TutorialCourse, unitIndex: number, offset: number) =>
+  (series: CourseSeries, unitIndex: number, offset: number) =>
     writeUnits(series, moveUnit(units.value, unitIndex, offset)),
   { en: 'Failed to move unit', zh: '移动单元失败' }
 ).fn
@@ -295,12 +295,12 @@ function describeUnitRemoval(unitIndex: number): { en: string; zh: string } {
     intoIndex > unitIndex ? { en: 'the next unit', zh: '下一个单元' } : { en: 'the unit before', zh: '上一个单元' }
   return {
     en: `Delete "${unit.title}"? Its ${count} course${count === 1 ? '' : 's'} will join ${into.en}.`,
-    zh: `确定删除“${unit.title}”吗？其中的 ${count} 节课会并入${into.zh}。`
+    zh: `确定删除“${unit.title}”吗？其中的 ${count} 门课程会并入${into.zh}。`
   }
 }
 
 const handleRemoveUnit = useMessageHandle(
-  async (series: TutorialCourse, unitID: string) => {
+  async (series: CourseSeries, unitID: string) => {
     const askedIndex = findUnitIndex(unitID)
     const asked = getUnitRemoval(askedIndex)
     await keepPageFor(
@@ -323,7 +323,7 @@ const handleRemoveUnit = useMessageHandle(
 ).fn
 
 const handleSplitUnit = useMessageHandle(
-  async (series: TutorialCourse, course: ProjectData) => {
+  async (series: CourseSeries, course: ProjectData) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
     if (!canSplitAt(fullName(course))) throw unitsChanged()
     await writeUnits(series, splitUnitAt(units.value, fullName(course), title))
@@ -332,7 +332,7 @@ const handleSplitUnit = useMessageHandle(
 ).fn
 
 const handleMoveCourseToUnit = useMessageHandle(
-  (series: TutorialCourse, course: ProjectData, unitIndex: number) =>
+  (series: CourseSeries, course: ProjectData, unitIndex: number) =>
     writeUnits(series, moveCourseToUnit(units.value, fullName(course), unitIndex)),
   { en: 'Failed to move course', zh: '移动课程失败' }
 ).fn
@@ -356,11 +356,11 @@ function handleBack() {
   else router.push(getCourseManagementRoute())
 }
 
-function openInCourseEditor(series: TutorialCourse, course: ProjectIdentifier) {
-  return router.push(getLessonEditorRoute({ owner: course.owner, name: course.name, courseID: series.id }))
+function openInCourseEditor(series: CourseSeries, course: ProjectIdentifier) {
+  return router.push(getCourseEditorRoute({ owner: course.owner, name: course.name, seriesID: series.id }))
 }
 
-const handleCreateCourse = useMessageHandle(async (series: TutorialCourse, unitID: string | null = null) => {
+const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
   // A queued course or unit edit could overwrite the course list written by the creation modal.
   const name = await openAfterEdits(() => invokeCourseCreateModal({ series, unitID }))
   await openInCourseEditor(series, { owner: series.owner, name })
@@ -371,7 +371,7 @@ const handleRemoveCourse = useMessageHandle(
     await keepPageFor(
       confirm({
         type: 'warning',
-        title: i18n.t({ en: 'Delete lesson', zh: '删除课时' }),
+        title: i18n.t({ en: 'Delete course', zh: '删除课程' }),
         content: i18n.t({
           en: `Delete "${course.displayName}"? This cannot be undone.`,
           zh: `确定删除“${course.displayName}”吗？此操作不可撤销。`
@@ -379,26 +379,26 @@ const handleRemoveCourse = useMessageHandle(
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    await m.withLoading(deleteProject(course.owner, course.name), i18n.t({ en: 'Deleting lesson', zh: '删除课时中' }))
+    await m.withLoading(deleteProject(course.owner, course.name), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
     invalidateCourses()
     refetch()
   },
-  { en: 'Failed to delete lesson', zh: '删除课时失败' }
+  { en: 'Failed to delete course', zh: '删除课程失败' }
 ).fn
 
-const handleEditSeries = useMessageHandle(async (series: TutorialCourse) => {
+const handleEditSeries = useMessageHandle(async (series: CourseSeries) => {
   await openAfterEdits(() => invokeSeriesDrawer({ courseSeries: series, kind: series.kind, order: series.order }))
   refetch()
 }).fn
 
 const handleExport = useMessageHandle(
   // The series is read again once the edits are written, as the one shown may be from before them.
-  (series: TutorialCourse) => openAfterEdits(async () => fileActions.exportSeries(await getTutorialCourse(series.id))),
-  { en: 'Failed to export course file', zh: '导出课程文件失败' }
+  (series: CourseSeries) => openAfterEdits(async () => fileActions.exportSeries(await getCourseSeries(series.id))),
+  { en: 'Failed to export course series file', zh: '导出课程系列文件失败' }
 ).fn
 
 const handleImport = useMessageHandle(
-  async (series: TutorialCourse) => {
+  async (series: CourseSeries) => {
     try {
       // An import replaces the courses and units of the series, which edits still being written would overwrite.
       await openAfterEdits(() => fileActions.importIntoSeries(series))
@@ -406,27 +406,27 @@ const handleImport = useMessageHandle(
       refetch()
     }
   },
-  { en: 'Failed to import course file', zh: '导入课程文件失败' }
+  { en: 'Failed to import course series file', zh: '导入课程系列文件失败' }
 ).fn
 
 const handleRemoveSeries = useMessageHandle(
-  async (series: TutorialCourse) => {
+  async (series: CourseSeries) => {
     const courseCount = series.courses.length
     await keepPageFor(
       confirm({
         type: 'warning',
-        title: i18n.t({ en: 'Delete course', zh: '删除课程' }),
+        title: i18n.t({ en: 'Delete course series', zh: '删除课程系列' }),
         content: i18n.t({
-          en: `Delete "${series.title}" and its ${courseCount} lesson${courseCount === 1 ? '' : 's'}? This cannot be undone.`,
-          zh: `确定删除“${series.title}”及其中的 ${courseCount} 节课吗？此操作不可撤销。`
+          en: `Delete "${series.title}" and its ${courseCount} course${courseCount === 1 ? '' : 's'}? This cannot be undone.`,
+          zh: `确定删除“${series.title}”及其中的 ${courseCount} 门课程吗？此操作不可撤销。`
         }),
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
     try {
       await m.withLoading(
-        deleteCourseSeriesWithCourses(series.id, deleteTutorialCourse),
-        i18n.t({ en: 'Deleting course', zh: '删除课程中' })
+        deleteCourseSeriesWithCourses(series.id, deleteCourseSeries),
+        i18n.t({ en: 'Deleting course series', zh: '删除课程系列中' })
       )
     } catch (e) {
       invalidateCourses()
@@ -435,7 +435,7 @@ const handleRemoveSeries = useMessageHandle(
     }
     await router.push(getCourseManagementRoute())
   },
-  { en: 'Failed to delete course', zh: '删除课程失败' }
+  { en: 'Failed to delete course series', zh: '删除课程系列失败' }
 ).fn
 </script>
 
@@ -443,7 +443,7 @@ const handleRemoveSeries = useMessageHandle(
   <div class="flex flex-col gap-6">
     <header class="flex min-h-10 items-center gap-3">
       <UIButton
-        v-radar="{ name: 'back-button', desc: 'Click to go back to the list of courses' }"
+        v-radar="{ name: 'back-button', desc: 'Click to go back to the list of course series' }"
         type="white"
         class="flex-none"
         icon="back"
@@ -468,9 +468,9 @@ const handleRemoveSeries = useMessageHandle(
       {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
     </UIError>
     <UIError v-else-if="courseSeries != null && !isOwnSeries" class="h-80">
-      {{ $t({ en: 'This course is not yours', zh: '这个课程不属于你' }) }}
+      {{ $t({ en: 'This course series is not yours', zh: '这个课程系列不属于你' }) }}
       <template #sub-message>
-        {{ $t({ en: 'You can manage your own courses here.', zh: '这里只能管理你自己的课程。' }) }}
+        {{ $t({ en: 'Only your own course series are managed here.', zh: '这里只能管理你自己的课程系列。' }) }}
       </template>
     </UIError>
     <template v-else-if="courseSeries != null">
@@ -487,10 +487,10 @@ const handleRemoveSeries = useMessageHandle(
               @click="handleEditSeries(courseSeries)"
             >
               <template #icon><UIIcon type="edit" /></template>
-              {{ $t({ en: 'Edit course', zh: '编辑课程' }) }}
+              {{ $t({ en: 'Edit series', zh: '编辑系列' }) }}
             </UIButton>
             <UIButton
-              v-radar="{ name: 'export-button', desc: 'Click to export the course to a file' }"
+              v-radar="{ name: 'export-button', desc: 'Click to export the series to a course series file' }"
               type="neutral"
               @click="handleExport(courseSeries)"
             >
@@ -499,7 +499,7 @@ const handleRemoveSeries = useMessageHandle(
             <UIButton
               v-radar="{
                 name: 'import-button',
-                desc: 'Click to replace the lessons with those of a course file'
+                desc: 'Click to replace the courses with those of a course series file'
               }"
               type="neutral"
               @click="handleImport(courseSeries)"
@@ -513,7 +513,7 @@ const handleRemoveSeries = useMessageHandle(
               @click="handleRemoveSeries(courseSeries)"
             >
               <template #icon><UIIcon type="trash" /></template>
-              {{ $t({ en: 'Delete course', zh: '删除课程' }) }}
+              {{ $t({ en: 'Delete series', zh: '删除系列' }) }}
             </UIButton>
           </div>
         </div>
@@ -522,13 +522,13 @@ const handleRemoveSeries = useMessageHandle(
       <section class="flex flex-col gap-4">
         <header class="flex flex-wrap items-center gap-4">
           <h2 class="m-0 text-xl text-title">
-            {{ $t({ en: `Lessons (${courses.length})`, zh: `课时（${courses.length}）` }) }}
+            {{ $t({ en: `Courses (${courses.length})`, zh: `课程（${courses.length}）` }) }}
           </h2>
           <ListControls
             v-model:query="query"
             v-model:sort-by="sortBy"
             class="flex-1"
-            :placeholder="$t({ en: 'Search lessons', zh: '搜索课时' })"
+            :placeholder="$t({ en: 'Search courses', zh: '搜索课程' })"
           />
           <UIButton
             v-radar="{ name: 'add-unit-button', desc: 'Click to add a unit to the series' }"
@@ -544,15 +544,15 @@ const handleRemoveSeries = useMessageHandle(
             @click="handleCreateCourse(courseSeries)"
           >
             <template #icon><UIIcon type="plus" /></template>
-            {{ $t({ en: 'Create lesson', zh: '新建课时' }) }}
+            {{ $t({ en: 'Create course', zh: '新建课程' }) }}
           </UIButton>
         </header>
 
         <UIEmpty v-if="courses.length === 0 && !isDivided" size="large">
-          {{ $t({ en: 'No lessons in this course yet', zh: '这门课程还没有课时' }) }}
+          {{ $t({ en: 'No courses in this series yet', zh: '这个系列还没有课程' }) }}
         </UIEmpty>
         <UIEmpty v-else-if="shownCourses.length === 0 && (!isDivided || query !== '')" size="large">
-          {{ $t({ en: 'No lessons found', zh: '没有找到匹配的课时' }) }}
+          {{ $t({ en: 'No courses found', zh: '没有找到匹配的课程' }) }}
         </UIEmpty>
         <ListSections
           v-else-if="sortBy !== 'order'"

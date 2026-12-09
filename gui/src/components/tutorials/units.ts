@@ -1,5 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 
 /**
@@ -13,13 +13,13 @@ export type SeriesUnit = {
 }
 
 /** The units learners see, in order: those without courses are left out. */
-export function getSeriesUnits(series: TutorialCourse): SeriesUnit[] {
+export function getSeriesUnits(series: CourseSeries): SeriesUnit[] {
   if (series.units.length === 0) return [{ id: null, title: null, courses: series.courses }]
   return series.units.filter((unit) => unit.courses.length > 0)
 }
 
 /** Resolves unit members to accessible projects, retaining their sequence in the series project list. */
-export function resolveSeriesUnits(series: TutorialCourse, courses: ProjectData[]) {
+export function resolveSeriesUnits(series: CourseSeries, courses: ProjectData[]) {
   const coursesByFullName = new Map(
     courses.map((course, index) => {
       const fullName = stringifyProjectFullName(course.owner, course.name)
