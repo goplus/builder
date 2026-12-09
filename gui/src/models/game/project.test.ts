@@ -358,6 +358,17 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
+  it('keys the project by its ID unless a key is set', () => {
+    const project = makeProject()
+    expect(project.key).toBeNull()
+    project.setMetadata({ id: '42' })
+    expect(project.key).toBe('project:42')
+    project.setKey('course:7')
+    expect(project.key).toBe('course:7')
+    project.setKey(null)
+    expect(project.key).toBe('project:42')
+  })
+
   it('preserves project and monitor font preferences and bundled font files', async () => {
     const project = new GameProject()
     project.setFontPreferences(['basic-chinese', 'default'])

@@ -58,6 +58,8 @@ interface RunnerIframeWindow extends Window {
   xbuilder_set_ai_description: (description: string) => void
   /** Set the current logged-in username, injected into the spx runtime before running. */
   xbuilder_set_username: (username: string) => void
+  /** Set the key of the project being run, injected into the spx runtime before running. Empty for none. */
+  xbuilder_set_project_key: (key: string) => void
   /** Init the engine. Can be called early; project-agnostic. */
   initEngine(assetURLs: Record<string, string>, config?: EngineConfig): Promise<void>
   /** Init the game with project files. Should be called after `initEngine`, before `startGame` or earlier (when files change, etc.). */
@@ -344,6 +346,7 @@ async function runInternal(ctrl: AbortController) {
     const startGameReporter = collector.getSubReporter({ en: 'Starting project...', zh: '启动项目中...' }, 5)
 
     const files = props.project.exportFiles()
+    const projectKey = props.project.key
 
     const iframeWindow = await untilNotNull(runnerIframeWindowRef, ctrl.signal)
     iframeLoadReporter.report(1)
@@ -370,6 +373,8 @@ async function runInternal(ctrl: AbortController) {
     // For signed-out users we set an empty string, which spx treats as an anonymous user.
     // See https://github.com/goplus/builder/issues/3364.
     iframeWindow.xbuilder_set_username(signedIn.username ?? '')
+
+    iframeWindow.xbuilder_set_project_key(projectKey ?? '')
 
     // Emit start before `startGame`: the project's code, and its output, run inside it.
     emit('start')
