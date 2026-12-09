@@ -151,13 +151,11 @@ const canFinish = computed(
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
-  return props.item.index < 0 || !props.item.hasMedia
+  return !props.item.hasMedia
     ? { en: 'Not generated', zh: '未生成' }
     : { en: `Version ${props.item.index + 1}`, zh: `第 ${props.item.index + 1} 版` }
 })
-const backToCurrentVersion = computed(() =>
-  props.item.versions.length > 0 && props.item.index >= 0 ? () => props.item.select(props.item.index) : null
-)
+const backToCurrentVersion = computed(() => (props.item.index >= 0 ? () => props.item.select(props.item.index) : null))
 </script>
 
 <template>
@@ -181,7 +179,7 @@ const backToCurrentVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="item.busy || finishing || item.index < 0"
+                :disabled="item.busy || finishing || (item.hasMedia && item.index <= 0)"
                 @click="item.previousVersion()"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4" /></template>

@@ -107,7 +107,7 @@ export class SpriteResourceGen extends Disposable {
   readonly spriteId: string
   /** Completed generation snapshots available for version switching, ordered oldest to newest. */
   versions: Version[] = []
-  /** Index of the currently selected version in `versions`, or `-1` for the ungenerated initial input. */
+  /** Index of the currently selected version in `versions`, or `-1` when there are no versions. */
   index = -1
 
   constructor(
@@ -203,7 +203,6 @@ export class SpriteResourceGen extends Disposable {
 
   /** Moves to the previous version, or restores the current version after a failed regeneration. */
   previousVersion() {
-    if (this.index < 0) return
     this.select(this.hasMedia ? this.index - 1 : this.index)
   }
 
@@ -212,31 +211,37 @@ export class SpriteResourceGen extends Disposable {
     this.select(this.index + 1)
   }
 
-  /** Selects a version by index (`-1` restores the initial input without media). */
+  /** Selects an existing version by index. */
   select(index: number) {
-    const version = this.versions[index === -1 ? 0 : index]
+    const version = this.versions[index]
     if (this.busy || version == null) return
     this.index = index
+    this.applyVersion(version, true)
+  }
+
+  private applyVersion(version: Version, withMedia: boolean) {
     if (this.gen instanceof CostumeGen && version.type === 'costume') {
       this.gen.applySnapshot({
         settings: version.settings,
         referenceImageSelection: version.referenceImageSelection,
-        image: index === -1 ? null : version.image
+        image: withMedia ? version.image : null
       })
     } else if (this.gen instanceof AnimationGen && version.type === 'animation') {
       this.gen.applySnapshot({
         settings: version.settings,
         referenceImageSelection: version.referenceImageSelection,
-        video: index === -1 ? null : version.video,
-        framesConfig: index === -1 ? null : version.framesConfig
+        video: withMedia ? version.video : null,
+        framesConfig: withMedia ? version.framesConfig : null
       })
     }
   }
 
-  /** Discards all generated versions and resets to the initial input. */
+  /** Discards all generated versions and resets to the initial input of the first version. */
   discard() {
-    if (this.busy || this.versions.length === 0) return
-    this.select(-1)
+    const initial = this.versions[0]
+    if (this.busy || initial == null) return
+    this.index = -1
+    this.applyVersion(initial, false)
     this.versions.splice(0)
   }
 
@@ -292,8 +297,7 @@ export class SpriteResourceGen extends Disposable {
     item.versions.push(...versions)
     const storedIndex =
       typeof stored.index === 'number' && Number.isFinite(stored.index) ? Math.trunc(stored.index) : -1
-    const index = Math.min(Math.max(storedIndex, -1), item.versions.length - 1)
-    item.index = !item.busy && !item.hasMedia && index >= 0 ? -1 : index
+    item.index = item.versions.length === 0 ? -1 : Math.min(Math.max(storedIndex, 0), item.versions.length - 1)
     return item
   }
 }

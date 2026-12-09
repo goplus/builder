@@ -76,7 +76,7 @@ describe('SpriteResourceGen', () => {
     expect(item.versions).toHaveLength(2)
 
     item.select(-1)
-    expect(item.index).toBe(-1)
+    expect(item.index).toBe(1)
     gen.setFramesConfig(config)
     expect(framesOf(item.versions[0])).toEqual(edited)
   })
@@ -86,7 +86,7 @@ describe('SpriteResourceGen', () => {
     await animGen.generateVideo()
     await animGen.enrich()
     expect(animGen.enrichState.status).toBe('finished')
-    animItem.select(-1)
+    animItem.select(0)
     expect(animGen.enrichState.status).toBe('initial')
 
     const costumeGen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A cape' } })

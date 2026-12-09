@@ -89,12 +89,15 @@ describe('SpriteResourceGens', () => {
 
     item.select(0)
     expect(item.gen.settings.description).toBe('Red scarf')
+    // The first version is the earliest selectable state; only discard returns to the empty input.
+    item.previousVersion()
     item.select(-1)
-    expect(item.hasMedia).toBe(false)
     item.select(10)
-    expect(item.index).toBe(-1)
-    item.nextVersion()
     expect(item.index).toBe(0)
+    expect(item.hasMedia).toBe(true)
+    item.nextVersion()
+    expect(item.index).toBe(1)
+    item.select(0)
 
     expect.assert(item.gen instanceof CostumeGen)
     api.injectErrorOnce('subscribeTaskEvents', new Error('Disconnected'))
