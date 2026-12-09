@@ -8,7 +8,6 @@ import { Animation } from './animation'
 import { Sound } from './sound'
 import { Costume } from './costume'
 import { fromConfig, fromText, toConfig, type Files } from '../common/file'
-import type { PartialMetadata } from '../project'
 import * as hashHelper from '../common/hash'
 import { Backdrop } from './backdrop'
 import { Monitor } from './widget/monitor'
@@ -343,11 +342,14 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
-  it('keeps its key when loading metadata that carries one', () => {
+  it('keys the project by its ID unless a key is set', () => {
     const project = makeProject()
-    project.setKey('project:42')
-    project.setMetadata({ id: '43', key: 'project:43' } as PartialMetadata)
-    expect(project.id).toBe('43')
+    expect(project.key).toBeNull()
+    project.setMetadata({ id: '42' })
+    expect(project.key).toBe('project:42')
+    project.setKey('course:7')
+    expect(project.key).toBe('course:7')
+    project.setKey(null)
     expect(project.key).toBe('project:42')
   })
 

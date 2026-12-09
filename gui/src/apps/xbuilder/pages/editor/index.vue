@@ -62,7 +62,7 @@ import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-cod
 import { usePublishProject } from '@/components/project/game'
 import { EditingMode, type ILocalCache } from '@/components/editor/common/editing'
 import { EditorState } from '@/components/editor/game/editor-state'
-import { cloudHelpers, getCloudProjectKey } from '@/models/common/cloud'
+import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers, type LocalHelpers } from '@/models/common/local'
 import type { ProjectSerialized } from '@/models/project'
 import { GameProject } from '@/models/game/project'
@@ -131,7 +131,7 @@ const stateQueryRet = useQuery({
     ctx.signal.throwIfAborted()
     const state = new EditorState(i18n, project, isOnline, signedIn, cloudHelpers, localCache)
     state.disposeOnSignal(ctx.signal)
-    const cloudMetadata = await state.editing.loadProject(
+    await state.editing.loadProject(
       ownerInput,
       projectNameInput,
       {
@@ -142,7 +142,6 @@ const stateQueryRet = useQuery({
       ctx.reporter,
       ctx.signal
     )
-    project.setKey(getCloudProjectKey(cloudMetadata.id))
     state.editing.startEditing()
     state.syncWithRouter(inEditorRouter)
     return state

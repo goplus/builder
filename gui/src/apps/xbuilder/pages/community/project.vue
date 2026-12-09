@@ -38,7 +38,7 @@ import OwnerInfo from '@/components/community/project/OwnerInfo.vue'
 import { useCreateProject, useRemoveProject, useShareProject, useUnpublishProject } from '@/components/project/game'
 import ReleaseHistory from '@/components/community/project/ReleaseHistory.vue'
 import TextView from '@/components/community/TextView.vue'
-import { cloudHelpers, getCloudProjectKey } from '@/models/common/cloud'
+import { cloudHelpers } from '@/models/common/cloud'
 
 const props = defineProps<{
   ownerInput: string
@@ -63,7 +63,6 @@ const {
     ;(window as any).project = p // for debug purpose, TODO: remove me
     const serialized = await cloudHelpers.load(owner, name, true, ctx.signal)
     await p.load(serialized)
-    p.setKey(getCloudProjectKey(serialized.metadata.id))
     return p as CloudProject
   },
   failureSummaryMessage: {
