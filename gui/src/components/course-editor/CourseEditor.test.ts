@@ -218,7 +218,7 @@ function deferred<T>() {
 async function mountPreviewing(
   course: PlaygroundCourse,
   series: CourseSeries,
-  options?: { editing?: boolean; inEditorPath?: string }
+  options?: { editing?: boolean; inEditorPath?: string; saveLocally?: (files: Files) => PlaygroundCourse }
 ) {
   const router = createRouter({ history: createMemoryHistory(), routes: courseEditorRoutes })
   if (options?.editing) {
@@ -237,7 +237,10 @@ async function mountPreviewing(
   const shown = ref(true)
   const Page = defineComponent(() => {
     const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
-    return () => (shown.value ? h(CourseEditor, { course, series, project, router: inEditorRouter }) : null)
+    return () =>
+      shown.value
+        ? h(CourseEditor, { course, series, project, router: inEditorRouter, saveLocally: options?.saveLocally })
+        : null
   })
   const wrapper = mount(Page, {
     global: {
@@ -673,6 +676,22 @@ describe('CourseEditor unsaved changes', () => {
 
 describe('CourseEditor saving', () => {
   beforeEach(() => mocks.updateCourse.mockClear())
+
+  it('saves demo edits locally without uploading files or updating a backend course', async () => {
+    const course = makeCourse('demo-copy', 'First-副本')
+    const saveLocally = vi.fn((_files: Files) => course)
+    const { project, wrapper } = await mountPreviewing(course, makeSeries([course.id]), { editing: true, saveLocally })
+    mocks.saveFiles.mockClear()
+    project.mainCourse.setCode('onStart => { completeWith "Local changes" }')
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }))
+    await flushPromises()
+    expect(saveLocally).toHaveBeenCalledOnce()
+    expect(saveLocally.mock.calls[0][0]).toEqual(project.exportFiles())
+    expect(mocks.saveFiles).not.toHaveBeenCalled()
+    expect(mocks.updateCourse).not.toHaveBeenCalled()
+    expect(wrapper.findComponent(CourseEditor).emitted('saved')?.[0]).toEqual([course])
+  })
 
   it.each([null, { width: 640, height: 480 }])(
     'saves legacy videos after best-effort metadata extraction: %j',

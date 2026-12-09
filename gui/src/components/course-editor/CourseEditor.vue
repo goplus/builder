@@ -57,6 +57,8 @@ const props = defineProps<{
   project: TutorialProject
   /** Navigation scoped to this Course Editor. */
   router: IScopedRouter
+  /** Frontend demo persistence; skips uploads and backend writes. */
+  saveLocally?: ((files: Files) => PlaygroundCourse) | null
 }>()
 
 const emit = defineEmits<{
@@ -159,10 +161,14 @@ async function save(signal: AbortSignal) {
   // Unlike `exportFiles()`, `export()` waits for in-flight transactions of the course and its embedded project.
   const { files } = await props.project.export()
   const savedRevision = revision.value
-  const { fileCollection } = await saveFiles(files, signal)
-  signal.throwIfAborted()
-  // Only the content is written; title and thumbnail belong to course management.
-  const saved = (await updateCourse(props.course.id, { content: fileCollection }, signal)) as PlaygroundCourse
+  let saved: PlaygroundCourse
+  if (props.saveLocally != null) saved = props.saveLocally(files)
+  else {
+    const { fileCollection } = await saveFiles(files, signal)
+    signal.throwIfAborted()
+    // Only the content is written; title and thumbnail belong to course management.
+    saved = (await updateCourse(props.course.id, { content: fileCollection }, signal)) as PlaygroundCourse
+  }
   if (revision.value === savedRevision) dirty.value = false
   filesBaseline.value = files
   // Pick up metadata edited elsewhere in the meantime, and the time of this save.

@@ -62,6 +62,7 @@ import {
   updatedAtIndex
 } from '@/components/course/management/list-view'
 import { useListViewQuery } from '@/components/course/management/list-view-query'
+import { getCourseDuplicationDemo, startCourseDuplicationDemo } from '@/components/course/management/duplication-demo'
 import { getCourseEditorRoute, getCourseManagementRoute } from '@/apps/xbuilder/router'
 
 const props = defineProps<{
@@ -83,7 +84,12 @@ const invokePlaygroundCourseDrawer = useModal(PlaygroundCourseDrawer)
 const invokeUnitTitleModal = useModal(UnitTitleModal)
 
 const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput, { mode: QueryMode.Snapshot })
-const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
+const duplicationDemo = computed(() =>
+  signedIn.username == null ? null : getCourseDuplicationDemo(signedIn.username, props.courseSeriesIdInput)
+)
+const courseSeries = computed(
+  () => duplicationDemo.value?.data.value.series ?? seriesWithCoursesQuery.data.value?.series ?? null
+)
 // Only the author's own series are managed here; another author's could be read but not changed.
 const isOwnSeries = computed(() => courseSeries.value != null && courseSeries.value.owner === signedIn.username)
 
@@ -105,7 +111,7 @@ const seriesWrites = new WriteQueue()
 
 /** The courses as shown, which a drag reorders before the server has the new order. */
 const { value: courses, edit: editCourses } = useLocalEdits(
-  () => seriesWithCoursesQuery.data.value?.courses ?? [],
+  () => duplicationDemo.value?.data.value.courses ?? seriesWithCoursesQuery.data.value?.courses ?? [],
   seriesWrites
 )
 
@@ -120,6 +126,7 @@ const sections = computed(() => {
 const indexMinCourseCount = 20
 
 async function refetch() {
+  if (duplicationDemo.value != null) return
   await seriesWrites.settled()
   if (!pageSignal.aborted) seriesWithCoursesQuery.refetch()
 }
@@ -134,6 +141,10 @@ const handleSorted = useMessageHandle(
     const [moved] = reorderedShown.splice(oldIndex, 1)
     reorderedShown.splice(newIndex, 0, moved)
     const reordered = placeReordered(courses.value, reorderedShown, (course) => course.id)
+    if (duplicationDemo.value != null) {
+      duplicationDemo.value.setOrder(reordered.map((course) => course.id))
+      return
+    }
     try {
       await editCourses(reordered, async (edited) => {
         await updateCourseSeries(series.id, { courseIDs: edited.map((course) => course.id) })
@@ -191,6 +202,12 @@ const canDragUnitList = computed(() => shownUnitList.value.length === toUnitList
 const unitListRef = ref<HTMLElement>()
 
 async function writeUnits(series: CourseSeries, edited: CourseSeriesUnit[]) {
+  if (duplicationDemo.value != null) {
+    const courseIDs =
+      edited.length === 0 ? courses.value.map((course) => course.id) : edited.flatMap((unit) => unit.courseIDs)
+    duplicationDemo.value.setOrder(courseIDs, edited)
+    return
+  }
   try {
     await editUnits(edited, async (units) => {
       const saved = await updateCourseSeries(series.id, toUnitsParams(units))
@@ -352,6 +369,17 @@ function openInCourseEditor(series: CourseSeries, course: Course) {
   return router.push(getCourseEditorRoute(series.id, course.id))
 }
 
+const handleDuplicateCourse = useMessageHandle(
+  async (series: CourseSeries, course: Course) => {
+    await seriesWrites.settled()
+    pageSignal.throwIfAborted()
+    const demo = startCourseDuplicationDemo(series, courses.value, units.value)
+    demo.duplicate(course.id, i18n.t({ en: '-Copy', zh: '-副本' }))
+  },
+  { en: 'Failed to duplicate course', zh: '复制课程失败' },
+  { en: 'Course duplicated', zh: '课程已复制' }
+).fn
+
 const handleCreateCourse = useMessageHandle(async (series: CourseSeries, unitID: string | null = null) => {
   // The course is added to the series as the server has it then, which edits still being written would overwrite.
   if (series.kind === 'guided') {
@@ -389,7 +417,8 @@ const handleRemoveCourse = useMessageHandle(
         confirmText: i18n.t({ en: 'Delete', zh: '删除' })
       })
     )
-    await m.withLoading(deleteCourse(course.id), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
+    if (duplicationDemo.value != null) duplicationDemo.value.removeCourse(course.id)
+    else await m.withLoading(deleteCourse(course.id), i18n.t({ en: 'Deleting course', zh: '删除课程中' }))
     refetch()
   },
   { en: 'Failed to delete course', zh: '删除课程失败' }
@@ -583,6 +612,7 @@ const handleRemoveSeries = useMessageHandle(
                   :can-split="canSplitAt(course.id)"
                   @edit="handleOpenCourse(courseSeries, course)"
                   @open-editor="openInCourseEditor(courseSeries, course)"
+                  @duplicate="handleDuplicateCourse(courseSeries, course)"
                   @split="handleSplitUnit(courseSeries, course)"
                   @move-to-unit="handleMoveCourseToUnit(courseSeries, course, $event)"
                   @remove="handleRemoveCourse(course)"
@@ -629,6 +659,7 @@ const handleRemoveSeries = useMessageHandle(
                 :can-split="canSplitAt(item.course.id)"
                 @edit="handleOpenCourse(courseSeries, item.course)"
                 @open-editor="openInCourseEditor(courseSeries, item.course)"
+                @duplicate="handleDuplicateCourse(courseSeries, item.course)"
                 @split="handleSplitUnit(courseSeries, item.course)"
                 @move-to-unit="handleMoveCourseToUnit(courseSeries, item.course, $event)"
                 @remove="handleRemoveCourse(item.course)"
@@ -653,6 +684,7 @@ const handleRemoveSeries = useMessageHandle(
               :course="course"
               @edit="handleOpenCourse(courseSeries, course)"
               @open-editor="openInCourseEditor(courseSeries, course)"
+              @duplicate="handleDuplicateCourse(courseSeries, course)"
               @remove="handleRemoveCourse(course)"
             />
           </CourseItem>

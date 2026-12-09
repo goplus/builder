@@ -16,6 +16,7 @@ import { UIButton, UIDrawer, UIForm, UIFormItem, UIIcon, UITextInput, useForm, u
 import ThumbnailUploader from './ThumbnailUploader.vue'
 import { CourseCreation } from './course-creation'
 import { useDrawerFormChanges } from './drawer-form'
+import { findCourseDuplicationDemo } from './duplication-demo'
 
 const props = defineProps<{
   visible: boolean
@@ -96,7 +97,10 @@ const handleSubmit = useMessageHandle(
     const { title, thumbnail } = form.value
     if (props.course != null) {
       const updated = await m.withLoading(
-        updateCourse(props.course.id, { title, thumbnail }),
+        Promise.resolve(
+          findCourseDuplicationDemo(props.course)?.updateCourse(props.course.id, { title, thumbnail }) ??
+            updateCourse(props.course.id, { title, thumbnail })
+        ),
         i18n.t({ en: 'Updating course', zh: '更新课程中' })
       )
       m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
