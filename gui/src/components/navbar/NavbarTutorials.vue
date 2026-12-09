@@ -1,5 +1,5 @@
 <template>
-  <UIDropdownWithTooltip v-if="currentLesson != null" placement="bottom">
+  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
@@ -26,8 +26,8 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${courseTitle ?? 'Course'}${currentLesson.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${courseTitle ?? '课程'}${currentLesson.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
@@ -59,11 +59,11 @@ import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vu
 
 const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
-const currentLesson = computed(() => tutorial.currentLesson)
+const currentCourse = computed(() => tutorial.currentCourse)
 const { data: courseTitle } = useQuery({
-  queryKey: () => [currentLesson.value?.owner, currentLesson.value?.name],
+  queryKey: () => [currentCourse.value?.owner, currentCourse.value?.name],
   queryFn: async ({ signal }) => {
-    const course = currentLesson.value
+    const course = currentCourse.value
     return course == null ? null : (await getProject(course.owner, course.name, signal)).displayName
   },
   failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }

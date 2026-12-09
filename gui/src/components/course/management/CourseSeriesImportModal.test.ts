@@ -2,14 +2,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionException } from '@/utils/exception'
-import { getTutorialCourse, listAllTutorialCourseLessons } from '@/apis/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses } from '@/apis/course-series'
 import { makeProject } from '@/apis/project-test'
 import { ProjectType } from '@/apis/project'
 import type { SeriesWithCourses } from '@/stores/course-series'
 import { importCourseSeriesFile, readCourseSeriesFile, type SeriesArchive } from './course-series-file'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
 
-vi.mock('@/apis/course-series', () => ({ getTutorialCourse: vi.fn(), listAllTutorialCourseLessons: vi.fn() }))
+vi.mock('@/apis/course-series', () => ({ getCourseSeries: vi.fn(), listAllCourseSeriesCourses: vi.fn() }))
 vi.mock('./course-series-file', () => ({ readCourseSeriesFile: vi.fn(), importCourseSeriesFile: vi.fn() }))
 vi.mock('@/utils/i18n', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/i18n')>()),
@@ -60,8 +60,8 @@ function makeTarget(): SeriesWithCourses {
 
 async function open(target: SeriesWithCourses | null) {
   if (target != null) {
-    vi.mocked(getTutorialCourse).mockResolvedValue(target.series)
-    vi.mocked(listAllTutorialCourseLessons).mockResolvedValue(target.courses)
+    vi.mocked(getCourseSeries).mockResolvedValue(target.series)
+    vi.mocked(listAllCourseSeriesCourses).mockResolvedValue(target.courses)
   }
   const wrapper = mount(CourseSeriesImportModal, {
     props: {
@@ -89,7 +89,7 @@ async function open(target: SeriesWithCourses | null) {
   return wrapper
 }
 
-describe('course import confirmation', () => {
+describe('course series import confirmation', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(readCourseSeriesFile).mockResolvedValue(archive())
@@ -98,7 +98,7 @@ describe('course import confirmation', () => {
 
   it('previews the import as private drafts and allows cancellation before writing', async () => {
     const wrapper = await open(null)
-    expect(wrapper.get('h2').text()).toBe('Import as a new course')
+    expect(wrapper.get('h2').text()).toBe('Import as a new course series')
     expect(wrapper.text()).toContain('New lessons')
     expect(wrapper.text()).toContain('1 course')
     expect(wrapper.text()).toContain('private drafts')
@@ -115,8 +115,8 @@ describe('course import confirmation', () => {
     expect(wrapper.get('h2').text()).toBe('Import into "Old series"')
     expect(wrapper.text()).toContain('alice/old-course')
     const signal = vi.mocked(readCourseSeriesFile).mock.calls[0][1]?.signal
-    expect(getTutorialCourse).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
-    expect(listAllTutorialCourseLessons).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
+    expect(getCourseSeries).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
+    expect(listAllCourseSeriesCourses).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
     await wrapper.get('input').setValue(true)
     expect(wrapper.text()).toContain('will be public')
     const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
@@ -137,15 +137,15 @@ describe('course import confirmation', () => {
 
   it('cancels the target reads before the author confirms the import', async () => {
     const target = makeTarget()
-    vi.mocked(getTutorialCourse).mockImplementationOnce(
+    vi.mocked(getCourseSeries).mockImplementationOnce(
       (_id, signal) =>
         new Promise((_resolve, reject) => {
           signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
         })
     )
     const wrapper = await open(target)
-    const signal = vi.mocked(getTutorialCourse).mock.calls[0][1]!
-    expect(listAllTutorialCourseLessons).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
+    const signal = vi.mocked(getCourseSeries).mock.calls[0][1]!
+    expect(listAllCourseSeriesCourses).toHaveBeenCalledExactlyOnceWith(target.series.id, signal)
     expect(wrapper.get('ol').text()).toContain('Check the courses')
     await wrapper.get('button').trigger('click')
     expect(signal.aborted).toBe(true)

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { findUnitIndexOfCourse, getSeriesUnits, getUnitHeading, getUnitLabel, toChineseNumeral } from './units'
 
-function makeSeries(courses: string[], units: TutorialCourse['units'] = []) {
-  return { id: '39', courses, units } as TutorialCourse
+function makeSeries(courses: string[], units: CourseSeries['units'] = []) {
+  return { id: '39', courses, units } as CourseSeries
 }
 
 describe('series units as learners see them', () => {

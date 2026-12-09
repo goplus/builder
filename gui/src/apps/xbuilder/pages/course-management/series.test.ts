@@ -8,7 +8,7 @@ import { setupPageTests, mountPages, makeProject, signIn } from '@/apps/xbuilder
 import { OAuthFlow } from '@/utils/oauth'
 import * as projectApis from '@/apis/project'
 import * as courseSeriesApis from '@/apis/course-series'
-import type { TutorialCourse, TutorialCourseUnit, UpdateTutorialCourseParams } from '@/apis/course-series'
+import type { CourseSeries, CourseSeriesUnit, UpdateCourseSeriesParams } from '@/apis/course-series'
 import * as cloud from '@/models/common/cloud'
 import { toConfig } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
@@ -37,12 +37,12 @@ function makeCourse(id: string, displayName: string): projectApis.ProjectData {
 
 /** A series in `units`, two by default, whose writes are answered when the test says. */
 function serveSeries(
-  units: TutorialCourseUnit[] = [
+  units: CourseSeriesUnit[] = [
     { id: 'basics', title: 'Basics', courses: ['alice/first-flight'] },
     { id: 'arrival', title: 'Arrival', courses: ['alice/landing'] }
   ]
 ) {
-  let series: TutorialCourse = {
+  let series: CourseSeries = {
     id: 'space',
     owner: 'alice',
     kind: 'guided',
@@ -61,12 +61,12 @@ function serveSeries(
     makeCourse('new-project-id', 'New course'),
     makeCourse('splashdown', 'Splashdown')
   ]
-  vi.mocked(courseSeriesApis.getTutorialCourse).mockImplementation(async () => series)
-  vi.mocked(courseSeriesApis.listAllTutorialCourseLessons).mockImplementation(async () =>
+  vi.mocked(courseSeriesApis.getCourseSeries).mockImplementation(async () => series)
+  vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockImplementation(async () =>
     series.courses.map((fullName) => courses.find((course) => `${course.owner}/${course.name}` === fullName)!)
   )
-  const writes: Array<{ params: UpdateTutorialCourseParams; answer: (ok?: boolean) => Promise<void> }> = []
-  vi.mocked(courseSeriesApis.updateTutorialCourse).mockImplementation(
+  const writes: Array<{ params: UpdateCourseSeriesParams; answer: (ok?: boolean) => Promise<void> }> = []
+  vi.mocked(courseSeriesApis.updateCourseSeries).mockImplementation(
     (_id, params) =>
       new Promise((resolve, reject) => {
         writes.push({
@@ -90,7 +90,7 @@ function serveSeries(
   )
   return {
     writes,
-    setSeries: (changes: Partial<TutorialCourse>) => {
+    setSeries: (changes: Partial<CourseSeries>) => {
       series = { ...series, ...changes }
     }
   }
@@ -150,16 +150,16 @@ describe('course management series page', () => {
 
   it('shares the series and its ordered projects between the gallery and management', async () => {
     serveSeries()
-    vi.mocked(courseSeriesApis.listAllTutorialCourseLessons).mockResolvedValue([
+    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
       makeCourse('first-flight', 'First flight'),
       { ...makeCourse('landing', 'Landing'), visibility: projectApis.Visibility.Private }
     ])
     await signIn({ canManageCourses: true })
-    const { router, wrapper } = await mountPages('/tutorials/courses/space')
+    const { router, wrapper } = await mountPages('/course-series/space')
     await vi.waitFor(() => expect(findByText('h3', 'Basics')).toBeDefined())
     expect(wrapper.find('[role="img"][aria-label="Public"]').exists()).toBe(false)
     expect(wrapper.find('[role="img"][aria-label="Private"]').exists()).toBe(false)
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
     await router.push('/course-management/space')
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeDefined())
     expect(
@@ -174,16 +174,16 @@ describe('course management series page', () => {
         .find('[role="img"][aria-label="Private"]')
         .exists()
     ).toBe(true)
-    expect(courseSeriesApis.getTutorialCourse).toHaveBeenCalledOnce()
-    expect(courseSeriesApis.listAllTutorialCourseLessons).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.getCourseSeries).toHaveBeenCalledOnce()
+    expect(courseSeriesApis.listAllCourseSeriesCourses).toHaveBeenCalledOnce()
   })
 
   it('keeps local edits independent of shared cache updates', async () => {
     const { writes, setSeries } = serveSeries()
     const { wrapper } = await mountSeriesPage()
     const queryClient = wrapper.vm.$.appContext.provides.VUE_QUERY_CLIENT as QueryClient
-    const series = await courseSeriesApis.getTutorialCourse('space')
-    const key = { courseID: 'space', username: 'alice' }
+    const series = await courseSeriesApis.getCourseSeries('space')
+    const key = { seriesID: 'space', username: 'alice' }
     queryClient.setQueryData(['course-series-courses', key], [makeCourse('splashdown', 'Splashdown')])
     queryClient.setQueryData(['course-series', key], {
       ...series,
@@ -202,7 +202,7 @@ describe('course management series page', () => {
     expect(writes[0].params.courses).toEqual(['alice/landing', 'alice/first-flight'])
     expect(getByText('h3', 'Arrival')).toBeDefined()
 
-    await click(getByText('button', 'Edit course'))
+    await click(getByText('button', 'Edit series'))
     await vi.waitFor(() => expect(wrapper.findComponent(CourseSeriesDrawer).exists()).toBe(true))
     setSeries({ title: 'Local title' })
     wrapper
@@ -279,7 +279,7 @@ describe('course management series page', () => {
         })
       expect(writes[0].params.units?.[0].courses).toEqual(['alice/first-flight', 'alice/splashdown'])
       await writes[0].answer()
-      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/splashdown?course=space'))
+      await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/splashdown?series=space'))
       await flushPromises()
     }
   )
@@ -289,7 +289,7 @@ describe('course management series page', () => {
     vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new ArrayBuffer(0))
     const { wrapper } = await mountSeriesPage()
 
-    await click(getByText('button', 'Edit course'))
+    await click(getByText('button', 'Edit series'))
     await vi.waitFor(() => expect(wrapper.findComponent(CourseSeriesDrawer).exists()).toBe(true))
     await getInput('Title').setValue('Edited series title')
     await click(getByText('button', 'Cancel'))
@@ -313,7 +313,7 @@ describe('course management series page', () => {
     const saveFile = vi.spyOn(cloud, 'saveFile').mockResolvedValue(thumbnail)
     vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['new cover'], 'series.jpeg'))
 
-    await click(getByText('button', 'Edit course'))
+    await click(getByText('button', 'Edit series'))
     const input = wrapper.getComponent(CourseSeriesDrawer).getComponent(ThumbnailUploader)
     const previewUrl = () => input.get('img').attributes('src')
     await vi.waitFor(() => expect(previewUrl()).toMatch(/^blob:/))
@@ -340,7 +340,7 @@ describe('course management series page', () => {
     const { router } = await mountSeriesPage()
     expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
     await click(document.querySelector('[aria-label^="Course item"]')!)
-    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?course=space'))
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?series=space'))
     finish()
     await flushPromises()
   })
@@ -358,7 +358,7 @@ describe('course management series page', () => {
     await click(item.querySelector('.corner-menu')!)
     await click(getByText('.ui-menu-item', 'Delete'))
     await click(getByText('button', 'Delete'))
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Lessons (1)'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Courses (1)'))
     expect(projectApis.deleteProject).toHaveBeenCalledWith('alice', 'first-flight')
     expect(document.body.textContent).not.toContain('First flight')
   })
@@ -474,7 +474,7 @@ describe('course management series page', () => {
 
     expect(isNavigationFailure(await left)).toBe(true)
     expect(router.currentRoute.value.path).toBe('/course-management/space')
-    await vi.waitFor(() => expect(document.querySelector('input[placeholder="Enter lesson title"]')).not.toBeNull())
+    await vi.waitFor(() => expect(document.querySelector('input[placeholder="Enter course title"]')).not.toBeNull())
   })
 
   it('opens no creation modal once the page is gone, though it was not left', async () => {
@@ -492,6 +492,6 @@ describe('course management series page', () => {
     await writes[0].answer()
     await new Promise((resolve) => setTimeout(resolve, 100))
 
-    expect(document.querySelector('input[placeholder="Enter lesson title"]')).toBeNull()
+    expect(document.querySelector('input[placeholder="Enter course title"]')).toBeNull()
   })
 })

@@ -75,19 +75,19 @@ beforeEach(() => {
 
 describe('Guided Tutorial persistence and identity', () => {
   it('starts and persists a course before user information loads', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterCourse(courseData, series.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)).toEqual({
       __user__: 'alice',
-      __value__: { owner: metadata.owner, name: metadata.name, courseID: series.id }
+      __value__: { owner: metadata.owner, name: metadata.name, seriesID: series.id }
     })
   })
 
   it('starts a course at its entrypoint with the authored prompt and current project title', async () => {
     const entrypoint = '/editor/alice/sample'
     courseData.files['index.json'] = fromConfig('index.json', { entrypoint })
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterCourse(courseData, series.id, new AbortController().signal)
     expect(replace).toHaveBeenCalledWith(entrypoint)
     expect(copilot.startSession).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -96,25 +96,25 @@ describe('Guided Tutorial persistence and identity', () => {
       })
     )
     expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<course-id>${metadata.id}</course-id>`)
-    expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: series.id })
+    expect(tutorial.currentCourse).toEqual({ owner: metadata.owner, name: metadata.name, seriesID: series.id })
     expect(JSON.parse(sessionStorage.getItem('builder-guided-course-project')!).__value__).toEqual(
-      tutorial.currentLesson
+      tutorial.currentCourse
     )
-    tutorial.endCurrentLesson()
-    expect(tutorial.currentLesson).toBeNull()
+    tutorial.endCurrentCourse()
+    expect(tutorial.currentCourse).toBeNull()
   })
 
   it('clears persisted identities when the course ends', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
-    tutorial.endCurrentLesson()
-    expect(tutorial.currentLesson).toBeNull()
+    await tutorial.enterCourse(courseData, series.id, new AbortController().signal)
+    tutorial.endCurrentCourse()
+    expect(tutorial.currentCourse).toBeNull()
     expect(sessionStorage.getItem('builder-guided-course-project')).toBeNull()
   })
 
   it('does not restore another account’s course', async () => {
-    await tutorial.enterLesson(courseData, series.id, new AbortController().signal)
+    await tutorial.enterCourse(courseData, series.id, new AbortController().signal)
     username.value = 'bob'
-    expect(tutorial.currentLesson).toBeNull()
+    expect(tutorial.currentCourse).toBeNull()
   })
 })
 
@@ -132,18 +132,18 @@ describe('Guided Tutorial initial state', () => {
   }
 
   it('stays initial without a Copilot session', () => {
-    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
+    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
   })
 
   it('has progress once the learner interacts in the course session', () => {
     setSession(false)
-    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
+    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
     setSession(true)
-    expect(tutorial.isCurrentLessonInInitialState()).toBe(false)
+    expect(tutorial.isCurrentCourseInInitialState()).toBe(false)
   })
 
   it('ignores a Copilot session of another topic', () => {
     setSession(true, { title: { en: 'Chat', zh: '聊天' }, description: '', reactToEvents: false })
-    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
+    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
   })
 })

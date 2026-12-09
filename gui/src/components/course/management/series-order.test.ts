@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { createSeriesOrderWriter, getNextSeriesOrder, planSeriesOrder } from './series-order'
 
-function makeSeries(id: string, order: number, kind: TutorialCourse['kind'] = 'guided') {
-  return { id, order, kind, title: `Series ${id}` } as TutorialCourse
+function makeSeries(id: string, order: number, kind: CourseSeries['kind'] = 'guided') {
+  return { id, order, kind, title: `Series ${id}` } as CourseSeries
 }
 
-function ids(series: TutorialCourse[]) {
+function ids(series: CourseSeries[]) {
   return series.map((s) => s.id)
 }
 

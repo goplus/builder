@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Cancelled } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
-import type { LessonIdentifier } from '@/components/tutorials/tutorial'
+import type { CourseIdentifier } from '@/components/tutorials/tutorial'
 
 const mocks = vi.hoisted(() => {
   const course = { id: 'course', name: 'lesson', owner: 'alice', displayName: 'First course' }
@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => {
   }
   return {
     signedIn: false,
-    startLesson: vi.fn(),
+    startCourse: vi.fn(),
     seriesData: null as Ref<{ series: typeof series; courses: (typeof course)[] } | null> | null,
     signIn: vi.fn(),
     confirm: vi.fn(),
@@ -31,9 +31,9 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@/components/tutorials/tutorial', () => ({
   useTutorial: () => ({
-    startLesson: mocks.startLesson,
-    getLessonStartRoute: ({ owner, name, courseID }: LessonIdentifier) =>
-      `/project/${owner}/${name}/start?course=${courseID}`
+    startCourse: mocks.startCourse,
+    getCourseStartRoute: ({ owner, name, seriesID }: CourseIdentifier) =>
+      `/project/${owner}/${name}/start?series=${seriesID}`
   })
 }))
 vi.mock('@/stores/user', () => ({
@@ -71,7 +71,7 @@ vi.mock('@/components/community/CommunityNavbar.vue', () => ({ default: { templa
 vi.mock('@/components/community/footer/CommunityFooter.vue', () => ({ default: { template: '<footer />' } }))
 vi.mock('../community/search.vue', () => ({ searchKeywordQueryParamName: 'q' }))
 
-import TutorialCourse from './course-series.vue'
+import CourseSeries from './course-series.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -79,7 +79,7 @@ async function openPage(destination: string, lang: 'en' | 'zh' = 'en') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/tutorials/courses/:courseIdInput', component: TutorialCourse, props: true },
+      { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
       { path: '/project/:owner/:name/start', component: { template: '<div />' } }
     ]
   })
@@ -106,7 +106,7 @@ async function openPage(destination: string, lang: 'en' | 'zh' = 'en') {
 
 describe('Course authentication', () => {
   beforeEach(() => {
-    mocks.startLesson.mockReset()
+    mocks.startCourse.mockReset()
     mocks.signedIn = false
     mocks.signIn.mockReset().mockResolvedValue(null)
     mocks.confirm.mockReset().mockImplementation(async (options) => options.confirmHandler())
@@ -114,36 +114,36 @@ describe('Course authentication', () => {
   })
 
   it('keeps the list page while requesting sign-in for the selected Course', async () => {
-    const { router, page } = await openPage('/tutorials/courses/series?p=3')
-    await page.get('a[href="/project/alice/lesson/start?course=series"]').trigger('click')
+    const { router, page } = await openPage('/course-series/series?p=3')
+    await page.get('a[href="/project/alice/lesson/start?series=series"]').trigger('click')
     await flushPromises()
-    expect(mocks.signIn).toHaveBeenCalledWith('/project/alice/lesson/start?course=series')
-    expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/series?p=3')
+    expect(mocks.signIn).toHaveBeenCalledWith('/project/alice/lesson/start?series=series')
+    expect(router.currentRoute.value.fullPath).toBe('/course-series/series?p=3')
   })
 
   it('keeps the list and pagination when the prompt is cancelled', async () => {
     mocks.confirm.mockRejectedValue(new Cancelled('cancelled'))
-    const { router, page } = await openPage('/tutorials/courses/series?p=3')
-    await page.get('a[href="/project/alice/lesson/start?course=series"]').trigger('click')
+    const { router, page } = await openPage('/course-series/series?p=3')
+    await page.get('a[href="/project/alice/lesson/start?series=series"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/series?p=3')
+    expect(router.currentRoute.value.fullPath).toBe('/course-series/series?p=3')
     expect(mocks.signIn).not.toHaveBeenCalled()
   })
 
   it('keeps the list when starting sign-in fails', async () => {
     mocks.signIn.mockRejectedValue(new Error('PAR failed'))
-    const { router, page } = await openPage('/tutorials/courses/series?p=3')
-    await page.get('a[href="/project/alice/lesson/start?course=series"]').trigger('click')
+    const { router, page } = await openPage('/course-series/series?p=3')
+    await page.get('a[href="/project/alice/lesson/start?series=series"]').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/series?p=3')
+    expect(router.currentRoute.value.fullPath).toBe('/course-series/series?p=3')
   })
 
   it('starts the selected Course without prompting signed-in learners', async () => {
     mocks.signedIn = true
-    const { page } = await openPage('/tutorials/courses/series?p=3')
-    await page.get('a[href="/project/alice/lesson/start?course=series"]').trigger('click')
+    const { page } = await openPage('/course-series/series?p=3')
+    await page.get('a[href="/project/alice/lesson/start?series=series"]').trigger('click')
     await flushPromises()
-    expect(mocks.startLesson).toHaveBeenCalledWith({ owner: 'alice', name: 'lesson', courseID: 'series' })
+    expect(mocks.startCourse).toHaveBeenCalledWith({ owner: 'alice', name: 'lesson', seriesID: 'series' })
     expect(mocks.confirm).not.toHaveBeenCalled()
   })
 })
@@ -154,22 +154,22 @@ describe('Tutorial page titles', () => {
     mocks.signedIn = true
   })
 
-  it.each(['en', 'zh'] as const)('sets the localized course title in %s', async (lang) => {
-    await openPage('/tutorials/courses/series', lang)
-    const title = lang === 'en' ? 'Series - Tutorial Course' : 'Series - 课程'
+  it.each(['en', 'zh'] as const)('sets the localized course series title in %s', async (lang) => {
+    await openPage('/course-series/series', lang)
+    const title = lang === 'en' ? 'Series - Course Series' : 'Series - 课程系列'
     expect(document.title).toBe(`${title} - XBuilder`)
   })
 
-  it('updates the Tutorial Course title while loading another series', async () => {
-    const { page } = await openPage('/tutorials/courses/series')
+  it('updates the Course Series title while loading another series', async () => {
+    const { page } = await openPage('/course-series/series')
     mocks.seriesData!.value = null
-    await page.setProps({ courseIdInput: 'next-series' })
-    expect(document.title).toBe('Tutorial Course - XBuilder')
+    await page.setProps({ courseSeriesIdInput: 'next-series' })
+    expect(document.title).toBe('Course Series - XBuilder')
     mocks.seriesData!.value = {
       series: { ...mocks.series, id: 'next-series', title: 'Next series' },
       courses: [mocks.course]
     }
     await flushPromises()
-    expect(document.title).toBe('Next series - Tutorial Course - XBuilder')
+    expect(document.title).toBe('Next series - Course Series - XBuilder')
   })
 })

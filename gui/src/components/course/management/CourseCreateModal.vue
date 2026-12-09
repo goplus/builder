@@ -2,7 +2,7 @@
 import { onUnmounted } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { CourseKind, TutorialCourse } from '@/apis/course-series'
+import type { CourseKind, CourseSeries } from '@/apis/course-series'
 import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
 import { GuidedCourseProject } from '@/models/guided-course/project'
 import { saveFile, saveFiles } from '@/models/common/cloud'
@@ -17,7 +17,7 @@ import { courseProjectTypes } from './kind'
 
 const props = defineProps<{
   visible: boolean
-  series: TutorialCourse
+  series: CourseSeries
   unitID?: string | null
 }>()
 
@@ -52,7 +52,7 @@ const form = useForm({
   title: [
     '',
     (v: string) => {
-      if (v === '') return i18n.t({ en: 'Please enter lesson title', zh: '请输入课时标题' })
+      if (v === '') return i18n.t({ en: 'Please enter course title', zh: '请输入课程标题' })
       if (v.length > projectDisplayNameMaxLength)
         return i18n.t({
           en: `Title too long (max ${projectDisplayNameMaxLength} chars)`,
@@ -101,14 +101,14 @@ const handleSubmit = useMessageHandle(
         thumbnail: await saveFile(thumbnail),
         files: await buildStarterContent(props.series.kind)
       })),
-      i18n.t({ en: 'Creating lesson', zh: '创建课时中' })
+      i18n.t({ en: 'Creating course', zh: '创建课程中' })
     )
-    m.success(i18n.t({ en: 'Lesson created', zh: '课时已创建' }))
+    m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
     emit('resolved', course.name)
   },
   {
-    en: 'Failed to create lesson',
-    zh: '创建课时失败'
+    en: 'Failed to create course',
+    zh: '创建课程失败'
   }
 )
 
@@ -122,7 +122,7 @@ function submitIfIdle() {
   <UIFormModal
     :radar="{ name: 'course-create-modal', desc: 'Create a course project' }"
     :visible="visible"
-    :title="$t({ en: 'Create lesson', zh: '新建课时' })"
+    :title="$t({ en: 'Create course', zh: '新建课程' })"
     class="w-120 max-w-[calc(100vw-2rem)]"
     @update:visible="handleClose"
   >
@@ -137,7 +137,7 @@ function submitIfIdle() {
         <UITextInput
           v-model:value="form.value.title"
           v-radar="{ name: 'title-input', desc: 'Input for the course title' }"
-          :placeholder="$t({ en: 'Enter lesson title', zh: '请输入课时标题' })"
+          :placeholder="$t({ en: 'Enter course title', zh: '请输入课程标题' })"
         />
       </UIFormItem>
 

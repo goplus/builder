@@ -16,7 +16,7 @@ describe('Course Editor routes', () => {
   it('resolves the project edit URL to the same editor with the same props', async () => {
     const router = initRouter(createApp({ render: () => null }))
     await router.isReady()
-    const query = '?course=42'
+    const query = '?series=42'
     const alias = router.resolve('/project/s%2Fa/c%20b/edit' + query)
     const editor = router.resolve('/editor/s%2Fa/c%20b' + query)
     expect(alias.matched[0].aliasOf).toBe(editor.matched[0])
@@ -29,17 +29,17 @@ describe('Course Editor routes', () => {
       projectNameInput: 'c b',
       inEditorPath: ['project', 'sprites', 'A/B', 'code']
     })
-    expect(nested.query.course).toBe('42')
+    expect(nested.query.series).toBe('42')
     expect(nested.matched[0].components?.default).toBe(editor.matched[0].components?.default)
   })
 
   it('builds links with encoded identifiers and decoded path segments', () => {
     const router = makeRouter()
-    const link = getProjectEditorRoute('s/a', 'c b') + '/project/sprites/A%2FB/code?course=42'
+    const link = getProjectEditorRoute('s/a', 'c b') + '/project/sprites/A%2FB/code?series=42'
     const resolved = router.resolve(link)
     expect(resolved.params.owner).toBe('s/a')
     expect(resolved.params.name).toBe('c b')
     expect(repeatableParamToPathSegments(resolved.params.inEditorPath)).toEqual(['project', 'sprites', 'A/B', 'code'])
-    expect(resolved.query.course).toBe('42')
+    expect(resolved.query.series).toBe('42')
   })
 })

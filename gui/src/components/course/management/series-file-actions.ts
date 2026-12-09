@@ -1,5 +1,5 @@
 import { selectFile } from '@/utils/file'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { useModal } from '@/components/ui'
 import CourseSeriesExportModal from './CourseSeriesExportModal.vue'
 import CourseSeriesImportModal from './CourseSeriesImportModal.vue'
@@ -12,12 +12,12 @@ export function useCourseSeriesFileActions() {
   const invokeExportModal = useModal(CourseSeriesExportModal)
   const invokeImportModal = useModal(CourseSeriesImportModal)
 
-  function exportSeries(courseSeries: TutorialCourse) {
+  function exportSeries(courseSeries: CourseSeries) {
     return invokeExportModal({ courseSeries })
   }
 
   /** Replace the courses of `courseSeries` with those of a file the author picks. */
-  async function importIntoSeries(courseSeries: TutorialCourse) {
+  async function importIntoSeries(courseSeries: CourseSeries) {
     const file = await selectFile({ accept: ['xbcs.zip'] })
     return invokeImportModal({ file, courseSeries, newSeriesOrder: courseSeries.order })
   }

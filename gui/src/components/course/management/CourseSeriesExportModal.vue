@@ -1,18 +1,18 @@
 <script lang="ts" setup>
-/** Export a course to a file, showing each step as it goes, and save the file once it is ready. */
+/** Export a course series to a file, showing each step as it goes, and save the file once it is ready. */
 import saveAs from 'file-saver'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, Exception } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
-import type { TutorialCourse } from '@/apis/course-series'
+import type { CourseSeries } from '@/apis/course-series'
 import { UIButton, UIModal } from '@/components/ui'
 import CourseSeriesFileSteps, { type StepStatus } from './CourseSeriesFileSteps.vue'
 import { exportCourseSeriesFile, type CourseSeriesFileProgress, type CourseSeriesFileStep } from './course-series-file'
 
 const props = defineProps<{
   visible: boolean
-  courseSeries: TutorialCourse
+  courseSeries: CourseSeries
 }>()
 
 const emit = defineEmits<{
@@ -28,7 +28,7 @@ const failure = shallowRef<LocaleMessage | null>(null)
 const ctrl = new AbortController()
 
 const stepLabels: Array<{ step: CourseSeriesFileStep; label: LocaleMessage }> = [
-  { step: 'read', label: { en: 'Read the course', zh: '读取课程' } },
+  { step: 'read', label: { en: 'Read the series', zh: '读取课程系列' } },
   { step: 'download', label: { en: 'Prepare the project files', zh: '准备项目文件' } },
   { step: 'pack', label: { en: 'Pack the file', zh: '打包文件' } }
 ]
@@ -58,8 +58,8 @@ onMounted(async () => {
     if (e instanceof Exception && e.userMessage != null) {
       failure.value = e.userMessage
     } else {
-      capture(e, 'failed to export course file')
-      failure.value = { en: 'Failed to export the course file', zh: '导出课程文件失败' }
+      capture(e, 'failed to export course series file')
+      failure.value = { en: 'Failed to export the course series file', zh: '导出课程系列文件失败' }
     }
     phase.value = 'failed'
   }
@@ -91,7 +91,7 @@ const summary = computed<LocaleMessage | null>(() => {
 
 <template>
   <UIModal
-    :radar="{ name: 'course-series-export-modal', desc: 'Dialog showing the export of a course file' }"
+    :radar="{ name: 'course-series-export-modal', desc: 'Dialog showing the export of a course series file' }"
     :visible="visible"
     :mask-closable="false"
     @update:visible="handleClose"
