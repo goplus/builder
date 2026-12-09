@@ -195,11 +195,10 @@ describe('SpriteResourceGenDetail', () => {
 
     const video = wrapper.getComponent({ name: 'AnimationVideoPreview' })
     video.vm.$emit('ready')
-    video.vm.$emit('update:mediaSize', { width: 1280, height: 720 })
     await flushPromises()
     expect(wrapper.find('.gen-loading-stub').attributes('data-visible')).toBe('false')
     const preview = video.element.parentElement!
-    expect(preview.style.width).toBe('592px')
-    expect(preview.style.height).toBe('391px')
+    expect(preview.style.width).toBe('422px')
+    expect(preview.style.height).toBe('480px')
   })
 })

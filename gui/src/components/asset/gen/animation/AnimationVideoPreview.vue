@@ -139,7 +139,6 @@ import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type Ref, ty
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
 import { untilNotNull } from '@/utils/utils'
-import type { Size } from '@/models/common'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
 import { UITooltip } from '@/components/ui'
@@ -161,7 +160,6 @@ const props = withDefaults(
 const emit = defineEmits<{
   ready: []
   'update:framesConfig': [FramesConfig]
-  'update:mediaSize': [Size | null]
 }>()
 
 const [videoSrc] = useFileUrl(() => props.video)
@@ -178,11 +176,6 @@ watch(
 function handleReady() {
   videoReady.value = true
   emit('ready')
-}
-
-function handleLoadedMetadata() {
-  const video = videoRef.value
-  emit('update:mediaSize', video == null ? null : { width: video.videoWidth, height: video.videoHeight })
 }
 
 /** Timepoint in ms to cut start */
@@ -478,7 +471,6 @@ function formatTime(timeInMs: number) {
         muted
         loop
         @loadeddata="handleReady"
-        @loadedmetadata="handleLoadedMetadata"
       />
       <div
         v-if="controlsBelow"

@@ -29,8 +29,6 @@ async function setup(duration = 5) {
   await nextTick()
   const video = wrapper.get('video')
   Object.defineProperty(video.element, 'duration', { configurable: true, value: duration })
-  Object.defineProperty(video.element, 'videoWidth', { configurable: true, value: 1280 })
-  Object.defineProperty(video.element, 'videoHeight', { configurable: true, value: 720 })
   await video.trigger('loadedmetadata')
   vi.spyOn(wrapper.get('.track-inner').element, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 500, 20))
   for (const marker of wrapper.findAll('.segment-marker')) marker.element.setPointerCapture = vi.fn()
@@ -53,13 +51,6 @@ async function setup(duration = 5) {
   await move(500, 'pointerup')
   return { wrapper, start, move }
 }
-
-describe('Animation metadata', () => {
-  it('reports the natural video dimensions', async () => {
-    const { wrapper } = await setup()
-    expect(wrapper.emitted('update:mediaSize')).toEqual([[{ width: 1280, height: 720 }]])
-  })
-})
 
 describe('Animation trim dragging', () => {
   it.each(['left', 'right'] as const)('preserves the grab position at the center of the %s handle', async (side) => {

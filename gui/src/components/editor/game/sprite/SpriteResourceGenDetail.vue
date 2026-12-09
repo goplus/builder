@@ -4,7 +4,6 @@ import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
-import type { Size } from '@/models/common'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
@@ -44,13 +43,17 @@ watch(
   },
   { immediate: true }
 )
-const [image, loadingImage] = useRenderableImage(() => (gen.value instanceof CostumeGen ? gen.value.image : null))
-const animationMediaSize = ref<Size | null>(null)
+const [image, loadingImage] = useRenderableImage(() => {
+  const current = gen.value
+  if (current instanceof CostumeGen) return current.image
+  const selection = current.referenceImageSelection
+  if (selection?.type === 'local-image') return selection.file
+  return (current.referenceCostume ?? current.sprite.defaultCostume)?.img ?? null
+})
 const videoReady = ref(false)
 watch(
   () => (gen.value instanceof CostumeGen ? null : gen.value.video),
   () => {
-    animationMediaSize.value = null
     videoReady.value = false
   }
 )
@@ -83,12 +86,12 @@ const previewStyle = computed(() => {
   if (isCostume && gen.value.image == null && phase.value.status !== 'running') {
     return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
-  const mediaSize = isCostume
-    ? image.value == null
+  // Keep animation frames aligned with their reference costume; the video itself is contained within the frame.
+  const mediaSize =
+    image.value == null
       ? { width: 1, height: 1 }
       : { width: image.value.naturalWidth, height: image.value.naturalHeight }
-    : animationMediaSize.value
-  if (mediaSize == null || mediaSize.width <= 0 || mediaSize.height <= 0) {
+  if (mediaSize.width <= 0 || mediaSize.height <= 0) {
     return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
   const controlsHeight = isCostume ? 0 : animationControlsHeight
@@ -249,7 +252,6 @@ const backToCurrentVersion = computed(() =>
             :frames-config="gen.framesConfig"
             @ready="videoReady = true"
             @update:frames-config="gen.setFramesConfig($event)"
-            @update:media-size="animationMediaSize = $event"
           />
           <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
             <template #default />
