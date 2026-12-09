@@ -43,12 +43,33 @@
     </template>
     <template #detail>
       <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :item="state.selectedGen" />
-      <CostumeDetail
+      <SpriteResourceDetailLayout
         v-else-if="state.selected != null"
-        :sprite="sprite"
-        :costume="state.selected"
-        @rename="handleRename(state.selected)"
-      />
+        v-radar="{
+          name: 'item-detail',
+          desc: `Detail view of the selected item \u0022${state.selected.name}\u0022`,
+          attrs: { name: state.selected.name }
+        }"
+        :media-size="
+          selectedImage == null
+            ? { width: 1, height: 1 }
+            : { width: selectedImage.naturalWidth, height: selectedImage.naturalHeight }
+        "
+      >
+        <template #header>
+          <h4 class="flex w-full items-center justify-center gap-1">
+            <AssetName>{{ state.selected.name }}</AssetName>
+            <UIIcon
+              v-radar="{ name: 'rename-button', desc: 'Click to rename the selected item' }"
+              class="cursor-pointer text-grey-900 transition-colors hover:text-grey-800 active:text-grey-1000"
+              :title="$t({ en: 'Rename', zh: '重命名' })"
+              type="edit"
+              @click="handleRename(state.selected)"
+            />
+          </h4>
+        </template>
+        <UIImg class="h-full w-full" :src="selectedImage?.src ?? null" :loading="selectedImageLoading" />
+      </SpriteResourceDetailLayout>
     </template>
   </EditorList>
 </template>
@@ -106,18 +127,20 @@ export class CostumesEditorState {
 <script setup lang="ts">
 import { ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { useRenderableImage } from '@/utils/img-rendering'
 import { useEnsureSignedIn } from '@/utils/user'
 import { Costume } from '@/models/game/costume'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { Sprite } from '@/models/game/sprite'
-import { UIMenu, UIMenuItem } from '@/components/ui'
+import { UIIcon, UIImg, UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } from '@/components/asset'
+import AssetName from '@/components/asset/AssetName.vue'
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import type { SpriteResourceGens } from '../sprite-resource-gens'
-import CostumeDetail from './CostumeDetail.vue'
 import CostumeItem from './CostumeItem.vue'
+import SpriteResourceDetailLayout from './SpriteResourceDetailLayout.vue'
 import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
 
 const props = defineProps<{
@@ -126,6 +149,7 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
+const [selectedImage, selectedImageLoading] = useRenderableImage(() => props.state.selected?.img ?? null)
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
   async () => {
