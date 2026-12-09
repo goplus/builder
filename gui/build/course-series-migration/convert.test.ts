@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { unzipSync, zipSync } from '@ethanlita/fflate'
+import { unzipSync, zipSync } from 'fflate'
 import { test, type TestContext } from 'vitest'
 
 const encoder = new TextEncoder()

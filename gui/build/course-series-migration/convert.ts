@@ -1,7 +1,7 @@
 import { link, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, posix } from 'node:path'
 import { parseArgs } from 'node:util'
-import { unzipSync, zipSync, type Zippable } from '@ethanlita/fflate'
+import { unzipSync, zipSync, type Zippable } from 'fflate'
 import { z } from 'zod'
 
 const LEGACY_FORMAT = 'xbuilder-course-series'
@@ -71,7 +71,7 @@ function openArchive(source: Uint8Array) {
   const filenames = new Set<string>()
   const unzip = (select: (name: string) => boolean) =>
     unzipSync(source, {
-      decodeFilename: (bytes) => decoder.decode(bytes),
+      filenameDecoder: (bytes) => decoder.decode(bytes),
       filter: ({ name }) => !name.endsWith('/') && select(name)
     })
   const initial = unzip((name) => {
