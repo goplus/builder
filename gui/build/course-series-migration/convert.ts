@@ -4,8 +4,10 @@ import { parseArgs } from 'node:util'
 import { unzipSync, zipSync, type Zippable } from '@ethanlita/fflate'
 import { z } from 'zod'
 
-const FORMAT = 'xbuilder-course-series'
-const MANIFEST = 'course-series.json'
+const LEGACY_FORMAT = 'xbuilder-course-series'
+const LEGACY_MANIFEST = 'course-series.json'
+const COURSE_FORMAT = 'xbuilder-course'
+const COURSE_MANIFEST = 'course.json'
 const XBP_METADATA = 'builder-meta.json'
 const XBP_THUMBNAIL = 'builder-thumbnail'
 
@@ -47,7 +49,7 @@ const lessonSchema = z.object({
   files: archivePath.optional()
 })
 const legacySchema = z.object({
-  format: z.literal(FORMAT),
+  format: z.literal(LEGACY_FORMAT),
   version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   courseSeries: z.object({
     kind: kindSchema.default('guided'),
@@ -76,7 +78,7 @@ function openArchive(source: Uint8Array) {
     archivePath.parse(name)
     if (filenames.has(name)) throw new Error(`Duplicate ZIP path: ${name}`)
     filenames.add(name)
-    return name === MANIFEST
+    return name === LEGACY_MANIFEST
   })
 
   function requireFile(files: Record<string, Uint8Array>, path: string) {
@@ -85,7 +87,7 @@ function openArchive(source: Uint8Array) {
   }
 
   return {
-    manifest: legacySchema.parse(JSON.parse(decoder.decode(requireFile(initial, MANIFEST)))),
+    manifest: legacySchema.parse(JSON.parse(decoder.decode(requireFile(initial, LEGACY_MANIFEST)))),
     read(path: string) {
       return requireFile(
         unzip((name) => name === path),
@@ -111,11 +113,11 @@ function convert(source: Uint8Array, orderOverride: number | null) {
   }
 
   const order = orderOverride ?? courseSeries.order
-  const coverPath = 'thumbnails/course-series' + posix.extname(thumbnail.path)
+  const coverPath = 'thumbnails/course' + posix.extname(thumbnail.path)
   const entries: Zippable = { [coverPath]: archive.read(thumbnail.path) }
   const expectedExamples = new Set<string>()
 
-  const convertedCourses = courses.map((course, index) => {
+  const convertedLessons = courses.map((course, index) => {
     try {
       const files = new Map<string, Uint8Array>()
       if (kind === 'guided') {
@@ -144,7 +146,7 @@ function convert(source: Uint8Array, orderOverride: number | null) {
       files.set(XBP_METADATA, jsonBytes({ type: `${kind}-course`, displayName: course.title }))
       files.set(XBP_THUMBNAIL + posix.extname(course.thumbnail.path), archive.read(course.thumbnail.path))
 
-      const path = `courses/${index}.xbp`
+      const path = `lessons/${index}.xbp`
       entries[path] = [zipSync(Object.fromEntries(files)), { level: 0 }]
       return { path }
     } catch (error) {
@@ -167,12 +169,12 @@ function convert(source: Uint8Array, orderOverride: number | null) {
     throw new Error(`Missing sample project packages: ${[...expectedExamples].sort().join(', ')}`)
   }
 
-  entries[MANIFEST] = jsonBytes({
-    format: FORMAT,
+  entries[COURSE_MANIFEST] = jsonBytes({
+    format: COURSE_FORMAT,
     version: 4,
-    courseSeries: { kind, title, description, thumbnail: { path: coverPath }, ...(order == null ? {} : { order }) },
-    courses: convertedCourses,
-    units,
+    course: { kind, title, description, thumbnail: { path: coverPath }, ...(order == null ? {} : { order }) },
+    lessons: convertedLessons,
+    units: units.map(({ title, courseCount }) => ({ title, lessonCount: courseCount })),
     projects: convertedProjects
   })
   return {
@@ -182,7 +184,7 @@ function convert(source: Uint8Array, orderOverride: number | null) {
 }
 
 const usage =
-  'Usage: node gui/build/course-series-migration/convert.ts <source.xbcs.zip> <output.xbcs.zip> [--order=<integer>]'
+  'Usage: node gui/build/course-series-migration/convert.ts <source.xbcs.zip> <output.xbc.zip> [--order=<integer>]'
 
 async function main() {
   const args = process.argv.slice(2)

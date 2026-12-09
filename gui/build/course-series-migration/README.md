@@ -1,9 +1,9 @@
 # Convert legacy XBuilder course series
 
-Use the repository’s Node.js 24 runtime and install the `gui` dependencies with pnpm. Run the commands below from the repository root. The converter reads one legacy `.xbcs.zip` and creates a v4 archive for Course Management. Keep the original exports for comparison and recovery.
+Use the repository’s Node.js 24 runtime and install the `gui` dependencies with pnpm. Run the commands below from the repository root. The converter reads one legacy `.xbcs.zip` and creates a v4 `.xbc.zip` archive for Course Management. Keep the original exports for comparison and recovery.
 
 ```sh
-node gui/build/course-series-migration/convert.ts old-series.xbcs.zip migrated-series.xbcs.zip --order 1
+node gui/build/course-series-migration/convert.ts old-series.xbcs.zip migrated-course.xbc.zip --order 1
 (cd gui && pnpm exec vitest run build/course-series-migration/convert.test.ts)
 ```
 

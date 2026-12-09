@@ -21,7 +21,7 @@ function fixture(t: TestContext, manifest: Record<string, unknown>, files: Recor
   const dir = mkdtempSync(join(tmpdir(), 'course-series-test-'))
   t.onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   const source = join(dir, 'legacy.xbcs.zip')
-  const output = join(dir, 'converted.xbcs.zip')
+  const output = join(dir, 'converted.xbc.zip')
   writeFileSync(
     source,
     zipSync({
@@ -40,11 +40,11 @@ function fixture(t: TestContext, manifest: Record<string, unknown>, files: Recor
       }),
     read() {
       const archive = unzipSync(readFileSync(output))
-      assert.deepEqual(archive['thumbnails/course-series.png'], cover)
+      assert.deepEqual(archive['thumbnails/course.png'], cover)
       return {
         archive,
-        manifest: JSON.parse(decoder.decode(archive['course-series.json'])),
-        files: unzipSync(archive['courses/0.xbp'])
+        manifest: JSON.parse(decoder.decode(archive['course.json'])),
+        files: unzipSync(archive['lessons/0.xbp'])
       }
     }
   }
@@ -69,14 +69,18 @@ for (const version of [1, 2, 3]) {
     const result = archive.run()
     assert.equal(result.status, 0, result.stderr)
     const { manifest, files, archive: entries } = archive.read()
+    assert.equal(manifest.format, 'xbuilder-course')
     assert.equal(manifest.version, 4)
-    assert.deepEqual(manifest.courseSeries, {
+    assert.deepEqual(manifest.course, {
       ...series,
       kind: 'guided',
-      thumbnail: { path: 'thumbnails/course-series.png' }
+      thumbnail: { path: 'thumbnails/course.png' }
     })
-    assert.deepEqual(manifest.units, units)
-    assert.deepEqual(manifest.courses, [{ path: 'courses/0.xbp' }])
+    assert.deepEqual(manifest.units, [
+      { title: '第一单元', lessonCount: 1 },
+      { title: '空单元', lessonCount: 0 }
+    ])
+    assert.deepEqual(manifest.lessons, [{ path: 'lessons/0.xbp' }])
     assert.deepEqual(manifest.projects, [{ owner: 'author', name: 'Sample', path: 'projects/0.xbp' }])
     assert.deepEqual(entries['projects/0.xbp'], sample)
     assert.deepEqual(JSON.parse(decoder.decode(files['builder-meta.json'])), {
@@ -109,7 +113,7 @@ test('preserves Playground file paths and bytes and applies the explicit order',
   const result = archive.run('--order', '-19')
   assert.equal(result.status, 0, result.stderr)
   const { manifest, files } = archive.read()
-  assert.equal(manifest.courseSeries.order, -19)
+  assert.equal(manifest.course.order, -19)
   const { 'builder-meta.json': metadata, 'builder-thumbnail.jpg': thumbnail, ...courseFiles } = files
   assert.deepEqual(JSON.parse(decoder.decode(metadata)), { type: 'playground-course', displayName: '第一课' })
   assert.equal(decoder.decode(thumbnail), 'lesson thumbnail')
