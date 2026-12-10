@@ -20,6 +20,20 @@ pnpm install
 pnpm run dev
 ```
 
+### Update local tool packages
+
+The GUI installs `@xbuilder/spxls` and `@xbuilder/tutorial` as local `file:` dependencies.
+After adding, removing, or replacing package files, including course-authoring Markdown, reinstall from `gui/`
+to sync the installed files. Stop the running dev server before restarting Vite with a fresh dependency cache.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm exec vite --force
+```
+
+Vite reads the updated package after restart. Reload the browser page if it still shows the previous version.
+Use `pnpm run dev --force` if you also need the normal WASM and tutorial book build steps.
+
 ## Development Standards
 
 ### Code Styles

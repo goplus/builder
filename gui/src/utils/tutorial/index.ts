@@ -4,6 +4,7 @@ import { mapKeys } from 'lodash'
 export const tutorialCourseSkillName = 'tutorial-course'
 
 const skillFiles = import.meta.glob<string>('./**/*.md', {
+  // Vite's glob base takes a directory path, so use the installed package directory.
   base: '/node_modules/@xbuilder/tutorial/skills/tutorial-course',
   eager: true,
   query: '?raw',
