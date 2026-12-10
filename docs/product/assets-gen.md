@@ -121,7 +121,7 @@ Because asset generation is usually a complex and time-consuming process, we nee
 * Status - the current state of generation, such as Pending, In Progress, Completed, Failed, etc.
 * Result Asset - the Asset obtained after successful generation
 
-Once generation succeeds, the user can adopt the Result Asset to add it to the current [Project](./index.md#project), or discard it. Until then, the Asset Generation information is saved with the Project without entering the Project's Game content.
+Once generation succeeds, the user can adopt the Result Asset to add it to the current [Project](./index.md#project), or discard it. For persistent generations (such as Backdrop generations and a Sprite's Costume/Animation generations), the Asset Generation information is saved with the Project until adopted or discarded without entering the Project's Game content; initial Sprite creation stays transient until the Sprite is added to the Project.
 
 Similar to the current usage of Copilot and AI Interaction, asset generation usage is limited. Different Settings may correspond to different quota consumption rules.
 
