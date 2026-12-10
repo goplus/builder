@@ -105,12 +105,29 @@ export class AnimationsEditorState {
     }
     this.select(animation.id)
   }
+  /** Select a target (by specifying route path) */
+  selectByRoute(path: PathSegments) {
+    const [name, rest] = shiftPath(path)
+    if (name === 'gens' && rest.length === 1) {
+      const item = this.gens.find((g) => g.id === rest[0])
+      if (item != null) this.select(item.id)
+    } else if (name != null) {
+      this.selectByName(name)
+    }
+  }
+  /** Get route path for the current selection */
+  getRoute(): PathSegments {
+    if (this.selectedGen != null) return ['gens', this.selectedGen.id]
+    if (this.selected == null) return []
+    return [this.selected.name]
+  }
 }
 </script>
 
 <script setup lang="ts">
 import { computed, ref, type Ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { shiftPath, type PathSegments } from '@/utils/route'
 import { useEnsureSignedIn } from '@/utils/user'
 import { Animation } from '@/models/game/animation'
 import { AnimationGen } from '@/models/game/gen/animation-gen'

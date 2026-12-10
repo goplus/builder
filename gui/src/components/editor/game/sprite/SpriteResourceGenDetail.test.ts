@@ -167,7 +167,7 @@ describe('SpriteResourceGenDetail', () => {
     finishMock.mockRejectedValueOnce(new DefaultException({ en: 'changed', zh: '已变化' }))
     await finishBtn.trigger('click')
     await flushPromises()
-    expect(messageErrorMock).toHaveBeenCalledWith('Failed to finish costume generation (changed)')
+    expect(messageErrorMock).toHaveBeenCalledWith('Failed to apply costume (changed)')
   })
 
   it('keeps GenLoading visible until the generated animation video is ready', async () => {

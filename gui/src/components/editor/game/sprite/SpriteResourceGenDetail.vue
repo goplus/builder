@@ -1,5 +1,15 @@
+<script lang="ts">
+/** Height of the controls area below an animation preview: 54px controls with a 4px gap. */
+const animationControlsHeight = 58
+const maxPreviewWidth = 640
+const previewHorizontalPadding = 48
+const minPreviewSize = 80
+const minAnimationPreviewWidth = 320
+</script>
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
@@ -13,7 +23,6 @@ import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettings
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
-import SpriteResourceDetailLayout, { animationControlsHeight } from './SpriteResourceDetailLayout.vue'
 
 const props = defineProps<{ item: SpriteResourceGen }>()
 const editorCtx = useEditorCtx()
@@ -64,12 +73,41 @@ const showAnimationLoading = computed(
 const showLoading = computed(() =>
   gen.value instanceof CostumeGen ? phase.value.status === 'running' : showAnimationLoading.value
 )
-const mediaSize = computed(() => {
-  if (gen.value instanceof CostumeGen && gen.value.image == null && phase.value.status !== 'running') return null
+
+const preview = ref<HTMLElement | null>(null)
+const previewSize = useContentSize(preview)
+watch(
+  preview,
+  (element) => {
+    // Seed preview size before the first ResizeObserver notification to avoid an 80x80 first-frame flash.
+    if (element != null && previewSize.value == null) {
+      previewSize.value = { width: element.clientWidth, height: element.clientHeight }
+    }
+  },
+  { immediate: true }
+)
+
+const previewStyle = computed(() => {
+  if (failedPhase.value != null || failedFinish.value != null || (!props.item.hasMedia && !showLoading.value)) {
+    return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
+  }
+  const isCostume = gen.value instanceof CostumeGen
+  const controlsHeight = isCostume ? 0 : animationControlsHeight
+  const availableWidth = Math.max(
+    minPreviewSize,
+    Math.min(maxPreviewWidth, (previewSize.value?.width ?? 0) - previewHorizontalPadding)
+  )
+  const availableHeight = Math.max(minPreviewSize, (previewSize.value?.height ?? 0) - controlsHeight)
   // Keep animation frames aligned with their reference costume; the video itself is contained within the frame.
-  return image.value == null
-    ? { width: 1, height: 1 }
-    : { width: image.value.naturalWidth, height: image.value.naturalHeight }
+  const img = image.value
+  const ratio = img != null && img.naturalWidth > 0 && img.naturalHeight > 0 ? img.naturalWidth / img.naturalHeight : 1
+  const fittedWidth = Math.min(availableWidth, availableHeight * ratio)
+  const fittedHeight = Math.min(availableHeight, availableWidth / ratio)
+  const minWidth = isCostume ? minPreviewSize : Math.min(availableWidth, minAnimationPreviewWidth)
+  return {
+    width: `${Math.min(availableWidth, Math.max(minWidth, fittedWidth))}px`,
+    height: `${Math.min(availableHeight, Math.max(minPreviewSize, fittedHeight)) + controlsHeight}px`
+  }
 })
 
 const handleFinish = useMessageHandle(async () => {
@@ -82,8 +120,8 @@ const handleFinish = useMessageHandle(async () => {
     throw new ActionException(
       err,
       item.gen instanceof CostumeGen
-        ? { en: 'Failed to finish costume generation', zh: '完成造型生成失败' }
-        : { en: 'Failed to finish animation generation', zh: '完成动画生成失败' }
+        ? { en: 'Failed to apply costume', zh: '采用造型失败' }
+        : { en: 'Failed to apply animation', zh: '采用动画失败' }
     )
   }
   message.success(
@@ -124,16 +162,15 @@ const backToCurrentVersion = computed(() => (props.item.index >= 0 ? () => props
 </script>
 
 <template>
-  <SpriteResourceDetailLayout
+  <div
     v-radar="{
       name: 'sprite-resource-gen-detail',
       desc: `Detail view of the selected generation \u0022${gen.name}\u0022`,
       attrs: { name: gen.name }
     }"
-    :media-size="mediaSize"
-    :controls-height="gen instanceof CostumeGen ? 0 : animationControlsHeight"
+    class="flex flex-[1_1_0] min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto rounded-br-lg bg-grey-200 p-4"
   >
-    <template #header>
+    <div class="flex h-8 w-full flex-none items-center justify-between">
       <template v-if="item.versions.length > 0">
         <div class="flex items-center gap-2">
           <UITooltip>
@@ -193,78 +230,84 @@ const backToCurrentVersion = computed(() => (props.item.index >= 0 ? () => props
           >
         </div>
       </template>
-    </template>
-    <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
-    <template v-else>
-      <template v-if="gen instanceof CostumeGen && gen.image != null">
-        <UIImg class="h-full w-full bg-white" :src="image?.src ?? null" :loading="loadingImage" />
-        <div
-          v-if="phase.status !== 'running'"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 rounded-md border border-grey-400"
-        ></div>
-      </template>
-      <AnimationVideoPreview
-        v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
-        :key="`${item.id}:${item.index}:${item.versions.length}`"
-        controls-below
-        :show-controls="!showAnimationLoading && !finishing"
-        :inert="finishing"
-        :video="gen.video"
-        :frames-config="gen.framesConfig"
-        @ready="videoReady = true"
-        @update:frames-config="gen.setFramesConfig($event)"
-      />
-      <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
-        <template #default />
-      </UIEmpty>
-      <GenLoading cover :visible="showLoading">
-        <template v-if="gen instanceof CostumeGen">
-          {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
-        </template>
+    </div>
+    <div ref="preview" class="flex w-full min-h-36 flex-[1_1_0] items-center justify-center">
+      <div class="relative overflow-hidden rounded-md" :style="previewStyle">
+        <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
         <template v-else>
-          {{ $t({ en: 'Generating an animation...', zh: '正在生成动画...' }) }}
-          {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
-        </template>
-      </GenLoading>
-      <GenLoading v-if="finishing" cover>{{
-        $t(
-          gen instanceof CostumeGen
-            ? { en: 'Saving costume...', zh: '正在保存造型...' }
-            : { en: 'Saving animation...', zh: '正在保存动画...' }
-        )
-      }}</GenLoading>
-      <UIError v-else-if="failedFinish != null" cover :retry="handleFinish.fn" :back="() => gen.resetFinishState()">{{
-        $t(failedFinish.error.userMessage)
-      }}</UIError>
-    </template>
-    <template #footer>
-      <div :inert="finishing">
-        <p
-          v-if="item.suggested && item.versions.length === 0 && phase.status === 'initial'"
-          class="mb-2 text-center text-sm text-hint-2"
-        >
-          {{
+          <template v-if="gen instanceof CostumeGen && gen.image != null">
+            <UIImg class="h-full w-full bg-white" :src="image?.src ?? null" :loading="loadingImage" />
+            <div
+              v-if="phase.status !== 'running'"
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 rounded-md border border-grey-400"
+            ></div>
+          </template>
+          <AnimationVideoPreview
+            v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
+            :key="`${item.id}:${item.index}:${item.versions.length}`"
+            controls-below
+            :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
+            :inert="finishing || failedFinish != null"
+            :video="gen.video"
+            :frames-config="gen.framesConfig"
+            @ready="videoReady = true"
+            @update:frames-config="gen.setFramesConfig($event)"
+          />
+          <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
+            <template #default />
+          </UIEmpty>
+          <GenLoading cover :visible="showLoading">
+            <template v-if="gen instanceof CostumeGen">
+              {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
+            </template>
+            <template v-else>
+              {{ $t({ en: 'Generating an animation...', zh: '正在生成动画...' }) }}
+              {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
+            </template>
+          </GenLoading>
+          <GenLoading v-if="finishing" cover>{{
             $t(
               gen instanceof CostumeGen
-                ? {
-                    en: 'AI suggested adding this costume. You can edit the description below.',
-                    zh: '这是 AI 建议添加的造型，你可以修改下方描述。'
-                  }
-                : {
-                    en: 'AI suggested adding this animation. You can edit the description below.',
-                    zh: '这是 AI 建议添加的动画，你可以修改下方描述。'
-                  }
+                ? { en: 'Saving costume...', zh: '正在保存造型...' }
+                : { en: 'Saving animation...', zh: '正在保存动画...' }
             )
-          }}
-        </p>
-        <CostumeSettingsInput
-          v-if="gen instanceof CostumeGen"
-          :gen="gen"
-          :submit-type="canFinish ? 'secondary' : 'primary'"
-        />
-        <AnimationSettingsInput v-else :gen="gen" :submit-type="canFinish ? 'secondary' : 'primary'" />
+          }}</GenLoading>
+          <UIError
+            v-else-if="failedFinish != null"
+            cover
+            :retry="handleFinish.fn"
+            :back="() => gen.resetFinishState()"
+            >{{ $t(failedFinish.error.userMessage) }}</UIError
+          >
+        </template>
       </div>
-    </template>
-  </SpriteResourceDetailLayout>
+    </div>
+    <div class="w-full max-w-160 flex-none" :inert="finishing">
+      <p
+        v-if="item.suggested && item.versions.length === 0 && phase.status === 'initial'"
+        class="mb-2 text-center text-sm text-hint-2"
+      >
+        {{
+          $t(
+            gen instanceof CostumeGen
+              ? {
+                  en: 'AI suggested adding this costume. You can edit the description below.',
+                  zh: '这是 AI 建议添加的造型，你可以修改下方描述。'
+                }
+              : {
+                  en: 'AI suggested adding this animation. You can edit the description below.',
+                  zh: '这是 AI 建议添加的动画，你可以修改下方描述。'
+                }
+          )
+        }}
+      </p>
+      <CostumeSettingsInput
+        v-if="gen instanceof CostumeGen"
+        :gen="gen"
+        :submit-type="canFinish ? 'secondary' : 'primary'"
+      />
+      <AnimationSettingsInput v-else :gen="gen" :submit-type="canFinish ? 'secondary' : 'primary'" />
+    </div>
+  </div>
 </template>

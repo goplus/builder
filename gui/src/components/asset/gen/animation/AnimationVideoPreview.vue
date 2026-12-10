@@ -292,8 +292,14 @@ watch(
   () => props.showControls,
   (visible) => {
     if (!visible) {
+      const interruptedDrag = draggingRef.value
       stop()
       stopDragging()
+      if (interruptedDrag != null && interruptedDrag.target !== 'preview' && props.framesConfig != null) {
+        const startTime = props.framesConfig.startTime ?? 0
+        cutStartRef.value = startTime
+        cutEndRef.value = startTime + props.framesConfig.duration
+      }
     }
   }
 )
@@ -471,6 +477,7 @@ function formatTime(timeInMs: number) {
         muted
         loop
         @loadeddata="handleReady"
+        @error="handleReady"
       />
       <div
         v-if="controlsBelow"

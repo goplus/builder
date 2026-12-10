@@ -1,6 +1,6 @@
 <template>
   <EditorItemDetail :name="costume.name" @rename="emit('rename')">
-    <div class="relative flex-1 overflow-hidden rounded-sm w-full">
+    <div class="relative mx-auto w-full max-w-160 flex-1 overflow-hidden rounded-sm">
       <UIImg class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
     </div>
   </EditorItemDetail>

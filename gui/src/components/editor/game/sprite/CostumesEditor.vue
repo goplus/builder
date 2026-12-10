@@ -21,7 +21,6 @@
         :active="state.selectedGen === item"
         :is-default="false"
         :operable="{ removable: true }"
-        show-image-preview
         @click="state.select(item.id)"
         @rename="handleRenameGen.fn(item.gen)"
         @remove="editorCtx.state.genState.spriteResources.remove(item)"
@@ -43,33 +42,11 @@
     </template>
     <template #detail>
       <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :item="state.selectedGen" />
-      <SpriteResourceDetailLayout
+      <CostumeDetail
         v-else-if="state.selected != null"
-        v-radar="{
-          name: 'item-detail',
-          desc: `Detail view of the selected item \u0022${state.selected.name}\u0022`,
-          attrs: { name: state.selected.name }
-        }"
-        :media-size="
-          selectedImage == null
-            ? { width: 1, height: 1 }
-            : { width: selectedImage.naturalWidth, height: selectedImage.naturalHeight }
-        "
-      >
-        <template #header>
-          <h4 class="flex w-full items-center justify-center gap-1">
-            <AssetName>{{ state.selected.name }}</AssetName>
-            <UIIcon
-              v-radar="{ name: 'rename-button', desc: 'Click to rename the selected item' }"
-              class="cursor-pointer text-grey-900 transition-colors hover:text-grey-800 active:text-grey-1000"
-              :title="$t({ en: 'Rename', zh: '重命名' })"
-              type="edit"
-              @click="handleRename(state.selected)"
-            />
-          </h4>
-        </template>
-        <UIImg class="h-full w-full" :src="selectedImage?.src ?? null" :loading="selectedImageLoading" />
-      </SpriteResourceDetailLayout>
+        :costume="state.selected"
+        @rename="handleRename(state.selected)"
+      />
     </template>
   </EditorList>
 </template>
@@ -121,26 +98,41 @@ export class CostumesEditorState {
     }
     if (this.selected?.id !== costume.id) this.select(costume.id)
   }
+  /** Select a target (by specifying route path) */
+  selectByRoute(path: PathSegments) {
+    const [name, rest] = shiftPath(path)
+    if (name === 'gens' && rest.length === 1) {
+      const item = this.gens.find((g) => g.id === rest[0])
+      if (item != null) this.select(item.id)
+    } else if (name != null) {
+      this.selectByName(name)
+    }
+  }
+  /** Get route path for the current selection */
+  getRoute(): PathSegments {
+    if (this.selectedGen != null) return ['gens', this.selectedGen.id]
+    if (this.selected == null) return []
+    return [this.selected.name]
+  }
 }
 </script>
 
 <script setup lang="ts">
 import { ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
-import { useRenderableImage } from '@/utils/img-rendering'
+import { shiftPath, type PathSegments } from '@/utils/route'
 import { useEnsureSignedIn } from '@/utils/user'
 import { Costume } from '@/models/game/costume'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { Sprite } from '@/models/game/sprite'
-import { UIIcon, UIImg, UIMenu, UIMenuItem } from '@/components/ui'
+import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } from '@/components/asset'
-import AssetName from '@/components/asset/AssetName.vue'
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import type { SpriteResourceGens } from '../sprite-resource-gens'
+import CostumeDetail from './CostumeDetail.vue'
 import CostumeItem from './CostumeItem.vue'
-import SpriteResourceDetailLayout from './SpriteResourceDetailLayout.vue'
 import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
 
 const props = defineProps<{
@@ -149,7 +141,6 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
-const [selectedImage, selectedImageLoading] = useRenderableImage(() => props.state.selected?.img ?? null)
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
   async () => {

@@ -56,6 +56,14 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.image)
     </GenLoading>
     <div v-else class="relative flex-[1_1_0] overflow-hidden rounded-sm w-full bg-white">
       <UIImg v-if="gen.image != null" class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
+      <div v-else class="relative flex h-full w-full items-center justify-center text-hint-2">
+        {{
+          $t({
+            en: 'Describe what you want, then click "Generate".',
+            zh: '描述你想要的效果，然后点击“生成”。'
+          })
+        }}
+      </div>
       <GenLoading v-if="gen.finishState.status === 'running'" cover>
         {{ $t({ en: 'Saving costume...', zh: '正在保存造型...' }) }}
       </GenLoading>
