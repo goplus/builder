@@ -17,8 +17,8 @@ export interface XGoLanguageServer {
   dispose(): void
 }
 
-/** Package paths that are unsupported in direct imports from workspace source. */
-export type UnsupportedImports = string[]
+/** Package paths that are supported in direct imports from workspace source. */
+export type SupportedImports = string[]
 
 /**
  * Configuration for an XGo language server instance.
@@ -42,10 +42,11 @@ export interface XGoLanguageServerOptions {
   pkgDataZip?: Uint8Array
 
   /**
-   * Direct imports that are unsupported in this environment.
+   * Package paths supported by the target environment for direct imports from workspace source.
+   * Omit to leave imports unrestricted. An empty array marks all direct imports as unsupported.
    * The list is fixed when the server is created.
    */
-  unsupportedImports?: UnsupportedImports
+  supportedImports?: SupportedImports
 }
 
 declare global {

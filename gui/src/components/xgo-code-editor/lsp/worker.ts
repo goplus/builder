@@ -14,7 +14,7 @@ import type {
   NotificationMessage,
   RequestMessage,
   ResponseMessage,
-  UnsupportedImports,
+  SupportedImports,
   XGoLanguageServer
 } from './spxls'
 
@@ -37,7 +37,7 @@ export type LSPMessage<M extends Message> = {
 export type InitializeMessage = {
   type: 'initialize'
   classFrameworkConfig: string
-  unsupportedImports?: UnsupportedImports
+  supportedImports?: SupportedImports
 }
 
 /** Message that worker send to main thread. */
@@ -73,7 +73,7 @@ type LSState =
       startAt: number
     }
 
-function main({ classFrameworkConfig, unsupportedImports }: InitializeMessage) {
+function main({ classFrameworkConfig, supportedImports }: InitializeMessage) {
   let files: Files = {}
   let lsState: LSState
 
@@ -89,7 +89,7 @@ function main({ classFrameworkConfig, unsupportedImports }: InitializeMessage) {
       (message) => scope.postMessage({ type: 'lsp', message }),
       {
         classFrameworkConfig,
-        unsupportedImports,
+        supportedImports,
         pkgDataZip: new Uint8Array(packageDataZip)
       }
     )

@@ -43,8 +43,8 @@ it('handles messages immediately after initialization and reuses the configurati
   const classFrameworkConfig = 'project _course.gox Course example.com/tutorial\n'
   const files: Files = { 'main_course.gox': { content: new TextEncoder().encode('onStart => {}'), modTime: 1 } }
   const message = { jsonrpc: '2.0' as const, id: 1, method: 'initialize', params: {} }
-  const unsupportedImports = ['net/http']
-  send({ type: 'initialize', classFrameworkConfig, unsupportedImports })
+  const supportedImports = ['fmt']
+  send({ type: 'initialize', classFrameworkConfig, supportedImports })
   send({ type: 'files', files })
   send({ type: 'lsp', message })
   await vi.waitFor(() => expect(handleMessage).toHaveBeenCalledWith(message))
@@ -58,7 +58,7 @@ it('handles messages immediately after initialization and reuses the configurati
     expect(call).toEqual([
       expect.any(Function),
       expect.any(Function),
-      { classFrameworkConfig, unsupportedImports, pkgDataZip: expect.any(Uint8Array) }
+      { classFrameworkConfig, supportedImports, pkgDataZip: expect.any(Uint8Array) }
     ])
   }
 })

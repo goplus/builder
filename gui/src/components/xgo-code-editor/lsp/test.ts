@@ -4,7 +4,7 @@ import { onTestFinished, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { serializeGoxMod, type ClassFramework } from '@/utils/xgo/gox-mod'
 import { XGoLanguageClient } from './spxls/client'
-import type { Files, UnsupportedImports } from './spxls'
+import type { Files, SupportedImports } from './spxls'
 import { xgoPropertyRenamedNotification } from './spxls/notifications'
 import type { MainMessage, WorkerMessage } from './worker'
 
@@ -12,11 +12,11 @@ export async function startWorker(
   initialSources: Record<string, string>,
   {
     classFramework = null,
-    unsupportedImports,
+    supportedImports,
     completionItemCapabilities = {}
   }: {
     classFramework?: ClassFramework | null
-    unsupportedImports?: UnsupportedImports
+    supportedImports?: SupportedImports
     completionItemCapabilities?: lsp.CompletionClientCapabilities['completionItem']
   } = {}
 ) {
@@ -69,7 +69,7 @@ export async function startWorker(
   )
   send({
     type: 'initialize',
-    unsupportedImports,
+    supportedImports,
     classFrameworkConfig: serializeGoxMod({
       xgoVersion: null,
       projects: classFramework == null ? [] : [classFramework]

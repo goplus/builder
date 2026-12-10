@@ -3,10 +3,38 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
-import { tutorialClassFramework } from './class-framework'
+import { tutorialClassFramework, tutorialSupportedImports } from './class-framework'
 
 describe('Tutorial language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())
+
+  it('diagnoses imports unavailable in the Tutorial executor', async () => {
+    const uri = 'file:///main_course.gox'
+    const { request } = await startWorker(
+      { 'main_course.gox': 'import (\n_ "net/http"\n_ "regexp"\n_ "bufio"\n_ "os"\n)\nonStart => {}\n' },
+      { classFramework: tutorialClassFramework, supportedImports: tutorialSupportedImports }
+    )
+    const { items } = await request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
+    expect(items).toContainEqual(
+      expect.objectContaining({
+        uri,
+        items: [
+          expect.objectContaining({
+            severity: 1,
+            message: 'import "net/http" is not supported in this environment'
+          }),
+          expect.objectContaining({
+            severity: 1,
+            message: 'import "regexp" is not supported in this environment'
+          }),
+          expect.objectContaining({
+            severity: 1,
+            message: 'import "bufio" is not supported in this environment'
+          })
+        ]
+      })
+    )
+  })
 
   it('analyzes and edits the current Tutorial program with the author SDK', async () => {
     const overloads =

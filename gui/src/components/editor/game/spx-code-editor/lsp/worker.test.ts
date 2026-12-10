@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
 import type { xgoGetInputSlots, xgoGetProperties } from '@/components/xgo-code-editor/lsp/spxls/commands'
-import { spxClassFramework, spxUnsupportedImports } from './class-framework'
+import { spxClassFramework, spxSupportedImports } from './class-framework'
 
 const startSpxWorker = (sources: Record<string, string>) =>
-  startWorker(sources, { classFramework: spxClassFramework, unsupportedImports: spxUnsupportedImports })
+  startWorker(sources, { classFramework: spxClassFramework, supportedImports: spxSupportedImports })
 
 describe('SPX language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -169,7 +169,7 @@ bot.setRole "helper"
     setFiles({ 'main.spx': 'import "f\n' })
     const imports = await completion(0, 9)
     expect(imports).toEqual(expect.arrayContaining(['fmt', 'github.com/goplus/builder/tools/ai']))
-    expect(imports).toEqual(expect.arrayContaining(spxUnsupportedImports))
+    expect(imports).toEqual(expect.arrayContaining(['net/http', 'syscall/js']))
 
     setFiles({
       'main.spx': 'import "fmt"\nvar bot ai.Player\nbot.setRole "helper"\nfmt.Println("hello")\n',

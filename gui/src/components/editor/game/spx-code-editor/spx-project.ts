@@ -9,7 +9,7 @@ import type { GameProject } from '@/models/game/project'
 import type { History } from '@/components/editor/common/history'
 import type { IXGoProject, ICodeOwner } from '@/components/xgo-code-editor'
 import { CodeOwnerStage, CodeOwnerSprite } from './text-document'
-import { spxClassFramework, spxUnsupportedImports } from './lsp/class-framework'
+import { spxClassFramework, spxSupportedImports } from './lsp/class-framework'
 
 /**
  * Adapts a GameProject to the IXGoProject interface consumed by the generic CodeEditor.
@@ -17,7 +17,7 @@ import { spxClassFramework, spxUnsupportedImports } from './lsp/class-framework'
  */
 export class SpxCodeEditorProject implements IXGoProject {
   readonly classFramework = spxClassFramework
-  readonly unsupportedImports = spxUnsupportedImports
+  readonly supportedImports = spxSupportedImports
 
   constructor(
     private project: GameProject,
