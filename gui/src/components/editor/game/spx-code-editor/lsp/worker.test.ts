@@ -114,7 +114,7 @@ bot.setRole "helper"
     expect(items).toContainEqual(expect.objectContaining({ label: 'setRole' }))
   })
 
-  it('rejects runtime-unsupported imports while keeping supported packages typed', async () => {
+  it('diagnoses runtime-unsupported imports and keeps editor assistance', async () => {
     const textDocument = { uri: 'file:///main.spx' }
     const source = [
       'import (',
@@ -144,23 +144,24 @@ bot.setRole "helper"
     const hover = (line: number, character: number) =>
       request<lsp.Hover | null>('textDocument/hover', { textDocument, position: { line, character } })
 
-    expect(await diagnostics()).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          severity: 1,
-          range: { start: { line: 1, character: 4 }, end: { line: 1, character: 14 } },
-          message: expect.stringContaining('cannot import "net/http"')
-        }),
-        expect.objectContaining({
-          severity: 1,
-          range: { start: { line: 2, character: 12 }, end: { line: 2, character: 24 } },
-          message: expect.stringContaining('cannot import "syscall/js"')
-        })
-      ])
+    expect(await diagnostics()).toEqual([
+      expect.objectContaining({
+        severity: 1,
+        range: { start: { line: 1, character: 4 }, end: { line: 1, character: 14 } },
+        message: 'import "net/http" is not supported in this environment'
+      }),
+      expect.objectContaining({
+        severity: 1,
+        range: { start: { line: 2, character: 12 }, end: { line: 2, character: 24 } },
+        message: 'import "syscall/js" is not supported in this environment'
+      })
+    ])
+    expect(await completion(8, 'println http.'.length)).toContain('MethodGet')
+    expect(await completion(8, 'println http.MethodGet, browser.'.length)).toContain('global')
+    expect(JSON.stringify(await hover(8, 'println http.Met'.length))).toContain('const MethodGet')
+    expect(JSON.stringify(await hover(8, 'println http.MethodGet, browser.Glo'.length))).toContain(
+      'func global() browser.Value'
     )
-    expect(await completion(8, 'println http.'.length)).not.toContain('MethodGet')
-    expect(await completion(8, 'println http.MethodGet, browser.'.length)).not.toContain('global')
-    expect(await hover(8, 'println http.Met'.length)).toBeNull()
     expect(await completion(6, 4)).toContain('setRole')
     expect(JSON.stringify(await hover(5, 13))).toContain('type Player')
     expect(await completion(7, 4)).toContain('println')
@@ -168,7 +169,7 @@ bot.setRole "helper"
     setFiles({ 'main.spx': 'import "f\n' })
     const imports = await completion(0, 9)
     expect(imports).toEqual(expect.arrayContaining(['fmt', 'github.com/goplus/builder/tools/ai']))
-    for (const path of spxUnsupportedImports) expect(imports).not.toContain(path)
+    expect(imports).toEqual(expect.arrayContaining(spxUnsupportedImports))
 
     setFiles({
       'main.spx': 'import "fmt"\nvar bot ai.Player\nbot.setRole "helper"\nfmt.Println("hello")\n',

@@ -14,8 +14,8 @@ import type {
   NotificationMessage,
   RequestMessage,
   ResponseMessage,
-  XGoLanguageServer,
-  XGoLanguageServerOptions
+  UnsupportedImports,
+  XGoLanguageServer
 } from './spxls'
 
 const languageServerWasmUrl = new URL('@/assets/wasm/spxls.wasm', import.meta.url).href
@@ -37,7 +37,8 @@ export type LSPMessage<M extends Message> = {
 export type InitializeMessage = {
   type: 'initialize'
   classFrameworkConfig: string
-} & Pick<XGoLanguageServerOptions, 'unsupportedImports'>
+  unsupportedImports?: UnsupportedImports
+}
 
 /** Message that worker send to main thread. */
 export type WorkerMessage = LSPMessage<ResponseMessage | NotificationMessage>

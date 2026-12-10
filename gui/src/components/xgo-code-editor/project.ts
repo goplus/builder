@@ -1,5 +1,6 @@
 import type { ClassFramework } from '@/utils/xgo/gox-mod'
 import type { Files } from '@/models/common/file'
+import type { UnsupportedImports } from './lsp/spxls'
 import type { ICodeOwner } from './text-document'
 
 export type { ClassFramework } from '@/utils/xgo/gox-mod'
@@ -11,7 +12,8 @@ export type { ClassFramework } from '@/utils/xgo/gox-mod'
 export interface IXGoProject {
   /** Class framework metadata for this project */
   classFramework: ClassFramework
-  unsupportedImports?: string[]
+  /** Package paths unsupported in direct imports from this project's source files. */
+  unsupportedImports?: UnsupportedImports
   /** List paths of all code files in this project */
   getCodeFiles(): string[]
   /** Get the code owner for a code file path (for TextDocument creation and display name) */
