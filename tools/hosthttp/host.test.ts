@@ -14,7 +14,7 @@ function setup(t: TestContext, getAccessToken = async () => token) {
     return [token];
   });
   const transport = createHostHTTPTransport({
-    baseUrl: new URL("https://api.test/api/ai-interaction/"),
+    baseUrl: new URL("https://api.test/api/ai-interaction"),
     authenticate,
     allowedRequests: [{ method: "POST", path }],
     allowedRequestHeaders: ["Accept"],
@@ -64,6 +64,24 @@ test("sends an authorized request and returns the HTTP status, headers and body"
   });
 });
 
+test("concatenates the host's base URL and path verbatim", async (t) => {
+  const mockFetch: typeof globalThis.fetch = async () => new Response();
+  const fetch = t.mock.method(globalThis, "fetch", mockFetch);
+  const transport = createHostHTTPTransport({
+    baseUrl: new URL("https://api.test/api/ai-interaction/"),
+    authenticate: async () => [],
+    allowedRequests: [{ method: "POST", path: "turns" }],
+  });
+  await transport.request(
+    { method: "POST", path: "turns", body: "{}" },
+    new AbortController().signal,
+  );
+  assert.equal(
+    fetch.mock.calls[0].arguments[0],
+    "https://api.test/api/ai-interaction/turns",
+  );
+});
+
 test("only grants the configured method and path", async (t) => {
   const { fetch, authenticate, ctrl, transport } = setup(t);
   await assert.rejects(
@@ -104,6 +122,14 @@ for (const location of ["header", "body"]) {
     await assert.rejects(request(), /HTTP response contains credentials/);
   });
 }
+
+test("provides a safe error message when authentication throws", async (t) => {
+  const { request, fetch } = setup(t, async () => {
+    throw new Error("authentication failed for " + token);
+  });
+  await assert.rejects(request(), { message: "HTTP authentication failed" });
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 test("cancels during token acquisition and skips the request after the token arrives", async (t) => {
   const { promise, resolve } = Promise.withResolvers<string>();

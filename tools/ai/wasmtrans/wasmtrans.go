@@ -20,6 +20,8 @@ type wasmTransport struct {
 	client *hosthttp.Client
 }
 
+// New creates an AI transport using the given non-nil host HTTP client.
+// The host must allow POST /turns and POST /archives relative to its AI API base.
 func New(client *hosthttp.Client) ai.Transport {
 	return &wasmTransport{client: client}
 }

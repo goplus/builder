@@ -2,7 +2,7 @@
 export interface HostHTTPRequest {
   /** HTTP method as configured in the host's allowlist. */
   method: string;
-  /** Path relative to the configured API base. */
+  /** Path appended verbatim to the configured API base. */
   path: string;
   /** Text body, or null to send no body. */
   body: string | null;
@@ -21,7 +21,11 @@ export interface HostHTTPResponse {
 }
 
 export interface HostHTTPTransport {
-  /** Sends a request and resolves with the response. Host failures reject. */
+  /**
+   * Sends a request and resolves with the response.
+   * Host failures reject with an Error whose message is safe to expose to the caller.
+   * Implementations must reject the returned promise promptly when the signal is aborted.
+   */
   request(
     /** Method, API path, body and caller-supplied headers. */
     request: HostHTTPRequest,
@@ -32,7 +36,7 @@ export interface HostHTTPTransport {
 
 /** Host configuration for one API service. */
 export interface HostHTTPOptions {
-  /** API base URL, including any service-specific path prefix. */
+  /** Base URL whose `href` is concatenated with each allowed path. */
   baseUrl: URL;
   /** Adds authentication headers and returns the secret values to check for in responses. */
   authenticate(
@@ -45,7 +49,7 @@ export interface HostHTTPOptions {
   allowedRequests: readonly {
     /** HTTP method. */
     method: string;
-    /** Path relative to the configured API base. */
+    /** Path appended verbatim to `baseUrl.href`. */
     path: string;
   }[];
   /** Header names callers may supply, matched case-insensitively. Defaults to none. */
@@ -59,11 +63,10 @@ export function createHostHTTPTransport({
   allowedRequests,
   allowedRequestHeaders = [],
 }: HostHTTPOptions): HostHTTPTransport {
-  const base = baseUrl.href.replace(/\/$/, "");
   const targets = new Map(
     allowedRequests.map(({ method, path }) => [
       requestKey(method, path),
-      base + path,
+      baseUrl.href + path,
     ]),
   );
 

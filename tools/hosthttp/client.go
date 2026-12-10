@@ -68,9 +68,15 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		done <- outcome{response: args[0]}
 		return nil
 	})
-	reject = js.FuncOf(func(_ js.Value, _ []js.Value) any {
+	reject = js.FuncOf(func(_ js.Value, args []js.Value) any {
 		defer release()
-		done <- outcome{err: errors.New("host HTTP request failed")}
+		message := "host HTTP request failed"
+		if len(args) > 0 && args[0].Type() == js.TypeObject {
+			if value := args[0].Get("message"); value.Type() == js.TypeString && value.String() != "" {
+				message = value.String()
+			}
+		}
+		done <- outcome{err: errors.New(message)}
 		return nil
 	})
 	promise.Call("then", resolve, reject)
