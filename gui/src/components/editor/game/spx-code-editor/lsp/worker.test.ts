@@ -166,10 +166,11 @@ bot.setRole "helper"
     expect(JSON.stringify(await hover(5, 13))).toContain('type Player')
     expect(await completion(7, 4)).toContain('println')
 
-    setFiles({ 'main.spx': 'import "f\n' })
-    const imports = await completion(0, 9)
-    expect(imports).toEqual(expect.arrayContaining(['fmt', 'github.com/goplus/builder/tools/ai']))
-    expect(imports).toEqual(expect.arrayContaining(['net/http', 'syscall/js']))
+    setFiles({ 'main.spx': 'import "ne\n' })
+    const imports = await completion(0, 'import "ne'.length)
+    expect(imports).toEqual(expect.arrayContaining(['net/netip', 'net/url']))
+    expect(imports).not.toContain('net/http')
+    expect(imports).not.toContain('syscall/js')
 
     setFiles({
       'main.spx': 'import "fmt"\nvar bot ai.Player\nbot.setRole "helper"\nfmt.Println("hello")\n',
