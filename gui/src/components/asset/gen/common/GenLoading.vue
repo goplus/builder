@@ -1,8 +1,88 @@
+<script lang="ts">
+type LoadingDot = { x: number; y: number; radius: number; alpha: number }
+
+const dotFramesPerSecond = 30
+const alphaBuckets = 20
+
+function prepareCanvas(el: HTMLCanvasElement, { width, height }: { width: number; height: number }) {
+  if (width === 0 || height === 0) return null
+  const ctx = el.getContext('2d')
+  if (ctx == null) return null
+  const pixelRatio = window.devicePixelRatio
+  el.width = Math.round(width * pixelRatio)
+  el.height = Math.round(height * pixelRatio)
+  ctx.scale(pixelRatio, pixelRatio)
+  return ctx
+}
+
+function paintDots(ctx: CanvasRenderingContext2D, color: string, dots: LoadingDot[]) {
+  const buckets: LoadingDot[][] = Array.from({ length: alphaBuckets + 1 }, () => [])
+  for (const dot of dots) {
+    const level = Math.round(dot.alpha * alphaBuckets)
+    if (level > 0) buckets[Math.min(alphaBuckets, level)].push(dot)
+  }
+  ctx.fillStyle = color
+  for (let level = 1; level <= alphaBuckets; level++) {
+    const group = buckets[level]
+    if (group.length === 0) continue
+    ctx.globalAlpha = level / alphaBuckets
+    ctx.beginPath()
+    for (const dot of group) {
+      ctx.moveTo(dot.x + dot.radius, dot.y)
+      ctx.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2)
+    }
+    ctx.fill()
+  }
+}
+
+function smooth(value: number) {
+  return value * value * (3 - 2 * value)
+}
+
+// A single connected light field deforms continuously instead of splitting into competing patches.
+function lightIntensity(nx: number, ny: number, time: number, seed: number) {
+  const phase = seed * Math.PI * 2
+  const centerX = 0.5 + Math.sin(time * 0.75 + phase) * 0.24
+  const centerY = 0.5 + Math.sin(time * 0.53 + phase * 0.7) * 0.2
+  const dx = (nx - centerX + Math.sin(ny * 3 + time * 0.55) * 0.08) / 0.64
+  const dy = (ny - centerY) / (0.58 + Math.sin(time * 0.4 + phase) * 0.05)
+  const field = Math.exp(-2 * (dx * dx + dy * dy))
+  return smooth(Math.max(0, Math.min(1, (field - 0.12) / 0.48)))
+}
+
+function fieldDots(options: {
+  width: number
+  height: number
+  compact: boolean
+  seed: number
+  time: number
+  reduced: boolean
+}): LoadingDot[] | null {
+  const { width, height, compact, seed, time, reduced } = options
+  if (width <= 0 || height <= 0) return null
+  const spacing = compact ? 12 : 20
+  const radius = compact ? 1.2 : 1.7
+  const columns = Math.max(1, Math.floor((width - 16) / spacing) + 1)
+  const rows = Math.max(1, Math.floor((height - 16) / spacing) + 1)
+  const startX = (width - (columns - 1) * spacing) / 2
+  const startY = (height - (rows - 1) * spacing) / 2
+  const dots: LoadingDot[] = []
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = startX + column * spacing
+      const y = startY + row * spacing
+      const alpha = reduced ? 0.45 : 0.04 + lightIntensity(x / width, y / height, time, seed) * 0.96
+      dots.push({ x, y, radius, alpha })
+    }
+  }
+  return dots
+}
+</script>
+
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useContentSize } from '@/utils/dom'
+import { useContentSize, useReducedMotion } from '@/utils/dom'
 import { useUIVariables } from '@/components/ui'
-import { dotFramesPerSecond, fieldDots, paintDots, prepareCanvas, useReducedMotion } from './dot-field'
 
 const props = withDefaults(
   defineProps<{

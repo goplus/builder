@@ -4,7 +4,10 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { useContentSize } from '@/utils/dom'
 import GenLoading from './GenLoading.vue'
 
-vi.mock('@/utils/dom', () => ({ useContentSize: vi.fn() }))
+vi.mock('@/utils/dom', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/dom')>()),
+  useContentSize: vi.fn()
+}))
 vi.mock('@/components/ui', () => ({
   useUIVariables: () => ({ color: { primary: { main: '#36c2cf' } } })
 }))
