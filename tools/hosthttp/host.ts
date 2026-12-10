@@ -1,28 +1,63 @@
+/** An HTTP request sent through the host. */
+export interface HostHTTPRequest {
+  /** HTTP method as configured in the host's allowlist. */
+  method: string;
+  /** Path relative to the configured API base. */
+  path: string;
+  /** Text body, or null to send no body. */
+  body: string | null;
+  /** Request headers whose names the host has allowed. */
+  headers?: Readonly<Record<string, string>>;
+}
+
+/** The HTTP response returned by the host. */
 export interface HostHTTPResponse {
+  /** HTTP status code, including non-2xx responses. */
   status: number;
+  /** Browser-visible response headers with lowercase names. */
   headers: Record<string, string>;
+  /** Response body as text. */
   body: string;
 }
 
 export interface HostHTTPTransport {
+  /** Sends a request and resolves with the response. Host failures reject. */
   request(
-    method: string,
-    path: string,
-    body: string | null,
+    /** Method, API path, body and caller-supplied headers. */
+    request: HostHTTPRequest,
+    /** Cancels authentication wait, fetch and response body reading. */
     signal: AbortSignal,
   ): Promise<HostHTTPResponse>;
 }
 
-interface HostHTTPOptions {
+/** Host configuration for one API service. */
+export interface HostHTTPOptions {
+  /** API base URL, including any service-specific path prefix. */
   baseUrl: URL;
-  getAccessToken(): Promise<string | null>;
-  allowedRequests: readonly { method: string; path: string }[];
+  /** Adds authentication headers and returns the secret values to check for in responses. */
+  authenticate(
+    /** Request headers to update before sending. */
+    headers: Headers,
+    /** Signal for the current request. */
+    signal: AbortSignal,
+  ): Promise<readonly string[]>;
+  /** Exact HTTP method and API path pairs the caller can use. */
+  allowedRequests: readonly {
+    /** HTTP method. */
+    method: string;
+    /** Path relative to the configured API base. */
+    path: string;
+  }[];
+  /** Header names callers may supply, matched case-insensitively. Defaults to none. */
+  allowedRequestHeaders?: readonly string[];
 }
 
+/** Creates a transport scoped to the host's configured requests. */
 export function createHostHTTPTransport({
   baseUrl,
-  getAccessToken,
+  authenticate,
   allowedRequests,
+  allowedRequestHeaders = [],
 }: HostHTTPOptions): HostHTTPTransport {
   const base = baseUrl.href.replace(/\/$/, "");
   const targets = new Map(
@@ -32,23 +67,33 @@ export function createHostHTTPTransport({
     ]),
   );
 
+  const allowedHeaders = new Set(
+    allowedRequestHeaders.map((name) => name.toLowerCase()),
+  );
+
   return {
-    async request(method, path, body, signal) {
+    async request({ method, path, body, headers: requestHeaders }, signal) {
       const url =
         typeof method === "string" && typeof path === "string"
           ? targets.get(requestKey(method, path))
           : null;
       if (url == null) throw new Error("HTTP request is outside the allowlist");
 
-      const token = await getToken(getAccessToken, signal);
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(requestHeaders ?? {})) {
+        if (!allowedHeaders.has(name.toLowerCase())) {
+          throw new Error("HTTP request header is outside the allowlist");
+        }
+        headers.set(name, value);
+      }
+      if (body != null && !headers.has("Content-Type")) {
+        headers.set("Content-Type", "application/json");
+      }
+      const secrets = await authenticateRequest(authenticate, headers, signal);
       if (signal.aborted) throw new Error("HTTP request canceled");
-      if (token == null || token === "")
-        throw new Error("HTTP authentication is unavailable");
       let response: Response;
       let responseBody: string;
       try {
-        const headers = new Headers({ Authorization: "Bearer " + token });
-        if (body != null) headers.set("Content-Type", "application/json");
         response = await fetch(url, {
           method,
           headers,
@@ -65,9 +110,14 @@ export function createHostHTTPTransport({
 
       const entries = Array.from(response.headers.entries());
       if (
-        responseBody.includes(token) ||
-        entries.some(
-          ([name, value]) => name.includes(token) || value.includes(token),
+        secrets.some(
+          (secret) =>
+            secret !== "" &&
+            (responseBody.includes(secret) ||
+              entries.some(
+                ([name, value]) =>
+                  name.includes(secret) || value.includes(secret),
+              )),
         )
       ) {
         throw new Error("HTTP response contains credentials");
@@ -87,11 +137,12 @@ function requestKey(method: string, path: string) {
   return JSON.stringify([method, path]);
 }
 
-function getToken(
-  getAccessToken: HostHTTPOptions["getAccessToken"],
+function authenticateRequest(
+  authenticate: HostHTTPOptions["authenticate"],
+  headers: Headers,
   signal: AbortSignal,
 ) {
-  return new Promise<string | null>((resolve, reject) => {
+  return new Promise<readonly string[]>((resolve, reject) => {
     const cancel = () => reject(new Error("HTTP request canceled"));
     if (signal.aborted) {
       cancel();
@@ -100,8 +151,8 @@ function getToken(
     signal.addEventListener("abort", cancel, { once: true });
     Promise.resolve()
       .then(() => {
-        if (signal.aborted) return null;
-        return getAccessToken();
+        if (signal.aborted) return [];
+        return authenticate(headers, signal);
       })
       .then(resolve, () => reject(new Error("HTTP authentication failed")))
       .finally(() => signal.removeEventListener("abort", cancel));

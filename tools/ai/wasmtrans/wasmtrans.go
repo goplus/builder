@@ -32,7 +32,7 @@ func (t *wasmTransport) Interact(ctx context.Context, req ai.Request) (ai.Respon
 	}
 
 	var resp ai.Response
-	if err := t.request(ctx, "/ai-interaction/turns", reqBody, &resp); err != nil {
+	if err := t.request(ctx, "/turns", reqBody, &resp); err != nil {
 		return ai.Response{}, err
 	}
 	return resp, nil
@@ -49,14 +49,14 @@ func (t *wasmTransport) Archive(ctx context.Context, turns []ai.Turn, existingAr
 	}
 
 	var resp ai.ArchivedHistory
-	if err := t.request(ctx, "/ai-interaction/archives", reqBody, &resp); err != nil {
+	if err := t.request(ctx, "/archives", reqBody, &resp); err != nil {
 		return ai.ArchivedHistory{}, err
 	}
 	return resp, nil
 }
 
 func (t *wasmTransport) request(ctx context.Context, path string, body []byte, result any) error {
-	resp, err := t.client.Do(ctx, "POST", path, body)
+	resp, err := t.client.Do(ctx, hosthttp.Request{Method: "POST", Path: path, Body: body})
 	if err != nil {
 		return fmt.Errorf("failed to request AI interaction: %w", err)
 	}

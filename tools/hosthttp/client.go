@@ -13,6 +13,18 @@ type Client struct {
 	transport js.Value
 }
 
+// Request describes an HTTP request to the browser host.
+type Request struct {
+	// Method and Path must match a request allowed by the host.
+	Method string
+	Path   string
+	// Headers must use names allowed by the host.
+	Headers map[string]string
+	// Body contains the request text. A nil slice omits the body.
+	Body []byte
+}
+
+// Response holds the HTTP status, browser-visible headers, and response text.
 type Response struct {
 	StatusCode int
 	Headers    map[string]string
@@ -23,16 +35,23 @@ func NewClient(transport js.Value) *Client {
 	return &Client{transport: transport}
 }
 
-func (c *Client) Do(ctx context.Context, method, path string, body []byte) (Response, error) {
+func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
 	}
 	controller := js.Global().Get("AbortController").New()
-	var payload any
-	if body != nil {
-		payload = string(body)
+	request := map[string]any{"method": req.Method, "path": req.Path, "body": nil}
+	if req.Body != nil {
+		request["body"] = string(req.Body)
 	}
-	promise := c.transport.Call("request", method, path, payload, controller.Get("signal"))
+	if len(req.Headers) > 0 {
+		headers := make(map[string]any, len(req.Headers))
+		for name, value := range req.Headers {
+			headers[name] = value
+		}
+		request["headers"] = headers
+	}
+	promise := c.transport.Call("request", request, controller.Get("signal"))
 
 	type outcome struct {
 		response js.Value

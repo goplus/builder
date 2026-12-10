@@ -1,11 +1,13 @@
 import { mount } from '@vue/test-utils'
+import type { HostHTTPTransport } from '@xbuilder/hosthttp'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
 
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null }) }))
+const ensureAccessToken = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null, ensureAccessToken }) }))
 vi.mock('@/utils/img-rendering', async () => {
   const { ref } = await import('vue')
   return { useRenderableImageUrl: () => [ref(null), ref(false)] }
@@ -47,6 +49,47 @@ function spxLogLine(msg: string) {
 }
 
 describe('ProjectRunner', () => {
+  it.each([null, ''])('forwards the backend 401 when the access token is %j', async (token) => {
+    ensureAccessToken.mockResolvedValueOnce(token)
+    const body = '{"code":40100,"msg":"Unauthorized"}'
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(body, { status: 401 }))
+    const project = new GameProject()
+    project.stage.setCode('var player ai.Player')
+    vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A test game')
+    const wrapper = mount(ProjectRunner, {
+      attachTo: document.body,
+      global: { mocks: { $t: (msg: { en: string }) => msg.en } },
+      props: { project }
+    })
+    disposers.push(() => wrapper.unmount())
+    const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+    const setTransport = vi.fn<(transport: HostHTTPTransport | null) => void>()
+    Object.assign(runnerWindow, {
+      initEngine: async () => {},
+      initGame: async () => {},
+      xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: () => {},
+      xbuilder_set_ai_interaction_transport: setTransport,
+      xbuilder_set_project_key: () => {},
+      onGameError: () => {},
+      onGameExit: () => {},
+      onEngineCrash: () => {},
+      startGame: async () => {}
+    })
+    runnerWindow.dispatchEvent(new Event('runnerReady'))
+    await (wrapper.vm as unknown as { run(): Promise<string> }).run()
+    const transport = setTransport.mock.calls[0][0]
+    if (transport == null) throw new Error('AI transport expected')
+
+    vi.stubGlobal('fetch', fetch)
+    disposers.push(() => vi.unstubAllGlobals())
+    const result = await transport.request({ method: 'POST', path: '/turns', body: '{}' }, new AbortController().signal)
+
+    expect(result).toMatchObject({ status: 401, body })
+    expect(fetch.mock.calls[0][0]).toBe('https://api.test/ai-interaction/turns')
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+  })
+
   it('emits start before starting the game, so the logs the game prints while starting come after it', async () => {
     const events: string[] = []
     const wrapper = mount(ProjectRunner, {

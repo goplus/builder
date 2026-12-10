@@ -147,10 +147,9 @@ type State =
 </script>
 
 <script setup lang="ts">
+import { createHostHTTPTransport, type HostHTTPTransport } from '@xbuilder/hosthttp'
 import { throttle } from 'lodash'
 import { computed, onBeforeUnmount, onUnmounted, ref, shallowReactive, shallowRef, watch } from 'vue'
-import { mergeSignals } from '@/utils/disposable'
-import { createHostHTTPTransport, type HostHTTPTransport } from '@/utils/hosthttp'
 import { timeout, untilNotNull } from '@/utils/utils'
 import { ProgressCollector, ProgressReporter, type Progress } from '@/utils/progress'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
@@ -234,7 +233,6 @@ function handleIframeWindow(iframeWindow: RunnerIframeWindow) {
     iframeWindow.onEngineCrash((err: string) => {
       state.value = { type: 'failed', err }
       capture(err, 'ProjectRunner engine crash')
-      runCtrl?.abort(new Cancelled('engine crash'))
       reloadIframe() // The engine crashed and failed to recover by itself, so we reload the iframe.
     })
     engineInitPromise = iframeWindow.initEngine(assetURLs, { logLevel: logLevels.LOG_LEVEL_ERROR, useProfiler: false })
@@ -358,18 +356,20 @@ async function runInternal(ctrl: AbortController) {
 
     if (aiDescription != null) {
       const transport = createHostHTTPTransport({
-        baseUrl: client.urlFor(''),
-        getAccessToken: () => signedIn.ensureAccessToken(),
+        baseUrl: client.urlFor('/ai-interaction'),
+        async authenticate(headers) {
+          const token = await signedIn.ensureAccessToken()
+          if (token == null || token === '') return []
+          headers.set('Authorization', 'Bearer ' + token)
+          return [token]
+        },
         allowedRequests: [
-          { method: 'POST', path: '/ai-interaction/turns' },
-          { method: 'POST', path: '/ai-interaction/archives' }
+          { method: 'POST', path: '/turns' },
+          { method: 'POST', path: '/archives' }
         ]
       })
       iframeWindow.xbuilder_set_ai_description(aiDescription)
-      iframeWindow.xbuilder_set_ai_interaction_transport({
-        request: (method, path, body, signal) =>
-          transport.request(method, path, body, mergeSignals(signal, ctrl.signal))
-      })
+      iframeWindow.xbuilder_set_ai_interaction_transport(transport)
     } else {
       iframeWindow.xbuilder_set_ai_interaction_transport(null)
     }
