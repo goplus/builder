@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { XGoLanguageServer } from './spxls'
-import type { xgoGetProperties } from './spxls/commands'
+import type { XGoLanguageServer } from '@xbuilder/spxls'
+import type { xgoGetProperties } from '@xbuilder/spxls/protocol'
 import { startWorker } from './test'
 
 describe('XGo language server Worker', () => {

@@ -45,6 +45,8 @@
     "@vue/runtime-core": "3.5.25",
     "@vue/test-utils": "^2.4.5",
     "@vue/tsconfig": "^0.8.1",
+    "@xbuilder/spxls": "file:../tools/spxls",
+    "@xbuilder/tutorial": "file:../tools/tutorial",
     "@xgo-pkgs/spx": "4.0.4",
     "bowser": "^2.14.1",
     "browserslist": "^4.28.0",

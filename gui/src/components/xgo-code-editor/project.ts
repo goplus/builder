@@ -1,6 +1,6 @@
+import type { SupportedDirectImports } from '@xbuilder/spxls'
 import type { ClassFramework } from '@/utils/xgo/gox-mod'
 import type { Files } from '@/models/common/file'
-import type { SupportedDirectImports } from './lsp/spxls'
 import type { ICodeOwner } from './text-document'
 
 export type { ClassFramework } from '@/utils/xgo/gox-mod'

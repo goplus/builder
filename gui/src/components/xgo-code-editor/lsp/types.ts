@@ -4,6 +4,7 @@
  */
 
 import type * as lsp from 'vscode-languageserver-protocol'
+import type { GetPropertiesOptions, xgoRenameResources } from '@xbuilder/spxls/protocol'
 import type { Disposer } from '@/utils/disposable'
 import type { TextDocumentIdentifier, Position, ResourceReference, InputSlot, Property } from '../common'
 import type { DefinitionIdentifier } from '../definition-id'
@@ -26,12 +27,7 @@ export type LSPCompletionList = lsp.CompletionList & {
     | null
 }
 
-export type { DefinitionIdentifier }
-
-export type GetPropertiesOptions = {
-  /** Exclude properties marked with `//xgols:notRecommended` when true. Defaults to false. */
-  excludeNotRecommended?: boolean
-}
+export type { GetPropertiesOptions }
 
 export type PropertyRenamedEvent = {
   /** The target that owns the property. */
@@ -72,8 +68,8 @@ export interface ILSPClient {
   ): Promise<lsp.WorkspaceDiagnosticReport>
   workspaceExecuteCommandXGoRenameResources(
     ctx: RequestContext,
-    ...params: Array<{ resource: { uri: string }; newName: string }>
-  ): Promise<lsp.WorkspaceEdit | null>
+    ...params: xgoRenameResources.Arguments
+  ): Promise<xgoRenameResources.Result>
 
   // -- Higher-level methods (wrapping document link + custom commands) --
   getDefinition(

@@ -1,9 +1,33 @@
 import { mapValues } from 'lodash'
 import * as lsp from 'vscode-languageserver-protocol'
+import type {
+  InputSlotAccept,
+  InputType,
+  ResourceContextURI,
+  ResourceIdentifier,
+  ResourceReferenceKind,
+  ResourceURI,
+  xgoGetInputSlots
+} from '@xbuilder/spxls/protocol'
 import type { StringWithTypeInfo } from '@/utils/types'
 import type { LocaleMessage } from '@/utils/i18n'
 import type Emitter from '@/utils/emitter'
 import type { DefinitionIdentifier } from './definition-id'
+
+export {
+  InputKind,
+  InputSlotKind,
+  ResourceReferenceKind,
+  resourceURIPrefix,
+  isResourceUri,
+  type InPlaceInput,
+  type Input,
+  type InputSlotAccept,
+  type Property,
+  type ResourceContextURI,
+  type ResourceIdentifier,
+  type ResourceURI
+} from '@xbuilder/spxls/protocol'
 
 /**
  * Position stands for the position of a **character** in the document.
@@ -30,45 +54,6 @@ export type Range = {
 export type Selection = {
   start: Position
   position: Position
-}
-
-export enum ResourceReferenceKind {
-  /** String literal as a resource-reference, e.g., `play "explosion"` */
-  StringLiteral = 'stringLiteral',
-  /** Auto-binding variable as a resource-reference, e.g., `var explosion Sound` */
-  AutoBinding = 'autoBinding',
-  /** Reference for auto-binding variable as a resource-reference, e.g., `play explosion` */
-  AutoBindingReference = 'autoBindingReference',
-  /** Reference for constant as a resource-reference, e.g., `play EXPLOSION` (`EXPLOSION` is a constant) */
-  ConstantReference = 'constantReference'
-}
-
-// The spx scheme is retained for compatibility; migrate it to a framework-independent scheme later.
-export const resourceURIPrefix = 'spx://resources/'
-
-/** Check if given URI is a resource URI or a resource context URI. */
-export function isResourceUri(uri: string): boolean {
-  return uri.startsWith(resourceURIPrefix)
-}
-
-/**
- * URI of the resource. Examples:
- * - `spx://resources/sprites/<name>`
- * - `spx://resources/sounds/<name>`
- * - `spx://resources/sprites/<sName>/costumes/<cName>`
- */
-export type ResourceURI = string
-
-/**
- * URI of the resource context. Examples:
- * - `spx://resources/sprites`
- * - `spx://resources/sounds`
- * - `spx://resources/sprites/<sName>/costumes`
- */
-export type ResourceContextURI = string
-
-export type ResourceIdentifier = {
-  uri: ResourceURI
 }
 
 export type ResourceReference = {
@@ -470,34 +455,6 @@ export function fromLSPTextEdit(edit: lsp.TextEdit): TextEdit {
   }
 }
 
-export enum InputSlotKind {
-  /**
-   * The slot accepts value, which may be a in-place value or a predefined identifier.
-   * For example: `123` in `println 123`
-   */
-  Value = 'value',
-  /**
-   * The slot accepts address, which must be a predefined identifier.
-   * For example: `x` in `x = 123`
-   */
-  Address = 'address'
-}
-
-export enum InputKind {
-  /**
-   * In-place value
-   * For example: `"hello world"`, `123`, `true`, spx `Left`, spx `RGB(0,0,0)`
-   */
-  InPlace = 'in-place',
-  /**
-   * (Reference to) user predefined identifier
-   * For example: var `costume1`, const `name2`, field `num3`
-   */
-  Predefined = 'predefined'
-}
-
-export type InputType = string
-
 export enum BuiltInInputType {
   /** Integer */
   Integer = 'integer',
@@ -529,27 +486,6 @@ type BuiltInInputTypedValue =
 
 export type InputValueForType<T> = (BuiltInInputTypedValue & { type: T })['value']
 
-export type InPlaceInput = {
-  kind: InputKind.InPlace
-  type: InputType
-  value: unknown
-}
-
-export type PredefinedInput = {
-  kind: InputKind.Predefined
-  type: InputType
-  /** Name for user predefined identifer */
-  name: string
-}
-
-export type Input = InPlaceInput | PredefinedInput
-
-export type InputSlotAccept = {
-  /** Input type accepted by the slot */
-  type: InputType
-  [key: string]: unknown
-}
-
 export type ResourceInputSlotAccept = InputSlotAccept & {
   /** Resource context */
   resourceContext: ResourceContextURI
@@ -559,31 +495,7 @@ export type InputSlotAcceptForType<T> = T extends BuiltInInputType.ResourceName
   ? ResourceInputSlotAccept
   : InputSlotAccept
 
-export type InputSlot = {
-  /** Kind of the slot */
-  kind: InputSlotKind
-  /** Info describing what inputs are accepted by the slot */
-  accept: InputSlotAccept
-  /** Current input in the slot */
-  input: Input
-  /** Names for user predefined identifiers available for the slot */
-  predefinedNames: string[]
-  /** Range in code for the slot */
-  range: Range
-}
-
-export type Property = {
-  /** The property name, for example `x` or `y` */
-  name: string
-  /** The property type, for example `number` or `string` */
-  type: string
-  /** The kind of the property, either a field or a method */
-  kind: 'field' | 'method'
-  /** Optional documentation for the property */
-  doc?: string
-  /** The definition identifier for the property */
-  definition: DefinitionIdentifier
-}
+export type InputSlot = Omit<xgoGetInputSlots.XGoInputSlot, 'range'> & { range: Range }
 
 export function positionEq(a: Position | null, b: Position | null) {
   if (a == null || b == null) return a == b

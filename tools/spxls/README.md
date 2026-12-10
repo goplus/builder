@@ -21,7 +21,10 @@ XGOLSW_DIR="$(GOOS=js GOARCH=wasm go list -f '{{.Dir}}' github.com/goplus/xgolsw
 cp "${XGOLSW_DIR}/index.d.ts" ./
 ```
 
-The frontend declaration is a symbolic link to `index.d.ts`. Keep it synchronized with the selected module version.
+The GUI imports the WASM declarations from `@xbuilder/spxls`. Keep `index.d.ts` synchronized with the selected
+module version. The package also exports the transport-independent JSON-RPC client from `@xbuilder/spxls/client`
+and XGo's LSP extensions from `@xbuilder/spxls/protocol`. The GUI owns the Worker, project synchronization,
+and conversion between LSP and editor coordinates.
 
 `build.sh` packages the spx SDK, its engine package, XBuilder's AI and run state extensions, and the Tutorial SDK. Standard and XGo builtin package data
 are embedded in xgolsw. The frontend Worker supplies the additional archive and classfile registration to each language
