@@ -2,10 +2,10 @@ import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
+import type { Files, SupportedDirectImports } from '@xbuilder/spxls'
+import { XGoLanguageClient } from '@xbuilder/spxls/client'
+import { xgoPropertyRenamedNotification } from '@xbuilder/spxls/protocol'
 import { serializeGoxMod, type ClassFramework } from '@/utils/xgo/gox-mod'
-import { XGoLanguageClient } from './spxls/client'
-import type { Files, SupportedDirectImports } from './spxls'
-import { xgoPropertyRenamedNotification } from './spxls/notifications'
 import type { MainMessage, WorkerMessage } from './worker'
 
 export async function startWorker(

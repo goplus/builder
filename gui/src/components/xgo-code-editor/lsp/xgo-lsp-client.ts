@@ -1,6 +1,22 @@
 import { shallowRef, watchEffect } from 'vue'
 import * as lsp from 'vscode-languageserver-protocol'
 import * as Sentry from '@sentry/vue'
+import type {
+  Files as SpxlsFiles,
+  MessageID,
+  RequestMessage,
+  ResponseMessage,
+  NotificationMessage
+} from '@xbuilder/spxls'
+import { XGoLanguageClient, type IConnection, ResponseError } from '@xbuilder/spxls/client'
+import {
+  isDocumentLinkForResourceReference,
+  xgoGetInputSlots,
+  xgoGetProperties,
+  xgoPropertyRenamedNotification,
+  xgoRenameResources,
+  type TelemetryEventParams
+} from '@xbuilder/spxls/protocol'
 import { Cancelled } from '@/utils/exception'
 import { getClassFileExtension, serializeGoxMod } from '@/utils/xgo/gox-mod'
 import { Disposable, getCleanupSignal, type Disposer } from '@/utils/disposable'
@@ -16,7 +32,7 @@ import {
   type InputSlot,
   type Property
 } from '../common'
-import type { DefinitionIdentifier } from '../definition-id'
+import { parseDefinitionId, type DefinitionIdentifier } from '../definition-id'
 import type { IXGoProject } from '../project'
 import type {
   GetPropertiesOptions,
@@ -26,16 +42,20 @@ import type {
   LSPClientEvents,
   PropertyRenamedEvent
 } from './types'
-import { XGoLanguageClient, type IConnection, ResponseError } from './spxls/client'
-import type { Files as SpxlsFiles, MessageID, RequestMessage, ResponseMessage, NotificationMessage } from './spxls'
-import { xgoGetInputSlots, xgoGetProperties, xgoRenameResources } from './spxls/commands'
-import { xgoPropertyRenamedNotification } from './spxls/notifications'
-import { isDocumentLinkForResourceReference, parseDocumentLinkForDefinition } from './spxls/methods'
 import type { InitializeMessage, WorkerHandler } from './worker'
 
 interface IConnectionWithFiles extends IConnection {
   sendFiles(files: SpxlsFiles): void
   dispose(): void
+}
+
+function parseDocumentLinkForDefinition(link: lsp.DocumentLink): DefinitionIdentifier | null {
+  if (link.target == null) return null
+  try {
+    return parseDefinitionId(link.target)
+  } catch {
+    return null
+  }
 }
 
 function isServerNotInitializedError(error: unknown): error is ResponseError {
@@ -100,23 +120,6 @@ async function tracedRequest<T>(
       span.end()
     })
 }
-
-type TelemetryEventBaseParams = {
-  initTimestamp: number
-  startTimestamp: number
-  endTimestamp: number
-  success: boolean
-}
-
-type TelemetryEventParamsForCall = TelemetryEventBaseParams & {
-  call: RequestMessage
-}
-
-type TelemetryEventParamsForNotification = TelemetryEventBaseParams & {
-  notification: NotificationMessage
-}
-
-type TelemetryEventParams = TelemetryEventParamsForCall | TelemetryEventParamsForNotification
 
 type RequestSession = {
   lc: XGoLanguageClient

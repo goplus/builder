@@ -1,27 +1,6 @@
-export type DefinitionIdentifier = {
-  /**
-   * Full name of source package.
-   * If not provided, it's assumed to be kind-statement.
-   * If `main`, it's the current user package.
-   * Examples:
-   * - `fmt`
-   * - `github.com/goplus/spx/v4`
-   * - `main`
-   */
-  package?: string
-  /**
-   * Exported name of the definition.
-   * If not provided, it's assumed to be kind-package.
-   * Examples:
-   * - `Println`
-   * - `Sprite`
-   * - `Sprite.turn`
-   * - `for_statement_with_single_condition`: kind-statement
-   */
-  name?: string
-  /** Overload Identifier. */
-  overloadId?: string
-}
+import type { DefinitionIdentifier } from '@xbuilder/spxls/protocol'
+
+export type { DefinitionIdentifier }
 
 /** xgo:<package>?<name>#<overloadId> */
 export type DefinitionIdString = string

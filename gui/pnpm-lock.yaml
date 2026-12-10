@@ -86,6 +86,12 @@ importers:
       '@xbuilder/hosthttp':
         specifier: file:../tools/hosthttp
         version: file:../tools/hosthttp
+      '@xbuilder/spxls':
+        specifier: file:../tools/spxls
+        version: file:../tools/spxls
+      '@xbuilder/tutorial':
+        specifier: file:../tools/tutorial
+        version: file:../tools/tutorial
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
@@ -1253,6 +1259,12 @@ packages:
 
   '@xbuilder/hosthttp@file:../tools/hosthttp':
     resolution: {directory: ../tools/hosthttp, type: directory}
+
+  '@xbuilder/spxls@file:../tools/spxls':
+    resolution: {directory: ../tools/spxls, type: directory}
+
+  '@xbuilder/tutorial@file:../tools/tutorial':
+    resolution: {directory: ../tools/tutorial, type: directory}
 
   '@xgo-pkgs/spx@4.0.4':
     resolution: {integrity: sha512-tN2sqUhvw81EF9IrwCqHP+tyrv3u8O//wj4oshdKYNUrISxsAtaArYQwOEiPBcVda0spvYzjICM9iLFym1sHHw==}
@@ -4278,6 +4290,12 @@ snapshots:
       vue: 3.5.25(typescript@5.9.3)
 
   '@xbuilder/hosthttp@file:../tools/hosthttp': {}
+
+  '@xbuilder/spxls@file:../tools/spxls':
+    dependencies:
+      vscode-languageserver-protocol: 3.17.5
+
+  '@xbuilder/tutorial@file:../tools/tutorial': {}
 
   '@xgo-pkgs/spx@4.0.4': {}
 
