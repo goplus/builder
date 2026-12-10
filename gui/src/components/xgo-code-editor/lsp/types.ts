@@ -4,7 +4,7 @@
  */
 
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { GetPropertiesOptions, xgoRenameResources } from '@xbuilder/spxls/protocol'
+import type { GetPropertiesOptions, xgoRenameResources } from '@xbuilder/spxls'
 import type { Disposer } from '@/utils/disposable'
 import type { TextDocumentIdentifier, Position, ResourceReference, InputSlot, Property } from '../common'
 import type { DefinitionIdentifier } from '../definition-id'

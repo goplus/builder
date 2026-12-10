@@ -8,7 +8,7 @@ import type {
   ResourceReferenceKind,
   ResourceURI,
   xgoGetInputSlots
-} from '@xbuilder/spxls/protocol'
+} from '@xbuilder/spxls'
 import type { StringWithTypeInfo } from '@/utils/types'
 import type { LocaleMessage } from '@/utils/i18n'
 import type Emitter from '@/utils/emitter'
@@ -27,7 +27,7 @@ export {
   type ResourceContextURI,
   type ResourceIdentifier,
   type ResourceURI
-} from '@xbuilder/spxls/protocol'
+} from '@xbuilder/spxls'
 
 /**
  * Position stands for the position of a **character** in the document.

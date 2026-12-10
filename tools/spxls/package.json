@@ -4,16 +4,13 @@
   "private": true,
   "type": "module",
   "files": [
-    "index.d.ts",
+    "index.ts",
+    "xgolsw.d.ts",
     "client.ts",
     "protocol.ts"
   ],
   "exports": {
-    ".": {
-      "types": "./index.d.ts"
-    },
-    "./client": "./client.ts",
-    "./protocol": "./protocol.ts"
+    ".": "./index.ts"
   },
   "dependencies": {
     "vscode-languageserver-protocol": "^3.17.5"
