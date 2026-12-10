@@ -81,11 +81,14 @@ function handleSelectSpeed(nextValue: number) {
               desc: 'Click to select speech synthesis speed'
             }"
             type="button"
-            class="h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-900 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
+            class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
             :disabled="effectiveDisabled"
           >
-            <span class="whitespace-nowrap">
-              {{ $t(selectedOption.label) }}
+            <span class="inline-flex items-center whitespace-nowrap">
+              <span class="text-grey-700 group-disabled:text-grey-600">{{
+                $t({ zh: '语速：', en: 'Speed:\u00a0' })
+              }}</span>
+              <span>{{ $t(selectedOption.label) }}</span>
             </span>
           </button>
         </template>

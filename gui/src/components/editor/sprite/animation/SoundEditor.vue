@@ -42,12 +42,6 @@
           >
             {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
           </UIMenuItem>
-          <UIMenuItem
-            v-radar="{ name: 'synthesize-speech', desc: 'Click to synthesize speech from text' }"
-            @click="handleSpeechSynthesis"
-          >
-            {{ $t({ en: 'Text to speech', zh: '语音合成' }) }}
-          </UIMenuItem>
           <UIMenuItem v-radar="{ name: 'record-sound', desc: 'Click to record a new sound' }" @click="handleRecord">
             {{ $t({ en: 'Record', zh: '录音' }) }}
           </UIMenuItem>
@@ -117,7 +111,6 @@ import {
   useAddAssetFromLibrary,
   useAddSoundByGeneration,
   useAddSoundByRecording,
-  useAddSoundBySpeechSynthesis,
   useAddSoundFromLocalFile
 } from '@/components/asset'
 import { useMessageHandle } from '@/utils/exception'
@@ -175,15 +168,6 @@ const handleGenerate = useMessageHandle(
     selected.value = sound.id
   },
   { en: 'Failed to generate sound', zh: '生成声音失败' }
-).fn
-
-const addSoundBySpeechSynthesis = useAddSoundBySpeechSynthesis()
-const handleSpeechSynthesis = useMessageHandle(
-  async () => {
-    const sound = await addSoundBySpeechSynthesis(editorCtx.project)
-    selected.value = sound.id
-  },
-  { en: 'Failed to synthesize speech', zh: '语音合成失败' }
 ).fn
 
 const addSoundFromRecording = useAddSoundByRecording()

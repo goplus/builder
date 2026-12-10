@@ -43,7 +43,7 @@ import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useAddSoundByGeneration, useAddSoundBySpeechSynthesis } from '@/components/asset'
+import { useAddSoundByGeneration } from '@/components/asset'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import { SoundsEditorState } from './sounds-editor-state'
 import EditorList from '../../common/EditorList.vue'
@@ -67,13 +67,12 @@ const handleGenerate = useMessageHandle(
   { en: 'Failed to generate sound', zh: '生成声音失败' }
 ).fn
 
-const addSoundBySpeechSynthesis = useAddSoundBySpeechSynthesis()
 const handleSpeechSynthesis = useMessageHandle(
   async () => {
-    const sound = await addSoundBySpeechSynthesis(editorCtx.project)
+    const sound = await addSoundByGeneration(editorCtx.project, { initialMode: 'speech' })
     props.state.select(sound.id)
   },
-  { en: 'Failed to synthesize speech', zh: '语音合成失败' }
+  { en: 'Failed to generate voiceover', zh: '生成角色配音失败' }
 ).fn
 
 const router = useRouter()

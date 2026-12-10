@@ -1,8 +1,16 @@
 import { trimAndApplyGainToWavBlob } from '@/utils/audio'
-import { TaskType, type Lang, type SoundAssetSettings, type SoundKind, type SoundSettings } from '@/apis/aigc'
+import {
+  TaskType,
+  type Lang,
+  type SoundAssetSettings,
+  type SoundKind,
+  type SoundSettings,
+  type SpeechTone
+} from '@/apis/aigc'
 import { cloudHelpers } from '@/models/common/cloud'
 import { Task } from '@/models/spx/gen/common'
 import type { SpxProject } from '@/models/spx/project'
+import { SPEECH_VOICES_BY_CATEGORY, type SpeechVoiceCategory } from './SpeechVoiceSelector.vue'
 import { derivePromptBaseName } from './audio-preview'
 
 export type { SoundKind }
@@ -46,9 +54,13 @@ const DEMO_ENRICH_DELAY_MS = 500
 const DEMO_TAKE_BASE_DELAY_MS = 520
 const DEMO_TAKE_STEP_DELAY_MS = 260
 
-// Emotion cadence multipliers for Happy, Angry, Sad, Calm demo takes.
-const DEMO_SPEECH_RATE_FACTORS = [1.06, 1.12, 0.9, 1.0]
-const DEMO_SPEECH_GAINS = [1.0, 1.05, 0.9, 0.96]
+const DEMO_SPEECH_TONE_EFFECTS: Record<SpeechTone, { rate: number; gain: number }> = {
+  auto: { rate: 1.0, gain: 1.0 },
+  happy: { rate: 1.05, gain: 1.02 },
+  angry: { rate: 1.08, gain: 1.06 },
+  sad: { rate: 0.9, gain: 0.92 },
+  calm: { rate: 0.96, gain: 0.96 }
+}
 
 const MUSIC_PROMPT_PATTERN = /音乐|配乐|背景乐|旋律|曲|节奏|伴奏|music|bgm|melody|theme|song|ost|loop/i
 const AMBIENCE_PROMPT_PATTERN = /风|雨|森林|海浪|环境|氛围|鸟|溪|夜|篝火|wind|rain|forest|ocean|ambient|nature|fire/i
@@ -107,29 +119,32 @@ async function measureAudioDuration(blob: Blob, fallbackSeconds: number): Promis
 export async function enrichDemoSoundSettings(
   input: string,
   lang: Lang,
-  signal: AbortSignal
+  signal: AbortSignal,
+  soundType: 'auto' | 'effect' | 'ambience' | 'music' = 'auto'
 ): Promise<SoundAssetSettings> {
   await delayWithAbort(DEMO_ENRICH_DELAY_MS, signal)
   const trimmed = input.trim()
   const name = derivePromptBaseName(trimmed, lang === 'zh' ? '声音' : 'sound')
 
-  if (MUSIC_PROMPT_PATTERN.test(trimmed)) {
+  const isMusic = soundType === 'music' || (soundType === 'auto' && MUSIC_PROMPT_PATTERN.test(trimmed))
+  if (isMusic) {
     return {
       name,
       description:
         lang === 'zh'
-          ? `${trimmed}，主旋律层次清晰，配器轻巧饱满，节奏稳定富有律动感，收尾自然干净，时长约12秒。`
-          : `${trimmed}, with a clear melodic lead, balanced game instrumentation, steady rhythmic pulse, and a clean tail fade, around 12 seconds.`
+          ? `${trimmed}，主旋律层次清晰，配器轻巧饱满，节奏稳定富有律动感，收尾自然干净。`
+          : `${trimmed}, with a clear melodic lead, balanced game instrumentation, steady rhythmic pulse, and a clean tail fade.`
     }
   }
 
-  if (AMBIENCE_PROMPT_PATTERN.test(trimmed)) {
+  const isAmbience = soundType === 'ambience' || (soundType === 'auto' && AMBIENCE_PROMPT_PATTERN.test(trimmed))
+  if (isAmbience) {
     return {
       name,
       description:
         lang === 'zh'
-          ? `${trimmed}，空间感自然柔和，远近环境细节层次分明，听感舒缓沉浸且无杂音，时长约6秒。`
-          : `${trimmed}, with gentle spatial depth, layered natural ambient textures, and a smooth clean tail, around 6 seconds.`
+          ? `${trimmed}，空间感自然柔和，远近环境细节层次分明，听感舒缓沉浸且无杂音。`
+          : `${trimmed}, with gentle spatial depth, layered natural ambient textures, and a smooth clean tail.`
     }
   }
 
@@ -137,16 +152,16 @@ export async function enrichDemoSoundSettings(
     name,
     description:
       lang === 'zh'
-        ? `${trimmed}，起音干脆利落，中频质感清晰饱满，尾音短促干净不拖沓，适合游戏即时反馈，时长约1.5秒。`
-        : `${trimmed}, with a crisp immediate attack, clear focused timbre, and a tight clean decay suited for responsive game feedback, around 1.5 seconds.`
+        ? `${trimmed}，起音干脆利落，中频质感清晰饱满，尾音短促干净不拖沓，适合游戏即时反馈。`
+        : `${trimmed}, with a crisp immediate attack, clear focused timbre, and a tight clean decay suited for responsive game feedback.`
   }
 }
 
-async function loadDemoSoundSample(prompt: string, takeIndex: number, signal: AbortSignal): Promise<Sample> {
-  const isMusic = MUSIC_PROMPT_PATTERN.test(prompt)
+async function loadDemoSoundSample(settings: SoundSettings, takeIndex: number, signal: AbortSignal): Promise<Sample> {
+  const isMusic = settings.kind === 'music' || (settings.kind === 'sound' && MUSIC_PROMPT_PATTERN.test(settings.prompt))
   const variant = (takeIndex % 4) + 1
   const file = `${isMusic ? 'music' : 'effect'}-${variant}`
-  const fallbackSeconds = isMusic ? DEMO_MUSIC_DURATION_SECONDS : DEMO_EFFECT_FALLBACK_SECONDS
+  const targetSeconds = settings.duration ?? (isMusic ? DEMO_MUSIC_DURATION_SECONDS : DEMO_EFFECT_FALLBACK_SECONDS)
 
   const url = new URL(`./samples/${file}.mp3`, import.meta.url).href
   const response = await fetch(url, { signal })
@@ -159,7 +174,7 @@ async function loadDemoSoundSample(prompt: string, takeIndex: number, signal: Ab
   const mp3Blob = rawBlob.type === '' ? new Blob([rawBlob], { type: 'audio/mpeg' }) : rawBlob
 
   if (typeof OfflineAudioContext === 'undefined') {
-    return { blob: mp3Blob, seconds: fallbackSeconds }
+    return { blob: mp3Blob, seconds: targetSeconds }
   }
 
   try {
@@ -167,9 +182,12 @@ async function loadDemoSoundSample(prompt: string, takeIndex: number, signal: Ab
     const audio = await decoder.decodeAudioData(await mp3Blob.arrayBuffer())
     signal.throwIfAborted()
 
-    const maxSamples = isMusic
-      ? Math.min(Math.round(DEMO_MUSIC_DURATION_SECONDS * audio.sampleRate), audio.length)
-      : audio.length
+    const maxSamples =
+      settings.duration != null
+        ? Math.min(Math.round(settings.duration * audio.sampleRate), audio.length)
+        : isMusic
+          ? Math.min(Math.round(DEMO_MUSIC_DURATION_SECONDS * audio.sampleRate), audio.length)
+          : audio.length
     const fade = Math.min(maxSamples, Math.round(0.03 * audio.sampleRate))
     for (let channel = 0; channel < audio.numberOfChannels; channel++) {
       const pcm = audio.getChannelData(channel)
@@ -186,20 +204,32 @@ async function loadDemoSoundSample(prompt: string, takeIndex: number, signal: Ab
     }
   } catch (error) {
     if (signal.aborted) throw error
-    return { blob: mp3Blob, seconds: fallbackSeconds }
+    return { blob: mp3Blob, seconds: targetSeconds }
   }
 }
 
+function resolveDemoSpeechVoiceId(style: string | undefined, takeIndex: number): string {
+  if (style === 'male' || style === 'female' || style === 'child') {
+    const actors = SPEECH_VOICES_BY_CATEGORY[style as SpeechVoiceCategory]
+    return actors[takeIndex % actors.length].value
+  }
+  if (style != null && VOICE_PREVIEW_DURATIONS[style] != null) {
+    return style
+  }
+  const defaultActors = SPEECH_VOICES_BY_CATEGORY.female
+  return defaultActors[takeIndex % defaultActors.length]?.value ?? DEFAULT_DEMO_VOICE_ID
+}
+
 async function loadDemoSpeechSample(
-  voiceId: string | undefined,
+  style: string | undefined,
+  tone: SoundSettings['tone'],
   speed: number | undefined,
   takeIndex: number,
   signal: AbortSignal
 ): Promise<Sample> {
-  const resolvedVoiceId = voiceId != null && VOICE_PREVIEW_DURATIONS[voiceId] != null ? voiceId : DEFAULT_DEMO_VOICE_ID
+  const resolvedVoiceId = resolveDemoSpeechVoiceId(style, takeIndex)
   const safeSpeed = speed != null && speed > 0 ? speed : 1
-  const rateFactor = DEMO_SPEECH_RATE_FACTORS[takeIndex % DEMO_SPEECH_RATE_FACTORS.length]
-  const gain = DEMO_SPEECH_GAINS[takeIndex % DEMO_SPEECH_GAINS.length]
+  const { rate: rateFactor, gain } = DEMO_SPEECH_TONE_EFFECTS[tone ?? 'auto']
   const effectiveRate = Math.max(0.5, Math.min(2.0, safeSpeed * rateFactor))
   const fallbackSeconds = Math.round((VOICE_PREVIEW_DURATIONS[resolvedVoiceId] / effectiveRate) * 100) / 100
 
@@ -249,8 +279,8 @@ async function generateDemoTakes(
       await delayWithAbort(DEMO_TAKE_BASE_DELAY_MS + index * DEMO_TAKE_STEP_DELAY_MS, signal)
       const sample =
         settings.kind === 'speech'
-          ? await loadDemoSpeechSample(settings.style, settings.speed, index, signal)
-          : await loadDemoSoundSample(settings.prompt, index, signal)
+          ? await loadDemoSpeechSample(settings.style, settings.tone, settings.speed, index, signal)
+          : await loadDemoSoundSample(settings, index, signal)
       signal.throwIfAborted()
       onTakeReady?.(index, sample)
       return sample

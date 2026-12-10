@@ -15,12 +15,6 @@
     <UIMenuItem v-radar="{ name: 'generate-sound', desc: 'Click to generate sound with AI' }" @click="emit('generate')">
       {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
     </UIMenuItem>
-    <UIMenuItem
-      v-radar="{ name: 'synthesize-speech', desc: 'Click to synthesize speech from text' }"
-      @click="handleSpeechSynthesis"
-    >
-      {{ $t({ en: 'Text to speech', zh: '语音合成' }) }}
-    </UIMenuItem>
     <UIMenuItem v-radar="{ name: 'record-sound', desc: 'Click to record a new sound' }" @click="handleRecord">
       {{ $t({ en: 'Record', zh: '录音' }) }}
     </UIMenuItem>
@@ -31,12 +25,7 @@
 import { UIMenu, UIMenuItem } from '@/components/ui'
 import { AssetType } from '@/apis/asset'
 import { useMessageHandle } from '@/utils/exception'
-import {
-  useAddAssetFromLibrary,
-  useAddSoundFromLocalFile,
-  useAddSoundByRecording,
-  useAddSoundBySpeechSynthesis
-} from '@/components/asset'
+import { useAddAssetFromLibrary, useAddSoundFromLocalFile, useAddSoundByRecording } from '@/components/asset'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import type { SoundsEditorState } from './sounds-editor-state'
 
@@ -68,18 +57,6 @@ const handleAddFromAssetLibrary = useMessageHandle(
   {
     en: 'Failed to add sound from asset library',
     zh: '从素材库添加失败'
-  }
-).fn
-
-const addSoundBySpeechSynthesis = useAddSoundBySpeechSynthesis()
-const handleSpeechSynthesis = useMessageHandle(
-  async () => {
-    const sound = await addSoundBySpeechSynthesis(editorCtx.project)
-    props.state.select(sound.id)
-  },
-  {
-    en: 'Failed to synthesize speech',
-    zh: '语音合成失败'
   }
 ).fn
 

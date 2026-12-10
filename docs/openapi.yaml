@@ -10014,8 +10014,16 @@ components:
           minimum: 0.5
           maximum: 2
         style:
-          description: Optional genre, style, or concrete speech voice identifier.
+          description: Optional genre, style, speech voice category (male, female, child), or concrete speech voice identifier.
           type: string
+        tone:
+          description: Optional delivery tone for speech synthesis.
+          type: string
+          enum:
+            - happy
+            - angry
+            - sad
+            - calm
 
     Feedback:
       description: Problem report submitted by a user.

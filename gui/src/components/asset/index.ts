@@ -34,8 +34,7 @@ import GroupCostumesModal from './animation/GroupCostumesModal.vue'
 import AssetLibraryManagementModal from './library/management/AssetLibraryManagementModal.vue'
 import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
-import SoundGenModal from './gen/sound/SoundGenModal.vue'
-import SpeechGenModal from './gen/sound/SpeechGenModal.vue'
+import SoundGenModal, { type SoundGenMode } from './gen/sound/SoundGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
 export function useSpriteGenModal() {
@@ -173,19 +172,11 @@ export function useAddSoundByRecording() {
 export function useAddSoundByGeneration() {
   const editorCtx = useEditorCtx()
   const invokeSoundGenModal = useModal(SoundGenModal)
-  return async function addSoundByGeneration(project: SpxProject): Promise<Sound> {
-    const sound = await invokeSoundGenModal({ project })
-    const action = { name: { en: 'Add sound', zh: '添加声音' } }
-    await editorCtx.state.history.doAction(action, () => project.addSound(sound))
-    return sound
-  }
-}
-
-export function useAddSoundBySpeechSynthesis() {
-  const editorCtx = useEditorCtx()
-  const invokeSpeechGenModal = useModal(SpeechGenModal)
-  return async function addSoundBySpeechSynthesis(project: SpxProject): Promise<Sound> {
-    const sound = await invokeSpeechGenModal({ project })
+  return async function addSoundByGeneration(
+    project: SpxProject,
+    options?: { initialMode?: SoundGenMode }
+  ): Promise<Sound> {
+    const sound = await invokeSoundGenModal({ project, initialMode: options?.initialMode })
     const action = { name: { en: 'Add sound', zh: '添加声音' } }
     await editorCtx.state.history.doAction(action, () => project.addSound(sound))
     return sound

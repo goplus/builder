@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useContentSize } from '@/utils/dom'
 import type { SpxProject } from '@/models/spx/project'
 import SoundDotLoading from './SoundDotLoading.vue'
-import SoundGenModal from './SoundGenModal.vue'
+import SoundGenModal, { type SoundGenMode } from './SoundGenModal.vue'
 import SoundTakeCard from './SoundTakeCard.vue'
-import SpeechGenModal from './SpeechGenModal.vue'
 import type { Sample } from './samples'
 
 const mockGenerateSoundTakes = vi.fn()
@@ -247,9 +246,9 @@ function makeSample(seconds = 3, mimeType = 'audio/mpeg'): Sample {
   }
 }
 
-function mountSoundModal(project: SpxProject | null = null) {
+function mountSoundModal(project: SpxProject | null = null, initialMode: SoundGenMode = 'sound') {
   return mount(SoundGenModal, {
-    props: { visible: true, project },
+    props: { visible: true, project, initialMode },
     global: {
       mocks: {
         $t: (msg: { zh?: string; en?: string }) => msg.zh ?? msg.en ?? ''
@@ -262,17 +261,7 @@ function mountSoundModal(project: SpxProject | null = null) {
 }
 
 function mountSpeechModal(project: SpxProject | null = null) {
-  return mount(SpeechGenModal, {
-    props: { visible: true, project },
-    global: {
-      mocks: {
-        $t: (msg: { zh?: string; en?: string }) => msg.zh ?? msg.en ?? ''
-      },
-      directives: {
-        radar: () => undefined
-      }
-    }
-  })
+  return mountSoundModal(project, 'speech')
 }
 
 describe('SoundDotLoading', () => {
@@ -462,7 +451,7 @@ describe('SoundGenModal (AI Sound Generation)', () => {
 
     const wrapper = mountSoundModal(fakeProject)
     expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('true')
-    expect(wrapper.get('[data-test="extra-slot"]').element.children).toHaveLength(0)
+    expect(wrapper.findAll('[data-test="ui-dropdown"]')).toHaveLength(2)
 
     await wrapper.get('textarea').setValue('吃金币的声音')
     await flushPromises()
@@ -574,9 +563,136 @@ describe('SoundGenModal (AI Sound Generation)', () => {
     expect(aborted).toBe(true)
     expect(wrapper.emitted('cancelled')).toEqual([[]])
   })
+  it('switches between Sound & Music and Voiceover modes while preserving each mode draft and candidates', async () => {
+    const wrapper = mountSoundModal()
+
+    // Starts in Sound & Music mode
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs.map((tab) => tab.text())).toEqual(['音效 / 音乐', '角色配音'])
+    expect(tabs[0].attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('true')
+    expect(wrapper.findAll('[data-test="ui-dropdown"]')).toHaveLength(2)
+
+    await wrapper.get('textarea').setValue('清脆的魔法跳跃声')
+    expect(wrapper.text()).not.toContain('看起来你想为角色配音')
+
+    // Switch to Voiceover mode
+    await tabs[1].trigger('click')
+    await flushPromises()
+    expect(tabs[1].attributes('aria-selected')).toBe('true')
+    expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('false')
+    expect(wrapper.findAll('[data-test="ui-dropdown"]')).toHaveLength(3)
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+
+    await wrapper.get('textarea').setValue('出发吧，去森林探险！')
+
+    // Switch back to Sound & Music -> draft is preserved
+    await tabs[0].trigger('click')
+    await flushPromises()
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('清脆的魔法跳跃声')
+
+    // Switch back to Voiceover -> speech draft is preserved
+    await tabs[1].trigger('click')
+    await flushPromises()
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('出发吧，去森林探险！')
+  })
+
+  it('detects character dialogue typed in Sound & Music mode and switches cleanly to Voiceover with extracted lines and inferred voice', async () => {
+    const wrapper = mountSoundModal()
+
+    // Normal sound/music prompts do not trigger the voiceover nudge
+    await wrapper.get('textarea').setValue('欢快的森林探险背景音乐')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('切换为角色配音')
+
+    // Typing spoken dialogue with speaker cues surfaces the gentle nudge
+    await wrapper.get('textarea').setValue('小女孩开心地说：“出发吧，去森林深处寻宝！”')
+    await flushPromises()
+    expect(wrapper.text()).toContain('看起来你想为角色配音')
+
+    const switchBtn = wrapper.findAll('button').find((b) => b.text() === '切换为角色配音')!
+    await switchBtn.trigger('click')
+    await flushPromises()
+
+    const tabs = wrapper.findAll('[role="tab"]')
+    expect(tabs[1].attributes('aria-selected')).toBe('true')
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('出发吧，去森林深处寻宝！')
+    const speechDropdowns = wrapper.findAll('[data-test="ui-dropdown"]')
+    expect(speechDropdowns).toHaveLength(3)
+    expect(speechDropdowns[0].get('[data-test="dropdown-trigger-wrap"] button').text()).toBe('人声：童声')
+    expect(speechDropdowns[1].get('[data-test="dropdown-trigger-wrap"] button').text()).toBe('语气：喜悦')
+  })
+  it('provides Type and Duration selectors in Sound & Music mode, adapts duration presets by type, and forwards kind and duration', async () => {
+    mockEnrichSoundSettings.mockResolvedValue({
+      name: '森林探险配乐',
+      description: '欢快的森林探险器乐配乐，长笛与拨弦轻快交织。'
+    })
+    mockGenerateSoundTakes.mockResolvedValue([makeSample(20), makeSample(20), makeSample(20), makeSample(20)])
+
+    const wrapper = mountSoundModal()
+    const dropdowns = wrapper.findAll('[data-test="ui-dropdown"]')
+    expect(dropdowns).toHaveLength(2)
+
+    const typeTrigger = dropdowns[0].get('[data-test="dropdown-trigger-wrap"] button')
+    const durationTrigger = dropdowns[1].get('[data-test="dropdown-trigger-wrap"] button')
+    expect(typeTrigger.text()).toBe('类型：自动')
+    expect(durationTrigger.text()).toBe('时长：自动')
+
+    // Select 背景音乐 -> duration presets adapt to 10s / 20s / 30s
+    await dropdowns[0].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    const musicBtn = dropdowns[0].findAll('button').find((b) => b.text() === '背景音乐')!
+    await musicBtn.trigger('click')
+    await flushPromises()
+    expect(typeTrigger.text()).toBe('类型：背景音乐')
+
+    await dropdowns[1].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    expect(dropdowns[1].text()).toContain('30s')
+    expect(dropdowns[1].text()).not.toContain('2s')
+    const dur30Btn = dropdowns[1].findAll('button').find((b) => b.text() === '30s')!
+    await dur30Btn.trigger('click')
+    await flushPromises()
+    expect(durationTrigger.text()).toBe('时长：30s')
+
+    // Switching to 音效 resets incompatible 30s back to 时长：自动
+    await dropdowns[0].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    const effectBtn = dropdowns[0].findAll('button').find((b) => b.text() === '音效')!
+    await effectBtn.trigger('click')
+    await flushPromises()
+    expect(typeTrigger.text()).toBe('类型：音效')
+    expect(durationTrigger.text()).toBe('时长：自动')
+
+    // Pick 5s for 音效 and generate
+    await dropdowns[1].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    expect(dropdowns[1].text()).toContain('2s')
+    expect(dropdowns[1].text()).toContain('10s')
+    expect(dropdowns[1].text()).not.toContain('30s')
+    const dur5Btn = dropdowns[1].findAll('button').find((b) => b.text() === '5s')!
+    await dur5Btn.trigger('click')
+    await flushPromises()
+    expect(durationTrigger.text()).toBe('时长：5s')
+
+    await wrapper.get('textarea').setValue('森林魔法爆发')
+    await wrapper.get('[data-test="inline-enrich"]').trigger('click')
+    await flushPromises()
+
+    const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
+    await submitBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][0]).toEqual({
+      kind: 'effect',
+      prompt: '欢快的森林探险器乐配乐，长笛与拨弦轻快交织。',
+      duration: 5
+    })
+  })
 })
 
-describe('SpeechGenModal (Text to Speech)', () => {
+describe('SoundGenModal (Voiceover mode)', () => {
   let audioInstances: Array<{
     play: ReturnType<typeof vi.fn>
     pause: ReturnType<typeof vi.fn>
@@ -629,7 +745,7 @@ describe('SpeechGenModal (Text to Speech)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('renders pure-text triggers without icons, cascades voice categories + inline audition, selects speed, and synthesizes 4 emotions', async () => {
+  it('renders 3 flat selectors (voice, tone, speed), generates 4 concrete voices for the chosen category, and keeps card labels stable', async () => {
     mockGenerateSoundTakes.mockImplementation(
       (
         _settings: unknown,
@@ -643,64 +759,55 @@ describe('SpeechGenModal (Text to Speech)', () => {
       }
     )
 
-    const fakeSound = { id: 'speech-1', name: '勇敢的小松鼠 愤怒' }
+    const fakeSound = { id: 'speech-1', name: '勇敢的小松鼠 软糯女童' }
     mockCreateSound.mockResolvedValue(fakeSound)
 
     const wrapper = mountSpeechModal()
     expect(wrapper.get('[data-test="settings-input"]').attributes('data-enrichable')).toBe('false')
 
     const dropdowns = wrapper.findAll('[data-test="ui-dropdown"]')
-    expect(dropdowns).toHaveLength(2)
+    expect(dropdowns).toHaveLength(3)
 
     // Triggers are pure text without leading SVG icons
     const voiceTrigger = dropdowns[0].get('[data-test="dropdown-trigger-wrap"] button')
-    const speedTrigger = dropdowns[1].get('[data-test="dropdown-trigger-wrap"] button')
-    expect(voiceTrigger.text()).toBe('女声 · 温柔女声')
+    const toneTrigger = dropdowns[1].get('[data-test="dropdown-trigger-wrap"] button')
+    const speedTrigger = dropdowns[2].get('[data-test="dropdown-trigger-wrap"] button')
+    expect(voiceTrigger.text()).toBe('人声：女声')
     expect(voiceTrigger.find('svg').exists()).toBe(false)
-    expect(speedTrigger.text()).toBe('1.0x 正常')
+    expect(toneTrigger.text()).toBe('语气：自动')
+    expect(toneTrigger.find('svg').exists()).toBe(false)
+    expect(speedTrigger.text()).toBe('语速：1.0x 正常')
     expect(speedTrigger.find('svg').exists()).toBe(false)
 
-    // Open 2-column cascading voice selector
+    // Pick 童声 from flat single-column dropdown
     await dropdowns[0].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
     await flushPromises()
     expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
-    expect(dropdowns[0].text()).toContain('人声类型')
-    expect(dropdowns[0].text()).toContain('音色')
-
-    // Inline audition button plays preview without changing selected voice or closing cascader
-    const previewButtons = dropdowns[0].findAll('[data-test="play-control"]')
-    expect(previewButtons).toHaveLength(4)
-    await previewButtons[1].trigger('click')
-    await flushPromises()
-    expect(mockGetVoicePreview).toHaveBeenCalledWith('longanhuan_v3.1')
-    expect(audioInstances).toHaveLength(1)
-    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
-    expect(voiceTrigger.text()).toBe('女声 · 温柔女声')
-
-    // Switch left column category to 童声 -> right column updates while keeping cascader open
     const childBtn = dropdowns[0].findAll('button').find((b) => b.text() === '童声')!
     await childBtn.trigger('click')
     await flushPromises()
-    expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(true)
-    expect(dropdowns[0].text()).toContain('软糯女童')
-
-    // Clicking concrete voice row selects it and closes cascader
-    const sweetChildBtn = dropdowns[0].findAll('button').find((b) => b.text() === '软糯女童')!
-    await sweetChildBtn.trigger('click')
-    await flushPromises()
     expect(dropdowns[0].find('[data-test="dropdown-panel"]').exists()).toBe(false)
-    expect(voiceTrigger.text()).toBe('童声 · 软糯女童')
+    expect(voiceTrigger.text()).toBe('人声：童声')
 
-    // Open speed selector and choose 1.25x 较快
+    // Pick 喜悦 from flat tone dropdown
     await dropdowns[1].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
     await flushPromises()
-    const fastSpeedBtn = dropdowns[1].findAll('button').find((b) => b.text() === '1.25x 较快')!
-    await fastSpeedBtn.trigger('click')
+    const happyBtn = dropdowns[1].findAll('button').find((b) => b.text() === '喜悦')!
+    await happyBtn.trigger('click')
     await flushPromises()
     expect(dropdowns[1].find('[data-test="dropdown-panel"]').exists()).toBe(false)
-    expect(speedTrigger.text()).toBe('1.25x 较快')
+    expect(toneTrigger.text()).toBe('语气：喜悦')
 
-    // Enter lines and synthesize 4 emotions
+    // Pick 1.25x 较快 from speed dropdown
+    await dropdowns[2].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    const fastSpeedBtn = dropdowns[2].findAll('button').find((b) => b.text() === '1.25x 较快')!
+    await fastSpeedBtn.trigger('click')
+    await flushPromises()
+    expect(dropdowns[2].find('[data-test="dropdown-panel"]').exists()).toBe(false)
+    expect(speedTrigger.text()).toBe('语速：1.25x 较快')
+
+    // Enter lines and synthesize 4 voices in 童声 category with 喜悦 tone
     await wrapper.get('textarea').setValue('勇敢的小松鼠，准备好一起去森林里寻找宝藏了吗？')
     const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
     await submitBtn.trigger('click')
@@ -711,11 +818,21 @@ describe('SpeechGenModal (Text to Speech)', () => {
       kind: 'speech',
       prompt: '勇敢的小松鼠，准备好一起去森林里寻找宝藏了吗？',
       speed: 1.25,
-      style: 'longpaopao_v3.1'
+      style: 'child',
+      tone: 'happy'
     })
 
     const cards = wrapper.findAllComponents(SoundTakeCard)
-    expect(cards.map((c) => c.props('name'))).toEqual(['喜悦', '愤怒', '悲伤', '平静'])
+    expect(cards.map((c) => c.props('name'))).toEqual(['天真男童', '软糯女童', '阳光男童', '顽皮少年'])
+
+    // Changing voice selector before regenerating does not relabel already-generated cards
+    await dropdowns[0].get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+    const maleBtn = dropdowns[0].findAll('button').find((b) => b.text() === '男声')!
+    await maleBtn.trigger('click')
+    await flushPromises()
+    expect(voiceTrigger.text()).toBe('人声：男声')
+    expect(cards.map((c) => c.props('name'))).toEqual(['天真男童', '软糯女童', '阳光男童', '顽皮少年'])
 
     await cards[1].trigger('click')
     await flushPromises()
@@ -724,8 +841,26 @@ describe('SpeechGenModal (Text to Speech)', () => {
     await flushPromises()
 
     expect(mockCreateSound).toHaveBeenCalledTimes(1)
-    expect(mockCreateSound.mock.calls[0][0]).toBe('勇敢的小松鼠 愤怒')
+    expect(mockCreateSound.mock.calls[0][0]).toBe('勇敢的小松鼠 软糯女童')
     expect(wrapper.emitted('resolved')).toEqual([[fakeSound]])
+  })
+
+  it('omits tone from speech generation settings when tone is auto', async () => {
+    mockGenerateSoundTakes.mockResolvedValue([makeSample(3), makeSample(3), makeSample(3), makeSample(3)])
+
+    const wrapper = mountSpeechModal()
+    await wrapper.get('textarea').setValue('你好，欢迎来到森林探险！')
+    const submitBtn = wrapper.findAll('button').find((b) => b.text() === '生成')!
+    await submitBtn.trigger('click')
+    await flushPromises()
+
+    expect(mockGenerateSoundTakes).toHaveBeenCalledTimes(1)
+    expect(mockGenerateSoundTakes.mock.calls[0][0]).toEqual({
+      kind: 'speech',
+      prompt: '你好，欢迎来到森林探险！',
+      speed: 1,
+      style: 'female'
+    })
   })
 
   it('uses local demo mode when opened inside the unauthenticated ~demo/sound-lab project', async () => {
@@ -860,8 +995,10 @@ describe('samples demo helpers', () => {
     expect(soundTakes).toHaveLength(4)
     expect(readyIndices).toEqual([0, 1, 2, 3])
 
+    const fetchMock = vi.mocked(fetch)
+    fetchMock.mockClear()
     const speechPromise = actualSamples.generateSoundTakes(
-      { kind: 'speech', prompt: '出发吧', style: 'longanlingxin_v3.1', speed: 1.25 },
+      { kind: 'speech', prompt: '出发吧', style: 'child', tone: 'happy', speed: 1.25 },
       4,
       ctrl.signal,
       undefined,
@@ -870,5 +1007,10 @@ describe('samples demo helpers', () => {
     await vi.runAllTimersAsync()
     const speechTakes = await speechPromise
     expect(speechTakes).toHaveLength(4)
+    const fetchedUrls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(fetchedUrls.some((u) => u.includes('voice-longjielidou_v3.1'))).toBe(true)
+    expect(fetchedUrls.some((u) => u.includes('voice-longpaopao_v3.1'))).toBe(true)
+    expect(fetchedUrls.some((u) => u.includes('voice-longniuniu_v3.1'))).toBe(true)
+    expect(fetchedUrls.some((u) => u.includes('voice-longhuohuo_v3.1'))).toBe(true)
   })
 })

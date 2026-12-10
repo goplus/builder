@@ -73,6 +73,8 @@ export type SoundAssetSettings = {
   description: string
 }
 
+export type SpeechTone = 'auto' | 'happy' | 'angry' | 'sad' | 'calm'
+
 export type SoundSettings = {
   kind: SoundKind
   prompt: string
@@ -80,8 +82,10 @@ export type SoundSettings = {
   duration?: number
   /** Speech speed multiplier (0.5..2.0) for speech. */
   speed?: number
-  /** Genre (music), style (effect), or concrete voice ID (speech). */
+  /** Genre (music), style (effect), or voice category / concrete voice ID (speech). */
   style?: string
+  /** Optional delivery tone for speech synthesis. */
+  tone?: Exclude<SpeechTone, 'auto'>
 }
 
 export const enum TaskType {
