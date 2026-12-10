@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
 import type { xgoGetInputSlots, xgoGetProperties } from '@/components/xgo-code-editor/lsp/spxls/commands'
-import { spxClassFramework, spxSupportedImports } from './class-framework'
+import { spxClassFramework, spxSupportedDirectImports } from './class-framework'
 
 const startSpxWorker = (sources: Record<string, string>) =>
-  startWorker(sources, { classFramework: spxClassFramework, supportedImports: spxSupportedImports })
+  startWorker(sources, { classFramework: spxClassFramework, supportedDirectImports: spxSupportedDirectImports })
 
 describe('SPX language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())

@@ -3,4 +3,4 @@ import { parseGoxMod } from '@/utils/xgo/gox-mod'
 import goxMod from './gox.mod.raw?raw'
 
 export const tutorialClassFramework = parseGoxMod(goxMod).projects[0]
-export const tutorialSupportedImports = xgoexecImports
+export const tutorialSupportedDirectImports = xgoexecImports

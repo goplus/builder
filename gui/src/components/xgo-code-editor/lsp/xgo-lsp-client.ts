@@ -200,7 +200,7 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
         // Each editor project uses one class framework. Only its registration is sent to the server.
         projects: [this.project.classFramework]
       }),
-      supportedImports: this.project.supportedImports
+      supportedDirectImports: this.project.supportedDirectImports
     })
     this.addDisposer(
       watchEffect(async (cleanUp) => {

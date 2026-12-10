@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
-import { tutorialClassFramework, tutorialSupportedImports } from './class-framework'
+import { tutorialClassFramework, tutorialSupportedDirectImports } from './class-framework'
 
 describe('Tutorial language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -12,7 +12,7 @@ describe('Tutorial language server Worker', () => {
     const uri = 'file:///main_course.gox'
     const { request } = await startWorker(
       { 'main_course.gox': 'import (\n_ "net/http"\n_ "regexp"\n_ "bufio"\n_ "os"\n)\nonStart => {}\n' },
-      { classFramework: tutorialClassFramework, supportedImports: tutorialSupportedImports }
+      { classFramework: tutorialClassFramework, supportedDirectImports: tutorialSupportedDirectImports }
     )
     const { items } = await request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
     expect(items).toContainEqual(

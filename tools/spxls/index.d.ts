@@ -18,7 +18,7 @@ export interface XGoLanguageServer {
 }
 
 /** Package paths that are supported in direct imports from workspace source. */
-export type SupportedImports = string[]
+export type SupportedDirectImports = string[]
 
 /**
  * Configuration for an XGo language server instance.
@@ -46,7 +46,7 @@ export interface XGoLanguageServerOptions {
    * Omit to leave imports unrestricted. An empty array marks all direct imports as unsupported.
    * The list is fixed when the server is created.
    */
-  supportedImports?: SupportedImports
+  supportedDirectImports?: SupportedDirectImports
 }
 
 declare global {
