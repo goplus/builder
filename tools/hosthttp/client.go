@@ -28,7 +28,7 @@ type Request struct {
 type Response struct {
 	StatusCode int
 	Headers    map[string]string
-	Body       []byte
+	Body       string
 }
 
 func NewClient(transport js.Value) *Client {
@@ -109,6 +109,6 @@ func readResponse(value js.Value) Response {
 	return Response{
 		StatusCode: value.Get("status").Int(),
 		Headers:    headers,
-		Body:       []byte(value.Get("body").String()),
+		Body:       value.Get("body").String(),
 	}
 }
