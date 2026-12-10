@@ -1,5 +1,5 @@
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { NotificationMessage, RequestMessage } from './index'
+import type { MessageID } from './xgolsw'
 
 export enum ResourceReferenceKind {
   /** String literal as a resource-reference, e.g., `play "explosion"` */
@@ -203,19 +203,15 @@ export namespace xgoPropertyRenamedNotification {
   }
 }
 
-type TelemetryEventBaseParams = {
+type TelemetryMessage = {
+  method: string
+  params: object | null
+}
+
+/** Payload of xgolsw's `telemetry/event` notification. Timestamps are Unix milliseconds. */
+export type TelemetryEventParams = {
   initTimestamp: number
   startTimestamp: number
   endTimestamp: number
   success: boolean
-}
-
-type TelemetryEventParamsForCall = TelemetryEventBaseParams & {
-  call: RequestMessage
-}
-
-type TelemetryEventParamsForNotification = TelemetryEventBaseParams & {
-  notification: NotificationMessage
-}
-
-export type TelemetryEventParams = TelemetryEventParamsForCall | TelemetryEventParamsForNotification
+} & ({ call: TelemetryMessage & { id: MessageID } } | { notification: TelemetryMessage })

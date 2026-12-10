@@ -1,22 +1,22 @@
 import { shallowRef, watchEffect } from 'vue'
 import * as lsp from 'vscode-languageserver-protocol'
 import * as Sentry from '@sentry/vue'
-import type {
-  Files as SpxlsFiles,
-  MessageID,
-  RequestMessage,
-  ResponseMessage,
-  NotificationMessage
-} from '@xbuilder/spxls'
-import { XGoLanguageClient, type IConnection, ResponseError } from '@xbuilder/spxls/client'
 import {
+  ResponseError,
+  XGoLanguageClient,
   isDocumentLinkForResourceReference,
   xgoGetInputSlots,
   xgoGetProperties,
   xgoPropertyRenamedNotification,
   xgoRenameResources,
+  type Files as SpxlsFiles,
+  type IConnection,
+  type MessageID,
+  type NotificationMessage,
+  type RequestMessage,
+  type ResponseMessage,
   type TelemetryEventParams
-} from '@xbuilder/spxls/protocol'
+} from '@xbuilder/spxls'
 import { Cancelled } from '@/utils/exception'
 import { getClassFileExtension, serializeGoxMod } from '@/utils/xgo/gox-mod'
 import { Disposable, getCleanupSignal, type Disposer } from '@/utils/disposable'
