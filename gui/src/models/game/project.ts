@@ -593,7 +593,11 @@ export class GameProject extends Disposable implements IProject {
   }
 
   /** Export metadata & game files */
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
+  async export(
+    signal?: AbortSignal,
+    /** Collects additional files under the same project lock so the exported snapshot stays consistent. */
+    exportExtraFiles?: () => Files
+  ): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
       this.getSignal().throwIfAborted()
       // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
@@ -601,7 +605,10 @@ export class GameProject extends Disposable implements IProject {
       // For more details, see https://github.com/goplus/builder/issues/1807 .
       await this.updateThumbnail.flush()
       if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
-      return { metadata: this.exportMetadata(), files: this.exportFiles() }
+      return {
+        metadata: this.exportMetadata(),
+        files: { ...this.exportFiles(), ...exportExtraFiles?.() }
+      }
     })
   }
 

@@ -84,12 +84,7 @@ class GameProjectWithGens implements IProject {
     await this.genState.load(files)
   }
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    const files: Files = {}
-    const { metadata, files: projectFiles } = await this.project.export(signal)
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return { metadata, files }
+    return this.project.export(signal, () => this.genState.export())
   }
 }
 

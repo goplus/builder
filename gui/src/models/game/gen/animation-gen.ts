@@ -280,13 +280,13 @@ export class AnimationGen extends Disposable {
     this.referenceImageSelection = snapshot.referenceImageSelection
     this.setVideo(snapshot.video)
     this.setFramesConfig(snapshot.framesConfig)
-    this.generateVideoPhase.state =
-      snapshot.video == null ? { status: 'initial' } : { status: 'finished', result: snapshot.video }
+    if (snapshot.video == null) this.generateVideoPhase.reset()
+    else this.generateVideoPhase.setResult(snapshot.video)
   }
   get result() {
     return this.finishPhase.state.result
   }
-  private async createAnimationFromFrames(frameUrls: string[], durationInMs: number) {
+  private async createAnimationFromFrames(frameUrls: string[], durationInMs: number, id?: string) {
     const frameImgs = frameUrls.map((url) => createFileWithUniversalUrl(url))
     const costumes = await Promise.all(
       frameImgs.map(async (img, i) => {
@@ -297,6 +297,7 @@ export class AnimationGen extends Disposable {
       })
     )
     return Animation.create(this.settings.name, costumes, {
+      id,
       duration: durationInMs / 1000
     })
   }
@@ -305,7 +306,7 @@ export class AnimationGen extends Disposable {
     this.extractFramesTask?.dispose()
     this.extractFramesTask = null
   }
-  async finish() {
+  async finish(id?: string) {
     const { video, framesConfig } = this
     if (video == null) throw new Error('video not ready yet')
     if (framesConfig == null) throw new Error('frames config not set')
@@ -319,17 +320,28 @@ export class AnimationGen extends Disposable {
       signal.throwIfAborted()
       await task.start({ videoUrl, ...framesConfig })
       const { frameUrls } = await task.untilCompleted(reporter)
-      return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+      const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id)
+      if (signal.aborted) {
+        animation.dispose()
+        signal.throwIfAborted()
+      }
+      return animation
     })
   }
   restoreExtractFramesTask() {
     const task = this.extractFramesTask
     const framesConfig = this.framesConfig
     if (task?.data == null || isTerminalTaskStatus(task.data.status) || framesConfig == null) return
+    const signal = task.getSignal()
     this.finishPhase
       .run(async (reporter) => {
         const { frameUrls } = await task.untilCompleted(reporter)
-        return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+        const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, this.id)
+        if (signal.aborted) {
+          animation.dispose()
+          signal.throwIfAborted()
+        }
+        return animation
       })
       // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})

@@ -747,7 +747,7 @@ describe('EditorState', () => {
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(item.id)
 
-        const finished = new Costume(item.gen.name, mockFile('cape.png'))
+        const finished = new Costume(item.gen.name, mockFile('cape.png'), { id: item.id })
         vi.spyOn(item.gen, 'finish').mockResolvedValue(finished)
         await editor.genState.spriteResources.finish(item, editor.history)
         await flushPromises()

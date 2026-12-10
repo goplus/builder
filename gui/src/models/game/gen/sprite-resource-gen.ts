@@ -83,7 +83,13 @@ function exportVersion(version: Version, basePath: string, files: Files): Stored
   }
 }
 
-function loadVersion(stored: StoredVersion, files: Files): Version {
+function loadVersion(stored: StoredVersion, expectedType: StoredCurrent['type'], files: Files): Version {
+  if (stored == null || stored.type !== expectedType) {
+    throw new Error(`version type mismatch: expected ${expectedType}`)
+  }
+  if (stored.settings == null || typeof stored.settings !== 'object') {
+    throw new Error('version settings expected')
+  }
   const referenceImageSelection = loadReferenceImageSelection(stored.reference, null, files)
   if (stored.type === 'costume') {
     const image = files[stored.imagePath]
@@ -279,7 +285,6 @@ export class SpriteResourceGen extends Disposable {
     if (typeof id !== 'string' || id === '' || validatePathSegment(id) != null) {
       throw new Error('valid id expected in sprite resource gen config')
     }
-    const versions = Array.isArray(stored.versions) ? stored.versions.map((version) => loadVersion(version, files)) : []
     const basePath = assetsPathFor(id)
     let gen: Gen
     if (stored.current.type === 'costume') {
@@ -289,6 +294,9 @@ export class SpriteResourceGen extends Disposable {
     } else {
       throw new Error(`invalid current generation in sprite resource gen ${id}`)
     }
+    const versions = Array.isArray(stored.versions)
+      ? stored.versions.map((version) => loadVersion(version, stored.current.type, files))
+      : []
     const item = new SpriteResourceGen(
       gen,
       Boolean(stored.suggested),

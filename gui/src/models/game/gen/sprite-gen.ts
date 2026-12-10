@@ -380,8 +380,13 @@ export class SpriteGen extends Disposable {
   async finishWithDefaultCostume() {
     const image = this.image
     if (image == null) throw new Error('image expected')
-    await this.prepareDefaultCostume(image)
-    return this.finish()
+    const defaultCostume = await Costume.create(this.getDefaultCostumeSettings().name, image)
+    await defaultCostume.autoFit()
+    const sprite = this.createSprite()
+    sprite.addCostume(defaultCostume)
+    await this.applyFinalSpriteMetadata(sprite)
+    this.result = sprite
+    return sprite
   }
 
   /** Costumes gen */
@@ -477,6 +482,12 @@ export class SpriteGen extends Disposable {
       sprite.addAnimation(animation)
       sprite.setAnimationBoundStates(animation.id, boundStates)
     }
+    await this.applyFinalSpriteMetadata(sprite)
+    this.result = sprite
+    return sprite
+  }
+
+  private async applyFinalSpriteMetadata(sprite: Sprite) {
     if (shouldUseFeetPivot(this.settings.category, this.settings.perspective) && sprite.defaultCostume != null) {
       const inferredPivotDelta = await getFeetPivotDelta(sprite.defaultCostume)
       if (inferredPivotDelta != null) {
@@ -493,8 +504,6 @@ export class SpriteGen extends Disposable {
         perspective: this.settings.perspective
       }
     })
-    this.result = sprite
-    return sprite
   }
 
   /**

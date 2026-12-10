@@ -241,15 +241,15 @@ export class CostumeGen extends Disposable {
     this.setSettings(snapshot.settings)
     this.referenceImageSelection = snapshot.referenceImageSelection
     this.setImage(snapshot.image)
-    this.generatePhase.state =
-      snapshot.image == null ? { status: 'initial' } : { status: 'finished', result: snapshot.image }
+    if (snapshot.image == null) this.generatePhase.reset()
+    else this.generatePhase.setResult(snapshot.image)
   }
 
-  async finish() {
+  async finish(id?: string) {
     const image = this.image
     if (image == null) throw new Error('Costume not generated yet')
     return this.finishPhase.run(async () => {
-      const costume = await Costume.create(this.settings.name, image)
+      const costume = await Costume.create(this.settings.name, image, id == null ? undefined : { id })
       await costume.autoFit()
       return costume
     })

@@ -62,7 +62,7 @@ export function getBoundAnimationStates(
   animationName: string,
   bindings?: Partial<Record<State, string>> | null
 ): State[] {
-  if (bindings == null) return []
+  if (bindings == null || animationName === '') return []
   return supportedAnimationStates.filter((state) => bindings[state] === animationName)
 }
 
@@ -123,6 +123,7 @@ const initialPhaseState: PhaseState<never> = { status: 'initial' }
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
   private exportedState: ComputedRef<PhaseState<R>>
+  private runId = 0
 
   constructor(
     /**
@@ -155,31 +156,39 @@ export class Phase<R> {
     return reactiveThis
   }
   reset() {
+    this.runId++
     this.state = initialPhaseState
   }
-  private async _track(promise: Promise<R>): Promise<R> {
+  /** Sets the phase directly to a finished state, discarding any in-flight run. */
+  setResult(result: R) {
+    this.runId++
+    this.state = { status: 'finished', result }
+  }
+  private async _track(promise: Promise<R>, currentRun: number): Promise<R> {
     try {
       const result = await promise
-      this.state = { status: 'finished', result }
+      if (currentRun === this.runId) this.state = { status: 'finished', result }
       return result
     } catch (err) {
-      if (err instanceof Cancelled) {
-        this.state = { status: 'failed', error: err }
-      } else if (err instanceof TaskInaccessibleException) {
-        this.state = {
-          status: 'failed',
-          error: new DefaultException({
-            zh: `${this.actionName.zh}中断，请重试。`,
-            en: `Could not continue to ${this.actionName.en}. Please try again.`
+      if (currentRun === this.runId) {
+        if (err instanceof Cancelled) {
+          this.state = { status: 'failed', error: err }
+        } else if (err instanceof TaskInaccessibleException) {
+          this.state = {
+            status: 'failed',
+            error: new DefaultException({
+              zh: `${this.actionName.zh}中断，请重试。`,
+              en: `Could not continue to ${this.actionName.en}. Please try again.`
+            })
+          }
+        } else {
+          const ae = new ActionException(err, {
+            zh: `${this.actionName.zh}失败`,
+            en: `Failed to ${this.actionName.en}`
           })
+          this.state = { status: 'failed', error: ae }
+          capture(err)
         }
-      } else {
-        const ae = new ActionException(err, {
-          zh: `${this.actionName.zh}失败`,
-          en: `Failed to ${this.actionName.en}`
-        })
-        this.state = { status: 'failed', error: ae }
-        capture(err)
       }
       throw err
     }
@@ -187,8 +196,9 @@ export class Phase<R> {
 
   /** Tracks the state of the given promise without progress reporting. */
   async track(promise: Promise<R>): Promise<R> {
+    const currentRun = ++this.runId
     this.state = { status: 'running', timeLeft: null }
-    return this._track(promise)
+    return this._track(promise, currentRun)
   }
 
   /**
@@ -196,14 +206,15 @@ export class Phase<R> {
    * The function receives a `ProgressReporter` which updates `state.timeLeft`.
    */
   async run(fn: (reporter: ProgressReporter) => Promise<R>): Promise<R> {
+    const currentRun = ++this.runId
     const reporter = new ProgressReporter((p) => {
-      if (this.state.status === 'running' && p.timeLeft != null) {
+      if (currentRun === this.runId && this.state.status === 'running' && p.timeLeft != null) {
         // Mutate the existing state object to avoid triggering unnecessary reactivity
         this.state.timeLeft = p.timeLeft
       }
     })
     this.state = { status: 'running', timeLeft: null }
-    return this._track(fn(reporter))
+    return this._track(fn(reporter), currentRun)
   }
 
   static load<R>(serialized: PhaseSerialized<R>): Phase<R> {

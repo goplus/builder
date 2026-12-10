@@ -173,7 +173,8 @@ export class SpriteResourceGens extends Disposable {
     const { id, gen } = item
     const media = gen instanceof CostumeGen ? gen.image : gen.video
     const framesConfig = gen instanceof AnimationGen ? gen.framesConfig : null
-    const resource = gen.result ?? (await gen.finish())
+    // Keep the same list selection when finish, undo or redo swaps a generation and its resource.
+    const resource = gen.result ?? (await gen.finish(id))
     const referenceImage = item.versionReferenceCostume?.img ?? null
     try {
       // Measure outside the history lock so that undo stays available while the image loads.
@@ -184,8 +185,10 @@ export class SpriteResourceGens extends Disposable {
           resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' },
         onUndo: () => this.restoreGen(archived),
         onRedo: () => {
+          // Cancel before archiving resets `finishState`, so running frame extraction tasks are also cancelled.
+          const current = this.allGens.find((g) => g.id === id)
+          void current?.gen.cancel()
           archived = this.archiveGen(id)
-          void archived?.item.gen.cancel()
         }
       }
       return await history.doAction(
@@ -193,8 +196,6 @@ export class SpriteResourceGens extends Disposable {
         () => {
           const reference = item.versionReferenceCostume
           if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
-          // Keep the same list selection when finish, undo or redo swaps a generation and its resource.
-          resource.id = id
           if (resource instanceof Costume) {
             gen.sprite.addCostume(resource)
             gen.sprite.setDefaultCostume(resource.id)
