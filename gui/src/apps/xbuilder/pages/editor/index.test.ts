@@ -65,6 +65,26 @@ describe('editor', () => {
     expect(save).toHaveBeenCalledTimes(1)
   })
 
+  async function clickNavbarPublish(wrapper: Awaited<ReturnType<typeof mountPages>>['wrapper']) {
+    const navbar = wrapper.getComponent(EditorNavbar)
+    await vi.waitFor(() =>
+      expect(navbar.findAll('button').some((button) => button.text().trim() === 'Publish')).toBe(true)
+    )
+    const button = navbar.findAll('button').find((candidate) => candidate.text().trim() === 'Publish')!
+    await button.trigger('click')
+  }
+
+  it('opens the publish dialog directly from the navbar without asset drafts', async () => {
+    await signIn()
+    const stored = { ...makeProject('First flight'), visibility: Visibility.Private }
+    vi.mocked(projectApis.getProject).mockImplementation(async () => stored)
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+
+    await clickNavbarPublish(wrapper)
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    expect(document.body.textContent).not.toContain('Continue publishing before finishing asset generation?')
+  })
+
   it('confirms unfinished asset drafts before publishing and keeps them in the published project', async () => {
     await signIn()
     let stored = { ...makeProject('First flight'), visibility: Visibility.Private }
@@ -148,8 +168,11 @@ describe('editor', () => {
     )
     expect(releaseApis.createProjectRelease).not.toHaveBeenCalled()
 
-    // Continuing publishes and preserves drafts in cloud.
-    await clickPublish()
+    // The visible navbar button must also warn before publishing.
+    await clickNavbarPublish(wrapper)
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Continue publishing before finishing asset generation?')
+    )
     clickDialogButton('Continue')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')

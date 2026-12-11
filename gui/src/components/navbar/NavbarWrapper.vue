@@ -14,7 +14,9 @@
       <div class="basis-[30%] flex items-center justify-end" :class="!centered && 'mr-2'">
         <slot name="right"></slot>
         <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
-        <NavbarProfile />
+        <NavbarProfile>
+          <slot name="profile-menu"></slot>
+        </NavbarProfile>
       </div>
     </div>
   </nav>
