@@ -8,7 +8,7 @@ require (
 	github.com/goplus/builder/tools/ai v0.0.0
 	github.com/goplus/builder/tools/runstate v0.0.0
 	github.com/goplus/builder/tools/tutorial v0.0.0
-	github.com/goplus/xgolsw v0.24.1-0.20261202102941-f04b057ce6e5
+	github.com/goplus/xgolsw v0.24.1-0.20261210111007-a65d5e8fb67c
 )
 
 require (
@@ -38,6 +38,3 @@ replace github.com/goplus/builder/tools/runstate => ../runstate
 replace github.com/goplus/builder/tools/tutorial => ../tutorial
 
 replace github.com/goplus/builder/tools/xgoexec => ../xgoexec
-
-// Switch to the upstream version after goplus/xgolsw#454 is merged.
-replace github.com/goplus/xgolsw => github.com/nighca/goxlsw v0.0.0-20261210104214-1ba7151f4819
