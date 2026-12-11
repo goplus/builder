@@ -1,5 +1,17 @@
-import { describe, it, expect } from 'vitest'
-import { stringifyDefinitionId, parseDefinitionId, resolveDefinitionId } from './definition-id'
+import { describe, it, expect, expectTypeOf } from 'vitest'
+import type { DefinitionIdentifier as SpxlsDefinitionIdentifier } from '@xbuilder/spxls'
+import {
+  stringifyDefinitionId,
+  parseDefinitionId,
+  resolveDefinitionId,
+  type DefinitionIdentifier
+} from './definition-id'
+
+describe('DefinitionIdentifier', () => {
+  it('matches the language server definition identifier', () => {
+    expectTypeOf<DefinitionIdentifier>().toEqualTypeOf<SpxlsDefinitionIdentifier>()
+  })
+})
 
 describe('stringifyDefinitionId', () => {
   it('should stringify definition identifier', () => {

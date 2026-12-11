@@ -30,6 +30,8 @@ FROM node-base AS frontend-builder
 WORKDIR /app/gui
 
 COPY gui/package.json gui/pnpm-lock.yaml gui/pnpm-workspace.yaml .
+COPY tools/spxls ../tools/spxls
+COPY tools/tutorial ../tools/tutorial
 COPY gui/public ./public
 COPY gui/link-spx.sh .
 COPY gui/build-tutorial-books.sh .
@@ -40,7 +42,6 @@ RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY gui .
 COPY docs ../docs
-COPY tools ../tools
 COPY tutorial ../tutorial
 # Copy assets (with wasm)
 COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets

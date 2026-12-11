@@ -83,6 +83,12 @@ importers:
       '@vue/tsconfig':
         specifier: ^0.8.1
         version: 0.8.1(typescript@5.9.3)(vue@3.5.25(typescript@5.9.3))
+      '@xbuilder/spxls':
+        specifier: file:../tools/spxls
+        version: file:../tools/spxls
+      '@xbuilder/tutorial':
+        specifier: file:../tools/tutorial
+        version: file:../tools/tutorial
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
@@ -1247,6 +1253,12 @@ packages:
     resolution: {integrity: sha512-e89uuTLMh0U5cZ9iDpEI2senqPGfbPRTHM/0AaQkcxnpqjkZqDYP8rpfm7edOz8s+pOCOROEy1PIveSW8+fL5g==}
     peerDependencies:
       vue: ^3.5.0
+
+  '@xbuilder/spxls@file:../tools/spxls':
+    resolution: {directory: ../tools/spxls, type: directory}
+
+  '@xbuilder/tutorial@file:../tools/tutorial':
+    resolution: {directory: ../tools/tutorial, type: directory}
 
   '@xgo-pkgs/spx@4.0.4':
     resolution: {integrity: sha512-tN2sqUhvw81EF9IrwCqHP+tyrv3u8O//wj4oshdKYNUrISxsAtaArYQwOEiPBcVda0spvYzjICM9iLFym1sHHw==}
@@ -4270,6 +4282,12 @@ snapshots:
   '@vueuse/shared@13.9.0(vue@3.5.25(typescript@5.9.3))':
     dependencies:
       vue: 3.5.25(typescript@5.9.3)
+
+  '@xbuilder/spxls@file:../tools/spxls':
+    dependencies:
+      vscode-languageserver-protocol: 3.17.5
+
+  '@xbuilder/tutorial@file:../tools/tutorial': {}
 
   '@xgo-pkgs/spx@4.0.4': {}
 

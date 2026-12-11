@@ -18,10 +18,14 @@ Steps to upgrade the `xgolsw` module:
 go get github.com/goplus/xgolsw
 go mod tidy
 XGOLSW_DIR="$(GOOS=js GOARCH=wasm go list -f '{{.Dir}}' github.com/goplus/xgolsw)"
-cp "${XGOLSW_DIR}/index.d.ts" ./
+cp "${XGOLSW_DIR}/index.d.ts" ./xgolsw.d.ts
 ```
 
-The frontend declaration is a symbolic link to `index.d.ts`. Keep it synchronized with the selected module version.
+Review changes to `xgolsw.d.ts` against the public exports in `index.ts`. Check xgolsw's server implementation
+for changes to the custom commands and notifications described in `protocol.ts`.
+
+The GUI imports the WASM declarations, transport-independent JSON-RPC client, and XGo's LSP extensions from
+`@xbuilder/spxls`. The GUI owns the Worker, project synchronization, and conversion between LSP and editor coordinates.
 
 `build.sh` packages the spx SDK, its engine package, XBuilder's AI and run state extensions, and the Tutorial SDK. Standard and XGo builtin package data
 are embedded in xgolsw. The frontend Worker supplies the additional archive and classfile registration to each language
@@ -32,6 +36,7 @@ Rebuild the WASM assets and run the Worker integration tests from `gui`:
 
 ```bash
 cd ../../gui
+pnpm install --frozen-lockfile
 ./build-wasm.sh
 pnpm exec vitest --run src/components/xgo-code-editor/lsp/worker.test.ts \
   src/components/editor/game/spx-code-editor/lsp/worker.test.ts src/components/course-editor/lsp.test.ts

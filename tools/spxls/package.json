@@ -1,0 +1,18 @@
+{
+  "name": "@xbuilder/spxls",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "index.ts",
+    "xgolsw.d.ts",
+    "client.ts",
+    "protocol.ts"
+  ],
+  "exports": {
+    ".": "./index.ts"
+  },
+  "dependencies": {
+    "vscode-languageserver-protocol": "^3.17.5"
+  }
+}

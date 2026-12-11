@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
+import type { SpotlightOptions } from '@xbuilder/tutorial'
 
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
@@ -13,7 +14,6 @@ import { useCopilot } from '@/components/copilot/context'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
-import type { SpotlightOptions } from '@/utils/tutorial-framework'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import type { ILocalCache } from '@/components/editor/common/editing'
 import { EditorState } from '@/components/editor/game/editor-state'

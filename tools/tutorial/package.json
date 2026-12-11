@@ -1,0 +1,16 @@
+{
+  "name": "@xbuilder/tutorial",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "client.ts",
+    "gox.mod",
+    "skills/tutorial-course"
+  ],
+  "exports": {
+    ".": "./client.ts",
+    "./gox.mod": "./gox.mod",
+    "./skills/tutorial-course/*": "./skills/tutorial-course/*"
+  }
+}

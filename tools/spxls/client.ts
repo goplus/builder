@@ -4,7 +4,7 @@ import type {
   RequestMessage,
   ResponseMessage,
   ResponseError as ResponseErrorObj
-} from './index'
+} from './xgolsw'
 
 /** Connection between the client and the language server. */
 export interface IConnection {

@@ -6,6 +6,8 @@ FROM ${NODE_BASE_IMAGE} AS frontend-builder
 WORKDIR /app/gui
 
 COPY gui/package.json gui/pnpm-lock.yaml gui/pnpm-workspace.yaml .
+COPY tools/spxls ../tools/spxls
+COPY tools/tutorial ../tools/tutorial
 
 ARG NPM_CONFIG_REGISTRY
 # pnpm reads npm config from lowercase npm_config_* environment variables.

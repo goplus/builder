@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Files } from './spxls'
+import type { Files } from '@xbuilder/spxls'
 import type { MainMessage } from './worker'
 
 vi.mock('@/assets/wasm/wasm_exec.js', () => ({}))
