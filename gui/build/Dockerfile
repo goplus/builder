@@ -22,6 +22,7 @@ COPY gui ./gui
 # Build WASM
 WORKDIR /app/gui
 RUN ./build-wasm.sh
+RUN ./build-ispx-debug.sh
 
 ################################################################################
 
