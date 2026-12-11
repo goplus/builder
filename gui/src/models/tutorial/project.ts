@@ -7,7 +7,7 @@ import type { PlaygroundCourse } from '@/apis/course'
 import { getFiles } from '@/models/common/cloud'
 import { assign } from '@/models/common'
 import { fromConfig, prefixFiles, toConfig, unprefixFiles, type File, type Files } from '@/models/common/file'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
 import { Course } from './course'
@@ -54,7 +54,7 @@ export class TutorialProject extends Disposable {
   /** Tutorial-project configuration. */
   config: TutorialProjectConfig | null = null
   /** The embedded learner project. */
-  project: SpxProject
+  project: GameProject
   /** The course author's main program. */
   mainCourse: Course
   /** Course-local video resources. */
@@ -73,7 +73,7 @@ export class TutorialProject extends Disposable {
 
   constructor() {
     super()
-    this.project = new SpxProject()
+    this.project = new GameProject()
     this.addDisposable(this.project)
     this.mainCourse = new Course()
     const reactiveThis = reactive(this) as this
@@ -97,6 +97,7 @@ export class TutorialProject extends Disposable {
 
   setMetadata(metadata: Partial<TutorialProjectMetadata>) {
     assign<TutorialProject>(this, metadata)
+    this.project.setKey(this.id ? `course:${this.id}` : null)
   }
 
   setConfig(config: Partial<TutorialProjectConfig>) {

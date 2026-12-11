@@ -41,9 +41,9 @@ import { computed, ref } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
-import { SpxProject } from '@/models/spx/project'
+import { GameProject } from '@/models/game/project'
 import { UIConfigProvider, UIMessageProvider, UIModalProvider, UIError, UILoading, type Config } from '@/components/ui'
-import ProjectRunner from '@/components/project/runner/ProjectRunner.vue'
+import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
 import { getUIConfig } from '@/setup'
 
 const props = defineProps<{
@@ -67,7 +67,7 @@ const {
     const { owner, name } = props
     if (owner === '' || name === '') throw new Error('owner and name required')
 
-    const project = new SpxProject()
+    const project = new GameProject()
     const serialized = await cloudHelpers.load(owner, name, true)
     await project.load(serialized)
     return project

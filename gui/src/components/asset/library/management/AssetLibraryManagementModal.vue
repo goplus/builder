@@ -5,7 +5,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { listSignedInUserAssets, AssetType, type AssetData, Visibility, updateAsset, deleteAsset } from '@/apis/asset'
-import { humanizeAssetType } from '@/models/spx/common/asset'
+import { humanizeAssetType } from '@/models/game/common/asset'
 import {
   UITextInput,
   UIIcon,

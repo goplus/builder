@@ -49,7 +49,7 @@ vi.mock('@/utils/exception', async (original) => ({
   useMessageHandle: (fn: unknown) => ({ fn })
 }))
 vi.mock('@/models/tutorial/project', () => ({ TutorialProject: { load: apis.load } }))
-vi.mock('@/components/editor/navbar/EditorNavbar.vue', () => ({ default: { template: '<header />' } }))
+vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({ default: { template: '<header />' } }))
 vi.mock('@/components/tutorials/playground/CoursePlayground.vue', () => ({
   default: defineComponent({
     name: 'CoursePlaygroundStub',
