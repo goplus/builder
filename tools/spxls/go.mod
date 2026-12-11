@@ -8,7 +8,7 @@ require (
 	github.com/goplus/builder/tools/ai v0.0.0
 	github.com/goplus/builder/tools/runstate v0.0.0
 	github.com/goplus/builder/tools/tutorial v0.0.0
-	github.com/goplus/xgolsw v0.24.1-0.20261202102941-f04b057ce6e5
+	github.com/goplus/xgolsw v0.24.1-0.20261210111007-a65d5e8fb67c
 )
 
 require (

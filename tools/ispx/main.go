@@ -3,7 +3,10 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
 	"syscall/js"
 
 	"github.com/goplus/ixgo"
@@ -59,6 +62,14 @@ func ispxInit() error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--list-imports" {
+		paths := append(ixgo.PackageList(), "unsafe")
+		slices.Sort(paths)
+		if err := json.NewEncoder(os.Stdout).Encode(slices.Compact(paths)); err != nil {
+			panic(err)
+		}
+		return
+	}
 	if err := ispxInit(); err != nil {
 		panic(err)
 	}

@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
 import type { xgoGetInputSlots, xgoGetProperties } from '@/components/xgo-code-editor/lsp/spxls/commands'
-import { spxClassFramework } from './class-framework'
+import { spxClassFramework, spxSupportedDirectImports } from './class-framework'
 
-const startSpxWorker = (sources: Record<string, string>) => startWorker(sources, spxClassFramework)
+const startSpxWorker = (sources: Record<string, string>) =>
+  startWorker(sources, { classFramework: spxClassFramework, supportedDirectImports: spxSupportedDirectImports })
 
 describe('SPX language server Worker', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -111,6 +112,71 @@ bot.setRole "helper"
     })
     const items = Array.isArray(completion) ? completion : completion.items
     expect(items).toContainEqual(expect.objectContaining({ label: 'setRole' }))
+  })
+
+  it('diagnoses runtime-unsupported imports and keeps editor assistance', async () => {
+    const textDocument = { uri: 'file:///main.spx' }
+    const source = [
+      'import (',
+      '    "net/http"',
+      '    browser "syscall/js"',
+      '    "fmt"',
+      ')',
+      'var bot ai.Player',
+      'bot.setRole "helper"',
+      'fmt.Println("hello")',
+      'println http.MethodGet, browser.Global()'
+    ].join('\n')
+    const { request, setFiles } = await startSpxWorker({ 'main.spx': source, 'assets/index.json': '{}' })
+    const diagnostics = async () => {
+      const report = await request<lsp.WorkspaceDiagnosticReport>('workspace/diagnostic', { previousResultIds: [] })
+      const stage = report.items.find((item) => item.uri === textDocument.uri)
+      if (stage?.kind !== 'full') throw new Error('Expected diagnostics for main.spx')
+      return stage.items
+    }
+    const completion = async (line: number, character: number) => {
+      const result = await request<lsp.CompletionList | lsp.CompletionItem[] | null>('textDocument/completion', {
+        textDocument,
+        position: { line, character }
+      })
+      return (Array.isArray(result) ? result : result?.items ?? []).map(({ label }) => label)
+    }
+    const hover = (line: number, character: number) =>
+      request<lsp.Hover | null>('textDocument/hover', { textDocument, position: { line, character } })
+
+    expect(await diagnostics()).toEqual([
+      expect.objectContaining({
+        severity: 1,
+        range: { start: { line: 1, character: 4 }, end: { line: 1, character: 14 } },
+        message: 'import "net/http" is not supported in this environment'
+      }),
+      expect.objectContaining({
+        severity: 1,
+        range: { start: { line: 2, character: 12 }, end: { line: 2, character: 24 } },
+        message: 'import "syscall/js" is not supported in this environment'
+      })
+    ])
+    expect(await completion(8, 'println http.'.length)).toContain('MethodGet')
+    expect(await completion(8, 'println http.MethodGet, browser.'.length)).toContain('global')
+    expect(JSON.stringify(await hover(8, 'println http.Met'.length))).toContain('const MethodGet')
+    expect(JSON.stringify(await hover(8, 'println http.MethodGet, browser.Glo'.length))).toContain(
+      'func global() browser.Value'
+    )
+    expect(await completion(6, 4)).toContain('setRole')
+    expect(JSON.stringify(await hover(5, 13))).toContain('type Player')
+    expect(await completion(7, 4)).toContain('println')
+
+    setFiles({ 'main.spx': 'import "ne\n' })
+    const imports = await completion(0, 'import "ne'.length)
+    expect(imports).toEqual(expect.arrayContaining(['net/netip', 'net/url']))
+    expect(imports).not.toContain('net/http')
+    expect(imports).not.toContain('syscall/js')
+
+    setFiles({
+      'main.spx': 'import "fmt"\nvar bot ai.Player\nbot.setRole "helper"\nfmt.Println("hello")\n',
+      'assets/index.json': '{}'
+    })
+    expect(await diagnostics()).toEqual([])
   })
 
   it('resolves and renames resources and keeps analysis stable after formatting', async () => {
