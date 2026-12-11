@@ -15,14 +15,6 @@ import {
   TaskType,
   isTerminalTaskStatus
 } from '@/apis/aigc'
-import { GameProject } from '../project'
-import { RotationStyle, Sprite, State } from '../sprite'
-import { Costume, type Pivot as CostumePivot } from '../costume'
-import type { Animation } from '../animation'
-import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
-import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
-import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
-import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
 import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
 import type { File, Files } from '../../common/file'
 import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
@@ -34,6 +26,22 @@ import {
   type SpriteLikeParent
 } from '../common/asset-name'
 import { resourceAnimationName, resourceCostumeName } from '../common/resource'
+import { GameProject } from '../project'
+import { RotationStyle, Sprite, State } from '../sprite'
+import { Costume, type Pivot as CostumePivot } from '../costume'
+import type { Animation } from '../animation'
+import {
+  getBoundAnimationStates,
+  getProjectSettings,
+  mapPhaseResult,
+  Phase,
+  Task,
+  type PhaseSerialized,
+  type TaskSerialized
+} from './common'
+import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
+import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
+import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
 
 /** User selected item in sprite gen */
 type SpriteGenSelected = {
@@ -328,19 +336,7 @@ export class SpriteGen extends Disposable {
     if (image == null) throw new Error('image expected')
     await this.prepareContentPhase.run(async () => {
       const project = this.project
-
-      // Clear existing costumes & animations
-      this.costumes.splice(0).forEach((c) => c.dispose())
-      this.animations.splice(0).forEach((a) => a.dispose())
-
-      // Prepare preview sprite
-      this.preparePreviewSprite()
-
-      // Generate default costume
-      const defaultCostumeGen = new CostumeGen(this.i18n, this, project, { settings: this.getDefaultCostumeSettings() })
-      defaultCostumeGen.setImage(image)
-      const defaultCostume = await defaultCostumeGen.finish()
-      this.costumes.push(defaultCostumeGen)
+      const defaultCostume = await this.prepareDefaultCostume(image)
 
       // Generate additional costumes & animations
       const settings = await generateSpriteContentSettings(this.settings, this.i18n.lang.value)
@@ -353,20 +349,44 @@ export class SpriteGen extends Disposable {
         (s) => new AnimationGen(this.i18n, this, project, { settings: s, referenceCostumeId: defaultCostume.id })
       )
       // Store recommended animation bindings. Replace animation names with animation-gen IDs in case of name changes.
-      const recommendedBindings = settings.animationBindings || {}
-      const animationNameToGenIdMap = new Map(this.animations.map((gen) => [gen.name, gen.id]))
-      // Only support Default, Step, and Die states (turn and glide are not supported for now)
-      const supportedStates = [State.Default, State.Step, State.Die] as const
-      this.animationGenIdBindings = Object.fromEntries(
-        supportedStates
-          .map((state) => {
-            const animationName = recommendedBindings[state]
-            const genId = animationName ? animationNameToGenIdMap.get(animationName) : null
-            return [state, genId]
-          })
-          .filter(([, genId]) => genId != null)
-      )
+      this.animationGenIdBindings = {}
+      for (const gen of this.animations) {
+        for (const state of getBoundAnimationStates(gen.name, settings.animationBindings)) {
+          this.animationGenIdBindings[state] = gen.id
+        }
+      }
     })
+  }
+
+  private async prepareDefaultCostume(image: File) {
+    // Clear existing costumes & animations
+    this.costumes.splice(0).forEach((c) => c.dispose())
+    this.animations.splice(0).forEach((a) => a.dispose())
+
+    // Prepare preview sprite
+    this.preparePreviewSprite()
+
+    // Generate default costume
+    const defaultCostumeGen = new CostumeGen(this.i18n, this, this.project, {
+      settings: this.getDefaultCostumeSettings()
+    })
+    defaultCostumeGen.setImage(image)
+    const defaultCostume = await defaultCostumeGen.finish()
+    this.costumes.push(defaultCostumeGen)
+
+    return defaultCostume
+  }
+
+  async finishWithDefaultCostume() {
+    const image = this.image
+    if (image == null) throw new Error('image expected')
+    const defaultCostume = await Costume.create(this.getDefaultCostumeSettings().name, image)
+    await defaultCostume.autoFit()
+    const sprite = this.createSprite()
+    sprite.addCostume(defaultCostume)
+    await this.applyFinalSpriteMetadata(sprite)
+    this.result = sprite
+    return sprite
   }
 
   /** Costumes gen */
@@ -462,6 +482,12 @@ export class SpriteGen extends Disposable {
       sprite.addAnimation(animation)
       sprite.setAnimationBoundStates(animation.id, boundStates)
     }
+    await this.applyFinalSpriteMetadata(sprite)
+    this.result = sprite
+    return sprite
+  }
+
+  private async applyFinalSpriteMetadata(sprite: Sprite) {
     if (shouldUseFeetPivot(this.settings.category, this.settings.perspective) && sprite.defaultCostume != null) {
       const inferredPivotDelta = await getFeetPivotDelta(sprite.defaultCostume)
       if (inferredPivotDelta != null) {
@@ -478,8 +504,6 @@ export class SpriteGen extends Disposable {
         perspective: this.settings.perspective
       }
     })
-    this.result = sprite
-    return sprite
   }
 
   /**

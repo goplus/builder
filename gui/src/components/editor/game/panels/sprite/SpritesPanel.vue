@@ -36,12 +36,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AssetType } from '@/apis/asset'
 import { useMessageHandle } from '@/utils/exception'
-import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useSpriteGenModal } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { AssetType } from '@/apis/asset'
 import { UIMenu, UIMenuItem } from '@/components/ui'
-import type { Sprite } from '@/models/game/sprite'
+import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useGenerateSprite } from '@/components/asset'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteList from '@/components/editor/game/sprite/SpriteList.vue'
 import PanelHeader from '../common/PanelHeader.vue'
 
@@ -65,8 +64,9 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const sprites = await addAssetFromLibrary(editorCtx.project, AssetType.Sprite)
+    const { models: sprites, generated } = await addAssetFromLibrary(editorCtx.project, AssetType.Sprite)
     editorCtx.state.selectSprite(sprites[0].id)
+    if (generated) editorCtx.state.spriteState?.select('costumes')
   },
   {
     en: 'Failed to add sprite from asset library',
@@ -74,15 +74,12 @@ const handleAddFromAssetLibrary = useMessageHandle(
   }
 ).fn
 
-const invokeSpriteGenModal = useSpriteGenModal()
+const generateSprite = useGenerateSprite()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sprite: Sprite = await invokeSpriteGenModal(editorCtx.project)
-    await editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
-      editorCtx.project.addSprite(sprite)
-      await sprite.autoFit()
-    })
+    const { sprite, generated } = await generateSprite()
     editorCtx.state.selectSprite(sprite.id)
+    if (generated) editorCtx.state.spriteState?.select('costumes')
   },
   {
     en: 'Failed to generate sprite',

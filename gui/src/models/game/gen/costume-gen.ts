@@ -19,17 +19,17 @@ import {
   Phase,
   Task,
   type PhaseSerialized,
+  type SpriteResourceOwner,
   type TaskSerialized
 } from './common'
 import {
+  exportReferenceImageSelection,
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
-  saveReferenceImageFile,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateReferenceImage
 } from './reference-image'
-import { SpriteGen } from './sprite-gen'
 
 export type CostumeGenInits = {
   id?: string
@@ -74,7 +74,7 @@ function assetsPathFor(basePath: string, name: string) {
 export class CostumeGen extends Disposable {
   id: string
   private i18n: I18n
-  parent: Sprite | SpriteGen
+  parent: Sprite | SpriteResourceOwner
   get sprite(): Sprite {
     if (this.parent instanceof Sprite) return this.parent
     return this.parent.previewSprite
@@ -85,7 +85,7 @@ export class CostumeGen extends Disposable {
   private generatePhase: Phase<File>
   private finishPhase: Phase<Costume>
 
-  constructor(i18n: I18n, parent: Sprite | SpriteGen, project: GameProject, inits: CostumeGenInits = {}) {
+  constructor(i18n: I18n, parent: Sprite | SpriteResourceOwner, project: GameProject, inits: CostumeGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
     this.i18n = i18n
@@ -117,6 +117,7 @@ export class CostumeGen extends Disposable {
     return this.settings.name
   }
   setName(name: string) {
+    if (name === this.name) return
     const err = validateCostumeName(name, this.parent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
@@ -176,6 +177,10 @@ export class CostumeGen extends Disposable {
     return this.generatePhase.state
   }
   async generate() {
+    if (this.finishState.status === 'running') {
+      throw new Error('cannot regenerate costume while saving')
+    }
+    this.resetFinishState()
     this.setImage(null)
     this.generateTask?.tryCancel()
     this.generateTask?.dispose()
@@ -223,11 +228,28 @@ export class CostumeGen extends Disposable {
     this.finishPhase.reset()
   }
 
-  async finish() {
+  applySnapshot(snapshot: {
+    settings: Omit<CostumeSettings, 'name'>
+    referenceImageSelection: ReferenceImageSelection
+    image: File | null
+  }) {
+    this.enrichPhase.reset()
+    this.resetFinishState()
+    this.generateTask?.tryCancel()
+    this.generateTask?.dispose()
+    this.generateTask = null
+    this.setSettings(snapshot.settings)
+    this.referenceImageSelection = snapshot.referenceImageSelection
+    this.setImage(snapshot.image)
+    if (snapshot.image == null) this.generatePhase.reset()
+    else this.generatePhase.setResult(snapshot.image)
+  }
+
+  async finish(id?: string) {
     const image = this.image
     if (image == null) throw new Error('Costume not generated yet')
     return this.finishPhase.run(async () => {
-      const costume = await Costume.create(this.settings.name, image)
+      const costume = await Costume.create(this.settings.name, image, id == null ? undefined : { id })
       await costume.autoFit()
       return costume
     })
@@ -246,7 +268,7 @@ export class CostumeGen extends Disposable {
     return task?.tryCancel()
   }
 
-  export(basePath = 'gen/assets'): [RawCostumeGenConfig, Files] {
+  export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawCostumeGenConfig, Files] {
     const files: Files = {}
     const assetsPath = assetsPathFor(basePath, this.name)
     const image = this.image
@@ -254,19 +276,18 @@ export class CostumeGen extends Disposable {
     if (image != null && imagePath != null) {
       files[imagePath] = image
     }
-    const finishPhaseSerialized = mapPhaseResult(this.finishPhase.export(), (result) => {
-      const [resultConfig, resultFiles] = result.export({ basePath: `${assetsPath}/result` })
-      Object.assign(files, resultFiles)
-      return resultConfig
-    })
-    const selection = this.referenceImageSelection
+    const finishPhaseSerialized =
+      options?.includeFinishResult === false
+        ? undefined
+        : mapPhaseResult(this.finishPhase.export(), (result) => {
+            const [resultConfig, resultFiles] = result.export({ basePath: `${assetsPath}/result` })
+            Object.assign(files, resultFiles)
+            return resultConfig
+          })
     const config: RawCostumeGenConfig = {
       id: this.id,
       settings: this.settings,
-      reference:
-        selection?.type === 'local-image'
-          ? { type: 'local-image', filePath: saveReferenceImageFile(files, assetsPath, selection.file) }
-          : selection,
+      reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
       enrichPhaseSerialized: this.enrichPhase.export(),
       generateTaskSerialized: this.generateTask?.export(),
       generatePhaseSerialized: mapPhaseResult(this.generatePhase.export(), (result) => {
@@ -282,7 +303,7 @@ export class CostumeGen extends Disposable {
 
   static load(
     i18n: I18n,
-    parent: Sprite | SpriteGen,
+    parent: Sprite | SpriteResourceOwner,
     project: GameProject,
     config: RawCostumeGenConfig,
     files: Files,

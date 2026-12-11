@@ -39,8 +39,8 @@ export async function validateAnimationReferenceImage(file: File) {
   const maxDimension = 5760
   if (width < minDimension || height < minDimension || width > maxDimension || height > maxDimension) {
     throw new DefaultException({
-      en: `Video reference image width and height must each be between ${minDimension} and ${maxDimension} pixels. Selected image: ${width}×${height}.`,
-      zh: `视频参考图的宽、高均须在 ${minDimension}～${maxDimension} 像素之间，当前图片为 ${width}×${height} 像素。`
+      en: `reference image width and height must be between ${minDimension} and ${maxDimension} pixels (current: ${width}×${height})`,
+      zh: `参考图宽高须在 ${minDimension}～${maxDimension} 像素之间（当前为 ${width}×${height} 像素）`
     })
   }
 }
@@ -68,6 +68,16 @@ export function loadReferenceImageSelection(
   if (selection?.type !== 'local-image') return selection
   const file = files[selection.filePath]
   return file == null ? null : { type: 'local-image', file }
+}
+
+export function exportReferenceImageSelection(
+  selection: ReferenceImageSelection,
+  files: Files,
+  basePath: string
+): StoredReferenceImageSelection {
+  return selection?.type === 'local-image'
+    ? { type: 'local-image', filePath: saveReferenceImageFile(files, basePath, selection.file) }
+    : selection
 }
 
 /** Store the reference as reference_image.<ext> within the generation's asset directory. */

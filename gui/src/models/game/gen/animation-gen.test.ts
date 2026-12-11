@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { createI18n } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
-import { makeGameProject } from '../common/test'
 import { mockFile, sndConfig, sndFiles } from '../../common/test'
-import { Sprite } from '../sprite'
-import { createI18n } from '@/utils/i18n'
-import { AnimationGen } from './animation-gen'
+import { makeGameProject } from '../common/test'
 import { Costume } from '../costume'
+import { Sprite } from '../sprite'
+import { AnimationGen } from './animation-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
@@ -295,6 +295,50 @@ describe('AnimationGen', () => {
     gen.resetFinishState()
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
+
+    // Regenerating video after finish must clear the stale finished animation
+    await gen.finish()
+    expect(gen.result).toBeDefined()
+    await gen.generateVideo()
+    expect(gen.finishState.status).toBe('initial')
+    expect(gen.result).toBeUndefined()
+  })
+
+  it('rejects regenerating video while frame extraction is running', async () => {
+    const project = makeGameProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const defaultCostume = new Costume('default', mockFile())
+    sprite.addCostume(defaultCostume)
+    project.addSprite(sprite)
+    const gen = new AnimationGen(i18n, sprite, project, {
+      settings: { name: 'walk', description: 'A test animation' },
+      referenceCostumeId: defaultCostume.id
+    })
+    await gen.generateVideo()
+    const originalVideo = gen.video
+    gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
+
+    let resumeExtract!: () => void
+    const extractPaused = new Promise<void>((resolve) => {
+      resumeExtract = resolve
+    })
+    aigcMock.registerTaskHandler(TaskType.ExtractVideoFrames, async function* (_task, _params, defaultHandler) {
+      await extractPaused
+      yield* defaultHandler()
+    })
+
+    const finishing = gen.finish()
+    await flushPromises()
+    expect(gen.finishState.status).toBe('running')
+
+    await expect(gen.generateVideo()).rejects.toThrow('cannot regenerate video while extracting frames')
+    expect(gen.finishState.status).toBe('running')
+    expect(gen.video).toBe(originalVideo)
+
+    resumeExtract()
+    const animation = await finishing
+    expect(gen.finishState.status).toBe('finished')
+    expect(gen.result).toBe(animation)
   })
 
   it('should cancel running animation tasks', async () => {
@@ -688,6 +732,40 @@ describe('AnimationGen', () => {
     loaded.dispose()
     project.dispose()
   })
+
+  it.each(['cancel', 'dispose'] as const)(
+    'aborts video upload and does not start frame extraction after %s during finish',
+    async (action) => {
+      let resolveUpload!: (url: string) => void
+      const upload = new Promise<string>((resolve) => {
+        resolveUpload = resolve
+      })
+      const saveFile = mockSaveFile()
+      const project = makeGameProject()
+      const sprite = Sprite.create('TestSprite', '')
+      const costume = new Costume('default', mockFile('default.png'))
+      sprite.addCostume(costume)
+      const gen = new AnimationGen(i18n, sprite, project, {
+        settings: { name: 'walk' },
+        referenceCostumeId: costume.id,
+        video: mockFile('video.mp4'),
+        framesConfig: { startTime: 0, duration: 1000, interval: 200 }
+      })
+      saveFile.mockReturnValueOnce(upload)
+
+      const pending = gen.finish().catch((err) => err)
+      await flushPromises()
+      if (action === 'cancel') await gen.cancel()
+      else gen.dispose()
+
+      expect(saveFile.mock.calls.at(-1)?.[1]?.signal?.aborted).toBe(true)
+      resolveUpload('kodo://mock-bucket/video.mp4')
+      expect(await pending).toBeInstanceOf(Error)
+      expect(aigcMock.tasks.size).toBe(0)
+      gen.dispose()
+      project.dispose()
+    }
+  )
 
   it('handles a missing restored video task and creates a new task on regenerate', async () => {
     const project = makeGameProject()

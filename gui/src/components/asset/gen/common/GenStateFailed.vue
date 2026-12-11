@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { ApiException, isQuotaExceededMeta } from '@/apis/common/exception'
-import QuotaExceededCountdown from '@/components/common/QuotaExceededCountdown.vue'
-import { UIError } from '@/components/ui'
-import type { PhaseState } from '@/models/game/gen/common'
 import { computed } from 'vue'
+import { ApiException, isQuotaExceededMeta } from '@/apis/common/exception'
+import type { PhaseState } from '@/models/game/gen/common'
+import { UIError } from '@/components/ui'
+import QuotaExceededCountdown from '@/components/common/QuotaExceededCountdown.vue'
 
 export type PhaseStateFailed<R> = Extract<PhaseState<R>, { status: 'failed' }>
 
 const props = defineProps<{
   stateFailed: PhaseStateFailed<unknown>
+  back?: (() => void) | null
 }>()
 
 const quotaExceededMeta = computed(() => {
@@ -21,7 +22,7 @@ const quotaExceededMeta = computed(() => {
 </script>
 
 <template>
-  <UIError>
+  <UIError :back="back ?? undefined">
     <div>{{ $t(stateFailed.error.userMessage) }}</div>
     <template v-if="quotaExceededMeta != null" #sub-message>
       <QuotaExceededCountdown :quota-exceeded-meta="quotaExceededMeta" />

@@ -9,15 +9,16 @@ import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
 import { UIImg, UIEditorSpriteItem, UIMenuItem } from '@/components/ui'
 import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useRenameSprite } from '@/components/asset'
+import GenerationIndicator from '@/components/asset/gen/common/GenerationIndicator.vue'
 import {
   SaveAssetToLibraryMenuItem,
   RenameMenuItem,
   RemoveMenuItem,
   DuplicateMenuItem
 } from '@/components/editor/game/common/'
+import { useEditorCtx } from '../EditorContextProvider.vue'
 import CornerMenu from '../common/CornerMenu.vue'
-import { useRenameSprite } from '@/components/asset'
 
 const props = withDefaults(
   defineProps<{
@@ -43,6 +44,9 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.sprite.defaultCos
 const wrapperRef = ref<InstanceType<typeof UIEditorSpriteItem>>()
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 const animation = computed(() => props.sprite.getDefaultAnimation())
+const generating = computed(() =>
+  editorCtx.state.genState.spriteResources.gens.some((item) => item.spriteId === props.sprite.id && item.busy)
+)
 
 const radarNodeMeta = computed(() => {
   const desc = props.selectable ? 'Click to select the sprite and view more options' : ''
@@ -157,6 +161,7 @@ useDragDroppable(() => (props.droppable ? wrapperRef.value?.$el : null), {
     :selectable="selectable"
     :visible="sprite.visible"
   >
+    <GenerationIndicator v-if="generating" />
     <template #img="{ style }">
       <CostumesAutoPlayer
         v-if="animation != null && (autoplay || hovered)"

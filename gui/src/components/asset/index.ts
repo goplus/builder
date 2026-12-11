@@ -1,10 +1,10 @@
-import { useMessage, useModal } from '@/components/ui'
-import { AssetType } from '@/apis/asset'
 import { getSupportedAudioExts, imgExts, selectFile } from '@/utils/file'
 import { parseScratchFileAssets } from '@/utils/scratch'
 import { stripExt } from '@/utils/path'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
+import { useEnsureSignedIn } from '@/utils/user'
+import { AssetType } from '@/apis/asset'
 import { humanizeAssetType, type AssetGenModel, type AssetModel } from '@/models/game/common/asset'
 import { resourceAnimationName, resourceMonitorName, resourceSpriteName } from '@/models/game/common/resource'
 import { fromNativeFile } from '@/models/common/file'
@@ -22,6 +22,7 @@ import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import { useMessage, useModal } from '@/components/ui'
 import RenameModal from '../common/RenameModal.vue'
 import SoundRecorderModal from '../editor/game/stage/sound/SoundRecorderModal.vue'
 import { useEditorCtx } from '../editor/game/EditorContextProvider.vue'
@@ -36,11 +37,21 @@ import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
-export function useSpriteGenModal() {
+export function useGenerateSprite() {
+  const editorCtx = useEditorCtx()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
-  return function invokeSpriteGenModal(project: GameProject, gen?: SpriteGen) {
-    return invokeModal({ project, gen, helpers })
+  const ensureSignedIn = useEnsureSignedIn()
+  return async function generateSprite(gen: SpriteGen | null = null) {
+    await ensureSignedIn()
+    const { project, state } = editorCtx
+    const { sprite, generated } = await invokeModal({ project, gen, helpers })
+    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
+      project.addSprite(sprite)
+      await sprite.autoFit()
+    })
+    if (generated) void state.genState.spriteResources.suggest(sprite)
+    return { sprite, generated }
   }
 }
 
@@ -53,24 +64,34 @@ export function useBackdropGenModal() {
 
 export function useAddAssetFromLibrary() {
   const editorCtx = useEditorCtx()
-  const genHelpers = useGenHelpers()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
   return async function addAssetFromLibrary<T extends AssetType>(project: GameProject, type: T) {
-    const models = (await invokeAssetLibraryModal({ project, type, genHelpers })) as Array<AssetModel<T>>
+    const { models, generated } = await invokeAssetLibraryModal({ project, type })
+    const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
-    await editorCtx.state.history.doAction({ name: { en: `Add ${em.en}`, zh: `添加${em.zh}` } }, async () => {
-      for (const model of models) {
-        if (model instanceof Sprite) {
-          project.addSprite(model)
-          await model.autoFit()
-        } else if (model instanceof Backdrop) {
-          project.stage.addBackdrop(model)
-        } else if (model instanceof Sound) {
-          project.addSound(model)
+    await editorCtx.state.history.doAction(
+      {
+        name: { en: `Add ${em.en}`, zh: `添加${em.zh}` }
+      },
+      async () => {
+        for (const model of assetModels) {
+          if (model instanceof Sprite) {
+            project.addSprite(model)
+            await model.autoFit()
+          } else if (model instanceof Backdrop) {
+            project.stage.addBackdrop(model)
+          } else if (model instanceof Sound) {
+            project.addSound(model)
+          }
         }
       }
-    })
-    return models
+    )
+    if (generated) {
+      for (const model of assetModels) {
+        if (model instanceof Sprite) void editorCtx.state.genState.spriteResources.suggest(model)
+      }
+    }
+    return { models: assetModels, generated }
   }
 }
 
@@ -430,15 +451,10 @@ function useGenHelpers(): GenHelpers {
     if (gen instanceof BackdropGen) return editorCtx.state.genState.backdrops.some((b) => b.id === gen.id)
     throw new Error('Unsupported gen type')
   }
-  function persist(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.state.genState.addSprite(gen)
-    if (gen instanceof BackdropGen) return editorCtx.state.genState.addBackdrop(gen)
-    throw new Error('Unsupported gen type')
-  }
   function getPos(gen: AssetGenModel) {
     if (gen instanceof SpriteGen) return editorCtx.state.genState.getSpritePos(gen)
     if (gen instanceof BackdropGen) return editorCtx.state.genState.getBackdropPos(gen)
     throw new Error('Unsupported gen type')
   }
-  return { isPersisted, persist, getPos }
+  return { isPersisted, getPos }
 }

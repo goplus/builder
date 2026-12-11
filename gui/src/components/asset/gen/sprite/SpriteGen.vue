@@ -2,13 +2,15 @@
 import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
+import { useMessageHandle } from '@/utils/exception'
+import { cloudHelpers } from '@/models/common/cloud'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
+import { UIButton } from '@/components/ui'
+import type { ILocalCache } from '@/components/editor/common/editing'
 import { provideLocalEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { EditorState } from '@/components/editor/game/editor-state'
-import type { ILocalCache } from '@/components/editor/common/editing'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 
@@ -23,6 +25,10 @@ const emit = defineEmits<{
   resolved: [Sprite]
 }>()
 
+const prepareContent = useMessageHandle(() => props.gen.prepareContent(), {
+  en: 'Failed to generate sprite content',
+  zh: '生成精灵内容失败'
+})
 const i18n = useI18n()
 const signedIn = useSignedIn()
 const { isOnline } = useNetwork()
@@ -50,7 +56,20 @@ provideLocalEditorCtx(editorCtxInGen)
     :gen="gen"
     :description-placeholder="descriptionPlaceholder"
     :library-search-enabled="librarySearchEnabled"
-    @resolved="emit('resolved', $event)"
-  />
+    @resolved="emit('resolved', $event.sprite)"
+  >
+    <template #submit="{ disabled }">
+      <UIButton
+        v-radar="{ name: 'next', desc: 'Continue generating sprite content' }"
+        type="primary"
+        size="large"
+        :disabled="disabled"
+        :loading="prepareContent.isLoading.value"
+        @click="prepareContent.fn"
+      >
+        {{ $t({ en: 'Next', zh: '下一步' }) }}
+      </UIButton>
+    </template>
+  </SpriteGenPhaseSettings>
   <SpriteGenPhaseContent v-else :gen="gen" @collapse="emit('collapse')" @resolved="emit('resolved', $event)" />
 </template>

@@ -8,6 +8,7 @@
 import { computed, watch } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
+import { humanizeListWithLimit } from '@/utils/utils'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
@@ -21,7 +22,6 @@ import CostumeGenItem from '../costume/CostumeGenItem.vue'
 import AnimationGenItem from '../animation/AnimationGenItem.vue'
 import CostumeGenPreview from '../costume/CostumeGenPreview.vue'
 import AnimationGenPreview from '../animation/AnimationGenPreview.vue'
-import { humanizeListWithLimit } from '@/utils/utils'
 
 const props = defineProps<{
   gen: SpriteGen
@@ -228,8 +228,12 @@ const handleSubmit = useMessageHandle(
         </div>
       </aside>
       <div class="relative flex-[1_1_0] overflow-hidden flex">
-        <CostumeGenPreview v-if="selectedCostume != null" :gen="selectedCostume" />
-        <AnimationGenPreview v-else-if="selectedAnimation != null" :gen="selectedAnimation" />
+        <CostumeGenPreview v-if="selectedCostume != null" :key="selectedCostume.id" :gen="selectedCostume" />
+        <AnimationGenPreview
+          v-else-if="selectedAnimation != null"
+          :key="selectedAnimation.id"
+          :gen="selectedAnimation"
+        />
       </div>
     </div>
     <footer class="w-full flex-none px-6 py-5 flex justify-end gap-4">

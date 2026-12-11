@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { makeGameProject } from '@/models/game/common/test'
+import { Sprite } from '@/models/game/sprite'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { History } from '../common/history'
 import { GenState } from './gen'
 
 describe('GenState', () => {
@@ -129,9 +131,10 @@ describe('GenState', () => {
   })
 
   describe('hasUnfinished', () => {
-    it('tracks unfinished sprite and backdrop generations', () => {
+    it('tracks unfinished sprite, backdrop, and sprite resource generations', async () => {
       const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
+      const history = new History(project)
       const genState = new GenState(i18n, project)
 
       expect(genState.hasUnfinished).toBe(false)
@@ -148,6 +151,20 @@ describe('GenState', () => {
       expect(genState.hasUnfinished).toBe(true)
 
       genState.removeBackdrop(backdropGen.id)
+      expect(genState.hasUnfinished).toBe(false)
+
+      const sprite = Sprite.create('Hero', '')
+      await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
+      genState.spriteResources.addCostume(sprite)
+      expect(genState.hasUnfinished).toBe(true)
+
+      await history.undo()
+      expect(genState.hasUnfinished).toBe(false)
+
+      await history.redo()
+      expect(genState.hasUnfinished).toBe(true)
+
+      genState.spriteResources.remove(genState.spriteResources.gens[0])
       expect(genState.hasUnfinished).toBe(false)
     })
   })

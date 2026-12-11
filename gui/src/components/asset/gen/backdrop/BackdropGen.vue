@@ -1,29 +1,28 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { UIButton } from '@/components/ui'
+import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import type { Backdrop } from '@/models/game/backdrop'
 import { asset2Backdrop } from '@/models/game/common/asset'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
-import { useMessageHandle } from '@/utils/exception'
-import { humanizeTimeLeft } from '../common/time-left'
-import BackdropSettingInput from './BackdropSettingsInput.vue'
+import { UIButton } from '@/components/ui'
+import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
 import ImageSelector from '../common/ImageSelector.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
+import BackdropSettingInput from './BackdropSettingsInput.vue'
 import BackdropImageItem from './BackdropImageItem.vue'
-import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    descriptionPlaceholder?: string
+    descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
   }>(),
   {
-    descriptionPlaceholder: undefined,
+    descriptionPlaceholder: null,
     librarySearchEnabled: false
   }
 )
@@ -119,8 +118,7 @@ const handleUseAsset = useMessageHandle(
           </template>
           <template #tip>
             <template v-if="gen.imagesGenState.status === 'running'">
-              {{ $t({ en: `Generating backdrops... `, zh: `正在生成背景...` }) }}
-              {{ gen.imagesGenState.timeLeft != null ? $t(humanizeTimeLeft(gen.imagesGenState.timeLeft)) : '' }}
+              {{ $t({ en: 'Generating a backdrop...', zh: '正在生成背景...' }) }}
             </template>
             <template v-else-if="gen.imagesGenState.status === 'finished'">
               {{

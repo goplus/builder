@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -9,19 +10,50 @@ import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import FacingInput from './FacingInput.vue'
 
-const props = defineProps<{
-  gen: CostumeGen
-}>()
-
-const readonly = computed(() => props.gen.result != null)
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
-  en: 'Failed to enrich costume details',
-  zh: '丰富造型细节失败'
-}).fn
-const buttonDisabled = computed(
-  () => props.gen.enrichState.status === 'running' || props.gen.settings.description === ''
+const props = withDefaults(
+  defineProps<{
+    gen: CostumeGen
+    submitType?: 'primary' | 'secondary'
+  }>(),
+  {
+    submitType: 'primary'
+  }
 )
-const submitting = computed(() => props.gen.generateState.status === 'running')
+
+const ensureSignedIn = useEnsureSignedIn()
+const readonly = computed(() => props.gen.result != null)
+const handleEnrich = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    return props.gen.enrich()
+  },
+  {
+    en: 'Failed to enrich costume details',
+    zh: '丰富造型细节失败'
+  }
+).fn
+const handleGenerate = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    try {
+      await props.gen.generate()
+    } catch (err) {
+      // `gen.generateState` already renders an inline failure state.
+      if (props.gen.generateState.status === 'failed') return
+      throw err
+    }
+  },
+  {
+    en: 'Failed to generate costume',
+    zh: '生成造型失败'
+  }
+).fn
+const isGenerating = computed(() => props.gen.generateState.status === 'running')
+const isFinishing = computed(() => props.gen.finishState.status === 'running')
+const disabled = computed(() => isGenerating.value || isFinishing.value)
+const buttonDisabled = computed(
+  () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
+)
 const submitText = computed(() => {
   if (props.gen.generateState.status === 'initial') return { en: 'Generate', zh: '生成' }
   return { en: 'Regenerate', zh: '重新生成' }
@@ -37,7 +69,7 @@ const submitText = computed(() => {
     :description="gen.settings.description"
     :enriching="gen.enrichState.status === 'running'"
     :readonly="readonly"
-    :disabled="submitting"
+    :disabled="disabled"
     @update:description="gen.setSettings({ description: $event })"
     @enrich="handleEnrich"
   >
@@ -59,9 +91,10 @@ const submitText = computed(() => {
           name: 'submit',
           desc: 'Click to generate a costume'
         }"
+        :type="submitType"
         :disabled="buttonDisabled"
-        :loading="submitting"
-        @click="gen.generate()"
+        :loading="isGenerating"
+        @click="handleGenerate"
       >
         {{ $t(submitText) }}
       </UIButton>

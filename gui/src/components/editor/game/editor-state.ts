@@ -14,11 +14,11 @@ import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
 import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import type { SignedIn } from '@/stores/user'
+import * as editing from '../common/editing'
+import { History } from '../common/history'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -75,18 +75,16 @@ class GameProjectWithGens implements IProject {
     return this.filesComputed.value
   }
   async loadFiles(files: Files): Promise<void> {
-    await Promise.all([this.project.loadFiles(files), this.genState.load(files)])
+    // Load project sprites before genState so sprite resource generations can bind to their parent sprites.
+    await this.project.loadFiles(files)
+    await this.genState.load(files)
   }
   async load({ metadata, files }: ProjectSerialized) {
-    await Promise.all([this.project.load({ metadata, files }), this.genState.load(files)])
+    await this.project.load({ metadata, files })
+    await this.genState.load(files)
   }
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    const files: Files = {}
-    const { metadata, files: projectFiles } = await this.project.export(signal)
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return { metadata, files }
+    return this.project.export(signal, () => this.genState.export())
   }
 }
 
@@ -118,8 +116,6 @@ export class EditorState extends Disposable {
         () => project.sounds
       ))
     )
-
-    this.addDisposer(() => this.spriteState?.dispose())
 
     this.addDisposer(
       watch(
@@ -237,18 +233,14 @@ export class EditorState extends Disposable {
       case 'sprite':
         this.selectedTypeRef.value = 'sprite'
         if (target.id != null && target.id !== this.selectedSpriteIdRef.value) {
-          let prevSelected: SpriteEditorSelected | undefined
-          if (this.spriteState != null) {
-            prevSelected = this.spriteState?.selected
-            this.spriteState.dispose()
-          }
+          const prevSelected = this.spriteState?.selected ?? null
           this.selectedSpriteIdRef.value = target.id
           if (this.selectedSprite == null) {
             this.spriteState = null
             return
           }
           const getSprite = () => this.project.sprites.find((s) => s.id === target.id) ?? null
-          this.spriteState = new SpriteEditorState(getSprite, prevSelected)
+          this.spriteState = new SpriteEditorState(getSprite, this.genState.spriteResources, prevSelected)
         }
         break
       default:

@@ -79,7 +79,7 @@ function createSoundSelector(project: GameProject, helpers: ResourceSelectorHelp
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: () => helpers.addAssetFromLibrary(project, AssetType.Sound)
+        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Sound)).models
       },
       {
         label: { en: 'Record', zh: '录音' },
@@ -99,7 +99,7 @@ function createSpriteSelector(project: GameProject, helpers: ResourceSelectorHel
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: () => helpers.addAssetFromLibrary(project, AssetType.Sprite)
+        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Sprite)).models
       }
     ]
   }
@@ -131,7 +131,7 @@ function createBackdropSelector(project: GameProject, helpers: ResourceSelectorH
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: () => helpers.addAssetFromLibrary(project, AssetType.Backdrop)
+        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Backdrop)).models
       }
     ]
   }

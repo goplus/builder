@@ -10,16 +10,20 @@ import type { AssetGenModel } from '@/models/game/common/asset'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { SpriteResourceGens } from './sprite-resource-gens'
 
 export type GenPos = { x: number; y: number }
 export type GenPosProvider<T extends AssetType> = (gen: AssetGenModel<T>) => Promise<GenPos | null>
 
 export class GenState extends Disposable {
+  readonly spriteResources: SpriteResourceGens
+
   constructor(
     private i18n: I18n,
     private project: GameProject
   ) {
     super()
+    this.addDisposable((this.spriteResources = new SpriteResourceGens(i18n, project)))
     this.addDisposer(() => {
       this.sprites.forEach((gen) => gen.dispose())
       this.backdrops.forEach((gen) => gen.dispose())
@@ -101,16 +105,33 @@ export class GenState extends Disposable {
   }
 
   get hasUnfinished() {
-    return this.sprites.length > 0 || this.backdrops.length > 0
+    return this.sprites.length > 0 || this.backdrops.length > 0 || this.spriteResources.gens.length > 0
+  }
+
+  private clear() {
+    this.sprites.splice(0).forEach((gen) => gen.dispose())
+    this.backdrops.splice(0).forEach((gen) => gen.dispose())
+    this.spriteResources.clear()
   }
 
   async load(files: Files): Promise<void> {
-    this.sprites.splice(0).forEach((gen) => gen.dispose())
-    this.backdrops.splice(0).forEach((gen) => gen.dispose())
+    if (this.isDisposed) return
+    this.clear()
     const [loadedSprites, loadedBackdrops] = await Promise.all([
       SpriteGen.loadAll(this.i18n, this.project, files),
       BackdropGen.loadAll(this.i18n, this.project, files)
     ])
+    if (this.isDisposed) {
+      loadedSprites.forEach((gen) => gen.dispose())
+      loadedBackdrops.forEach((gen) => gen.dispose())
+      return
+    }
+    await this.spriteResources.load(files)
+    if (this.isDisposed) {
+      loadedSprites.forEach((gen) => gen.dispose())
+      loadedBackdrops.forEach((gen) => gen.dispose())
+      return
+    }
     loadedSprites.forEach((gen) => this.addSprite(gen))
     loadedBackdrops.forEach((gen) => this.addBackdrop(gen))
   }
@@ -121,6 +142,7 @@ export class GenState extends Disposable {
       const genFiles = gen.export()
       Object.assign(files, genFiles)
     })
+    Object.assign(files, this.spriteResources.export())
     return files
   }
 }

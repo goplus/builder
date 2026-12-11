@@ -1,9 +1,12 @@
-import type { IScopedRouter } from '@/utils/route'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import type { IScopedRouter } from '@/utils/route'
 import { createI18n } from '@/utils/i18n'
+import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
+import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
+import { TaskType } from '@/apis/aigc'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { Sound } from '@/models/game/sound'
@@ -11,6 +14,8 @@ import { Backdrop } from '@/models/game/backdrop'
 import { Monitor } from '@/models/game/widget/monitor'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
+import { CostumeGen } from '@/models/game/gen/costume-gen'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import type * as editing from '../common/editing'
@@ -558,6 +563,7 @@ describe('EditorState', () => {
             queryRet = useQuery({
               queryFn: async (ctx) => {
                 const id = props.id
+                // Yield one Vue tick so prop updates can overlap with the previous query.
                 await nextTick()
                 const editorState = makeEditorState(projects[id])
                 editorState.disposeOnSignal(ctx.signal)
@@ -698,6 +704,132 @@ describe('EditorState', () => {
 
       editorState.dispose()
     })
+
+    it.each(['costumes', 'animations'] as const)('resolves %s gens by ID and finished resources by name', (type) => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      try {
+        const sprite = project.sprites[0]
+        const resources = editor.genState.spriteResources
+        const item = type === 'costumes' ? resources.addCostume(sprite) : resources.addAnimation(sprite)
+        const route = ['sprites', sprite.name, type]
+        editor.selectByRoute([...route, 'gens', item.id])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'gens', item.id])
+        editor.selectByRoute([...route, 'gens', 'missing'])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'gens', item.id])
+
+        const resource = type === 'costumes' ? sprite.costumes[0] : sprite.animations[0]
+        resource.setName('gens')
+        editor.selectByRoute([...route, 'gens'])
+        expect(editor.spriteState?.getRoute()).toEqual([type, 'gens'])
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it('preserves costume generation selection through router-synced finish, undo and redo', async () => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      const router = {
+        currentPath: ref<string[]>([]),
+        push: vi.fn(async (path: string[]) => {
+          router.currentPath.value = [...path]
+        })
+      } satisfies IScopedRouter
+      try {
+        editor.syncWithRouter(router)
+        await flushPromises()
+        const sprite = project.sprites[0]
+        const item = editor.genState.spriteResources.addCostume(sprite)
+        expect.assert(item.gen instanceof CostumeGen)
+        item.gen.setImage(mockFile('cape.png'))
+        editor.selectCostume(sprite.id, item.id)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(item.id)
+
+        const finished = new Costume(item.gen.name, mockFile('cape.png'), { id: item.id })
+        vi.spyOn(item.gen, 'finish').mockResolvedValue(finished)
+        await editor.genState.spriteResources.finish(item, editor.history)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(item.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', finished.name])
+
+        await editor.history.undo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(item.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', 'gens', item.id])
+
+        await editor.history.redo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(item.id)
+        expect(editor.spriteState?.costumesState.selectedGen).toBeNull()
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it.each([makeSignedInUser('other-user'), null])(
+      'loads persisted sprite resource generations for non-owners without marking dirty and retries with a new task',
+      async (viewer) => {
+        vi.useRealTimers()
+        const aigcMock = setupAigcMock()
+        aigcMock.reset()
+        mockSaveFile()
+        const source = makeProjectWithResources()
+        const sourceEditor = makeEditorState(source, ref(true), makeSignedInUserQuery(makeSignedInUser('test-owner')))
+        const item = sourceEditor.genState.spriteResources.addCostume(source.sprites[0])
+        expect.assert(item.gen instanceof CostumeGen)
+        const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+        const pending = item.gen.generate().catch(() => {})
+        const loaded = new GameProject()
+        loaded.bindScreenshotTaker(async () => mockFile())
+        let editor: EditorState | null = null
+        try {
+          await aigcMock.waitForTaskCount(1)
+          await flushPromises()
+          const [firstTaskId] = [...aigcMock.tasks.keys()]
+          const persistedFiles = { ...source.exportFiles(), ...sourceEditor.genState.export() }
+          sourceEditor.dispose()
+
+          injectTaskNotFound(aigcMock)
+          const cloudHelpers: editing.CloudHelpers = {
+            load: vi.fn().mockResolvedValue({
+              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
+              files: persistedFiles
+            }),
+            save: vi.fn()
+          }
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
+          await editor.editing.loadProject(
+            'test-owner',
+            'test-project',
+            {
+              confirmOpenTargetWithAnotherInCache: vi.fn().mockResolvedValue(true),
+              confirmDiscardStaleCache: vi.fn().mockResolvedValue(true),
+              openProject: vi.fn()
+            },
+            new ProgressReporter(() => {}),
+            new AbortController().signal
+          )
+          expect(editor.genState.spriteResources.gens.map((g) => g.id)).toEqual([item.id])
+          const [restored] = editor.genState.spriteResources.gens
+          const { gen } = restored
+          expect.assert(gen instanceof CostumeGen)
+          await vi.waitFor(() => expect(gen.generateState.status).toBe('failed'))
+          expect(editor.editing.dirty).toBe(false)
+
+          await gen.generate()
+          expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+        } finally {
+          release()
+          sourceEditor.dispose()
+          editor?.dispose()
+          loaded.dispose()
+          source.dispose()
+          await pending
+        }
+      }
+    )
 
     it('should select the focused sprite for a Simple Mode route', async () => {
       const project = makeProjectWithResources()
@@ -994,8 +1126,6 @@ describe('EditorState', () => {
     it('should dispose all resources correctly', () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
-      editorState.selectAnimation(project.sprites[0].id, project.sprites[0].animations[0].id)
-
       // Ensure runtime and editing are created
       expect(editorState.runtime).toBeDefined()
       expect(editorState.editing).toBeDefined()
@@ -1004,16 +1134,12 @@ describe('EditorState', () => {
       const runtimeDispose = vi.spyOn(editorState.runtime, 'dispose')
       const editingDispose = vi.spyOn(editorState.editing, 'dispose')
       const stageStateDispose = vi.spyOn(editorState.stageState, 'dispose')
-      const spriteStateDispose = vi.spyOn(editorState.spriteState!, 'dispose')
-      const animationsStateDispose = vi.spyOn(editorState.spriteState!.animationsState, 'dispose')
 
       editorState.dispose()
 
       expect(runtimeDispose).toHaveBeenCalled()
       expect(editingDispose).toHaveBeenCalled()
       expect(stageStateDispose).toHaveBeenCalled()
-      expect(spriteStateDispose).toHaveBeenCalled()
-      expect(animationsStateDispose).toHaveBeenCalled()
     })
   })
 })

@@ -26,13 +26,13 @@ import {
   Phase,
   Task,
   type PhaseSerialized,
+  type SpriteResourceOwner,
   type TaskSerialized
 } from './common'
-import type { SpriteGen } from './sprite-gen'
 import {
+  exportReferenceImageSelection,
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
-  saveReferenceImageFile,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateAnimationReferenceImage,
@@ -95,7 +95,7 @@ function sameReferenceSelection(left: ReferenceImageSelection, right: ReferenceI
 
 export class AnimationGen extends Disposable {
   id: string
-  parent: Sprite | SpriteGen
+  parent: Sprite | SpriteResourceOwner
   get sprite(): Sprite {
     if (this.parent instanceof Sprite) return this.parent
     return this.parent.previewSprite
@@ -109,7 +109,7 @@ export class AnimationGen extends Disposable {
   private extractFramesTask: Task<TaskType.ExtractVideoFrames> | null
   private finishPhase: Phase<Animation>
 
-  constructor(i18n: I18n, parent: Sprite | SpriteGen, project: GameProject, inits: AnimationGenInits = {}) {
+  constructor(i18n: I18n, parent: Sprite | SpriteResourceOwner, project: GameProject, inits: AnimationGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
     this.i18n = i18n
@@ -136,6 +136,7 @@ export class AnimationGen extends Disposable {
     this.video = inits.video ?? null
     this.framesConfig = inits.framesConfig ?? null
     this.extractFramesTask = inits.extractFramesTask ?? null
+    if (this.extractFramesTask != null) this.addDisposable(this.extractFramesTask)
     this.finishPhase =
       inits.finishPhase ?? new Phase({ en: 'extract frames and save animation', zh: '提取帧并保存动画' })
     return reactive(this) as this
@@ -145,6 +146,7 @@ export class AnimationGen extends Disposable {
     return this.settings.name
   }
   setName(name: string) {
+    if (name === this.name) return
     const err = validateAnimationName(name, this.parent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
@@ -200,6 +202,11 @@ export class AnimationGen extends Disposable {
     return this.generateVideoPhase.state
   }
   async generateVideo() {
+    if (this.finishState.status === 'running') {
+      throw new Error('cannot regenerate video while extracting frames')
+    }
+    this.resetFinishState()
+    this.resetExtractFramesTask()
     this.setVideo(null)
     this.setFramesConfig(null)
     this.resetGenerateVideoTasks()
@@ -258,10 +265,28 @@ export class AnimationGen extends Disposable {
   resetFinishState() {
     this.finishPhase.reset()
   }
+
+  applySnapshot(snapshot: {
+    settings: Omit<AnimationSettings, 'name'>
+    referenceImageSelection: ReferenceImageSelection
+    video: File | null
+    framesConfig: FramesConfig | null
+  }) {
+    this.enrichPhase.reset()
+    this.resetFinishState()
+    this.resetExtractFramesTask()
+    this.resetGenerateVideoTasks()
+    this.setSettings(snapshot.settings)
+    this.referenceImageSelection = snapshot.referenceImageSelection
+    this.setVideo(snapshot.video)
+    this.setFramesConfig(snapshot.framesConfig)
+    if (snapshot.video == null) this.generateVideoPhase.reset()
+    else this.generateVideoPhase.setResult(snapshot.video)
+  }
   get result() {
     return this.finishPhase.state.result
   }
-  private async createAnimationFromFrames(frameUrls: string[], durationInMs: number) {
+  private async createAnimationFromFrames(frameUrls: string[], durationInMs: number, id?: string) {
     const frameImgs = frameUrls.map((url) => createFileWithUniversalUrl(url))
     const costumes = await Promise.all(
       frameImgs.map(async (img, i) => {
@@ -272,30 +297,51 @@ export class AnimationGen extends Disposable {
       })
     )
     return Animation.create(this.settings.name, costumes, {
+      id,
       duration: durationInMs / 1000
     })
   }
-  async finish() {
+  private resetExtractFramesTask() {
+    this.extractFramesTask?.tryCancel()
+    this.extractFramesTask?.dispose()
+    this.extractFramesTask = null
+  }
+  async finish(id?: string) {
     const { video, framesConfig } = this
     if (video == null) throw new Error('video not ready yet')
     if (framesConfig == null) throw new Error('frames config not set')
+    this.resetExtractFramesTask()
+    this.extractFramesTask = new Task(TaskType.ExtractVideoFrames)
+    const task = this.extractFramesTask
+    this.addDisposable(task)
+    const signal = task.getSignal()
     return this.finishPhase.run(async (reporter) => {
-      const videoUrl = await saveFile(video)
-      this.extractFramesTask?.tryCancel()
-      this.extractFramesTask = new Task(TaskType.ExtractVideoFrames)
-      await this.extractFramesTask.start({ videoUrl, ...framesConfig })
-      const { frameUrls } = await this.extractFramesTask.untilCompleted(reporter)
-      return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+      const videoUrl = await saveFile(video, { signal })
+      signal.throwIfAborted()
+      await task.start({ videoUrl, ...framesConfig })
+      const { frameUrls } = await task.untilCompleted(reporter)
+      const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id)
+      if (signal.aborted) {
+        animation.dispose()
+        signal.throwIfAborted()
+      }
+      return animation
     })
   }
   restoreExtractFramesTask() {
     const task = this.extractFramesTask
     const framesConfig = this.framesConfig
     if (task?.data == null || isTerminalTaskStatus(task.data.status) || framesConfig == null) return
+    const signal = task.getSignal()
     this.finishPhase
       .run(async (reporter) => {
         const { frameUrls } = await task.untilCompleted(reporter)
-        return this.createAnimationFromFrames(frameUrls, framesConfig.duration)
+        const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, this.id)
+        if (signal.aborted) {
+          animation.dispose()
+          signal.throwIfAborted()
+        }
+        return animation
       })
       // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
       .catch(() => {})
@@ -312,21 +358,21 @@ export class AnimationGen extends Disposable {
     const task = this.generateVideoTask
     if (this.generateVideoState.status === 'running') this.generateVideoTask = null
     task?.dispose()
-    return Promise.all([task?.tryCancel(), this.extractFramesTask?.tryCancel()])
+    const extractTask = this.extractFramesTask
+    if (this.finishState.status === 'running') this.extractFramesTask = null
+    extractTask?.dispose()
+    return Promise.all([task?.tryCancel(), extractTask?.tryCancel()])
   }
 
-  export(basePath = 'gen/assets'): [RawAnimationGenConfig, Files] {
+  export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawAnimationGenConfig, Files] {
     const files: Files = {}
     const assetsPath = assetsPathFor(basePath, this.name)
+    const includeFinishResult = options?.includeFinishResult !== false
 
-    const selection = this.referenceImageSelection
     const config: RawAnimationGenConfig = {
       id: this.id,
       settings: this.settings,
-      reference:
-        selection?.type === 'local-image'
-          ? { type: 'local-image', filePath: saveReferenceImageFile(files, assetsPath, selection.file) }
-          : selection,
+      reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
       framesConfig: this.framesConfig ?? undefined,
       enrichPhaseSerialized: this.enrichPhase.export(),
       generateVideoTaskSerialized: this.generateVideoTask?.export(),
@@ -335,15 +381,17 @@ export class AnimationGen extends Disposable {
         files[filePath] = result
         return filePath
       }),
-      extractFramesTaskSerialized: this.extractFramesTask?.export(),
-      finishPhaseSerialized: mapPhaseResult(this.finishPhase.export(), (result) => {
-        const [animationConfig, costumeConfigs, animationFiles] = result.export(`${assetsPath}/result`, {
-          sounds: [],
-          includeId: true
-        })
-        Object.assign(files, animationFiles)
-        return { animationConfig, costumeConfigs }
-      })
+      extractFramesTaskSerialized: includeFinishResult ? this.extractFramesTask?.export() : undefined,
+      finishPhaseSerialized: includeFinishResult
+        ? mapPhaseResult(this.finishPhase.export(), (result) => {
+            const [animationConfig, costumeConfigs, animationFiles] = result.export(`${assetsPath}/result`, {
+              sounds: [],
+              includeId: true
+            })
+            Object.assign(files, animationFiles)
+            return { animationConfig, costumeConfigs }
+          })
+        : undefined
     }
 
     if (this.video != null) {
@@ -357,7 +405,7 @@ export class AnimationGen extends Disposable {
 
   static load(
     i18n: I18n,
-    parent: Sprite | SpriteGen,
+    parent: Sprite | SpriteResourceOwner,
     project: GameProject,
     config: RawAnimationGenConfig,
     files: Files,

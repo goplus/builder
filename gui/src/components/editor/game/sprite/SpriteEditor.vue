@@ -55,11 +55,14 @@ export type Selected =
       animation: Animation | null
     }
 
-export class SpriteEditorState extends Disposable {
-  constructor(getSprite: () => Sprite | null, initialSelected?: Selected) {
-    super()
-    this.costumesState = new CostumesEditorState(getSprite)
-    this.addDisposable((this.animationsState = new AnimationsEditorState(getSprite)))
+export class SpriteEditorState {
+  constructor(
+    getSprite: () => Sprite | null,
+    spriteResources: SpriteResourceGens,
+    initialSelected: Selected | null = null
+  ) {
+    this.costumesState = new CostumesEditorState(getSprite, spriteResources)
+    this.animationsState = new AnimationsEditorState(getSprite, spriteResources)
     this.selectedTypeRef = ref(initialSelected?.type ?? 'code')
   }
 
@@ -128,7 +131,7 @@ export class SpriteEditorState extends Disposable {
   }
   /** Get route path for the current selection */
   getRoute(): PathSegments {
-    switch (this.selected.type) {
+    switch (this.selectedTypeRef.value) {
       case 'code':
         return ['code']
       case 'costumes':
@@ -142,16 +145,16 @@ export class SpriteEditorState extends Disposable {
 
 <script setup lang="ts">
 import { ref, type Ref } from 'vue'
-import { Disposable } from '@/utils/disposable'
 import { shiftPath, type PathSegments } from '@/utils/route'
 import type { Costume } from '@/models/game/costume'
 import type { Animation } from '@/models/game/animation'
 import { type Sprite } from '@/models/game/sprite'
 import { UITabs, UITab } from '@/components/ui'
-import { CodeEditorUI, FormatButton } from '../spx-code-editor'
 import EditorHeader from '../common/EditorHeader.vue'
-import CostumesEditor, { CostumesEditorState } from './CostumesEditor.vue'
+import type { SpriteResourceGens } from '../sprite-resource-gens'
+import { CodeEditorUI, FormatButton } from '../spx-code-editor'
 import AnimationEditor, { AnimationsEditorState } from './AnimationEditor.vue'
+import CostumesEditor, { CostumesEditorState } from './CostumesEditor.vue'
 
 defineProps<{
   sprite: Sprite

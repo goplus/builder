@@ -1,6 +1,6 @@
 <script lang="ts">
 export function isCostumeLoading(gen: CostumeGen) {
-  return [gen.enrichState.status, gen.generateState.status].includes('running')
+  return [gen.enrichState.status, gen.generateState.status, gen.finishState.status].includes('running')
 }
 
 export function isCostumesLoading(gens: CostumeGen[]) {
@@ -11,8 +11,8 @@ export function isCostumesLoading(gens: CostumeGen[]) {
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { UIBlockItemTitle, UIImg } from '@/components/ui'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
+import { UIBlockItemTitle, UIImg } from '@/components/ui'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'

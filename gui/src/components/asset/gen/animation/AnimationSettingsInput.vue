@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
@@ -10,18 +11,47 @@ import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import AnimationLoopModeInput from './AnimationLoopModeInput.vue'
 
-const props = defineProps<{
-  gen: AnimationGen
-}>()
+const props = withDefaults(
+  defineProps<{
+    gen: AnimationGen
+    submitType?: 'primary' | 'secondary'
+  }>(),
+  {
+    submitType: 'primary'
+  }
+)
 
+const ensureSignedIn = useEnsureSignedIn()
 const readonly = computed(() => props.gen.result != null)
 const isGenerating = computed(() => props.gen.generateVideoState.status === 'running')
 const isFinishing = computed(() => props.gen.finishState.status === 'running')
 const disabled = computed(() => isGenerating.value || isFinishing.value)
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
-  en: 'Failed to enrich animation details',
-  zh: '丰富动画细节失败'
-}).fn
+const handleEnrich = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    return props.gen.enrich()
+  },
+  {
+    en: 'Failed to enrich animation details',
+    zh: '丰富动画细节失败'
+  }
+).fn
+const handleGenerate = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    try {
+      await props.gen.generateVideo()
+    } catch (err) {
+      // `gen.generateVideoState` already renders an inline failure state.
+      if (props.gen.generateVideoState.status === 'failed') return
+      throw err
+    }
+  },
+  {
+    en: 'Failed to generate animation',
+    zh: '生成动画失败'
+  }
+).fn
 const submitDisabled = computed(
   () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
 )
@@ -61,9 +91,10 @@ const submitText = computed(() => {
     <template #submit>
       <UIButton
         v-radar="{ name: 'submit', desc: 'Click to generate an animation' }"
+        :type="submitType"
         :disabled="submitDisabled"
         :loading="isGenerating"
-        @click="gen.generateVideo()"
+        @click="handleGenerate"
       >
         {{ $t(submitText) }}
       </UIButton>

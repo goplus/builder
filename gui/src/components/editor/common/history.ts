@@ -5,8 +5,8 @@
 
 import { shallowReactive } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
 import type Mutex from '@/utils/mutex'
+import type { Files } from '@/models/common/file'
 import type { IProject } from '@/models/project'
 
 export type Action = {
@@ -17,6 +17,10 @@ export type Action = {
    * Adjacent **same** (reference-equal) mergeable actions will be merged into one history item.
    */
   mergeable?: boolean
+  /** Called under the project lock after project files are restored on undo. */
+  onUndo?: () => void
+  /** Called under the project lock after project files are restored on redo. */
+  onRedo?: () => void
 }
 
 export type State = {
@@ -63,11 +67,15 @@ export class History {
 
   private async goto(index: number) {
     if (index < 0 || index >= this.states.length) throw new Error(`invalid index ${index}`)
+    const previousIndex = this.index
+    const previousAction = this.action
     this.saveCurrentState()
     const { action, files } = this.states[index]
     this.index = index
     this.action = action
     await this.project.loadFiles(files)
+    if (index < previousIndex) previousAction?.onUndo?.()
+    else if (index > previousIndex) action?.onRedo?.()
   }
 
   getRedoAction() {

@@ -1,130 +1,207 @@
-<!-- Special loading placeholder for AIGC-Gen -->
+<script lang="ts">
+type LoadingDot = { x: number; y: number; radius: number; alpha: number }
+
+const dotFramesPerSecond = 30
+const alphaBuckets = 20
+
+function prepareCanvas(el: HTMLCanvasElement, { width, height }: { width: number; height: number }) {
+  if (width === 0 || height === 0) return null
+  const ctx = el.getContext('2d')
+  if (ctx == null) return null
+  const pixelRatio = window.devicePixelRatio
+  el.width = Math.round(width * pixelRatio)
+  el.height = Math.round(height * pixelRatio)
+  ctx.scale(pixelRatio, pixelRatio)
+  return ctx
+}
+
+function paintDots(ctx: CanvasRenderingContext2D, color: string, dots: LoadingDot[]) {
+  const buckets: LoadingDot[][] = Array.from({ length: alphaBuckets + 1 }, () => [])
+  for (const dot of dots) {
+    const level = Math.round(dot.alpha * alphaBuckets)
+    if (level > 0) buckets[Math.min(alphaBuckets, level)].push(dot)
+  }
+  ctx.fillStyle = color
+  for (let level = 1; level <= alphaBuckets; level++) {
+    const group = buckets[level]
+    if (group.length === 0) continue
+    ctx.globalAlpha = level / alphaBuckets
+    ctx.beginPath()
+    for (const dot of group) {
+      ctx.moveTo(dot.x + dot.radius, dot.y)
+      ctx.arc(dot.x, dot.y, dot.radius, 0, Math.PI * 2)
+    }
+    ctx.fill()
+  }
+}
+
+function smooth(value: number) {
+  return value * value * (3 - 2 * value)
+}
+
+// A single connected light field deforms continuously instead of splitting into competing patches.
+function lightIntensity(nx: number, ny: number, time: number, seed: number) {
+  const phase = seed * Math.PI * 2
+  const centerX = 0.5 + Math.sin(time * 0.75 + phase) * 0.24
+  const centerY = 0.5 + Math.sin(time * 0.53 + phase * 0.7) * 0.2
+  const dx = (nx - centerX + Math.sin(ny * 3 + time * 0.55) * 0.08) / 0.64
+  const dy = (ny - centerY) / (0.58 + Math.sin(time * 0.4 + phase) * 0.05)
+  const field = Math.exp(-2 * (dx * dx + dy * dy))
+  return smooth(Math.max(0, Math.min(1, (field - 0.12) / 0.48)))
+}
+
+function fieldDots(options: {
+  width: number
+  height: number
+  compact: boolean
+  seed: number
+  time: number
+  reduced: boolean
+}): LoadingDot[] | null {
+  const { width, height, compact, seed, time, reduced } = options
+  if (width <= 0 || height <= 0) return null
+  const spacing = compact ? 12 : 20
+  const radius = compact ? 1.2 : 1.7
+  const columns = Math.max(1, Math.floor((width - 16) / spacing) + 1)
+  const rows = Math.max(1, Math.floor((height - 16) / spacing) + 1)
+  const startX = (width - (columns - 1) * spacing) / 2
+  const startY = (height - (rows - 1) * spacing) / 2
+  const dots: LoadingDot[] = []
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const x = startX + column * spacing
+      const y = startY + row * spacing
+      const alpha = reduced ? 0.45 : 0.04 + lightIntensity(x / width, y / height, time, seed) * 0.96
+      dots.push({ x, y, radius, alpha })
+    }
+  }
+  return dots
+}
+</script>
 
 <script setup lang="ts">
-import { useSlots, type CSSProperties } from 'vue'
-import { DotLottieVue } from '@lottiefiles/dotlottie-vue'
+import { ref, watch } from 'vue'
+import { useContentSize, useReducedMotion } from '@/utils/dom'
+import { useUIVariables } from '@/components/ui'
 
-const animationFileUrl = new URL('./gen-loading.lottie', import.meta.url).href
-
-withDefaults(
+const props = withDefaults(
   defineProps<{
     cover?: boolean
     visible?: boolean
-    animationStyle?: CSSProperties | string
+    compact?: boolean
   }>(),
   {
     cover: false,
     visible: true,
-    animationStyle: ''
+    compact: false
   }
 )
 
-const slots = useSlots()
+const reducedMotion = useReducedMotion()
+const canvas = ref<HTMLCanvasElement | null>(null)
+const size = useContentSize(canvas)
+const uiVariables = useUIVariables()
+// Keep one motion seed per loading session, including when the preview resizes.
+const motion = ref<{ seed: number; started: number } | null>(null)
+watch([canvas, () => props.compact], ([el, compact]) => {
+  motion.value =
+    el == null ? null : { seed: compact ? 0 : Math.random() * 1024, started: compact ? 0 : performance.now() }
+})
+
+watch([motion, size, reducedMotion], ([currentMotion, dimensions, reduced], _, onCleanup) => {
+  const el = canvas.value
+  if (el == null || currentMotion == null || dimensions == null) return
+  const ctx = prepareCanvas(el, dimensions)
+  if (ctx == null) return
+  const { width, height } = dimensions
+  const { seed, started } = currentMotion
+  let frame: number | null = null
+  let lastPaintedFrame = -1
+
+  const draw = (now: number) => {
+    frame = null
+    const frameIndex = Math.floor((now * dotFramesPerSecond) / 1000)
+    if (frameIndex > lastPaintedFrame || reduced) {
+      const dots = fieldDots({
+        width,
+        height,
+        compact: props.compact,
+        seed,
+        time: reduced ? 0 : (now - started) / 1000,
+        reduced
+      })
+      ctx.clearRect(0, 0, width, height)
+      if (dots == null) return
+      paintDots(ctx, uiVariables.color.primary.main, dots)
+      lastPaintedFrame = frameIndex
+    }
+    if (!reduced) frame = requestAnimationFrame(draw)
+  }
+
+  draw(performance.now())
+  onCleanup(() => {
+    if (frame != null) cancelAnimationFrame(frame)
+  })
+})
 </script>
 
 <template>
-  <div class="gen-loading" :class="{ cover, visible }">
-    <div class="content">
-      <DotLottieVue class="animation" :style="animationStyle" autoplay loop :src="animationFileUrl" />
-      <div v-if="!!slots.default" class="text">
+  <Transition name="generation" :css="!reducedMotion" :duration="reducedMotion ? 0 : { enter: 0, leave: 500 }">
+    <div v-if="visible" class="gen-loading" :class="{ cover }">
+      <canvas ref="canvas" class="flow" aria-hidden="true"></canvas>
+      <div v-if="$slots.default != null" class="message text-xs text-hint-2" role="status" aria-live="polite">
         <slot></slot>
       </div>
     </div>
-  </div>
+  </Transition>
 </template>
 
 <style scoped>
-@property --bg-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
 .gen-loading {
+  position: relative;
   width: 100%;
   height: 100%;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  visibility: hidden;
-  opacity: 0;
-  transition:
-    visibility 0.2s,
-    opacity 0.2s;
-  border-radius: 8px;
   overflow: hidden;
-  isolation: isolate;
-
-  /* CSS Progressive Enhancement: Browsers that do not support @property will skip its definition.
-     We can ensure compatibility by setting an initial value here. */
-  --bg-angle: 0deg;
-
-  /* Use cos/sin to calculate the rotation position of each gradient center.
-     100% is the rotation radius, 50% is the center offset. */
-  background-image: radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 0deg) * 100%) calc(50% + sin(var(--bg-angle) + 0deg) * 100%),
-      var(--ui-color-turquoise-200) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 90deg) * 100%) calc(50% + sin(var(--bg-angle) + 90deg) * 100%),
-      var(--ui-color-blue-200) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 180deg) * 100%) calc(50% + sin(var(--bg-angle) + 180deg) * 100%),
-      var(--ui-color-blue-100) 20%,
-      transparent 70%
-    ),
-    radial-gradient(
-      circle at calc(50% + cos(var(--bg-angle) + 270deg) * 100%) calc(50% + sin(var(--bg-angle) + 270deg) * 100%),
-      var(--ui-color-grey-100) 20%,
-      transparent 70%
-    );
+  border-radius: var(--ui-border-radius-md);
+  background: var(--ui-color-grey-200);
 }
 
 .gen-loading.cover {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  overflow: hidden;
-  background-color: var(--ui-color-grey-100);
 }
 
-@keyframes spin-gradient {
-  to {
-    --bg-angle: 360deg;
-  }
+.flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.gen-loading.visible {
-  visibility: visible;
-  opacity: 1;
-  animation: spin-gradient 4s linear infinite;
-}
-
-.gen-loading.visible.cover {
-  opacity: 0.97;
-}
-
-.content {
-  position: relative;
-  z-index: 1;
+.message {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  left: 16px;
   display: flex;
-  flex-direction: column;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  text-align: left;
 }
 
-.animation {
-  width: 80px;
-  height: 80px;
+.generation-leave-active,
+.generation-leave-active * {
+  pointer-events: none;
 }
 
-.text {
-  font-size: 14px;
-  line-height: 22px;
-  color: var(--ui-color-text);
-  text-align: center;
+.generation-leave-active {
+  transition: opacity 500ms ease-in-out;
+}
+
+.generation-leave-to {
+  opacity: 0;
 }
 </style>

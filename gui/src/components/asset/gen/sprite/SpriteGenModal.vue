@@ -1,29 +1,25 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useWatchResult } from '@/utils/utils'
-import { useMessageHandle } from '@/utils/exception'
 import type { Sprite } from '@/models/game/sprite'
 import { SpriteGen as SpriteGenModel } from '@/models/game/gen/sprite-gen'
 import type { GameProject } from '@/models/game/project'
+import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { initSpriteGen, type GenHelpers } from '../modal'
+import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenComp from './SpriteGen.vue'
 
-const props = withDefaults(
-  defineProps<{
-    visible: boolean
-    project: GameProject
-    gen?: SpriteGenModel
-    helpers: GenHelpers
-  }>(),
-  {
-    gen: undefined
-  }
-)
+const props = defineProps<{
+  visible: boolean
+  project: GameProject
+  gen?: SpriteGenModel | null
+  helpers: GenHelpers
+}>()
 
 const emit = defineEmits<{
-  resolved: [Sprite]
+  resolved: [result: { sprite: Sprite; generated: boolean }]
   cancelled: []
 }>()
 
@@ -31,10 +27,10 @@ const i18n = useI18n()
 const confirm = useConfirmDialog()
 
 const gen = useWatchResult(
-  () => [props.gen, props.project, props.helpers] as const,
-  ([gen, project, helpers], onCleanup) => {
+  () => [props.gen, props.project] as const,
+  ([gen, project], onCleanup) => {
     if (gen != null) return gen
-    return initSpriteGen(i18n, project, helpers, onCleanup)
+    return initSpriteGen(i18n, project, onCleanup)
   }
 )
 
@@ -75,22 +71,29 @@ const handleModalClose = useMessageHandle(
   <UIModal
     ref="modalRef"
     :radar="{ name: 'sprite-generation-modal', desc: 'Modal for sprite generation' }"
-    style="width: 1076px; height: 800px"
+    style="width: 1076px; max-width: calc(100vw - 32px); height: 800px; max-height: calc(100dvh - 32px)"
     :visible="visible"
     mask-closable
     @update:visible="handleModalClose"
   >
-    <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
+    <header class="min-h-14 flex-none flex items-center justify-between gap-4 border-b border-grey-400 px-6">
       <h2 class="text-xl text-title">{{ $t({ zh: '生成精灵', en: 'Sprite Generator' }) }}</h2>
       <UIModalClose class="close" @click="handleModalClose" />
     </header>
 
     <SpriteGenComp
-      v-if="gen != null"
+      v-if="props.gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       library-search-enabled
       @collapse="collapseGen"
+      @resolved="emit('resolved', { sprite: $event, generated: false })"
+    />
+    <SpriteGenPhaseSettings
+      v-else
+      class="flex-[1_1_0] min-h-0"
+      :gen="gen"
+      library-search-enabled
       @resolved="emit('resolved', $event)"
     />
   </UIModal>
