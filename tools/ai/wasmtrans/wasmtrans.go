@@ -10,54 +10,20 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"syscall/js"
 	"time"
 
 	"github.com/goplus/builder/tools/ai"
+	"github.com/goplus/builder/tools/hosthttp"
 )
 
-// wasmTransport implements [ai.Transport] using JavaScript's fetch API.
 type wasmTransport struct {
-	// endpoint is the URL for the AI interaction API.
-	endpoint string
-
-	// tokenProvider is a function that returns the auth token (without "Bearer ").
-	// It is called before each request. If it returns "", no auth header is sent.
-	tokenProvider func() string
+	client *hosthttp.Client
 }
 
-// Option is a function type for configuring the [wasmTransport].
-type Option func(*wasmTransport)
-
-// WithEndpoint sets a custom endpoint for the AI interaction API.
-func WithEndpoint(endpoint string) Option {
-	return func(t *wasmTransport) {
-		t.endpoint = endpoint
-	}
-}
-
-// WithTokenProvider sets a function that provides the Bearer token for
-// Authorization. The provider function will be called before each request to
-// get the current token. If the provider returns an empty string, no
-// Authorization header will be sent.
-func WithTokenProvider(provider func() string) Option {
-	return func(t *wasmTransport) {
-		t.tokenProvider = provider
-	}
-}
-
-// New creates a new [ai.Transport] suitable for Wasm environments. It uses
-// JavaScript interop (syscall/js) to make network requests. By default, it uses
-// "/api/ai-interaction" endpoint and sends no Authorization token.
-func New(opts ...Option) ai.Transport {
-	t := &wasmTransport{
-		endpoint:      "/api/ai-interaction",
-		tokenProvider: func() string { return "" },
-	}
-	for _, opt := range opts {
-		opt(t)
-	}
-	return t
+// New creates an AI transport using the given non-nil host HTTP client.
+// The host must allow POST /turns and POST /archives relative to its AI API base.
+func New(client *hosthttp.Client) ai.Transport {
+	return &wasmTransport{client: client}
 }
 
 // Interact implements [ai.Transport].
@@ -68,7 +34,7 @@ func (t *wasmTransport) Interact(ctx context.Context, req ai.Request) (ai.Respon
 	}
 
 	var resp ai.Response
-	if err := t.fetchAndParse(ctx, "/turns", reqBody, &resp); err != nil {
+	if err := t.request(ctx, "/turns", reqBody, &resp); err != nil {
 		return ai.Response{}, err
 	}
 	return resp, nil
@@ -85,70 +51,32 @@ func (t *wasmTransport) Archive(ctx context.Context, turns []ai.Turn, existingAr
 	}
 
 	var resp ai.ArchivedHistory
-	if err := t.fetchAndParse(ctx, "/archives", reqBody, &resp); err != nil {
+	if err := t.request(ctx, "/archives", reqBody, &resp); err != nil {
 		return ai.ArchivedHistory{}, err
 	}
 	return resp, nil
 }
 
-// buildHeaders creates request headers with proper authentication.
-func (t *wasmTransport) buildHeaders() map[string]any {
-	headers := map[string]any{
-		"Content-Type": "application/json",
-	}
-	if t.tokenProvider != nil {
-		if token := t.tokenProvider(); token != "" {
-			headers["Authorization"] = "Bearer " + token
-		}
-	}
-	return headers
-}
-
-// fetchAndParse performs a fetch request and parses the JSON response into the target.
-func (t *wasmTransport) fetchAndParse(ctx context.Context, path string, body []byte, result any) error {
-	headers := t.buildHeaders()
-
-	jsAbortController := js.Global().Get("AbortController").New()
-	defer context.AfterFunc(ctx, func() {
-		jsAbortController.Call("abort")
-	})()
-	jsAbortSignal := jsAbortController.Get("signal")
-
-	jsResp, err := awaitPromise(ctx, js.Global().Call("fetch", t.endpoint+path, map[string]any{
-		"method":  "POST",
-		"headers": headers,
-		"body":    string(body),
-		"signal":  jsAbortSignal,
-	}))
+func (t *wasmTransport) request(ctx context.Context, path string, body []byte, result any) error {
+	resp, err := t.client.Do(ctx, hosthttp.Request{Method: "POST", Path: path, Body: body})
 	if err != nil {
-		return fmt.Errorf("failed to fetch: %w", err)
+		return fmt.Errorf("failed to request AI interaction: %w", err)
 	}
 
-	if !jsResp.Get("ok").Bool() {
-		status := jsResp.Get("status").Int()
-		statusText := jsResp.Get("statusText").String()
-		var retryAfter time.Duration
-		if headers := jsResp.Get("headers"); headers.Truthy() {
-			headerValue := headers.Call("get", "Retry-After")
-			if headerValue.Truthy() {
-				retryAfter = ai.RetryAfterFromHeader(headerValue.String())
-			}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		retryAfter := ai.RetryAfterFromHeader(resp.Headers["retry-after"])
+		var apiError struct {
+			Code int    `json:"code"`
+			Msg  string `json:"msg"`
 		}
-
-		bodyTextVal, bodyErr := awaitPromise(ctx, jsResp.Call("text"))
-		if bodyErr != nil {
-			return classifyResponseError(status, retryAfter, fmt.Errorf("failed to fetch with status %d %s (and failed to read error body: %w)", status, statusText, bodyErr))
+		err := fmt.Errorf("AI interaction request failed with HTTP status %d", resp.StatusCode)
+		if json.Unmarshal([]byte(resp.Body), &apiError) == nil && apiError.Code/100 == resp.StatusCode && apiError.Msg != "" {
+			err = fmt.Errorf("%w (code %d): %s", err, apiError.Code, apiError.Msg)
 		}
-
-		return classifyResponseError(status, retryAfter, fmt.Errorf("failed to fetch with status %d %s: %s", status, statusText, bodyTextVal.String()))
+		return classifyResponseError(resp.StatusCode, retryAfter, err)
 	}
 
-	bodyTextValue, err := awaitPromise(ctx, jsResp.Call("text"))
-	if err != nil {
-		return fmt.Errorf("failed to read response body: %w", err)
-	}
-
-	decoder := json.NewDecoder(strings.NewReader(bodyTextValue.String()))
+	decoder := json.NewDecoder(strings.NewReader(resp.Body))
 	decoder.UseNumber()
 	if err := decoder.Decode(result); err != nil {
 		return fmt.Errorf("failed to unmarshal response json: %w", err)

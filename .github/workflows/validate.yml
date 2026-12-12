@@ -57,6 +57,10 @@ jobs:
       - name: Build WASM
         run: ./build-wasm.sh
 
+      - name: Test Host HTTP
+        working-directory: tools/hosthttp
+        run: npm test
+
       - name: Run Vitest
         run: pnpm run test:coverage
 

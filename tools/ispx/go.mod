@@ -6,6 +6,7 @@ tool github.com/goplus/ixgo/cmd/qexp
 
 require (
 	github.com/goplus/builder/tools/ai v0.0.0
+	github.com/goplus/builder/tools/hosthttp v0.0.0
 	github.com/goplus/builder/tools/runstate v0.0.0
 	github.com/goplus/ixgo v1.2.7-0.20261112024403-b12d40fe1431
 	github.com/goplus/mod v0.22.1
@@ -32,3 +33,5 @@ require (
 replace github.com/goplus/builder/tools/ai => ../ai
 
 replace github.com/goplus/builder/tools/runstate => ../runstate
+
+replace github.com/goplus/builder/tools/hosthttp => ../hosthttp
