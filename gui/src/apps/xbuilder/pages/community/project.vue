@@ -73,9 +73,9 @@ const {
 })
 
 const currentProjectIdentifier = computed(() => toProjectIdentifier(project.value?.owner, project.value?.name))
-const projectWrapperStyle = computed(() => {
+const projectPreviewStyle = computed(() => {
   const { width, height } = project.value?.viewportSize ?? defaultMapSize
-  return { aspectRatio: `${width} / ${height}` }
+  return { '--project-aspect-ratio': `${width} / ${height}` }
 })
 
 watch(currentProjectIdentifier, (currentIdentifier) => {
@@ -372,8 +372,8 @@ const remixesRet = useQuery({
       <UIError v-else-if="error != null" class="error" :retry="reloadProject">
         {{ $t(error.userMessage) }}
       </UIError>
-      <div class="left flex-[1_1_744px]">
-        <div class="project-wrapper" :style="projectWrapperStyle">
+      <div class="left min-w-0 flex-[1_1_744px]" :style="projectPreviewStyle">
+        <div class="project-wrapper">
           <template v-if="project != null">
             <ProjectRunnerSurface
               ref="projectRunnerRef"
@@ -680,8 +680,12 @@ const remixesRet = useQuery({
 }
 
 .project-wrapper {
+  /* Reserve the navbar (49px), card margins (24px each), padding (40px), and action row. */
+  --preview-max-height: calc(100dvh - 137px - var(--ui-line-height-md) - var(--ui-spacing-lg));
   position: relative;
-  width: 100%;
+  width: min(100%, calc(var(--preview-max-height) * (var(--project-aspect-ratio))));
+  aspect-ratio: var(--project-aspect-ratio);
+  margin-inline: auto;
   overflow: hidden;
 }
 </style>

@@ -62,8 +62,8 @@ describe('community project', () => {
       const surface = wrapper.getComponent(ProjectRunnerSurface)
       const iframe = surface.get('iframe').element
       expect(surface.props('project').viewportSize).toEqual(viewportSize)
-      expect(wrapper.get('.project-wrapper').attributes('style')).toContain(
-        `aspect-ratio: ${viewportSize.width} / ${viewportSize.height}`
+      expect(wrapper.get('.left').attributes('style')).toContain(
+        `--project-aspect-ratio: ${viewportSize.width} / ${viewportSize.height}`
       )
 
       await wrapper.get('button[aria-label="Enter full screen button"]').trigger('click', { detail: 1 })
