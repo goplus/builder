@@ -3,7 +3,6 @@ import { flushPromises } from '@vue/test-utils'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
-import { createI18n } from '@/utils/i18n'
 import * as fileHelpers from '@/models/common/file'
 import * as cloud from '@/models/common/cloud'
 import { mockFile, sndFiles } from '@/models/common/test'
@@ -13,7 +12,6 @@ import { BackdropGen } from './backdrop-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
-const i18n = createI18n({ lang: 'en' })
 // TODO: Consider replacing this spy by pre-filling file.meta.imgSize in test fixtures.
 vi.spyOn(fileHelpers, 'getImageSize').mockReturnValue(Promise.resolve({ width: 100, height: 100 }))
 
@@ -25,7 +23,7 @@ describe('BackdropGen', () => {
 
   it('uses and persists a local reference image', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, { settings: { description: 'A city street' } })
+    const gen = new BackdropGen(project, { settings: { description: 'A city street' } })
     const referenceImage = mockFile('reference.png')
     gen.setReferenceImage(referenceImage)
 
@@ -37,7 +35,7 @@ describe('BackdropGen', () => {
     })
 
     const files = sndFiles(gen.export())
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
     expect(loadedGen.referenceImage?.name).toBe(referenceImage.name)
     gen.dispose()
     loadedGen.dispose()
@@ -51,7 +49,7 @@ describe('BackdropGen', () => {
         resolveUpload = resolve
       })
       const saveFile = vi.mocked(cloud.saveFile).mockReturnValueOnce(upload)
-      const gen = new BackdropGen(i18n, makeGameProject(), { referenceImage: mockFile('reference.png') })
+      const gen = new BackdropGen(makeGameProject(), { referenceImage: mockFile('reference.png') })
       const pending = gen.genImages().catch((error) => error)
       await flushPromises()
 
@@ -75,7 +73,7 @@ describe('BackdropGen', () => {
     const project = makeGameProject()
 
     // 1. Create BackdropGen with initial description
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A sunny beach with palm trees and clear blue water' }
     })
     expect(gen.settings.description).toBe('A sunny beach with palm trees and clear blue water')
@@ -87,7 +85,7 @@ describe('BackdropGen', () => {
     expect(gen.settings.description).toBe('A majestic mountain range under a clear blue sky')
 
     // 3. Enrich settings based on input
-    const enriched = gen.enrich()
+    const enriched = gen.enrich('en')
     expect(gen.enrichState.status).toBe('running')
     await enriched
     expect(gen.enrichState.status).toBe('finished')
@@ -133,18 +131,18 @@ describe('BackdropGen', () => {
 
   it('should handle errors and retry successfully', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A beautiful sunset over mountains' }
     })
 
     // 1. First enrich attempt fails
     aigcMock.injectErrorOnce('enrichBackdropSettings', new Error('Network error'))
-    const enrichPromise1 = gen.enrich()
+    const enrichPromise1 = gen.enrich('en')
     await expect(enrichPromise1).rejects.toThrow('Network error')
     expect(gen.enrichState.status).toBe('failed')
 
     // 2. Retry enrich and succeed
-    const enrichPromise2 = gen.enrich()
+    const enrichPromise2 = gen.enrich('en')
     expect(gen.enrichState.status).toBe('running')
     await enrichPromise2
     expect(gen.enrichState.status).toBe('finished')
@@ -170,16 +168,15 @@ describe('BackdropGen', () => {
   })
 
   it('should validate backdrop name when parent is set', () => {
-    const i18n = createI18n({ lang: 'en' })
     const project = makeGameProject()
-    const genState = new GenState(i18n, project)
+    const genState = new GenState(project)
 
-    const gen1 = new BackdropGen(i18n, project, {
+    const gen1 = new BackdropGen(project, {
       settings: { name: 'forest' }
     })
     genState.addBackdrop(gen1)
 
-    const gen2 = new BackdropGen(i18n, project, {
+    const gen2 = new BackdropGen(project, {
       settings: { name: 'desert' }
     })
     genState.addBackdrop(gen2)
@@ -194,11 +191,11 @@ describe('BackdropGen', () => {
 
   it('should throw error when finishing without image', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A test backdrop' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
     await gen.genImages()
 
     // Try to finish without setting image
@@ -207,35 +204,35 @@ describe('BackdropGen', () => {
 
   it('should allow multiple enrichments', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'First description' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.result?.description).toContain('First description')
 
     gen.setSettings({ description: 'Second description' })
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.result?.description).toContain('Second description')
   })
 
   it('should forward ui language to enrich api', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(createI18n({ lang: 'zh' }), project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A test backdrop' }
     })
 
-    await gen.enrich()
+    await gen.enrich('zh')
     expect(vi.mocked(aigcMock.enrichBackdropSettings).mock.calls.at(-1)?.[3]).toBe('zh')
   })
 
   it('should allow multiple image generations', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A test backdrop' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
 
     await gen.genImages()
     const firstBatch = gen.imagesGenState.result
@@ -250,7 +247,7 @@ describe('BackdropGen', () => {
 
   it('should cancel running image generation', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A test backdrop' }
     })
     const tasks = aigcMock.tasks
@@ -268,16 +265,16 @@ describe('BackdropGen', () => {
 
   it('should export and load correctly while enrich is running', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'Enrich running test' }
     })
 
-    const enrichPromise = gen.enrich()
+    const enrichPromise = gen.enrich('en')
     expect(gen.enrichState.status).toBe('running')
 
     const rawFiles = gen.export()
     const files = sndFiles(rawFiles)
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
 
     // `Phase.export` serializes running state to initial for retry/recovery
     expect(loadedGen.enrichState.status).toBe('initial')
@@ -290,18 +287,18 @@ describe('BackdropGen', () => {
 
   it('should export and load correctly after enrich finished but before image generation', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'Enrich finished pre-gen test' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.status).toBe('finished')
     expect(gen.imagesGenState.status).toBe('initial')
     expect(gen.result).toBeNull()
 
     const rawFiles = gen.export()
     const files = sndFiles(rawFiles)
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
 
     expect(loadedGen.enrichState.status).toBe('finished')
     expect(loadedGen.enrichState.result).toEqual(gen.enrichState.result)
@@ -312,11 +309,11 @@ describe('BackdropGen', () => {
 
   it('should export and load correctly after genImages finished but before finish', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'Generated pre-finish test' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
     await gen.genImages()
     gen.setImageIndex(1)
 
@@ -326,7 +323,7 @@ describe('BackdropGen', () => {
 
     const rawFiles = gen.export()
     const files = sndFiles(rawFiles)
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
 
     expect(loadedGen.enrichState.status).toBe('finished')
     expect(loadedGen.imagesGenState.status).toBe('finished')
@@ -339,12 +336,12 @@ describe('BackdropGen', () => {
 
   it('should export and load correctly', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'A test backdrop' }
     })
 
     // 1. Enrich
-    await gen.enrich()
+    await gen.enrich('en')
 
     // 2. Generate Images
     await gen.genImages()
@@ -359,7 +356,7 @@ describe('BackdropGen', () => {
     const files = sndFiles(rawFiles)
 
     // 5. Load
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
     await flushPromises()
 
     // Verify basic properties
@@ -396,7 +393,7 @@ describe('BackdropGen', () => {
 
   it('should export and load running state correctly', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, {
+    const gen = new BackdropGen(project, {
       settings: { description: 'Running test' }
     })
 
@@ -432,7 +429,7 @@ describe('BackdropGen', () => {
     const files = sndFiles(rawFiles)
 
     // 3. Load from exported state
-    const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+    const loadedGen = await BackdropGen.load(gen.name, project, files)
 
     await flushPromises()
     expect(loadedGen.imagesGenState.status).toBe('running')
@@ -478,11 +475,11 @@ describe('BackdropGen', () => {
       vi.setSystemTime(baseTime)
 
       const project = makeGameProject()
-      const gen = new BackdropGen(i18n, project, {
+      const gen = new BackdropGen(project, {
         settings: { description: 'Remaining time test' }
       })
 
-      await gen.enrich()
+      await gen.enrich('en')
 
       let resumeTask: (() => void) | null = null
       aigcMock.registerTaskHandler(TaskType.GenerateBackdrop, async function* (_task, _params, defaultHandler) {
@@ -501,7 +498,7 @@ describe('BackdropGen', () => {
       // Simulate 5 seconds elapsed since task creation
       vi.setSystemTime(baseTime + 5000)
 
-      const loadedGen = await BackdropGen.load(gen.name, i18n, project, files)
+      const loadedGen = await BackdropGen.load(gen.name, project, files)
       await flushPromises()
 
       expect(loadedGen.imagesGenState.status).toBe('running')
@@ -518,22 +515,22 @@ describe('BackdropGen', () => {
   it('should loadAll from exported files', async () => {
     const project = makeGameProject()
 
-    const gen1 = new BackdropGen(i18n, project, {
+    const gen1 = new BackdropGen(project, {
       settings: { description: 'A sunny beach', name: 'Beach' }
     })
-    await gen1.enrich()
+    await gen1.enrich('en')
     await gen1.genImages()
     gen1.setImageIndex(0)
 
-    const gen2 = new BackdropGen(i18n, project, {
+    const gen2 = new BackdropGen(project, {
       settings: { description: 'A mountain range', name: 'Mountain' }
     })
-    await gen2.enrich()
+    await gen2.enrich('en')
 
     const allFiles = { ...gen1.export(), ...gen2.export() }
     const files = sndFiles(allFiles)
 
-    const loadedGens = await BackdropGen.loadAll(i18n, makeGameProject(), files)
+    const loadedGens = await BackdropGen.loadAll(makeGameProject(), files)
     expect(loadedGens.length).toBe(2)
 
     const loadedNames = loadedGens.map((g) => g.name).sort()
@@ -551,19 +548,19 @@ describe('BackdropGen', () => {
 
   it('encodes a backdrop name when using it as a directory', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, { settings: { name: 'a/b' } })
+    const gen = new BackdropGen(project, { settings: { name: 'a/b' } })
     const files = sndFiles(gen.export())
 
     expect(Object.keys(files)).toContain('assets/backdrop-gens/a%2Fb/index.json')
     expect(Object.keys(files)).not.toContain('assets/backdrop-gens/a/b/index.json')
 
-    const [loaded] = await BackdropGen.loadAll(i18n, project, files)
+    const [loaded] = await BackdropGen.loadAll(project, files)
     expect(loaded?.name).toBe('a/b')
   })
 
   it('handles a missing restored task and creates a new task on regenerate', async () => {
     const project = makeGameProject()
-    const gen = new BackdropGen(i18n, project, { settings: { name: 'Forest', description: 'Dark forest' } })
+    const gen = new BackdropGen(project, { settings: { name: 'Forest', description: 'Dark forest' } })
     const release = blockFirstTask(aigcMock, TaskType.GenerateBackdrop)
     const pending = gen.genImages().catch(() => {})
     let loaded: BackdropGen | null = null
@@ -575,7 +572,7 @@ describe('BackdropGen', () => {
       gen.dispose()
 
       injectTaskNotFound(aigcMock)
-      loaded = await BackdropGen.load(gen.name, i18n, project, files)
+      loaded = await BackdropGen.load(gen.name, project, files)
       await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
       expect(loaded.imagesGenState.error?.userMessage?.zh).toBe('生成背景图片中断，请重试。')
 

@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -33,7 +34,9 @@ const submitDisabled = computed(
 const submitting = computed(() => props.gen.imagesGenState.status === 'running')
 const enriching = computed(() => props.gen.enrichState.status === 'running')
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
+const i18n = useI18n()
+
+const handleEnrich = useMessageHandle(() => props.gen.enrich(i18n.lang.value), {
   en: 'Failed to enrich backdrop details',
   zh: '丰富背景细节失败'
 }).fn

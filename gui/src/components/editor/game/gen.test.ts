@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { createI18n } from '@/utils/i18n'
 import { makeGameProject } from '@/models/game/common/test'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
@@ -8,11 +7,10 @@ import { GenState } from './gen'
 describe('GenState', () => {
   describe('addSprite', () => {
     it('should ensure sprite name is not empty', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
-      const spriteGen = new SpriteGen(i18n, project, {
+      const spriteGen = new SpriteGen(project, {
         settings: { name: '' }
       })
 
@@ -22,11 +20,10 @@ describe('GenState', () => {
     })
 
     it('should ensure sprite name follows sprite name format', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
-      const spriteGen = new SpriteGen(i18n, project, {
+      const spriteGen = new SpriteGen(project, {
         settings: { name: 'invalid-name-with-dashes' }
       })
 
@@ -36,16 +33,15 @@ describe('GenState', () => {
     })
 
     it('should rename sprite if name conflicts with existing spriteGen', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
-      const spriteGen1 = new SpriteGen(i18n, project, {
+      const spriteGen1 = new SpriteGen(project, {
         settings: { name: 'Knight' }
       })
       genState.addSprite(spriteGen1)
 
-      const spriteGen2 = new SpriteGen(i18n, project, {
+      const spriteGen2 = new SpriteGen(project, {
         settings: { name: 'Knight' }
       })
       genState.addSprite(spriteGen2)
@@ -56,14 +52,13 @@ describe('GenState', () => {
     })
 
     it('should handle multiple conflicting names correctly', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
       const spriteGens = [
-        new SpriteGen(i18n, project, { settings: { name: 'Hero' } }),
-        new SpriteGen(i18n, project, { settings: { name: 'Hero' } }),
-        new SpriteGen(i18n, project, { settings: { name: 'Hero' } })
+        new SpriteGen(project, { settings: { name: 'Hero' } }),
+        new SpriteGen(project, { settings: { name: 'Hero' } }),
+        new SpriteGen(project, { settings: { name: 'Hero' } })
       ]
 
       spriteGens.forEach((gen) => genState.addSprite(gen))
@@ -76,11 +71,10 @@ describe('GenState', () => {
 
   describe('addBackdrop', () => {
     it('should ensure backdrop name is not empty', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
-      const backdropGen = new BackdropGen(i18n, project, {
+      const backdropGen = new BackdropGen(project, {
         settings: { name: '' }
       })
 
@@ -90,16 +84,15 @@ describe('GenState', () => {
     })
 
     it('should rename backdrop if name conflicts with existing backdropGen', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
-      const backdropGen1 = new BackdropGen(i18n, project, {
+      const backdropGen1 = new BackdropGen(project, {
         settings: { name: 'forest' }
       })
       genState.addBackdrop(backdropGen1)
 
-      const backdropGen2 = new BackdropGen(i18n, project, {
+      const backdropGen2 = new BackdropGen(project, {
         settings: { name: 'forest' }
       })
       genState.addBackdrop(backdropGen2)
@@ -110,14 +103,13 @@ describe('GenState', () => {
     })
 
     it('should handle multiple conflicting backdrop names correctly', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
       const backdropGens = [
-        new BackdropGen(i18n, project, { settings: { name: 'castle' } }),
-        new BackdropGen(i18n, project, { settings: { name: 'castle' } }),
-        new BackdropGen(i18n, project, { settings: { name: 'castle' } })
+        new BackdropGen(project, { settings: { name: 'castle' } }),
+        new BackdropGen(project, { settings: { name: 'castle' } }),
+        new BackdropGen(project, { settings: { name: 'castle' } })
       ]
 
       backdropGens.forEach((gen) => genState.addBackdrop(gen))
@@ -130,20 +122,19 @@ describe('GenState', () => {
 
   describe('hasUnfinished', () => {
     it('tracks unfinished sprite and backdrop generations', () => {
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
-      const genState = new GenState(i18n, project)
+      const genState = new GenState(project)
 
       expect(genState.hasUnfinished).toBe(false)
 
-      const spriteGen = new SpriteGen(i18n, project, { settings: { name: 'Hero' } })
+      const spriteGen = new SpriteGen(project, { settings: { name: 'Hero' } })
       genState.addSprite(spriteGen)
       expect(genState.hasUnfinished).toBe(true)
 
       genState.removeSprite(spriteGen.id)
       expect(genState.hasUnfinished).toBe(false)
 
-      const backdropGen = new BackdropGen(i18n, project, { settings: { name: 'Forest' } })
+      const backdropGen = new BackdropGen(project, { settings: { name: 'Forest' } })
       genState.addBackdrop(backdropGen)
       expect(genState.hasUnfinished).toBe(true)
 

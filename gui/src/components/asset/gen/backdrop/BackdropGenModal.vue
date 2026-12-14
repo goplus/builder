@@ -23,7 +23,7 @@ const confirm = useConfirmDialog()
 
 const gen = useWatchResult(
   () => props.project,
-  (project, onCleanup) => initBackdropGen(i18n, project, onCleanup)
+  (project, onCleanup) => initBackdropGen(project, onCleanup)
 )
 
 const handleModalClose = useMessageHandle(

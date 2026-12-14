@@ -1,6 +1,5 @@
 import { watch } from 'vue'
 import type { OnCleanup } from '@/utils/disposable'
-import { I18n } from '@/utils/i18n'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
@@ -13,8 +12,8 @@ export interface GenHelpers {
 }
 
 /** Init a sprite-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initSpriteGen(i18n: I18n, project: GameProject, helpers: GenHelpers, onCleanup: OnCleanup) {
-  const g = new SpriteGen(i18n, project)
+export function initSpriteGen(project: GameProject, helpers: GenHelpers, onCleanup: OnCleanup) {
+  const g = new SpriteGen(project)
   const unwatch = watch(
     () => g.isPreparePhase,
     (isPreparePhase) => {
@@ -33,8 +32,8 @@ export function initSpriteGen(i18n: I18n, project: GameProject, helpers: GenHelp
 }
 
 /** Init a backdrop-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initBackdropGen(i18n: I18n, project: GameProject, onCleanup: OnCleanup) {
-  const g = new BackdropGen(i18n, project)
+export function initBackdropGen(project: GameProject, onCleanup: OnCleanup) {
+  const g = new BackdropGen(project)
   onCleanup(() => {
     g.cancel()
     g.dispose()

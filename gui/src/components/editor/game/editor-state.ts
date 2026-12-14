@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, watch, type WatchSource } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
+import type { LocaleMessage } from '@/utils/i18n'
 import type { Files } from '@/models/common/file'
 import type { ResourceModel } from '@/models/game/common/resource'
 import type { GameProject } from '@/models/game/project'
@@ -92,7 +92,6 @@ class GameProjectWithGens implements IProject {
 
 export class EditorState extends Disposable {
   constructor(
-    i18n: I18n,
     readonly project: GameProject,
     isOnline: WatchSource<boolean>,
     signedIn: Pick<SignedIn, 'username'>,
@@ -107,7 +106,7 @@ export class EditorState extends Disposable {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
     this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState(i18n, project)))
+    this.addDisposable((this.genState = new GenState(project)))
     const projectWithGens = new GameProjectWithGens(project, this.genState)
     this.addDisposable(
       (this.editing = new editing.Editing(projectWithGens, cloudHelpers, localCache, isOnline, signedIn))

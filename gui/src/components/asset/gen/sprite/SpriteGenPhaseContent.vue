@@ -79,7 +79,7 @@ const handleRemoveCostume = useMessageHandle((costumeGen: CostumeGen) => props.g
 }).fn
 
 function handleAddCostume() {
-  const costumeGen = props.gen.addCostume()
+  const costumeGen = props.gen.addCostume(i18n.lang.value)
   select('costume', costumeGen.id)
 }
 
@@ -98,7 +98,7 @@ const handleRemoveAnimation = useMessageHandle(
 ).fn
 
 function handleAddAnimation() {
-  const animationGen = props.gen.addAnimation()
+  const animationGen = props.gen.addAnimation(i18n.lang.value)
   select('animation', animationGen.id)
 }
 

@@ -111,8 +111,8 @@ function resetGen() {
 const gen = useWatchResult(
   () => [props.type, props.project, props.genHelpers, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project, genHelpers], onCleanup) => {
-    if (type === AssetType.Sprite) return initSpriteGen(i18n, project, genHelpers, onCleanup)
-    if (type === AssetType.Backdrop) return initBackdropGen(i18n, project, onCleanup)
+    if (type === AssetType.Sprite) return initSpriteGen(project, genHelpers, onCleanup)
+    if (type === AssetType.Backdrop) return initBackdropGen(project, onCleanup)
     if (type === AssetType.Sound) return null
     throw new Error(`Unsupported asset type: ${type}`)
   }

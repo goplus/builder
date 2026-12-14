@@ -106,7 +106,7 @@ const sessionQueryRet: QueryRet<PlaygroundCourseSession> = useQuery({
     startProgressReporter.report(0)
     const project = await composeQuery(ctx, props.projectQueryRet)
     ctx.signal.throwIfAborted()
-    const editorState = new EditorState(i18n, project.project, isOnline, signedIn, cloudHelpers, noLocalCache)
+    const editorState = new EditorState(project.project, isOnline, signedIn, cloudHelpers, noLocalCache)
     editorState.editing.startEditing()
     editorState.syncWithRouter(props.router)
     const session = new PlaygroundCourseSession({

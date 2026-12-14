@@ -3,7 +3,6 @@ import { computed, watch } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { setupAigcMock } from './aigc-mock' // Set up API mocks before importing the generation models.
 import { TaskType } from '@/apis/aigc'
-import { createI18n } from '@/utils/i18n'
 import { fromConfig, toConfig } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
 import { makeGameProject } from '../common/test'
@@ -42,13 +41,12 @@ describe('generation task persistence', () => {
         yield* defaultHandler()
       })
 
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
       const sprite = Sprite.create('TestSprite', '')
       const inits = { settings: { name: 'reference-test' } }
       const { gen, generate, exportConfig, taskKey } = (() => {
         if (kind === 'animation') {
-          const gen = new AnimationGen(i18n, sprite, project, inits)
+          const gen = new AnimationGen(sprite, project, inits)
           return {
             gen,
             generate: () => gen.generateVideo(),
@@ -57,7 +55,7 @@ describe('generation task persistence', () => {
           }
         }
         if (kind === 'costume') {
-          const gen = new CostumeGen(i18n, sprite, project, inits)
+          const gen = new CostumeGen(sprite, project, inits)
           return {
             gen,
             generate: () => gen.generate(),
@@ -66,15 +64,15 @@ describe('generation task persistence', () => {
           }
         }
         if (kind === 'sprite') {
-          const gen = new SpriteGen(i18n, project, inits)
+          const gen = new SpriteGen(project, inits)
           return {
             gen,
-            generate: () => gen.genImages(),
+            generate: () => gen.genImages('en'),
             exportConfig: () => gen.export()['assets/sprite-gens/reference-test/index.json']!,
             taskKey: 'genImagesTaskSerialized'
           }
         }
-        const gen = new BackdropGen(i18n, project, inits)
+        const gen = new BackdropGen(project, inits)
         return {
           gen,
           generate: () => gen.genImages(),

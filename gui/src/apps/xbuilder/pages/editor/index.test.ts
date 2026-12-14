@@ -9,7 +9,6 @@ import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
-import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
@@ -107,7 +106,7 @@ describe('editor', () => {
     const editor = getEditor()
 
     editor.genState.addSprite(
-      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+      new SpriteGen(editor.project, {
         settings: { name: 'Hero', description: 'Brave knight' },
         genImagesTask: new Task(TaskType.GenerateCostume, {
           id: 'task-hero-1',

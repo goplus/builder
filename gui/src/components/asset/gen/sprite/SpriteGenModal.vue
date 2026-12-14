@@ -34,7 +34,7 @@ const gen = useWatchResult(
   () => [props.gen, props.project, props.helpers] as const,
   ([gen, project, helpers], onCleanup) => {
     if (gen != null) return gen
-    return initSpriteGen(i18n, project, helpers, onCleanup)
+    return initSpriteGen(project, helpers, onCleanup)
   }
 )
 
