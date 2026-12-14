@@ -1,4 +1,5 @@
 import { mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
@@ -63,6 +64,7 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_project_key: () => {},
       onGameError: () => {},
       onGameExit: () => {},
       onEngineCrash: () => {},
@@ -76,5 +78,55 @@ describe('ProjectRunner', () => {
     await (wrapper.vm as unknown as { run(): Promise<string> }).run()
 
     expect(events).toEqual(['start', 'startGame', 'log printed at the top level'])
+  })
+
+  describe('project key', () => {
+    async function runForKeys(project: GameProject, projectDuringStart?: GameProject) {
+      const keys: string[] = []
+      const currentProject = shallowRef(project)
+      const Host = defineComponent(() => () => h(ProjectRunner, { project: currentProject.value }))
+      const wrapper = mount(Host, {
+        attachTo: document.body,
+        global: { mocks: { $t: (msg: { en: string }) => msg.en } }
+      })
+      disposers.push(() => wrapper.unmount())
+      const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+      Object.assign(runnerWindow, {
+        initEngine: async () => {},
+        initGame: async () => {
+          if (projectDuringStart == null) return
+          currentProject.value = projectDuringStart
+          await nextTick()
+        },
+        xbuilder_set_username: () => {},
+        xbuilder_set_project_key: (key: string) => keys.push(key),
+        onGameError: () => {},
+        onGameExit: () => {},
+        onEngineCrash: () => {},
+        startGame: async () => {}
+      })
+      runnerWindow.dispatchEvent(new Event('runnerReady'))
+      const runner = wrapper.findComponent(ProjectRunner)
+      await (runner.vm as unknown as { run(): Promise<string> }).run()
+      return keys
+    }
+
+    function projectWithKey(key: string | null) {
+      const project = new GameProject('owner', 'name')
+      project.setKey(key)
+      return project
+    }
+
+    it("passes the project's key to the runtime", async () => {
+      expect(await runForKeys(projectWithKey('course:7'))).toEqual(['course:7'])
+    })
+
+    it('keeps the key of the project the run started with', async () => {
+      expect(await runForKeys(projectWithKey('project:42'), projectWithKey('project:43'))).toEqual(['project:42'])
+    })
+
+    it('passes an empty key when the project has none', async () => {
+      expect(await runForKeys(projectWithKey(null))).toEqual([''])
+    })
   })
 })

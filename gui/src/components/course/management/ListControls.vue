@@ -23,6 +23,7 @@ function handleSortByUpdate(value: string | null) {
     <UITextInput
       v-radar="{ name: 'search-input', desc: 'Input to search by title' }"
       class="w-72"
+      color="white"
       clearable
       :value="query"
       :placeholder="placeholder"

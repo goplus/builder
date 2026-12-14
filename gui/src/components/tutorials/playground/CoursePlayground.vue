@@ -184,12 +184,8 @@ useRegisterLoading(loading)
           :project="session.project.project"
           :state="session.editorState"
         >
-          <CodeEditorProvider
-            :monaco="monacoQueryRet.data.value"
-            :api-whitelist="session.apiWhitelist.apis"
-            @ready="session.setCodeEditor($event)"
-          >
-            <GameEditorView :ruler-enabled="session.ruler.enabled" />
+          <CodeEditorProvider :monaco="monacoQueryRet.data.value" @ready="session.setCodeEditor($event)">
+            <GameEditorView />
           </CodeEditorProvider>
         </EditorContextProvider>
       </div>

@@ -100,6 +100,10 @@ export class GenState extends Disposable {
     return this.getGenPos(AssetType.Backdrop, gen)
   }
 
+  get hasUnfinished() {
+    return this.sprites.length > 0 || this.backdrops.length > 0
+  }
+
   async load(files: Files): Promise<void> {
     this.sprites.splice(0).forEach((gen) => gen.dispose())
     this.backdrops.splice(0).forEach((gen) => gen.dispose())

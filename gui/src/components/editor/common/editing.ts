@@ -168,7 +168,7 @@ export class Editing extends Disposable {
   }
 
   constructor(
-    private project: IProject,
+    readonly project: IProject,
     private cloudHelpers: CloudHelpers,
     private localCacheHelper: ILocalCache,
     private isOnline: WatchSource<boolean>,

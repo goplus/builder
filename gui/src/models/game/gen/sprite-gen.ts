@@ -231,10 +231,13 @@ export class SpriteGen extends Disposable {
   private restoreGenImagesTask() {
     const task = this.genImagesTask
     if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
-    this.genImagesPhase.run(async (reporter) => {
-      const { imageUrls } = await task.untilCompleted(reporter)
-      return imageUrls.map((url) => createFileWithUniversalUrl(url))
-    })
+    this.genImagesPhase
+      .run(async (reporter) => {
+        const { imageUrls } = await task.untilCompleted(reporter)
+        return imageUrls.map((url) => createFileWithUniversalUrl(url))
+      })
+      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
+      .catch(() => {})
   }
 
   referenceImage: File | null = null

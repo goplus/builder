@@ -20,3 +20,5 @@ go.work
 
 .idea/
 *.wasm
+/tools/ispx/ispx-imports.json
+/tools/xgoexec-bundle/xgoexec-imports.json

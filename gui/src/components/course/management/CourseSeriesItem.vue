@@ -2,7 +2,9 @@
 import type { CourseSeries } from '@/apis/course-series'
 import { useAsyncComputed } from '@/utils/utils'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg, UITag } from '@/components/ui'
+import { courseSeriesItemHeight } from '@/components/course/card-layout'
 import { courseKindNames } from './kind'
 
 const props = defineProps<{
@@ -16,35 +18,26 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
 })
 </script>
 
-<!-- FIXME: `bg-grey-50` is not taking effect (migrated from legacy code `background: var(--ui-color-grey-50)`) -->
 <template>
   <li
-    class="course-series-item relative h-40 w-58 cursor-pointer overflow-hidden rounded-lg border-2 border-grey-300 bg-grey-50 transition-all duration-200 hover:-translate-y-0.5 hover:border-grey-400 hover:shadow-sm"
+    class="course-series-item relative flex w-58 flex-col overflow-hidden rounded-md border border-grey-400 cursor-pointer transition-shadow duration-200 hover:shadow-sm"
+    :style="{ height: `${courseSeriesItemHeight}px`, backgroundImage: `url(${stageBgUrl})` }"
   >
-    <div v-if="thumbnailUrl != null" class="absolute inset-0">
-      <UIImg class="h-full w-full" :src="thumbnailUrl" size="cover" />
-    </div>
-    <div
-      class="relative h-full flex flex-col items-center justify-center p-5 text-center"
-      :class="{ 'has-thumbnail': thumbnailUrl != null }"
+    <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
+    <UITag
+      class="absolute top-3 left-3 bg-grey-100"
+      :color="courseSeries.kind === 'playground' ? 'primary' : 'default'"
     >
-      <UITag
-        class="absolute top-3 left-3 bg-grey-100"
-        :color="courseSeries.kind === 'playground' ? 'primary' : 'default'"
-      >
-        {{ $t(courseKindNames[courseSeries.kind]) }}
-      </UITag>
+      {{ $t(courseKindNames[courseSeries.kind]) }}
+    </UITag>
+    <div class="h-20 w-full flex-none overflow-hidden bg-grey-100 p-4">
       <h3
-        class="m-0 w-full overflow-hidden text-xl/[1.4] text-ellipsis wrap-break-word line-clamp-2 [text-shadow:0_1px_3px_rgba(0,0,0,0.3)]"
-        :class="thumbnailUrl != null ? 'text-grey-100' : 'text-grey-900'"
+        class="m-0 w-full overflow-hidden whitespace-nowrap text-lg text-title text-ellipsis"
         :title="courseSeries.title"
       >
         {{ courseSeries.title }}
       </h3>
-      <div
-        class="mt-2"
-        :class="thumbnailUrl != null ? 'text-grey-400 [text-shadow:0_1px_2px_rgba(0,0,0,0.3)]' : 'text-grey-600'"
-      >
+      <div class="mt-1 text-sm text-hint-2">
         {{
           $t({
             en: `${courseSeries.courseIDs.length} course${courseSeries.courseIDs.length !== 1 ? 's' : ''}`,

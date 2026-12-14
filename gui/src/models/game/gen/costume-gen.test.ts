@@ -10,7 +10,7 @@ import { Sprite } from '../sprite'
 import { Costume } from '../costume'
 import { createI18n } from '@/utils/i18n'
 import { CostumeGen } from './costume-gen'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
 const i18n = createI18n({ lang: 'en' })
@@ -496,5 +496,37 @@ describe('CostumeGen', () => {
     gen.dispose()
     loaded.dispose()
     project.dispose()
+  })
+
+  it('handles a missing restored task and creates a new task on regenerate', async () => {
+    const project = makeGameProject()
+    const sprite = Sprite.create('TestSprite', '')
+    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'idle', description: 'Standing pose' } })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+    const pending = gen.generate().catch(() => {})
+    let loaded: CostumeGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(1)
+      await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
+      const [config, files] = gen.export()
+      gen.dispose()
+
+      injectTaskNotFound(aigcMock)
+      loaded = CostumeGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      await vi.waitFor(() => expect(loaded!.generateState.status).toBe('failed'))
+      expect(loaded.generateState.error?.userMessage?.zh).toBe('生成造型图片中断，请重试。')
+
+      await loaded.generate()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+      expect(loaded.image).not.toBeNull()
+    } finally {
+      release()
+      gen.dispose()
+      loaded?.dispose()
+      project.dispose()
+      await pending
+    }
   })
 })

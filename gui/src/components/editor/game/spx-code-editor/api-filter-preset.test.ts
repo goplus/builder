@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { nextTick, shallowReactive } from 'vue'
 import { mount } from '@vue/test-utils'
 import { packageSpx } from '@/utils/spx'
 import { GameProject } from '@/models/game/project'
@@ -49,7 +50,8 @@ describe('editor API filter preset resolution', () => {
     const project = new GameProject()
     const history = new History(project)
     const runtime = new Runtime(project)
-    editorContext.state = { project, history, runtime }
+    const state = shallowReactive({ project, history, runtime, apiWhitelist: apis })
+    editorContext.state = state
     const documentBase = new DocumentBase(documentations)
     const codeEditor = new CodeEditor({
       project: new SpxCodeEditorProject(project, history),
@@ -69,7 +71,7 @@ describe('editor API filter preset resolution', () => {
       documentBase,
       presetPackages: { spx: packageSpx }
     } as unknown as CodeEditorParams)
-    const wrapper = mount(CodeEditorInitializer, { props: { codeEditor, apiWhitelist: apis } })
+    const wrapper = mount(CodeEditorInitializer, { props: { codeEditor } })
     try {
       const ctx = {
         textDocument: { id: getTextDocumentId('Lita.spx'), getLineContent: () => '' },
@@ -90,11 +92,15 @@ describe('editor API filter preset resolution', () => {
       expect(await referenceDefinitions()).toEqual(apis == null ? expect.arrayContaining(defaultDefinitions) : expected)
       expect(await completionDefinitions()).toEqual(expected)
 
-      await wrapper.setProps({ apiWhitelist: ['xgo:preset/unknown?Sprite.stepTo'] })
+      state.apiWhitelist = ['xgo:preset/unknown?Sprite.stepTo']
+      // Wait for the whitelist watcher to register the API reference and completion providers.
+      await nextTick()
       expect(await referenceDefinitions()).toEqual([])
       expect(await completionDefinitions()).toEqual([])
 
-      await wrapper.setProps({ apiWhitelist: null })
+      state.apiWhitelist = null
+      // Wait for the whitelist watcher to register the API reference and completion providers.
+      await nextTick()
       expect(await referenceDefinitions()).toEqual(expect.arrayContaining(defaultDefinitions))
       expect(await completionDefinitions()).toEqual(definitions)
     } finally {

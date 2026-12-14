@@ -1,10 +1,12 @@
 import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
 import { Visibility, deleteProject } from '@/apis/project'
+import { capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { GameProject } from '@/models/game/project'
 import type { ProjectSerialized } from '@/models/project'
 import type { Editing } from '@/components/editor/common/editing'
+import type { GenState } from '@/components/editor/game/gen'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from '../ProjectSharingLinkModal.vue'
@@ -102,16 +104,33 @@ export function useModifyProjectName() {
 }
 
 export function usePublishProject() {
+  const { t } = useI18n()
+  const withConfirm = useConfirmDialog()
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
   return async function publishProject(
     /** The project's editable content and its corresponding revision. */
     project: GameProject,
-    editing?: Editing
+    editing?: Editing,
+    genState?: GenState
   ) {
+    if (genState?.hasUnfinished) {
+      await withConfirm({
+        title: t({
+          en: 'Continue publishing before finishing asset generation?',
+          zh: '还有素材未完成生成，要继续发布吗？'
+        }),
+        content: t({
+          en: 'These unfinished assets will be included in the published project.',
+          zh: '这些未完成的素材也会随项目一起发布。'
+        }),
+        cancelText: t({ en: 'Cancel', zh: '取消' }),
+        confirmText: t({ en: 'Continue', zh: '继续发布' })
+      })
+    }
     await invokePublishModal({ project, editing })
-    invokePublishedModal({ project })
+    invokePublishedModal({ project }).catch(capture)
   }
 }
 

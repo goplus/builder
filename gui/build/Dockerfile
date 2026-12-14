@@ -6,9 +6,14 @@ ARG NGINX_BASE_IMAGE=nginx:1.27
 
 ################################################################################
 
+FROM ${NODE_BASE_IMAGE} AS node-base
+
 FROM ${GO_BASE_IMAGE} AS go-builder
 
 ARG GOPROXY
+
+# The WASM build runs Node.js to generate the import manifests.
+COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 COPY tools ./tools
@@ -20,7 +25,7 @@ RUN ./build-wasm.sh
 
 ################################################################################
 
-FROM ${NODE_BASE_IMAGE} AS frontend-builder
+FROM node-base AS frontend-builder
 
 WORKDIR /app/gui
 

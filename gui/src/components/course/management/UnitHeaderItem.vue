@@ -48,7 +48,7 @@ const emit = defineEmits<{
             v-radar="{ name: 'unit-menu', desc: 'Click to open the actions for the unit' }"
             type="neutral"
             size="small"
-            shape="circle"
+            shape="square"
             icon="more"
           />
         </template>

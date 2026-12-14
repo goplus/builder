@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
-import { TaskStatus } from '@/apis/aigc'
+import { TaskStatus, TaskType } from '@/apis/aigc'
 import { createI18n } from '@/utils/i18n'
 import * as imgHelpers from '@/utils/img'
 import * as fileHelpers from '@/models/common/file'
@@ -14,7 +14,7 @@ import { makeGameProject } from '../common/test'
 import type { CostumeGen } from './costume-gen'
 import type { AnimationGen } from './animation-gen'
 import { SpriteGen } from './sprite-gen'
-import { mockSaveFile } from './test-helpers'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 import { mockFile } from '../../common/test'
 
 const aigcMock = setupAigcMock()
@@ -739,5 +739,35 @@ describe('SpriteGen', () => {
     const files = sndFiles(rawConfig)
     const loadedGen = await SpriteGen.load(gen.name, i18n, project, files)
     expect(loadedGen.referenceImage?.name).toBe(localFile.name)
+  })
+
+  it('handles a missing restored image task and creates a new task on regenerate', async () => {
+    const project = makeGameProject()
+    const gen = new SpriteGen(i18n, project, { settings: { name: 'Hero', description: 'Brave knight' } })
+    const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+    const pending = gen.genImages().catch(() => {})
+    let loaded: SpriteGen | null = null
+    try {
+      await aigcMock.waitForTaskCount(1)
+      await flushPromises()
+      const [firstTaskId] = [...aigcMock.tasks.keys()]
+      const files = sndFiles(gen.export())
+      gen.dispose()
+
+      injectTaskNotFound(aigcMock)
+      loaded = await SpriteGen.load(gen.name, i18n, project, files)
+      await vi.waitFor(() => expect(loaded!.imagesGenState.status).toBe('failed'))
+      expect(loaded.imagesGenState.error?.userMessage?.zh).toBe('生成角色图片中断，请重试。')
+
+      const images = await loaded.genImages()
+      expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+      expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+      expect(images).toHaveLength(4)
+    } finally {
+      release()
+      gen.dispose()
+      loaded?.dispose()
+      await pending
+    }
   })
 })

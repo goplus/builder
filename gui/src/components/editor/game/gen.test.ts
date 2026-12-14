@@ -127,4 +127,28 @@ describe('GenState', () => {
       expect(backdropGens[2].settings.name).toBe('castle3')
     })
   })
+
+  describe('hasUnfinished', () => {
+    it('tracks unfinished sprite and backdrop generations', () => {
+      const i18n = createI18n({ lang: 'en' })
+      const project = makeGameProject()
+      const genState = new GenState(i18n, project)
+
+      expect(genState.hasUnfinished).toBe(false)
+
+      const spriteGen = new SpriteGen(i18n, project, { settings: { name: 'Hero' } })
+      genState.addSprite(spriteGen)
+      expect(genState.hasUnfinished).toBe(true)
+
+      genState.removeSprite(spriteGen.id)
+      expect(genState.hasUnfinished).toBe(false)
+
+      const backdropGen = new BackdropGen(i18n, project, { settings: { name: 'Forest' } })
+      genState.addBackdrop(backdropGen)
+      expect(genState.hasUnfinished).toBe(true)
+
+      genState.removeBackdrop(backdropGen.id)
+      expect(genState.hasUnfinished).toBe(false)
+    })
+  })
 })

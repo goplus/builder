@@ -103,7 +103,13 @@ function makeHarness() {
   const editorRuntime = new Runtime(project.project)
   const editing = shallowReactive({ dirty: false, resetDirty: vi.fn() })
   editing.resetDirty.mockImplementation(() => (editing.dirty = false))
-  const editorState = { runtime: editorRuntime, editing, dispose: vi.fn() } as unknown as EditorState
+  const editorState = {
+    runtime: editorRuntime,
+    editing,
+    dispose: vi.fn(),
+    setAPIWhitelist: vi.fn(),
+    setRulerEnabled: vi.fn()
+  } as unknown as EditorState
   const { session, controller: copilot } = makeCopilot()
   const presentation = {
     showPrelude: vi.fn().mockResolvedValue(undefined),
@@ -223,10 +229,10 @@ describe('PlaygroundCourseSession', () => {
     const apis = ['xgo:preset/spx?Sprite.stepTo#0', 'xgo:preset/unknown?Sprite.turn']
 
     await filterAPIs({ apis })
-    expect(harness.courseSession.apiWhitelist.apis).toEqual(apis)
+    expect(harness.editorState.setAPIWhitelist).toHaveBeenLastCalledWith(apis)
 
     await filterAPIs({ apis: [] })
-    expect(harness.courseSession.apiWhitelist.apis).toEqual([])
+    expect(harness.editorState.setAPIWhitelist).toHaveBeenLastCalledWith([])
   })
 
   it('observes new starts without replaying the runtime already running at subscription', async () => {
@@ -490,16 +496,16 @@ describe('PlaygroundCourseSession', () => {
     })
   })
 
-  it('updates ruler availability in the session', async () => {
+  it('updates ruler availability on the editor state', async () => {
     const harness = makeHarness()
     const { editor_ruler_disable: disable, editor_ruler_enable: enable } =
       harness.getExecutorOptions().framework?.capabilities ?? {}
     if (enable == null || disable == null) throw new Error('ruler capabilities not found')
 
     await enable(null)
-    expect(harness.courseSession.ruler.enabled).toBe(true)
+    expect(harness.editorState.setRulerEnabled).toHaveBeenLastCalledWith(true)
     await disable(null)
-    expect(harness.courseSession.ruler.enabled).toBe(false)
+    expect(harness.editorState.setRulerEnabled).toHaveBeenLastCalledWith(false)
   })
 
   it('disposes the program on failure without disposing the session', async () => {
@@ -673,8 +679,8 @@ describe('PlaygroundCourseSession', () => {
     await capabilities.editor_codeEditor_filterAPIs({ apis: ['xgo:preset/spx?Sprite.stepTo'] })
     await capabilities.editor_ruler_enable(null)
     await capabilities.course_complete(null)
-    expect(harness.courseSession.apiWhitelist.apis).toEqual(['xgo:preset/spx?Sprite.stepTo'])
-    expect(harness.courseSession.ruler.enabled).toBe(true)
+    expect(harness.editorState.setAPIWhitelist).toHaveBeenLastCalledWith(['xgo:preset/spx?Sprite.stepTo'])
+    expect(harness.editorState.setRulerEnabled).toHaveBeenLastCalledWith(true)
     harness.courseSession.dispose()
     harness.courseSession.dispose()
     expect(harness.courseSession.codeEditor).toBeNull()
