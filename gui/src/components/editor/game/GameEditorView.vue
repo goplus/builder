@@ -32,7 +32,8 @@
       desc: `Main editor panel for editing ${selected.type}`
     }"
     class="relative flex-[1_1_0] min-w-0 flex flex-col overflow-visible!"
-    :style="paneLayout == null ? null : { minWidth: `${paneLayout.minCodeWidth}px` }"
+    :class="{ 'min-h-[max(20rem,45vh)] [contain:size]': paneLayout?.stacked === true }"
+    :style="paneLayout == null || paneLayout.stacked ? null : { minWidth: `${paneLayout.minCodeWidth}px` }"
   >
     <!--
       TODO: optimize performance for switching between editors, which corresponds to selection change.
@@ -56,7 +57,7 @@
     />
     <EditorPlaceholder v-else />
     <div
-      v-if="paneLayout != null"
+      v-if="paneLayout != null && !paneLayout.stacked"
       v-radar="{
         name: 'editor-pane-resize-handle',
         label: $t({ en: 'Resize code and preview panels', zh: '调整代码与预览区域宽度' }),
@@ -91,12 +92,14 @@
     :class="{
       'resizable-preview': paneLayout != null,
       'order-first': paneLayout != null,
-      '[contain:size]': paneLayout != null,
+      '[contain:size]': paneLayout != null && !paneLayout.stacked,
+      'stacked-preview': paneLayout?.stacked,
       'pointer-events-none': drag != null
     }"
     :style="{
       width: `${paneLayout?.previewWidth ?? defaultPreviewWidth}px`,
-      '--sprite-columns': paneLayout?.spriteColumns
+      '--sprite-columns': paneLayout?.spriteColumns,
+      '--asset-panels-width': paneLayout?.stacked ? `${defaultPreviewWidth}px` : undefined
     }"
   >
     <EditorPreview :standalone="standalone" :resizable="paneLayout != null" />
@@ -197,3 +200,25 @@ function handleSpriteSelect(spriteId: string | null) {
   editorCtx.state.selectSprite(spriteId)
 }
 </script>
+
+<style scoped>
+.stacked-preview {
+  flex-flow: row wrap;
+  align-items: stretch;
+}
+
+.stacked-preview > :deep(.editor-preview) {
+  flex: 1 1 15rem;
+  min-width: 0;
+  max-height: none;
+}
+
+.stacked-preview > :deep(:not(.editor-preview)) {
+  flex: 0 1 var(--asset-panels-width);
+  min-width: 0;
+}
+
+.stacked-preview > :deep(*) {
+  height: clamp(14rem, 35vh, 21rem);
+}
+</style>

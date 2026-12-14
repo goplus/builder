@@ -18,7 +18,17 @@ export function getClassicPaneLayout(
   preferredCodeWidth: number | null
 ) {
   if (viewport.width * 3 !== viewport.height * 4) return null
-  const availableWidth = Math.max(containerWidth - 16, defaultPreviewWidth + minSidebarWidth + minEditorWidthWithTools)
+  const availableWidth = containerWidth - 16
+  if (availableWidth < defaultPreviewWidth + minSidebarWidth + minEditorWidthWithTools) {
+    return {
+      stacked: true,
+      previewWidth: containerWidth,
+      codeWidth: containerWidth,
+      minCodeWidth: containerWidth,
+      maxCodeWidth: containerWidth,
+      spriteColumns: minColumns
+    }
+  }
   const maxCodeWidth = availableWidth - defaultPreviewWidth
   const minCodeWidth = Math.max(
     availableWidth - maxPreviewWidth,
@@ -27,5 +37,5 @@ export function getClassicPaneLayout(
   const codeWidth = clamp(preferredCodeWidth ?? maxCodeWidth, minCodeWidth, maxCodeWidth)
   const previewWidth = availableWidth - codeWidth
   const spriteColumns = Math.floor((previewWidth - fixedWidth + cardGap) / columnStep)
-  return { minCodeWidth, maxCodeWidth, codeWidth, previewWidth, spriteColumns }
+  return { stacked: false, minCodeWidth, maxCodeWidth, codeWidth, previewWidth, spriteColumns }
 }

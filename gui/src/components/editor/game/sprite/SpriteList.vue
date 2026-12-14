@@ -146,6 +146,11 @@ const handleSpriteGenClick = useMessageHandle(
   column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 6px);
 }
 
+.stacked-preview .sprite-grid {
+  grid-template-columns: repeat(auto-fill, 72px);
+  column-gap: 6px;
+}
+
 @supports selector(::-webkit-scrollbar) {
   .resizable-preview .sprite-grid {
     scrollbar-width: auto;
@@ -156,7 +161,8 @@ const handleSpriteGenClick = useMessageHandle(
   }
 
   .resizable-preview .sprite-grid::-webkit-scrollbar-thumb {
-    background: var(--ui-color-grey-500);
+    border-inline: 2px solid transparent;
+    background: var(--ui-color-grey-500) padding-box;
     border-radius: 4px;
   }
 }

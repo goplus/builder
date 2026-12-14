@@ -30,8 +30,21 @@ describe('4:3 editor pane layout', () => {
     expect(getClassicPaneLayout(1000, classic, 900)).toMatchObject({ codeWidth: 488, previewWidth: 496 })
   })
 
-  it('keeps five sprite cards and usable code controls when the window cannot fit both panes', () => {
-    expect(getClassicPaneLayout(720, classic, null)).toMatchObject({ codeWidth: 416, previewWidth: 496 })
+  it.each([768, 868, 927])('stacks the five-column preview above the full-width code pane at %ipx', (width) => {
+    expect(getClassicPaneLayout(width, classic, 600)).toMatchObject({
+      stacked: true,
+      codeWidth: width,
+      previewWidth: width,
+      spriteColumns: 5
+    })
+  })
+
+  it('uses side-by-side panes as soon as both fit', () => {
+    expect(getClassicPaneLayout(928, classic, null)).toMatchObject({
+      stacked: false,
+      codeWidth: 416,
+      previewWidth: 496
+    })
   })
 
   it.each([

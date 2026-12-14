@@ -81,7 +81,8 @@ describe('Simple Mode code editing', () => {
 
 describe('4:3 preview controls', () => {
   it('limits the resizable layout to the standalone default editor', async () => {
-    const size = vi.spyOn(dom, 'useContentSize').mockReturnValue(ref({ width: 1248, height: 728 }))
+    const contentSize = ref({ width: 1248, height: 728 })
+    const size = vi.spyOn(dom, 'useContentSize').mockReturnValue(contentSize)
     try {
       const { wrapper, state } = mountEditor('default')
       const separator = () => wrapper.find('[role="separator"]')
@@ -91,6 +92,16 @@ describe('4:3 preview controls', () => {
       await separator().trigger('keydown', { key: 'Home' })
       expect(separator().attributes('aria-valuenow')).toBe('536')
       expect(separator().attributes('aria-valuemin')).toBe('536')
+      contentSize.value.width = 868
+      // Wait for the preview to stack above the full-width editor.
+      await nextTick()
+      expect(wrapper.find('.stacked-preview').exists()).toBe(true)
+      expect(separator().exists()).toBe(false)
+      expect(wrapper.getComponent({ name: 'SpriteEditor' }).attributes('pane-width')).toBe('868')
+      contentSize.value.width = 1248
+      // Restoring sufficient width also restores the previously selected split.
+      await nextTick()
+      expect(separator().attributes('aria-valuenow')).toBe('536')
       await separator().trigger('keydown', { key: 'End' })
       expect(separator().attributes('aria-valuenow')).toBe('736')
       expect(separator().attributes('aria-valuemax')).toBe('736')

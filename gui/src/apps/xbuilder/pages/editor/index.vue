@@ -3,7 +3,7 @@
     <header class="flex-none">
       <EditorNavbar :project="state?.project ?? null" :state="state" standalone />
     </header>
-    <main class="flex-[1_1_0] flex gap-xl p-4 pt-2">
+    <main class="flex-[1_1_0] flex gap-xl p-4 pt-2 has-[>.stacked-preview]:flex-col">
       <UIDetailedLoading v-if="allQueryRet.isLoading.value" :percentage="allQueryRet.progress.value.percentage">
         <span>{{ $t(allQueryRet.progress.value.desc ?? { en: 'Loading...', zh: '加载中...' }) }}</span>
       </UIDetailedLoading>
