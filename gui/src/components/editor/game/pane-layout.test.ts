@@ -30,6 +30,17 @@ describe('4:3 editor pane layout', () => {
     expect(getClassicPaneLayout(1000, classic, 900)).toMatchObject({ codeWidth: 488, previewWidth: 496 })
   })
 
+  it.each([
+    [574, 6],
+    [652, 7],
+    [730, 8],
+    [808, 9]
+  ])('fits %ipx of preview width with %i columns at the breakpoint', (previewWidth, columns) => {
+    const codeWidth = 1408 - 16 - previewWidth
+    expect(getClassicPaneLayout(1408, classic, codeWidth + 1)?.spriteColumns).toBe(columns - 1)
+    expect(getClassicPaneLayout(1408, classic, codeWidth)?.spriteColumns).toBe(columns)
+  })
+
   it.each([768, 868, 927])('stacks the five-column preview above the full-width code pane at %ipx', (width) => {
     expect(getClassicPaneLayout(width, classic, 600)).toMatchObject({
       stacked: true,

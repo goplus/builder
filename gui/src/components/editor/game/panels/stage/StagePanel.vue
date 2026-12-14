@@ -1,10 +1,10 @@
 <template>
-  <section class="h-full flex flex-col overflow-hidden">
-    <UICardHeader class="h-11 w-20 justify-center">
+  <section class="stage-panel h-full flex flex-col overflow-hidden">
+    <UICardHeader class="h-11 w-20 max-w-full justify-center">
       {{ $t({ en: 'Stage', zh: '舞台' }) }}
     </UICardHeader>
     <main class="flex-[1_1_0] flex flex-col items-center">
-      <div class="flex-none p-3">
+      <div class="flex-none p-(--stage-inset)">
         <div
           v-radar="{ name: 'stage-overview', desc: 'Overview of the stage, click to view stage details' }"
           class="relative h-14 w-14 cursor-pointer flex items-center justify-center rounded-md border border-grey-400 transition-colors"
@@ -16,7 +16,7 @@
       </div>
       <UIDivider class="w-10" />
       <div class="scroll-container w-full flex-[1_0_72px] overflow-y-auto">
-        <div class="flex flex-col items-start gap-2">
+        <div class="stage-entries flex flex-col items-start gap-2">
           <button
             v-radar="{
               name: 'backdrops-quick-entry',
@@ -92,8 +92,27 @@ transition-colors hover:bg-grey-300'
 </script>
 
 <style scoped>
+.stage-panel {
+  --stage-inset: 12px;
+}
+
+.resizable-preview .stage-panel {
+  --stage-inset: 8px;
+  width: 72px;
+}
+
 .scroll-container {
-  padding: 12px 0 12px 12px; /* no right padding to allow optional scrollbar */
+  padding-block: var(--stage-inset);
+  padding-inline-start: var(--stage-inset);
   scrollbar-width: thin;
+}
+
+.resizable-preview .scroll-container {
+  padding-inline-start: 0;
+}
+
+.resizable-preview .stage-entries {
+  /* Leave room for the scrollbar beside the 56px buttons. */
+  margin-inline-start: clamp(0px, 100% - 56px, var(--stage-inset));
 }
 </style>

@@ -143,7 +143,7 @@ const handleSpriteGenClick = useMessageHandle(
   padding-inline: 0;
   scrollbar-gutter: stable both-edges;
   /* Preserve the card count if native scrollbars need more than the 8px inset. */
-  column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 6px);
+  column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 8px);
 }
 
 .stacked-preview .sprite-grid {

@@ -3,14 +3,14 @@ import type { ViewportSize } from '@/models/game/project'
 import { defaultSidebarWidth, minEditorWidthWithTools, minSidebarWidth } from '@/components/xgo-code-editor/layout'
 
 const cardWidth = 72
-const cardGap = 6
 const minColumns = 5
 const maxColumns = 9
 // Stage, panel gap, and the sprite list's two 8px insets.
-const fixedWidth = 80 + 16 + 2 * 8
-const columnStep = cardWidth + cardGap
-export const defaultPreviewWidth = fixedWidth + minColumns * columnStep - cardGap
-const maxPreviewWidth = fixedWidth + maxColumns * columnStep - cardGap
+const fixedWidth = 72 + 16 + 2 * 8
+// Start with 8px between cards. Each additional column needs a card and a 6px gap.
+export const defaultPreviewWidth = fixedWidth + minColumns * cardWidth + (minColumns - 1) * 8
+const columnStep = cardWidth + 6
+const maxPreviewWidth = defaultPreviewWidth + (maxColumns - minColumns) * columnStep
 
 export function getClassicPaneLayout(
   containerWidth: number,
@@ -36,6 +36,6 @@ export function getClassicPaneLayout(
   )
   const codeWidth = clamp(preferredCodeWidth ?? maxCodeWidth, minCodeWidth, maxCodeWidth)
   const previewWidth = availableWidth - codeWidth
-  const spriteColumns = Math.floor((previewWidth - fixedWidth + cardGap) / columnStep)
+  const spriteColumns = minColumns + Math.floor((previewWidth - defaultPreviewWidth) / columnStep)
   return { stacked: false, minCodeWidth, maxCodeWidth, codeWidth, previewWidth, spriteColumns }
 }
