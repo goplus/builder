@@ -1,12 +1,9 @@
 <template>
-  <nav
-    v-radar="{ name: 'navbar', desc: 'Top navigation bar' }"
-    class="w-full flex justify-center text-grey-1000 [--navbar-content-width:77.5rem] desktop-large:[--navbar-content-width:93.25rem]"
-  >
+  <nav v-radar="{ name: 'navbar', desc: 'Top navigation bar' }" class="w-full flex justify-center text-grey-1000">
     <div
       class="h-12 w-full flex items-stretch justify-between gap-3"
       :class="{
-        'max-w-(--navbar-content-width)': centered,
+        'max-w-310 desktop-large:max-w-373': centered,
         'max-tablet:h-auto max-tablet:flex-wrap max-tablet:gap-0 max-tablet:[&>div]:h-12 max-tablet:[&>div]:basis-auto':
           standaloneEditor
       }"
@@ -21,7 +18,7 @@
       <div
         class="basis-[30%] flex items-center justify-end"
         :class="{
-          'community-aligned-actions max-tablet:ml-auto': standaloneEditor,
+          'pr-1 max-tablet:ml-auto': standaloneEditor,
           'mr-2': !centered && !standaloneEditor
         }"
       >
@@ -48,7 +45,7 @@ withDefaults(
      * - We center the navbar content for community pages
      */
     centered?: boolean
-    /** Keep the editor tools full-width and align the account actions with the community navbar. */
+    /** Use the full-width standalone editor layout. */
     standaloneEditor?: boolean
   }>(),
   {
@@ -58,9 +55,3 @@ withDefaults(
 
 const signedIn = useSignedIn()
 </script>
-
-<style scoped>
-.community-aligned-actions {
-  padding-right: max(0px, (100% - var(--navbar-content-width)) / 2);
-}
-</style>
