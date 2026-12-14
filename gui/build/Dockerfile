@@ -31,9 +31,9 @@ WORKDIR /app/gui
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ../
 COPY gui/package.json .
-COPY tools/hosthttp ../tools/hosthttp
-COPY tools/spxls ../tools/spxls
-COPY tools/tutorial ../tools/tutorial
+COPY tools/hosthttp/package.json ../tools/hosthttp/
+COPY tools/spxls/package.json ../tools/spxls/
+COPY tools/tutorial/package.json ../tools/tutorial/
 COPY gui/public ./public
 COPY gui/link-spx.sh .
 COPY gui/build-tutorial-books.sh .
@@ -43,7 +43,9 @@ ENV npm_config_registry=${NPM_CONFIG_REGISTRY}
 RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY gui .
-COPY tools/tsconfig.json ../tools/tsconfig.json
+COPY tools/hosthttp/host.ts ../tools/hosthttp/
+COPY tools/spxls ../tools/spxls
+COPY tools/tutorial ../tools/tutorial
 COPY docs ../docs
 COPY tutorial ../tutorial
 # Copy assets (with wasm)
