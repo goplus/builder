@@ -126,30 +126,14 @@ const handleSpriteGenClick = useMessageHandle(
 
 <style scoped>
 .sprite-list {
-  flex: 1 0 112px; /* 112px: 1 row of sprite items height */
-  padding: 12px 0 12px 12px; /* no right padding to allow optional scrollbar */
-  scrollbar-width: thin;
-}
-
-.compact-sprites .sprite-list {
-  --editor-sprite-thumbnail-size: 40px;
-  --editor-sprite-thumbnail-margin: 2px 4px;
   flex: 1 1 96px; /* 72px card and 12px padding above and below */
   column-gap: 6px;
   padding: 12px 8px;
+  scrollbar-width: thin;
 }
 
-.compact-sprites .sprite-list :deep(> .ui-block-item) {
-  --block-item-size: 72px;
-}
-
-.compact-sprites .sprite-list :deep(> .ui-block-item-active) {
+.sprite-list :deep(> .ui-block-item-active) {
   z-index: 1;
-}
-
-.compact-sprites .sprite-list :deep(.gen-item .preview-wrapper) {
-  width: 44px;
-  height: 41px;
 }
 
 /* Shadow-like effect */

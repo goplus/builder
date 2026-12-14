@@ -49,7 +49,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <ul v-if="selector != null" class="w-94 max-h-70 flex-none flex flex-wrap content-start gap-2 overflow-y-auto">
+  <ul v-if="selector != null" class="w-78 max-h-70 flex-none flex flex-wrap content-start gap-2 overflow-y-auto">
     <component
       :is="itemRenderer"
       v-for="item in items"

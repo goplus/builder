@@ -85,6 +85,7 @@
       <UIButton
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+        class="mr-3"
         type="white"
         icon="publish"
         :disabled="!isOnline"

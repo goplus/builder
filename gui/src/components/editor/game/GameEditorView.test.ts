@@ -86,10 +86,8 @@ describe('4:3 preview controls', () => {
       const { wrapper, state } = mountEditor('default')
       const separator = () => wrapper.find('[role="separator"]')
       expect(separator().exists()).toBe(false)
-      expect(wrapper.find('.compact-sprites').exists()).toBe(false)
       await wrapper.setProps({ standalone: true })
       expect(separator().attributes('aria-valuenow')).toBe('736')
-      expect(wrapper.find('.compact-sprites').exists()).toBe(true)
       await separator().trigger('keydown', { key: 'Home' })
       expect(separator().attributes('aria-valuenow')).toBe('384')
       for (const mode of ['map', 'simple']) {

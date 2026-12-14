@@ -82,7 +82,6 @@
     ref="previewPane"
     class="min-w-0 flex flex-none flex-col gap-xl"
     :class="{
-      'compact-sprites': standalone,
       'order-first': paneLayout != null,
       '[contain:size]': paneLayout != null,
       'pointer-events-none': drag != null

@@ -75,7 +75,7 @@ withDefaults(
   }
 
   .ui-block-item.ui-block-item-medium {
-    --block-item-size: 88px;
+    --block-item-size: 72px;
   }
 
   .ui-block-item.ui-block-item-large {

@@ -19,16 +19,11 @@ const item = computed(() => {
   }
   return findItem
 })
-
-const imgStyle = {
-  height: '60px',
-  width: '60px'
-}
 </script>
 
 <template>
   <UIBlockItem size="medium">
-    <UIImg :style="imgStyle" :src="getSpxEffectImage(item.name)" />
+    <UIImg class="mt-0.5 mb-1 h-10 w-10" :src="getSpxEffectImage(item.name)" />
     <UIBlockItemTitle size="medium" :title="$t(item.text)">
       {{ $t(item.text) }}
     </UIBlockItemTitle>
