@@ -16,8 +16,8 @@ export interface HostHTTPResponse {
   status: number;
   /** Browser-visible response headers with lowercase names. */
   headers: Record<string, string>;
-  /** Response body as text. */
-  body: string;
+  /** Response text, or null if reading the body failed. */
+  body: string | null;
 }
 
 export interface HostHTTPTransport {
@@ -36,6 +36,8 @@ export interface HostHTTPTransport {
 
 /** Host configuration for one API service. */
 export interface HostHTTPOptions {
+  /** Aborting this signal disposes the transport, canceling pending requests and rejecting future ones. */
+  signal?: AbortSignal;
   /** Base URL whose `href` is concatenated with each allowed path. */
   baseUrl: URL;
   /** Adds authentication headers and returns the secret values to check for in responses. */
@@ -58,6 +60,7 @@ export interface HostHTTPOptions {
 
 /** Creates a transport scoped to the host's configured requests. */
 export function createHostHTTPTransport({
+  signal: transportSignal,
   baseUrl,
   authenticate,
   allowedRequests,
@@ -92,10 +95,12 @@ export function createHostHTTPTransport({
       if (body != null && !headers.has("Content-Type")) {
         headers.set("Content-Type", "application/json");
       }
+      if (transportSignal != null) {
+        signal = AbortSignal.any([transportSignal, signal]);
+      }
       const secrets = await authenticateRequest(authenticate, headers, signal);
       if (signal.aborted) throw new Error("HTTP request canceled");
       let response: Response;
-      let responseBody: string;
       try {
         response = await fetch(url, {
           method,
@@ -105,18 +110,20 @@ export function createHostHTTPTransport({
           redirect: "error",
           credentials: "omit",
         });
-        responseBody = await response.text();
       } catch {
         if (signal.aborted) throw new Error("HTTP request canceled");
         throw new Error("HTTP request failed");
       }
+
+      const responseBody = await response.text().catch(() => null);
+      if (signal.aborted) throw new Error("HTTP request canceled");
 
       const entries = Array.from(response.headers.entries());
       if (
         secrets.some(
           (secret) =>
             secret !== "" &&
-            (responseBody.includes(secret) ||
+            (responseBody?.includes(secret) ||
               entries.some(
                 ([name, value]) =>
                   name.includes(secret) || value.includes(secret),

@@ -70,13 +70,18 @@ func (t *wasmTransport) request(ctx context.Context, path string, body []byte, r
 			Msg  string `json:"msg"`
 		}
 		err := fmt.Errorf("AI interaction request failed with HTTP status %d", resp.StatusCode)
-		if json.Unmarshal([]byte(resp.Body), &apiError) == nil && apiError.Code/100 == resp.StatusCode && apiError.Msg != "" {
+		if resp.Body == nil {
+			err = fmt.Errorf("%w: failed to read response body", err)
+		} else if json.Unmarshal([]byte(*resp.Body), &apiError) == nil && apiError.Code/100 == resp.StatusCode && apiError.Msg != "" {
 			err = fmt.Errorf("%w (code %d): %s", err, apiError.Code, apiError.Msg)
 		}
 		return classifyResponseError(resp.StatusCode, retryAfter, err)
 	}
 
-	decoder := json.NewDecoder(strings.NewReader(resp.Body))
+	if resp.Body == nil {
+		return fmt.Errorf("failed to read response body")
+	}
+	decoder := json.NewDecoder(strings.NewReader(*resp.Body))
 	decoder.UseNumber()
 	if err := decoder.Decode(result); err != nil {
 		return fmt.Errorf("failed to unmarshal response json: %w", err)

@@ -356,6 +356,7 @@ async function runInternal(ctrl: AbortController) {
 
     if (aiDescription != null) {
       const transport = createHostHTTPTransport({
+        signal: ctrl.signal,
         baseUrl: client.urlFor('/ai-interaction'),
         async authenticate(headers) {
           const token = await signedIn.ensureAccessToken()

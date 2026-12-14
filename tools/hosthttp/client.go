@@ -28,7 +28,8 @@ type Request struct {
 type Response struct {
 	StatusCode int
 	Headers    map[string]string
-	Body       string
+	// Body is nil if reading the response body failed.
+	Body *string
 }
 
 func NewClient(transport js.Value) *Client {
@@ -106,9 +107,12 @@ func readResponse(value js.Value) Response {
 		name := keys.Index(i).String()
 		headers[name] = headerObject.Get(name).String()
 	}
-	return Response{
+	resp := Response{
 		StatusCode: value.Get("status").Int(),
 		Headers:    headers,
-		Body:       value.Get("body").String(),
 	}
+	if body := value.Get("body"); !body.IsNull() {
+		resp.Body = new(body.String())
+	}
+	return resp
 }

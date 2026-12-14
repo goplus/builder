@@ -49,10 +49,8 @@ function spxLogLine(msg: string) {
 }
 
 describe('ProjectRunner', () => {
-  it.each([null, ''])('forwards the backend 401 when the access token is %j', async (token) => {
-    ensureAccessToken.mockResolvedValueOnce(token)
-    const body = '{"code":40100,"msg":"Unauthorized"}'
-    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(new Response(body, { status: 401 }))
+  async function startAIRunner() {
+    const fetch = vi.fn<typeof globalThis.fetch>()
     const project = new GameProject()
     project.stage.setCode('var player ai.Player')
     vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A test game')
@@ -74,20 +72,59 @@ describe('ProjectRunner', () => {
       onGameError: () => {},
       onGameExit: () => {},
       onEngineCrash: () => {},
-      startGame: async () => {}
+      startGame: async () => {},
+      stopGame: async () => {}
     })
     runnerWindow.dispatchEvent(new Event('runnerReady'))
-    await (wrapper.vm as unknown as { run(): Promise<string> }).run()
+    const runner = wrapper.vm as unknown as { run(): Promise<string>; stop(): Promise<void> }
+    await runner.run()
     const transport = setTransport.mock.calls[0][0]
     if (transport == null) throw new Error('AI transport expected')
 
     vi.stubGlobal('fetch', fetch)
     disposers.push(() => vi.unstubAllGlobals())
+    return { transport, fetch, wrapper, runner, setTransport }
+  }
+
+  it.each([null, ''])('forwards the backend 401 when the access token is %j', async (token) => {
+    ensureAccessToken.mockResolvedValueOnce(token)
+    const body = '{"code":40100,"msg":"Unauthorized"}'
+    const { transport, fetch } = await startAIRunner()
+    fetch.mockResolvedValueOnce(new Response(body, { status: 401 }))
     const result = await transport.request({ method: 'POST', path: '/turns', body: '{}' }, new AbortController().signal)
 
     expect(result).toMatchObject({ status: 401, body })
     expect(fetch.mock.calls[0][0]).toBe('https://api.test/ai-interaction/turns')
     expect(new Headers(fetch.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+  })
+
+  it.each(['unmount', 'rerun'])('cancels host requests on %s without a WASM abort', async (action) => {
+    const { transport, fetch, wrapper, runner, setTransport } = await startAIRunner()
+    const signal = new AbortController().signal
+    const request = { method: 'POST', path: '/turns', body: '{}' }
+    fetch.mockImplementationOnce(async (_, init) => {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    })
+    const pending = transport.request(request, signal)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    if (action === 'unmount') wrapper.unmount()
+    else await runner.stop()
+
+    expect(signal.aborted).toBe(false)
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    await expect(pending).rejects.toThrow('HTTP request canceled')
+    await expect(transport.request(request, signal)).rejects.toThrow('HTTP request canceled')
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    if (action === 'rerun') {
+      await runner.run()
+      const next = setTransport.mock.calls[1][0]
+      if (next == null) throw new Error('AI transport expected')
+      fetch.mockResolvedValueOnce(new Response('{}'))
+      expect((await next.request(request, signal)).status).toBe(200)
+    }
   })
 
   it('emits start before starting the game, so the logs the game prints while starting come after it', async () => {
