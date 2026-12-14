@@ -54,7 +54,7 @@ type RunnerFiles = {
 
 interface RunnerIframeWindow extends Window {
   xbuilder_set_ai_interaction_transport: (transport: HostHTTPTransport | null) => void
-  xbuilder_set_ai_description: (description: string) => void
+  xbuilder_set_ai_description: (description: string | null) => void
   /** Set the current logged-in username, injected into the spx runtime before running. */
   xbuilder_set_username: (username: string) => void
   /** Set the key of the project being run, injected into the spx runtime before running. Empty for none. */
@@ -354,6 +354,7 @@ async function runInternal(ctrl: AbortController) {
 
     await uiUpdated(ctrl.signal)
 
+    iframeWindow.xbuilder_set_ai_description(aiDescription)
     if (aiDescription != null) {
       const transport = createHostHTTPTransport({
         signal: ctrl.signal,
@@ -369,7 +370,6 @@ async function runInternal(ctrl: AbortController) {
           { method: 'POST', path: '/archives' }
         ]
       })
-      iframeWindow.xbuilder_set_ai_description(aiDescription)
       iframeWindow.xbuilder_set_ai_interaction_transport(transport)
     } else {
       iframeWindow.xbuilder_set_ai_interaction_transport(null)

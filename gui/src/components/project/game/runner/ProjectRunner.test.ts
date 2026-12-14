@@ -61,12 +61,13 @@ describe('ProjectRunner', () => {
     })
     disposers.push(() => wrapper.unmount())
     const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+    const setDescription = vi.fn<(description: string | null) => void>()
     const setTransport = vi.fn<(transport: HostHTTPTransport | null) => void>()
     Object.assign(runnerWindow, {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
-      xbuilder_set_ai_description: () => {},
+      xbuilder_set_ai_description: setDescription,
       xbuilder_set_ai_interaction_transport: setTransport,
       xbuilder_set_project_key: () => {},
       onGameError: () => {},
@@ -83,8 +84,18 @@ describe('ProjectRunner', () => {
 
     vi.stubGlobal('fetch', fetch)
     disposers.push(() => vi.unstubAllGlobals())
-    return { transport, fetch, wrapper, runner, setTransport }
+    return { transport, fetch, wrapper, runner, setTransport, setDescription }
   }
+
+  it('clears the AI description and transport when the next project does not use AI', async () => {
+    const { wrapper, runner, setDescription, setTransport } = await startAIRunner()
+    await runner.stop()
+    await wrapper.setProps({ project: new GameProject() })
+    await runner.run()
+
+    expect(setDescription.mock.calls).toEqual([['A test game'], [null]])
+    expect(setTransport).toHaveBeenNthCalledWith(2, null)
+  })
 
   it.each([null, ''])('forwards the backend 401 when the access token is %j', async (token) => {
     ensureAccessToken.mockResolvedValueOnce(token)
@@ -144,6 +155,7 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: () => {},
       xbuilder_set_ai_interaction_transport: () => {},
       xbuilder_set_project_key: () => {},
       onGameError: () => {},
@@ -180,6 +192,7 @@ describe('ProjectRunner', () => {
           await nextTick()
         },
         xbuilder_set_username: () => {},
+        xbuilder_set_ai_description: () => {},
         xbuilder_set_ai_interaction_transport: () => {},
         xbuilder_set_project_key: (key: string) => keys.push(key),
         onGameError: () => {},

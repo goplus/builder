@@ -38,14 +38,15 @@ func XGot_Player_XGox_OnCmd[T any](p *Player, handler func(cmd T) error) {
 	return nil
 }
 
-// setAIDescription sets [aiDescription] from JavaScript.
-func setAIDescription(this js.Value, args []js.Value) any {
-	if len(args) > 0 {
-		aiDescription := args[0].String()
-		ai.SetDefaultKnowledgeBase(map[string]any{
-			"AI-generated descriptive summary of the game world": aiDescription,
-		})
+// setAIDescription sets or clears the default knowledge base for the next game.
+func setAIDescription(_ js.Value, args []js.Value) any {
+	if len(args) == 0 || args[0].IsNull() {
+		ai.SetDefaultKnowledgeBase(nil)
+		return nil
 	}
+	ai.SetDefaultKnowledgeBase(map[string]any{
+		"AI-generated descriptive summary of the game world": args[0].String(),
+	})
 	return nil
 }
 
