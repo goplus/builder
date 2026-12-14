@@ -470,8 +470,16 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = null
     this.aiDescription = null
     this.aiDescriptionHash = null
-    this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
-    this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
+    this.exportGameFilesComputed = computed(() => reactiveThis.exportGameFilesWithoutMemo())
+    this.exportFilesComputed = computed(() => {
+      const gameFiles = reactiveThis.exportGameFiles()
+      const genFiles = [
+        ...reactiveThis.stage.backdropGens.map((g) => g.export()),
+        ...reactiveThis.spriteGens.map((g) => g.export())
+      ]
+      if (genFiles.length === 0) return gameFiles
+      return Object.assign({}, gameFiles, ...genFiles)
+    })
     return reactiveThis
   }
 
@@ -584,9 +592,9 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = cameraFollowSprite?.id || null
   }
 
-  private exportFilesWithoutMemo(includeGens: boolean): Files {
+  private exportGameFilesWithoutMemo(): Files {
     const files: Files = {}
-    const [stageConfig, stageFiles] = this.stage.export({ includeGens })
+    const [stageConfig, stageFiles] = this.stage.export({ includeGens: false })
     const { widgets, ...restStageConfig } = stageConfig
 
     const tilemap = this.tilemap
@@ -621,9 +629,6 @@ export class GameProject extends Disposable implements IProject {
     Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds })))
     Object.assign(files, ...this.sounds.map((s) => s.export()))
     Object.assign(files, ...this.fonts.map((fontFamily) => fontFamily.export()))
-    if (includeGens) {
-      Object.assign(files, ...this.spriteGens.map((g) => g.export()))
-    }
     return files
   }
 
