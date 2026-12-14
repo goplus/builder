@@ -20,6 +20,25 @@ pnpm install
 pnpm run dev
 ```
 
+## Debug the ispx host in Chromium
+
+The `VITE_ISPX_DEBUG` flag in `src/apps/xbuilder/.env.*` controls the debug build. It defaults to `false`, and staging
+sets it to `true`. Development uses the staging env file, so `pnpm run dev` enables the flag.
+Run `pnpm run dev --mode <mode>` to select another mode. The Docker image workflow sets `VITE_MODE=staging`. Web builds
+with no `VITE_MODE` set use `production`.
+
+The Docker image build prepares both ispx variants. Vercel builds the debug variant when the flag is enabled. When
+building locally outside the dev server, run `./build-ispx-debug.sh` before `pnpm run build` for a mode with debugging
+enabled.
+
+The debug build uses Go 1.26.5 and writes `ispx-debug.wasm` and its content-addressed source map to `src/assets/wasm/`.
+The web build publishes the map next to the fingerprinted Wasm. In Chromium DevTools, open **Sources**, locate the Go
+files under `go/github.com/goplus/`, and set a breakpoint before running a project. To debug host initialization, set
+the breakpoint and reload the page with DevTools open.
+
+The map covers the Go implementation of the ispx host, the spx engine package and bridge, the ixgo interpreter, and
+XBuilder's AI packages.
+
 ## Development Standards
 
 ### Code Styles
