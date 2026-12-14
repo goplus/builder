@@ -1,0 +1,3 @@
+# Keep the HonKit build on its own lockfile.
+packages:
+  - .

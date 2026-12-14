@@ -32,12 +32,13 @@ are embedded in xgolsw. The frontend Worker supplies the additional archive and 
 server instance. Keep SPX registration aligned with `../ispx/main.go` and Tutorial registration aligned with
 `../tutorial/gox.mod` when changing the SDKs or auto-imported packages.
 
-Rebuild the WASM assets and run the Worker integration tests from `gui`:
+Rebuild the WASM assets, check the tool and GUI types, and run the Worker integration tests from `gui`:
 
 ```bash
 cd ../../gui
 pnpm install --frozen-lockfile
 ./build-wasm.sh
+pnpm run type-check
 pnpm exec vitest --run src/components/xgo-code-editor/lsp/worker.test.ts \
   src/components/editor/game/spx-code-editor/lsp/worker.test.ts src/components/course-editor/lsp.test.ts
 ```

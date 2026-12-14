@@ -1,5 +1,6 @@
 packages:
-  - .
+  - gui
+  - 'tools/*'
 allowBuilds:
   vue-demi: true
 minimumReleaseAgeExclude:
