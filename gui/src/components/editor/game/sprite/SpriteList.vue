@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
+import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive, useId } from 'vue'
 import { Sprite } from '@/models/game/sprite'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
@@ -11,7 +11,9 @@ import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 import { UIEmpty } from '@/components/ui'
+import PanelScrollArea from '../panels/common/PanelScrollArea.vue'
 
+defineProps<{ fixedScrollbar?: boolean }>()
 const editorCtx = useEditorCtx()
 const sprites = computed(() => editorCtx.project.sprites)
 const selectedSprite = computed(() => editorCtx.state.selectedSprite)
@@ -44,6 +46,7 @@ onBeforeUnmount(
 
 const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.state.genState.sprites])
 const listWrapper = ref<HTMLElement | null>(null)
+const listId = useId()
 
 const sortableOptions: Pick<DragSortableOptions, 'filterItem' | 'filterMove'> = {
   filterItem: (item: unknown) => {
@@ -101,31 +104,38 @@ const handleSpriteGenClick = useMessageHandle(
 </script>
 
 <template>
-  <div
-    ref="listWrapper"
-    class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2"
-    :class="{ 'sprite-grid': list.length > 0 }"
+  <PanelScrollArea
+    class="flex-[1_1_96px]"
+    :scrollport="fixedScrollbar ? listWrapper : null"
+    :label="$t({ en: 'Scroll sprite list', zh: '滚动精灵列表' })"
   >
-    <UIEmpty v-if="list.length === 0" size="medium">
-      {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
-    </UIEmpty>
-    <SpriteItem
-      v-for="sprite in sprites"
-      :key="sprite.id"
-      :sprite="sprite"
-      :selectable="{ selected: isSelected(sprite) }"
-      operable
-      droppable
-      @click="handleSpriteClick(sprite)"
-    />
-    <SpriteGenItem
-      v-for="gen in editorCtx.state.genState.sprites"
-      :key="gen.id"
-      :ref="(el) => setSpriteGenItemRef(el, gen)"
-      :gen="gen"
-      @click="handleSpriteGenClick(gen)"
-    />
-  </div>
+    <div
+      :id="listId"
+      ref="listWrapper"
+      class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2 [scrollbar-width:thin]"
+      :class="{ 'sprite-grid': list.length > 0 }"
+    >
+      <UIEmpty v-if="list.length === 0" size="medium">
+        {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
+      </UIEmpty>
+      <SpriteItem
+        v-for="sprite in sprites"
+        :key="sprite.id"
+        :sprite="sprite"
+        :selectable="{ selected: isSelected(sprite) }"
+        operable
+        droppable
+        @click="handleSpriteClick(sprite)"
+      />
+      <SpriteGenItem
+        v-for="gen in editorCtx.state.genState.sprites"
+        :key="gen.id"
+        :ref="(el) => setSpriteGenItemRef(el, gen)"
+        :gen="gen"
+        @click="handleSpriteGenClick(gen)"
+      />
+    </div>
+  </PanelScrollArea>
 </template>
 
 <style scoped>
@@ -133,45 +143,21 @@ const handleSpriteGenClick = useMessageHandle(
   flex: 1 1 96px; /* 72px card and 12px padding above and below */
   column-gap: 6px;
   padding: 12px 8px;
-  scrollbar-width: thin;
 }
 
 .resizable-preview .sprite-grid {
+  --block-item-corner-inset: 6px;
   display: grid;
   grid-template-columns: repeat(var(--sprite-columns), 72px);
   justify-content: center;
-  /* Keep the 24px corner action inside the scrollport, clear of the native track. */
-  padding-inline: 12px;
+  padding-block-start: var(--ui-spacing-md);
   overflow-x: hidden;
-  scrollbar-gutter: stable both-edges;
-  /* Preserve the card count if native scrollbars need more than the 8px inset. */
   column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 8px);
 }
 
 .stacked-preview .sprite-grid {
   grid-template-columns: repeat(auto-fill, 72px);
   column-gap: 6px;
-}
-
-@supports selector(::-webkit-scrollbar) {
-  .resizable-preview .sprite-grid {
-    scrollbar-width: auto;
-  }
-
-  .resizable-preview .sprite-grid::-webkit-scrollbar {
-    width: 8px;
-  }
-
-  .resizable-preview .sprite-grid::-webkit-scrollbar-track {
-    margin: 24px 0;
-  }
-
-  .resizable-preview .sprite-grid::-webkit-scrollbar-thumb {
-    min-height: 24px;
-    border-inline: 2px solid transparent;
-    background: var(--ui-color-grey-500) padding-box;
-    border-radius: 4px;
-  }
 }
 
 .sprite-list :deep(> .ui-block-item-active) {

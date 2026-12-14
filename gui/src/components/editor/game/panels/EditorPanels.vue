@@ -9,14 +9,14 @@
         }"
         class="flex-none"
       >
-        <StagePanel />
+        <StagePanel :fixed-scrollbar="stageFirst" />
       </UICard>
       <UICard
         v-else
         v-radar="{ name: 'sprites-panel', desc: 'Panel containing sprites for the project' }"
         class="flex-[1_1_0] min-w-0 flex"
       >
-        <SpritesPanel />
+        <SpritesPanel :fixed-scrollbar="stageFirst" />
       </UICard>
     </template>
   </div>

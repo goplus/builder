@@ -79,7 +79,7 @@
       @dblclick="preferredCodeWidth = null"
     >
       <div
-        class="h-12 w-0.5 rounded-full bg-grey-500 group-hover:bg-primary-main group-focus-visible:bg-primary-main"
+        class="h-12 w-1 rounded-full bg-grey-500 group-hover:bg-primary-main group-focus-visible:bg-primary-main"
         :class="{ 'bg-primary-main!': drag != null }"
       ></div>
     </div>
