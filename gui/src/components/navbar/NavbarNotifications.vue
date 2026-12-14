@@ -5,6 +5,8 @@ import { useUnreadNotificationCounts } from '@/stores/notification'
 import { UIDropdown, UIIcon, UITooltip } from '@/components/ui'
 import NotificationPanel from '@/components/notification/NotificationPanel.vue'
 
+defineProps<{ editorTool?: boolean }>()
+
 const { total: unreadCount } = useUnreadNotificationCounts()
 
 const panelVisible = ref(false)
@@ -14,7 +16,7 @@ const panelVisible = ref(false)
   <UIDropdown
     v-model:visible="panelVisible"
     trigger="manual"
-    placement="bottom-end"
+    :placement="editorTool ? 'bottom-start' : 'bottom-end'"
     class="rounded-lg bg-white shadow-lg"
   >
     <template #trigger>
@@ -28,10 +30,16 @@ const panelVisible = ref(false)
             type="button"
             aria-haspopup="dialog"
             :aria-expanded="panelVisible"
-            class="h-full cursor-pointer border-0 bg-transparent px-3 text-grey-1000 hover:bg-grey-400 focus-visible:outline-primary-main"
+            class="group h-full cursor-pointer border-0 bg-transparent text-grey-1000 focus-visible:outline-primary-main"
+            :class="editorTool ? 'flex items-center px-1' : 'px-3 hover:bg-grey-400'"
             @click="panelVisible = !panelVisible"
           >
-            <span class="relative flex size-9 items-center justify-center">
+            <span
+              class="relative flex items-center justify-center"
+              :class="
+                editorTool ? 'size-8 rounded-md border border-grey-400 bg-grey-100 group-hover:bg-grey-300' : 'size-9'
+              "
+            >
               <UIIcon type="notification" class="size-5" />
               <span
                 v-if="unreadCount > 0"

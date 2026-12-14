@@ -69,6 +69,7 @@
       </NavbarDropdown>
 
       <NavbarTutorials v-if="showTutorialsEntry" />
+      <NavbarNotifications v-if="standalone && signedIn.isSignedIn" :key="signedIn.username ?? undefined" editor-tool />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
     </template>
@@ -82,13 +83,11 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
-    </template>
-    <template #after-notifications>
       <UIButton
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="ml-3 shrink-0 whitespace-nowrap"
-        type="white"
+        class="publish-button shrink-0 whitespace-nowrap"
+        type="primary"
         icon="publish"
         :disabled="!isOnline"
         @click="handlePublishProject"
@@ -122,6 +121,7 @@ import { useLoadFromScratchModal } from '@/components/asset'
 import { useCommunityConfig } from '@/components/community/config'
 import { xbpHelpers } from '@/models/common/xbp'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
+import NavbarNotifications from '@/components/navbar/NavbarNotifications.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
@@ -286,3 +286,17 @@ const handleRemoveProject = useMessageHandle(
   { en: 'Failed to remove project', zh: '删除项目失败' }
 ).fn
 </script>
+
+<style scoped>
+.publish-button:enabled {
+  background-color: var(--ui-color-primary-700);
+}
+
+.publish-button:enabled:hover {
+  background-color: color-mix(in srgb, var(--ui-color-primary-700), black 8%);
+}
+
+.publish-button:enabled:active {
+  background-color: color-mix(in srgb, var(--ui-color-primary-700), black 16%);
+}
+</style>

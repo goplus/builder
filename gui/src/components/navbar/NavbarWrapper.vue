@@ -9,7 +9,7 @@
       }"
     >
       <div class="basis-[30%] flex">
-        <NavbarLogo />
+        <NavbarLogo :class="{ 'ml-4': standaloneEditor }" />
         <slot name="left"></slot>
       </div>
       <div class="basis-[40%] flex items-center justify-center overflow-hidden">
@@ -23,8 +23,7 @@
         }"
       >
         <slot name="right"></slot>
-        <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
-        <slot name="after-notifications"></slot>
+        <NavbarNotifications v-if="!standaloneEditor && signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
         <NavbarProfile />
       </div>
     </div>
