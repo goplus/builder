@@ -22,6 +22,7 @@ import { theme, tabSize, insertSpaces } from '@/utils/xgo/highlighter'
 import { providePopupContainer, useModal } from '@/components/ui'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { useCodeEditor } from '../context'
+import { defaultSidebarWidth, minEditorWidthWithTools, minMonacoEditorWidth } from '../layout'
 import { getDdiDragData, getTextDocumentId, type Position, type Range, type TextDocumentIdentifier } from '../common'
 import { type MonacoEditor, type monaco } from '../monaco'
 import { fromMonacoPosition } from './common'
@@ -43,12 +44,14 @@ import { useUserLocalStorage } from '@/utils/user-storage'
 const props = withDefaults(
   defineProps<{
     codeFilePath: string
+    paneWidth?: number | null
     simpleMode?: boolean
     apiReferenceEnabled?: boolean
     readOnly?: boolean
     readOnlyMessage?: LocaleMessage
   }>(),
   {
+    paneWidth: null,
     apiReferenceEnabled: true,
     readOnlyMessage: () => ({ en: 'Cannot edit in read-only editor', zh: '无法在只读编辑器中编辑' })
   }
@@ -219,16 +222,18 @@ const codeEditorUICtx = computedShallowReactive<CodeEditorUICtx>(() => ({
 }))
 provide(codeEditorUICtxInjectionKey, codeEditorUICtx)
 
-// TOOD: use percentage instead of px as default width
-const defaultSidebarWidth = 280 // px
 const minSidebarWidth = 160 // px
-const minMonacoEditorWidth = 200 // px
 const codeEditorEl = ref<HTMLDivElement>()
 const resizeHandleEl = ref<HTMLDivElement>()
-const sidebarWidth = useUserLocalStorage(
+const preferredSidebarWidth = useUserLocalStorage(
   props.simpleMode ? 'builder-simple-code-editor-sidebar-width' : 'spx-code-editor-sidebar-width',
   defaultSidebarWidth
 )
+// Resizing the outer pane must not overwrite the user's preferred snippet width.
+const maxSidebarWidth = computed(() =>
+  props.paneWidth == null ? null : Math.max(0, props.paneWidth - minEditorWidthWithTools)
+)
+const sidebarWidth = computed(() => Math.min(preferredSidebarWidth.value, maxSidebarWidth.value ?? Infinity))
 const isResizing = ref(false)
 
 watchEffect((onCleanup) => {
@@ -241,7 +246,7 @@ watchEffect((onCleanup) => {
   }
   function handleMouseMove(e: MouseEvent) {
     const offset = e.clientX - resizing.initialClientX
-    sidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
+    preferredSidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
   }
   function endResizing() {
     isResizing.value = false
@@ -255,7 +260,7 @@ watchEffect((onCleanup) => {
       resizing = {
         initialClientX: e.clientX,
         initialWidth: sidebarWidth.value,
-        maxWidth: codeEditorEl.value!.clientWidth - minMonacoEditorWidth
+        maxWidth: maxSidebarWidth.value ?? codeEditorEl.value!.clientWidth - minMonacoEditorWidth
       }
       window.addEventListener('mousemove', handleMouseMove)
       window.addEventListener('mouseup', endResizing)
@@ -304,7 +309,7 @@ providePopupContainer(codeEditorEl)
       />
     </aside>
     <div
-      v-if="apiReferenceVisible"
+      v-if="apiReferenceVisible && (maxSidebarWidth == null || maxSidebarWidth > minSidebarWidth)"
       ref="resizeHandleEl"
       v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
       class="absolute z-10 -ml-1.75 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"

@@ -117,6 +117,29 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
+  it('limits the sidebar without overwriting the preferred width when the pane shrinks', async () => {
+    const wrapper = shallowMount(CodeEditorUI, {
+      props: { codeFilePath: 'Cat.spx', paneWidth: 736 },
+      global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
+    })
+    const handle = wrapper.get('.cursor-col-resize')
+    await nextTick()
+    await handle.trigger('mousedown', { clientX: 280 })
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 376 }))
+    window.dispatchEvent(new MouseEvent('mouseup'))
+    await nextTick()
+    expect(handle.attributes('style')).toContain('left: 376px')
+    await wrapper.setProps({ paneWidth: 536 })
+    expect(wrapper.get('aside').attributes('style')).toContain('flex-basis: 280px')
+    expect(handle.attributes('style')).toContain('left: 280px')
+    await wrapper.setProps({ paneWidth: 400 })
+    expect(wrapper.get('aside').attributes('style')).toContain('flex-basis: 144px')
+    expect(wrapper.find('.cursor-col-resize').exists()).toBe(false)
+    await wrapper.setProps({ paneWidth: 736 })
+    expect(wrapper.get('.cursor-col-resize').attributes('style')).toContain('left: 376px')
+    wrapper.unmount()
+  })
+
   it.each([false, true])(
     'hides only completed empty results and restores the sidebar (simpleMode=%s)',
     async (simpleMode) => {

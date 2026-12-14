@@ -12,12 +12,13 @@ describe('4:3 editor pane layout', () => {
     expect(resized.codeWidth + resized.previewWidth + 16).toBe(width)
   })
 
-  it('keeps 384px for code and 320px for preview at the drag limits', () => {
-    expect(getClassicPaneLayout(1248, classic, 0)?.codeWidth).toBe(384)
+  it('fits the default snippets, text editor and tools at the right limit', () => {
+    expect(getClassicPaneLayout(1248, classic, 0)?.codeWidth).toBe(280 + 200 + 56)
     expect(getClassicPaneLayout(1248, classic, 1408)?.previewWidth).toBe(320)
   })
 
   it('fits a previously selected width to a narrower container', () => {
+    expect(getClassicPaneLayout(800, classic, 900)).toMatchObject({ codeWidth: 464, previewWidth: 320 })
     expect(getClassicPaneLayout(720, classic, 900)).toMatchObject({ codeWidth: 384, previewWidth: 320 })
   })
 

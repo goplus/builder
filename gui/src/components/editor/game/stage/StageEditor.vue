@@ -1,10 +1,11 @@
 <template>
-  <EditorHeader>
+  <EditorHeader :class="{ 'h-auto! flex-none flex-wrap [&>.extra]:ml-auto [&>.extra]:py-1.5': paneWidth != null }">
     <UITabs
       v-radar="{
         name: 'stage-editor-tabs',
         desc: 'Navigation tabs for switching between different stage editing views'
       }"
+      :class="{ 'gap-0': paneWidth != null && paneWidth < 480 }"
       :value="state.selected.type"
       @update:value="(type) => state.select(type as SelectedType)"
     >
@@ -38,6 +39,7 @@
       visible: state.selected.type === 'code'
     }"
     :code-file-path="stage.codeFilePath"
+    :pane-width="paneWidth"
   />
   <BackdropsEditor v-if="state.selected.type === 'backdrops'" :state="state.backdropsState" />
   <SoundsEditor v-else-if="state.selected.type === 'sounds'" :state="state.soundsState" />
@@ -191,5 +193,6 @@ import BackdropModeSelector from './backdrop/BackdropModeSelector.vue'
 defineProps<{
   stage: Stage
   state: StageEditorState
+  paneWidth?: number
 }>()
 </script>

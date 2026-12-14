@@ -89,7 +89,10 @@ describe('4:3 preview controls', () => {
       await wrapper.setProps({ standalone: true })
       expect(separator().attributes('aria-valuenow')).toBe('736')
       await separator().trigger('keydown', { key: 'Home' })
-      expect(separator().attributes('aria-valuenow')).toBe('384')
+      expect(separator().attributes('aria-valuenow')).toBe('536')
+      expect(separator().attributes('aria-valuemin')).toBe('536')
+      await separator().trigger('keydown', { key: 'End' })
+      expect(separator().attributes('aria-valuenow')).toBe('912')
       for (const mode of ['map', 'simple']) {
         state.selectedEditMode = mode
         // Wait for the selected editor mode to replace or hide the normal panels.

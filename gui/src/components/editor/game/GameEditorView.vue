@@ -45,8 +45,14 @@
       v-if="selected.type === 'sprite' && selected.sprite != null"
       :sprite="selected.sprite"
       :state="editorCtx.state.spriteState!"
+      :pane-width="paneLayout?.codeWidth"
     />
-    <StageEditor v-else-if="selected.type === 'stage'" :stage="project.stage" :state="editorCtx.state.stageState" />
+    <StageEditor
+      v-else-if="selected.type === 'stage'"
+      :stage="project.stage"
+      :state="editorCtx.state.stageState"
+      :pane-width="paneLayout?.codeWidth"
+    />
     <EditorPlaceholder v-else />
     <div
       v-if="paneLayout != null"
