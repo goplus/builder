@@ -68,8 +68,8 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials v-if="showTutorialsEntry" />
       <NavbarNotifications v-if="standalone && signedIn.isSignedIn" :key="signedIn.username ?? undefined" editor-tool />
+      <NavbarTutorials v-if="showTutorialsEntry" />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
     </template>
@@ -86,7 +86,7 @@
       <UIButton
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="publish-button shrink-0 whitespace-nowrap"
+        class="shrink-0 whitespace-nowrap"
         type="primary"
         icon="publish"
         :disabled="!isOnline"
@@ -286,17 +286,3 @@ const handleRemoveProject = useMessageHandle(
   { en: 'Failed to remove project', zh: '删除项目失败' }
 ).fn
 </script>
-
-<style scoped>
-.publish-button:enabled {
-  background-color: var(--ui-color-primary-700);
-}
-
-.publish-button:enabled:hover {
-  background-color: color-mix(in srgb, var(--ui-color-primary-700), black 8%);
-}
-
-.publish-button:enabled:active {
-  background-color: color-mix(in srgb, var(--ui-color-primary-700), black 16%);
-}
-</style>

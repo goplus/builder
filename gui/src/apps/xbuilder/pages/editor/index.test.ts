@@ -14,7 +14,6 @@ import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
-import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import EditorPreview from '@/components/editor/game/preview/EditorPreview.vue'
 import { UICardHeader } from '@/components/ui'
@@ -329,10 +328,9 @@ describe('editor', () => {
     await rename.get('[aria-label="Name input"] input').setValue('Landing')
     await rename.get('form').trigger('submit')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
-    const history = wrapper.getComponent(EditorNavbar).findAll('button')
-    await history[0].trigger('click')
+    await wrapper.get('[aria-label="Undo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Grassland']))
-    await history[1].trigger('click')
+    await wrapper.get('[aria-label="Redo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
     await wrapper.get('[aria-label="Backdrop mode selector"] [aria-label="Scale"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.mapMode).toBe('fillRatio'))
