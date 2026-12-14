@@ -42,7 +42,7 @@ onBeforeUnmount(
   })
 )
 
-const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.state.genState.sprites])
+const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.project.spriteGens])
 const listWrapper = ref<HTMLElement | null>(null)
 
 const sortableOptions: Pick<DragSortableOptions, 'filterItem' | 'filterMove'> = {
@@ -115,7 +115,7 @@ const handleSpriteGenClick = useMessageHandle(
       @click="handleSpriteClick(sprite)"
     />
     <SpriteGenItem
-      v-for="gen in editorCtx.state.genState.sprites"
+      v-for="gen in editorCtx.project.spriteGens"
       :key="gen.id"
       :ref="(el) => setSpriteGenItemRef(el, gen)"
       :gen="gen"

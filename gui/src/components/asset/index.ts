@@ -422,17 +422,16 @@ export function useRenameAnimationGen() {
   }
 }
 
-// TODO: Consider moving to class `GenState`?
 function useGenHelpers(): GenHelpers {
   const editorCtx = useEditorCtx()
   function isPersisted(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.state.genState.sprites.some((s) => s.id === gen.id)
-    if (gen instanceof BackdropGen) return editorCtx.state.genState.backdrops.some((b) => b.id === gen.id)
+    if (gen instanceof SpriteGen) return editorCtx.project.spriteGens.some((s) => s.id === gen.id)
+    if (gen instanceof BackdropGen) return editorCtx.project.stage.backdropGens.some((b) => b.id === gen.id)
     throw new Error('Unsupported gen type')
   }
   function persist(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.state.genState.addSprite(gen)
-    if (gen instanceof BackdropGen) return editorCtx.state.genState.addBackdrop(gen)
+    if (gen instanceof SpriteGen) return editorCtx.project.addSpriteGen(gen)
+    if (gen instanceof BackdropGen) return editorCtx.project.stage.addBackdropGen(gen)
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {

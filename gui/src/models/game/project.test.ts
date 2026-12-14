@@ -10,6 +10,8 @@ import { Costume } from './costume'
 import { fromConfig, fromText, toConfig, type Files } from '../common/file'
 import * as hashHelper from '../common/hash'
 import { Backdrop } from './backdrop'
+import { SpriteGen } from './gen/sprite-gen'
+import { BackdropGen } from './gen/backdrop-gen'
 import { Monitor } from './widget/monitor'
 import { GameProject, projectConfigFilePath, type RawProjectConfig, type ScreenshotTaker } from './project'
 import { FontFamily } from './font'
@@ -540,5 +542,43 @@ describe('Project', () => {
     const sound3 = new Sound('sound3', mockFile())
     project.addSoundAfter(sound3, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
+  })
+
+  it('should manage spriteGens naming, export, and loading', async () => {
+    const project = makeProject()
+    const emptyNameGen = new SpriteGen(project, { settings: { name: '' } })
+    project.addSpriteGen(emptyNameGen)
+    expect(emptyNameGen.settings.name).not.toBe('')
+
+    const invalidNameGen = new SpriteGen(project, { settings: { name: 'invalid-name-with-dashes' } })
+    project.addSpriteGen(invalidNameGen)
+    expect(invalidNameGen.settings.name).toMatch(/^[A-Z][a-zA-Z0-9]*$/)
+
+    const heroGens = [
+      new SpriteGen(project, { settings: { name: 'Hero' } }),
+      new SpriteGen(project, { settings: { name: 'Hero' } }),
+      new SpriteGen(project, { settings: { name: 'Hero' } })
+    ]
+    heroGens.forEach((gen) => project.addSpriteGen(gen))
+    expect(heroGens.map((g) => g.settings.name)).toEqual(['Hero', 'Hero2', 'Hero3'])
+
+    const backdropGen = new BackdropGen(project, { settings: { name: 'forest' } })
+    project.stage.addBackdropGen(backdropGen)
+
+    const allFiles = project.exportFiles()
+    expect(Object.keys(allFiles)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(Object.keys(allFiles)).toContain('assets/backdrop-gens/forest/index.json')
+
+    const gameFiles = project.exportGameFiles()
+    expect(Object.keys(gameFiles)).not.toContain('assets/sprite-gens/Hero/index.json')
+    expect(Object.keys(gameFiles)).not.toContain('assets/backdrop-gens/forest/index.json')
+
+    const loaded = new GameProject()
+    await loaded.loadFiles(allFiles)
+    expect(loaded.spriteGens.map((g) => g.name)).toEqual(expect.arrayContaining(['Hero', 'Hero2', 'Hero3']))
+    expect(loaded.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    loaded.removeSpriteGen(loaded.spriteGens[0].id)
+    expect(loaded.spriteGens.length).toBe(4)
   })
 })

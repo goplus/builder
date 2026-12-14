@@ -7,7 +7,6 @@ import * as imgHelpers from '@/utils/img'
 import * as fileHelpers from '@/models/common/file'
 import * as cloud from '@/models/common/cloud'
 import { sndFiles } from '@/models/common/test'
-import { GenState } from '@/components/editor/game/gen'
 import { CollisionShapeType, RotationStyle, State } from '../sprite'
 import { makeGameProject } from '../common/test'
 import type { CostumeGen } from './costume-gen'
@@ -156,19 +155,18 @@ describe('SpriteGen', () => {
 
   it('should validate sprite name when parent is set', () => {
     const project = makeGameProject()
-    const genState = new GenState(project)
 
     const gen1 = new SpriteGen(project, {
       settings: { name: 'Knight' }
     })
-    genState.addSprite(gen1)
+    project.addSpriteGen(gen1)
 
     const gen2 = new SpriteGen(project, {
       settings: { name: 'Wizard' }
     })
-    genState.addSprite(gen2)
+    project.addSpriteGen(gen2)
 
-    // Should throw when trying to set a name that conflicts with another gen in the same GenState
+    // Should throw when trying to set a name that conflicts with another gen in the same project
     expect(() => gen2.setName('Knight')).toThrow()
 
     // Should allow setting a unique name

@@ -140,16 +140,19 @@ export class SpriteGen extends Disposable {
     })
   }
 
-  private parent: SpriteLikeParent | null = null
-  setParent(parent: SpriteLikeParent | null) {
+  private parent: GameProject | null = null
+  setParent(parent: GameProject | null) {
     this.parent = parent
+  }
+  private get spriteLikeParent(): SpriteLikeParent | null {
+    return this.parent != null ? { sprites: this.parent.spriteGens } : null
   }
 
   get name() {
     return this.settings.name
   }
   setName(name: string) {
-    const err = validateSpriteName(name, this.parent)
+    const err = validateSpriteName(name, this.spriteLikeParent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
   }
@@ -171,7 +174,7 @@ export class SpriteGen extends Disposable {
    */
   setSettings(updates: Partial<SpriteSettings>) {
     if (updates.name != null && updates.name !== this.settings.name) {
-      const newName = ensureValidSpriteName(updates.name, this.parent)
+      const newName = ensureValidSpriteName(updates.name, this.spriteLikeParent)
       updates = { ...updates, name: newName }
     }
     Object.assign(this.settings, updates)

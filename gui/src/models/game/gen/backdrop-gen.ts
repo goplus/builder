@@ -11,6 +11,7 @@ import { fromConfig, toConfig, listDirs } from '../../common/file'
 import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
 import { ensureValidBackdropName, validateBackdropName, type BackdropLikeParent } from '../common/asset-name'
 import type { GameProject } from '../project'
+import type { Stage } from '../stage'
 import { Backdrop, type RawBackdropConfig } from '../backdrop'
 import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
@@ -75,16 +76,19 @@ export class BackdropGen extends Disposable {
     return reactive(this) as this
   }
 
-  private parent: BackdropLikeParent | null = null
-  setParent(parent: BackdropLikeParent | null) {
+  private parent: Stage | null = null
+  setParent(parent: Stage | null) {
     this.parent = parent
+  }
+  private get backdropLikeParent(): BackdropLikeParent | null {
+    return this.parent != null ? { backdrops: this.parent.backdropGens } : null
   }
 
   get name() {
     return this.settings.name
   }
   setName(name: string) {
-    const err = validateBackdropName(name, this.parent)
+    const err = validateBackdropName(name, this.backdropLikeParent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
   }
@@ -106,7 +110,7 @@ export class BackdropGen extends Disposable {
    */
   setSettings(updates: Partial<BackdropSettings>) {
     if (updates.name != null && updates.name !== this.settings.name) {
-      const newName = ensureValidBackdropName(updates.name, this.parent)
+      const newName = ensureValidBackdropName(updates.name, this.backdropLikeParent)
       updates = { ...updates, name: newName }
     }
     Object.assign(this.settings, updates)

@@ -6,7 +6,6 @@ import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
 import * as cloud from '@/models/common/cloud'
 import { mockFile, sndFiles } from '@/models/common/test'
-import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { BackdropGen } from './backdrop-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
@@ -169,19 +168,18 @@ describe('BackdropGen', () => {
 
   it('should validate backdrop name when parent is set', () => {
     const project = makeGameProject()
-    const genState = new GenState(project)
 
     const gen1 = new BackdropGen(project, {
       settings: { name: 'forest' }
     })
-    genState.addBackdrop(gen1)
+    project.stage.addBackdropGen(gen1)
 
     const gen2 = new BackdropGen(project, {
       settings: { name: 'desert' }
     })
-    genState.addBackdrop(gen2)
+    project.stage.addBackdropGen(gen2)
 
-    // Should throw when trying to set a name that conflicts with another gen in the same GenState
+    // Should throw when trying to set a name that conflicts with another gen in the same stage
     expect(() => gen2.setName('forest')).toThrow()
 
     // Should allow setting a unique name
