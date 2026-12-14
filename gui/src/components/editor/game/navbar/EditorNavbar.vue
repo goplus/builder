@@ -1,5 +1,5 @@
 <template>
-  <NavbarWrapper>
+  <NavbarWrapper :standalone-editor="standalone">
     <template #left>
       <NavbarDropdown
         :trigger-radar="{
@@ -85,7 +85,7 @@
       <UIButton
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="mr-3"
+        class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
         icon="publish"
         :disabled="!isOnline"

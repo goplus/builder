@@ -1,8 +1,15 @@
 <template>
-  <nav v-radar="{ name: 'navbar', desc: 'Top navigation bar' }" class="w-full flex justify-center text-grey-1000">
+  <nav
+    v-radar="{ name: 'navbar', desc: 'Top navigation bar' }"
+    class="w-full flex justify-center text-grey-1000 [--navbar-content-width:77.5rem] desktop-large:[--navbar-content-width:93.25rem]"
+  >
     <div
-      class="h-12 flex items-stretch justify-between gap-3"
-      :class="centered ? 'w-310 desktop-large:w-373' : 'w-full'"
+      class="h-12 w-full flex items-stretch justify-between gap-3"
+      :class="{
+        'max-w-(--navbar-content-width)': centered,
+        'max-tablet:h-auto max-tablet:flex-wrap max-tablet:gap-0 max-tablet:[&>div]:h-12 max-tablet:[&>div]:basis-auto':
+          standaloneEditor
+      }"
     >
       <div class="basis-[30%] flex">
         <NavbarLogo />
@@ -11,7 +18,13 @@
       <div class="basis-[40%] flex items-center justify-center overflow-hidden">
         <slot name="center"></slot>
       </div>
-      <div class="basis-[30%] flex items-center justify-end" :class="!centered && 'mr-2'">
+      <div
+        class="basis-[30%] flex items-center justify-end"
+        :class="{
+          'community-aligned-actions max-tablet:ml-auto': standaloneEditor,
+          'mr-2': !centered && !standaloneEditor
+        }"
+      >
         <slot name="right"></slot>
         <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
         <NavbarProfile />
@@ -34,6 +47,8 @@ withDefaults(
      * - We center the navbar content for community pages
      */
     centered?: boolean
+    /** Keep the editor tools full-width and align the account actions with the community navbar. */
+    standaloneEditor?: boolean
   }>(),
   {
     centered: false
@@ -42,3 +57,9 @@ withDefaults(
 
 const signedIn = useSignedIn()
 </script>
+
+<style scoped>
+.community-aligned-actions {
+  padding-right: max(0px, (100% - var(--navbar-content-width)) / 2);
+}
+</style>
