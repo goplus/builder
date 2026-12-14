@@ -97,7 +97,7 @@
     :style="{ width: `${paneLayout?.previewWidth ?? defaultPreviewWidth}px` }"
   >
     <EditorPreview :standalone="standalone" :resizable="paneLayout != null" />
-    <EditorPanels />
+    <EditorPanels :stage-first="paneLayout != null" />
   </div>
   <MapEditor
     v-if="mode === EditMode.Map"
