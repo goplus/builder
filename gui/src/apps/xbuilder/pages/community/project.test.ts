@@ -49,10 +49,16 @@ describe('community project', () => {
     Reflect.deleteProperty(document, 'exitFullscreen')
   })
 
-  it.each(projectTemplates)(
-    'loads $id viewport data and preserves the runner through fullscreen',
-    async ({ viewportSize }) => {
-      const config = { run: viewportSize, mapWidth: viewportSize.width, mapHeight: viewportSize.height }
+  const viewportCases = [
+    ...projectTemplates.map(({ id, viewportSize }) => ({ id, run: viewportSize, expected: viewportSize })),
+    { id: 'missing width', run: { height: 640 }, expected: { width: 480, height: 640 } },
+    { id: 'zero height', run: { width: 640, height: 0 }, expected: { width: 640, height: 360 } }
+  ]
+
+  it.each(viewportCases)(
+    'uses the expected aspect ratio and preserves the runner through fullscreen ($id)',
+    async ({ run, expected: viewportSize }) => {
+      const config = { run, mapWidth: 960, mapHeight: 720 }
       vi.mocked(projectApis.getProject).mockResolvedValue({
         ...makeProject('First flight'),
         files: { [projectConfigFilePath]: `data:application/json,${encodeURIComponent(JSON.stringify(config))}` }

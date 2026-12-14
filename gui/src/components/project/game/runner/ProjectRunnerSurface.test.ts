@@ -5,7 +5,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { compile } from 'tailwindcss'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { parse } from 'vue/compiler-sfc'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import { createRadar } from '@/utils/radar'
 import { grey } from '@/components/ui/tokens/colors'
@@ -32,7 +32,7 @@ vi.mock('@/utils/exception', async (importOriginal) => {
 const disposers: Array<() => void> = []
 type Size = { width: number; height: number }
 const resizeObservers = new Map<Element, (size: Size) => void>()
-let viewportSize: Size = { width: 1600, height: 900 }
+let viewportSize: Size | null = null
 let browserFullscreenElement: Element | null = null
 let requestFullscreen = vi.fn<HTMLElement['requestFullscreen']>()
 let exitFullscreen = vi.fn<Document['exitFullscreen']>()
@@ -64,7 +64,8 @@ beforeEach(() => {
         const notify = (size: Size) => this.callback([{ target, contentRect: size } as ResizeObserverEntry], this)
         this.targets.push(target)
         resizeObservers.set(target, notify)
-        notify(target.classList.contains('runner-wrapper') ? viewportSize : { width: 58, height: 58 })
+        const size = target.classList.contains('runner-wrapper') ? viewportSize : { width: 58, height: 58 }
+        if (size != null) notify(size)
       }
       unobserve(target: Element) {
         resizeObservers.delete(target)
@@ -89,7 +90,7 @@ afterEach(() => {
 
 function mountSurface(
   locale: 'en' | 'zh' = 'en',
-  initialViewport: Size = { width: 1600, height: 900 },
+  initialViewport: Size | null = { width: 1600, height: 900 },
   stubTooltips = true
 ) {
   viewportSize = initialViewport
@@ -108,6 +109,7 @@ function mountSurface(
               ? h(
                   'button',
                   {
+                    key: 'opener',
                     'data-test-id': 'opener',
                     disabled: openerDisabled.value,
                     onClick: (event: MouseEvent) => surfaceRef.value?.enterFullscreen(event)
@@ -260,6 +262,9 @@ describe('ProjectRunnerSurface native fullscreen', () => {
     expect(fullscreen.value).toBe(false)
     expect(surface.classes()).not.toContain('fullscreen')
 
+    await opener.trigger('click', { detail: 1 })
+    expect(requestFullscreen).toHaveBeenCalledOnce()
+
     changeBrowserFullscreen(surface.element)
     finishRequest()
     await flushPromises()
@@ -296,6 +301,31 @@ describe('ProjectRunnerSurface native fullscreen', () => {
     expect(surface.get('iframe').element).toBe(game)
   })
 
+  it('exits browser fullscreen when the parent clears the fullscreen model', async () => {
+    const { fullscreen, surface, enter } = mountSurface()
+    await enter()
+    fullscreen.value = false
+    await flushPromises()
+
+    expect(exitFullscreen).toHaveBeenCalledOnce()
+    expect(document.fullscreenElement).toBeNull()
+    expect(surface.find('.toolbar-zone').exists()).toBe(false)
+  })
+
+  it('does not exit another fullscreen session while its change event is pending', async () => {
+    const { wrapper, fullscreen, enter, exit } = mountSurface()
+    await enter()
+    const outside = wrapper.get('[data-test-id="outside"]').element
+    browserFullscreenElement = outside
+    await exit()
+    expect(exitFullscreen).not.toHaveBeenCalled()
+
+    changeBrowserFullscreen(outside)
+    await flushPromises()
+    expect(fullscreen.value).toBe(false)
+    expect(document.fullscreenElement).toBe(outside)
+  })
+
   it('keeps the inline preview usable when fullscreen is rejected', async () => {
     requestFullscreen.mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'))
     const { wrapper, surface, fullscreen, enter } = mountSurface()
@@ -320,16 +350,20 @@ describe('ProjectRunnerSurface native fullscreen', () => {
     expect(surface.get('iframe').element).toBe(game)
   })
 
-  it('clears its fullscreen model and listener when the fullscreen element is removed', async () => {
-    const { wrapper, surface, fullscreen, enter } = mountSurface()
-    await enter(1)
+  it('clears fullscreen on unmount and ignores a late fullscreen notification', async () => {
+    const addListener = vi.spyOn(document, 'addEventListener')
     const removeListener = vi.spyOn(document, 'removeEventListener')
+    const { wrapper, surface, fullscreen, enter } = mountSurface()
+    const handler = addListener.mock.calls.find(([type]) => type === 'fullscreenchange')?.[1]
+    assert(typeof handler === 'function')
+    await enter(1)
     wrapper.unmount()
+    expect(removeListener).toHaveBeenCalledWith('fullscreenchange', handler)
+
     changeBrowserFullscreen(null)
-    await flushPromises()
+    await handler.call(document, new Event('fullscreenchange'))
 
     expect(fullscreen.value).toBe(false)
-    expect(removeListener).toHaveBeenCalledWith('fullscreenchange', expect.any(Function))
     expect(surface.emitted('update:fullscreen')).toEqual([[true], [false]])
   })
 
@@ -384,12 +418,13 @@ describe('ProjectRunnerSurface fullscreen toolbar placement', () => {
     expect(surface.get('iframe').element).toBe(game)
   })
 
-  it('recalculates placement on resize without hiding controls or replacing the game', async () => {
-    const { surface, enter, resize } = mountSurface()
+  it('keeps controls available before the first measurement and repositions them on resize', async () => {
+    const { surface, enter, resize } = mountSurface('en', null)
     await enter(1)
     const game = surface.get('iframe').element
     const zone = surface.get('.toolbar-zone')
     expect(zone.classes()).toContain('right')
+    expect(zone.get('.fullscreen-exit').isVisible()).toBe(true)
 
     await resize({ width: 900, height: 1000 })
     expect(zone.classes()).toContain('top')
@@ -468,16 +503,21 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
   })
 
   it.each([
-    { locale: 'en', rerun: 'Rerun', stop: 'Stop' },
-    { locale: 'zh', rerun: '重新运行', stop: '停止' }
+    { locale: 'en', state: 'initial', labels: ['Run', 'Exit full screen'] },
+    { locale: 'zh', state: 'initial', labels: ['运行', '退出全屏'] },
+    { locale: 'en', state: 'running', labels: ['Rerun', 'Stop'] },
+    { locale: 'zh', state: 'running', labels: ['重新运行', '停止'] }
   ] as const)(
-    'shows localized Rerun and Stop tooltips inside fullscreen in $locale',
-    async ({ locale, rerun, stop }) => {
+    'shows localized fullscreen tooltips in $locale while the runner is $state',
+    async ({ locale, state, labels }) => {
       vi.useFakeTimers()
-      const { surface, enter } = mountSurface(locale, { width: 1600, height: 900 }, false)
-      await enter(1)
+      const { surface, surfaceRef, runnerState } = mountSurface(locale, { width: 1600, height: 900 }, false)
+      runnerState.value = state
+      await nextTick()
+      await surfaceRef.value!.enterFullscreen(new MouseEvent('click', { detail: 1 }))
+      await flushPromises()
 
-      for (const label of [rerun, stop]) {
+      for (const label of labels) {
         const action = surface.get(`.header button[aria-label="${label}"]`)
         expect(document.querySelector(`[${UI_LAYER_ROOT_ATTR}]`)).toBeNull()
 
@@ -499,6 +539,22 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
     }
   )
 
+  it('does not move focus into the game if the browser immediately cancels fullscreen', async () => {
+    const { wrapper, container, fullscreen } = mountSurface()
+    const opener = wrapper.get<HTMLButtonElement>('[data-test-id="opener"]').element
+    const onFocus = vi.fn()
+    container.element.addEventListener('focus', onFocus)
+    opener.focus()
+    opener.click()
+    changeBrowserFullscreen(null)
+    await flushPromises()
+
+    expect(requestFullscreen).toHaveBeenCalledOnce()
+    expect(fullscreen.value).toBe(false)
+    expect(onFocus).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(opener)
+  })
+
   it('preserves game focus acquired before the browser reports fullscreen entry', async () => {
     let finishRequest!: () => void
     requestFullscreen.mockImplementationOnce(() => new Promise<void>((resolve) => (finishRequest = resolve)))
@@ -513,8 +569,8 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
     expect(document.activeElement).toBe(game.element)
   })
 
-  it('redirects the focus guards to enabled toolbar controls', async () => {
-    const { surface, runnerState, enter } = mountSurface()
+  it('redirects focus to enabled controls or the preview when none are available', async () => {
+    const { surface, container, runnerState, enter } = mountSurface()
     runnerState.value = 'loading'
     await enter()
     const buttons = surface.findAll<HTMLButtonElement>('.toolbar-zone .header button')
@@ -527,13 +583,18 @@ describe('ProjectRunnerSurface fullscreen controls and focus', () => {
     expect(document.activeElement).toBe(enabled.at(-1)?.element)
     guards[1].element.focus()
     expect(document.activeElement).toBe(enabled[0].element)
+
+    for (const button of enabled) button.element.disabled = true
+    guards[0].element.focus()
+    expect(document.activeElement).toBe(container.element)
   })
 
   it('focuses the replacement run action when stopping removes the fullscreen opener', async () => {
     const { wrapper, surface, enter, exit } = mountSurface()
+    const opener = wrapper.get('[data-test-id="opener"]').element
     await enter()
     await surface.findAll('.fullscreen-compact-action')[1].trigger('click')
-    expect(wrapper.find('[data-test-id="opener"]').exists()).toBe(false)
+    expect(opener.isConnected).toBe(false)
 
     await exit()
     expect(document.activeElement).toBe(wrapper.get('[data-test-id="header-run"]').element)
