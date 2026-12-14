@@ -44,15 +44,15 @@ export function getPaneLayout(
       preferredCodeWidth == null ? availablePreviewWidth : availableWidth - preferredCodeWidth
     )
   )
-  const maxPreviewWidth =
-    layout === 'portrait'
-      ? Math.min(availablePreviewWidth, getPortraitPreviewWidthForHeight(container.height, viewport))
-      : availablePreviewWidth
+  const basePreviewWidth = getBasePreviewViewportWidth(viewport) + previewPaddingWidth
+  let maxPreviewWidth = availablePreviewWidth
+  if (layout === 'landscape') {
+    maxPreviewWidth = Math.min(availablePreviewWidth, basePreviewWidth)
+  } else if (layout === 'portrait') {
+    maxPreviewWidth = Math.min(availablePreviewWidth, getPortraitPreviewWidthForHeight(container.height, viewport))
+  }
   const clampedMinPreviewWidth = Math.min(minPreviewWidth, maxPreviewWidth)
-  const defaultPreviewWidth =
-    layout === 'focused'
-      ? Math.max(660, availableWidth * (3 / 6.5))
-      : Math.min(getBasePreviewViewportWidth(viewport) + previewPaddingWidth, maxPreviewWidth)
+  const defaultPreviewWidth = layout === 'focused' ? Math.max(660, availableWidth * (3 / 6.5)) : basePreviewWidth
   const previewWidth = Math.max(
     clampedMinPreviewWidth,
     Math.min(maxPreviewWidth, preferredCodeWidth == null ? defaultPreviewWidth : requestedPreviewWidth)

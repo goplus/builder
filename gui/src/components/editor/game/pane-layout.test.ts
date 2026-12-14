@@ -39,6 +39,27 @@ describe('editor pane layout', () => {
     }
   })
 
+  it.each([
+    [classic, 496],
+    [landscape, 569]
+  ] as const)('caps the landscape preview at its default width for %s', (viewport, limit) => {
+    for (const container of [
+      { width: 1248, height: 728 },
+      { width: 1408, height: 828 }
+    ]) {
+      const result = getPaneLayout(container, viewport, 'landscape', 0)
+      expect(result.previewWidth).toBe(limit)
+      expect(result.codeWidth).toBe(result.minCodeWidth)
+      expect(getPaneLayout(container, viewport, 'landscape', result.codeWidth + 50).previewWidth).toBe(limit - 50)
+    }
+  })
+
+  it('keeps the 384px code minimum when the workspace is narrow', () => {
+    const result = getPaneLayout({ width: 720, height: 728 }, classic, 'landscape', 0)
+    expect(result.codeWidth).toBe(384)
+    expect(result.previewWidth).toBe(320)
+  })
+
   it('keeps the portrait editor usable with horizontal overflow in a narrow window', () => {
     for (const width of [500, 700, 720, 887, 1196, 1480]) {
       for (const preferred of [-1000, 384, 600, 10000, null]) {
