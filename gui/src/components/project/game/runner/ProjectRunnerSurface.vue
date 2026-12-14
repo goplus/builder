@@ -240,7 +240,7 @@ defineExpose({
       label: project.displayName,
       desc: 'Container hosting project runner'
     }"
-    class="project-runner-surface"
+    class="project-runner-surface [&:fullscreen]:bg-black"
     v-bind="overlayActive ? { role: 'dialog', 'aria-modal': 'true' } : {}"
     :class="{ fullscreen: overlayActive }"
   >
@@ -250,7 +250,7 @@ defineExpose({
       ref="wrapperRef"
       class="runner-wrapper"
       tabindex="-1"
-      :class="{ fullscreen: overlayActive }"
+      :class="{ 'fullscreen bg-black': overlayActive }"
       :style="{ '--runner-aspect-ratio': runnerAspectRatio }"
     >
       <div v-if="overlayActive" ref="toolbarRef" class="toolbar-zone" :class="toolbarOrientation ?? 'right'">
@@ -376,15 +376,13 @@ defineExpose({
   --toolbar-inset: var(--ui-spacing-lg);
 }
 
-.project-runner-surface:fullscreen,
-.runner-wrapper.fullscreen {
-  background-color: var(--ui-color-grey-300);
-}
-
 .runner-wrapper.fullscreen {
   position: fixed;
   z-index: 100;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   container-type: size;
 }
 
@@ -535,13 +533,6 @@ defineExpose({
 }
 
 .project-runner-surface.fullscreen .runner-area {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  container-type: size;
-}
-
-.project-runner-surface.fullscreen .runner {
   width: min(100cqw, 100cqh * var(--runner-aspect-ratio));
   height: auto;
   aspect-ratio: var(--runner-aspect-ratio);

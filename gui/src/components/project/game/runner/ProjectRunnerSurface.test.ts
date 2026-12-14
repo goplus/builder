@@ -1,10 +1,17 @@
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
+import { compile } from 'tailwindcss'
 import { defineComponent, h, nextTick, ref } from 'vue'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parse } from 'vue/compiler-sfc'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import { createRadar } from '@/utils/radar'
+import { grey } from '@/components/ui/tokens/colors'
 import { UI_LAYER_ROOT_ATTR, provideLayerStack } from '@/components/ui/utils'
 import ProjectRunnerSurface from './ProjectRunnerSurface.vue'
+import surfaceSource from './ProjectRunnerSurface.vue?raw'
 
 const { messageFailure } = vi.hoisted(() => ({ messageFailure: vi.fn() }))
 
@@ -168,6 +175,53 @@ function mountSurface(
 
   return { wrapper, surface, surfaceRef, container, fullscreen, runnerState, openerDisabled, enter, exit, resize }
 }
+
+describe('ProjectRunnerSurface fullscreen background', () => {
+  beforeAll(async () => {
+    // Vitest skips CSS and happy-dom ignores @layer, so load the component and its utility without layers.
+    const resolve = createRequire(import.meta.url).resolve
+    const theme = await compile('@reference "./src/app.css"; @tailwind utilities;', {
+      base: process.cwd(),
+      async loadStylesheet(id, base) {
+        const path = resolve(id, { paths: [base] })
+        return { path, base: dirname(path), content: readFileSync(path, 'utf8') }
+      }
+    })
+    const { descriptor } = parse(surfaceSource)
+    const style = document.createElement('style')
+    style.textContent = [theme.build(['bg-black']), ...descriptor.styles.map((block) => block.content)].join('\n')
+    document.head.append(style)
+    return () => style.remove()
+  })
+
+  function mountPreview() {
+    const preview = mountSurface()
+    const { style } = preview.container.element
+    style.setProperty('--ui-color-grey-100', grey[100])
+    style.setProperty('--ui-color-grey-300', grey[300])
+    return preview
+  }
+
+  it('uses a black surround only while fullscreen and restores the inline preview on exit', async () => {
+    const { container, enter, exit } = mountPreview()
+    const background = () => getComputedStyle(container.element).backgroundColor
+    expect(background()).toBe('')
+    await enter()
+    expect(background()).toBe('#000')
+    await exit()
+    expect(background()).toBe('')
+  })
+
+  it('keeps the surround black when the toolbar background changes', async () => {
+    const { container, surface, enter } = mountPreview()
+    await enter()
+    const toolbar = surface.get('.toolbar-zone .header').element
+    expect(getComputedStyle(toolbar).backgroundColor).toBe(grey[100])
+    container.element.style.setProperty('--ui-color-grey-100', grey[600])
+    expect(getComputedStyle(toolbar).backgroundColor).toBe(grey[600])
+    expect(getComputedStyle(container.element).backgroundColor).toBe('#000')
+  })
+})
 
 describe('ProjectRunnerSurface native fullscreen', () => {
   it('names the fullscreen dialog after the project and removes modality when exiting', async () => {
