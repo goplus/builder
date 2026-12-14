@@ -82,10 +82,12 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+    </template>
+    <template #after-notifications>
       <UIButton
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="mr-3 shrink-0 whitespace-nowrap"
+        class="ml-3 shrink-0 whitespace-nowrap"
         type="white"
         icon="publish"
         :disabled="!isOnline"

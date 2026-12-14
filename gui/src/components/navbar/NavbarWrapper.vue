@@ -27,6 +27,7 @@
       >
         <slot name="right"></slot>
         <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
+        <slot name="after-notifications"></slot>
         <NavbarProfile />
       </div>
     </div>
