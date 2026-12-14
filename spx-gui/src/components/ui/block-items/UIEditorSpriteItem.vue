@@ -37,8 +37,8 @@ const props = withDefaults(
 const selected = computed(() => props.selectable && props.selectable.selected)
 
 const imgStyle: CSSProperties = {
-  marginBottom: '2px',
-  height: '60px',
-  width: '60px'
+  marginBlock: 'var(--editor-sprite-thumbnail-margin, 0 2px)',
+  height: 'var(--editor-sprite-thumbnail-size, 60px)',
+  width: 'var(--editor-sprite-thumbnail-size, 60px)'
 }
 </script>

@@ -135,6 +135,16 @@
           {{ $t({ en: 'Map edit mode', zh: '地图编辑模式' }) }}
         </UITooltip>
       </UIButtonGroup>
+      <UIButton
+        v-if="canManageProject && state?.runtime.running.mode === 'none'"
+        v-radar="{ name: 'Publish button', desc: 'Click to publish the project' }"
+        type="white"
+        icon="publish"
+        :disabled="!isOnline"
+        @click="handlePublishProject"
+      >
+        {{ $t({ en: 'Publish', zh: '发布' }) }}
+      </UIButton>
     </template>
   </NavbarWrapper>
 </template>
@@ -151,6 +161,7 @@ import {
   UITooltip,
   useConfirmDialog,
   useMessage,
+  UIButton,
   UIButtonGroup,
   UIButtonGroupItem,
   UITag

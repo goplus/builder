@@ -1,34 +1,22 @@
 <template>
   <UICard
     v-radar="{ name: 'Editor preview', desc: 'Preview panel for stage preview and project running' }"
-    class="editor-preview relative flex flex-col overflow-hidden"
+    class="editor-preview @container relative flex flex-col overflow-hidden"
   >
-    <UICardHeader class="gap-3">
-      <div class="flex-1 text-title">
+    <UICardHeader class="flex-none gap-1 @[22rem]:gap-3">
+      <div class="flex-1 whitespace-nowrap text-title">
         {{ $t(headerTitle) }}
       </div>
-      <template v-if="runnerState === 'initial'">
-        <UIButton
-          v-radar="{ name: 'Run button', desc: 'Click to run the project in debug mode' }"
-          type="primary"
-          icon="playHollow"
-          :loading="handleRun.isLoading.value"
-          @click="handleRun.fn"
-        >
-          {{ $t({ en: 'Run', zh: '运行' }) }}
-        </UIButton>
-
-        <UIButton
-          v-show="canManageProject"
-          v-radar="{ name: 'Publish button', desc: 'Click to publish the project' }"
-          type="secondary"
-          icon="publish"
-          :disabled="!isOnline"
-          @click="handlePublishProject"
-        >
-          {{ $t({ en: 'Publish', zh: '发布' }) }}
-        </UIButton>
-      </template>
+      <UIButton
+        v-if="runnerState === 'initial'"
+        v-radar="{ name: 'Run button', desc: 'Click to run the project in debug mode' }"
+        type="primary"
+        icon="playHollow"
+        :loading="handleRun.isLoading.value"
+        @click="handleRun.fn"
+      >
+        {{ $t({ en: 'Run', zh: '运行' }) }}
+      </UIButton>
       <template v-else>
         <UIButton
           v-radar="{ name: 'Rerun button', desc: 'Click to rerun the project' }"
@@ -65,13 +53,14 @@
       </template>
     </UICardHeader>
 
-    <div class="flex grow justify-center overflow-hidden p-3">
+    <div class="m-3 min-h-0 flex items-center justify-center aspect-4/3 [container-type:size]">
       <div
         ref="stageContainerRef"
-        class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
+        class="stage-viewer-container relative aspect-4/3 overflow-hidden rounded-sm bg-grey-200"
+        style="width: min(100%, calc(100cqh * 4 / 3))"
         :class="{ 'stage-viewer-container-running': runnerState !== 'initial' }"
       >
-        <StageViewer class="stage-viewer" />
+        <StageViewer class="stage-viewer h-full" />
         <div
           v-show="fullscreen || runnerState !== 'initial' || runnerHostSticky"
           class="runner-host absolute inset-0 flex items-center justify-center bg-grey-300"
@@ -167,7 +156,6 @@ import { withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
-import { useSignedIn } from '@/stores/user'
 import { UICard, UICardHeader, UIButton, useConfirmDialog, UITooltip } from '@/components/ui'
 import ProjectRunnerSurface from '@/components/project/runner/ProjectRunnerSurface.vue'
 import { useEditorCtx } from '@/components/editor/EditorContextProvider.vue'
@@ -179,16 +167,12 @@ import {
 } from '@/components/editor/spx-code-editor'
 import { RuntimeOutputKind, type RuntimeOutput, type RuntimeOutputDraft } from '@/components/editor/runtime'
 import StageViewer from './stage-viewer/StageViewer.vue'
-import { useNetwork } from '@/utils/network'
-import { usePublishProject } from '@/components/project'
 
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
 const editorCtx = useEditorCtx()
 const codeEditor = useCodeEditor()
-const { isOnline } = useNetwork()
-const signedIn = useSignedIn()
 
 const runtime = computed(() => editorCtx.state.runtime)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
@@ -350,19 +334,6 @@ async function executeRun(action: 'run' | 'rerun') {
     throw error
   }
 }
-
-const canManageProject = computed(() => {
-  if (editorCtx.project == null) return false
-  const signedInUsername = signedIn.username
-  if (signedInUsername == null) return false
-  if (editorCtx.project.owner !== signedInUsername) return false
-  return true
-})
-const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(editorCtx.project), {
-  en: 'Failed to publish project',
-  zh: '发布项目失败'
-}).fn
 
 const handleRun = useMessageHandle(
   async () => {

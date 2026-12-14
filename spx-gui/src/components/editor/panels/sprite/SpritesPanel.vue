@@ -29,7 +29,7 @@
           </UIMenu>
         </template>
       </PanelHeader>
-      <SpriteList />
+      <SpriteList class="compact" />
     </section>
   </div>
 </template>

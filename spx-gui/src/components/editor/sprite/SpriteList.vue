@@ -131,6 +131,27 @@ const handleSpriteGenClick = useMessageHandle(
   scrollbar-width: thin;
 }
 
+.sprite-list.compact {
+  --editor-sprite-thumbnail-size: 40px;
+  --editor-sprite-thumbnail-margin: 2px 4px;
+  flex: 1 1 96px; /* 72px card and 12px padding above and below */
+  column-gap: 6px;
+  padding: 12px 8px;
+}
+
+.sprite-list.compact :deep(> .ui-block-item) {
+  --block-item-size: 72px;
+}
+
+.sprite-list.compact :deep(> .ui-block-item-active) {
+  z-index: 1;
+}
+
+.sprite-list.compact :deep(.gen-item .preview-wrapper) {
+  width: 44px;
+  height: 41px;
+}
+
 /* Shadow-like effect */
 /* TODO: Use other tools like svg-filter to achieve shadow-like effect, to avoid coupling here with `UIBlockItem` */
 :deep(.sortable-ghost-item) {

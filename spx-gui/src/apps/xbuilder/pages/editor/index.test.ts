@@ -6,9 +6,39 @@ import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import EditorNavbar from '@/components/editor/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/EditorContextProvider.vue'
+import EditorPreview from '@/components/editor/preview/EditorPreview.vue'
+import { UICardHeader } from '@/components/ui'
 
 describe('editor', () => {
   setupPageTests()
+
+  it('keeps Run in the preview header and hides Publish for signed-out visitors', async () => {
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(EditorPreview).exists()).toBe(true), { timeout: 4000 })
+    const previewHeader = wrapper.getComponent(EditorPreview).getComponent(UICardHeader)
+    expect(previewHeader.find('[aria-label="Run button"]').exists()).toBe(true)
+    expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(false)
+  })
+
+  it('opens the existing publish dialog from the navbar for the project owner', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(true))
+    expect(wrapper.get('[aria-label="Editor preview"]').find('[aria-label="Publish button"]').exists()).toBe(false)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', true)
+    )
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    )
+    await wrapper.get('nav [aria-label="Publish button"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] [aria-label="Cancel button"]').trigger('click')
+  })
 
   it('opens the editor and creates, edits and manages a monitor', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
