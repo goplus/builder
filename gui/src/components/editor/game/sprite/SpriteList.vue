@@ -140,7 +140,9 @@ const handleSpriteGenClick = useMessageHandle(
   display: grid;
   grid-template-columns: repeat(var(--sprite-columns), 72px);
   justify-content: center;
-  padding-inline: 0;
+  /* Keep the 24px corner action inside the scrollport, clear of the native track. */
+  padding-inline: 12px;
+  overflow-x: hidden;
   scrollbar-gutter: stable both-edges;
   /* Preserve the card count if native scrollbars need more than the 8px inset. */
   column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 8px);
@@ -160,7 +162,12 @@ const handleSpriteGenClick = useMessageHandle(
     width: 8px;
   }
 
+  .resizable-preview .sprite-grid::-webkit-scrollbar-track {
+    margin: 24px 0;
+  }
+
   .resizable-preview .sprite-grid::-webkit-scrollbar-thumb {
+    min-height: 24px;
     border-inline: 2px solid transparent;
     background: var(--ui-color-grey-500) padding-box;
     border-radius: 4px;
