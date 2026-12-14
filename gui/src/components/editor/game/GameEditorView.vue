@@ -94,7 +94,10 @@
       '[contain:size]': paneLayout != null,
       'pointer-events-none': drag != null
     }"
-    :style="{ width: `${paneLayout?.previewWidth ?? defaultPreviewWidth}px` }"
+    :style="{
+      width: `${paneLayout?.previewWidth ?? defaultPreviewWidth}px`,
+      '--sprite-columns': paneLayout?.spriteColumns
+    }"
   >
     <EditorPreview :standalone="standalone" :resizable="paneLayout != null" />
     <EditorPanels :stage-first="paneLayout != null" />

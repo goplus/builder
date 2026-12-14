@@ -17,6 +17,15 @@ describe('4:3 editor pane layout', () => {
     expect(getClassicPaneLayout(1248, classic, 1408)?.previewWidth).toBe(496)
   })
 
+  it.each([
+    [1248, 696, 7],
+    [1408, 808, 9],
+    [1888, 808, 9]
+  ])('limits the preview in a %ipx container to %ipx with %i cards per row', (width, previewWidth, spriteColumns) => {
+    expect(getClassicPaneLayout(width, classic, 0)).toMatchObject({ previewWidth, spriteColumns })
+    expect(getClassicPaneLayout(width, classic, null)).toMatchObject({ previewWidth: 496, spriteColumns: 5 })
+  })
+
   it('fits a previously selected width to a narrower container', () => {
     expect(getClassicPaneLayout(1000, classic, 900)).toMatchObject({ codeWidth: 488, previewWidth: 496 })
   })

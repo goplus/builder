@@ -101,7 +101,11 @@ const handleSpriteGenClick = useMessageHandle(
 </script>
 
 <template>
-  <div ref="listWrapper" class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2">
+  <div
+    ref="listWrapper"
+    class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2"
+    :class="{ 'sprite-grid': list.length > 0 }"
+  >
     <UIEmpty v-if="list.length === 0" size="medium">
       {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
     </UIEmpty>
@@ -132,9 +136,29 @@ const handleSpriteGenClick = useMessageHandle(
   scrollbar-width: thin;
 }
 
-.resizable-preview .sprite-list {
-  /* Share the space left by five 72px cards when a vertical scrollbar takes up width. */
-  column-gap: clamp(0px, (100% - 5 * 72px) / 4, 6px);
+.resizable-preview .sprite-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--sprite-columns), 72px);
+  justify-content: center;
+  padding-inline: 0;
+  scrollbar-gutter: stable both-edges;
+  /* Preserve the card count if native scrollbars need more than the 8px inset. */
+  column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 6px);
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .resizable-preview .sprite-grid {
+    scrollbar-width: auto;
+  }
+
+  .resizable-preview .sprite-grid::-webkit-scrollbar {
+    width: 8px;
+  }
+
+  .resizable-preview .sprite-grid::-webkit-scrollbar-thumb {
+    background: var(--ui-color-grey-500);
+    border-radius: 4px;
+  }
 }
 
 .sprite-list :deep(> .ui-block-item-active) {
