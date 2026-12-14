@@ -646,7 +646,8 @@ export class GameProject extends Disposable implements IProject {
 
   /**
    * Export game files without unfinished generation state.
-   * Used when running the game so draft generation assets are not loaded into the engine.
+   * Used by the game runner and spx code editor (LSP / runtime diagnostics) so draft generation
+   * files are not loaded into the engine or synced to the language server.
    */
   exportGameFiles() {
     return toValue(this.exportGameFilesComputed)
