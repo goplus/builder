@@ -18,10 +18,7 @@
 # Go workspace file
 go.work
 
-# Agent workflow artifacts
-docs/superpowers/
-*/docs/superpowers/
-.playwright-mcp/
-
 .idea/
 *.wasm
+/tools/ispx/ispx-imports.json
+/tools/xgoexec-bundle/xgoexec-imports.json

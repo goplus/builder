@@ -121,6 +121,8 @@ Because asset generation is usually a complex and time-consuming process, we nee
 * Status - the current state of generation, such as Pending, In Progress, Completed, Failed, etc.
 * Result Asset - the Asset obtained after successful generation
 
+Once generation succeeds, the user can adopt the Result Asset to add it to the current [Project](./index.md#project), or discard it. Until then, the Asset Generation information is saved with the Project without entering the Project's Game content.
+
 Similar to the current usage of Copilot and AI Interaction, asset generation usage is limited. Different Settings may correspond to different quota consumption rules.
 
 ## Key Issues
@@ -134,7 +136,6 @@ Therefore, the general asset generation process is as follows:
 1. User inputs requirements (including art style, perspective, text description, etc., some of which can be obtained from Project context)
 2. Search Public Asset Library (match requirements with Asset Settings)
 3. If the user is not satisfied with search results, proceed with asset generation
-4. If the generated asset is approved (adopted or liked), automatically save it to Public Asset Library
 
 Note that this means we need to blur the boundary between "searching for assets" and "generating assets" at the entry point.
 

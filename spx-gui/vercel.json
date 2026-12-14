@@ -1,5 +1,0 @@
-{
-  "framework": "vite",
-  "installCommand": "source ./vercel-install.sh",
-  "buildCommand": "source ./vercel-build.sh"
-}

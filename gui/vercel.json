@@ -1,5 +1,5 @@
 {
   "framework": "vite",
-  "installCommand": "cd ../spx-gui && bash vercel-install.sh",
-  "buildCommand": "(cd ../spx-gui && bash vercel-build.sh) && mkdir -p .vercel && cp -R ../spx-gui/.vercel/output .vercel/"
+  "installCommand": "source ./vercel-install.sh",
+  "buildCommand": "source ./vercel-build.sh"
 }

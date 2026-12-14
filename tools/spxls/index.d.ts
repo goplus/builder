@@ -8,7 +8,17 @@ export interface XGoLanguageServer {
    * @param message - The message to process. Any required response will be sent via the `messageReplier` callback.
    */
   handleMessage(message: RequestMessage | NotificationMessage): Error | null
+
+  /**
+   * Disposes this instance and releases its project and callback references. Repeated calls have no effect.
+   * Queued requests are cancelled. Running analysis may finish without sending messages to the client.
+   * Calls to handleMessage after disposal return an Error, including previously obtained method references.
+   */
+  dispose(): void
 }
+
+/** Package paths that are supported in direct imports from workspace source. */
+export type SupportedDirectImports = string[]
 
 /**
  * Configuration for an XGo language server instance.
@@ -30,6 +40,13 @@ export interface XGoLanguageServerOptions {
    * An omitted or empty `Uint8Array` uses only embedded data. The server copies the supplied bytes.
    */
   pkgDataZip?: Uint8Array
+
+  /**
+   * Package paths supported by the target environment for direct imports from workspace source.
+   * Omit to leave imports unrestricted. An empty array marks all direct imports as unsupported.
+   * The list is fixed when the server is created.
+   */
+  supportedDirectImports?: SupportedDirectImports
 }
 
 declare global {
@@ -40,8 +57,10 @@ declare global {
    *                       relative to the workspace root. This will be called whenever the language server needs to
    *                       access the file system.
    *
-   * @param messageReplier - Function called when the language server needs to reply to the client. The client should
-   *                        handle these messages according to the LSP specification.
+   * @param messageReplier - Function called to send responses and notifications to the client. Forward each message
+   *                        before returning. The server ignores return values, including Promises. A synchronous
+   *                        exception marks delivery as failed. For responses, the server may then send an error
+   *                        response for the same request.
    *
    * @param options - Instance configuration. Omitted fields use builtin class frameworks and embedded package data.
    */
@@ -160,5 +179,5 @@ export type Files = {
  */
 export type File = {
   content: Uint8Array
-  modTime: number // Unix timestamp in milliseconds.
+  modTime: number // Unix timestamp in milliseconds. Must change with content. Values need not increase.
 }

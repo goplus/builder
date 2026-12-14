@@ -3,7 +3,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
+	"syscall/js"
 
 	"github.com/goplus/ixgo"
 	"github.com/goplus/ixgo/xgobuild"
@@ -24,9 +28,14 @@ func init() {
 
 // ispxInit initializes the ispx interpreter with extended capabilities.
 func ispxInit() error {
-	ixgoCtx := ixgo.NewContext(ixgo.SupportMultipleInterp | ixgo.EnableCachedReg)
+	ixgoCtx := ispx.NewContext(ixgo.SupportMultipleInterp | ixgo.EnableCachedReg)
 	ixgoCtx.Lookup = nil // Let [ispx.Init] handle the lookup.
 	ixgoCtx.SetPanic(logWithPanicInfo)
+	trackLocation := js.Global().Get("__xb_track_execution_location")
+	if trackLocation.Type() == js.TypeBoolean && trackLocation.Bool() {
+		// The tracking session shares the iframe's lifetime, including game reruns.
+		ixgoCtx.SetExecutionTracker(newExecutionTracker(logExecutionLocations))
+	}
 
 	// Override fmt.Print* functions to log with caller info.
 	ixgoCtx.RegisterExternal("fmt.Print", func(frame *ixgo.Frame, a ...any) (n int, err error) {
@@ -53,6 +62,14 @@ func ispxInit() error {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--list-imports" {
+		paths := append(ixgo.PackageList(), "unsafe")
+		slices.Sort(paths)
+		if err := json.NewEncoder(os.Stdout).Encode(slices.Compact(paths)); err != nil {
+			panic(err)
+		}
+		return
+	}
 	if err := ispxInit(); err != nil {
 		panic(err)
 	}

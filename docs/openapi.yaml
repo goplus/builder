@@ -273,8 +273,8 @@ paths:
 
         Account Web may authenticate with an account session cookie.
 
-        App backends may authenticate with an Account-issued app-scoped OAuth access token with the `account:user:read`
-        Account API scope.
+        App backends may authenticate with a delegated user access token with the `account:user:read` Account API scope.
+        App-only access tokens cannot identify the current user.
       security:
         - accountSessionCookie: []
         - bearerAuth: []
@@ -299,8 +299,8 @@ paths:
 
         Account Web may authenticate with an account session cookie.
 
-        App backends may authenticate with an Account-issued app-scoped OAuth access token with the `account:user:write`
-        Account API scope.
+        App backends may authenticate with a delegated user access token with the `account:user:write` Account API
+        scope. App-only access tokens cannot identify the current user.
 
         Cookie-authenticated mutations must validate Origin or use equivalent CSRF protection.
       security:
@@ -316,6 +316,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -341,8 +346,8 @@ paths:
 
         Account Web may authenticate with an account session cookie.
 
-        App backends may authenticate with an Account-issued app-scoped OAuth access token with the `account:user:write`
-        Account API scope.
+        App backends may authenticate with a delegated user access token with the `account:user:write` Account API
+        scope. App-only access tokens cannot identify the current user.
 
         Cookie-authenticated mutations must validate Origin or use equivalent CSRF protection.
       security:
@@ -419,6 +424,47 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /account/users/{userID}:
+    get:
+      operationId: getAccountUserByID
+      tags:
+        - Account
+      summary: Get an account user by ID
+      description: |
+        Retrieve user fields exposed by XBuilder Account for the specified user. The response uses the same
+        `AccountUser` representation as `GET /account/user`.
+
+        Requires an app-only access token with the `account:user:read` Account API scope. User access tokens and account
+        session cookies are not accepted.
+
+        App directory queries and user queries by ID share a rate limit per OAuth client.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: userID
+          description: ID of the user to retrieve.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountUser"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/OAuthInsufficientScope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /account/session:
     post:
@@ -596,6 +642,102 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /account/apps:
+    get:
+      operationId: listAccountApps
+      tags:
+        - Account
+      summary: List account apps
+      description: |
+        Retrieve a list of registered account apps, including disabled apps.
+
+        Requires an app-only access token with the `account:app:read` Account API scope. User access tokens and account
+        session cookies are not accepted.
+
+        App directory queries and user queries by ID share a rate limit per OAuth client.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: orderBy
+          description: Field by which to order the results.
+          in: query
+          schema:
+            type: string
+            enum:
+              - createdAt
+              - updatedAt
+            default: createdAt
+            examples:
+              - createdAt
+        - $ref: "#/components/parameters/SortOrder"
+        - $ref: "#/components/parameters/PageIndex"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - total
+                  - data
+                properties:
+                  total:
+                    $ref: "#/components/schemas/ByPage/properties/total"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountApp"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/OAuthInsufficientScope"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /account/apps/{appID}:
+    get:
+      operationId: getAccountApp
+      tags:
+        - Account
+      summary: Get an account app
+      description: |
+        Retrieve the registration details of an account app, including a disabled app.
+
+        Requires an app-only access token with the `account:app:read` Account API scope. User access tokens and account
+        session cookies are not accepted.
+
+        App directory queries and user queries by ID share a rate limit per OAuth client.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountApp"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/OAuthInsufficientScope"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /account/oauth/par:
     post:
       operationId: createAccountOAuthPushedAuthorizationRequest
@@ -770,12 +912,16 @@ paths:
         - Account OAuth
       summary: Create an OAuth token
       description: |
-        Create or refresh Account-issued app-scoped OAuth tokens.
+        Exchange an authorization code, rotate a refresh token, or create an app-only access token.
 
-        Authorization code exchange validates the redirect URI and PKCE verifier.
+        Authorization codes must be exchanged by the original OAuth client, with the original redirect URI and a
+        matching PKCE verifier.
 
-        Refresh token exchange rotates the refresh token. Reuse of a rotated refresh token is treated as a replay signal
-        and revokes the corresponding token family or grant.
+        Refresh requests cannot expand the original refresh token scope. The replacement refresh token retains that
+        scope. Reuse of a consumed refresh token revokes its token family.
+
+        App-only access uses `client_credentials` with a confidential client and explicitly requested, approved scopes.
+        It does not issue a refresh token.
       security:
         - oauthClientSecretBasic: []
         - {}
@@ -788,6 +934,19 @@ paths:
       responses:
         "200":
           description: Successful response.
+          headers:
+            Cache-Control:
+              description: OAuth token responses are not cacheable.
+              schema:
+                type: string
+                examples:
+                  - no-store
+            Pragma:
+              description: OAuth token responses are not cacheable by HTTP/1.0 caches.
+              schema:
+                type: string
+                examples:
+                  - no-cache
           content:
             application/json:
               schema:
@@ -805,7 +964,13 @@ paths:
       tags:
         - Account OAuth
       summary: Introspect an OAuth token
-      description: Introspect an Account-issued OAuth token using OAuth 2.0 Token Introspection.
+      description: |
+        Introspect an Account-issued OAuth token using OAuth 2.0 Token Introspection.
+
+        A confidential OAuth client may introspect tokens belonging to the same app. Unknown tokens, inactive tokens,
+        and tokens belonging to another app return `{ "active": false }`.
+
+        Only active access tokens include `token_type`, with the value `Bearer`.
       security:
         - oauthClientSecretBasic: []
       requestBody:
@@ -833,6 +998,19 @@ paths:
       responses:
         "200":
           description: Successful response.
+          headers:
+            Cache-Control:
+              description: OAuth token responses are not cacheable.
+              schema:
+                type: string
+                examples:
+                  - no-store
+            Pragma:
+              description: OAuth token responses are not cacheable by HTTP/1.0 caches.
+              schema:
+                type: string
+                examples:
+                  - no-cache
           content:
             application/json:
               schema:
@@ -851,10 +1029,13 @@ paths:
         - Account OAuth
       summary: Revoke an OAuth token
       description: |
-        Revoke an Account-issued OAuth token using OAuth 2.0 Token Revocation.
+        Revoke a token issued to the requesting OAuth client. Revoking an access token affects that token. Revoking a
+        refresh token affects its token family, including when the submitted refresh token has already been consumed.
 
         Confidential clients authenticate with `client_secret_basic` and must not send `client_id` in the request body.
         Public clients must send `client_id`.
+
+        Requests for unknown tokens or tokens issued to another client succeed without revoking any tokens.
       security:
         - oauthClientSecretBasic: []
         - {}
@@ -983,6 +1164,11 @@ paths:
                   $ref: "#/components/schemas/User/properties/displayName"
                 description:
                   $ref: "#/components/schemas/User/properties/description"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Successfully updated the authenticated user.
@@ -1643,12 +1829,12 @@ paths:
                     - $ref: "#/components/schemas/ProjectReleaseFullName"
                 name:
                   $ref: "#/components/schemas/Project/properties/name"
+                type:
+                  description: A remix always inherits the source project's type. For other projects, this defaults to `game` when omitted.
+                  $ref: "#/components/schemas/Project/properties/type"
                 displayName:
                   description: Defaults to `name` if not provided.
                   $ref: "#/components/schemas/Project/properties/displayName"
-                type:
-                  description: Defaults to `game` if not provided.
-                  $ref: "#/components/schemas/Project/properties/type"
                 files:
                   description: |
                     File paths and their corresponding universal URLs associated with the project.
@@ -1733,7 +1919,10 @@ paths:
       tags:
         - Projects
       summary: Update a project
-      description: Update the details of a specific project.
+      description: |
+        Update the details of a specific project.
+
+        The request fails with a conflict if the current project revision does not match `expectedRevision`.
       parameters:
         - name: owner
           description: Username of the project's owner.
@@ -1753,17 +1942,35 @@ paths:
           application/json:
             schema:
               type: object
-              minProperties: 1
+              required:
+                - expectedRevision
+              anyOf:
+                - required:
+                    - name
+                - required:
+                    - displayName
+                - required:
+                    - files
+                - required:
+                    - visibility
+                - required:
+                    - description
+                - required:
+                    - instructions
+                - required:
+                    - extraSettings
+                - required:
+                    - thumbnail
               properties:
                 name:
                   description: New name of the project. If provided, the project will be renamed.
                   $ref: "#/components/schemas/Project/properties/name"
+                displayName:
+                  $ref: "#/components/schemas/Project/properties/displayName"
                 files:
                   $ref: "#/components/schemas/Project/properties/files"
                 visibility:
                   $ref: "#/components/schemas/Project/properties/visibility"
-                displayName:
-                  $ref: "#/components/schemas/Project/properties/displayName"
                 description:
                   $ref: "#/components/schemas/Project/properties/description"
                 instructions:
@@ -1772,6 +1979,14 @@ paths:
                   $ref: "#/components/schemas/Project/properties/extraSettings"
                 thumbnail:
                   $ref: "#/components/schemas/Project/properties/thumbnail"
+                expectedRevision:
+                  description: Revision of the project state on which this update is based.
+                  $ref: "#/components/schemas/ProjectRevision"
+            examples:
+              changeDisplayName:
+                value:
+                  displayName: Niu Xiao Qi
+                  expectedRevision: 7
       responses:
         "200":
           description: Successfully updated the project.
@@ -2311,7 +2526,7 @@ paths:
       description: |
         Create a new release for a specific project.
 
-        The request fails with a conflict if the current project revision does not match `projectRevision`.
+        The request fails with a conflict if the current project revision does not match `expectedProjectRevision`.
       parameters:
         - name: owner
           description: Username of the project's owner.
@@ -2334,7 +2549,7 @@ paths:
               required:
                 - name
                 - description
-                - projectRevision
+                - expectedProjectRevision
               properties:
                 name:
                   $ref: "#/components/schemas/ProjectRelease/properties/name"
@@ -2345,15 +2560,9 @@ paths:
                   allOf:
                     - $ref: "#/components/schemas/ProjectRelease/properties/thumbnail"
                   minLength: 1
-                projectRevision:
-                  description: |
-                    Expected revision of the project state from which to create the release. The request fails with a
-                    conflict if the current project revision does not match this value.
-                  type: integer
-                  format: int64
-                  minimum: 1
-                  examples:
-                    - 1
+                expectedProjectRevision:
+                  description: Revision of the project state from which to create the release.
+                  $ref: "#/components/schemas/ProjectRevision"
       responses:
         "201":
           description: Successfully created the project release.
@@ -2369,7 +2578,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ProjectRelease"
+                $ref: "#/components/schemas/CreatedProjectRelease"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -2834,6 +3043,11 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
+        - name: kind
+          description: Filter courses by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/Course/properties/kind"
         - name: courseSeriesID
           description: Filter courses by the course series ID.
           in: query
@@ -2882,6 +3096,11 @@ paths:
       summary: List courses owned by the authenticated user
       description: Retrieve a list of courses owned by the authenticated user.
       parameters:
+        - name: kind
+          description: Filter courses by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/Course/properties/kind"
         - name: courseSeriesID
           description: Filter courses by the course series ID.
           in: query
@@ -2931,6 +3150,9 @@ paths:
       description: |
         Create a new course owned by the authenticated user.
 
+        `content` must match `kind`: `GuidedCourseContent` for a `guided` course, `PlaygroundCourseContent` for a
+        `playground` course.
+
         Permission requirements:
 
         - Only users with the `courseAdmin` role can create courses.
@@ -2941,19 +3163,40 @@ paths:
             schema:
               type: object
               required:
+                - kind
                 - title
                 - thumbnail
-                - entrypoint
-                - prompt
+                - content
+              allOf:
+                - if:
+                    required:
+                      - kind
+                    properties:
+                      kind:
+                        const: guided
+                  then:
+                    properties:
+                      content:
+                        $ref: "#/components/schemas/GuidedCourseContent"
+                - if:
+                    required:
+                      - kind
+                    properties:
+                      kind:
+                        const: playground
+                  then:
+                    properties:
+                      content:
+                        $ref: "#/components/schemas/PlaygroundCourseContent"
               properties:
+                kind:
+                  $ref: "#/components/schemas/Course/properties/kind"
                 title:
                   $ref: "#/components/schemas/Course/properties/title"
                 thumbnail:
                   $ref: "#/components/schemas/Course/properties/thumbnail"
-                entrypoint:
-                  $ref: "#/components/schemas/Course/properties/entrypoint"
-                prompt:
-                  $ref: "#/components/schemas/Course/properties/prompt"
+                content:
+                  $ref: "#/components/schemas/Course/properties/content"
       responses:
         "201":
           description: Successfully created the course.
@@ -2976,6 +3219,67 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+
+  /user/courses/playground/copilot-context:
+    post:
+      operationId: generatePlaygroundCourseCopilotContext
+      tags:
+        - Courses
+      summary: Generate a playground course copilot context
+      description: |
+        Generate an editable Copilot context draft from the author's current, possibly unsaved, playground course
+        content.
+
+        Permission requirements:
+
+        - Only users with the `courseAdmin` role can generate course copilot contexts.
+
+        Quota and rate limits:
+
+        - Each generation consumes 1 quota from the authenticated user's `copilotMessage` allowance. The quota is
+          refunded when generation fails on the server side; it is not refunded when the client cancels the request.
+        - Per-user short-window rate limits also apply. Hitting them returns 429 with `Retry-After`; reaching the
+          long-window quota limit returns 403 with `Retry-After`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - title
+                - thumbnail
+                - content
+              properties:
+                title:
+                  $ref: "#/components/schemas/Course/properties/title"
+                thumbnail:
+                  $ref: "#/components/schemas/Course/properties/thumbnail"
+                content:
+                  description: Current, possibly unsaved, playground course content.
+                  $ref: "#/components/schemas/PlaygroundCourseContent"
+                  minProperties: 1
+      responses:
+        "200":
+          description: Successfully generated the copilot context.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - copilotContext
+                properties:
+                  copilotContext:
+                    description: Generated copilot context, editable by the author before saving.
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/ForbiddenOrQuotaExceeded"
+        "429":
+          $ref: "#/components/responses/RateLimitExceeded"
 
   /courses/{courseID}:
     get:
@@ -3013,6 +3317,10 @@ paths:
       description: |
         Update the details of a specific course.
 
+        The course kind is immutable: a `kind` field is accepted only when it matches the course's current kind. `content`
+        is validated against the course's kind (`GuidedCourseContent` or `PlaygroundCourseContent`) and replaced as a
+        whole, never merged.
+
         Permission requirements:
 
         - Only users with the `courseAdmin` role can update courses.
@@ -3030,15 +3338,36 @@ paths:
             schema:
               type: object
               minProperties: 1
+              allOf:
+                - if:
+                    required:
+                      - kind
+                    properties:
+                      kind:
+                        const: guided
+                  then:
+                    properties:
+                      content:
+                        $ref: "#/components/schemas/GuidedCourseContent"
+                - if:
+                    required:
+                      - kind
+                    properties:
+                      kind:
+                        const: playground
+                  then:
+                    properties:
+                      content:
+                        $ref: "#/components/schemas/PlaygroundCourseContent"
               properties:
+                kind:
+                  $ref: "#/components/schemas/Course/properties/kind"
                 title:
                   $ref: "#/components/schemas/Course/properties/title"
                 thumbnail:
                   $ref: "#/components/schemas/Course/properties/thumbnail"
-                entrypoint:
-                  $ref: "#/components/schemas/Course/properties/entrypoint"
-                prompt:
-                  $ref: "#/components/schemas/Course/properties/prompt"
+                content:
+                  $ref: "#/components/schemas/Course/properties/content"
       responses:
         "200":
           description: Successfully updated the course.
@@ -3060,7 +3389,8 @@ paths:
         - Courses
       summary: Delete a course
       description: |
-        Permanently delete a specific course.
+        Permanently delete a specific course. The course is also taken out of every course series, and unit, that
+        holds it.
 
         Permission requirements:
 
@@ -3099,6 +3429,11 @@ paths:
           required: true
           schema:
             $ref: "#/components/schemas/User/properties/username"
+        - name: kind
+          description: Filter courses by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/Course/properties/kind"
         - name: courseSeriesID
           description: Filter courses by the course series ID.
           in: query
@@ -3154,6 +3489,11 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
+        - name: kind
+          description: Filter course series by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/CourseSeries/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -3197,6 +3537,11 @@ paths:
       summary: List course series owned by the authenticated user
       description: Retrieve a list of course series owned by the authenticated user.
       parameters:
+        - name: kind
+          description: Filter course series by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/CourseSeries/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -3241,6 +3586,11 @@ paths:
       description: |
         Create a new course series owned by the authenticated user.
 
+        Every course named in `courseIDs` must have the series' `kind`.
+
+        A nonempty `units` divides the series into units. `courseIDs` must then be the course IDs of the units joined in
+        order.
+
         Permission requirements:
 
         - Only users with the `courseAdmin` role can create course series.
@@ -3251,11 +3601,14 @@ paths:
             schema:
               type: object
               required:
+                - kind
                 - title
                 - thumbnail
                 - courseIDs
                 - order
               properties:
+                kind:
+                  $ref: "#/components/schemas/CourseSeries/properties/kind"
                 title:
                   $ref: "#/components/schemas/CourseSeries/properties/title"
                 thumbnail:
@@ -3264,6 +3617,11 @@ paths:
                   $ref: "#/components/schemas/CourseSeries/properties/description"
                 courseIDs:
                   $ref: "#/components/schemas/CourseSeries/properties/courseIDs"
+                units:
+                  description: Units to divide the series into, in order. Omitted or empty, the series is undivided.
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/CourseSeriesUnit"
                 order:
                   $ref: "#/components/schemas/CourseSeries/properties/order"
       responses:
@@ -3327,6 +3685,14 @@ paths:
       description: |
         Update the details of a specific course series.
 
+        The course series kind is immutable: a `kind` field is accepted only when it matches the series' current kind.
+        Every course named in `courseIDs` must have that kind.
+
+        `units` replaces the units of the series, each with the `id` it is given. `units` and `courseIDs` each change
+        only themselves, and one left out keeps its value: an empty `units` leaves the series undivided, with its
+        courses as they are. While the series is divided into units after the update, the course IDs of its units joined
+        in order must equal its `courseIDs`, whether given or kept; an update that would leave them apart is rejected.
+
         Permission requirements:
 
         - Only users with the `courseAdmin` role can update course series.
@@ -3345,6 +3711,8 @@ paths:
               type: object
               minProperties: 1
               properties:
+                kind:
+                  $ref: "#/components/schemas/CourseSeries/properties/kind"
                 title:
                   $ref: "#/components/schemas/CourseSeries/properties/title"
                 thumbnail:
@@ -3353,6 +3721,11 @@ paths:
                   $ref: "#/components/schemas/CourseSeries/properties/description"
                 courseIDs:
                   $ref: "#/components/schemas/CourseSeries/properties/courseIDs"
+                units:
+                  description: Units to divide the series into, in order; empty to leave it undivided.
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/CourseSeriesUnit"
                 order:
                   $ref: "#/components/schemas/CourseSeries/properties/order"
       responses:
@@ -3415,6 +3788,11 @@ paths:
           required: true
           schema:
             $ref: "#/components/schemas/User/properties/username"
+        - name: kind
+          description: Filter course series by kind.
+          in: query
+          schema:
+            $ref: "#/components/schemas/CourseSeries/properties/kind"
         - name: orderBy
           description: Field by which to order the results.
           in: query
@@ -3522,6 +3900,89 @@ paths:
                 $ref: "#/components/schemas/UpInfo"
         "401":
           $ref: "#/components/responses/Unauthorized"
+
+  /api-reference-searches:
+    post:
+      operationId: createAPIReferenceSearch
+      tags:
+        - API Reference
+      summary: Create an API Reference search
+      description: |
+        Compute cosine similarities between a query and the supplied API Reference candidate texts.
+        Returns one score per candidate in request order. The scores array has the same length as the
+        candidates array, and scores[i] corresponds to candidates[i]. Scores are not probabilities.
+        This is a synchronous computation; no persistent search resource is created.
+        The request body is limited to 2 MiB. String length limits count Unicode code points.
+        The search deadline is 12 seconds. Rate limits apply to anonymous and authenticated requests.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query, candidates]
+              properties:
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+                candidates:
+                  type: array
+                  minItems: 1
+                  maxItems: 512
+                  description: Total candidate text is limited to 262144 Unicode code points.
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 4096
+                    description: Candidate text to compare with the query.
+      responses:
+        "200":
+          description: Similarity scores for the supplied candidates, in request order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [scores]
+                properties:
+                  scores:
+                    type: array
+                    minItems: 1
+                    maxItems: 512
+                    items:
+                      type: number
+                      minimum: -1
+                      maximum: 1
+                      description: Cosine similarity between the query and candidate embeddings.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "429":
+          description: The anonymous caller's IP or the authenticated user exceeded the request rate limit (code 42901).
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+
+        "503":
+          description: Search service or its dependencies are unavailable (code 50300).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
+        "504":
+          description: Search exceeded its deadline (code 50400).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/APIError"
 
   /file-url-signatures:
     post:
@@ -4677,73 +5138,6 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimitExceeded"
 
-  /aigc/asset-adoptions:
-    post:
-      operationId: createAIGCAssetAdoption
-      tags:
-        - AIGC
-      summary: Adopt an AIGC-generated asset
-      description: |
-        Record that an AIGC-generated asset has been adopted.
-
-        The backend verifies task ownership and file provenance and may publish the adopted asset to the public library.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - taskIds
-                - asset
-              properties:
-                taskIds:
-                  description: IDs of relevant AIGC tasks that produced the asset.
-                  type: array
-                  items:
-                    $ref: "#/components/schemas/Model/properties/id"
-                  examples:
-                    - - "1"
-                      - "2"
-                  minItems: 1
-                  maxItems: 100
-                asset:
-                  description: Asset data.
-                  type: object
-                  required:
-                    - displayName
-                    - type
-                    - description
-                    - extraSettings
-                    - filesHash
-                    - files
-                  properties:
-                    displayName:
-                      $ref: "#/components/schemas/Asset/properties/displayName"
-                    type:
-                      $ref: "#/components/schemas/Asset/properties/type"
-                    description:
-                      allOf:
-                        - $ref: "#/components/schemas/Asset/properties/description"
-                      minLength: 1
-                    extraSettings:
-                      $ref: "#/components/schemas/Asset/properties/extraSettings"
-                    filesHash:
-                      $ref: "#/components/schemas/Asset/properties/filesHash"
-                    files:
-                      allOf:
-                        - $ref: "#/components/schemas/Asset/properties/files"
-                      minProperties: 1
-      responses:
-        "204":
-          description: Asset adoption recorded.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-
   /user/feedback:
     post:
       operationId: createFeedback
@@ -4937,6 +5331,11 @@ paths:
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountUser/properties/displayName"
+                preferredLanguage:
+                  description: |
+                    Preferred UI language of the user. Omit this field to keep the current value. Explicitly passing
+                    `null` returns `400 Bad Request`, even when other valid fields are also provided.
+                  $ref: "#/components/schemas/UILanguage"
       responses:
         "200":
           description: Account user updated.
@@ -5265,7 +5664,7 @@ paths:
         - Account Admin
       summary: List account apps as admin
       description: |
-        Retrieve a list of account apps registered for first-party app SSO.
+        Retrieve a list of registered account apps.
 
         Requires the `accountAdmin` role.
       parameters:
@@ -5299,7 +5698,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/AccountApp"
+                      $ref: "#/components/schemas/AdminAccountApp"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5312,7 +5711,7 @@ paths:
         - Account Admin
       summary: Create an account app as admin
       description: |
-        Register an account app for first-party app SSO.
+        Register an account app without creating an OAuth client.
 
         Requires the `accountAdmin` role.
       requestBody:
@@ -5321,27 +5720,33 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required:
                 - name
-                - displayName
-                - clientType
-                - redirectURIs
               properties:
                 name:
                   $ref: "#/components/schemas/AccountApp/properties/name"
                 displayName:
+                  description: Defaults to `name` if not provided.
                   $ref: "#/components/schemas/AccountApp/properties/displayName"
-                clientType:
-                  $ref: "#/components/schemas/AccountApp/properties/clientType"
-                redirectURIs:
-                  $ref: "#/components/schemas/AccountApp/properties/redirectURIs"
+                description:
+                  $ref: "#/components/schemas/AccountApp/properties/description"
+                clientCredentialsScopes:
+                  description: Defaults to an empty array if not provided.
+                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/clientCredentialsScopes"
+                reason:
+                  description: Reason for the change, recorded in the audit log.
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  pattern: "\\P{White_Space}"
       responses:
         "201":
           description: Account app created.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccountApp"
+                $ref: "#/components/schemas/AdminAccountApp"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5358,7 +5763,7 @@ paths:
         - Account Admin
       summary: Get an account app as admin
       description: |
-        Retrieve an account app registered for first-party app SSO.
+        Retrieve the registration details of an account app.
 
         Requires the `accountAdmin` role.
       parameters:
@@ -5374,7 +5779,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccountApp"
+                $ref: "#/components/schemas/AdminAccountApp"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5389,7 +5794,14 @@ paths:
         - Account Admin
       summary: Update an account app as admin
       description: |
-        Update an account app registered for first-party app SSO.
+        Update the display details, status, or approved app-only scopes of an account app.
+
+        Disabling an app revokes its outstanding authorization flows and all tokens. Re-enabling the app does not
+        reactivate those flows or tokens.
+
+        Removing scopes revokes affected app-only tokens across all clients of the app. Clearing
+        `clientCredentialsScopes` removes app-only access. Restoring scopes does not reactivate revoked tokens.
+        User grants and user tokens are unaffected by app-only permission changes.
 
         Requires the `accountAdmin` role.
       parameters:
@@ -5405,21 +5817,39 @@ paths:
           application/json:
             schema:
               type: object
-              minProperties: 1
+              additionalProperties: false
+              anyOf:
+                - required:
+                    - displayName
+                - required:
+                    - description
+                - required:
+                    - status
+                - required:
+                    - clientCredentialsScopes
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountApp/properties/displayName"
+                description:
+                  description: Set to `null` to clear the app description.
+                  $ref: "#/components/schemas/AccountApp/properties/description"
                 status:
                   $ref: "#/components/schemas/AccountApp/properties/status"
-                redirectURIs:
-                  $ref: "#/components/schemas/AccountApp/properties/redirectURIs"
+                clientCredentialsScopes:
+                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/clientCredentialsScopes"
+                reason:
+                  description: Reason for the change, recorded in the audit log.
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  pattern: "\\P{White_Space}"
       responses:
         "200":
           description: Account app updated.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccountApp"
+                $ref: "#/components/schemas/AdminAccountApp"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5429,19 +5859,303 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
-  /admin/account/apps/{appID}/secrets:
-    get:
-      operationId: listAdminAccountAppSecrets
+  /admin/account/apps/{appID}/avatar:
+    put:
+      operationId: updateAdminAccountAppAvatar
       tags:
         - Account Admin
-      summary: List account app secrets as admin
+      summary: Update an account app avatar as admin
       description: |
-        Retrieve a list of secrets configured for a confidential account app.
+        Upload and replace an account app's avatar image.
 
         Requires the `accountAdmin` role.
       parameters:
         - name: appID
-          description: ID of the app whose secrets are listed.
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  description: |
+                    Avatar image file.
+
+                    Avatar requirements:
+
+                    - The image format must be PNG (`image/png`) or JPEG (`image/jpeg`).
+                    - The maximum file size is 5 MiB.
+
+                    Uploaded avatars are normalized to a 512x512 PNG. Upload a square image for best visual quality.
+                  type: string
+                  format: binary
+            encoding:
+              file:
+                contentType: image/png, image/jpeg
+      responses:
+        "204":
+          description: Account app avatar updated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+
+  /admin/account/apps/{appID}/oauth-clients:
+    get:
+      operationId: listAdminAccountOAuthClients
+      tags:
+        - Account Admin
+      summary: List account OAuth clients as admin
+      description: |
+        Retrieve a list of OAuth clients registered under an account app.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: orderBy
+          description: Field by which to order the results.
+          in: query
+          schema:
+            type: string
+            enum:
+              - createdAt
+              - updatedAt
+            default: createdAt
+            examples:
+              - createdAt
+        - $ref: "#/components/parameters/SortOrder"
+        - $ref: "#/components/parameters/PageIndex"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - total
+                  - data
+                properties:
+                  total:
+                    $ref: "#/components/schemas/ByPage/properties/total"
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AccountOAuthClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: createAdminAccountOAuthClient
+      tags:
+        - Account Admin
+      summary: Create an account OAuth client as admin
+      description: |
+        Register an OAuth client for an account app.
+
+        User authorization requires `authorization_code`, optionally `refresh_token`, and at least one exact redirect
+        URI. App-only access requires a confidential client with only `client_credentials` and no redirect URIs.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - name
+                - clientType
+                - grantTypes
+              properties:
+                name:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/name"
+                clientType:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/clientType"
+                grantTypes:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/grantTypes"
+                redirectURIs:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/redirectURIs"
+                reason:
+                  description: Reason for the change, recorded in the audit log.
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  pattern: "\\P{White_Space}"
+      responses:
+        "201":
+          description: Account OAuth client created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountOAuthClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/account/apps/{appID}/oauth-clients/{oauthClientID}:
+    get:
+      operationId: getAdminAccountOAuthClient
+      tags:
+        - Account Admin
+      summary: Get an account OAuth client as admin
+      description: |
+        Retrieve the configuration of an OAuth client registered under an account app.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: oauthClientID
+          description: Management ID of the OAuth client.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      responses:
+        "200":
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountOAuthClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: updateAdminAccountOAuthClient
+      tags:
+        - Account Admin
+      summary: Update an account OAuth client as admin
+      description: |
+        Update the status or exact redirect URIs of an OAuth client.
+
+        Disabling a client revokes its outstanding authorization flows and tokens. Re-enabling the client does not
+        reactivate previously revoked authorization flows or tokens.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: oauthClientID
+          description: Management ID of the OAuth client.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              anyOf:
+                - required:
+                    - status
+                - required:
+                    - redirectURIs
+              properties:
+                status:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/status"
+                redirectURIs:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/redirectURIs"
+                reason:
+                  description: Reason for the change, recorded in the audit log.
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                  pattern: "\\P{White_Space}"
+      responses:
+        "200":
+          description: Account OAuth client updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountOAuthClient"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/account/apps/{appID}/oauth-clients/{oauthClientID}/secrets:
+    get:
+      operationId: listAdminAccountOAuthClientSecrets
+      tags:
+        - Account Admin
+      summary: List account OAuth client secrets as admin
+      description: |
+        Retrieve a list of active secrets for a confidential OAuth client.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appID
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: oauthClientID
+          description: Management ID of the OAuth client.
           in: path
           required: true
           schema:
@@ -5464,7 +6178,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/AccountAppSecret"
+                      $ref: "#/components/schemas/AccountOAuthClientSecret"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5474,17 +6188,24 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     post:
-      operationId: createAdminAccountAppSecret
+      operationId: createAdminAccountOAuthClientSecret
       tags:
         - Account Admin
-      summary: Create an account app secret as admin
+      summary: Create an account OAuth client secret as admin
       description: |
-        Create a secret for a confidential account app. The secret value is only returned once.
+        Create a secret for a confidential OAuth client. The secret value is returned only once in the creation
+        response.
 
         Requires the `accountAdmin` role.
       parameters:
         - name: appID
-          description: ID of the app whose secret is created.
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: oauthClientID
+          description: Management ID of the OAuth client.
           in: path
           required: true
           schema:
@@ -5499,14 +6220,14 @@ paths:
                 - name
               properties:
                 name:
-                  $ref: "#/components/schemas/AccountAppSecret/properties/name"
+                  $ref: "#/components/schemas/AccountOAuthClientSecret/properties/name"
       responses:
         "201":
-          description: Account app secret created.
+          description: Account OAuth client secret created.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/CreatedAccountAppSecret"
+                $ref: "#/components/schemas/CreatedAccountOAuthClientSecret"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5518,22 +6239,26 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
-  /admin/account/apps/{appID}/secrets/{secretID}:
+  /admin/account/apps/{appID}/oauth-clients/{oauthClientID}/secrets/{secretID}:
     delete:
-      operationId: revokeAdminAccountAppSecret
+      operationId: revokeAdminAccountOAuthClientSecret
       tags:
         - Account Admin
-      summary: Revoke an account app secret as admin
+      summary: Revoke an account OAuth client secret as admin
       description: |
-        Permanently revoke a secret from a confidential account app. The secret can no longer authenticate the client
-        and cannot be restored.
-
-        Existing grants and tokens issued before revocation remain valid. This operation does not revoke them.
+        Revoke a secret of a confidential OAuth client. Previously issued tokens remain valid until they expire or are
+        separately revoked.
 
         Requires the `accountAdmin` role.
       parameters:
         - name: appID
-          description: ID of the app whose secret is revoked.
+          description: ID of the app.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+        - name: oauthClientID
+          description: Management ID of the OAuth client.
           in: path
           required: true
           schema:
@@ -5546,7 +6271,7 @@ paths:
             $ref: "#/components/schemas/Model/properties/id"
       responses:
         "204":
-          description: Account app secret revoked.
+          description: Account OAuth client secret revoked.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5638,6 +6363,36 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccountAppGrant"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: revokeAdminAccountAppGrant
+      tags:
+        - Account Admin
+      summary: Revoke an account app grant as admin
+      description: |
+        Revoke a user's authorization for an account app across all of its OAuth clients.
+
+        Outstanding authorization codes and user tokens for this grant are revoked. App-only permissions are unchanged.
+        Repeating the revocation succeeds.
+
+        Requires the `accountAdmin` role.
+      parameters:
+        - name: appGrantID
+          description: ID of the app grant to revoke.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      responses:
+        "204":
+          description: Account app grant revoked.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5936,7 +6691,7 @@ paths:
       description: |
         Retrieve a list of feedback submitted by users.
 
-        Items do not include `context`. Get the feedback to read it.
+        Items do not include `context` or `reply`. Get the feedback to read them.
 
         Requires the `feedbackAdmin` role.
       parameters:
@@ -6088,6 +6843,55 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /admin/feedback/{feedbackID}/reply:
+    post:
+      operationId: createAdminFeedbackReply
+      tags:
+        - Feedback Admin
+      summary: Reply to feedback as admin
+      description: |
+        Reply to feedback submitted by a user. The feedback moves to the `replied` status, and the user who submitted it
+        receives a notification containing the reply.
+
+        Only feedback in the `new` status can be replied to. Replying to feedback in any other status fails with `409`.
+
+        Requires the `feedbackAdmin` role.
+      parameters:
+        - name: feedbackID
+          description: ID of the feedback to reply to.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - content
+              properties:
+                content:
+                  $ref: "#/components/schemas/FeedbackReply/properties/content"
+      responses:
+        "201":
+          description: Reply sent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedbackReply"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -6097,8 +6901,8 @@ components:
       description: |
         Opaque access token, in the format `Bearer {token}`.
 
-        For XBuilder Account OAuth flows, app-scoped access tokens are issued by `/account/oauth/token` and can be
-        validated with `/account/oauth/introspect`.
+        XBuilder Account access tokens are issued by `/account/oauth/token` and can be validated with
+        `/account/oauth/introspect`.
     accountSessionCookie:
       type: apiKey
       in: cookie
@@ -6145,24 +6949,23 @@ components:
             $ref: "#/components/schemas/MovedResourceError"
     ProjectUpdateConflict:
       description: |
-        The update conflicts with current project state because the requested project route moved or the requested name
-        is unavailable.
+        The requested name is unavailable, the project route has moved, or the project revision does not match
+        `expectedRevision`.
       content:
         application/json:
           schema:
             oneOf:
               - $ref: "#/components/schemas/ConflictError"
               - $ref: "#/components/schemas/MovedResourceError"
+              - $ref: "#/components/schemas/ProjectStateMismatchError"
     ProjectReleaseCreateConflict:
-      description: |
-        The release creation conflicts with current project state because `projectRevision` does not match the current
-        project revision or the requested project route moved.
+      description: The project route has moved, or the project revision does not match `expectedProjectRevision`.
       content:
         application/json:
           schema:
             oneOf:
-              - $ref: "#/components/schemas/ConflictError"
               - $ref: "#/components/schemas/MovedResourceError"
+              - $ref: "#/components/schemas/ProjectStateMismatchError"
     BadRequest:
       description: Invalid request syntax, parameters, or body.
       content:
@@ -6360,13 +7163,14 @@ components:
           schema:
             $ref: "#/components/schemas/OAuthError"
     OAuthInsufficientScope:
-      description: OAuth bearer token does not have the required scope.
+      description: The OAuth bearer token's subject or scope does not permit this operation.
       headers:
         WWW-Authenticate:
           description: Bearer token insufficient scope challenge.
           schema:
             type: string
             examples:
+              - Bearer realm="XBuilder Account", error="insufficient_scope", scope="account:app:read"
               - Bearer realm="XBuilder Account", error="insufficient_scope", scope="account:user:read"
               - Bearer realm="XBuilder Account", error="insufficient_scope", scope="account:user:write"
       content:
@@ -6499,12 +7303,15 @@ components:
         | 40400 | 404 | Not found | The requested resource was not found. |
         | 40900 | 409 | Conflict | The request conflicts with current resource state. |
         | 40901 | 409 | Resource moved | The request used a historical resource route. |
+        | 40902 | 409 | Project state mismatch | The project revision did not match the expected value. |
         | 41300 | 413 | Content too large | Request or uploaded content exceeds the allowed size. |
         | 41500 | 415 | Unsupported media type | Request or uploaded content type is not supported. |
         | 42900 | 429 | Too many requests | Generic request throttling. |
         | 42901 | 429 | Rate limit exceeded | A short-window rate limit was exceeded. |
         | 50000 | 500 | Internal server error | An unexpected server-side failure occurred. |
         | 50101 | 501 | Unsupported scratch feature | Scratch conversion hit an unsupported feature. |
+        | 50300 | 503 | Service unavailable | The service or a dependency is unavailable. |
+        | 50400 | 504 | Gateway timeout | The request exceeded its deadline. |
       type: integer
       format: int32
       enum:
@@ -6515,12 +7322,15 @@ components:
         - 40400
         - 40900
         - 40901
+        - 40902
         - 41300
         - 41500
         - 42900
         - 42901
         - 50000
         - 50101
+        - 50300
+        - 50400
       examples:
         - 40001
 
@@ -6607,6 +7417,23 @@ components:
           examples:
             - v1.2.3
 
+    ProjectStateMismatchError:
+      description: Error payload for a project write whose expected revision differs from the current revision.
+      type: object
+      required:
+        - code
+        - msg
+      properties:
+        code:
+          type: integer
+          format: int32
+          enum:
+            - 40902
+        msg:
+          type: string
+          enum:
+            - Project state mismatch
+
     ByPage:
       description: Paginated response wrapper.
       type: object
@@ -6682,6 +7509,15 @@ components:
       examples:
         - private
 
+    UILanguage:
+      description: Supported UI language.
+      type: string
+      enum:
+        - en
+        - zh
+      examples:
+        - en
+
     AccountUser:
       description: User fields exposed by XBuilder Account.
       type: object
@@ -6692,6 +7528,7 @@ components:
         - username
         - displayName
         - avatar
+        - preferredLanguage
       properties:
         id:
           $ref: "#/components/schemas/Model/properties/id"
@@ -6710,6 +7547,11 @@ components:
           pattern: "^https?://"
           examples:
             - https://avatars.example.com/users/10137.png
+        preferredLanguage:
+          description: Preferred UI language of the user, or `null` when unset.
+          oneOf:
+            - $ref: "#/components/schemas/UILanguage"
+            - type: "null"
 
     AccountManagedPassword:
       description: Administrator-managed password using printable ASCII characters with no leading or trailing spaces.
@@ -6875,17 +7717,16 @@ components:
 
     AccountApp:
       type: object
-      description: Registered app for first-party app SSO.
+      description: First-party app registered with XBuilder Account.
       required:
         - id
         - createdAt
         - updatedAt
         - name
         - displayName
-        - clientType
+        - avatar
+        - description
         - status
-        - redirectURIs
-        - redirectURIPatterns
       properties:
         id:
           $ref: "#/components/schemas/Model/properties/id"
@@ -6906,16 +7747,22 @@ components:
           type: string
           minLength: 1
           maxLength: 100
+          pattern: "^\\P{White_Space}(?:[^\\r\\n]*\\P{White_Space})?$(?![\\s\\S])"
           examples:
             - XBuilder
-        clientType:
-          description: OAuth client type of the app.
-          type: string
-          enum:
-            - public
-            - confidential
-          examples:
-            - public
+        avatar:
+          description: Public HTTP URL of the Account-managed app avatar, or `null` when unset.
+          type:
+            - string
+            - "null"
+          format: uri
+          pattern: "^https?://"
+        description:
+          description: Optional plain-text app description.
+          type:
+            - string
+            - "null"
+          maxLength: 200
         status:
           description: App status.
           type: string
@@ -6924,6 +7771,89 @@ components:
             - disabled
           examples:
             - active
+
+    AdminAccountApp:
+      description: Account app registration and app-only permissions for administration.
+      allOf:
+        - $ref: "#/components/schemas/AccountApp"
+        - type: object
+          required:
+            - clientCredentialsScopes
+          properties:
+            clientCredentialsScopes:
+              description: Approved scopes for app-only access.
+              type: array
+              uniqueItems: true
+              items:
+                type: string
+                enum:
+                  - account:app:read
+                  - account:user:read
+
+    AccountOAuthClient:
+      type: object
+      description: OAuth client configuration owned by an account app.
+      required:
+        - id
+        - createdAt
+        - updatedAt
+        - appID
+        - clientID
+        - name
+        - clientType
+        - status
+        - grantTypes
+        - redirectURIs
+        - redirectURIPatterns
+      properties:
+        id:
+          $ref: "#/components/schemas/Model/properties/id"
+        createdAt:
+          $ref: "#/components/schemas/Model/properties/createdAt"
+        updatedAt:
+          $ref: "#/components/schemas/Model/properties/updatedAt"
+        appID:
+          $ref: "#/components/schemas/Model/properties/id"
+        clientID:
+          $ref: "#/components/schemas/OAuthClientID"
+        name:
+          description: Management name unique within the owning app.
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[A-Za-z0-9_-]{1,100}$"
+          examples:
+            - web
+        clientType:
+          description: OAuth client authentication type.
+          type: string
+          enum:
+            - public
+            - confidential
+          examples:
+            - public
+        status:
+          description: Client status.
+          type: string
+          enum:
+            - active
+            - disabled
+          examples:
+            - active
+        grantTypes:
+          description: Allowed OAuth grant types.
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - authorization_code
+              - refresh_token
+              - client_credentials
+          examples:
+            - - authorization_code
+              - refresh_token
         redirectURIs:
           description: |
             Allowed redirect URIs.
@@ -6932,29 +7862,19 @@ components:
 
             Native app and loopback exceptions must be explicitly registered and validated by client type.
           type: array
-          minItems: 1
           items:
             type: string
             format: uri
+          uniqueItems: true
+          examples:
+            - - https://app.example.com/oauth/callback
         redirectURIPatterns:
           description: |
-            Allowed redirect URI patterns.
+            Read-only redirect URI patterns for HTTPS preview environments.
 
-            **Exact redirect URIs remain the primary allowlist.**
-
-            Wildcard patterns should be reserved for controlled preview or non-production callback hosts because broad
-            redirect matching can increase open redirect risk.
-
-            Pattern rules:
-
-            - The pattern must be an absolute `http` or `https` URL.
-            - The pattern must contain at most one `*`.
-            - The wildcard must be located in a subdomain within the hostname.
-            - The wildcard must be located in the subdomain furthest from the root domain.
-            - The wildcard may be prefixed or suffixed with valid hostname characters.
-            - The wildcard matches only one hostname label and does not match `.`.
-            - All non-host components, including path and query, are matched exactly.
-            - Fragments are not allowed.
+            At most one wildcard in the leftmost subdomain label matches a nonempty fragment within that label.
+            Hostnames are case-insensitive. Scheme, port, encoded path, and query must match exactly. Userinfo,
+            fragments, and wildcards outside the hostname are rejected.
           readOnly: true
           type: array
           items:
@@ -6962,9 +7882,9 @@ components:
           examples:
             - - https://app-*.example.com/oauth/callback
 
-    AccountAppSecret:
+    AccountOAuthClientSecret:
       type: object
-      description: OAuth client secret metadata for a confidential app.
+      description: OAuth client secret metadata for a confidential client.
       required:
         - id
         - createdAt
@@ -6975,25 +7895,28 @@ components:
         createdAt:
           $ref: "#/components/schemas/Model/properties/createdAt"
         name:
-          description: App secret name.
+          description: Client secret name. Must be unique among the client's active secrets.
           type: string
           minLength: 1
           maxLength: 100
+          pattern: "^\\P{White_Space}(?:[^\\r\\n]*\\P{White_Space})?$(?![\\s\\S])"
           examples:
             - production
 
-    CreatedAccountAppSecret:
+    CreatedAccountOAuthClientSecret:
       description: Response returned after creating an OAuth client secret, including the one-time secret value.
       allOf:
-        - $ref: "#/components/schemas/AccountAppSecret"
+        - $ref: "#/components/schemas/AccountOAuthClientSecret"
         - type: object
           required:
             - value
           properties:
             value:
-              description: One-time app secret value.
+              description: One-time client secret value.
               type: string
-              minLength: 1
+              minLength: 43
+              maxLength: 43
+              pattern: "^[A-Za-z0-9_-]{43}$"
 
     AccountAppGrant:
       type: object
@@ -7049,6 +7972,7 @@ components:
         - id
         - createdAt
         - updatedAt
+        - oauthClientID
         - grantID
         - tokenType
         - scope
@@ -7061,15 +7985,12 @@ components:
           $ref: "#/components/schemas/Model/properties/createdAt"
         updatedAt:
           $ref: "#/components/schemas/Model/properties/updatedAt"
+        oauthClientID:
+          description: ID of the OAuth client associated with the token.
+          $ref: "#/components/schemas/Model/properties/id"
         grantID:
           description: ID of the app grant associated with the token.
           $ref: "#/components/schemas/Model/properties/id"
-        name:
-          description: Human-readable token name.
-          type: string
-          maxLength: 100
-          examples:
-            - SPX API testing
         tokenType:
           description: OAuth token type.
           type: string
@@ -7081,6 +8002,12 @@ components:
         scope:
           description: Account OAuth scope associated with the token.
           $ref: "#/components/schemas/OAuthScope"
+        name:
+          description: Human-readable token name.
+          type: string
+          maxLength: 100
+          examples:
+            - SPX API testing
         expiresAt:
           description: Expiration timestamp.
           type: string
@@ -7119,17 +8046,14 @@ components:
 
         The token scope is inherited from the associated app grant and cannot be overridden.
       required:
+        - oauthClientID
         - tokenType
         - name
         - expiresAt
       properties:
-        name:
-          description: Human-readable token name.
-          type: string
-          minLength: 1
-          maxLength: 100
-          examples:
-            - SPX API testing
+        oauthClientID:
+          description: ID of an active OAuth client for user authorization belonging to the grant's app.
+          $ref: "#/components/schemas/Model/properties/id"
         tokenType:
           description: |
             OAuth token type to create.
@@ -7140,18 +8064,23 @@ components:
             - accessToken
           examples:
             - accessToken
+        name:
+          description: Human-readable token name.
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples:
+            - SPX API testing
         expiresAt:
           description: |
-            Expiration timestamp of the created token.
-
-            The server must reject expiration timestamps later than 365 days from creation.
+            Expiration timestamp of the created token. Must be in the future and no later than 365 days from creation.
           type: string
           format: date-time
           examples:
             - 2027-01-15T00:00:00Z
 
     CreatedAccountAppToken:
-      description: Response returned after creating an Account app token, including the one-time token value.
+      description: Response returned after creating an account app token, including the one-time token value.
       allOf:
         - $ref: "#/components/schemas/AccountAppToken"
         - type: object
@@ -7166,23 +8095,31 @@ components:
                 - xb_at_2L5f8xQy...
 
     OAuthClientID:
-      description: OAuth client ID of the app.
+      description: |
+        OAuth client ID used in OAuth requests.
+
+        New clients receive 22 unpadded Base64url characters. Existing clients may use a decimal identifier. Values are
+        case-sensitive.
       type: string
       minLength: 1
-      maxLength: 19
-      pattern: "^[1-9][0-9]{0,18}$"
       examples:
+        - K7mR2qV9sT4wX6yZ8aB0Cg
         - "1"
 
     OAuthScope:
-      description: Space-delimited Account API OAuth scopes supported by XBuilder Account.
+      description: |
+        Space-delimited Account API scopes without duplicates.
+
+        Delegated user access supports `account:user:read` and `account:user:write`. App-only access supports
+        `account:app:read` and `account:user:read` when approved for the app.
       type: string
       minLength: 1
-      pattern: "^(account:user:read|account:user:write|account:user:read account:user:write|account:user:write account:user:read)$"
+      pattern: "^account:(app:read|user:read|user:write)( account:(app:read|user:read|user:write))*$"
       examples:
         - account:user:read
         - account:user:write
         - account:user:read account:user:write
+        - account:app:read account:user:read
 
     OAuthPKCECodeChallenge:
       description: PKCE code challenge.
@@ -7224,15 +8161,17 @@ components:
             - 600
 
     CreateOAuthTokenRequest:
-      description: Request to create or refresh Account-issued app-scoped OAuth tokens.
+      description: Request to create or refresh Account-issued OAuth tokens.
       oneOf:
         - $ref: "#/components/schemas/CreateAuthorizationCodeOAuthTokenRequest"
         - $ref: "#/components/schemas/CreateRefreshTokenOAuthTokenRequest"
+        - $ref: "#/components/schemas/CreateClientCredentialsOAuthTokenRequest"
       discriminator:
         propertyName: grant_type
         mapping:
           authorization_code: "#/components/schemas/CreateAuthorizationCodeOAuthTokenRequest"
           refresh_token: "#/components/schemas/CreateRefreshTokenOAuthTokenRequest"
+          client_credentials: "#/components/schemas/CreateClientCredentialsOAuthTokenRequest"
 
     CreateAuthorizationCodeOAuthTokenRequest:
       type: object
@@ -7296,6 +8235,28 @@ components:
           allOf:
             - $ref: "#/components/schemas/OAuthClientID"
 
+    CreateClientCredentialsOAuthTokenRequest:
+      type: object
+      description: |
+        Request to create an app-only access token using `client_secret_basic` authentication.
+
+        Scopes must be explicitly requested and approved for the app. This grant requires a confidential OAuth client and
+        does not issue a refresh token.
+      required:
+        - grant_type
+        - scope
+      not:
+        required:
+          - client_id
+      properties:
+        grant_type:
+          description: OAuth grant type.
+          type: string
+          enum:
+            - client_credentials
+        scope:
+          $ref: "#/components/schemas/OAuthScope"
+
     OAuthToken:
       type: object
       description: OAuth token response.
@@ -7306,7 +8267,7 @@ components:
         - scope
       properties:
         access_token:
-          description: Account-issued app-scoped OAuth access token.
+          description: Account-issued OAuth access token.
           type: string
           minLength: 1
         token_type:
@@ -7322,7 +8283,9 @@ components:
           examples:
             - 300
         refresh_token:
-          description: Refresh token issued by XBuilder Account.
+          description: |
+            Refresh token issued by XBuilder Account for user authorization when the OAuth client enables
+            `refresh_token`. Omitted for `client_credentials`.
           type: string
           minLength: 1
         scope:
@@ -7341,11 +8304,17 @@ components:
           type: boolean
           examples:
             - true
+        token_type:
+          description: "`Bearer` for an active access token. Omitted for refresh tokens and inactive tokens."
+          type: string
+          enum:
+            - Bearer
         sub:
-          description: Stable XBuilder user ID used as the OAuth subject.
-          $ref: "#/components/schemas/Model/properties/id"
+          description: Stable user ID for delegated access, or `app:{appID}` for an app principal.
+          type: string
+          pattern: "^(app:)?[1-9][0-9]{0,18}$"
         client_id:
-          description: OAuth client ID of the app the token was issued to.
+          description: OAuth client ID associated with the token.
           $ref: "#/components/schemas/OAuthClientID"
         scope:
           description: OAuth scope associated with the token.
@@ -7543,6 +8512,10 @@ components:
         - type: object
           required:
             - capabilities
+          properties:
+            preferredLanguage:
+              description: Preferred UI language of the user when explicitly set. Omitted when unset.
+              $ref: "#/components/schemas/UILanguage"
 
     UserCapabilities:
       type: object
@@ -7685,6 +8658,8 @@ components:
           type: string
           enum:
             - game
+            - guided-course
+            - playground-course
           examples:
             - game
         displayName:
@@ -7695,17 +8670,8 @@ components:
           examples:
             - Niu Xiao Qi
         revision:
-          description: |
-            Monotonically increasing identifier of the project's editable state.
-
-            Changes to editable project content or metadata advance this revision. Creating releases and updating
-            activity counters such as views, likes, and remixes do not.
-          type: integer
-          format: int64
-          minimum: 1
+          $ref: "#/components/schemas/ProjectRevision"
           readOnly: true
-          examples:
-            - 1
         files:
           description: File paths and their corresponding universal URLs associated with the project.
           type: object
@@ -7783,6 +8749,18 @@ components:
       examples:
         - john/NiuXiaoQi
 
+    ProjectRevision:
+      description: |
+        Monotonically increasing revision of a project.
+
+        The revision advances only when an editable field changes or a release is created. Activity counters such as
+        views, likes, and remixes can change independently.
+      type: integer
+      format: int64
+      minimum: 1
+      examples:
+        - 1
+
     ProjectRelease:
       description: A versioned release of a project.
       type: object
@@ -7829,6 +8807,18 @@ components:
         remixCount:
           description: Number of times the release has been remixed.
           $ref: "#/components/schemas/Project/properties/remixCount"
+
+    CreatedProjectRelease:
+      description: Response returned after creating a project release, including the resulting project revision.
+      allOf:
+        - $ref: "#/components/schemas/ProjectRelease"
+        - type: object
+          required:
+            - projectRevision
+          properties:
+            projectRevision:
+              description: Revision of the project immediately after this release was created.
+              $ref: "#/components/schemas/ProjectRevision"
 
     ProjectReleaseFullName:
       description: |
@@ -7912,6 +8902,15 @@ components:
         visibility:
           $ref: "#/components/schemas/Visibility"
 
+    CourseKind:
+      description: Kind of a course, deciding how the course is driven and what its content holds.
+      type: string
+      enum:
+        - guided
+        - playground
+      examples:
+        - guided
+
     Course:
       description: Educational course with learning content.
       type: object
@@ -7920,10 +8919,31 @@ components:
         - createdAt
         - updatedAt
         - owner
+        - kind
         - title
         - thumbnail
-        - entrypoint
-        - prompt
+        - content
+      allOf:
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: guided
+          then:
+            properties:
+              content:
+                $ref: "#/components/schemas/GuidedCourseContent"
+        - if:
+            required:
+              - kind
+            properties:
+              kind:
+                const: playground
+          then:
+            properties:
+              content:
+                $ref: "#/components/schemas/PlaygroundCourseContent"
       properties:
         id:
           $ref: "#/components/schemas/Model/properties/id"
@@ -7934,6 +8954,9 @@ components:
         owner:
           description: Username of the course's owner.
           $ref: "#/components/schemas/User/properties/username"
+        kind:
+          description: Kind of the course. Immutable after creation.
+          $ref: "#/components/schemas/CourseKind"
         title:
           description: Title of the course.
           type: string
@@ -7948,6 +8971,21 @@ components:
           minLength: 1
           examples:
             - kodo://xbuilder-usercontent-test/files/FvYyHLNrtx8qFHSwnLjEe57UA2fF-2824936
+        content:
+          description: |
+            Kind-specific course content, selected by `kind`: `GuidedCourseContent` for a `guided` course,
+            `PlaygroundCourseContent` for a `playground` course. The API validates only the top-level shape; internals
+            follow the [Tutorial content-format contract](./develop/tutorial-v2/course-storage.md) and stay opaque to
+            the API and storage.
+          type: object
+
+    GuidedCourseContent:
+      description: Content of a `guided` course, driven by Copilot.
+      type: object
+      required:
+        - entrypoint
+        - prompt
+      properties:
         entrypoint:
           description: Starting entrypoint of the course.
           type: string
@@ -7962,6 +9000,21 @@ components:
           examples:
             - Learn the basics of XGo programming language
 
+    PlaygroundCourseContent:
+      description: |
+        Content of a `playground` course, driven by course code: a file collection mapping file paths to universal URLs.
+        The referenced files form the Tutorial project; its layout is owned by the
+        [Tutorial Class Framework contract](./develop/tutorial-v2/tutorial-class-framework.go). An empty collection is
+        valid, so a course can be created before its files are uploaded.
+      type: object
+      additionalProperties:
+        type: string
+        format: uri-reference
+      examples:
+        - main_course.gox: kodo://xbuilder-usercontent-test/files/FvYyHLNrtx8qFHSwnLjEe57UA2fF-2824936
+          project/Lita.spx: kodo://xbuilder-usercontent-test/files/FoSC8ngQn_jzAIPBqCp9VZLBVkSq-52661
+          assets/videos/step-to/index.json: data:application/json,%7B%22path%22%3A%22step-to.mp4%22%7D
+
     CourseSeries:
       description: Collection of related courses.
       type: object
@@ -7970,10 +9023,12 @@ components:
         - createdAt
         - updatedAt
         - owner
+        - kind
         - title
         - thumbnail
         - description
         - courseIDs
+        - units
         - order
       properties:
         id:
@@ -7985,6 +9040,11 @@ components:
         owner:
           description: Username of the course series' owner.
           $ref: "#/components/schemas/User/properties/username"
+        kind:
+          description: |
+            Kind of the courses in this series; a course series holds courses of exactly one kind. Immutable after
+            creation.
+          $ref: "#/components/schemas/CourseKind"
         title:
           description: Title of the course series.
           type: string
@@ -8008,16 +9068,57 @@ components:
         courseIDs:
           description: Array of course IDs included in this series.
           type: array
+          uniqueItems: true
           items:
             $ref: "#/components/schemas/Model/properties/id"
           examples:
             - ["1", "2", "3"]
+        units:
+          description: |
+            Units the series is divided into, in order; empty if it is not divided. The course IDs of the units, joined
+            in unit order, are `courseIDs`: every course of the series is in exactly one unit.
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseSeriesUnit"
         order:
           description: Order/priority of the course series for sorting.
           type: integer
           format: int32
           examples:
             - 1
+
+    CourseSeriesUnit:
+      description: A unit of a course series, a titled run of its courses.
+      type: object
+      required:
+        - id
+        - title
+        - courseIDs
+      properties:
+        id:
+          description: |
+            Identifier of the unit within its series, unique there. The client that creates the unit chooses it, and it
+            is stored as given.
+          type: string
+          minLength: 1
+          maxLength: 64
+          examples:
+            - V1StGXR8_Z5jdHi6B-myT
+        title:
+          description: Title of the unit.
+          type: string
+          minLength: 1
+          maxLength: 100
+          examples:
+            - Running, moving and planning routes
+        courseIDs:
+          description: IDs of the courses in the unit, in order.
+          type: array
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Model/properties/id"
+          examples:
+            - ["1", "2"]
 
     FileObject:
       description: A content-addressed file object stored in Kodo.
@@ -8996,13 +10097,46 @@ components:
             Processing status of the feedback.
 
             - `new`: Awaiting administrator processing.
-            - `handled`: Marked as handled by an administrator.
+            - `handled`: Marked by an administrator as needing no reply.
+            - `replied`: Replied by an administrator.
           type: string
           enum:
             - new
             - handled
+            - replied
           examples:
             - new
+        reply:
+          description: |
+            Administrator reply to the feedback.
+
+            Omitted unless the status is `replied`.
+          $ref: "#/components/schemas/FeedbackReply"
+
+    FeedbackReply:
+      description: Administrator reply to feedback.
+      type: object
+      required:
+        - content
+        - createdAt
+      properties:
+        content:
+          description: |
+            Reply in Markdown, including links and inline images.
+
+            The length limit includes Markdown syntax and URLs.
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: "\\S"
+          examples:
+            - |
+              Thanks for reporting. Renaming a sprite no longer stops it from moving.
+
+              ![screenshot.png](kodo://bucket/screenshot.png)
+        createdAt:
+          description: Time when the reply was sent.
+          $ref: "#/components/schemas/Model/properties/createdAt"
 
     UserAuthorization:
       type: object

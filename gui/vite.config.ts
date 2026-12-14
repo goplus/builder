@@ -1,0 +1,169 @@
+/// <reference types="vitest" />
+
+import path from 'node:path'
+import { defineConfig, loadEnv } from 'vite'
+import vue from '@vitejs/plugin-vue'
+import tailwindcss from '@tailwindcss/vite'
+import { ViteEjsPlugin } from 'vite-plugin-ejs'
+import browserslistToEsbuild from 'browserslist-to-esbuild'
+
+import { createAppHtmlEntryPlugin } from './build/vite-plugins/app-html-entry-plugin.js'
+import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plugin.js'
+import { getDefaultLang } from './build/lang.js'
+import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
+
+const resolve = (dir: string) => path.join(__dirname, dir)
+const xbuilderEnvDir = resolve('src/apps/xbuilder')
+
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, xbuilderEnvDir, '')
+  const defaultLang = getDefaultLang(env.VITE_DEFAULT_LANG)
+  const vercelProxiedApiBaseURL =
+    env.VITE_VERCEL_PROXIED_API_BASE_URL == null ? null : env.VITE_VERCEL_PROXIED_API_BASE_URL
+
+  const input: Record<string, string> = {
+    main: resolve('index.html'),
+    'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
+    'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
+  }
+  if (mode === 'development') {
+    // Open http://localhost:5173/src/apps/xbuilder/widgets/dev.html to test widgets during development.
+    input['widget-dev'] = resolve('src/apps/xbuilder/widgets/dev.html')
+  }
+
+  return {
+    envDir: xbuilderEnvDir,
+    plugins: [
+      createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
+      vue(),
+      tailwindcss(),
+      ViteEjsPlugin({ defaultLang, pageMeta: pageMeta[defaultLang] }),
+      createVercelOutputPlugin({
+        headers: [
+          {
+            source: '/(.*)',
+            headers: [
+              {
+                key: 'Cache-Control',
+                value: 'public, max-age=300'
+              },
+              {
+                key: 'Cross-Origin-Embedder-Policy',
+                value: 'require-corp'
+              },
+              {
+                key: 'Cross-Origin-Opener-Policy',
+                value: 'same-origin'
+              }
+            ]
+          },
+          {
+            source: '/widgets/(.*)',
+            headers: [
+              {
+                key: 'Cache-Control',
+                value: 'public, max-age=300'
+              }
+            ]
+          },
+          {
+            source: '/assets/(.*)',
+            headers: [
+              {
+                key: 'Cache-Control',
+                value: 'public, max-age=31536000, immutable'
+              }
+            ]
+          },
+          {
+            source: '/spx_(.*)',
+            headers: [
+              {
+                key: 'Cache-Control',
+                value: 'public, max-age=31536000, immutable'
+              }
+            ]
+          }
+        ],
+        rewrites: [
+          {
+            source: '/api/(.*)',
+            destination: vercelProxiedApiBaseURL == null ? null : `${vercelProxiedApiBaseURL}/$1`
+          },
+          {
+            source: '/(.*)',
+            destination: '/index.html'
+          }
+        ]
+      })
+    ],
+    resolve: {
+      alias: {
+        '@': resolve('src'),
+        '@docs': resolve('../docs')
+      }
+    },
+    build: {
+      target: browserslistToEsbuild(),
+      rolldownOptions: {
+        input,
+        output: {
+          entryFileNames: (chunkInfo: { name: string }) => {
+            if (chunkInfo.name === 'main') {
+              return 'assets/[name]-[hash].js'
+            }
+            return 'widgets/[name].js'
+          }
+        }
+      }
+    },
+    optimizeDeps: {
+      include: [`monaco-editor/esm/vs/editor/editor.worker`]
+    },
+    test: {
+      environment: 'happy-dom',
+      // By default, Vitest lets Node load vue-konva, so its internal import of 'konva' bypasses Vite's alias.
+      // Inlining vue-konva lets Vite resolve that import to Konva's browser entry using the alias below.
+      server: { deps: { inline: ['vue-konva'] } },
+      alias: [
+        // Use Konva's browser entry in happy-dom; its Node entry requires the optional native `canvas` package.
+        { find: /^konva$/, replacement: resolve('node_modules/konva/lib/index.js') },
+        // Alias for `monaco-editor` to avoid `Failed to resolve entry for package "monaco-editor"`, for details: https://github.com/vitest-dev/vitest/discussions/1806
+        {
+          find: /^monaco-editor$/,
+          replacement: resolve('node_modules/monaco-editor/esm/vs/editor/editor.api')
+        }
+      ],
+      coverage: {
+        provider: 'v8',
+        reporter: ['text-summary', ['lcov', { projectRoot: resolve('..') }]],
+        include: ['src/**/*.{ts,js,vue}'],
+        exclude: [
+          'src/**/*.d.ts',
+          'src/assets/wasm/**',
+          'src/**/test.ts',
+          // Copied third-party code; its XBuilder adapters remain covered.
+          'src/utils/snippet-parser/**',
+          'src/components/xgo-code-editor/ui/completion/fuzzy/**'
+        ]
+      }
+    },
+    server: {
+      headers: {
+        'Cross-Origin-Embedder-Policy': 'require-corp',
+        'Cross-Origin-Opener-Policy': 'same-origin'
+      },
+      proxy: (() => {
+        const target = env.VITE_DEV_PROXIED_API_BASE_URL
+        if (!target) return undefined
+        return {
+          '/api': {
+            target,
+            changeOrigin: true,
+            rewrite: (path: string) => path.replace(/^\/api/, '')
+          }
+        }
+      })()
+    }
+  }
+})
