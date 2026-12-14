@@ -32,6 +32,7 @@
       desc: `Main editor panel for editing ${selected.type}`
     }"
     class="relative flex-[1_1_0] min-w-0 flex flex-col overflow-visible!"
+    :style="paneLayout == null ? null : { minWidth: `${paneLayout.minCodeWidth}px` }"
   >
     <!--
       TODO: optimize performance for switching between editors, which corresponds to selection change.
@@ -88,6 +89,7 @@
     ref="previewPane"
     class="min-w-0 flex flex-none flex-col gap-xl"
     :class="{
+      'resizable-preview': paneLayout != null,
       'order-first': paneLayout != null,
       '[contain:size]': paneLayout != null,
       'pointer-events-none': drag != null

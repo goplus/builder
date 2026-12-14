@@ -22,7 +22,7 @@ import { theme, tabSize, insertSpaces } from '@/utils/xgo/highlighter'
 import { providePopupContainer, useModal } from '@/components/ui'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { useCodeEditor } from '../context'
-import { defaultSidebarWidth, minEditorWidthWithTools, minMonacoEditorWidth } from '../layout'
+import { defaultSidebarWidth, minEditorWidthWithTools, minMonacoEditorWidth, minSidebarWidth } from '../layout'
 import { getDdiDragData, getTextDocumentId, type Position, type Range, type TextDocumentIdentifier } from '../common'
 import { type MonacoEditor, type monaco } from '../monaco'
 import { fromMonacoPosition } from './common'
@@ -222,7 +222,6 @@ const codeEditorUICtx = computedShallowReactive<CodeEditorUICtx>(() => ({
 }))
 provide(codeEditorUICtxInjectionKey, codeEditorUICtx)
 
-const minSidebarWidth = 160 // px
 const codeEditorEl = ref<HTMLDivElement>()
 const resizeHandleEl = ref<HTMLDivElement>()
 const preferredSidebarWidth = useUserLocalStorage(

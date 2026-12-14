@@ -92,7 +92,8 @@ describe('4:3 preview controls', () => {
       expect(separator().attributes('aria-valuenow')).toBe('536')
       expect(separator().attributes('aria-valuemin')).toBe('536')
       await separator().trigger('keydown', { key: 'End' })
-      expect(separator().attributes('aria-valuenow')).toBe('912')
+      expect(separator().attributes('aria-valuenow')).toBe('736')
+      expect(separator().attributes('aria-valuemax')).toBe('736')
       for (const mode of ['map', 'simple']) {
         state.selectedEditMode = mode
         // Wait for the selected editor mode to replace or hide the normal panels.

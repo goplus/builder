@@ -1,7 +1,8 @@
 import { clamp } from 'lodash'
 import type { ViewportSize } from '@/models/game/project'
-import { defaultSidebarWidth, minEditorWidthWithTools } from '@/components/xgo-code-editor/layout'
+import { defaultSidebarWidth, minEditorWidthWithTools, minSidebarWidth } from '@/components/xgo-code-editor/layout'
 
+// A 400px five-card sprite list, a 16px gap and the 80px stage panel.
 export const defaultPreviewWidth = 496
 
 export function getClassicPaneLayout(
@@ -10,10 +11,9 @@ export function getClassicPaneLayout(
   preferredCodeWidth: number | null
 ) {
   if (viewport.width * 3 !== viewport.height * 4) return null
-  const availableWidth = Math.max(0, containerWidth - 16) // Gap between the two panes
-  // Keep the running controls visible in the preview, even when the snippets need to shrink.
-  const maxCodeWidth = Math.max(0, availableWidth - 320)
+  const availableWidth = Math.max(containerWidth - 16, defaultPreviewWidth + minSidebarWidth + minEditorWidthWithTools)
+  const maxCodeWidth = availableWidth - defaultPreviewWidth
   const minCodeWidth = Math.min(defaultSidebarWidth + minEditorWidthWithTools, maxCodeWidth)
-  const codeWidth = clamp(preferredCodeWidth ?? availableWidth - defaultPreviewWidth, minCodeWidth, maxCodeWidth)
+  const codeWidth = clamp(preferredCodeWidth ?? maxCodeWidth, minCodeWidth, maxCodeWidth)
   return { minCodeWidth, maxCodeWidth, codeWidth, previewWidth: availableWidth - codeWidth }
 }

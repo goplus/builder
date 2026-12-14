@@ -14,12 +14,15 @@ describe('4:3 editor pane layout', () => {
 
   it('fits the default snippets, text editor and tools at the right limit', () => {
     expect(getClassicPaneLayout(1248, classic, 0)?.codeWidth).toBe(280 + 200 + 56)
-    expect(getClassicPaneLayout(1248, classic, 1408)?.previewWidth).toBe(320)
+    expect(getClassicPaneLayout(1248, classic, 1408)?.previewWidth).toBe(496)
   })
 
   it('fits a previously selected width to a narrower container', () => {
-    expect(getClassicPaneLayout(800, classic, 900)).toMatchObject({ codeWidth: 464, previewWidth: 320 })
-    expect(getClassicPaneLayout(720, classic, 900)).toMatchObject({ codeWidth: 384, previewWidth: 320 })
+    expect(getClassicPaneLayout(1000, classic, 900)).toMatchObject({ codeWidth: 488, previewWidth: 496 })
+  })
+
+  it('keeps five sprite cards and usable code controls when the window cannot fit both panes', () => {
+    expect(getClassicPaneLayout(720, classic, null)).toMatchObject({ codeWidth: 416, previewWidth: 496 })
   })
 
   it.each([

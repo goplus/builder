@@ -132,6 +132,11 @@ const handleSpriteGenClick = useMessageHandle(
   scrollbar-width: thin;
 }
 
+.resizable-preview .sprite-list {
+  /* Share the space left by five 72px cards when a vertical scrollbar takes up width. */
+  column-gap: clamp(0px, (100% - 5 * 72px) / 4, 6px);
+}
+
 .sprite-list :deep(> .ui-block-item-active) {
   z-index: 1;
 }
