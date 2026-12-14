@@ -228,6 +228,7 @@ const preferredSidebarWidth = useUserLocalStorage(
   props.simpleMode ? 'builder-simple-code-editor-sidebar-width' : 'spx-code-editor-sidebar-width',
   defaultSidebarWidth
 )
+const sidebarOnRight = computed(() => props.paneWidth != null)
 // Resizing the outer pane must not overwrite the user's preferred snippet width.
 const maxSidebarWidth = computed(() =>
   props.paneWidth == null ? null : Math.max(0, props.paneWidth - minEditorWidthWithTools)
@@ -244,7 +245,7 @@ watchEffect((onCleanup) => {
     maxWidth: 0
   }
   function handleMouseMove(e: MouseEvent) {
-    const offset = e.clientX - resizing.initialClientX
+    const offset = sidebarOnRight.value ? resizing.initialClientX - e.clientX : e.clientX - resizing.initialClientX
     preferredSidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
   }
   function endResizing() {
@@ -297,7 +298,8 @@ providePopupContainer(codeEditorEl)
   >
     <aside
       v-if="apiReferenceVisible"
-      class="relative flex min-h-0 min-w-0 flex-none flex-col border-r border-r-dividing-line-2"
+      class="relative flex min-h-0 min-w-0 flex-none flex-col"
+      :class="sidebarOnRight ? 'order-last border-l border-l-dividing-line-2' : 'border-r border-r-dividing-line-2'"
       :style="{ flexBasis: `${sidebarWidth}px` }"
     >
       <APIReferenceUI
@@ -306,15 +308,14 @@ providePopupContainer(codeEditorEl)
         :simple-mode="simpleMode"
         :disabled="readOnly"
       />
+      <div
+        v-if="maxSidebarWidth == null || maxSidebarWidth > minSidebarWidth"
+        ref="resizeHandleEl"
+        v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
+        class="absolute inset-y-0 z-10 w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
+        :class="[sidebarOnRight ? '-left-1.75' : '-right-1.75', { 'bg-black/10': isResizing }]"
+      ></div>
     </aside>
-    <div
-      v-if="apiReferenceVisible && (maxSidebarWidth == null || maxSidebarWidth > minSidebarWidth)"
-      ref="resizeHandleEl"
-      v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
-      class="absolute z-10 -ml-1.75 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
-      :class="{ 'bg-black/10': isResizing }"
-      :style="{ left: `${sidebarWidth}px` }"
-    ></div>
     <MonacoEditorComp
       v-radar="{ name: 'code-text-editor', desc: 'Text editor for code' }"
       class="my-3 min-w-0 flex-[1_1_0]"
