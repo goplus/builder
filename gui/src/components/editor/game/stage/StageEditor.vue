@@ -39,7 +39,7 @@
       visible: state.selected.type === 'code'
     }"
     :code-file-path="stage.codeFilePath"
-    :pane-width="paneWidth"
+    :api-reference-on-right="paneWidth != null"
   />
   <BackdropsEditor v-if="state.selected.type === 'backdrops'" :state="state.backdropsState" />
   <SoundsEditor v-else-if="state.selected.type === 'sounds'" :state="state.soundsState" />

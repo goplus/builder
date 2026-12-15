@@ -22,7 +22,7 @@ import { theme, tabSize, insertSpaces } from '@/utils/xgo/highlighter'
 import { providePopupContainer, useModal } from '@/components/ui'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { useCodeEditor } from '../context'
-import { defaultSidebarWidth, editorToolsWidth, minMonacoEditorWidth, minSidebarWidth } from '../layout'
+import { defaultSidebarWidth, minMonacoEditorWidth, minSidebarWidth } from '../layout'
 import { getDdiDragData, getTextDocumentId, type Position, type Range, type TextDocumentIdentifier } from '../common'
 import { type MonacoEditor, type monaco } from '../monaco'
 import { fromMonacoPosition } from './common'
@@ -44,14 +44,13 @@ import { useUserLocalStorage } from '@/utils/user-storage'
 const props = withDefaults(
   defineProps<{
     codeFilePath: string
-    paneWidth?: number | null
+    apiReferenceOnRight?: boolean
     simpleMode?: boolean
     apiReferenceEnabled?: boolean
     readOnly?: boolean
     readOnlyMessage?: LocaleMessage
   }>(),
   {
-    paneWidth: null,
     apiReferenceEnabled: true,
     readOnlyMessage: () => ({ en: 'Cannot edit in read-only editor', zh: '无法在只读编辑器中编辑' })
   }
@@ -224,19 +223,10 @@ provide(codeEditorUICtxInjectionKey, codeEditorUICtx)
 
 const codeEditorEl = ref<HTMLDivElement>()
 const resizeHandleEl = ref<HTMLDivElement>()
-const preferredSidebarWidth = useUserLocalStorage(
+const sidebarWidth = useUserLocalStorage(
   props.simpleMode ? 'builder-simple-code-editor-sidebar-width' : 'spx-code-editor-sidebar-width',
   defaultSidebarWidth
 )
-const sidebarOnRight = computed(() => props.paneWidth != null)
-// Keep the preferred snippet width when a narrower window temporarily limits the sidebar.
-const maxSidebarWidth = computed(() => {
-  if (props.paneWidth == null) return null
-  const contentWidth = props.paneWidth - editorToolsWidth
-  const sidebarShare = Math.max(minSidebarWidth, Math.floor(contentWidth * 0.4))
-  return Math.min(sidebarShare, Math.max(0, contentWidth - minMonacoEditorWidth))
-})
-const sidebarWidth = computed(() => Math.min(preferredSidebarWidth.value, maxSidebarWidth.value ?? Infinity))
 const isResizing = ref(false)
 
 watchEffect((onCleanup) => {
@@ -248,8 +238,8 @@ watchEffect((onCleanup) => {
     maxWidth: 0
   }
   function handleMouseMove(e: MouseEvent) {
-    const offset = sidebarOnRight.value ? resizing.initialClientX - e.clientX : e.clientX - resizing.initialClientX
-    preferredSidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
+    const offset = props.apiReferenceOnRight ? resizing.initialClientX - e.clientX : e.clientX - resizing.initialClientX
+    sidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
   }
   function endResizing() {
     isResizing.value = false
@@ -263,7 +253,7 @@ watchEffect((onCleanup) => {
       resizing = {
         initialClientX: e.clientX,
         initialWidth: sidebarWidth.value,
-        maxWidth: maxSidebarWidth.value ?? codeEditorEl.value!.clientWidth - minMonacoEditorWidth
+        maxWidth: codeEditorEl.value!.clientWidth - minMonacoEditorWidth
       }
       window.addEventListener('mousemove', handleMouseMove)
       window.addEventListener('mouseup', endResizing)
@@ -302,7 +292,9 @@ providePopupContainer(codeEditorEl)
     <aside
       v-if="apiReferenceVisible"
       class="relative flex min-h-0 min-w-0 flex-none flex-col"
-      :class="sidebarOnRight ? 'order-last border-l border-l-dividing-line-2' : 'border-r border-r-dividing-line-2'"
+      :class="
+        apiReferenceOnRight ? 'order-last border-l border-l-dividing-line-2' : 'border-r border-r-dividing-line-2'
+      "
       :style="{ flexBasis: `${sidebarWidth}px` }"
     >
       <APIReferenceUI
@@ -312,11 +304,10 @@ providePopupContainer(codeEditorEl)
         :disabled="readOnly"
       />
       <div
-        v-if="maxSidebarWidth == null || maxSidebarWidth > minSidebarWidth"
         ref="resizeHandleEl"
         v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
         class="absolute inset-y-0 z-10 w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
-        :class="[sidebarOnRight ? '-left-1.75' : '-right-1.75', { 'bg-black/10': isResizing }]"
+        :class="[apiReferenceOnRight ? '-left-1.75' : '-right-1.75', { 'bg-black/10': isResizing }]"
       ></div>
     </aside>
     <MonacoEditorComp

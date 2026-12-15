@@ -33,7 +33,7 @@
       visible: state.selected.type === 'code'
     }"
     :code-file-path="sprite.codeFilePath"
-    :pane-width="paneWidth"
+    :api-reference-on-right="paneWidth != null"
   />
   <CostumesEditor v-if="state.selected.type === 'costumes'" :sprite="sprite" :state="state.costumesState" />
   <!-- We use v-if to prevent AnimationEditor from running in the background -->

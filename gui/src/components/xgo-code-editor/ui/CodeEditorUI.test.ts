@@ -117,51 +117,44 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
-  it('widens the right sidebar when dragged left and restores its preferred width after the pane shrinks', async () => {
+  it.each(['left', 'right'] as const)('uses the existing drag limits on the %s side', async (side) => {
+    const onRight = side === 'right'
     const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx', paneWidth: 1056 },
+      props: { codeFilePath: 'Cat.spx', apiReferenceOnRight: onRight },
       global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
     })
+    let editorWidth = 736
+    Object.defineProperty(wrapper.element, 'clientWidth', { get: () => editorWidth })
+    const sidebar = wrapper.get('aside')
     const handle = wrapper.get('.cursor-col-resize')
-    const sidebar = wrapper.get('aside')
-    expect(sidebar.classes()).toContain('order-last')
-    // Wait for the mounted resize handle to register its mouse listener.
-    await nextTick()
-    await handle.trigger('mousedown', { clientX: 456 })
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 360 }))
-    window.dispatchEvent(new MouseEvent('mouseup'))
-    // Wait for Vue to apply the width selected by dragging.
-    await nextTick()
-    expect(sidebar.attributes('style')).toContain('flex-basis: 376px')
-    await wrapper.setProps({ paneWidth: 736 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 272px')
-    await wrapper.setProps({ paneWidth: 536 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 192px')
-    await wrapper.setProps({ paneWidth: 416 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 160px')
-    await wrapper.setProps({ paneWidth: 400 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 144px')
-    expect(wrapper.find('.cursor-col-resize').exists()).toBe(false)
-    await wrapper.setProps({ paneWidth: 1056 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 376px')
-    wrapper.unmount()
-  })
+    const width = () => sidebar.element.style.flexBasis
+    expect(sidebar.classes().includes('order-last')).toBe(onRight)
+    expect(handle.classes()).toContain(onRight ? '-left-1.75' : '-right-1.75')
+    expect(width()).toBe('280px')
 
-  it('widens the left sidebar when dragged right in the default layout', async () => {
-    const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx' },
-      global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
-    })
-    Object.defineProperty(wrapper.element, 'clientWidth', { value: 736 })
-    const sidebar = wrapper.get('aside')
-    expect(sidebar.classes()).not.toContain('order-last')
+    async function dragBy(pixels: number) {
+      const startX = 400
+      await handle.trigger('mousedown', { clientX: startX })
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: startX + (onRight ? -pixels : pixels) }))
+      window.dispatchEvent(new MouseEvent('mouseup'))
+      // Wait for the chosen width to reach the sidebar.
+      await nextTick()
+    }
+
     // Wait for the mounted resize handle to register its mouse listener.
     await nextTick()
-    await wrapper.get('.cursor-col-resize').trigger('mousedown', { clientX: 280 })
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 376 }))
-    window.dispatchEvent(new MouseEvent('mouseup'))
+    await dragBy(96)
+    expect(width()).toBe('376px')
+    editorWidth = 400
+    window.dispatchEvent(new Event('resize'))
+    // Give any window resize listeners a chance to update the layout.
     await nextTick()
-    expect(sidebar.attributes('style')).toContain('flex-basis: 376px')
+    expect(width()).toBe('376px')
+    expect(wrapper.find('.cursor-col-resize').exists()).toBe(true)
+    await dragBy(100)
+    expect(width()).toBe('200px')
+    await dragBy(-100)
+    expect(width()).toBe('160px')
     wrapper.unmount()
   })
 
