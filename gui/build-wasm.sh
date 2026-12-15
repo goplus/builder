@@ -6,10 +6,6 @@ cd "$(dirname "$0")"
 # Copy Go wasm_exec.js
 cp -f "$(go env GOROOT)/lib/wasm/wasm_exec.js" src/assets/wasm/wasm_exec.js
 
-# Scratch media preparation and XBP assembly
-( cd ../tools/sb2xbp && ./build.sh )
-cp ../tools/sb2xbp/sb2xbp.wasm src/assets/wasm/sb2xbp.wasm
-
 # Build and copy spxls.wasm and spxls-pkgdata.zip
 ( cd ../tools/spxls && ./build.sh )
 cp ../tools/spxls/spxls.wasm src/assets/wasm/spxls.wasm
