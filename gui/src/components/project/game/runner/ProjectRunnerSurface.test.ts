@@ -1,8 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
-import { dirname } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
-import { compile } from 'tailwindcss'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { parse } from 'vue/compiler-sfc'
 import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -179,19 +175,11 @@ function mountSurface(
 }
 
 describe('ProjectRunnerSurface fullscreen background', () => {
-  beforeAll(async () => {
-    // Vitest skips CSS and happy-dom ignores @layer, so load the component and its utility without layers.
-    const resolve = createRequire(import.meta.url).resolve
-    const theme = await compile('@reference "./src/app.css"; @tailwind utilities;', {
-      base: process.cwd(),
-      async loadStylesheet(id, base) {
-        const path = resolve(id, { paths: [base] })
-        return { path, base: dirname(path), content: readFileSync(path, 'utf8') }
-      }
-    })
+  beforeAll(() => {
+    // Vitest skips CSS, so load the component styles for computed background checks.
     const { descriptor } = parse(surfaceSource)
     const style = document.createElement('style')
-    style.textContent = [theme.build(['bg-black']), ...descriptor.styles.map((block) => block.content)].join('\n')
+    style.textContent = descriptor.styles.map((block) => block.content).join('\n')
     document.head.append(style)
     return () => style.remove()
   })
@@ -204,24 +192,26 @@ describe('ProjectRunnerSurface fullscreen background', () => {
     return preview
   }
 
-  it('uses a black surround only while fullscreen and restores the inline preview on exit', async () => {
+  it('uses the grey surround only in fullscreen and restores the inline preview on exit', async () => {
     const { container, enter, exit } = mountPreview()
     const background = () => getComputedStyle(container.element).backgroundColor
     expect(background()).toBe('')
     await enter()
-    expect(background()).toBe('#000')
+    expect(background()).toBe(grey[300])
+    container.element.style.setProperty('--ui-color-grey-300', grey[400])
+    expect(background()).toBe(grey[400])
     await exit()
     expect(background()).toBe('')
   })
 
-  it('keeps the surround black when the toolbar background changes', async () => {
+  it('keeps the fullscreen surround independent of the toolbar background', async () => {
     const { container, surface, enter } = mountPreview()
     await enter()
     const toolbar = surface.get('.toolbar-zone .header').element
     expect(getComputedStyle(toolbar).backgroundColor).toBe(grey[100])
     container.element.style.setProperty('--ui-color-grey-100', grey[600])
     expect(getComputedStyle(toolbar).backgroundColor).toBe(grey[600])
-    expect(getComputedStyle(container.element).backgroundColor).toBe('#000')
+    expect(getComputedStyle(container.element).backgroundColor).toBe(grey[300])
   })
 })
 
