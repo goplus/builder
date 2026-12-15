@@ -13,7 +13,7 @@ const props = defineProps<{
   monaco: Monaco
 }>()
 
-const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
+const emit = defineEmits<{ ready: [editor: CodeEditor]; languageServerReady: [] }>()
 
 const copilot = useCopilot()
 const editorCtx = useEditorCtx()
@@ -33,7 +33,14 @@ watch(
         }
       }
     })
-    lspClient.init()
+    lspClient.init().then(
+      () => {
+        if (!lspClient.isDisposed) emit('languageServerReady')
+      },
+      () => {
+        // The client retries initialization on its next request.
+      }
+    )
 
     const documentBase = new DocumentBase([...Object.values(spxDefinitionsByName), ...spxKeyDefinitions])
     const codeEditor = new CodeEditor({

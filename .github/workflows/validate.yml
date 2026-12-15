@@ -48,6 +48,7 @@ jobs:
           cache: true
           cache-dependency-path: |
             tools/spxls/go.sum
+            tools/sb2xbp/go.sum
             tools/ispx/go.sum
             tools/ai/go.sum
             tools/xgoexec/go.sum
@@ -56,6 +57,10 @@ jobs:
 
       - name: Build WASM
         run: ./build-wasm.sh
+
+      - name: Test Scratch import
+        working-directory: tools/sb2xbp
+        run: go test ./...
 
       - name: Test Host HTTP
         working-directory: tools/hosthttp

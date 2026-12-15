@@ -8,6 +8,7 @@ import { AssetType } from '@/apis/asset'
 import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
+import * as conversion from '@/apis/project-conversion'
 import * as releaseApis from '@/apis/project-release'
 import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
@@ -16,12 +17,26 @@ import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { CodeEditorProvider } from '@/components/editor/game/spx-code-editor'
+import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 vi.mock('@/apis/aigc', { spy: true })
 
 describe('editor', () => {
   setupPageTests()
+
+  it('prefetches Scratch only after the language server and preview engine are ready', async () => {
+    const prefetch = vi.spyOn(conversion, 'prefetchScratchConverter').mockResolvedValue(undefined)
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() =>
+      expect(wrapper.getComponent(CodeEditorProvider).emitted('languageServerReady')).toBeDefined()
+    )
+    expect(prefetch).not.toHaveBeenCalled()
+    wrapper.getComponent(ProjectRunner).vm.$emit('engineReady')
+    await vi.waitFor(() => expect(prefetch).toHaveBeenCalledOnce())
+  })
 
   it('saves edits made during a rename before loading the new project route', async () => {
     await signIn()

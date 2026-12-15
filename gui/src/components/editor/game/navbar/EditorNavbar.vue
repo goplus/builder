@@ -205,7 +205,7 @@ const handleImportFromScratch = useMessageHandle(
     // select Scratch project file (.sb2 or .sb3)
     const file = await selectFile({ accept: ['sb3', 'sb2'] })
 
-    // upload to backend via api helper and get converted xbp blob
+    // Keep media local while the server converts the Scratch scripts.
     const blob = await m.withLoading(
       convertScratchProject(file, project.getSignal()),
       i18n.t({ en: 'Converting Scratch project file', zh: '正在转换 Scratch 项目文件' })

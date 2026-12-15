@@ -11,8 +11,8 @@
         {{ $t(allQueryRet.error.value.userMessage) }}
       </UIError>
       <EditorContextProvider v-else :project="state!.project" :state="state!">
-        <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <GameEditorView />
+        <CodeEditorProvider :monaco="monacoQueryRet.data.value!" @language-server-ready="languageServerReady = true">
+          <GameEditorView @engine-ready="engineReady = true" />
         </CodeEditorProvider>
       </EditorContextProvider>
     </main>
@@ -37,7 +37,7 @@ class LocalCache implements ILocalCache {
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router'
 import { useSignedIn } from '@/stores/user'
 import { getProjectEditorRoute } from '../../router'
@@ -54,6 +54,7 @@ import { type LocaleMessage, useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { untilNotNull, usePageTitle } from '@/utils/utils'
 import { Exception } from '@/utils/exception'
+import { prefetchScratchConverter } from '@/apis/project-conversion'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
@@ -198,6 +199,15 @@ const allQueryRet = useQuery({
 
 // TODO: Evaluate dropping the error check: it currently keeps consumers waiting until editor context is available.
 useRegisterLoading(() => allQueryRet.isLoading.value || allQueryRet.error.value != null)
+
+// Keep optional Scratch downloads behind the language server and SPX runtime.
+const languageServerReady = ref(false)
+const engineReady = ref(false)
+watch(
+  () => languageServerReady.value && engineReady.value,
+  () => void prefetchScratchConverter(),
+  { once: true }
+)
 
 const publishProject = usePublishProject()
 
