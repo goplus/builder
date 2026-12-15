@@ -9,12 +9,16 @@ import '@/app.css'
 
 if (!import.meta.env.DEV) throw new Error('The editing preview is available only in the development server')
 
-const app = createApp(Preview)
-  .use(createAppState())
-  .use(createI18n({ lang: 'zh' }))
-  .use(createRadar())
-  .use(VueQueryPlugin)
+if (new URLSearchParams(window.location.search).get('layout') !== 'code-only') {
+  void import('./full-editor')
+} else {
+  const app = createApp(Preview)
+    .use(createAppState())
+    .use(createI18n({ lang: 'zh' }))
+    .use(createRadar())
+    .use(VueQueryPlugin)
 
-// The editor uses the identity store for local preferences. No backend clients are configured here.
-initSignedIn(app, { oauthClientId: 'editing-preview' })
-app.mount('#app')
+  // The editor uses the identity store for local preferences. No backend clients are configured here.
+  initSignedIn(app, { oauthClientId: 'editing-preview' })
+  app.mount('#app')
+}

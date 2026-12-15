@@ -27,6 +27,11 @@ defineOptions({ name: 'EditingPreview' })
 
 const fourDefinition = 'func four(a, b, c, d float64) {\n\tprintln a, b, c, d\n}\n\n'
 const presets = [
+  {
+    id: 'focus-batch',
+    label: '方案二：修复旧错，再试失焦',
+    code: 'onStart => {\n\tprintln unknownName\n\tglide 100, 200, 1\n\tprintln "done"\n}\n'
+  },
   { id: 'step', label: 'step：两个参数', code: 'step 100, 1\n' },
   { id: 'glide', label: 'glide：三个参数', code: 'glide 100, 200, 1\n' },
   { id: 'four', label: '自定义：四个参数', code: fourDefinition + 'four 1, 2, 3, 4\n' },
@@ -154,9 +159,8 @@ const errorCount = computed(() => diagnostics.value.filter((item) => item.severi
         <main class="mx-auto flex min-h-screen flex-col gap-5 bg-grey-300 p-6" style="max-width: 1440px">
           <header class="flex flex-wrap items-start justify-between gap-4">
             <div class="flex flex-col gap-2">
-              <h1 class="text-title">真实语言服务 · 多参数与跨行修正版验收</h1>
-              <p>本页仅用于本地开发验收，不读取或修改云端课程。</p>
-              <p>“检查代码”执行静态检查并显示暂缓的诊断，不运行游戏。切换模式保留当前代码。</p>
+              <h1 class="text-title">方案二 · 参数编辑验收</h1>
+              <p>在 Simple Mode 中，修好的旧错会消失。新错等键盘焦点离开代码区时再显示。</p>
             </div>
             <div class="flex items-center gap-3">
               <strong>{{ simpleMode ? 'Simple Mode' : 'Normal Mode' }}</strong>
@@ -236,7 +240,14 @@ const errorCount = computed(() => diagnostics.value.filter((item) => item.severi
                 </li>
               </ul>
             </template>
-            <p v-else>试着删除某个参数的值、保留逗号，然后补回内容；再比较移开光标和点击“检查代码”的反馈。</p>
+            <template v-else-if="selectedPreset === 'focus-batch'">
+              <p>先把 <code>unknownName</code> 改成 <code>100</code>，看旧红线消失。</p>
+              <p>
+                再删掉 <code>glide</code> 的
+                <code>200</code>，换行或点到下一句，最后点这里看报错。也可以先补回再点这里。
+              </p>
+            </template>
+            <p v-else>试着删掉参数值，再点编辑器外的空白处。“检查代码”也会显示当前错误。</p>
           </section>
         </main>
       </UIModalProvider>

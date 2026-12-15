@@ -62,9 +62,6 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
   let ownerSource = source
   let version = 1
   let focused = true
-  let selectionCount = 1
-  let cursor: Position | null = { line: 2, column: 6 }
-  let pinnedCursor = false
   const files = shallowRef<Files>({
     'Lita.spx': fromText('Lita.spx', source),
     'helpers.spx': fromText('helpers.spx', 'var distance = 10')
@@ -76,8 +73,9 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     return { dispose: () => listeners.delete(name) }
   }
   const model = { getVersionId: () => version }
-  const document = () => ({ id: { uri: 'file:///Lita.spx' }, getValue: () => source, monacoTextModel: model })
-  const activeDocument = shallowRef(document())
+  const createDocument = () => ({ id: { uri: 'file:///Lita.spx' }, getValue: () => source, monacoTextModel: model })
+  const activeDocument = shallowRef(createDocument())
+  const codeInput = document.createElement('div')
   const provideDiagnostics = vi.fn(async () => diagnostics.value)
   const provider = shallowRef({ provideDiagnostics, on: () => () => {} })
   const ui = {
@@ -96,14 +94,14 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     },
     editor: {
       getValue: () => source,
-      getModel: () => model,
-      getPosition: () => (cursor == null ? null : { lineNumber: cursor.line, column: cursor.column }),
+      getDomNode: () => codeInput,
       hasTextFocus: () => focused,
-      getSelections: () => Array.from({ length: selectionCount }, () => ({})),
       onDidChangeModel: event('model'),
       onDidChangeModelContent: event('content'),
       onDidChangeCursorPosition: event('cursor'),
-      onDidBlurEditorWidget: event('blur'),
+      onDidBlurEditorText: event('blur'),
+      onMouseLeave: event('mouseLeave'),
+      onDidScrollChange: event('scroll'),
       onDidPaste: event('paste'),
       onDidCompositionStart: event('compositionStart'),
       onDidCompositionEnd: event('compositionEnd')
@@ -118,10 +116,7 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     await nextTick()
   }
   function emit(name: string, value?: any) {
-    if (name === 'cursor') {
-      cursor = { line: value.position.lineNumber, column: value.position.column }
-      pinnedCursor = true
-    }
+    if (name === 'blur') focused = false
     listeners.get(name)?.(value)
   }
   function edit(nextSource = 'onStart {\n\tstep\n}\n', overrides: Record<string, unknown> = {}) {
@@ -139,7 +134,6 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     ownerSource = nextSource
     version++
     files.value = { ...files.value, 'Lita.spx': fromText('Lita.spx', source) }
-    if (!pinnedCursor) cursor = positionAt(source, start + text.length)
     const rangeStart = positionAt(previous, start)
     const rangeEnd = positionAt(previous, end)
     emit('content', {
@@ -167,7 +161,7 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     source = 'onStart {\n\tturn\n}\n'
     ownerSource = source
     version = 1
-    activeDocument.value = document()
+    activeDocument.value = createDocument()
     files.value = { ...files.value, 'Lita.spx': fromText('Lita.spx', source) }
     emit('model')
   }
@@ -175,6 +169,7 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     controller,
     diagnostics,
     provideDiagnostics,
+    codeInput,
     settle,
     edit,
     emit,
@@ -182,19 +177,8 @@ function setup(simpleMode = true, initialDiagnostics: Diagnostic[] = [], initial
     setFocused: (value: boolean) => {
       focused = value
     },
-    setSelectionCount: (value: number) => {
-      selectionCount = value
-    },
     setOwnerSource: (value: string) => {
       ownerSource = value
-    },
-    setCursorLine: (value: number | null) => {
-      cursor = value == null ? null : { line: value, column: 6 }
-      pinnedCursor = true
-    },
-    setCursor: (value: Position | null) => {
-      cursor = value
-      pinnedCursor = true
     },
     changeOtherFile: () => {
       files.value = { ...files.value, 'helpers.spx': fromText('helpers.spx', 'var distance = "changed"') }
@@ -249,19 +233,19 @@ describe('Current diagnostics for quickfixes', () => {
       )
       test.edit(edited)
       expect(test.controller.currentDiagnostics).toBeNull()
-      expect(test.controller.diagnostics?.[0]).toBe(previous)
+      expect(test.controller.diagnostics?.[0]?.message).toBe(previous.message)
       await test.settle()
       expect(test.controller.currentDiagnostics).toBeNull()
-      expect(test.controller.diagnostics?.[0]).toBe(previous)
+      expect(test.controller.diagnostics?.[0]?.message).toBe(previous.message)
       const currentReport = [current]
       test.diagnostics.value = currentReport
       finish(currentReport)
       await test.settle()
       expect(test.controller.currentDiagnostics).toBe(currentReport)
+      expect(test.controller.diagnostics).toEqual(simpleMode ? [] : currentReport)
 
       test.setOwnerSource('project writes have not caught up')
       expect(test.controller.currentDiagnostics).toBeNull()
-      expect(test.controller.diagnostics?.[0]).toBe(current)
       test.setOwnerSource(edited)
       expect(test.controller.currentDiagnostics).toBe(currentReport)
 
@@ -316,7 +300,7 @@ describe('Current diagnostics for quickfixes', () => {
 
 describe('Simple Mode diagnostic feedback', () => {
   it.each([true, false])(
-    'reveals a missing last bare multiline argument after moving to the following statement (simpleMode=%s)',
+    'keeps the same feedback across statements until text blur (simpleMode=%s)',
     async (simpleMode) => {
       const source = 'onStart => {\n\tglide 100,\n\t\t200,\n\t\t1\n\tprintln unknownName\n}\n'
       const edited = source.replace('\t\t1\n', '\t\t\n')
@@ -351,13 +335,14 @@ describe('Simple Mode diagnostic feedback', () => {
       expect(test.controller.diagnostics).toEqual(duringEdit)
 
       test.emit('cursor', { position: { lineNumber: 5, column: 2 } })
-      const afterLeaving = simpleMode ? [...raw, independent] : raw
-      expect(test.controller.diagnostics).toEqual(afterLeaving)
-      test.controller.reveal()
+      expect(test.controller.diagnostics).toEqual(duringEdit)
+      test.emit('blur')
+      const afterBlur = simpleMode ? [...raw, independent] : raw
+      expect(test.controller.diagnostics).toEqual(afterBlur)
       await test.settle()
-      expect(test.controller.diagnostics).toEqual(afterLeaving)
+      expect(test.controller.diagnostics).toEqual(afterBlur)
 
-      test.setCursor({ line: 4, column: 3 })
+      test.setFocused(true)
       test.diagnostics.value = [independent]
       test.edit(source)
       await test.settle()
@@ -395,6 +380,8 @@ describe('Simple Mode diagnostic feedback', () => {
     test.emit('cursor', { position: { lineNumber: 3, column: 10 } })
     expect(test.controller.diagnostics).toEqual([independent])
     test.emit('cursor', { position: { lineNumber: 6, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([local, independent])
   })
 
@@ -427,10 +414,12 @@ describe('Simple Mode diagnostic feedback', () => {
     test.emit('cursor', { position: { lineNumber: 4, column: 8 } })
     expect(test.controller.diagnostics).toEqual([independent])
     test.emit('cursor', { position: { lineNumber: 5, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([local, independent])
   })
 
-  it('does not widen the editable area when a clean report accepts the following seconds call as an argument', async () => {
+  it('keeps deferring after a clean report and a later edit in the same batch', async () => {
     const source = 'func seconds() float64 { return 1 }\nonStart => {\n\tglide 100,\n\t\t200,\n\t\t1\n\tseconds()\n}\n'
     const empty = source.replace('\t\t1\n', '\t\t\n')
     const faulty = empty.replace('glide 100,', 'glide "wrong",')
@@ -448,6 +437,8 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.provideDiagnostics).toHaveBeenCalledTimes(3)
     expect(test.controller.diagnostics).toEqual([])
     test.emit('cursor', { position: { lineNumber: 6, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([local])
   })
 
@@ -471,8 +462,11 @@ describe('Simple Mode diagnostic feedback', () => {
       expect(test.controller.diagnostics, `typing ${text}`).toEqual([])
     }
     test.emit('cursor', { position: { lineNumber: 4, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([lastDiagnostic])
     test.diagnostics.value = []
+    test.setFocused(true)
     test.edit(source.replace('\t\n', '\tfour 1,2,3,4\n'))
     await test.settle()
     expect(test.controller.diagnostics).toEqual([])
@@ -508,8 +502,7 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics?.[0].range.start.line).toBe(4)
 
     test.controller.reveal()
-    expect(test.controller.diagnostics).toEqual([mappedLocal, mappedIndependent])
-    expect(test.controller.diagnostics?.map((item) => item.range.start.line)).toEqual([3, 4])
+    expect(test.controller.diagnostics).toEqual([mappedIndependent])
     finish([mappedLocal, mappedIndependent])
     await nextTick()
     await Promise.resolve()
@@ -530,6 +523,8 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([])
     expect(test.provideDiagnostics).toHaveBeenCalledTimes(2)
     test.emit('cursor', { position: { lineNumber: 4, column: 2 } })
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([diagnostic])
   })
 
@@ -575,7 +570,7 @@ describe('Simple Mode diagnostic feedback', () => {
     ['bare', 'onStart {\n\tglide 100,\n\t\t50,\n\t\t1\n}\n', 2, 4, 5],
     ['parenthesized', 'onStart {\n\tglide(\n\t\t100,\n\t\t50,\n\t\t1,\n\t)\n}\n', 3, 5, 7]
   ] as const)(
-    'keeps a %s multiline call deferred while the cursor moves between its argument lines',
+    'keeps a %s multiline call deferred while the cursor moves inside the editor',
     async (_, source, firstLine, lastLine, outsideLine) => {
       const offset = source.indexOf('50')
       const edited = source.slice(0, offset) + source.slice(offset + 2)
@@ -591,6 +586,8 @@ describe('Simple Mode diagnostic feedback', () => {
       test.emit('cursor', { position: { lineNumber: lastLine, column: 4 } })
       expect(test.controller.diagnostics).toEqual([])
       test.emit('cursor', { position: { lineNumber: outsideLine, column: 2 } })
+      expect(test.controller.diagnostics).toEqual([])
+      test.emit('blur')
       expect(test.controller.diagnostics).toEqual([diagnostic])
     }
   )
@@ -614,7 +611,7 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([diagnostic])
   })
 
-  it('defers bounded parser cascades and preserves an omitted independent error during editing and after leave', async () => {
+  it('defers new errors anywhere in the file and preserves an untouched old error during syntax recovery', async () => {
     const source = 'onStart {\n\tglide 100,50,1\n\tprintln unknownName\n\tprintln freshName\n}\nprintln afterBlock\n'
     const offset = source.indexOf('50')
     const edited = source.slice(0, offset) + source.slice(offset + 2)
@@ -630,8 +627,10 @@ describe('Simple Mode diagnostic feedback', () => {
     test.diagnostics.value = [anchor, cascade, closing, semantic, outside]
     test.edit(edited)
     await test.settle()
-    expect(test.controller.diagnostics).toEqual([semantic, outside, independent])
+    expect(test.controller.diagnostics).toEqual([independent])
     test.emit('cursor', { position: { lineNumber: 4, column: 5 } })
+    expect(test.controller.diagnostics).toEqual([independent])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([anchor, cascade, closing, semantic, outside, independent])
     await test.settle()
     expect(test.controller.diagnostics).toEqual([anchor, cascade, closing, semantic, outside, independent])
@@ -679,7 +678,7 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([anchor])
   })
 
-  it('keeps checking while a newly incomplete command is being edited and reveals it after leaving', async () => {
+  it('keeps checking while focus remains, including after cursor movement, hover changes and a pause', async () => {
     const test = setup()
     await test.settle()
     test.diagnostics.value = [problem()]
@@ -690,17 +689,47 @@ describe('Simple Mode diagnostic feedback', () => {
     test.emit('cursor', { position: { lineNumber: 2, column: 4 } })
     expect(test.controller.diagnostics).toEqual([])
     test.emit('cursor', { position: { lineNumber: 3, column: 1 } })
+    test.emit('mouseLeave')
+    test.emit('scroll')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([problem()])
   })
 
-  it.each(['blur', 'paste'])('reveals current errors on %s', async (event) => {
+  it('releases the batch on an outside control click even if code text never blurs', async () => {
+    const test = setup()
+    const fixture = document.body.appendChild(document.createElement('section'))
+    const outsideButton = document.createElement('button')
+    fixture.append(test.codeInput, outsideButton)
+
+    try {
+      await test.settle()
+      const missing = problem()
+      test.diagnostics.value = [missing]
+      test.edit()
+      await test.settle()
+
+      test.codeInput.click()
+      expect(test.controller.diagnostics).toEqual([])
+
+      outsideButton.click()
+      expect(test.controller.diagnostics).toEqual([missing])
+    } finally {
+      fixture.remove()
+    }
+  })
+
+  it('keeps a paste in the focused batch and reveals its current errors on blur', async () => {
     const test = setup()
     await test.settle()
     test.diagnostics.value = [problem()]
     test.edit()
     await test.settle()
     expect(test.controller.diagnostics).toEqual([])
-    test.emit(event)
+    test.emit('paste')
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([problem()])
   })
 
@@ -718,7 +747,7 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([])
   })
 
-  it('continues deferring local new errors through repeated edits until the line is left', async () => {
+  it('continues deferring new errors through repeated edits until focus leaves', async () => {
     const test = setup()
     await test.settle()
     test.diagnostics.value = [problem()]
@@ -733,7 +762,7 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([problem('Incomplete expression')])
   })
 
-  it('reveals when another project file changes the meaning of a pending command', async () => {
+  it('keeps the batch when another project file changes while the text still has focus', async () => {
     const test = setup()
     await test.settle()
     test.diagnostics.value = [problem()]
@@ -742,23 +771,15 @@ describe('Simple Mode diagnostic feedback', () => {
     expect(test.controller.diagnostics).toEqual([])
     test.changeOtherFile()
     await nextTick()
-    expect(test.controller.diagnostics).toEqual([problem()])
+    expect(test.controller.diagnostics).toEqual([])
     test.diagnostics.value = [problem('Argument type changed externally')]
     await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([problem('Argument type changed externally')])
   })
 
-  it('does not treat a baseline from before an external definition change as a clean current baseline', async () => {
-    const test = setup()
-    await test.settle()
-    test.changeOtherFile()
-    test.diagnostics.value = [problem('Definition changed before local edit')]
-    test.edit()
-    await test.settle()
-    expect(test.controller.diagnostics).toEqual([problem('Definition changed before local edit')])
-  })
-
-  it('retains other errors, warnings, runtime failures, unknown origins and nonlocal ranges', async () => {
+  it('retains existing errors, warnings, runtime failures and unknown origins', async () => {
     const existing = problem('Existing elsewhere', 1)
     const test = setup(true, [existing])
     await test.settle()
@@ -772,23 +793,81 @@ describe('Simple Mode diagnostic feedback', () => {
     test.diagnostics.value = [existing, problem(), warning, runtime, unknown, spanning]
     test.edit()
     await test.settle()
-    expect(test.controller.diagnostics).toEqual([existing, warning, runtime, unknown, spanning])
+    expect(test.controller.diagnostics).toEqual([existing, warning, runtime, unknown])
+    test.emit('blur')
+    expect(test.controller.diagnostics).toEqual([existing, problem(), warning, runtime, unknown, spanning])
   })
 
-  it('keeps a line with a pre-existing diagnostic visible even if its message changes', async () => {
+  it('removes a fixed error and defers a different error on the same line', async () => {
     const test = setup(true, [problem('Existing on this line')])
     await test.settle()
     test.diagnostics.value = [problem('A different error on the same line')]
     test.edit()
     await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual(test.diagnostics.value)
   })
 
-  it('shows errors immediately when no checked baseline is available', async () => {
+  it('removes a repaired old error as soon as the new check confirms it, even when its highlighted text did not change', async () => {
+    const source = 'println missingName\nstep 100\n'
+    const definition = 'missingName := 1\n'
+    const fixed = definition + source.replace('step 100', 'step')
+    const otherError = problemAt(fixed, 'step', 'Missing step argument')
+    const test = setup(true, [problemAt(source, 'missingName', 'undefined: missingName')], source)
+    await test.settle()
+
+    test.diagnostics.value = [otherError]
+    test.edit(fixed, {
+      changes: [
+        { rangeOffset: source.indexOf(' 100'), rangeLength: 4, text: '' },
+        { rangeOffset: 0, rangeLength: 0, text: definition }
+      ]
+    })
+    expect(test.controller.diagnostics?.map((d) => d.range.start.line)).toEqual([2])
+    await test.settle()
+    expect(test.controller.currentDiagnostics).toEqual([otherError])
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
+    expect(test.controller.diagnostics).toEqual([otherError])
+  })
+
+  it('never shows a formerly deferred error when blur precedes the check of its repair', async () => {
+    const source = 'onStart {\n\tstep 10\n}\n'
+    const test = setup(true, [], source)
+    await test.settle()
+    test.diagnostics.value = [problem()]
+    test.edit()
+    await test.settle()
+    expect(test.controller.currentDiagnostics).toEqual([problem()])
+    expect(test.controller.diagnostics).toEqual([])
+
+    let finish!: (value: Diagnostic[]) => void
+    test.provideDiagnostics.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        })
+    )
+    test.edit(source)
+    test.emit('blur')
+    expect(test.controller.currentDiagnostics).toBeNull()
+    expect(test.controller.diagnostics).toEqual([])
+    finish([])
+    await nextTick()
+    await Promise.resolve()
+    await nextTick()
+    expect(test.controller.currentDiagnostics).toEqual([])
+    expect(test.controller.diagnostics).toEqual([])
+  })
+
+  it('defers while focused even when the initial check had not completed before typing', async () => {
     const test = setup()
     test.diagnostics.value = [problem()]
     test.edit()
     await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([problem()])
   })
 
@@ -798,40 +877,32 @@ describe('Simple Mode diagnostic feedback', () => {
     test.diagnostics.value = [problem()]
     test.edit()
     await test.settle()
+    expect(test.controller.currentDiagnostics).toEqual([problem()])
     expect(test.controller.diagnostics).toEqual([problem()])
     test.emit('blur')
     expect(test.provideDiagnostics).toHaveBeenCalledTimes(2)
   })
 
-  it.each([
-    [
-      'multiple changes',
-      {
-        changes: [
-          { range: { startLineNumber: 2, endLineNumber: 2 }, text: '' },
-          { range: { startLineNumber: 3, endLineNumber: 3 }, text: '' }
-        ]
-      }
-    ],
-    ['undo', { isUndoing: true }],
-    ['redo', { isRedoing: true }],
-    ['model reset', { isFlush: true }]
-  ])('does not defer an ambiguous %s edit', async (_, overrides) => {
-    const test = setup()
-    await test.settle()
-    test.diagnostics.value = [problem()]
-    test.edit('onStart {\n\tstep\n}\n', overrides)
-    await test.settle()
-    expect(test.controller.diagnostics).toEqual([problem()])
-  })
+  it.each([{ isUndoing: true }, { isRedoing: true }])(
+    'keeps undo and redo in the focused batch (%j)',
+    async (overrides) => {
+      const test = setup()
+      await test.settle()
+      test.diagnostics.value = [problem()]
+      test.edit('onStart {\n\tstep\n}\n', overrides)
+      await test.settle()
+      expect(test.controller.diagnostics).toEqual([])
+      test.emit('blur')
+      expect(test.controller.diagnostics).toEqual([problem()])
+    }
+  )
 
-  it.each(['multiple cursors', 'unfocused'])('does not defer %s input', async (kind) => {
+  it.each([true, false])('checks a model reset or an unfocused edit immediately (reset=%s)', async (isFlush) => {
     const test = setup()
     await test.settle()
-    if (kind === 'multiple cursors') test.setSelectionCount(2)
-    if (kind === 'unfocused') test.setFocused(false)
+    test.setFocused(isFlush)
     test.diagnostics.value = [problem()]
-    test.edit()
+    test.edit('onStart {\n\tstep\n}\n', { isFlush })
     await test.settle()
     expect(test.controller.diagnostics).toEqual([problem()])
   })
@@ -848,16 +919,6 @@ describe('Simple Mode diagnostic feedback', () => {
     await test.settle()
     expect(test.controller.diagnostics).toEqual([])
     test.emit('blur')
-    expect(test.controller.diagnostics).toEqual([problem()])
-  })
-
-  it.each([1, null])('does not defer programmatic edits away from the active cursor line (%s)', async (cursorLine) => {
-    const test = setup()
-    await test.settle()
-    test.setCursorLine(cursorLine)
-    test.diagnostics.value = [problem()]
-    test.edit()
-    await test.settle()
     expect(test.controller.diagnostics).toEqual([problem()])
   })
 
@@ -936,10 +997,13 @@ describe('Simple Mode diagnostic feedback', () => {
     test.diagnostics.value = [problem()]
     test.edit()
     await test.settle()
+    expect(test.controller.currentDiagnostics).toEqual([problem()])
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([problem()])
   })
 
-  it('does not carry deferral across a changed callee', async () => {
+  it('keeps deferring a new error after changing the command name with focus intact', async () => {
     const test = setup()
     await test.settle()
     const source = 'onStart {\n\tturn\n}\n'
@@ -947,10 +1011,12 @@ describe('Simple Mode diagnostic feedback', () => {
     test.diagnostics.value = [diagnostic]
     test.edit(source)
     await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([diagnostic])
   })
 
-  it('fails closed when the editor event does not reconstruct the current source', async () => {
+  it('waits for the current source when edit offsets cannot remap the previous decorations', async () => {
     const source = 'onStart {\n\tstep 10\n}\n'
     const test = setup(true, [], source)
     await test.settle()
@@ -968,6 +1034,8 @@ describe('Simple Mode diagnostic feedback', () => {
       ]
     })
     await test.settle()
+    expect(test.controller.diagnostics).toEqual([])
+    test.emit('blur')
     expect(test.controller.diagnostics).toEqual([diagnostic])
   })
 })
