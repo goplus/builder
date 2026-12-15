@@ -30,6 +30,7 @@ FROM node-base AS frontend-builder
 WORKDIR /app/gui
 
 COPY gui/package.json gui/pnpm-lock.yaml gui/pnpm-workspace.yaml .
+COPY tools/hosthttp ../tools/hosthttp
 COPY gui/public ./public
 COPY gui/link-spx.sh .
 COPY gui/build-tutorial-books.sh .

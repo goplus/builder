@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { z } from 'zod'
 import {
@@ -1074,6 +1074,62 @@ describe('Copilot', () => {
           text: contextMessage.content
         }
       }
+    ])
+  })
+
+  it('keeps parallel tool results paired with their IDs when the second call fails first', async () => {
+    const generator = new MockBatchedMessageEventGenerator([
+      [
+        createToolCallDeltaEvent({ index: 0, id: 'a', function: { name: 'read', arguments: '{"file":' } }),
+        createToolCallDeltaEvent({ index: 1, id: 'b', function: { name: 'read', arguments: '{"file":' } }),
+        createToolCallDeltaEvent({ index: 1, function: { arguments: '"missing"}' } }),
+        createToolCallDeltaEvent({ index: 0, function: { arguments: '"main"}' } }),
+        createDoneEvent('tool_calls')
+      ],
+      createTextStreamBatch('Done')
+    ])
+    const copilot = new Copilot(createTestSkillRegistry(), generator)
+    let finishRead!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finishRead = resolve
+    })
+    copilot.registerTool({
+      name: 'read',
+      description: 'Read a file',
+      parameters: z.object({ file: z.string() }),
+      async implementation({ file }) {
+        if (file === 'missing') throw new Error('Not found')
+        await pending
+        return file
+      }
+    })
+    const topic = createBasicTopic()
+    await copilot.startSession(topic)
+    copilot.addUserTextMessage('Read both files', topic)
+
+    try {
+      await vi.waitFor(() => expect(copilot.executor.getExecution('b')?.state).toBe('failed'))
+      expect(copilot.executor.getExecution('a')?.state).toBe('executing')
+      expect(generator.calls).toHaveLength(1)
+    } finally {
+      finishRead()
+    }
+
+    await vi.waitFor(() => expect(copilot.currentSession?.currentRound?.state).toBe(RoundState.Completed))
+    expect(generator.calls).toHaveLength(2)
+    const contextMessage = await copilot.getContextMessage()
+    expect(generator.calls[1]).toEqual([
+      { role: 'user', content: { type: 'text', text: 'Read both files' } },
+      {
+        role: 'copilot',
+        toolCalls: [
+          { id: 'a', type: 'function', function: { name: 'read', arguments: '{"file":"main"}' } },
+          { id: 'b', type: 'function', function: { name: 'read', arguments: '{"file":"missing"}' } }
+        ]
+      },
+      { role: 'tool', toolCallId: 'a', content: { type: 'text', text: 'main' } },
+      { role: 'tool', toolCallId: 'b', content: { type: 'text', text: expect.stringContaining('Not found') } },
+      { role: 'user', content: { type: 'text', text: contextMessage.content } }
     ])
   })
 
