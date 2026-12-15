@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/font.schema.json",
+  "title": "GameFont",
+  "type": "object",
+  "properties": {
+    "faces": {
+      "type": "array",
+      "maxItems": 1
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../spx/font.schema.json"
+    }
+  ]
+}

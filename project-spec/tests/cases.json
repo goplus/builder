@@ -1,0 +1,108 @@
+[
+  { "schema": "project/metadata", "valid": true, "value": { "type": "game" } },
+  { "schema": "project/metadata", "valid": false, "value": { "type": "spx" } },
+  { "schema": "project/metadata", "valid": false, "value": {} },
+  {
+    "schema": "guided-course/index",
+    "valid": true,
+    "value": { "entrypoint": "/editor/teacher/start" }
+  },
+  { "schema": "guided-course/index", "valid": false, "value": {} },
+  {
+    "schema": "playground-course/index",
+    "valid": false,
+    "value": {
+      "project": { "type": "game", "root": "exercise" },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-course/video",
+    "valid": true,
+    "value": {
+      "builder_id": "intro",
+      "path": "video.mp4",
+      "width": 640,
+      "height": 360
+    }
+  },
+  {
+    "schema": "playground-course/video",
+    "valid": false,
+    "value": { "builder_id": "intro", "path": "video.mp4", "width": 640 }
+  },
+  {
+    "schema": "playground-course/video",
+    "valid": false,
+    "value": {
+      "builder_id": "intro",
+      "path": "video.mp4",
+      "width": 0,
+      "height": 360
+    }
+  },
+  {
+    "schema": "game/font",
+    "valid": true,
+    "value": { "faces": [{ "path": "font.ttf" }] }
+  },
+  { "schema": "game/font", "valid": false, "value": { "faces": [{}, {}] } },
+  {
+    "schema": "game/sound",
+    "valid": false,
+    "value": { "builder_id": "jump", "rate": 0, "sampleCount": 0 }
+  },
+  {
+    "schema": "game/sound",
+    "valid": true,
+    "value": {
+      "builder_id": "jump",
+      "path": "sound.wav",
+      "rate": 0,
+      "sampleCount": 0
+    }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": true,
+    "value": { "x": 5, "builder_id": "hero" }
+  },
+  { "schema": "spx/sprite", "valid": false, "value": { "x": "5" } },
+  {
+    "schema": "game/monitor",
+    "valid": true,
+    "value": {
+      "type": "monitor",
+      "name": "Score",
+      "builder_id": "score",
+      "mode": 1,
+      "target": "",
+      "val": "score"
+    }
+  },
+  {
+    "schema": "playground-course/image",
+    "valid": true,
+    "value": { "builder_id": "poster", "path": "image.svg" }
+  },
+  {
+    "schema": "playground-course/image",
+    "valid": false,
+    "value": { "builder_id": "poster" }
+  },
+  {
+    "schema": "game/font",
+    "valid": false,
+    "value": { "faces": [{ "path": "a" }, { "path": "b" }] }
+  },
+  {
+    "schema": "playground-course/index",
+    "valid": false,
+    "value": {
+      "project": { "type": "spx", "root": "exercise/" },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  }
+]

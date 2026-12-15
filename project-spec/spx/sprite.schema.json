@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/sprite.schema.json",
+  "title": "Sprite",
+  "type": "object",
+  "properties": {
+    "x": {
+      "type": "number",
+      "description": "Horizontal offset from map center, positive to the right."
+    },
+    "y": {
+      "type": "number",
+      "description": "Vertical offset from map center, positive upward."
+    },
+    "heading": { "type": "number" },
+    "size": { "type": "number" },
+    "rotationStyle": { "type": "string" },
+    "physicsMode": { "type": "string" },
+    "visible": { "type": "boolean" },
+    "isDraggable": { "type": "boolean" },
+    "collisionPivot": {
+      "type": "object",
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
+      "required": ["x", "y"]
+    },
+    "collisionShapeType": { "type": "string" },
+    "collisionShapeParams": {
+      "type": "array",
+      "items": { "type": "number" },
+      "description": "Shape-specific collider dimensions or vertex coordinates."
+    },
+    "costumeIndex": {
+      "type": "integer",
+      "description": "Zero-based selection in costumes."
+    },
+    "costumes": {
+      "type": "array",
+      "items": {
+        "allOf": [{ "$ref": "image.schema.json" }],
+        "type": "object",
+        "properties": { "faceRight": { "type": "number" } }
+      }
+    },
+    "fAnimations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "frameFrom": { "type": "string" },
+          "frameTo": { "type": "string" },
+          "frameFps": { "type": "number" },
+          "onStart": {
+            "type": "object",
+            "properties": { "play": { "type": "string" } },
+            "required": ["play"]
+          },
+          "onPlay": {
+            "type": "object",
+            "properties": { "play": { "type": "string" } },
+            "required": ["play"]
+          }
+        },
+        "required": ["frameFrom", "frameTo", "frameFps"]
+      },
+      "description": "Frame animations keyed by name."
+    },
+    "defaultAnimation": {
+      "type": "string",
+      "description": "Key of the default animation."
+    },
+    "animBindings": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Animation names keyed by sprite state."
+    }
+  }
+}

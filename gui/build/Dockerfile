@@ -29,6 +29,7 @@ FROM node-base AS frontend-builder
 
 WORKDIR /app/gui
 
+COPY project-spec ../project-spec
 COPY gui/package.json gui/pnpm-lock.yaml gui/pnpm-workspace.yaml .
 COPY tools/hosthttp ../tools/hosthttp
 COPY gui/public ./public

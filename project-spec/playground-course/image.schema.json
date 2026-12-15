@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/playground-course/image.schema.json",
+  "title": "CourseImage",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Media file relative to this resource directory."
+    },
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity, preserved across renames."
+    }
+  },
+  "required": ["path", "builder_id"]
+}

@@ -1,5 +1,7 @@
 # Model conventions
 
+Follow the [Project specification](../../../project-spec/README.md) for shared read/write behavior. Update its rules and test cases alongside contract changes.
+
 Callers read model properties directly and edit model state through explicit methods.
 For example, read `project.courseCode` and call `project.setCourseCode(code)` to update it.
 Follow this convention in tests as well.

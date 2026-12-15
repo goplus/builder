@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/image.schema.json",
+  "title": "ImageResource",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string" },
+    "path": {
+      "type": "string",
+      "description": "Image file relative to its configuration."
+    },
+    "x": {
+      "type": "number",
+      "description": "Horizontal pivot location from the left edge."
+    },
+    "y": {
+      "type": "number",
+      "description": "Vertical pivot location from the top edge."
+    },
+    "bitmapResolution": {
+      "type": "number",
+      "description": "Image pixels per logical unit."
+    },
+    "imageWidth": { "type": "number" },
+    "imageHeight": { "type": "number" }
+  },
+  "required": ["path", "name"]
+}

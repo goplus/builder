@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/sprite.schema.json",
+  "title": "GameSprite",
+  "type": "object",
+  "properties": {
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity, preserved across renames."
+    },
+    "builder_assetMetadata": {
+      "type": "object",
+      "description": "Asset library metadata retained on export."
+    },
+    "rotationStyle": {
+      "enum": ["none", "normal", "left-right"],
+      "default": "normal"
+    },
+    "physicsMode": {
+      "enum": ["kinematic", "dynamic", "static", "no"],
+      "default": "no"
+    },
+    "collisionShapeType": {
+      "enum": ["none", "auto", "circle", "rect", "capsule", "polygon"],
+      "default": "none"
+    },
+    "costumes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": { "builder_id": { "type": "string" } },
+        "required": ["builder_id"]
+      }
+    },
+    "fAnimations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": { "builder_id": { "type": "string" } },
+        "required": ["builder_id"]
+      }
+    },
+    "visible": { "default": false },
+    "isDraggable": { "default": false },
+    "heading": { "default": 0 },
+    "x": { "default": 0 },
+    "y": { "default": 0 },
+    "size": { "default": 0 },
+    "costumeIndex": { "default": 0 }
+  },
+  "required": [
+    "builder_id",
+    "costumes",
+    "costumeIndex",
+    "x",
+    "y",
+    "heading",
+    "size",
+    "visible",
+    "isDraggable",
+    "rotationStyle",
+    "physicsMode",
+    "collisionPivot",
+    "collisionShapeType",
+    "collisionShapeParams",
+    "fAnimations",
+    "animBindings"
+  ],
+  "allOf": [{ "$ref": "../spx/sprite.schema.json" }]
+}

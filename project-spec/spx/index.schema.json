@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/index.schema.json",
+  "title": "Stage",
+  "type": "object",
+  "properties": {
+    "backdrops": {
+      "type": "array",
+      "items": { "$ref": "image.schema.json" },
+      "description": "Stage images in selection order."
+    },
+    "backdropIndex": {
+      "type": "integer",
+      "description": "Zero-based selection in backdrops."
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number" },
+        "height": { "type": "number" }
+      },
+      "required": ["width", "height"],
+      "description": "Viewport dimensions in logical units."
+    },
+    "map": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "mode": { "type": "string" }
+      },
+      "required": ["width", "height", "mode"],
+      "description": "World dimensions and background layout."
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "string",
+          "description": "Name of the followed sprite. Empty disables tracking."
+        }
+      },
+      "required": ["on"],
+      "description": "Camera tracking settings."
+    },
+    "zorder": {
+      "type": "array",
+      "items": { "anyOf": [{ "type": "string" }, { "type": "object" }] }
+    },
+    "physics": { "type": "boolean" },
+    "globalGravity": { "type": "number" },
+    "globalFriction": { "type": "number" },
+    "globalAirDrag": { "type": "number" },
+    "autoSetCollisionLayer": { "type": "boolean" },
+    "layerSortMode": { "type": "string" },
+    "tilemapPath": {
+      "type": "string",
+      "description": "Map file or directory relative to assets/."
+    },
+    "audioAttenuation": { "type": "number" },
+    "audioMaxDistance": { "type": "number" },
+    "maxFPS": { "type": "number", "description": "Maximum frames per second." },
+    "fontPreferences": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Font family names in fallback order."
+    }
+  }
+}

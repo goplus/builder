@@ -1,0 +1,10 @@
+{
+  "name": "@xbuilder/project-spec",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "*/*.schema.json",
+    "tests/*.json",
+    "**/*.md"
+  ]
+}

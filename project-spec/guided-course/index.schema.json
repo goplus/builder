@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/guided-course/index.schema.json",
+  "title": "GuidedCourse",
+  "type": "object",
+  "properties": {
+    "entrypoint": {
+      "type": "string",
+      "description": "XBuilder route opened when the learner starts."
+    }
+  },
+  "required": ["entrypoint"]
+}

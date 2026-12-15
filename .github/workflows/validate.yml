@@ -47,12 +47,17 @@ jobs:
           go-version: 1.26.x
           cache: true
           cache-dependency-path: |
+            project-spec/go.sum
             tools/spxls/go.sum
             tools/ispx/go.sum
             tools/ai/go.sum
             tools/xgoexec/go.sum
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
+
+      - name: Check project schemas in Go
+        working-directory: project-spec
+        run: go test ./...
 
       - name: Build WASM
         run: ./build-wasm.sh
