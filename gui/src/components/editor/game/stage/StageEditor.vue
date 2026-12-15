@@ -1,11 +1,10 @@
 <template>
-  <EditorHeader :class="{ 'h-auto! flex-none flex-wrap [&>.extra]:ml-auto [&>.extra]:py-1.5': paneWidth != null }">
+  <EditorHeader>
     <UITabs
       v-radar="{
         name: 'stage-editor-tabs',
         desc: 'Navigation tabs for switching between different stage editing views'
       }"
-      :class="{ 'gap-0': paneWidth != null && paneWidth < 480 }"
       :value="state.selected.type"
       @update:value="(type) => state.select(type as SelectedType)"
     >

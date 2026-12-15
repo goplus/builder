@@ -132,7 +132,6 @@ function handleSpriteSelect(spriteId: string | null) {
 .stacked-preview > :deep(.editor-preview) {
   flex: 1 1 15rem;
   min-width: 0;
-  max-height: none;
 }
 
 .stacked-preview > :deep(:not(.editor-preview)) {

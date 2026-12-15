@@ -1,9 +1,8 @@
 <template>
-  <!-- In the 4:3 layout, reserve the 1rem gap and at least 8rem for the console. -->
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
     class="editor-preview relative flex flex-col overflow-hidden"
-    :class="{ 'flex-[1_1_0] min-h-0': simpleMode, '@container max-h-[calc(100%_-_9rem)]': classicLayout }"
+    :class="{ 'flex-[1_1_0] min-h-0': simpleMode, '@container': classicLayout }"
   >
     <UICardHeader v-if="!simpleMode" :class="classicLayout ? 'flex-none gap-1 @[22rem]:gap-3' : 'gap-3'">
       <div class="flex-1 text-title" :class="{ 'whitespace-nowrap': classicLayout }">
