@@ -94,7 +94,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { selectFile } from '@/utils/file'
-import { convertScratchProject } from '@/apis/project-conversion'
+import { convertScratchProject, prefetchScratchConverter } from '@/apis/project-conversion'
 import { type GameProject } from '@/models/game/project'
 import { useSignedIn } from '@/stores/user'
 import { Visibility } from '@/apis/common'
@@ -202,7 +202,9 @@ const handleImportFromScratch = useMessageHandle(
     const { project, state } = props
     if (project == null) throw new Error('project is not available')
     if (state == null) throw new Error('Editor state is not available')
-    // select Scratch project file (.sb2 or .sb3)
+
+    // Start downloading WASM while the user picks a file.
+    void prefetchScratchConverter()
     const file = await selectFile({ accept: ['sb3', 'sb2'] })
 
     // Keep media local while the server converts the Scratch scripts.

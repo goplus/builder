@@ -221,6 +221,8 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
       this.handleTelemetryEventNotification(params)
     })
 
+    this.startInitialize(lc)
+
     // Register handler for property renamed notifications
     lc.onNotification(xgoPropertyRenamedNotification.method, (params: xgoPropertyRenamedNotification.Params) => {
       this.emitter.emit('propertyRenamed', {
@@ -229,7 +231,6 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
         newName: params.newName
       })
     })
-    return this.startInitialize(lc)
   }
 
   private createInitializeParams(): lsp.InitializeParams {

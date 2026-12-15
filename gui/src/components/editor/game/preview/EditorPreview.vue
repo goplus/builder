@@ -112,7 +112,6 @@
             :on-stop="handleStop.fn"
             :stop-loading="handleStop.isLoading.value"
             :inline-anchor="getStageInlineAnchor"
-            @engine-ready="emit('engineReady')"
             @start="handleStart"
             @log="handleLog"
             @execution-locations="handleExecutionLocations"
@@ -193,7 +192,6 @@ const props = withDefaults(
   }
 )
 
-const emit = defineEmits<{ engineReady: [] }>()
 const simpleMode = computed(() => props.simpleMode)
 
 // Code Editor operations may take a long time for some projects and block project execution.

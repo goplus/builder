@@ -173,7 +173,6 @@ const assetURLs = getProjectRunnerAssetURLs()
 const props = defineProps<{ project: GameProject; trackExecutionLocation?: boolean }>()
 
 const emit = defineEmits<{
-  engineReady: []
   /** Emitted right before the project's code starts running, so before any of its logs or its exit. */
   start: []
   log: [log: SpxLog]
@@ -237,13 +236,10 @@ function handleIframeWindow(iframeWindow: RunnerIframeWindow) {
       reloadIframe() // The engine crashed and failed to recover by itself, so we reload the iframe.
     })
     engineInitPromise = iframeWindow.initEngine(assetURLs, { logLevel: logLevels.LOG_LEVEL_ERROR, useProfiler: false })
-    engineInitPromise.then(
-      () => emit('engineReady'),
-      (err) => {
-        state.value = { type: 'failed', err }
-        capture(err, 'ProjectRunner init engine error')
-      }
-    )
+    engineInitPromise.catch((err) => {
+      state.value = { type: 'failed', err }
+      capture(err, 'ProjectRunner init engine error')
+    })
   }
 
   // Handle the case where the `runnerReady` event may have already been dispatched

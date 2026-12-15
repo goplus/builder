@@ -38,7 +38,6 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:fullscreen': [value: boolean]
-  engineReady: []
   start: []
   exit: [code: number]
   log: [log: SpxLog]
@@ -482,7 +481,6 @@ defineExpose({
           :track-execution-location="props.trackExecutionLocation"
           class="runner"
           :project="project"
-          @engine-ready="emit('engineReady')"
           @start="emit('start')"
           @log="emit('log', $event)"
           @execution-locations="emit('executionLocations', $event)"

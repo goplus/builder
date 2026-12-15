@@ -145,7 +145,6 @@ describe('ProjectRunner', () => {
       global: { mocks: { $t: (msg: { en: string }) => msg.en } },
       props: {
         project: new GameProject(),
-        onEngineReady: () => events.push('ready'),
         onStart: () => events.push('start'),
         onLog: (log: SpxLog) => events.push(`log ${log.msg}`)
       }
@@ -171,7 +170,7 @@ describe('ProjectRunner', () => {
 
     await (wrapper.vm as unknown as { run(): Promise<string> }).run()
 
-    expect(events).toEqual(['ready', 'start', 'startGame', 'log printed at the top level'])
+    expect(events).toEqual(['start', 'startGame', 'log printed at the top level'])
   })
 
   describe('project key', () => {
