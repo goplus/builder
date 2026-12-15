@@ -581,4 +581,50 @@ describe('Project', () => {
     loaded.removeSpriteGen(loaded.spriteGens[0].id)
     expect(loaded.spriteGens.length).toBe(4)
   })
+
+  it('should record and undo/redo generation persistence and atomic adoption in History', async () => {
+    const project = makeProject()
+    const history = new History(project)
+    const initialSpriteCount = project.sprites.length
+
+    const spriteGen = new SpriteGen(project, { settings: { name: 'Hero' } })
+    const backdropGen = new BackdropGen(project, { settings: { name: 'forest' } })
+    await history.doAction({ name: { en: 'Generate sprite', zh: '生成精灵' } }, () => {
+      project.addSpriteGen(spriteGen)
+    })
+    await history.doAction({ name: { en: 'Generate backdrop', zh: '生成背景' } }, () => {
+      project.stage.addBackdropGen(backdropGen)
+    })
+    expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
+    expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    // Atomic adoption: finish + addSprite + removeSpriteGen in one action
+    await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
+      const sprite = await spriteGen.finish()
+      project.addSprite(sprite)
+      project.removeSpriteGen(spriteGen.id)
+    })
+    expect(project.sprites.length).toBe(initialSpriteCount + 1)
+    expect(project.sprites.at(-1)?.name).toBe('Hero')
+    expect(project.spriteGens).toHaveLength(0)
+    expect(spriteGen.isDisposed).toBe(true)
+
+    // Undo adoption restores the spriteGen and removes the adopted sprite
+    await history.undo()
+    expect(project.sprites.length).toBe(initialSpriteCount)
+    expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
+    expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    // Redo adoption restores the adopted sprite and removes the spriteGen again
+    await history.redo()
+    expect(project.sprites.length).toBe(initialSpriteCount + 1)
+    expect(project.spriteGens).toHaveLength(0)
+
+    // Undo adoption + backdropGen + spriteGen removes all persisted gens
+    await history.undo()
+    await history.undo()
+    expect(project.stage.backdropGens).toHaveLength(0)
+    await history.undo()
+    expect(project.spriteGens).toHaveLength(0)
+  })
 })

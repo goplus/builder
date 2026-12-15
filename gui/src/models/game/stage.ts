@@ -6,8 +6,6 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { untilNotNull } from '@/utils/utils'
-import { capture } from '@/utils/exception'
 import { toText, type Files, fromText } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
@@ -189,11 +187,6 @@ export class Stage extends Disposable {
       gen.setSettings({ name: newName })
     }
     gen.setParent(this)
-    gen.addDisposer(() => gen.setParent(null))
-    // Remove (& dispose) the gen when generation finished
-    untilNotNull(() => gen.result, gen.getSignal()).then(() => {
-      if (this.backdropGens.some((g) => g.id === gen.id)) this.removeBackdropGen(gen.id)
-    }, capture)
   }
   /** Add given backdrop generation to stage. */
   addBackdropGen(

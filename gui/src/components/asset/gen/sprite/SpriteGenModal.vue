@@ -23,7 +23,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  resolved: [Sprite]
+  resolved: [Sprite | SpriteGenModel]
   cancelled: []
 }>()
 

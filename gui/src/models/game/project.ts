@@ -11,7 +11,7 @@ import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { Cancelled, capture } from '@/utils/exception'
 import { getSpxProjectKnowledge } from '@/utils/spx'
-import { getStringLengthInCodePoints, unicodeSafeSlice, untilNotNull } from '@/utils/utils'
+import { getStringLengthInCodePoints, unicodeSafeSlice } from '@/utils/utils'
 import { ProjectType, Visibility, type ProjectExtraSettings } from '@/apis/project'
 import { generateProjectDescription } from '@/apis/aigc'
 import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '../common/file'
@@ -268,11 +268,6 @@ export class GameProject extends Disposable implements IProject {
       gen.setSettings({ name: newName })
     }
     gen.setParent(this)
-    gen.addDisposer(() => gen.setParent(null))
-    // Remove (& dispose) the gen when generation finished
-    untilNotNull(() => gen.result, gen.getSignal()).then(() => {
-      if (this.spriteGens.some((g) => g.id === gen.id)) this.removeSpriteGen(gen.id)
-    }, capture)
   }
   /** Add given sprite generation to project. */
   addSpriteGen(
@@ -430,7 +425,7 @@ export class GameProject extends Disposable implements IProject {
     const scope = effectScope(true)
     scope.run(() =>
       watch(
-        () => this.exportFiles(),
+        () => this.exportGameFiles(),
         (_, __, onCleanup) => this.updateThumbnail(getCleanupSignal(onCleanup)),
         { immediate: true }
       )
@@ -651,8 +646,8 @@ export class GameProject extends Disposable implements IProject {
 
   /**
    * Export game files without unfinished generation state.
-   * Used by the game runner and spx code editor (LSP / runtime diagnostics) so draft generation
-   * files are not loaded into the engine or synced to the language server.
+   * Used by the game runner, spx code editor (LSP / runtime diagnostics), runtime output
+   * clearing, thumbnail generation, and AI description hashing.
    */
   exportGameFiles() {
     return toValue(this.exportGameFilesComputed)
@@ -682,7 +677,7 @@ export class GameProject extends Disposable implements IProject {
   async ensureAIDescription(checkForUpdate = false, signal?: AbortSignal) {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
 
-    const files = this.exportFiles()
+    const files = this.exportGameFiles()
     const currentHash = await hashFiles(files, signal)
 
     // Generate or update if necessary
@@ -703,7 +698,7 @@ export class GameProject extends Disposable implements IProject {
 
   /** Serialize for AI use */
   private async serializeForAI() {
-    const files = this.exportFiles()
+    const files = this.exportGameFiles()
     let remaining = aiDescriptionMaxContentLength
     let result = ''
     const skippedSections: string[] = []

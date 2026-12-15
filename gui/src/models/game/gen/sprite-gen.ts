@@ -125,6 +125,7 @@ export class SpriteGen extends Disposable {
     this.previewProject.addSprite(this.previewSprite)
     this.result = null
     this.addDisposer(() => {
+      this.setParent(null)
       this.previewProject.dispose()
       this.costumes.forEach((c) => c.dispose())
       this.animations.forEach((a) => a.dispose())

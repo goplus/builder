@@ -7,7 +7,7 @@ import { AssetType } from '@/apis/asset'
 import { useMessageHandle } from '@/utils/exception'
 
 import { UICard, UIIcon, UIMenu, UIMenuItem, UITooltip } from '@/components/ui'
-import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useSpriteGenModal } from '@/components/asset'
+import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import SpriteList from '../sprite/SpriteList.vue'
 import PanelHeader from '../panels/common/PanelHeader.vue'
@@ -59,14 +59,10 @@ const handleAddFromAssetLibrary = useMessageHandle(
   }
 ).fn
 
-const invokeSpriteGenModal = useSpriteGenModal()
+const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sprite = await invokeSpriteGenModal(editorCtx.project)
-    await editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
-      editorCtx.project.addSprite(sprite)
-      await sprite.autoFit()
-    })
+    const sprite = await addSpriteByGen(editorCtx.project)
     selectSprite(sprite)
   },
   {

@@ -19,7 +19,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   collapse: []
-  resolved: [Sprite]
+  resolved: [Sprite | SpriteGen]
 }>()
 
 const signedIn = useSignedIn()

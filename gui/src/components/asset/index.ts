@@ -36,18 +36,40 @@ import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
-export function useSpriteGenModal() {
+async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen) {
+  if (item instanceof SpriteGen) {
+    const sprite = await item.finish()
+    project.addSprite(sprite)
+    await sprite.autoFit()
+    if (project.spriteGens.some((g) => g.id === item.id)) project.removeSpriteGen(item.id)
+    return sprite
+  }
+  project.addSprite(item)
+  await item.autoFit()
+  return item
+}
+
+export function useAddSpriteByGen() {
+  const editorCtx = useEditorCtx()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
-  return function invokeSpriteGenModal(project: GameProject, gen?: SpriteGen) {
-    return invokeModal({ project, gen, helpers })
+  return async function addSpriteByGen(project: GameProject, gen?: SpriteGen) {
+    const result = await invokeModal({ project, gen, helpers })
+    return editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
+      addSpriteOrGen(project, result)
+    )
   }
 }
 
-export function useBackdropGenModal() {
+export function useAddBackdropByGen() {
+  const editorCtx = useEditorCtx()
   const invokeModal = useModal(BackdropGenModal)
-  return function invokeBackdropGenModal(project: GameProject) {
-    return invokeModal({ project })
+  return async function addBackdropByGen(project: GameProject) {
+    const backdrop = await invokeModal({ project })
+    await editorCtx.state.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
+      project.stage.addBackdrop(backdrop)
+    })
+    return backdrop
   }
 }
 
@@ -56,17 +78,20 @@ export function useAddAssetFromLibrary() {
   const genHelpers = useGenHelpers()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
   return async function addAssetFromLibrary<T extends AssetType>(project: GameProject, type: T) {
-    const models = (await invokeAssetLibraryModal({ project, type, genHelpers })) as Array<AssetModel<T>>
+    const items = (await invokeAssetLibraryModal({ project, type, genHelpers })) as Array<AssetModel<T> | SpriteGen>
     const em = humanizeAssetType(type)
+    const models: Array<AssetModel<T>> = []
     await editorCtx.state.history.doAction({ name: { en: `Add ${em.en}`, zh: `添加${em.zh}` } }, async () => {
-      for (const model of models) {
-        if (model instanceof Sprite) {
-          project.addSprite(model)
-          await model.autoFit()
-        } else if (model instanceof Backdrop) {
-          project.stage.addBackdrop(model)
-        } else if (model instanceof Sound) {
-          project.addSound(model)
+      for (const item of items) {
+        if (item instanceof Sprite || item instanceof SpriteGen) {
+          const sprite = await addSpriteOrGen(project, item)
+          models.push(sprite as AssetModel<T>)
+        } else if (item instanceof Backdrop) {
+          project.stage.addBackdrop(item)
+          models.push(item as AssetModel<T>)
+        } else if (item instanceof Sound) {
+          project.addSound(item)
+          models.push(item as AssetModel<T>)
         }
       }
     })
@@ -430,8 +455,16 @@ function useGenHelpers(): GenHelpers {
     throw new Error('Unsupported gen type')
   }
   function persist(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.project.addSpriteGen(gen)
-    if (gen instanceof BackdropGen) return editorCtx.project.stage.addBackdropGen(gen)
+    if (gen instanceof SpriteGen) {
+      return editorCtx.state.history.doAction({ name: { en: 'Generate sprite', zh: '生成精灵' } }, () =>
+        editorCtx.project.addSpriteGen(gen)
+      )
+    }
+    if (gen instanceof BackdropGen) {
+      return editorCtx.state.history.doAction({ name: { en: 'Generate backdrop', zh: '生成背景' } }, () =>
+        editorCtx.project.stage.addBackdropGen(gen)
+      )
+    }
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {

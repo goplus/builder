@@ -73,6 +73,7 @@ export class BackdropGen extends Disposable {
     if (this.referenceImage != null) validateReferenceImage(this.referenceImage)
     this.imageIndex = inits.imageIndex ?? null
     this.result = inits.result ?? null
+    this.addDisposer(() => this.setParent(null))
     return reactive(this) as this
   }
 

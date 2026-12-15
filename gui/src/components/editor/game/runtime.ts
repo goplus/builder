@@ -170,7 +170,7 @@ export class Runtime extends Emitter<{
     const scope = effectScope(true)
     scope.run(() => {
       watch(
-        () => this.project.exportFiles(),
+        () => this.project.exportGameFiles(),
         async () => {
           await until(() => this.running.mode !== 'debug')
           this.clearOutputs()

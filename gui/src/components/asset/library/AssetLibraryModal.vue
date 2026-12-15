@@ -73,7 +73,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [AssetModel[]]
+  resolved: [Array<AssetModel | SpriteGen>]
 }>()
 
 const i18n = useI18n()
@@ -249,7 +249,7 @@ async function collapseGen() {
   emit('cancelled')
 }
 
-function handleGenResolved(model: AssetModel) {
+function handleGenResolved(model: AssetModel | SpriteGen) {
   emit('resolved', [model])
 }
 
