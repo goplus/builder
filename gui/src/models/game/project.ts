@@ -658,14 +658,14 @@ export class GameProject extends Disposable implements IProject {
     return toValue(this.exportGameFilesComputed)
   }
 
-  /** Load with metadata & game files */
+  /** Load with metadata & project files */
   async load({ metadata, files }: ProjectSerialized) {
     // TODO: consume signal
     this.setMetadata(metadata)
     await this.loadFiles(files)
   }
 
-  /** Export metadata & game files */
+  /** Export metadata & project files */
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
       this.getSignal().throwIfAborted()
