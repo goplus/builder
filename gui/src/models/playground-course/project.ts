@@ -53,6 +53,9 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   setMetadata(metadata: PartialMetadata) {
     this.checkType(metadata.type)
     Object.assign(this.metadata, metadata)
+    const { id } = this.metadata
+    // The project ID and the legacy course ID belong to different namespaces.
+    this.project.setKey(id ? `playground-course:${id}` : null)
   }
 
   /** XGo source for the author-written program that drives the lesson. */
@@ -129,7 +132,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
     this.checkType(metadata.type)
     await this.loadFiles(files, signal)
-    Object.assign(this.metadata, metadata)
+    this.setMetadata(metadata)
   }
 
   async loadFiles(files: Files, signal?: AbortSignal) {

@@ -76,6 +76,23 @@ describe('PlaygroundCourseProject', () => {
     expect(reloaded.project.sprites.map((sprite) => sprite.name)).toEqual(['Lita'])
   })
 
+  it('keeps the embedded SPX project while reloading files', async () => {
+    const tutorial = await loadProject()
+    const project = tutorial.project
+
+    await tutorial.loadFiles(makeFiles())
+
+    expect(tutorial.project).toBe(project)
+  })
+
+  it('keys the embedded SPX project by its Playground Course Project ID', async () => {
+    const tutorial = await loadProject()
+    expect(tutorial.project.key).toBe(`playground-course:${makeMetadata().id}`)
+    tutorial.setMetadata({ displayName: 'Updated title' })
+    expect(tutorial.project.key).toBe(`playground-course:${makeMetadata().id}`)
+    expect(new PlaygroundCourseProject().project.key).toBeNull()
+  })
+
   it('loads and exports metadata with files', async () => {
     const tutorial = await loadProject()
     tutorial.setMetadata({ displayName: 'Updated title', updatedAt: '2026-01-03T00:00:00Z' })
