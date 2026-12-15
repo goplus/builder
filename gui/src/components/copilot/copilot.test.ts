@@ -1107,14 +1107,29 @@ describe('Copilot', () => {
     await copilot.startSession(topic)
     copilot.addUserTextMessage('Read both files', topic)
 
-    await vi.waitFor(() => expect(copilot.executor.getExecution('b')?.state).toBe('failed'))
-    expect(copilot.executor.getExecution('a')?.state).toBe('executing')
-    expect(generator.calls).toHaveLength(1)
-    finishRead()
-    await vi.waitFor(() => expect(generator.calls).toHaveLength(2))
-    expect(generator.calls[1].filter((m) => m.role === 'tool')).toEqual([
+    try {
+      await vi.waitFor(() => expect(copilot.executor.getExecution('b')?.state).toBe('failed'))
+      expect(copilot.executor.getExecution('a')?.state).toBe('executing')
+      expect(generator.calls).toHaveLength(1)
+    } finally {
+      finishRead()
+    }
+
+    await vi.waitFor(() => expect(copilot.currentSession?.currentRound?.state).toBe(RoundState.Completed))
+    expect(generator.calls).toHaveLength(2)
+    const contextMessage = await copilot.getContextMessage()
+    expect(generator.calls[1]).toEqual([
+      { role: 'user', content: { type: 'text', text: 'Read both files' } },
+      {
+        role: 'copilot',
+        toolCalls: [
+          { id: 'a', type: 'function', function: { name: 'read', arguments: '{"file":"main"}' } },
+          { id: 'b', type: 'function', function: { name: 'read', arguments: '{"file":"missing"}' } }
+        ]
+      },
       { role: 'tool', toolCallId: 'a', content: { type: 'text', text: 'main' } },
-      { role: 'tool', toolCallId: 'b', content: { type: 'text', text: 'Tool execution failed: Error: Not found' } }
+      { role: 'tool', toolCallId: 'b', content: { type: 'text', text: expect.stringContaining('Not found') } },
+      { role: 'user', content: { type: 'text', text: contextMessage.content } }
     ])
   })
 
