@@ -87,7 +87,7 @@
         v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
         class="shrink-0 whitespace-nowrap"
-        type="primary"
+        type="white"
         icon="publish"
         :disabled="!isOnline"
         @click="handlePublishProject"
