@@ -137,6 +137,10 @@ export class WidgetLocalConfig extends LocalConfig {
     super(widget, history, { name: { en: `Configure widget ${widget.name}`, zh: `修改组件 ${widget.name} 配置` } })
   }
 
+  get isDefaultReadout() {
+    return this.widget.mode === 1 && this.widget.style === 'default'
+  }
+
   get label() {
     return this.widget.label
   }
