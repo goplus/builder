@@ -75,16 +75,14 @@ type CommandValueSpec struct {
 
 // CommandResult represents the outcome of executing an AI-requested command.
 type CommandResult struct {
-	// Success indicates whether the command execution was successful (handler
-	// returned nil).
+	// Success reports whether the command succeeded, including when the
+	// handler signaled [Break].
 	Success bool `json:"success"`
 
-	// ErrorMessage contains the error details if execution failed (handler
-	// returned an error other than the [Break]).
+	// ErrorMessage describes why the command failed.
 	ErrorMessage string `json:"errorMessage,omitempty"`
 
-	// IsBreak indicates whether the command handler returned [Break] to terminate
-	// the current interaction sequence.
+	// IsBreak reports whether the handler signaled [Break] to end the sequence.
 	IsBreak bool `json:"isBreak,omitempty"`
 }
 

@@ -4310,8 +4310,9 @@ paths:
           description: |
             Successful AI interaction.
 
-            The response to an initial turn must include `commandName`. For a continuation turn, an empty JSON object
-            indicates that the AI requested no further command.
+            Each turn returns at most one command. The initial turn and any continuation after a failed command
+            (`executedCommandResult.success` is `false`) must include `commandName`. Only a continuation after a successful
+            command may return an empty JSON object to end the interaction sequence.
           content:
             application/json:
               schema:
@@ -9713,7 +9714,10 @@ components:
           examples:
             - Invalid move parameters
         isBreak:
-          description: Indicates whether the current interaction sequence should be terminated.
+          description: |
+            Indicates whether the current interaction sequence should be terminated.
+
+            If `isBreak` is `true`, `success` must also be `true`.
           type: boolean
           examples:
             - false
