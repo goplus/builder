@@ -4089,7 +4089,7 @@ paths:
       operationId: convertProjectWithManifest
       tags:
         - Files
-      summary: Convert a Scratch project using a manifest of locally prepared media
+      summary: Convert a project with a manifest
       description: |
         Send exactly one `project` part and one `manifest` part in either order. Each part may contain raw JSON
         or gzip-compressed JSON with the part's Content-Type set to `application/gzip`. The two decoded JSON
