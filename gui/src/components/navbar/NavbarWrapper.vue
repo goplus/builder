@@ -23,7 +23,16 @@
         }"
       >
         <slot name="right"></slot>
-        <NavbarNotifications v-if="!standaloneEditor && signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
+        <span
+          v-if="standaloneEditor && signedIn.isSignedIn && $slots.right"
+          aria-hidden="true"
+          class="mx-2 h-6 w-px shrink-0 self-center bg-grey-1000/12"
+        ></span>
+        <NavbarNotifications
+          v-if="signedIn.isSignedIn"
+          :key="signedIn.username ?? undefined"
+          :compact="standaloneEditor"
+        />
         <NavbarProfile />
       </div>
     </div>

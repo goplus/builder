@@ -22,7 +22,7 @@ import { theme, tabSize, insertSpaces } from '@/utils/xgo/highlighter'
 import { providePopupContainer, useModal } from '@/components/ui'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { useCodeEditor } from '../context'
-import { defaultSidebarWidth, minEditorWidthWithTools, minMonacoEditorWidth, minSidebarWidth } from '../layout'
+import { defaultSidebarWidth, editorToolsWidth, minMonacoEditorWidth, minSidebarWidth } from '../layout'
 import { getDdiDragData, getTextDocumentId, type Position, type Range, type TextDocumentIdentifier } from '../common'
 import { type MonacoEditor, type monaco } from '../monaco'
 import { fromMonacoPosition } from './common'
@@ -229,10 +229,13 @@ const preferredSidebarWidth = useUserLocalStorage(
   defaultSidebarWidth
 )
 const sidebarOnRight = computed(() => props.paneWidth != null)
-// Resizing the outer pane must not overwrite the user's preferred snippet width.
-const maxSidebarWidth = computed(() =>
-  props.paneWidth == null ? null : Math.max(0, props.paneWidth - minEditorWidthWithTools)
-)
+// Keep the preferred snippet width when a narrower window temporarily limits the sidebar.
+const maxSidebarWidth = computed(() => {
+  if (props.paneWidth == null) return null
+  const contentWidth = props.paneWidth - editorToolsWidth
+  const sidebarShare = Math.max(minSidebarWidth, Math.floor(contentWidth * 0.4))
+  return Math.min(sidebarShare, Math.max(0, contentWidth - minMonacoEditorWidth))
+})
 const sidebarWidth = computed(() => Math.min(preferredSidebarWidth.value, maxSidebarWidth.value ?? Infinity))
 const isResizing = ref(false)
 

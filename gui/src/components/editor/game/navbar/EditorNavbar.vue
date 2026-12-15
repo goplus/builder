@@ -67,8 +67,6 @@
           </slot>
         </UIMenu>
       </NavbarDropdown>
-
-      <NavbarNotifications v-if="standalone && signedIn.isSignedIn" :key="signedIn.username ?? undefined" editor-tool />
       <NavbarTutorials v-if="showTutorialsEntry" />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
@@ -81,19 +79,21 @@
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
     </template>
-    <template #right>
-      <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
-      <UIButton
-        v-if="standalone && !isSimpleMode && isOwnProject && state?.runtime.running.mode === 'none'"
-        v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="shrink-0 whitespace-nowrap"
-        type="white"
-        icon="publish"
-        :disabled="!isOnline"
-        @click="handlePublishProject"
-      >
-        {{ $t({ en: 'Publish', zh: '发布' }) }}
-      </UIButton>
+    <template v-if="state != null && !isSimpleMode" #right>
+      <div class="flex shrink-0 items-center">
+        <EditorModeSwitch :state="state" />
+        <UIButton
+          v-if="standalone && isOwnProject && state.runtime.running.mode === 'none'"
+          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+          class="shrink-0 whitespace-nowrap"
+          type="white"
+          icon="publish"
+          :disabled="!isOnline"
+          @click="handlePublishProject"
+        >
+          {{ $t({ en: 'Publish', zh: '发布' }) }}
+        </UIButton>
+      </div>
     </template>
   </NavbarWrapper>
 </template>
@@ -121,7 +121,6 @@ import { useLoadFromScratchModal } from '@/components/asset'
 import { useCommunityConfig } from '@/components/community/config'
 import { xbpHelpers } from '@/models/common/xbp'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
-import NavbarNotifications from '@/components/navbar/NavbarNotifications.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'

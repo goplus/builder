@@ -318,3 +318,9 @@ function openProject(owner: string, name: string) {
   router.push(getProjectEditorRoute(owner, name))
 }
 </script>
+
+<style scoped>
+main:has(> .classic-preview) :deep(.ui-editor-sprite-item) {
+  --block-item-corner-inset: 6px;
+}
+</style>

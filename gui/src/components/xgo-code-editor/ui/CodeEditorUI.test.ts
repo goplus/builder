@@ -119,24 +119,30 @@ describe('Code Editor UI options', () => {
 describe('API Reference layout', () => {
   it('widens the right sidebar when dragged left and restores its preferred width after the pane shrinks', async () => {
     const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx', paneWidth: 736 },
+      props: { codeFilePath: 'Cat.spx', paneWidth: 1056 },
       global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
     })
     const handle = wrapper.get('.cursor-col-resize')
     const sidebar = wrapper.get('aside')
     expect(sidebar.classes()).toContain('order-last')
+    // Wait for the mounted resize handle to register its mouse listener.
     await nextTick()
     await handle.trigger('mousedown', { clientX: 456 })
     window.dispatchEvent(new MouseEvent('mousemove', { clientX: 360 }))
     window.dispatchEvent(new MouseEvent('mouseup'))
+    // Wait for Vue to apply the width selected by dragging.
     await nextTick()
     expect(sidebar.attributes('style')).toContain('flex-basis: 376px')
+    await wrapper.setProps({ paneWidth: 736 })
+    expect(sidebar.attributes('style')).toContain('flex-basis: 272px')
     await wrapper.setProps({ paneWidth: 536 })
-    expect(sidebar.attributes('style')).toContain('flex-basis: 280px')
+    expect(sidebar.attributes('style')).toContain('flex-basis: 192px')
+    await wrapper.setProps({ paneWidth: 416 })
+    expect(sidebar.attributes('style')).toContain('flex-basis: 160px')
     await wrapper.setProps({ paneWidth: 400 })
     expect(sidebar.attributes('style')).toContain('flex-basis: 144px')
     expect(wrapper.find('.cursor-col-resize').exists()).toBe(false)
-    await wrapper.setProps({ paneWidth: 736 })
+    await wrapper.setProps({ paneWidth: 1056 })
     expect(sidebar.attributes('style')).toContain('flex-basis: 376px')
     wrapper.unmount()
   })

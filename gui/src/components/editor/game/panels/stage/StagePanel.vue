@@ -113,7 +113,7 @@ transition-colors hover:bg-grey-300'
   --stage-inset: 12px;
 }
 
-.resizable-preview .stage-panel {
+.classic-preview .stage-panel {
   --stage-inset: var(--ui-spacing-md);
   width: 72px;
 }

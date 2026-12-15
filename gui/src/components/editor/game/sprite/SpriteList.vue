@@ -145,14 +145,13 @@ const handleSpriteGenClick = useMessageHandle(
   padding: 12px 8px;
 }
 
-.resizable-preview .sprite-grid {
-  --block-item-corner-inset: 6px;
+.classic-preview .sprite-grid {
   display: grid;
-  grid-template-columns: repeat(var(--sprite-columns), 72px);
+  grid-template-columns: repeat(5, 72px);
   justify-content: center;
   padding-block-start: var(--ui-spacing-md);
   overflow-x: hidden;
-  column-gap: clamp(0px, (100% - var(--sprite-columns) * 72px) / (var(--sprite-columns) - 1), 8px);
+  column-gap: 8px;
 }
 
 .stacked-preview .sprite-grid {

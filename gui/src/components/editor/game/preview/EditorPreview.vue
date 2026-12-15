@@ -1,12 +1,12 @@
 <template>
-  <!-- In the resizable layout, reserve the 1rem gap and at least 8rem for the console. -->
+  <!-- In the 4:3 layout, reserve the 1rem gap and at least 8rem for the console. -->
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
     class="editor-preview relative flex flex-col overflow-hidden"
-    :class="{ 'flex-[1_1_0] min-h-0': simpleMode, '@container max-h-[calc(100%_-_9rem)]': resizable }"
+    :class="{ 'flex-[1_1_0] min-h-0': simpleMode, '@container max-h-[calc(100%_-_9rem)]': classicLayout }"
   >
-    <UICardHeader v-if="!simpleMode" :class="resizable ? 'flex-none gap-1 @[22rem]:gap-3' : 'gap-3'">
-      <div class="flex-1 text-title" :class="{ 'whitespace-nowrap': resizable }">
+    <UICardHeader v-if="!simpleMode" :class="classicLayout ? 'flex-none gap-1 @[22rem]:gap-3' : 'gap-3'">
+      <div class="flex-1 text-title" :class="{ 'whitespace-nowrap': classicLayout }">
         {{ $t(headerTitle) }}
       </div>
       <template v-if="runnerState === 'initial'">
@@ -84,23 +84,23 @@
     <div
       class="flex justify-center"
       :class="[
-        resizable ? 'm-3 min-h-0 aspect-4/3 [container-type:size]' : 'grow overflow-hidden p-3',
-        { 'items-center': simpleMode || resizable }
+        classicLayout ? 'm-3 min-h-0 aspect-4/3 [container-type:size]' : 'grow overflow-hidden p-3',
+        { 'items-center': simpleMode || classicLayout }
       ]"
     >
       <div
         ref="stageContainerRef"
         class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
-        :style="resizable ? { width: 'min(100%, calc(100cqh * 4 / 3))' } : null"
+        :style="classicLayout ? { width: 'min(100%, calc(100cqh * 4 / 3))' } : null"
         :class="{
-          'aspect-4/3': resizable,
+          'aspect-4/3': classicLayout,
           'stage-viewer-container-running': runnerState !== 'initial',
           'h-full': simpleMode
         }"
       >
         <StageViewer
           class="stage-viewer"
-          :class="{ 'h-full': simpleMode || resizable, 'aspect-auto': simpleMode }"
+          :class="{ 'h-full': simpleMode || classicLayout, 'aspect-auto': simpleMode }"
           :simple-mode="simpleMode"
           :ruler-active="rulerActive"
         />
@@ -192,14 +192,14 @@ import RulerToggle from './stage-viewer/ruler/RulerToggle.vue'
 const props = withDefaults(
   defineProps<{
     standalone?: boolean
-    resizable?: boolean
+    classicLayout?: boolean
     simpleMode?: boolean
     /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
     controlsAnchor?: HTMLElement | null
   }>(),
   {
     standalone: false,
-    resizable: false,
+    classicLayout: false,
     simpleMode: false,
     controlsAnchor: null
   }

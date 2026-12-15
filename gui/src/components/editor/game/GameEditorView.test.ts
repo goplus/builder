@@ -80,36 +80,34 @@ describe('Simple Mode code editing', () => {
 })
 
 describe('4:3 preview controls', () => {
-  it('limits the resizable layout to the standalone default editor', async () => {
+  it('uses a fixed-width preview in the standalone default editor and stacks it in narrow windows', async () => {
     const contentSize = ref({ width: 1248, height: 728 })
     const size = vi.spyOn(dom, 'useContentSize').mockReturnValue(contentSize)
     try {
       const { wrapper, state } = mountEditor('default')
       const separator = () => wrapper.find('[role="separator"]')
+      const code = () => wrapper.getComponent({ name: 'SpriteEditor' })
       expect(separator().exists()).toBe(false)
+      expect(code().attributes('pane-width')).toBeUndefined()
       await wrapper.setProps({ standalone: true })
-      expect(separator().attributes('aria-valuenow')).toBe('736')
-      await separator().trigger('keydown', { key: 'Home' })
-      expect(separator().attributes('aria-valuenow')).toBe('536')
-      expect(separator().attributes('aria-valuemin')).toBe('536')
+      expect(separator().exists()).toBe(false)
+      expect(code().attributes('pane-width')).toBe('736')
       contentSize.value.width = 868
-      // Wait for the preview to stack above the full-width editor.
+      // Wait for the preview to stack above the full-width code pane.
       await nextTick()
       expect(wrapper.find('.stacked-preview').exists()).toBe(true)
       expect(separator().exists()).toBe(false)
-      expect(wrapper.getComponent({ name: 'SpriteEditor' }).attributes('pane-width')).toBe('868')
+      expect(code().attributes('pane-width')).toBe('868')
       contentSize.value.width = 1248
-      // Restoring sufficient width also restores the previously selected split.
+      // Wait for the two panes to return to the side-by-side layout.
       await nextTick()
-      expect(separator().attributes('aria-valuenow')).toBe('536')
-      await separator().trigger('keydown', { key: 'End' })
-      expect(separator().attributes('aria-valuenow')).toBe('736')
-      expect(separator().attributes('aria-valuemax')).toBe('736')
+      expect(wrapper.find('.stacked-preview').exists()).toBe(false)
+      expect(code().attributes('pane-width')).toBe('736')
       for (const mode of ['map', 'simple']) {
         state.selectedEditMode = mode
-        // Wait for the selected editor mode to replace or hide the normal panels.
+        // Wait for the selected mode to replace the default editor panels.
         await nextTick()
-        expect(separator().exists()).toBe(false)
+        expect(wrapper.find('.classic-preview').exists()).toBe(false)
       }
     } finally {
       size.mockRestore()
