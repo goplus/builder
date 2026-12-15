@@ -4084,6 +4084,81 @@ paths:
         "501":
           $ref: "#/components/responses/UnsupportedScratchFeature"
 
+  /project-conversions/with-manifest:
+    post:
+      operationId: convertProjectWithManifest
+      tags:
+        - Files
+      summary: Convert a Scratch project using a manifest of locally prepared media
+      description: |
+        Send exactly one `project` part and one `manifest` part in either order. Each part may contain raw JSON
+        or gzip-compressed JSON with the part's Content-Type set to `application/gzip`. The two decoded JSON
+        documents together must not exceed 32 MiB. The entire multipart request must not exceed 33 MiB.
+
+        The client prepares the media before conversion. Keep each prepared file under its original Scratch ZIP
+        entry name, even when its format changes. Do not send the media files.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - project
+                - manifest
+              properties:
+                project:
+                  type: string
+                  format: binary
+                  description: |
+                    Original `project.json` bytes from a Scratch 2 or 3 archive. Preserve block order.
+                    The converter detects the version from the top-level `objName` or `targets` field.
+                manifest:
+                  type: string
+                  format: binary
+                  description: |
+                    A JSON object with an `assets` map keyed by original ZIP entry name. Each referenced asset
+                    needs an entry describing its prepared bytes. For projects without media, send `{"assets":{}}`.
+
+                    - Bitmaps use `format` (png, jpg, jpeg, gif, bmp, webp) and optionally both `width` and
+                      `height` in raw pixels.
+                    - SVGs use `format: svg`, optional normalized `viewBoxOffsetX` and `viewBoxOffsetY` (default 0),
+                      and a `fonts` array of font families including any fallbacks.
+                    - Sounds use `format` (wav or mp3) and optional `rate` and `sampleCount` after normalization.
+
+                    ```json
+                    {"assets":{"sky.jpg":{"format":"png","width":960,"height":720},"music.wav":{"format":"mp3"}}}
+                    ```
+            encoding:
+              project:
+                contentType: application/json, application/gzip
+              manifest:
+                contentType: application/json, application/gzip
+      responses:
+        "200":
+          description: |
+            A partial XBP ZIP containing scripts, configuration, and required bundled fonts. When media is
+            referenced, the root `asset-manifest.json` contains an `assets` map from each destination in the XBP
+            to the original Scratch asset key, e.g. `{"assets":{"assets/sky.png":"sky.jpg"}}`. Write the prepared
+            bytes to every mapped destination, then remove `asset-manifest.json` to complete the XBP.
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "413":
+          $ref: "#/components/responses/ContentTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+        "501":
+          $ref: "#/components/responses/UnsupportedScratchFeature"
+
   /copilot/messages:
     post:
       operationId: createCopilotMessage
