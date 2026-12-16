@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { createI18n } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
@@ -9,11 +8,22 @@ import { mockFile, sndConfig, sndFiles } from '../../common/test'
 import { makeGameProject } from '../common/test'
 import { Costume } from '../costume'
 import { Sprite } from '../sprite'
-import { AnimationGen } from './animation-gen'
+import { AnimationGen, type AnimationGenInits } from './animation-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
-const i18n = createI18n({ lang: 'en' })
+
+function makeAnimationGen(sprite: Sprite, inits?: AnimationGenInits) {
+  const gen = new AnimationGen(inits)
+  gen.setParent(sprite)
+  return gen
+}
+
+function loadAnimationGen(sprite: Sprite, ...args: Parameters<typeof AnimationGen.load>) {
+  const gen = AnimationGen.load(...args)
+  gen.setParent(sprite)
+  return gen
+}
 vi.spyOn(fileHelpers, 'getImageSize')
 
 describe('AnimationGen', () => {
@@ -24,7 +34,7 @@ describe('AnimationGen', () => {
   })
 
   it('rejects an unsupported reference without replacing the selection', () => {
-    const gen = new AnimationGen(i18n, Sprite.create('TestSprite', ''), makeGameProject())
+    const gen = makeAnimationGen(Sprite.create('TestSprite', ''))
     gen.setReferenceImageSelection({ type: 'local-image', file: mockFile('reference.png') })
     const selection = gen.referenceImageSelection
     const file = mockFile('reference.svg')
@@ -37,9 +47,8 @@ describe('AnimationGen', () => {
   })
 
   it('encodes an animation name when using it as a directory', () => {
-    const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'a/b' },
       video: mockFile('video.mp4')
     })
@@ -56,7 +65,7 @@ describe('AnimationGen', () => {
     project.addSprite(sprite)
 
     // 1. Create AnimationGen with initial settings
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A walking animation' },
       referenceCostumeId: defaultCostume.id
     })
@@ -69,7 +78,7 @@ describe('AnimationGen', () => {
     expect(gen.settings.description).toBe('A running animation')
 
     // 3. Enrich settings
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     expect(gen.enrichState.status).toBe('finished')
     expect(gen.enrichState.result?.name).toBe('enriched-animation')
     expect(gen.settings.name).toBe('enriched-animation')
@@ -114,11 +123,11 @@ describe('AnimationGen', () => {
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
 
-    const gen1 = new AnimationGen(i18n, sprite, project, {
+    const gen1 = makeAnimationGen(sprite, {
       settings: { description: 'First animation' },
       referenceCostumeId: defaultCostume.id
     })
-    await gen1.enrich()
+    await gen1.enrich(project, 'en')
     gen1.setSettings({ name: 'walk' })
     await gen1.generateVideo()
     gen1.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
@@ -126,11 +135,11 @@ describe('AnimationGen', () => {
     sprite.addAnimation(animation1)
 
     // Create another gen with duplicate name should fail
-    const gen2 = new AnimationGen(i18n, sprite, project, {
+    const gen2 = makeAnimationGen(sprite, {
       settings: { description: 'Second animation' },
       referenceCostumeId: sprite.costumes[0].id
     })
-    await gen2.enrich()
+    await gen2.enrich(project, 'en')
     expect(() => gen2.setName('walk')).toThrow()
   })
 
@@ -140,18 +149,18 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
 
     // First enrich attempt fails
     aigcMock.injectErrorOnce('enrichAnimationSettings', new Error('Network error'))
-    await expect(gen.enrich()).rejects.toThrow('Network error')
+    await expect(gen.enrich(project, 'en')).rejects.toThrow('Network error')
     expect(gen.enrichState.status).toBe('failed')
 
     // Retry enrich and succeed
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     expect(gen.enrichState.status).toBe('finished')
 
     // First generate video attempt fails
@@ -168,9 +177,9 @@ describe('AnimationGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, { settings: { description: 'A test animation' } })
+    const gen = makeAnimationGen(sprite, { settings: { description: 'A test animation' } })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
 
     // Try to generate video without a reference image or costume
     await expect(gen.generateVideo()).rejects.toThrow('reference image or costume expected')
@@ -182,12 +191,12 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
 
     // Try to extract frames without generating video
@@ -200,12 +209,12 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
 
     // Try to extract frames without frames config
@@ -218,16 +227,16 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'First description' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     expect(gen.enrichState.result?.description).toContain('First description')
 
     gen.setSettings({ description: 'Second description' })
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     expect(gen.enrichState.result?.description).toContain('Second description')
   })
 
@@ -237,11 +246,11 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(createI18n({ lang: 'zh' }), sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
-    await gen.enrich()
+    await gen.enrich(project, 'zh')
     expect(vi.mocked(aigcMock.enrichAnimationSettings).mock.calls.at(-1)?.[4]).toBe('zh')
   })
 
@@ -251,12 +260,12 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
 
     await gen.generateVideo()
     const firstVideo = gen.video
@@ -275,7 +284,7 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
@@ -283,7 +292,7 @@ describe('AnimationGen', () => {
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
     gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
 
@@ -310,7 +319,7 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'walk', description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
@@ -347,7 +356,7 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation' },
       referenceCostumeId: defaultCostume.id
     })
@@ -368,17 +377,17 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'Enrich running animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    const enrichPromise = gen.enrich()
+    const enrichPromise = gen.enrich(project, 'en')
     expect(gen.enrichState.status).toBe('running')
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     expect(loadedGen.enrichState.status).toBe('initial')
     expect(loadedGen.generateVideoState.status).toBe('initial')
@@ -394,17 +403,17 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'Generated video pre-extract animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     expect(loadedGen.enrichState.status).toBe('finished')
     expect(loadedGen.generateVideoState.status).toBe('finished')
@@ -419,19 +428,19 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'Extracted pre-finish animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
     gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
     await gen.finish()
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     expect(loadedGen.generateVideoState.status).toBe('finished')
     expect(loadedGen.finishState.status).toBe('finished')
@@ -445,19 +454,19 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'A test animation export/load' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
     gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
     await gen.finish()
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     expect(loadedGen.id).toBe(gen.id)
     expect(loadedGen.settings).toEqual(gen.settings)
@@ -477,7 +486,7 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'Running video animation' },
       referenceCostumeId: defaultCostume.id
     })
@@ -498,7 +507,7 @@ describe('AnimationGen', () => {
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     await flushPromises()
     expect(loadedGen.generateVideoState.status).toBe('running')
@@ -518,12 +527,12 @@ describe('AnimationGen', () => {
     const defaultCostume = new Costume('default', mockFile())
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { description: 'Running extract animation' },
       referenceCostumeId: defaultCostume.id
     })
 
-    await gen.enrich()
+    await gen.enrich(project, 'en')
     await gen.generateVideo()
     gen.setFramesConfig({ startTime: 0, duration: 1000, interval: 200 })
 
@@ -543,7 +552,7 @@ describe('AnimationGen', () => {
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = AnimationGen.load(i18n, sprite, project, config, files)
+    const loadedGen = loadAnimationGen(sprite, config, files)
 
     await flushPromises()
     expect(loadedGen.finishState.status).toBe('running')
@@ -559,11 +568,10 @@ describe('AnimationGen', () => {
   })
 
   it('uses a local image directly as the animation reference', async () => {
-    const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     const costume = new Costume('default', mockFile('default.png'))
     sprite.addCostume(costume)
-    const gen = new AnimationGen(i18n, sprite, project, { settings: { name: 'walk' } })
+    const gen = makeAnimationGen(sprite, { settings: { name: 'walk' } })
     const localFile = mockFile('local_character.png')
     gen.setReferenceImageSelection({ type: 'local-image', file: localFile })
     gen.setReferenceCostume(costume.id)
@@ -578,7 +586,7 @@ describe('AnimationGen', () => {
     })
 
     const [rawConfig, rawFiles] = gen.export()
-    const loaded = AnimationGen.load(i18n, sprite, project, sndConfig(rawConfig), sndFiles(rawFiles))
+    const loaded = loadAnimationGen(sprite, sndConfig(rawConfig), sndFiles(rawFiles))
     expect(loaded.referenceImageSelection).toMatchObject({ type: 'local-image', file: { name: localFile.name } })
     expect(loaded.export()[0].generateVideoTaskSerialized?.data?.id).toBe(videoTask.task.id)
     gen.dispose()
@@ -595,7 +603,7 @@ describe('AnimationGen', () => {
     vi.mocked(fileHelpers.getImageSize).mockResolvedValue({ width, height })
     const saveFile = mockSaveFile()
     saveFile.mockClear()
-    const gen = new AnimationGen(i18n, Sprite.create('TestSprite', ''), makeGameProject(), {
+    const gen = makeAnimationGen(Sprite.create('TestSprite', ''), {
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
 
@@ -612,7 +620,7 @@ describe('AnimationGen', () => {
     [256, 5760]
   ])('accepts a %i×%i video reference at the dimension limits', async (width, height) => {
     vi.mocked(fileHelpers.getImageSize).mockResolvedValue({ width, height })
-    const gen = new AnimationGen(i18n, Sprite.create('TestSprite', ''), makeGameProject(), {
+    const gen = makeAnimationGen(Sprite.create('TestSprite', ''), {
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
 
@@ -632,11 +640,10 @@ describe('AnimationGen', () => {
         await paused
         yield* defaultHandler()
       })
-      const project = makeGameProject()
       const sprite = Sprite.create('TestSprite', '')
       const costume = new Costume('default', mockFile('default.png'))
       sprite.addCostume(costume)
-      const gen = new AnimationGen(i18n, sprite, project, {
+      const gen = makeAnimationGen(sprite, {
         settings: { name: 'walk' },
         referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
       })
@@ -651,7 +658,7 @@ describe('AnimationGen', () => {
         )
       const [config, files] = gen.export()
       expect(config.generateVideoTaskSerialized).toBeUndefined()
-      const loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      const loaded = loadAnimationGen(sprite, sndConfig(config), sndFiles(files))
       resume()
       expect(await pending).toBeInstanceOf(Error)
       expect(gen.video).toBeNull()
@@ -679,7 +686,7 @@ describe('AnimationGen', () => {
       await paused
       return 'kodo://mock-bucket/reference.png'
     })
-    const gen = new AnimationGen(i18n, Sprite.create('TestSprite', ''), makeGameProject(), {
+    const gen = makeAnimationGen(Sprite.create('TestSprite', ''), {
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
     const pending = gen.generateVideo().catch((error) => error)
@@ -692,9 +699,8 @@ describe('AnimationGen', () => {
   })
 
   it('loads generated video when the reference file is missing', async () => {
-    const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'walk' },
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
@@ -703,7 +709,7 @@ describe('AnimationGen', () => {
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
     if (config.reference?.type !== 'local-image') throw new Error('local reference expected')
     delete files[config.reference.filePath]
-    const loaded = AnimationGen.load(i18n, sprite, project, config, files)
+    const loaded = loadAnimationGen(sprite, config, files)
     expect(loaded.referenceImageSelection).toBeNull()
     expect(loaded.video?.meta.universalUrl).toBe(gen.video?.meta.universalUrl)
     expect(loaded.export()[0].generateVideoTaskSerialized).toEqual(config.generateVideoTaskSerialized)
@@ -714,7 +720,7 @@ describe('AnimationGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     const file = mockFile('reference.png')
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'reference-test' },
       referenceImageSelection: { type: 'local-image', file }
     })
@@ -724,7 +730,7 @@ describe('AnimationGen', () => {
     if (config.reference?.type !== 'local-image') throw new Error('local reference expected')
     expect(files[config.reference.filePath]).toBe(file)
 
-    const loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+    const loaded = loadAnimationGen(sprite, sndConfig(config), sndFiles(files))
     expect(loaded.referenceImageSelection).toMatchObject({ type: 'local-image', file: { name: file.name } })
     const [saved] = loaded.export()
     expect(saved.reference).toEqual(config.reference)
@@ -745,7 +751,7 @@ describe('AnimationGen', () => {
       const sprite = Sprite.create('TestSprite', '')
       const costume = new Costume('default', mockFile('default.png'))
       sprite.addCostume(costume)
-      const gen = new AnimationGen(i18n, sprite, project, {
+      const gen = makeAnimationGen(sprite, {
         settings: { name: 'walk' },
         referenceCostumeId: costume.id,
         video: mockFile('video.mp4'),
@@ -770,7 +776,7 @@ describe('AnimationGen', () => {
   it('handles a missing restored video task and creates a new task on regenerate', async () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'walk', description: 'Walking cycle' },
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
@@ -785,7 +791,7 @@ describe('AnimationGen', () => {
       gen.dispose()
 
       injectTaskNotFound(aigcMock)
-      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      loaded = loadAnimationGen(sprite, sndConfig(config), sndFiles(files))
       await vi.waitFor(() => expect(loaded!.generateVideoState.status).toBe('failed'))
       expect(loaded.generateVideoState.error?.userMessage?.zh).toBe('生成动画视频中断，请重试。')
 
@@ -805,7 +811,7 @@ describe('AnimationGen', () => {
   it('handles a missing restored extract-frames task and creates a new task on retry', async () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new AnimationGen(i18n, sprite, project, {
+    const gen = makeAnimationGen(sprite, {
       settings: { name: 'walk', description: 'Walking cycle' },
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
@@ -823,7 +829,7 @@ describe('AnimationGen', () => {
       gen.dispose()
 
       injectTaskNotFound(aigcMock)
-      loaded = AnimationGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      loaded = loadAnimationGen(sprite, sndConfig(config), sndFiles(files))
       await vi.waitFor(() => expect(loaded!.finishState.status).toBe('failed'))
       expect(loaded.finishState.error?.userMessage?.zh).toBe('提取帧并保存动画中断，请重试。')
 

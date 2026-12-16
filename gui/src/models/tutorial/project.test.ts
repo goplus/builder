@@ -89,6 +89,14 @@ describe('TutorialProject', () => {
     expect(tutorial.project).toBe(project)
   })
 
+  it('keys the embedded SPX project by the course', async () => {
+    const tutorial = await loadProject()
+    expect(tutorial.project.key).toBe(`course:${makeMetadata().id}`)
+    tutorial.setMetadata({ title: 'Updated title' })
+    expect(tutorial.project.key).toBe(`course:${makeMetadata().id}`)
+    expect(new TutorialProject().project.key).toBeNull()
+  })
+
   it('loads and exports metadata with files', async () => {
     const tutorial = await loadProject()
     tutorial.setMetadata({ title: 'Updated title', updatedAt: '2026-01-03T00:00:00Z' })

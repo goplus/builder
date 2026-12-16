@@ -6,7 +6,7 @@ import { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { UICard, UIIcon, UIMenu, UIMenuItem, UITooltip } from '@/components/ui'
-import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useGenerateSprite } from '@/components/asset'
+import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
 import SpriteList from '../sprite/SpriteList.vue'
 import PanelHeader from '../panels/common/PanelHeader.vue'
 import PanelFooter from '../panels/common/PanelFooter.vue'
@@ -55,10 +55,10 @@ const handleAddFromAssetLibrary = useMessageHandle(
   }
 ).fn
 
-const generateSprite = useGenerateSprite()
+const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const { sprite } = await generateSprite()
+    const { sprite } = await addSpriteByGen(props.project)
     selectSprite(sprite)
   },
   {

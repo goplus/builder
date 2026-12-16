@@ -1,3 +1,4 @@
+import type { SupportedDirectImports } from '@xbuilder/spxls'
 import type { ClassFramework } from '@/utils/xgo/gox-mod'
 import type { Files } from '@/models/common/file'
 import type { ICodeOwner } from './text-document'
@@ -11,6 +12,8 @@ export type { ClassFramework } from '@/utils/xgo/gox-mod'
 export interface IXGoProject {
   /** Class framework metadata for this project */
   classFramework: ClassFramework
+  /** Package paths supported by the target environment for direct imports from workspace source. */
+  supportedDirectImports?: SupportedDirectImports
   /** List paths of all code files in this project */
   getCodeFiles(): string[]
   /** Get the code owner for a code file path (for TextDocument creation and display name) */

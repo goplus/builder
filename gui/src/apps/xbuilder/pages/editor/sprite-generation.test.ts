@@ -2,14 +2,15 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { makeAsset, mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' // Initializes page mocks before app modules load
-import { createI18n } from '@/utils/i18n'
 import { TaskType } from '@/apis/aigc'
 import { AssetType } from '@/apis/asset'
+import * as imgUtils from '@/utils/img'
 import * as assetApis from '@/apis/asset'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
+import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { mockSaveFile } from '@/models/game/gen/test-helpers'
 import { Sprite } from '@/models/game/sprite'
@@ -33,6 +34,7 @@ describe('sprite generation', () => {
     api.reset()
     await signIn()
     mockSaveFile()
+    vi.spyOn(imgUtils, 'toPng').mockResolvedValue(new Blob(['png'], { type: 'image/png' }))
     vi.mocked(assetApis.listAssets).mockResolvedValue({ total: 0, data: [] })
     vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
       fromText('fox.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"/>', {
@@ -118,7 +120,8 @@ describe('sprite generation', () => {
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     expect(project.sprites[0].name).toBe('Spaceship')
     expect(state.spriteState?.selected.type).toBe('code')
-    expect(state.genState.spriteResources.gens).toHaveLength(0)
+    expect(project.sprites[0].costumeGens).toHaveLength(0)
+    expect(project.sprites[0].animationGens).toHaveLength(0)
   })
 
   async function openSecondAnimationGen() {
@@ -128,14 +131,20 @@ describe('sprite generation', () => {
     const sprite = makeFoxSprite()
     await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     state.selectSprite(sprite.id)
-    const resources = state.genState.spriteResources
-    const gens = [resources.addAnimation(sprite), resources.addAnimation(sprite)]
-    for (const item of gens) {
-      expect.assert(item.gen instanceof AnimationGen)
-      await item.gen.generateVideo()
-      item.gen.setFramesConfig({ startTime: 0, duration: 400, interval: 100 })
+    const gens = [
+      new AnimationGen({ settings: { name: 'animation1' }, referenceCostumeId: sprite.defaultCostume?.id }),
+      new AnimationGen({ settings: { name: 'animation2' }, referenceCostumeId: sprite.defaultCostume?.id })
+    ]
+    for (const gen of gens) {
+      sprite.addAnimationGen(gen)
+      await gen.generateVideo()
+      gen.setFramesConfig({ startTime: 0, duration: 400, interval: 100 })
     }
-    await resources.finish(gens[0], state.history)
+    const firstAnimation = await gens[0].finish(gens[0].id)
+    await state.history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
+      sprite.removeAnimationGen(gens[0].id)
+      sprite.addAnimation(firstAnimation)
+    })
     await wrapper.get('[aria-label="Animations tab"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.findAll('[aria-label^="Animation generation item"]')).toHaveLength(1))
     await wrapper.get('[aria-label^="Animation generation item"]').trigger('click')
@@ -148,7 +157,7 @@ describe('sprite generation', () => {
     const { state } = wrapper.getComponent(EditorContextProvider).props()
     const selection = state.spriteState!.animationsState
     const item = selection.selectedGen!
-    const name = item.gen.name
+    const name = item.name
     const firstName = sprite.animations[0].name
     await wrapper.get('[aria-label="Finish generation"]').trigger('click')
     await vi.waitFor(() => expect(detailName()).toBe(name))
@@ -193,7 +202,7 @@ describe('sprite generation', () => {
     await state.history.undo()
     const currentSprite = project.sprites[0]
     state.selectSprite(currentSprite.id)
-    state.genState.spriteResources.addCostume(currentSprite)
+    currentSprite.addCostumeGen(new CostumeGen({ settings: { name: 'costume1' } }))
     await wrapper.get('[aria-label="Costumes tab"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label^="Costume generation item"]').exists()).toBe(true))
     await wrapper.get('[aria-label^="Costume generation item"]').trigger('click')
@@ -209,13 +218,13 @@ describe('sprite generation', () => {
   it('resumes a saved legacy sprite in the original modal and prepares its costumes there', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
-    const legacy = new SpriteGen(createI18n({ lang: 'en' }), project, {
+    const { project } = wrapper.getComponent(EditorContextProvider).props()
+    const legacy = new SpriteGen(project, {
       settings: { name: 'Fox', description: 'A fox' }
     })
-    await legacy.genImages()
+    await legacy.genImages('en')
     legacy.setImageIndex(0)
-    state.genState.addSprite(legacy)
+    project.addSpriteGen(legacy)
     await vi.waitFor(() => expect(wrapper.find('[aria-label^="Sprite generation item"]').exists()).toBe(true))
     await wrapper.get('[aria-label^="Sprite generation item"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Next"]').exists()).toBe(true))
@@ -223,6 +232,5 @@ describe('sprite generation', () => {
     await vi.waitFor(() => expect(legacy.isPreparePhase).toBe(false))
     expect(legacy.costumes.length).toBeGreaterThan(1)
     expect(project.sprites).toHaveLength(0)
-    expect(state.genState.spriteResources.gens).toHaveLength(0)
   })
 })

@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
+import type { GameProject } from '@/models/game/project'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -13,19 +15,23 @@ import FacingInput from './FacingInput.vue'
 const props = withDefaults(
   defineProps<{
     gen: CostumeGen
+    project: GameProject
     submitType?: 'primary' | 'secondary'
+    onGenerateStart?: (fn: () => Promise<void>) => Promise<void>
   }>(),
   {
-    submitType: 'primary'
+    submitType: 'primary',
+    onGenerateStart: undefined
   }
 )
 
+const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const readonly = computed(() => props.gen.result != null)
 const handleEnrich = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    return props.gen.enrich()
+    return props.gen.enrich(props.project, i18n.lang.value)
   },
   {
     en: 'Failed to enrich costume details',
@@ -36,7 +42,7 @@ const handleGenerate = useMessageHandle(
   async () => {
     await ensureSignedIn()
     try {
-      await props.gen.generate()
+      await props.gen.generate({ onStart: props.onGenerateStart })
     } catch (err) {
       // `gen.generateState` already renders an inline failure state.
       if (props.gen.generateState.status === 'failed') return
@@ -76,9 +82,9 @@ const submitText = computed(() => {
     <template #extra>
       <ReferenceImageInput
         :key="gen.id"
-        :costumes="gen.sprite.costumes"
+        :costumes="gen.sprite?.costumes ?? []"
         :selection="gen.referenceImageSelection"
-        :fallback-costume-id="gen.sprite.defaultCostume?.id ?? null"
+        :fallback-costume-id="gen.sprite?.defaultCostume?.id ?? null"
         @update:selection="gen.setReferenceImageSelection($event)"
       />
       <FacingInput :value="gen.settings.facing" @update:value="gen.setSettings({ facing: $event })" />

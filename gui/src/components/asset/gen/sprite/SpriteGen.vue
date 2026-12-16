@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
 import { useI18n } from '@/utils/i18n'
+import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
 import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
 import { cloudHelpers } from '@/models/common/cloud'
+import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useSignedIn } from '@/stores/user'
@@ -16,20 +17,21 @@ import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 
 const props = defineProps<{
   gen: SpriteGen
+  project: GameProject
   descriptionPlaceholder?: string
   librarySearchEnabled?: boolean
 }>()
 
 const emit = defineEmits<{
   collapse: []
-  resolved: [Sprite]
+  resolved: [Sprite | SpriteGen]
 }>()
 
-const prepareContent = useMessageHandle(() => props.gen.prepareContent(), {
+const i18n = useI18n()
+const prepareContent = useMessageHandle(() => props.gen.prepareContent(i18n.lang.value), {
   en: 'Failed to generate sprite content',
   zh: '生成精灵内容失败'
 })
-const i18n = useI18n()
 const signedIn = useSignedIn()
 const { isOnline } = useNetwork()
 // Local cache is not really used in sprite gen, so a dummy implementation is sufficient.
@@ -40,7 +42,7 @@ const localCache: ILocalCache = {
 }
 // We should override the state to avoid history operations caused by animation / costume changes within sprite gen.
 const editorStateInGen = useComputedDisposable(
-  () => new EditorState(i18n, props.gen.previewProject, isOnline, signedIn, cloudHelpers, localCache)
+  () => new EditorState(props.gen.previewProject, isOnline, signedIn, cloudHelpers, localCache)
 )
 const editorCtxInGen = computedShallowReactive(() => ({
   project: props.gen.previewProject,
@@ -71,5 +73,11 @@ provideLocalEditorCtx(editorCtxInGen)
       </UIButton>
     </template>
   </SpriteGenPhaseSettings>
-  <SpriteGenPhaseContent v-else :gen="gen" @collapse="emit('collapse')" @resolved="emit('resolved', $event)" />
+  <SpriteGenPhaseContent
+    v-else
+    :gen="gen"
+    :project="project"
+    @collapse="emit('collapse')"
+    @resolved="emit('resolved', $event)"
+  />
 </template>

@@ -6,7 +6,6 @@ import { useI18n } from '@/utils/i18n'
 import type { GameProject } from '@/models/game/project'
 import type { ProjectSerialized } from '@/models/project'
 import type { Editing } from '@/components/editor/common/editing'
-import type { GenState } from '@/components/editor/game/gen'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectSharingLinkModal from '../ProjectSharingLinkModal.vue'
@@ -112,10 +111,9 @@ export function usePublishProject() {
   return async function publishProject(
     /** The project's editable content and its corresponding revision. */
     project: GameProject,
-    editing?: Editing,
-    genState?: GenState
+    editing?: Editing
   ) {
-    if (genState?.hasUnfinished) {
+    if (project.spriteGens.length > 0 || project.stage.backdropGens.length > 0) {
       await withConfirm({
         title: t({
           en: 'Continue publishing before finishing asset generation?',

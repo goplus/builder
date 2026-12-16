@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
+import type { GameProject } from '@/models/game/project'
 import type { Backdrop } from '@/models/game/backdrop'
 import { asset2Backdrop } from '@/models/game/common/asset'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
@@ -18,6 +19,7 @@ import BackdropImageItem from './BackdropImageItem.vue'
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
+    project: GameProject
     descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
   }>(),
@@ -86,6 +88,7 @@ const handleUseAsset = useMessageHandle(
       <BackdropSettingInput
         :class="{ 'h-75': hasPreview }"
         :gen="gen"
+        :project="project"
         :disabled="handleSubmit.isLoading.value"
         :description-placeholder="descriptionPlaceholder"
       />

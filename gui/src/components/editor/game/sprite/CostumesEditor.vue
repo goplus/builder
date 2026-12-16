@@ -13,17 +13,17 @@
       :selectable="{ selected: state.selected?.id === costume.id }"
       @click="handleSelect(costume)"
     />
-    <template v-if="state.gens.length > 0" #gens>
+    <template v-if="sprite.costumeGens.length > 0" #gens>
       <CostumeGenItem
-        v-for="item in state.gens"
-        :key="item.id"
-        :gen="item.gen"
-        :active="state.selectedGen === item"
+        v-for="gen in sprite.costumeGens"
+        :key="gen.id"
+        :gen="gen"
+        :active="state.selectedGen?.id === gen.id"
         :is-default="false"
         :operable="{ removable: true }"
-        @click="state.select(item.id)"
-        @rename="handleRenameGen.fn(item.gen)"
-        @remove="editorCtx.state.genState.spriteResources.remove(item)"
+        @click="state.select(gen.id)"
+        @rename="handleRenameGen.fn(gen)"
+        @remove="handleRemoveGen(gen)"
       />
     </template>
     <template #add-options>
@@ -41,7 +41,7 @@
       </UIMenu>
     </template>
     <template #detail>
-      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :item="state.selectedGen" />
+      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
       <CostumeDetail
         v-else-if="state.selected != null"
         :costume="state.selected"
@@ -53,20 +53,19 @@
 
 <script lang="ts">
 export class CostumesEditorState {
-  constructor(
-    private getSprite: () => Sprite | null,
-    private spriteResources: SpriteResourceGens
-  ) {}
+  constructor(private getSprite: () => Sprite | null) {}
+
+  private selectedIdRef = ref<string | null>(null)
 
   get gens() {
-    return this.spriteResources.gensFor(this.getSprite(), CostumeGen)
+    return this.getSprite()?.costumeGens ?? []
   }
 
   get selectedGen() {
-    return this.gens.find((g) => g.id === this.selectedGenId.value) ?? null
+    const id = this.selectedIdRef.value
+    if (id == null) return null
+    return this.gens.find((g) => g.id === id) ?? null
   }
-
-  private selectedGenId = ref<string | null>(null)
 
   /** The currently selected costume */
   get selected() {
@@ -74,43 +73,47 @@ export class CostumesEditorState {
   }
   /** Select a costume or generation by its ID */
   select(id: string) {
-    const item = this.gens.find((g) => g.id === id)
-    if (item != null) {
-      this.selectedGenId.value = item.id
+    const sprite = this.getSprite()
+    if (sprite == null) {
+      this.selectedIdRef.value = null
       return
     }
-    const sprite = this.getSprite()
-    if (sprite != null && sprite.costumes.some((c) => c.id === id)) {
-      // Preserve selectedGenId when router sync selects the finished costume sharing the same ID,
-      // so undoing returns selection to the restored generation.
-      if (this.selectedGenId.value !== id) this.selectedGenId.value = null
+    if (sprite.costumeGens.some((g) => g.id === id)) {
+      this.selectedIdRef.value = id
+      return
+    }
+    if (sprite.costumes.some((c) => c.id === id)) {
+      // Preserve selectedIdRef when selecting a finished costume that shares the same ID as its generation,
+      // so undoing the adoption automatically restores selection to the generation.
+      if (this.selectedIdRef.value !== id) this.selectedIdRef.value = null
       sprite.setDefaultCostume(id)
     } else {
-      this.selectedGenId.value = null
+      this.selectedIdRef.value = null
     }
   }
-  /** Select a costume by its name */
+  /** Select a costume or generation by its name */
   selectByName(name: string): void {
-    const costume = this.getSprite()?.costumes.find((costume) => costume.name === name)
-    if (costume == null) {
-      capture(new Error(`Costume with name "${name}" not found`))
+    const sprite = this.getSprite()
+    const costume = sprite?.costumes.find((c) => c.name === name)
+    if (costume != null) {
+      if (this.selected?.id !== costume.id) this.select(costume.id)
       return
     }
-    if (this.selected?.id !== costume.id) this.select(costume.id)
+    const gen = this.gens.find((g) => g.name === name)
+    if (gen != null) {
+      if (this.selectedGen?.id !== gen.id) this.select(gen.id)
+      return
+    }
+    capture(new Error(`Costume with name "${name}" not found`))
   }
   /** Select a target (by specifying route path) */
   selectByRoute(path: PathSegments) {
-    const [name, rest] = shiftPath(path)
-    if (name === 'gens' && rest.length === 1) {
-      const item = this.gens.find((g) => g.id === rest[0])
-      if (item != null) this.select(item.id)
-    } else if (name != null) {
-      this.selectByName(name)
-    }
+    const [name] = shiftPath(path)
+    if (name != null) this.selectByName(name)
   }
   /** Get route path for the current selection */
   getRoute(): PathSegments {
-    if (this.selectedGen != null) return ['gens', this.selectedGen.id]
+    if (this.selectedGen != null) return [this.selectedGen.name]
     if (this.selected == null) return []
     return [this.selected.name]
   }
@@ -120,9 +123,13 @@ export class CostumesEditorState {
 <script setup lang="ts">
 import { ref } from 'vue'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { useI18n } from '@/utils/i18n'
 import { shiftPath, type PathSegments } from '@/utils/route'
 import { useEnsureSignedIn } from '@/utils/user'
+import { ensureValidCostumeName } from '@/models/game/common/asset-name'
+import { resourceCostumeName } from '@/models/game/common/resource'
 import { Costume } from '@/models/game/costume'
+import { getSpriteSettings } from '@/models/game/gen/common'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { Sprite } from '@/models/game/sprite'
 import { UIMenu, UIMenuItem } from '@/components/ui'
@@ -130,7 +137,6 @@ import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } fro
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
-import type { SpriteResourceGens } from '../sprite-resource-gens'
 import CostumeDetail from './CostumeDetail.vue'
 import CostumeItem from './CostumeItem.vue'
 import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
@@ -141,12 +147,20 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
+const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    const item = editorCtx.state.genState.spriteResources.addCostume(props.sprite)
-    props.state.select(item.id)
+    const { artStyle, perspective } = getSpriteSettings(props.sprite)
+    const name = ensureValidCostumeName(i18n.t(resourceCostumeName) + '1', props.sprite)
+    const gen = new CostumeGen({
+      settings: { artStyle, perspective, name },
+      referenceCostumeId: props.sprite.defaultCostume?.id
+    })
+    const action = { name: { en: 'Add costume', zh: '添加造型' } }
+    await editorCtx.state.history.doAction(action, () => props.sprite.addCostumeGen(gen))
+    props.state.select(gen.id)
   },
   { en: 'Failed to add costume', zh: '添加造型失败' }
 )
@@ -154,6 +168,16 @@ const handleRenameGen = useMessageHandle(useRenameCostumeGen(), {
   en: 'Failed to rename costume',
   zh: '重命名造型失败'
 })
+const handleRemoveGen = useMessageHandle(
+  async (gen: CostumeGen) => {
+    const action = { name: { en: 'Remove costume', zh: '删除造型' } }
+    await editorCtx.state.history.doAction(action, () => {
+      void gen.cancel()
+      props.sprite.removeCostumeGen(gen.id)
+    })
+  },
+  { en: 'Failed to remove costume', zh: '删除造型失败' }
+).fn
 
 function handleSelect(costume: Costume) {
   if (props.sprite.defaultCostume?.id === costume.id) {

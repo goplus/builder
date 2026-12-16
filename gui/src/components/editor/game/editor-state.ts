@@ -1,8 +1,7 @@
-import { computed, ref, shallowRef, watch, type WatchSource } from 'vue'
+import { ref, shallowRef, watch, type WatchSource } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
+import type { LocaleMessage } from '@/utils/i18n'
 import type { ResourceModel } from '@/models/game/common/resource'
 import type { GameProject } from '@/models/game/project'
 import { Stage } from '@/models/game/stage'
@@ -12,13 +11,12 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import type { SignedIn } from '@/stores/user'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
+import * as editing from '../common/editing'
+import { History } from '../common/history'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -40,57 +38,8 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-class GameProjectWithGens implements IProject {
-  constructor(
-    private project: GameProject,
-    private genState: GenState
-  ) {}
-  get type() {
-    return this.project.type
-  }
-  get mutex() {
-    return this.project.mutex
-  }
-  get owner() {
-    return this.project.owner
-  }
-  get name() {
-    return this.project.name
-  }
-  get revision() {
-    return this.project.revision
-  }
-  setMetadata(metadata: PartialMetadata) {
-    return this.project.setMetadata(metadata)
-  }
-  private filesComputed = computed(() => {
-    const files: Files = {}
-    const projectFiles = this.project.exportFiles()
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return files
-  })
-  exportFiles() {
-    return this.filesComputed.value
-  }
-  async loadFiles(files: Files): Promise<void> {
-    // Load project sprites before genState so sprite resource generations can bind to their parent sprites.
-    await this.project.loadFiles(files)
-    await this.genState.load(files)
-  }
-  async load({ metadata, files }: ProjectSerialized) {
-    await this.project.load({ metadata, files })
-    await this.genState.load(files)
-  }
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.project.export(signal, () => this.genState.export())
-  }
-}
-
 export class EditorState extends Disposable {
   constructor(
-    i18n: I18n,
     readonly project: GameProject,
     isOnline: WatchSource<boolean>,
     signedIn: Pick<SignedIn, 'username'>,
@@ -105,17 +54,16 @@ export class EditorState extends Disposable {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
     this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState(i18n, project)))
-    const projectWithGens = new GameProjectWithGens(project, this.genState)
-    this.addDisposable(
-      (this.editing = new editing.Editing(projectWithGens, cloudHelpers, localCache, isOnline, signedIn))
-    )
+    this.addDisposable((this.genState = new GenState()))
+    this.addDisposable((this.editing = new editing.Editing(project, cloudHelpers, localCache, isOnline, signedIn)))
     this.addDisposable(
       (this.stageState = new StageEditorState(
         () => project.stage,
         () => project.sounds
       ))
     )
+
+    this.addDisposer(() => this.spriteState?.dispose())
 
     this.addDisposer(
       watch(
@@ -233,14 +181,18 @@ export class EditorState extends Disposable {
       case 'sprite':
         this.selectedTypeRef.value = 'sprite'
         if (target.id != null && target.id !== this.selectedSpriteIdRef.value) {
-          const prevSelected = this.spriteState?.selected ?? null
+          let prevSelected: SpriteEditorSelected | undefined
+          if (this.spriteState != null) {
+            prevSelected = this.spriteState?.selected
+            this.spriteState.dispose()
+          }
           this.selectedSpriteIdRef.value = target.id
           if (this.selectedSprite == null) {
             this.spriteState = null
             return
           }
           const getSprite = () => this.project.sprites.find((s) => s.id === target.id) ?? null
-          this.spriteState = new SpriteEditorState(getSprite, this.genState.spriteResources, prevSelected)
+          this.spriteState = new SpriteEditorState(getSprite, prevSelected)
         }
         break
       default:

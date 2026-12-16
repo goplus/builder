@@ -1,5 +1,4 @@
 import type { OnCleanup } from '@/utils/disposable'
-import { I18n } from '@/utils/i18n'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
@@ -11,8 +10,8 @@ export interface GenHelpers {
 }
 
 /** Init a sprite-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initSpriteGen(i18n: I18n, project: GameProject, onCleanup: OnCleanup) {
-  const g = new SpriteGen(i18n, project)
+export function initSpriteGen(project: GameProject, onCleanup: OnCleanup) {
+  const g = new SpriteGen(project)
   onCleanup(() => {
     g.cancel()
     g.dispose()
@@ -21,8 +20,8 @@ export function initSpriteGen(i18n: I18n, project: GameProject, onCleanup: OnCle
 }
 
 /** Init a backdrop-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initBackdropGen(i18n: I18n, project: GameProject, onCleanup: OnCleanup) {
-  const g = new BackdropGen(i18n, project)
+export function initBackdropGen(onCleanup: OnCleanup) {
+  const g = new BackdropGen()
   onCleanup(() => {
     g.cancel()
     g.dispose()

@@ -716,31 +716,27 @@ func TestQueuePolicyQueuedRunHoldsNothingUp(t *testing.T) {
 	awaitDone(t, done)
 }
 
-// TestCancelPreviousPolicyEndsTheStaleRun checks CancelPreviousPolicy: as a newly
-// triggered run starts, the earlier one still waiting is cancelled, and its
-// remaining statements do not execute once the wait returns.
+// TestCancelPreviousPolicyEndsTheStaleRun checks that under CancelPreviousPolicy
+// a new run cancels the previous run while it waits. The cancelled run skips
+// its remaining statements, but both callers resume.
 func TestCancelPreviousPolicyEndsTheStaleRun(t *testing.T) {
 	host := newFakeHost()
 	generateStarted, releaseGenerate := host.holdCapability("copilot_generateText")
 
 	var trace []string
 	ready := make(chan struct{})
-	newDone := make(chan struct{}, 1)
+	callbackDone := make(chan struct{}, 2)
 
 	done := startCourse(host, func(course *testCourse) {
 		judging := course.NewRunGroup(CancelPreviousPolicy)
 		course.Editor.Runtime.OnLog(func(log string) {
+			defer func() { callbackDone <- struct{}{} }()
 			judging.Run(func() {
 				trace = append(trace, "begin:"+log)
 				course.Copilot.GenerateText("judge " + log)
 				trace = append(trace, "after:"+log)
 			})
-			// The callback that ran the cancelled judgement resumes all the
-			// same: cancellation ends the run it started, not the caller.
 			trace = append(trace, "caller:"+log)
-			if log == "new" {
-				newDone <- struct{}{}
-			}
 		})
 		course.Editor.Runtime.OnExit(func(int) { course.Complete() })
 		course.OnStart(func() { close(ready) })
@@ -753,7 +749,11 @@ func TestCancelPreviousPolicyEndsTheStaleRun(t *testing.T) {
 	await(t, generateStarted, "the new run to suspend in generateText")
 	releaseGenerate()
 	releaseGenerate()
-	await(t, newDone, "the new run to finish")
+	// Either callback can finish first. Completing the course too early
+	// can interrupt the other callback while it waits in Run.
+	for range 2 {
+		await(t, callbackDone, "both log callbacks to finish")
+	}
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
 	awaitDone(t, done)
 
@@ -761,8 +761,8 @@ func TestCancelPreviousPolicyEndsTheStaleRun(t *testing.T) {
 	if strings.Contains(got, "after:old") || !strings.Contains(got, "after:new") {
 		t.Errorf("trace = %s: the cancelled run must stop at its wait, the new run must finish", got)
 	}
-	if !strings.Contains(got, "caller:old") {
-		t.Errorf("trace = %s: the callback that ran the cancelled judgement must resume", got)
+	if !strings.Contains(got, "caller:old") || !strings.Contains(got, "caller:new") {
+		t.Errorf("trace = %s: both callers must resume even though the old run was cancelled", got)
 	}
 }
 

@@ -3,11 +3,18 @@
     :class="[
       'ui-block-item',
       active && 'ui-block-item-active',
+      loading && 'ui-block-item-loading',
       interactive && 'ui-block-item-interactive',
       droppable && `ui-block-item-droppable-${droppable}`,
       `ui-block-item-${size}`
     ]"
   >
+    <span
+      v-if="loading"
+      class="ui-block-item-loading-border"
+      role="status"
+      :aria-label="$t({ en: 'Generating', zh: '正在生成' })"
+    ></span>
     <button
       v-if="interactive && buttonLabel != null"
       type="button"
@@ -31,12 +38,14 @@ export type DroppableState = 'accept' | 'over'
 withDefaults(
   defineProps<{
     active?: boolean
+    loading?: boolean
     size?: 'medium' | 'large'
     interactive?: boolean
     buttonLabel?: string | null
     droppable?: DroppableState | false
   }>(),
   {
+    loading: false,
     size: 'medium',
     interactive: true,
     buttonLabel: null,
@@ -46,6 +55,12 @@ withDefaults(
 </script>
 
 <style scoped>
+@property --ui-block-item-loading-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 @layer components {
   .ui-block-item {
     box-sizing: border-box;
@@ -72,6 +87,30 @@ withDefaults(
     border: 1px solid var(--ui-color-grey-400);
     border-radius: inherit;
     pointer-events: none;
+  }
+
+  .ui-block-item.ui-block-item-loading::before {
+    border: none;
+  }
+
+  .ui-block-item-loading-border {
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ui-block-item-loading-angle) at 50% 50%,
+      var(--ui-color-primary-200) 100deg,
+      var(--ui-color-primary-main) 288deg,
+      var(--ui-color-primary-100) 324deg,
+      var(--ui-color-primary-200) 360deg
+    );
+    animation: ui-block-item-loading-progress 3s linear infinite;
   }
 
   .ui-block-item.ui-block-item-medium {
@@ -121,6 +160,18 @@ withDefaults(
   .ui-block-item.ui-block-item-droppable-over::before {
     border-width: 2px;
     border-color: var(--ui-color-primary-main);
+  }
+}
+
+@keyframes ui-block-item-loading-progress {
+  to {
+    --ui-block-item-loading-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-block-item-loading-border {
+    animation: none;
   }
 }
 

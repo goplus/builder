@@ -48,22 +48,76 @@ function inferProjectPerspective(project: GameProject): Perspective {
   return majorityOf(assetPerspectives) ?? Perspective.Unspecified
 }
 
-/** The sprite being previewed and the names reserved by its existing and pending resources. */
-export type SpriteResourceOwner = {
-  previewSprite: Sprite
-  costumes: { name: string }[]
-  animations: { name: string }[]
+export type StoredGenVersions<SV> = {
+  items: SV[]
+  index: number
 }
 
-// Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
-const supportedAnimationStates = [State.Default, State.Step, State.Die] as const
+/** Ordered list of completed generation snapshots with a selectable current index. */
+export class GenVersions<V> {
+  items: V[] = []
+  index = -1
+
+  constructor(items: V[] = [], index = -1) {
+    this.items = [...items]
+    this.index = this.items.length === 0 ? -1 : Math.min(Math.max(Math.trunc(index), 0), this.items.length - 1)
+    return reactive(this) as this
+  }
+
+  get current(): V | null {
+    return this.items[this.index] ?? null
+  }
+
+  push(version: V) {
+    this.items.push(version)
+    this.index = this.items.length - 1
+  }
+
+  select(index: number): V | null {
+    const version = this.items[index]
+    if (version == null) return null
+    this.index = index
+    return version
+  }
+
+  previous(hasMedia: boolean): V | null {
+    return this.select(hasMedia ? this.index - 1 : this.index)
+  }
+
+  next(): V | null {
+    return this.select(this.index + 1)
+  }
+
+  discard(): V | null {
+    const initial = this.items[0]
+    if (initial == null) return null
+    this.index = -1
+    this.items.splice(0)
+    return initial
+  }
+
+  export<SV>(exportItem: (item: V, index: number) => SV): StoredGenVersions<SV> {
+    return {
+      items: this.items.map((item, i) => exportItem(item, i)),
+      index: this.index
+    }
+  }
+
+  static load<V, SV>(stored: StoredGenVersions<SV> | undefined, loadItem: (item: SV) => V): GenVersions<V> {
+    if (stored == null || !Array.isArray(stored.items)) return new GenVersions()
+    const items = stored.items.map((item) => loadItem(item))
+    const index = typeof stored.index === 'number' && Number.isFinite(stored.index) ? stored.index : -1
+    return new GenVersions(items, index)
+  }
+}
 
 export function getBoundAnimationStates(
   animationName: string,
   bindings?: Partial<Record<State, string>> | null
 ): State[] {
   if (bindings == null || animationName === '') return []
-  return supportedAnimationStates.filter((state) => bindings[state] === animationName)
+  // Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
+  return [State.Default, State.Step, State.Die].filter((state) => bindings[state] === animationName)
 }
 
 export function getSpriteSettings(sprite: Sprite): SpriteSettings {

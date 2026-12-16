@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  gui:
     dependencies:
       '@floating-ui/dom':
         specifier: ^1.7.6
@@ -83,6 +85,15 @@ importers:
       '@vue/tsconfig':
         specifier: ^0.8.1
         version: 0.8.1(typescript@5.9.3)(vue@3.5.25(typescript@5.9.3))
+      '@xbuilder/hosthttp':
+        specifier: workspace:*
+        version: link:../tools/hosthttp
+      '@xbuilder/spxls':
+        specifier: workspace:*
+        version: link:../tools/spxls
+      '@xbuilder/tutorial':
+        specifier: workspace:*
+        version: link:../tools/tutorial
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
@@ -221,6 +232,20 @@ importers:
       zod-to-json-schema:
         specifier: ^3.24.1
         version: 3.24.5(zod@3.24.2)
+
+  tools/hosthttp:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.10.1
+
+  tools/spxls:
+    dependencies:
+      vscode-languageserver-protocol:
+        specifier: ^3.17.5
+        version: 3.17.5
+
+  tools/tutorial: {}
 
 packages:
 

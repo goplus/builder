@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { UIBlockItem } from '@/components/ui'
-import GenerationIndicator from './GenerationIndicator.vue'
 
 withDefaults(
   defineProps<{
@@ -20,8 +19,7 @@ withDefaults(
 </script>
 
 <template>
-  <UIBlockItem class="gen-item" :class="{ loading, highlight, active }" :active="active" size="medium">
-    <GenerationIndicator v-if="loading" />
+  <UIBlockItem class="gen-item" :class="{ highlight, active }" :active="active" :loading="loading" size="medium">
     <div class="preview-wrapper">
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div v-if="$slots.preview == null" class="placeholder" v-html="placeholder"></div>
@@ -32,11 +30,6 @@ withDefaults(
 </template>
 
 <style scoped>
-.gen-item.loading::before {
-  /* Force override UIBlockItem's border */
-  border: none;
-}
-
 .gen-item.highlight .placeholder {
   color: var(--ui-color-primary-main);
 }

@@ -10,7 +10,6 @@ import { Animation } from '@/models/game/animation'
 import { UIImg, UIEditorSpriteItem, UIMenuItem } from '@/components/ui'
 import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
 import { useRenameSprite } from '@/components/asset'
-import GenerationIndicator from '@/components/asset/gen/common/GenerationIndicator.vue'
 import {
   SaveAssetToLibraryMenuItem,
   RenameMenuItem,
@@ -44,8 +43,8 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.sprite.defaultCos
 const wrapperRef = ref<InstanceType<typeof UIEditorSpriteItem>>()
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 const animation = computed(() => props.sprite.getDefaultAnimation())
-const generating = computed(() =>
-  editorCtx.state.genState.spriteResources.gens.some((item) => item.spriteId === props.sprite.id && item.busy)
+const generating = computed(
+  () => props.sprite.costumeGens.some((g) => g.busy) || props.sprite.animationGens.some((g) => g.busy)
 )
 
 const radarNodeMeta = computed(() => {
@@ -160,8 +159,8 @@ useDragDroppable(() => (props.droppable ? wrapperRef.value?.$el : null), {
     :name="sprite.name"
     :selectable="selectable"
     :visible="sprite.visible"
+    :loading="generating"
   >
-    <GenerationIndicator v-if="generating" />
     <template #img="{ style }">
       <CostumesAutoPlayer
         v-if="animation != null && (autoplay || hovered)"

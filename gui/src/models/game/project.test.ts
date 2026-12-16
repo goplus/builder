@@ -10,6 +10,8 @@ import { Costume } from './costume'
 import { fromConfig, fromText, toConfig, type Files } from '../common/file'
 import * as hashHelper from '../common/hash'
 import { Backdrop } from './backdrop'
+import { SpriteGen } from './gen/sprite-gen'
+import { BackdropGen } from './gen/backdrop-gen'
 import { Monitor } from './widget/monitor'
 import { GameProject, projectConfigFilePath, type RawProjectConfig, type ScreenshotTaker } from './project'
 import { FontFamily } from './font'
@@ -342,6 +344,17 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
+  it('keys the project by its ID unless a key is set', () => {
+    const project = makeProject()
+    expect(project.key).toBeNull()
+    project.setMetadata({ id: '42' })
+    expect(project.key).toBe('project:42')
+    project.setKey('course:7')
+    expect(project.key).toBe('course:7')
+    project.setKey(null)
+    expect(project.key).toBe('project:42')
+  })
+
   it('preserves project and monitor font preferences and bundled font files', async () => {
     const project = new GameProject()
     project.setFontPreferences(['basic-chinese', 'default'])
@@ -529,5 +542,89 @@ describe('Project', () => {
     const sound3 = new Sound('sound3', mockFile())
     project.addSoundAfter(sound3, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
+  })
+
+  it('should manage spriteGens naming, export, and loading', async () => {
+    const project = makeProject()
+    const emptyNameGen = new SpriteGen(project, { settings: { name: '' } })
+    project.addSpriteGen(emptyNameGen)
+    expect(emptyNameGen.settings.name).not.toBe('')
+
+    const invalidNameGen = new SpriteGen(project, { settings: { name: 'invalid-name-with-dashes' } })
+    project.addSpriteGen(invalidNameGen)
+    expect(invalidNameGen.settings.name).toMatch(/^[A-Z][a-zA-Z0-9]*$/)
+
+    const heroGens = [
+      new SpriteGen(project, { settings: { name: 'Hero' } }),
+      new SpriteGen(project, { settings: { name: 'Hero' } }),
+      new SpriteGen(project, { settings: { name: 'Hero' } })
+    ]
+    heroGens.forEach((gen) => project.addSpriteGen(gen))
+    expect(heroGens.map((g) => g.settings.name)).toEqual(['Hero', 'Hero2', 'Hero3'])
+
+    const backdropGen = new BackdropGen({ settings: { name: 'forest' } })
+    project.stage.addBackdropGen(backdropGen)
+
+    const allFiles = project.exportFiles()
+    expect(Object.keys(allFiles)).toContain('assets/sprite-gens/Hero/index.json')
+    expect(Object.keys(allFiles)).toContain('assets/backdrop-gens/forest/index.json')
+
+    const gameFiles = project.exportGameFiles()
+    expect(Object.keys(gameFiles)).not.toContain('assets/sprite-gens/Hero/index.json')
+    expect(Object.keys(gameFiles)).not.toContain('assets/backdrop-gens/forest/index.json')
+
+    const loaded = new GameProject()
+    await loaded.loadFiles(allFiles)
+    expect(loaded.spriteGens.map((g) => g.name)).toEqual(expect.arrayContaining(['Hero', 'Hero2', 'Hero3']))
+    expect(loaded.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    loaded.removeSpriteGen(loaded.spriteGens[0].id)
+    expect(loaded.spriteGens.length).toBe(4)
+  })
+
+  it('should record and undo/redo generation persistence and atomic adoption in History', async () => {
+    const project = makeProject()
+    const history = new History(project)
+    const initialSpriteCount = project.sprites.length
+
+    const spriteGen = new SpriteGen(project, { settings: { name: 'Hero' } })
+    const backdropGen = new BackdropGen({ settings: { name: 'forest' } })
+    await history.doAction({ name: { en: 'Generate sprite', zh: '生成精灵' } }, () => {
+      project.addSpriteGen(spriteGen)
+    })
+    await history.doAction({ name: { en: 'Generate backdrop', zh: '生成背景' } }, () => {
+      project.stage.addBackdropGen(backdropGen)
+    })
+    expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
+    expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    // Atomic adoption: finish + removeSpriteGen + addSprite in one action
+    await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
+      const sprite = await spriteGen.finish()
+      project.removeSpriteGen(spriteGen.id)
+      project.addSprite(sprite)
+    })
+    expect(project.sprites.length).toBe(initialSpriteCount + 1)
+    expect(project.sprites.at(-1)?.name).toBe('Hero')
+    expect(project.spriteGens).toHaveLength(0)
+    expect(spriteGen.isDisposed).toBe(true)
+
+    // Undo adoption restores the spriteGen and removes the adopted sprite
+    await history.undo()
+    expect(project.sprites.length).toBe(initialSpriteCount)
+    expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
+    expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
+
+    // Redo adoption restores the adopted sprite and removes the spriteGen again
+    await history.redo()
+    expect(project.sprites.length).toBe(initialSpriteCount + 1)
+    expect(project.spriteGens).toHaveLength(0)
+
+    // Undo adoption + backdropGen + spriteGen removes all persisted gens
+    await history.undo()
+    await history.undo()
+    expect(project.stage.backdropGens).toHaveLength(0)
+    await history.undo()
+    expect(project.spriteGens).toHaveLength(0)
   })
 })

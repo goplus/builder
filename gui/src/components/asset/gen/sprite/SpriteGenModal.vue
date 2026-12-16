@@ -19,7 +19,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  resolved: [result: { sprite: Sprite; generated: boolean }]
+  resolved: [result: { sprite: Sprite | SpriteGenModel; generated: boolean }]
   cancelled: []
 }>()
 
@@ -30,7 +30,7 @@ const gen = useWatchResult(
   () => [props.gen, props.project] as const,
   ([gen, project], onCleanup) => {
     if (gen != null) return gen
-    return initSpriteGen(i18n, project, onCleanup)
+    return initSpriteGen(project, onCleanup)
   }
 )
 
@@ -85,6 +85,7 @@ const handleModalClose = useMessageHandle(
       v-if="props.gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
+      :project="project"
       library-search-enabled
       @collapse="collapseGen"
       @resolved="emit('resolved', { sprite: $event, generated: false })"

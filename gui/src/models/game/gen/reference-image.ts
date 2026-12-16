@@ -1,7 +1,8 @@
-import { getExtFromMime, imgExts } from '@/utils/file'
-import { extname } from '@/utils/path'
+import { getExtFromMime, imgExts, isSvgMimeType } from '@/utils/file'
+import { toPng } from '@/utils/img'
+import { extname, stripExt } from '@/utils/path'
 import { DefaultException } from '@/utils/exception'
-import { getImageSize, type File, type Files } from '../../common/file'
+import { fromBlob, getImageSize, toNativeFile, type File, type Files } from '../../common/file'
 
 export const referenceImageExts = imgExts.filter((ext) => ext !== 'svg')
 
@@ -31,6 +32,20 @@ function isImageFile(file: File) {
 
 export function validateReferenceImage(file: File) {
   if (!isImageFile(file)) throw new Error(`unsupported reference image type: ${file.type}`)
+}
+
+function isSvgFile(file: File) {
+  return isSvgMimeType(file.type) || extname(file.name).toLowerCase() === '.svg'
+}
+
+/** Rasterizes SVG reference images to PNG before uploading to AIGC APIs that reject SVG inputs. */
+export async function prepareReferenceImageForAigc(file: File, signal?: AbortSignal): Promise<File> {
+  if (!isSvgFile(file)) return file
+  const nativeFile = await toNativeFile(file, signal)
+  signal?.throwIfAborted()
+  const pngBlob = await toPng(nativeFile)
+  signal?.throwIfAborted()
+  return fromBlob(`${stripExt(file.name)}.png`, pngBlob)
 }
 
 export async function validateAnimationReferenceImage(file: File) {

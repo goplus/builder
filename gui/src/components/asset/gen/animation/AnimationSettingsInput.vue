@@ -1,7 +1,9 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
+import type { GameProject } from '@/models/game/project'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
@@ -14,13 +16,17 @@ import AnimationLoopModeInput from './AnimationLoopModeInput.vue'
 const props = withDefaults(
   defineProps<{
     gen: AnimationGen
+    project: GameProject
     submitType?: 'primary' | 'secondary'
+    onGenerateStart?: (fn: () => Promise<void>) => Promise<void>
   }>(),
   {
-    submitType: 'primary'
+    submitType: 'primary',
+    onGenerateStart: undefined
   }
 )
 
+const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const readonly = computed(() => props.gen.result != null)
 const isGenerating = computed(() => props.gen.generateVideoState.status === 'running')
@@ -29,7 +35,7 @@ const disabled = computed(() => isGenerating.value || isFinishing.value)
 const handleEnrich = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    return props.gen.enrich()
+    return props.gen.enrich(props.project, i18n.lang.value)
   },
   {
     en: 'Failed to enrich animation details',
@@ -40,7 +46,7 @@ const handleGenerate = useMessageHandle(
   async () => {
     await ensureSignedIn()
     try {
-      await props.gen.generateVideo()
+      await props.gen.generateVideo({ onStart: props.onGenerateStart })
     } catch (err) {
       // `gen.generateVideoState` already renders an inline failure state.
       if (props.gen.generateVideoState.status === 'failed') return
@@ -77,9 +83,9 @@ const submitText = computed(() => {
     <template #extra>
       <ReferenceImageInput
         :key="gen.id"
-        :costumes="gen.sprite.costumes"
+        :costumes="gen.sprite?.costumes ?? []"
         :selection="gen.referenceImageSelection"
-        :fallback-costume-id="gen.sprite.defaultCostume?.id ?? null"
+        :fallback-costume-id="gen.sprite?.defaultCostume?.id ?? null"
         :clearable="false"
         :validate="validateAnimationReferenceImage"
         @update:selection="gen.setReferenceImageSelection($event)"

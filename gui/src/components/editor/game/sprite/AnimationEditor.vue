@@ -14,15 +14,15 @@
       operable
       @click="state.select(animation.id)"
     />
-    <template v-if="state.gens.length > 0" #gens>
+    <template v-if="sprite.animationGens.length > 0" #gens>
       <AnimationGenItem
-        v-for="item in state.gens"
-        :key="item.id"
-        :gen="item.gen"
-        :active="state.selectedGen === item"
-        @click="state.select(item.id)"
-        @rename="handleRenameGen.fn(item.gen)"
-        @remove="editorCtx.state.genState.spriteResources.remove(item)"
+        v-for="gen in sprite.animationGens"
+        :key="gen.id"
+        :gen="gen"
+        :active="state.selectedGen?.id === gen.id"
+        @click="state.select(gen.id)"
+        @rename="handleRenameGen.fn(gen)"
+        @remove="handleRemoveGen(gen)"
       />
     </template>
     <template #add-options>
@@ -40,7 +40,7 @@
       </UIMenu>
     </template>
     <template #detail>
-      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :item="state.selectedGen" />
+      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
       <AnimationDetail
         v-else-if="state.selected != null"
         :animation="state.selected"
@@ -52,17 +52,14 @@
 </template>
 
 <script lang="ts">
-export class AnimationsEditorState {
-  constructor(
-    private getSprite: () => Sprite | null,
-    private spriteResources: SpriteResourceGens
-  ) {
+export class AnimationsEditorState extends Disposable {
+  constructor(private getSprite: () => Sprite | null) {
+    super()
     this.selectedIdRef = ref(this.animations[0]?.id ?? this.gens[0]?.id ?? null)
   }
 
   private selectedIdRef: Ref<string | null>
 
-  // A history restore can briefly remove the selected item before its generation is restored.
   private target = computed(() => {
     const id = this.selectedIdRef.value
     return (
@@ -79,12 +76,12 @@ export class AnimationsEditorState {
   }
 
   get gens() {
-    return this.spriteResources.gensFor(this.getSprite(), AnimationGen)
+    return this.getSprite()?.animationGens ?? []
   }
 
   get selectedGen() {
     const target = this.target.value
-    return target instanceof Animation ? null : target
+    return target instanceof AnimationGen ? target : null
   }
 
   /** The currently selected animation */
@@ -98,26 +95,26 @@ export class AnimationsEditorState {
   }
   /** Select a target (by name) */
   selectByName(name: string): void {
-    const animation = this.animations.find((animation) => animation.name === name)
-    if (animation == null) {
-      capture(new Error(`Animation with name "${name}" not found`))
+    const animation = this.animations.find((a) => a.name === name)
+    if (animation != null) {
+      this.select(animation.id)
       return
     }
-    this.select(animation.id)
+    const gen = this.gens.find((g) => g.name === name)
+    if (gen != null) {
+      this.select(gen.id)
+      return
+    }
+    capture(new Error(`Animation with name "${name}" not found`))
   }
   /** Select a target (by specifying route path) */
   selectByRoute(path: PathSegments) {
-    const [name, rest] = shiftPath(path)
-    if (name === 'gens' && rest.length === 1) {
-      const item = this.gens.find((g) => g.id === rest[0])
-      if (item != null) this.select(item.id)
-    } else if (name != null) {
-      this.selectByName(name)
-    }
+    const [name] = shiftPath(path)
+    if (name != null) this.selectByName(name)
   }
   /** Get route path for the current selection */
   getRoute(): PathSegments {
-    if (this.selectedGen != null) return ['gens', this.selectedGen.id]
+    if (this.selectedGen != null) return [this.selectedGen.name]
     if (this.selected == null) return []
     return [this.selected.name]
   }
@@ -126,10 +123,15 @@ export class AnimationsEditorState {
 
 <script setup lang="ts">
 import { computed, ref, type Ref } from 'vue'
+import { Disposable } from '@/utils/disposable'
 import { capture, useMessageHandle } from '@/utils/exception'
+import { useI18n } from '@/utils/i18n'
 import { shiftPath, type PathSegments } from '@/utils/route'
 import { useEnsureSignedIn } from '@/utils/user'
+import { ensureValidAnimationName } from '@/models/game/common/asset-name'
+import { resourceAnimationName } from '@/models/game/common/resource'
 import { Animation } from '@/models/game/animation'
+import { getSpriteSettings } from '@/models/game/gen/common'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
 import type { Sprite } from '@/models/game/sprite'
 import { UIEmpty, UIMenu, UIMenuItem } from '@/components/ui'
@@ -137,7 +139,6 @@ import { useAddAnimationByGroupingCostumes, useRenameAnimation, useRenameAnimati
 import AnimationGenItem from '@/components/asset/gen/animation/AnimationGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
-import type { SpriteResourceGens } from '../sprite-resource-gens'
 import AnimationDetail from './AnimationDetail.vue'
 import AnimationItem from './AnimationItem.vue'
 import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
@@ -148,12 +149,20 @@ const props = defineProps<{
 }>()
 
 const editorCtx = useEditorCtx()
+const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    const item = editorCtx.state.genState.spriteResources.addAnimation(props.sprite)
-    props.state.select(item.id)
+    const { artStyle, perspective } = getSpriteSettings(props.sprite)
+    const name = ensureValidAnimationName(i18n.t(resourceAnimationName) + '1', props.sprite)
+    const gen = new AnimationGen({
+      settings: { artStyle, perspective, name },
+      referenceCostumeId: props.sprite.defaultCostume?.id
+    })
+    const action = { name: { en: 'Add animation', zh: '添加动画' } }
+    await editorCtx.state.history.doAction(action, () => props.sprite.addAnimationGen(gen))
+    props.state.select(gen.id)
   },
   { en: 'Failed to add animation', zh: '添加动画失败' }
 )
@@ -161,6 +170,16 @@ const handleRenameGen = useMessageHandle(useRenameAnimationGen(), {
   en: 'Failed to rename animation',
   zh: '重命名动画失败'
 })
+const handleRemoveGen = useMessageHandle(
+  async (gen: AnimationGen) => {
+    const action = { name: { en: 'Remove animation', zh: '删除动画' } }
+    await editorCtx.state.history.doAction(action, () => {
+      void gen.cancel()
+      props.sprite.removeAnimationGen(gen.id)
+    })
+  },
+  { en: 'Failed to remove animation', zh: '删除动画失败' }
+).fn
 
 const addAnimationByGroupingCostumes = useAddAnimationByGroupingCostumes()
 

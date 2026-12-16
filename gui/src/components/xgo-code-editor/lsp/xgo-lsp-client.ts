@@ -1,6 +1,22 @@
 import { shallowRef, watchEffect } from 'vue'
 import * as lsp from 'vscode-languageserver-protocol'
 import * as Sentry from '@sentry/vue'
+import {
+  ResponseError,
+  XGoLanguageClient,
+  isDocumentLinkForResourceReference,
+  xgoGetInputSlots,
+  xgoGetProperties,
+  xgoPropertyRenamedNotification,
+  xgoRenameResources,
+  type Files as SpxlsFiles,
+  type IConnection,
+  type MessageID,
+  type NotificationMessage,
+  type RequestMessage,
+  type ResponseMessage,
+  type TelemetryEventParams
+} from '@xbuilder/spxls'
 import { Cancelled } from '@/utils/exception'
 import { getClassFileExtension, serializeGoxMod } from '@/utils/xgo/gox-mod'
 import { Disposable, getCleanupSignal, type Disposer } from '@/utils/disposable'
@@ -16,7 +32,7 @@ import {
   type InputSlot,
   type Property
 } from '../common'
-import type { DefinitionIdentifier } from '../definition-id'
+import { parseDefinitionId, type DefinitionIdentifier } from '../definition-id'
 import type { IXGoProject } from '../project'
 import type {
   GetPropertiesOptions,
@@ -26,16 +42,20 @@ import type {
   LSPClientEvents,
   PropertyRenamedEvent
 } from './types'
-import { XGoLanguageClient, type IConnection, ResponseError } from './spxls/client'
-import type { Files as SpxlsFiles, MessageID, RequestMessage, ResponseMessage, NotificationMessage } from './spxls'
-import { xgoGetInputSlots, xgoGetProperties, xgoRenameResources } from './spxls/commands'
-import { xgoPropertyRenamedNotification } from './spxls/notifications'
-import { isDocumentLinkForResourceReference, parseDocumentLinkForDefinition } from './spxls/methods'
-import type { WorkerHandler } from './worker'
+import type { InitializeMessage, WorkerHandler } from './worker'
 
 interface IConnectionWithFiles extends IConnection {
   sendFiles(files: SpxlsFiles): void
   dispose(): void
+}
+
+function parseDocumentLinkForDefinition(link: lsp.DocumentLink): DefinitionIdentifier | null {
+  if (link.target == null) return null
+  try {
+    return parseDefinitionId(link.target)
+  } catch {
+    return null
+  }
 }
 
 function isServerNotInitializedError(error: unknown): error is ResponseError {
@@ -45,9 +65,9 @@ function isServerNotInitializedError(error: unknown): error is ResponseError {
 /** Connection between LS client and server when the server runs in a Web Worker. */
 class WorkerConnection implements IConnectionWithFiles {
   private worker: WorkerHandler
-  constructor(classFrameworkConfig: string) {
+  constructor(options: Omit<InitializeMessage, 'type'>) {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-    this.worker.postMessage({ type: 'initialize', classFrameworkConfig })
+    this.worker.postMessage({ type: 'initialize', ...options })
   }
   sendMessage(message: RequestMessage | NotificationMessage) {
     this.worker.postMessage({ type: 'lsp', message })
@@ -100,23 +120,6 @@ async function tracedRequest<T>(
       span.end()
     })
 }
-
-type TelemetryEventBaseParams = {
-  initTimestamp: number
-  startTimestamp: number
-  endTimestamp: number
-  success: boolean
-}
-
-type TelemetryEventParamsForCall = TelemetryEventBaseParams & {
-  call: RequestMessage
-}
-
-type TelemetryEventParamsForNotification = TelemetryEventBaseParams & {
-  notification: NotificationMessage
-}
-
-type TelemetryEventParams = TelemetryEventParamsForCall | TelemetryEventParamsForNotification
 
 type RequestSession = {
   lc: XGoLanguageClient
@@ -193,14 +196,15 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   }
 
   init() {
-    this.connection = new WorkerConnection(
-      serializeGoxMod({
+    this.connection = new WorkerConnection({
+      classFrameworkConfig: serializeGoxMod({
         // Omit the xgo version directive because the bundled WASM determines the running XGo version.
         xgoVersion: null,
         // Each editor project uses one class framework. Only its registration is sent to the server.
         projects: [this.project.classFramework]
-      })
-    )
+      }),
+      supportedDirectImports: this.project.supportedDirectImports
+    })
     this.addDisposer(
       watchEffect(async (cleanUp) => {
         const signal = getCleanupSignal(cleanUp)

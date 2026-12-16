@@ -19,7 +19,7 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive, shallowRef, watch, type Component, h } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, h } from 'vue'
 import { debounce } from 'lodash'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
@@ -94,15 +94,6 @@ const ItemComponent = computed(
       [AssetType.Backdrop]: BackdropItem
     })[props.type]
 )
-const SettingsInput = computed<Component<{ gen: SpriteGen | BackdropGen }> | null>(
-  () =>
-    ({
-      [AssetType.Sound]: null,
-      [AssetType.Sprite]: SpriteSettingsInput,
-      [AssetType.Backdrop]: BackdropSettingsInput
-    })[props.type]
-)
-
 const genVersion = ref(0)
 function resetGen() {
   genVersion.value++
@@ -111,8 +102,8 @@ function resetGen() {
 const gen = useWatchResult(
   () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project], onCleanup) => {
-    if (type === AssetType.Sprite) return initSpriteGen(i18n, project, onCleanup)
-    if (type === AssetType.Backdrop) return initBackdropGen(i18n, project, onCleanup)
+    if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
+    if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
     if (type === AssetType.Sound) return null
     throw new Error(`Unsupported asset type: ${type}`)
   }
@@ -254,6 +245,7 @@ const GenComp = computed(() => {
       h(BackdropGenComp, {
         ...attrs,
         gen: g,
+        project: props.project,
         descriptionPlaceholder: keyword.value.trim(),
         onResolved: handleGenResolved
       })
@@ -358,7 +350,7 @@ const title = computed(() => {
                 </UIChipRadioGroup>
               </div>
               <ListResultWrapper :query-ret="queryRet" :height="436" :empty-message="getAssetListEmptyMessage(keyword)">
-                <template v-if="SettingsInput != null && gen != null && librarySource === 'public'" #empty>
+                <template v-if="gen != null && librarySource === 'public'" #empty>
                   <div class="mx-auto h-109 flex flex-col items-center gap-6 pt-10">
                     <div class="text-grey-700">
                       {{
@@ -368,9 +360,18 @@ const title = computed(() => {
                         })
                       }}
                     </div>
-                    <SettingsInput
+                    <SpriteSettingsInput
+                      v-if="gen instanceof SpriteGen"
                       class="w-146!"
                       :gen="gen"
+                      :description-placeholder="keyword"
+                      @submit="handleGenStart"
+                    />
+                    <BackdropSettingsInput
+                      v-else-if="gen instanceof BackdropGen"
+                      class="w-146!"
+                      :gen="gen"
+                      :project="project"
                       :description-placeholder="keyword"
                       @submit="handleGenStart"
                     />

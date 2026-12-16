@@ -97,6 +97,7 @@ export class TutorialProject extends Disposable {
 
   setMetadata(metadata: Partial<TutorialProjectMetadata>) {
     assign<TutorialProject>(this, metadata)
+    this.project.setKey(this.id ? `course:${this.id}` : null)
   }
 
   setConfig(config: Partial<TutorialProjectConfig>) {

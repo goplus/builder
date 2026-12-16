@@ -37,28 +37,44 @@ import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
-export function useGenerateSprite() {
+async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen) {
+  if (item instanceof SpriteGen) {
+    const sprite = await item.finish()
+    // Remove the gen before adding the finished sprite so bidirectional name checks do not conflict with itself.
+    if (project.spriteGens.some((g) => g.id === item.id)) project.removeSpriteGen(item.id)
+    project.addSprite(sprite)
+    await sprite.autoFit()
+    return sprite
+  }
+  project.addSprite(item)
+  await item.autoFit()
+  return item
+}
+
+export function useAddSpriteByGen() {
   const editorCtx = useEditorCtx()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function generateSprite(gen: SpriteGen | null = null) {
+  return async function addSpriteByGen(project: GameProject, gen?: SpriteGen) {
     await ensureSignedIn()
-    const { project, state } = editorCtx
-    const { sprite, generated } = await invokeModal({ project, gen, helpers })
-    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
-      project.addSprite(sprite)
-      await sprite.autoFit()
-    })
-    if (generated) void state.genState.spriteResources.suggest(sprite)
+    const { sprite: item, generated } = await invokeModal({ project, gen, helpers })
+    const sprite = await editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
+      addSpriteOrGen(project, item)
+    )
     return { sprite, generated }
   }
 }
 
-export function useBackdropGenModal() {
+export function useAddBackdropByGen() {
+  const editorCtx = useEditorCtx()
   const invokeModal = useModal(BackdropGenModal)
-  return function invokeBackdropGenModal(project: GameProject) {
-    return invokeModal({ project })
+  return async function addBackdropByGen(project: GameProject) {
+    const backdrop = await invokeModal({ project })
+    await editorCtx.state.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
+      project.stage.addBackdrop(backdrop)
+    })
+    return backdrop
   }
 }
 
@@ -86,11 +102,6 @@ export function useAddAssetFromLibrary() {
         }
       }
     )
-    if (generated) {
-      for (const model of assetModels) {
-        if (model instanceof Sprite) void editorCtx.state.genState.spriteResources.suggest(model)
-      }
-    }
     return { models: assetModels, generated }
   }
 }
@@ -406,6 +417,7 @@ export function useRenameWidget() {
 }
 
 export function useRenameCostumeGen() {
+  const editorCtx = useEditorCtx()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameCostumeGen(gen: CostumeGen) {
     return invokeRenameModal({
@@ -415,7 +427,12 @@ export function useRenameCostumeGen() {
           return assetName.validateCostumeName(name, gen.parent)
         },
         async applyName(newName) {
-          gen.setName(newName)
+          if (gen.parent instanceof Sprite) {
+            const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
+            await editorCtx.state.history.doAction(action, () => gen.setName(newName))
+          } else {
+            gen.setName(newName)
+          }
         },
         inputTip: assetName.costumeNameTip,
         warning: null
@@ -425,6 +442,7 @@ export function useRenameCostumeGen() {
 }
 
 export function useRenameAnimationGen() {
+  const editorCtx = useEditorCtx()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameAnimationGen(gen: AnimationGen) {
     return invokeRenameModal({
@@ -434,7 +452,12 @@ export function useRenameAnimationGen() {
           return assetName.validateAnimationName(name, gen.parent)
         },
         async applyName(newName) {
-          gen.setName(newName)
+          if (gen.parent instanceof Sprite) {
+            const action = { name: { en: 'Rename animation', zh: '重命名动画' } }
+            await editorCtx.state.history.doAction(action, () => gen.setName(newName))
+          } else {
+            gen.setName(newName)
+          }
         },
         inputTip: assetName.animationNameTip,
         warning: null
@@ -443,12 +466,11 @@ export function useRenameAnimationGen() {
   }
 }
 
-// TODO: Consider moving to class `GenState`?
 function useGenHelpers(): GenHelpers {
   const editorCtx = useEditorCtx()
   function isPersisted(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.state.genState.sprites.some((s) => s.id === gen.id)
-    if (gen instanceof BackdropGen) return editorCtx.state.genState.backdrops.some((b) => b.id === gen.id)
+    if (gen instanceof SpriteGen) return editorCtx.project.spriteGens.some((s) => s.id === gen.id)
+    if (gen instanceof BackdropGen) return editorCtx.project.stage.backdropGens.some((b) => b.id === gen.id)
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {

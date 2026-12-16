@@ -12,8 +12,8 @@ import { makeGameProject } from '@/models/game/common/test'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
-import { SpriteResourceGen } from '@/models/game/gen/sprite-resource-gen'
 import { mockSaveFile } from '@/models/game/gen/test-helpers'
+import type { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { UIConfigProvider } from '@/components/ui'
 import CheckerboardBackground from './CheckerboardBackground.vue'
@@ -22,13 +22,23 @@ import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
 const api = setupAigcMock()
 initDayjs()
 const i18n = createI18n({ lang: 'en' })
-const finishMock = vi.fn()
+const doActionMock = vi.fn((_action: unknown, fn: () => unknown) => fn())
 const messageErrorMock = vi.fn()
 const renderableImageElement = ref<HTMLImageElement | null>(null)
 const renderableLoading = ref(false)
+let activeProject: GameProject | null = null
 
 vi.mock('../EditorContextProvider.vue', () => ({
-  useEditorCtx: () => ({ state: { history: {}, genState: { spriteResources: { finish: finishMock } } } })
+  useEditorCtx: () => ({
+    get project() {
+      return activeProject!
+    },
+    state: {
+      history: {
+        doAction: doActionMock
+      }
+    }
+  })
 }))
 
 vi.mock('@/utils/img-rendering', () => ({
@@ -48,20 +58,22 @@ vi.mock('@/components/ui', async (importOriginal) => ({
 
 function setupGen(type: 'costume' | 'animation' = 'costume') {
   const project = makeGameProject()
+  activeProject = project
   const sprite = Sprite.create('Fox', '')
   const defaultCostume = new Costume('default', mockFile('default.png'))
   sprite.addCostume(defaultCostume)
   project.addSprite(sprite)
   const gen =
     type === 'costume'
-      ? new CostumeGen(i18n, sprite, project, { settings: { name: 'cape', description: 'Red cape' } })
-      : new AnimationGen(i18n, sprite, project, {
+      ? new CostumeGen({ settings: { name: 'cape', description: 'Red cape' } })
+      : new AnimationGen({
           settings: { name: 'walk', description: 'Walking cycle' },
           referenceCostumeId: defaultCostume.id
         })
-  const item = new SpriteResourceGen(gen)
+  if (gen instanceof CostumeGen) sprite.addCostumeGen(gen)
+  else sprite.addAnimationGen(gen)
   const wrapper = mount(
-    { render: () => h(UIConfigProvider, null, { default: () => h(SpriteResourceGenDetail, { item }) }) },
+    { render: () => h(UIConfigProvider, null, { default: () => h(SpriteResourceGenDetail, { gen }) }) },
     {
       global: {
         plugins: [i18n],
@@ -80,17 +92,18 @@ function setupGen(type: 'costume' | 'animation' = 'costume') {
   )
   onTestFinished(() => {
     wrapper.unmount()
-    item.dispose()
     project.dispose()
+    activeProject = null
   })
-  return { item, gen, wrapper }
+  return { gen, wrapper }
 }
 
 describe('SpriteResourceGenDetail', () => {
   beforeEach(() => {
     api.reset()
     mockSaveFile()
-    finishMock.mockReset()
+    doActionMock.mockReset()
+    doActionMock.mockImplementation((_action: unknown, fn: () => unknown) => fn())
     messageErrorMock.mockReset()
     renderableImageElement.value = { src: 'blob:preview', naturalWidth: 512, naturalHeight: 512 } as HTMLImageElement
     renderableLoading.value = false
@@ -98,12 +111,12 @@ describe('SpriteResourceGenDetail', () => {
   })
 
   it('shows Generation failed and restores the previous version on Back after a failed retry', async () => {
-    const { item, wrapper } = setupGen()
-    expect.assert(item.gen instanceof CostumeGen)
-    await item.gen.generate()
+    const { gen, wrapper } = setupGen()
+    expect.assert(gen instanceof CostumeGen)
+    await gen.generate()
 
     api.injectErrorOnce('subscribeTaskEvents', new Error('Network error'))
-    await expect(item.gen.generate()).rejects.toThrow('Network error')
+    await expect(gen.generate()).rejects.toThrow('Network error')
     await flushPromises()
 
     expect(wrapper.text()).toContain('Generation failed')
@@ -115,13 +128,13 @@ describe('SpriteResourceGenDetail', () => {
       .trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('Version 1')
-    expect(item.hasMedia).toBe(true)
+    expect(gen.hasMedia).toBe(true)
   })
 
   it('renders costume preview on white, locks settings while saving, and handles finish errors', async () => {
-    const { item, wrapper } = setupGen()
-    expect.assert(item.gen instanceof CostumeGen)
-    await item.gen.generate()
+    const { gen, wrapper } = setupGen()
+    expect.assert(gen instanceof CostumeGen)
+    await gen.generate()
     renderableImageElement.value = null
     renderableLoading.value = true
     await flushPromises()
@@ -138,20 +151,17 @@ describe('SpriteResourceGenDetail', () => {
     vi.spyOn(Costume, 'create').mockImplementationOnce(
       () => new Promise<Costume>((resolve) => (resolveCreate = resolve))
     )
-    const saving = item.gen.finish()
+    const saving = gen.finish()
     await flushPromises()
     expect(wrapper.find('costume-settings-input-stub').element.parentElement!.hasAttribute('inert')).toBe(true)
     const created = new Costume('cape', mockFile('cape.png'))
     vi.spyOn(created, 'autoFit').mockResolvedValue()
     resolveCreate(created)
     await saving
-    item.gen.resetFinishState()
+    gen.resetFinishState()
 
     // Inline error surface on finish failure (no duplicate toast), silent on Cancelled, toast on stale-version error.
-    finishMock.mockImplementationOnce(async () => {
-      vi.spyOn(Costume, 'create').mockRejectedValueOnce(new Error('disk full'))
-      return item.gen.finish()
-    })
+    vi.spyOn(Costume, 'create').mockRejectedValueOnce(new Error('disk full'))
     const finishBtn = wrapper.findAll('button').find((b) => b.text().trim() === 'Apply')!
     await finishBtn.trigger('click')
     await flushPromises()
@@ -159,12 +169,13 @@ describe('SpriteResourceGenDetail', () => {
     expect(messageErrorMock).not.toHaveBeenCalled()
 
     vi.spyOn(Costume, 'create').mockRejectedValueOnce(new Cancelled('aborted'))
-    await item.gen.finish().catch(() => {})
+    await gen.finish().catch(() => {})
     await flushPromises()
     expect(wrapper.findComponent({ name: 'UIError' }).exists()).toBe(false)
 
-    item.gen.resetFinishState()
-    finishMock.mockRejectedValueOnce(new DefaultException({ en: 'changed', zh: '已变化' }))
+    gen.resetFinishState()
+    vi.spyOn(Costume, 'create').mockResolvedValueOnce(created)
+    doActionMock.mockRejectedValueOnce(new DefaultException({ en: 'changed', zh: '已变化' }))
     await finishBtn.trigger('click')
     await flushPromises()
     expect(messageErrorMock).toHaveBeenCalledWith('Failed to apply costume (changed)')

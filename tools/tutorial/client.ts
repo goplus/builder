@@ -10,10 +10,7 @@
  *
  * Deliberately dependency-free: nothing is imported from gui, since the
  * XGoFramework shape the executor wants can be declared locally as a
- * structural type, which keeps the whole tools/tutorial directory movable into
- * a repository of its own. gui reaches this file through the symlink
- * src/utils/tutorial-framework.ts, the same way it consumes tools/spxls's
- * index.d.ts.
+ * structural type. The GUI imports this client from @xbuilder/tutorial.
  */
 
 /** A loose representation of a JSON Schema, structurally identical to

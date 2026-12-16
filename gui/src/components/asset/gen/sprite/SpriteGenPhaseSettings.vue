@@ -6,6 +6,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import { asset2Sprite } from '@/models/game/common/asset'
@@ -39,9 +40,11 @@ const emit = defineEmits<{
 
 const canSubmit = computed(() => props.gen.image != null && props.gen.imagesGenState.status !== 'running')
 
+const i18n = useI18n()
+
 const handleSubmit = useMessageHandle(
   async () => {
-    const sprite = await props.gen.finishWithDefaultCostume()
+    const sprite = await props.gen.finishWithDefaultCostume(i18n.lang.value)
     emit('resolved', { sprite, generated: true })
   },
   { en: 'Failed to add sprite', zh: '添加精灵失败' }

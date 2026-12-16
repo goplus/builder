@@ -17,10 +17,11 @@ import {
 } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 
-import { tutorialClassFramework } from './class-framework'
+import { tutorialClassFramework, tutorialSupportedDirectImports } from './class-framework'
 
 export class TutorialCodeEditorProject implements IXGoProject {
   readonly classFramework = tutorialClassFramework
+  readonly supportedDirectImports = tutorialSupportedDirectImports
 
   private files = computed(() => this.project.mainCourse.export())
   private editAction = { name: { en: 'Update program', zh: '修改程序' }, mergeable: true }

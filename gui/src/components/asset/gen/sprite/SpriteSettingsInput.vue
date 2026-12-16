@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -26,14 +27,16 @@ const contentPreparing = computed(() => props.gen.contentPreparingState.status =
 const disabled = computed(() => props.disabled || imageGenerating.value || contentPreparing.value)
 const buttonDisabled = computed(() => disabled.value || enriching.value || props.gen.settings.description === '')
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
+const i18n = useI18n()
+
+const handleEnrich = useMessageHandle(() => props.gen.enrich(i18n.lang.value), {
   en: 'Failed to enrich sprite details',
   zh: '丰富精灵细节失败'
 }).fn
 
 function handleSubmit() {
   emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
-  props.gen.genImages()
+  props.gen.genImages(i18n.lang.value)
 }
 
 const submitText = computed(() => {

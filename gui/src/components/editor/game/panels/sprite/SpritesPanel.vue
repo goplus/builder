@@ -39,7 +39,7 @@ import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import { UIMenu, UIMenuItem } from '@/components/ui'
-import { useAddAssetFromLibrary, useAddSpriteFromLocalFile, useGenerateSprite } from '@/components/asset'
+import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteList from '@/components/editor/game/sprite/SpriteList.vue'
 import PanelHeader from '../common/PanelHeader.vue'
@@ -74,10 +74,10 @@ const handleAddFromAssetLibrary = useMessageHandle(
   }
 ).fn
 
-const generateSprite = useGenerateSprite()
+const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const { sprite, generated } = await generateSprite()
+    const { sprite, generated } = await addSpriteByGen(editorCtx.project)
     editorCtx.state.selectSprite(sprite.id)
     if (generated) editorCtx.state.spriteState?.select('costumes')
   },
