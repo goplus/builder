@@ -118,6 +118,8 @@ export default defineConfig(({ mode }) => {
       }
     },
     optimizeDeps: {
+      // Keep the worker and WASM URLs relative to the installed package.
+      exclude: ['@xgo-pkgs/sb2xbp'],
       include: [`monaco-editor/esm/vs/editor/editor.worker`]
     },
     test: {

@@ -21,7 +21,7 @@
                 <template #icon><img :src="importProjectSvg" /></template>
                 {{ $t({ en: 'Import project file...', zh: '导入项目文件...' }) }}
               </UIMenuItem>
-              <UIMenuItem class="p-2" @click="handleImportFromScratch">
+              <UIMenuItem class="p-2" :disabled="!isOnline" @click="handleImportFromScratch">
                 <template #icon><img :src="importScratchSvg" /></template>
                 <span class="mr-2 flex-1">
                   {{ $t({ en: 'Import Scratch project file...', zh: '导入 Scratch 项目文件...' }) }}
@@ -94,7 +94,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { selectFile } from '@/utils/file'
-import { convertScratchProject } from '@/apis/project-conversion'
+import { convertScratchProject, prefetchScratchConverter } from '@/apis/project-conversion'
 import { type GameProject } from '@/models/game/project'
 import { useSignedIn } from '@/stores/user'
 import { Visibility } from '@/apis/common'
@@ -202,10 +202,12 @@ const handleImportFromScratch = useMessageHandle(
     const { project, state } = props
     if (project == null) throw new Error('project is not available')
     if (state == null) throw new Error('Editor state is not available')
-    // select Scratch project file (.sb2 or .sb3)
+
+    // Start downloading WASM while the user picks a file.
+    void prefetchScratchConverter()
     const file = await selectFile({ accept: ['sb3', 'sb2'] })
 
-    // upload to backend via api helper and get converted xbp blob
+    // Keep media local while the server converts the Scratch scripts.
     const blob = await m.withLoading(
       convertScratchProject(file, project.getSignal()),
       i18n.t({ en: 'Converting Scratch project file', zh: '正在转换 Scratch 项目文件' })
