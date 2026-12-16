@@ -86,6 +86,9 @@ importers:
       '@xbuilder/hosthttp':
         specifier: file:../tools/hosthttp
         version: file:../tools/hosthttp
+      '@xgo-pkgs/sb2xbp':
+        specifier: 1.0.4
+        version: 1.0.4
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
@@ -1253,6 +1256,9 @@ packages:
 
   '@xbuilder/hosthttp@file:../tools/hosthttp':
     resolution: {directory: ../tools/hosthttp, type: directory}
+
+  '@xgo-pkgs/sb2xbp@1.0.4':
+    resolution: {integrity: sha512-VIHlAhj9SutgmvX7Z9jwSZvOqrlApV7Qu/CnmDVwEUvYSVxV0AY22j3UN1i5/SULGvHbN6RcasniXB6kUErO5Q==}
 
   '@xgo-pkgs/spx@4.0.4':
     resolution: {integrity: sha512-tN2sqUhvw81EF9IrwCqHP+tyrv3u8O//wj4oshdKYNUrISxsAtaArYQwOEiPBcVda0spvYzjICM9iLFym1sHHw==}
@@ -4278,6 +4284,8 @@ snapshots:
       vue: 3.5.25(typescript@5.9.3)
 
   '@xbuilder/hosthttp@file:../tools/hosthttp': {}
+
+  '@xgo-pkgs/sb2xbp@1.0.4': {}
 
   '@xgo-pkgs/spx@4.0.4': {}
 
