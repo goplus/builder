@@ -79,11 +79,6 @@ export type StageLoadOptions = {
   project?: GameProject
 }
 
-export type StageExportOptions = {
-  /** Whether to include unfinished generation files (e.g. `backdropGens`). Defaults to `true`. */
-  includeGens?: boolean
-}
-
 export const stageCodeFilePaths = ['main.spx', 'index.spx', 'main.gmx', 'index.gmx']
 const stageCodeFilePath = stageCodeFilePaths[0]
 const stageCodeFileName = filename(stageCodeFilePath)
@@ -415,7 +410,7 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export({ includeGens = true }: StageExportOptions = {}): [RawStageConfig, Files] {
+  export(): [RawStageConfig, Files] {
     const files: Files = {}
     const backdropConfigs: RawBackdropConfig[] = []
     files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
@@ -423,11 +418,6 @@ export class Stage extends Disposable {
       const [backdropConfig, backdropFiles] = backdrop.export()
       backdropConfigs.push(backdropConfig)
       Object.assign(files, backdropFiles)
-    }
-    if (includeGens) {
-      for (const backdropGen of this.backdropGens) {
-        Object.assign(files, backdropGen.export())
-      }
     }
     const { backdropIndex, mapWidth, mapHeight, mapMode } = this
     const widgetsConfig: RawWidgetConfig[] = this.widgetsZorder.map((id) => {

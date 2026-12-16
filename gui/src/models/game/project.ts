@@ -589,7 +589,7 @@ export class GameProject extends Disposable implements IProject {
 
   private exportGameFilesWithoutMemo(): Files {
     const files: Files = {}
-    const [stageConfig, stageFiles] = this.stage.export({ includeGens: false })
+    const [stageConfig, stageFiles] = this.stage.export()
     const { widgets, ...restStageConfig } = stageConfig
 
     const tilemap = this.tilemap

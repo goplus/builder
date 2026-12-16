@@ -375,11 +375,8 @@ describe('Stage', () => {
     castleGens.forEach((gen) => stage.addBackdropGen(gen))
     expect(castleGens.map((g) => g.settings.name)).toEqual(['castle', 'castle2', 'castle3'])
 
-    const [, filesWithGens] = stage.export()
-    expect(Object.keys(filesWithGens)).toContain('assets/backdrop-gens/castle/index.json')
-
-    const [, filesWithoutGens] = stage.export({ includeGens: false })
-    expect(Object.keys(filesWithoutGens)).not.toContain('assets/backdrop-gens/castle/index.json')
+    const [, stageFiles] = stage.export()
+    expect(Object.keys(stageFiles)).not.toContain('assets/backdrop-gens/castle/index.json')
 
     stage.removeBackdropGen(castleGens[0].id)
     expect(stage.backdropGens.some((g) => g.id === castleGens[0].id)).toBe(false)

@@ -82,7 +82,6 @@ const handleSubmit = useMessageHandle(
     const { projectDescription, projectInstructions, releaseDescription } = form.value
     if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
     await writeProject(project, editing, async (applyWriteMetadata) => {
-      // Export the full project (including unfinished generations) so publishing preserves them in cloud.
       const serialized = await project.export(signal)
       const { metadata } = await cloudHelpers.save(serialized)
       applyWriteMetadata(metadata)
