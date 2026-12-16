@@ -4043,10 +4043,8 @@ paths:
         - Files
       summary: Convert a project file
       description: |
-        Convert a Scratch format file to XBP (XBuilder Project) format.
-
-        This endpoint accepts a Scratch project file, version 2 or 3, and converts it to the XBP format used by the
-        XBuilder platform.
+        Upload a complete Scratch 2 or 3 archive (up to 128 MiB) to receive a self-contained XBP.
+        To keep images and sounds on the client, use `POST /project-conversions/with-manifest` instead.
       security:
         - {}
         - bearerAuth: []
@@ -4061,14 +4059,12 @@ paths:
               properties:
                 file:
                   description: |
-                    Scratch project file, such as .sb2, .sb3, or project zip. Form field name must be `file`.
-
-                    Maximum size is 128 MiB.
+                    A Scratch archive with a `.sb2` or `.sb3` filename. Maximum size is 128 MiB.
                   type: string
                   format: binary
       responses:
         "200":
-          description: Conversion successful. Returns a zip archive containing the XBP project file.
+          description: A complete XBP ZIP containing the converted project and its media.
           content:
             application/zip:
               schema:
@@ -4081,6 +4077,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "413":
           $ref: "#/components/responses/ContentTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
         "501":
           $ref: "#/components/responses/UnsupportedScratchFeature"
 
@@ -4091,12 +4089,17 @@ paths:
         - Files
       summary: Convert a project with a manifest
       description: |
-        Send exactly one `project` part and one `manifest` part in either order. Each part may contain raw JSON
-        or gzip-compressed JSON with the part's Content-Type set to `application/gzip`. The two decoded JSON
-        documents together must not exceed 32 MiB. The entire multipart request must not exceed 33 MiB.
+        Keep images and sounds on the client and upload only the two JSON documents. Send one `project`
+        and one `manifest` part in either order. Missing, empty, duplicate or extra parts (including `mapping`)
+        return `400`.
 
-        The client prepares the media before conversion. Keep each prepared file under its original Scratch ZIP
-        entry name, even when its format changes. Do not send the media files.
+        Use `application/json` for plain JSON. The server decompresses only parts with `Content-Type: application/gzip`.
+        It reads all other parts as plain JSON, even without a Content-Type. Invalid gzip or JSON returns `400`.
+
+        The server enforces a shared 32 MiB limit while reading and decompressing both parts. The entire request
+        body is limited to 33 MiB, allowing 1 MiB for multipart headers and boundaries. Exceeding either limit
+        returns `413`. Compression does not increase the decoded limit. If uploading media is acceptable and the
+        complete archive fits within 128 MiB, the client can use `POST /project-conversions`.
       security:
         - {}
         - bearerAuth: []
@@ -4117,22 +4120,18 @@ paths:
                   description: |
                     Original `project.json` bytes from a Scratch 2 or 3 archive. Preserve block order.
                     The converter detects the version from the top-level `objName` or `targets` field.
+                    Shares the 32 MiB decoded limit with `manifest`.
                 manifest:
-                  type: string
-                  format: binary
                   description: |
-                    A JSON object with an `assets` map keyed by original ZIP entry name. Each referenced asset
-                    needs an entry describing its prepared bytes. For projects without media, send `{"assets":{}}`.
-
-                    - Bitmaps use `format` (png, jpg, jpeg, gif, bmp, webp) and optionally both `width` and
-                      `height` in raw pixels.
-                    - SVGs use `format: svg`, optional normalized `viewBoxOffsetX` and `viewBoxOffsetY` (default 0),
-                      and a `fonts` array of font families including any fallbacks.
-                    - Sounds use `format` (wav or mp3) and optional `rate` and `sampleCount` after normalization.
-
-                    ```json
-                    {"assets":{"sky.jpg":{"format":"png","width":960,"height":720},"music.wav":{"format":"mp3"}}}
-                    ```
+                    Describe the prepared files using their original ZIP entry names. Both parts share a 32 MiB
+                    decoded limit. Send `{"assets":{}}` for a project without media so the server can distinguish
+                    an empty asset set from a missing part. Missing or invalid entries for referenced assets
+                    return `400`. The server ignores unused entries after decoding the manifest.
+                  oneOf:
+                    - $ref: "#/components/schemas/ProjectConversionManifest"
+                    - type: string
+                      format: binary
+                      description: The same JSON manifest compressed with gzip.
             encoding:
               project:
                 contentType: application/json, application/gzip
@@ -4141,10 +4140,20 @@ paths:
       responses:
         "200":
           description: |
-            A partial XBP ZIP containing scripts, configuration, and required bundled fonts. When media is
-            referenced, the root `asset-manifest.json` contains an `assets` map from each destination in the XBP
-            to the original Scratch asset key, e.g. `{"assets":{"assets/sky.png":"sky.jpg"}}`. Write the prepared
-            bytes to every mapped destination, then remove `asset-manifest.json` to complete the XBP.
+            A partial XBP ZIP with scripts, configuration and bundled fonts. Projects without media omit
+            `asset-manifest.json`. Otherwise this file at the ZIP root maps each XBP destination to the exact
+            original ZIP entry name used in `manifest.assets`. One entry can supply several destinations.
+
+            For example, a Scratch 2 backdrop with ID 1 can use a hash-based source name. If the client
+            prepares it as PNG, the returned mapping can be
+            `{"assets":{"assets/1.png":"83a9787d4cb6f3b7632b4ddfebf74367.jpg"}}`.
+
+            Look up the local bytes by entry name and write them to each mapped destination. Use the returned
+            path, whose extension follows the prepared format (`jpg` and `jpeg` are equivalent). Accept only
+            relative paths under `assets/` with no empty, `.` or `..` segments, backslashes, colons or NULs.
+            Reject unknown sources, duplicate destinations and collisions with existing files. When extracting
+            to disk, check for collisions using the target filesystem's case rules. Remove `asset-manifest.json`
+            after filling all destinations.
           content:
             application/zip:
               schema:
@@ -9246,6 +9255,98 @@ components:
           type: string
           examples:
             - z0
+
+    ProjectConversionManifest:
+      description: Decoded JSON manifest for Scratch media prepared by the client.
+      type: object
+      required:
+        - assets
+      properties:
+        assets:
+          description: |
+            Use the original, case-sensitive ZIP entry name as the key, even if the prepared format changes.
+            Scratch 3 uses `md5ext`. For Scratch 2, use the numbered entry when present (e.g. `1.jpg`), falling
+            back to the filename in `baseLayerMD5` or `md5`. Each key is a single filename at the archive root.
+            Exclude empty names, `.`, `..`, slashes, backslashes, colons and NULs. Set `format` to the format
+            of the prepared bytes in lowercase.
+          type: object
+          propertyNames:
+            type: string
+            pattern: '^[^/\\:\u0000]+$'
+            not:
+              enum: [".", ".."]
+          additionalProperties:
+            type: object
+            required:
+              - format
+            oneOf:
+              - title: Bitmap
+                description: |
+                  Give both dimensions in pixels of the prepared bitmap, before applying Scratch's
+                  `bitmapResolution`. Omit both or set both to zero if unknown. A single positive dimension
+                  or a negative dimension returns `400` for a referenced bitmap.
+                properties:
+                  format:
+                    type: string
+                    enum: [png, jpg, jpeg, gif, bmp, webp]
+                  width:
+                    type: integer
+                    minimum: 0
+                  height:
+                    type: integer
+                    minimum: 0
+                anyOf:
+                  - properties:
+                      width: { const: 0 }
+                      height: { const: 0 }
+                  - required: [width, height]
+                    properties:
+                      width: { minimum: 1 }
+                      height: { minimum: 1 }
+              - title: SVG
+                description: |
+                  The converter subtracts the prepared SVG's `viewBox` origin from the Scratch rotation center.
+                properties:
+                  format:
+                    type: string
+                    const: svg
+                  viewBoxOffsetX:
+                    description: Signed min-x of the prepared viewBox in SVG user units.
+                    type: number
+                    default: 0
+                  viewBoxOffsetY:
+                    description: Signed min-y of the prepared viewBox in SVG user units.
+                    type: number
+                    default: 0
+                  fonts:
+                    description: |
+                      Optional font family names used by the prepared SVG, including fallbacks.
+                      The converter selects matching bundled fonts. These names are never file paths.
+                    type: array
+                    items:
+                      type: string
+              - title: Sound
+                description: |
+                  Both `rate` and `sampleCount` are optional. Omitting a value or sending zero preserves
+                  that value from `project.json`.
+                properties:
+                  format:
+                    type: string
+                    enum: [wav, mp3]
+                  rate:
+                    description: Sample rate of the prepared audio in Hz.
+                    type: integer
+                    minimum: 0
+                  sampleCount:
+                    description: Number of sample frames in the prepared audio (samples per channel).
+                    type: integer
+                    minimum: 0
+      examples:
+        - assets:
+            83a9787d4cb6f3b7632b4ddfebf74367.jpg:
+              format: png
+              width: 960
+              height: 720
 
     CopilotMessageRequest:
       description: Request payload for copilot message generation endpoints.
