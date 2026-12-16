@@ -38,24 +38,51 @@ function isSvgFile(file: File) {
   return isSvgMimeType(file.type) || extname(file.name).toLowerCase() === '.svg'
 }
 
+const minAnimationRefDimension = 256
+const maxAnimationRefDimension = 5760
+const targetMinSvgDimension = 512
+
+function getSvgRasterizeSize({ width, height }: { width: number; height: number }) {
+  if (width <= 0 || height <= 0) return undefined
+  const minSide = Math.min(width, height)
+  const maxSide = Math.max(width, height)
+  if (minSide >= minAnimationRefDimension && maxSide <= maxAnimationRefDimension) {
+    return { width, height }
+  }
+  const maxScale = maxAnimationRefDimension / maxSide
+  const scale = minSide < minAnimationRefDimension ? Math.min(targetMinSvgDimension / minSide, maxScale) : maxScale
+  return {
+    width: Math.min(maxAnimationRefDimension, Math.max(1, Math.round(width * scale))),
+    height: Math.min(maxAnimationRefDimension, Math.max(1, Math.round(height * scale)))
+  }
+}
+
 /** Rasterizes SVG reference images to PNG before uploading to AIGC APIs that reject SVG inputs. */
 export async function prepareReferenceImageForAigc(file: File, signal?: AbortSignal): Promise<File> {
   if (!isSvgFile(file)) return file
+  const sourceSize = await getImageSize(file)
+  signal?.throwIfAborted()
+  const outputSize = getSvgRasterizeSize(sourceSize)
   const nativeFile = await toNativeFile(file, signal)
   signal?.throwIfAborted()
-  const pngBlob = await toPng(nativeFile)
+  const pngBlob = await toPng(nativeFile, outputSize)
   signal?.throwIfAborted()
-  return fromBlob(`${stripExt(file.name)}.png`, pngBlob)
+  const pngFile = fromBlob(`${stripExt(file.name)}.png`, pngBlob)
+  if (outputSize != null) pngFile.meta.imgSize = outputSize
+  return pngFile
 }
 
 export async function validateAnimationReferenceImage(file: File) {
   const { width, height } = await getImageSize(file)
-  const minDimension = 256
-  const maxDimension = 5760
-  if (width < minDimension || height < minDimension || width > maxDimension || height > maxDimension) {
+  if (
+    width < minAnimationRefDimension ||
+    height < minAnimationRefDimension ||
+    width > maxAnimationRefDimension ||
+    height > maxAnimationRefDimension
+  ) {
     throw new DefaultException({
-      en: `reference image width and height must be between ${minDimension} and ${maxDimension} pixels (current: ${width}×${height})`,
-      zh: `参考图宽高须在 ${minDimension}～${maxDimension} 像素之间（当前为 ${width}×${height} 像素）`
+      en: `reference image width and height must be between ${minAnimationRefDimension} and ${maxAnimationRefDimension} pixels (current: ${width}×${height})`,
+      zh: `参考图宽高须在 ${minAnimationRefDimension}～${maxAnimationRefDimension} 像素之间（当前为 ${width}×${height} 像素）`
     })
   }
 }

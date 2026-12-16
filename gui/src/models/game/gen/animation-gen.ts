@@ -320,9 +320,9 @@ export class AnimationGen extends Disposable {
         ? this.referenceImageSelection.file
         : this.referenceCostume?.img
     if (image == null) throw new Error('reference image or costume expected')
-    await validateAnimationReferenceImage(image)
-    signal.throwIfAborted()
     const prepared = await prepareReferenceImageForAigc(image, signal)
+    signal.throwIfAborted()
+    await validateAnimationReferenceImage(prepared)
     signal.throwIfAborted()
     return saveFile(prepared, { signal })
   }
@@ -444,7 +444,8 @@ export class AnimationGen extends Disposable {
     return this.finishPhase.run(async (reporter) => {
       const videoUrl = await saveFile(video, { signal })
       signal.throwIfAborted()
-      await task.start({ videoUrl, ...framesConfig })
+      const duration = Math.floor(framesConfig.duration / 100) * 100
+      await task.start({ videoUrl, ...framesConfig, duration })
       const { frameUrls } = await task.untilCompleted(reporter)
       const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id)
       if (signal.aborted) {

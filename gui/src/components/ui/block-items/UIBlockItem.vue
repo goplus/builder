@@ -89,10 +89,6 @@ withDefaults(
     pointer-events: none;
   }
 
-  .ui-block-item.ui-block-item-loading::before {
-    border: none;
-  }
-
   .ui-block-item-loading-border {
     position: absolute;
     inset: 0;
@@ -152,14 +148,22 @@ withDefaults(
     border-color: var(--ui-color-grey-400);
   }
 
+  /* Loading ring replaces default/active/droppable-accept borders; droppable-over still wins on hover. */
+  .ui-block-item.ui-block-item-loading::before {
+    border: none;
+  }
+
   .ui-block-item.ui-block-item-droppable-over {
     animation: droppable-shaking 0.2s ease-in-out 2;
     background-color: var(--ui-color-primary-200);
   }
 
   .ui-block-item.ui-block-item-droppable-over::before {
-    border-width: 2px;
-    border-color: var(--ui-color-primary-main);
+    border: 2px solid var(--ui-color-primary-main);
+  }
+
+  .ui-block-item.ui-block-item-droppable-over .ui-block-item-loading-border {
+    display: none;
   }
 }
 

@@ -7,14 +7,16 @@ export function convertImg(
   /** Input image */
   input: Blob,
   /** Mime type of the output image, see details in https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob#type */
-  type: string
+  type: string,
+  /** Optional target pixel dimensions for the output image. */
+  targetSize?: { width: number; height: number }
 ) {
   const d = new Disposable()
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image()
     img.onload = async () => {
-      let size = { width: img.naturalWidth, height: img.naturalHeight }
-      if (isSvgMimeType(input.type)) {
+      let size = targetSize ?? { width: img.naturalWidth, height: img.naturalHeight }
+      if (targetSize == null && isSvgMimeType(input.type)) {
         const svgText = await input.text()
         size = await getSVGSize(svgText)
       }
@@ -38,8 +40,8 @@ export function toJpeg(blob: Blob) {
 }
 
 /** Convert arbitrary-type (supported by current browser) image content to type-`image/png` content. */
-export async function toPng(blob: Blob) {
-  return convertImg(blob, 'image/png')
+export async function toPng(blob: Blob, targetSize?: { width: number; height: number }) {
+  return convertImg(blob, 'image/png', targetSize)
 }
 
 // Chrome and Firefox behave differently when reading `viewBox.baseVal` of SVG without the `viewBox` attribute.
