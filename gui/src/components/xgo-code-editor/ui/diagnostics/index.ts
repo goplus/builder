@@ -42,7 +42,11 @@ export class DiagnosticsController extends Disposable {
       const owner = this.ui.project.getCodeOwner(getCodeFilePath(textDocument.id.uri))
       if (owner?.getCode() !== source) throw new Cancelled('Project code is still synchronizing')
     }
-    const diagnostics = await provider.provideDiagnostics({ textDocument, signal })
+    const diagnostics = await provider.provideDiagnostics({
+      textDocument,
+      signal,
+      shareWorkspaceReport: this.ui.simpleMode
+    })
     signal.throwIfAborted()
     if (
       this.ui.simpleMode &&

@@ -260,8 +260,15 @@ export class CodeEditor extends Disposable {
     }
   }
 
-  async diagnosticWorkspace(signal?: AbortSignal): Promise<WorkspaceDiagnostics> {
-    const diagnosticReport = await this.lspClient.workspaceDiagnostic({ signal }, { previousResultIds: [] })
+  async diagnosticWorkspace(
+    signal?: AbortSignal,
+    options?: { reuseEditorReport?: boolean }
+  ): Promise<WorkspaceDiagnostics> {
+    const sharedReport = options?.reuseEditorReport
+      ? this.diagnosticsProvider.getSharedWorkspaceReport?.({ signal })
+      : null
+    const diagnosticReport = await (sharedReport ??
+      this.lspClient.workspaceDiagnostic({ signal }, { previousResultIds: [] }))
     const items: TextDocumentDiagnostics[] = []
     for (const report of diagnosticReport.items) {
       if (report.kind === 'unchanged') continue // For now, we support 'full' reports only

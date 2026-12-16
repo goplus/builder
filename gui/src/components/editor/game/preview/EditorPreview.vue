@@ -165,6 +165,7 @@ import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
 import { useSignedIn } from '@/stores/user'
+import { sameFileContent, type Files } from '@/models/common/file'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import { usePublishProject } from '@/components/project/game'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
@@ -173,8 +174,10 @@ import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue
 import {
   useCodeEditor,
   DiagnosticSeverity,
+  isLanguageServiceFile,
   textDocumentId2CodeFileName,
-  getInvalidMonitors
+  getInvalidMonitors,
+  type WorkspaceDiagnostics
 } from '@/components/editor/game/spx-code-editor'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
 import StageViewer from './stage-viewer/StageViewer.vue'
@@ -224,6 +227,7 @@ const fullscreen = ref(false)
 const exitGuard = ref<'idle' | 'manualStopPending'>('idle')
 const runnerHostSticky = ref(false)
 const lastFilesHash = ref<string | null>(null)
+let lastCheckedRunFiles: Files | null = null
 let runnerHostReleaseTimer: number | null = null
 
 watch(
@@ -299,19 +303,42 @@ function handleExit(code: number) {
 
 const runAnywayText = { en: 'Run anyway', zh: '仍要运行' }
 
-async function checkAndNotifyCodeError() {
-  if (props.simpleMode) codeEditor.getAttachedUI()?.revealDiagnostics()
-  const r = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, async (signal) => {
-    if (props.simpleMode) {
-      await editorCtx.project.mutex.runExclusive(async () => {})
+function sameRunCheckFiles(before: Files, after: Files) {
+  if (before === after) return true
+  const paths = new Set([...Object.keys(before), ...Object.keys(after)])
+  return [...paths].every(
+    (path) =>
+      !isLanguageServiceFile(codeEditor.project.classFramework, path) || sameFileContent(before[path], after[path])
+  )
+}
+
+function getRunDiagnostics(reuseLastCheck: boolean) {
+  return withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, async (signal) => {
+    if (!props.simpleMode) return { report: await codeEditor.diagnosticWorkspace(signal), files: null }
+    const { project } = editorCtx
+    for (;;) {
+      await project.mutex.runExclusive(async () => {})
       // Wait for the synchronized project to reach the language-service context.
       await nextTick()
       signal.throwIfAborted()
+      const files = project.exportFiles()
+      if (reuseLastCheck && lastCheckedRunFiles != null && sameRunCheckFiles(lastCheckedRunFiles, files)) return null
+
+      codeEditor.getAttachedUI()?.revealDiagnostics()
+      try {
+        const report = await codeEditor.diagnosticWorkspace(signal, { reuseEditorReport: true })
+        if (files === project.exportFiles()) return { report, files }
+      } catch (error) {
+        signal.throwIfAborted()
+        if (files === project.exportFiles()) throw error
+      }
     }
-    return codeEditor.diagnosticWorkspace(signal)
   })
+}
+
+async function notifyCodeErrors(report: WorkspaceDiagnostics) {
   const codeFilesWithError: LocaleMessage[] = []
-  for (const item of r.items) {
+  for (const item of report.items) {
     if (!item.diagnostics.some((d) => d.severity === DiagnosticSeverity.Error)) continue
     codeFilesWithError.push(textDocumentId2CodeFileName(item.textDocument))
   }
@@ -331,10 +358,20 @@ async function checkAndNotifyMonitorError() {
   const { sprites, stage } = editorCtx.project
   const monitors = stage.widgets.filter((w) => w.type === 'monitor')
   const spriteNames = new Set(sprites.map((s) => s.name))
+  let complete = true
   const invalidMonitors = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, (signal) =>
-    getInvalidMonitors(monitors, spriteNames, (target, signal) => codeEditor.getProperties(target, { signal }), signal)
+    getInvalidMonitors(
+      monitors,
+      spriteNames,
+      (target, signal) =>
+        codeEditor.getProperties(target, { signal }).catch((error) => {
+          complete = false
+          throw error
+        }),
+      signal
+    )
   )
-  if (invalidMonitors.length === 0) return
+  if (invalidMonitors.length === 0) return complete
   const monitorNames = humanizeListWithLimit(invalidMonitors.map((m) => ({ en: m.name, zh: m.name })))
   await confirm({
     title: i18n.t({ en: 'Invalid monitor configuration', zh: '监视器配置无效' }),
@@ -347,12 +384,23 @@ async function checkAndNotifyMonitorError() {
     }),
     confirmText: i18n.t(runAnywayText)
   })
+  return complete
 }
 
-async function checkAndNotifyPreRunErrors() {
+async function checkAndNotifyPreRunErrors(reuseLastCheck = false) {
   try {
-    await checkAndNotifyCodeError()
-    await checkAndNotifyMonitorError()
+    for (;;) {
+      const checked = await getRunDiagnostics(reuseLastCheck)
+      if (checked == null) return
+      await notifyCodeErrors(checked.report)
+      const { files } = checked
+      if (files != null && files !== editorCtx.project.exportFiles()) continue
+      const monitorsChecked = await checkAndNotifyMonitorError()
+      if (files == null) return
+      if (files !== editorCtx.project.exportFiles()) continue
+      if (monitorsChecked) lastCheckedRunFiles = files
+      return
+    }
   } catch (error) {
     // Cancellation means the user declined to run; other check failures should not block project execution.
     if (error instanceof Cancelled) throw error
@@ -404,7 +452,7 @@ const handleRun = useMessageHandle(
 
 const handleRerun = useMessageHandle(
   async () => {
-    if (props.simpleMode) await checkAndNotifyPreRunErrors()
+    if (props.simpleMode) await checkAndNotifyPreRunErrors(true)
     await executeRun('rerun')
   },
   { en: 'Failed to rerun project', zh: '重新运行项目失败' }

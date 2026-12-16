@@ -1,6 +1,8 @@
 import * as monaco from 'monaco-editor'
+import type * as lsp from 'vscode-languageserver-protocol'
 import { computed, ref } from 'vue'
-import { describe, expect, it, onTestFinished } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { Cancelled } from '@/utils/exception'
 import Mutex from '@/utils/mutex'
 import { parseGoxMod } from '@/utils/xgo/gox-mod'
 import { fromText, type Files } from '@/models/common/file'
@@ -19,7 +21,7 @@ function makeEditor(presetPackages?: CodeEditorParams['presetPackages']) {
   } as unknown as CodeEditorParams)
 }
 
-function makeCodeActionEditor() {
+function makeCodeActionEditor(lspClient: Partial<CodeEditorParams['lspClient']> = {}) {
   const source = 'var score int\nvar speed int\n'
   const merged = 'var (\n\tscore int\n\tspeed int\n)\n'
   const code = ref(source)
@@ -49,7 +51,7 @@ function makeCodeActionEditor() {
     project,
     history,
     monaco,
-    lspClient: { dispose() {} } as CodeEditorParams['lspClient']
+    lspClient: { dispose() {}, ...lspClient } as CodeEditorParams['lspClient']
   })
   onTestFinished(() => editor.dispose())
   const action: CodeAction = {
@@ -121,6 +123,85 @@ describe('CodeEditor code actions', () => {
     await expect(applying).rejects.toThrow('The code has changed')
     expect(code.value).toBe('println 1\n')
     expect(history.getUndoAction()).toBeNull()
+  })
+})
+
+describe('CodeEditor workspace diagnostics for a run', () => {
+  it('shares one report between the decorations and the run even when an earlier decoration request is cancelled', async () => {
+    const workspaceDiagnostic = vi.fn<CodeEditorParams['lspClient']['workspaceDiagnostic']>()
+    let finishCheck!: (report: lsp.WorkspaceDiagnosticReport) => void
+    workspaceDiagnostic.mockImplementationOnce(() => new Promise((resolve) => (finishCheck = resolve)))
+    const { editor, document, code } = makeCodeActionEditor({ workspaceDiagnostic })
+    const firstDecoration = new AbortController()
+    const cancelled = expect(
+      editor.diagnosticsProvider.provideDiagnostics({
+        textDocument: document,
+        signal: firstDecoration.signal,
+        shareWorkspaceReport: true
+      })
+    ).rejects.toThrow(Cancelled)
+    const runCheck = editor.diagnosticWorkspace(new AbortController().signal, { reuseEditorReport: true })
+    firstDecoration.abort(new Cancelled('refreshing decorations'))
+    const decorations = editor.diagnosticsProvider.provideDiagnostics({
+      textDocument: document,
+      signal: new AbortController().signal,
+      shareWorkspaceReport: true
+    })
+    await cancelled
+    expect(workspaceDiagnostic).toHaveBeenCalledTimes(1)
+    expect(workspaceDiagnostic.mock.calls[0][0].signal?.aborted).toBe(false)
+    finishCheck({
+      items: [
+        {
+          uri: document.id.uri,
+          version: null,
+          kind: 'full',
+          items: [
+            {
+              message: 'Missing argument',
+              severity: 1,
+              range: { start: { line: 0, character: 0 }, end: { line: 0, character: 3 } }
+            }
+          ]
+        }
+      ]
+    })
+    const [report, displayed] = await Promise.all([runCheck, decorations])
+    expect(report.items[0].diagnostics[0].message).toBe(displayed[0].message)
+    expect(workspaceDiagnostic).toHaveBeenCalledTimes(1)
+
+    code.value = 'step 100'
+    workspaceDiagnostic.mockResolvedValue({ items: [] })
+    await expect(
+      editor.diagnosticWorkspace(new AbortController().signal, { reuseEditorReport: true })
+    ).resolves.toEqual({ items: [] })
+    expect(workspaceDiagnostic).toHaveBeenCalledTimes(2)
+    await editor.diagnosticWorkspace()
+    expect(workspaceDiagnostic).toHaveBeenCalledTimes(3)
+  })
+
+  it('retries a shared report cancelled by its last remaining caller', async () => {
+    const workspaceDiagnostic = vi.fn<CodeEditorParams['lspClient']['workspaceDiagnostic']>()
+    workspaceDiagnostic.mockImplementationOnce(
+      ({ signal }) =>
+        new Promise((_, reject) => {
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+        })
+    )
+    const { editor } = makeCodeActionEditor({ workspaceDiagnostic })
+    const caller = new AbortController()
+    const cancelled = expect(editor.diagnosticWorkspace(caller.signal, { reuseEditorReport: true })).rejects.toThrow(
+      Cancelled
+    )
+    caller.abort(new Cancelled('cancelled run check'))
+    await cancelled
+    expect(workspaceDiagnostic.mock.calls[0][0].signal?.aborted).toBe(true)
+
+    workspaceDiagnostic.mockResolvedValueOnce({ items: [] })
+    await expect(
+      editor.diagnosticWorkspace(new AbortController().signal, { reuseEditorReport: true })
+    ).resolves.toEqual({ items: [] })
+    expect(workspaceDiagnostic).toHaveBeenCalledTimes(2)
   })
 })
 

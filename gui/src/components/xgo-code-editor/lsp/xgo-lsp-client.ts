@@ -2,7 +2,7 @@ import { shallowRef, watchEffect } from 'vue'
 import * as lsp from 'vscode-languageserver-protocol'
 import * as Sentry from '@sentry/vue'
 import { Cancelled } from '@/utils/exception'
-import { getClassFileExtension, serializeGoxMod } from '@/utils/xgo/gox-mod'
+import { serializeGoxMod } from '@/utils/xgo/gox-mod'
 import { Disposable, getCleanupSignal, type Disposer } from '@/utils/disposable'
 import Emitter from '@/utils/emitter'
 import { timeout, until, untilNotNull } from '@/utils/utils'
@@ -17,7 +17,7 @@ import {
   type Property
 } from '../common'
 import type { DefinitionIdentifier } from '../definition-id'
-import type { IXGoProject } from '../project'
+import { isLanguageServiceFile, type IXGoProject } from '../project'
 import type {
   GetPropertiesOptions,
   ILSPClient,
@@ -144,16 +144,6 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   private connection: IConnectionWithFiles | undefined
   private isFilesStale = shallowRef(true)
 
-  /** Sync framework project/work class sources, ordinary .gox code, and .json metadata; omit binary media. */
-  private shouldSyncFile(path: string) {
-    if (path.endsWith('.gox') || path.endsWith('.json')) return true
-    const { projectClass, workClasses } = this.project.classFramework
-    return [projectClass, ...workClasses].some(({ pattern }) => {
-      const ext = getClassFileExtension(pattern)
-      return ext !== '' && path.endsWith(ext)
-    })
-  }
-
   async loadFiles(signal: AbortSignal) {
     this.isFilesStale.value = true
     const files = this.project.exportFiles()
@@ -161,7 +151,7 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
     await Promise.all(
       Object.entries(files).map(async ([path, file]) => {
         if (file == null) return
-        if (this.shouldSyncFile(path)) {
+        if (isLanguageServiceFile(this.project.classFramework, path)) {
           const ab = await file.arrayBuffer(signal)
           loadedFiles[path] = {
             content: new Uint8Array(ab),
