@@ -20,10 +20,9 @@ function alignPivot(resource: Costume | Animation, reference: Costume, rawSize: 
 </script>
 
 <script setup lang="ts">
-import { isEqual } from 'lodash'
 import { computed, ref, watch } from 'vue'
 import { useContentSize } from '@/utils/dom'
-import { ActionException, Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
+import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
 import { getImageSize } from '@/models/common/file'
@@ -136,27 +135,15 @@ function handleGenerateStart(fn: () => Promise<void>) {
 }
 
 async function finishGen(target: CostumeGen | AnimationGen) {
-  const sprite = target.parent instanceof Sprite ? target.parent : null
-  if (sprite == null) throw new Cancelled('Generation removed')
-  const belongsToSprite =
-    target instanceof CostumeGen ? sprite.costumeGens.includes(target) : sprite.animationGens.includes(target)
-  if (!belongsToSprite) throw new Cancelled('Generation removed')
-  if (target.busy) {
-    throw new DefaultException({
-      en: 'generation is still in progress',
-      zh: '生成尚未完成'
-    })
-  }
-  const spriteId = sprite.id
+  if (!(target.parent instanceof Sprite)) throw new Cancelled('Generation removed')
+  const spriteId = target.parent.id
   const id = target.id
-  const media = target instanceof CostumeGen ? target.image : target.video
-  const framesConfig = target instanceof AnimationGen ? target.framesConfig : null
-  const referenceImage = target.versionReferenceCostume?.img ?? null
+  const reference = target.versionReferenceCostume
   // Keep the same list selection when finish, undo or redo swaps a generation and its resource.
   const resource = target.result ?? (await target.finish(id))
   try {
     // Measure outside the history lock so that undo stays available while the image loads.
-    const rawSize = referenceImage == null ? null : await getImageSize(referenceImage)
+    const rawSize = reference == null ? null : await getImageSize(reference.img)
     const action = {
       name:
         resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' }
@@ -165,7 +152,6 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       action,
       () => {
         const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
-        const reference = target.versionReferenceCostume
         if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
         if (resource instanceof Costume) {
           // Remove the gen before adding the costume so bidirectional name checks do not conflict with itself.
@@ -182,26 +168,13 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       },
       () => {
         const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
-        if (currentSprite == null) throw new Cancelled('Generation removed')
         const currentGen =
-          target instanceof CostumeGen
-            ? currentSprite.costumeGens.find((g) => g.id === id)
-            : currentSprite.animationGens.find((g) => g.id === id)
+          currentSprite == null
+            ? null
+            : target instanceof CostumeGen
+              ? currentSprite.costumeGens.find((g) => g.id === id)
+              : currentSprite.animationGens.find((g) => g.id === id)
         if (currentGen !== target) throw new Cancelled('Generation removed')
-        const currentMedia = target instanceof CostumeGen ? target.image : target.video
-        const currentFrames = target instanceof AnimationGen ? target.framesConfig : null
-        if (currentMedia !== media || !isEqual(currentFrames, framesConfig)) {
-          throw new DefaultException({
-            en: 'generation output changed, review it and try again',
-            zh: '生成内容已变化，请查看后重试'
-          })
-        }
-        if ((target.versionReferenceCostume?.img ?? null) !== referenceImage) {
-          throw new DefaultException({
-            en: 'reference costume changed, try again',
-            zh: '参考造型已变化，请重试'
-          })
-        }
       }
     )
   } catch (err) {
@@ -263,9 +236,7 @@ const discard = useMessageHandle(async () => {
           : current instanceof CostumeGen
             ? currentSprite.costumeGens.find((g) => g.id === current.id)
             : currentSprite.animationGens.find((g) => g.id === current.id)
-      if (currentGen !== current || current.busy || current.versions.length === 0) {
-        throw new Cancelled('Generation state changed')
-      }
+      if (currentGen !== current) throw new Cancelled('Generation removed')
     }
   )
 }).fn

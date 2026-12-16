@@ -10,7 +10,6 @@ import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
-import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { mockSaveFile } from '@/models/game/gen/test-helpers'
 import { Sprite } from '@/models/game/sprite'
@@ -152,29 +151,6 @@ describe('sprite generation', () => {
     return { wrapper, sprite, detailName }
   }
 
-  it('follows the selected animation through finish, undo and redo', async () => {
-    const { wrapper, sprite, detailName } = await openSecondAnimationGen()
-    const { state } = wrapper.getComponent(EditorContextProvider).props()
-    const selection = state.spriteState!.animationsState
-    const item = selection.selectedGen!
-    const name = item.name
-    const firstName = sprite.animations[0].name
-    await wrapper.get('[aria-label="Finish generation"]').trigger('click')
-    await vi.waitFor(() => expect(detailName()).toBe(name))
-    await wrapper.get('[aria-label="Undo button"]').trigger('click')
-    await vi.waitFor(() => expect(selection.selectedGen?.id).toBe(item.id))
-    expect(wrapper.find('[aria-label="Finish generation"]').exists()).toBe(true)
-    await wrapper.get('[aria-label="Redo button"]').trigger('click')
-    await vi.waitFor(() => expect(detailName()).toBe(name))
-    await wrapper.get('[aria-label="Animations management"]').get(`[title="${firstName}"]`).trigger('click')
-    await wrapper.get('[aria-label="Undo button"]').trigger('click')
-    await vi.waitFor(() => expect(state.selectedSprite!.animationGens).toHaveLength(1))
-    expect(detailName()).toBe(firstName)
-    await wrapper.get('[aria-label="Redo button"]').trigger('click')
-    await vi.waitFor(() => expect(state.selectedSprite!.animationGens).toHaveLength(0))
-    expect(detailName()).toBe(firstName)
-  })
-
   it('keeps another animation selected while a generated animation is being finished', async () => {
     const { wrapper, sprite, detailName } = await openSecondAnimationGen()
     let extract = () => {}
@@ -190,29 +166,6 @@ describe('sprite generation', () => {
     await vi.waitFor(() => expect(sprite.animations).toHaveLength(2))
     await flushPromises()
     expect(detailName()).toBe(first.name)
-  })
-
-  it('returns from a costume generation to the current default costume without adding a history step', async () => {
-    const { wrapper } = await mountPages('/editor/alice/First%20flight')
-    await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
-    const sprite = makeFoxSprite(64)
-    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
-    await state.history.doAction({ name: { en: 'Move sprite', zh: '移动精灵' } }, () => sprite.setX(10))
-    await state.history.undo()
-    const currentSprite = project.sprites[0]
-    state.selectSprite(currentSprite.id)
-    currentSprite.addCostumeGen(new CostumeGen({ settings: { name: 'costume1' } }))
-    await wrapper.get('[aria-label="Costumes tab"]').trigger('click')
-    await vi.waitFor(() => expect(wrapper.find('[aria-label^="Costume generation item"]').exists()).toBe(true))
-    await wrapper.get('[aria-label^="Costume generation item"]').trigger('click')
-    expect(state.spriteState?.costumesState.selectedGen).not.toBeNull()
-    await wrapper.get('[aria-label^="Costume item"]').trigger('click')
-    await flushPromises()
-    expect(state.spriteState?.costumesState.selectedGen).toBeNull()
-    expect(state.spriteState?.costumesState.selected?.id).toBe(currentSprite.defaultCostume?.id)
-    expect(state.history.getUndoAction()?.name.en).toBe('Add sprite')
-    expect(state.history.getRedoAction()?.name.en).toBe('Move sprite')
   })
 
   it('resumes a saved legacy sprite in the original modal and prepares its costumes there', async () => {

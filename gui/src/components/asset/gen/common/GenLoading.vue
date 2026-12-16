@@ -5,7 +5,7 @@ const dotFramesPerSecond = 30
 const alphaBuckets = 20
 
 function prepareCanvas(el: HTMLCanvasElement, { width, height }: { width: number; height: number }) {
-  if (width === 0 || height === 0) return null
+  if (width <= 0 || height <= 0) return null
   const ctx = el.getContext('2d')
   if (ctx == null) return null
   const pixelRatio = window.devicePixelRatio
@@ -57,9 +57,8 @@ function fieldDots(options: {
   seed: number
   time: number
   reduced: boolean
-}): LoadingDot[] | null {
+}): LoadingDot[] {
   const { width, height, compact, seed, time, reduced } = options
-  if (width <= 0 || height <= 0) return null
   const spacing = compact ? 12 : 20
   const radius = compact ? 1.2 : 1.7
   const columns = Math.max(1, Math.floor((width - 16) / spacing) + 1)
@@ -131,7 +130,6 @@ watch([motion, size, reducedMotion], ([currentMotion, dimensions, reduced], _, o
         reduced
       })
       ctx.clearRect(0, 0, width, height)
-      if (dots == null) return
       paintDots(ctx, uiVariables.color.primary.main, dots)
       lastPaintedFrame = frameIndex
     }

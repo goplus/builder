@@ -436,7 +436,7 @@ function adjustStartTime(newTime: number, withSnap = false) {
   const time = withSnap ? snap(newTime) : newTime
   const maxStart = Math.max(0, cutEndRef.value - minDuration.value)
   const lastTick = Math.floor(maxStart / frameInterval.value) * frameInterval.value
-  return clamp(time, 0, withSnap && lastTick <= maxStart ? lastTick : maxStart)
+  return clamp(time, 0, withSnap ? lastTick : maxStart)
 }
 
 function adjustEndTime(newTime: number, videoDuration: number, withSnap = false) {
