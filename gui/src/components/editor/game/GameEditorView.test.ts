@@ -2,6 +2,7 @@ import { shallowMount } from '@vue/test-utils'
 import { markRaw, nextTick, reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
+import { projectTemplates } from '@/components/project/game/templates'
 import { createI18n } from '@/utils/i18n'
 import { Runtime } from './runtime'
 import GameEditorView from './GameEditorView.vue'
@@ -26,8 +27,8 @@ vi.mock('@/components/copilot/DockedCopilotUI.vue', () => ({ default: { template
 const disposers: Array<() => void> = []
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 
-function mountEditor(mode = 'simple') {
-  const project = new GameProject()
+function mountEditor(mode = 'simple', viewportSize?: GameProject['viewportSize']) {
+  const project = new GameProject({ viewportSize })
   const runtime = new Runtime(project)
   const state = reactive({
     runtime: markRaw(runtime),
@@ -46,6 +47,13 @@ function mountEditor(mode = 'simple') {
 }
 
 describe('Simple Mode code editing', () => {
+  it.each(projectTemplates)('places the preview before the code editor in $id projects', ({ viewportSize }) => {
+    const { wrapper } = mountEditor('simple', viewportSize)
+    const preview = wrapper.getComponent({ name: 'EditorPreview' }).element
+    const code = wrapper.getComponent({ name: 'CodeEditorUI' }).element
+    expect(preview.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('keeps the code and resource panels mounted when the runtime console opens', async () => {
     const { wrapper, state } = mountEditor('default')
     const editor = wrapper.getComponent({ name: 'SpriteEditor' })

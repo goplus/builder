@@ -1,5 +1,8 @@
 <template>
   <template v-if="mode === EditMode.Simple">
+    <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
+      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
+    </div>
     <UICard
       v-if="selectedSprite != null"
       v-radar="{ name: 'simple-code-editor', desc: 'Focused code editor for the selected course sprite' }"
@@ -17,9 +20,6 @@
       </div>
     </UICard>
     <EditorPlaceholder v-else />
-    <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
-      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
-    </div>
   </template>
   <div
     v-if="mode !== EditMode.Simple"
