@@ -63,6 +63,7 @@ import { computed, useId, useTemplateRef } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
 import type { CourseSeries } from '@/apis/course-series'
+import { useSignedIn } from '@/stores/user'
 import EditorProjectDisplayName from '@/components/editor/common/navbar/EditorProjectDisplayName.vue'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import NavbarImportProjectItem from '@/components/editor/common/navbar/NavbarImportProjectItem.vue'
@@ -86,6 +87,7 @@ const props = defineProps<{
 const courseListID = useId()
 const courseListTrigger = useTemplateRef<HTMLButtonElement>('courseListTrigger')
 const { isOnline } = useNetwork()
+const signedIn = useSignedIn()
 const openThumbnailModal = useModal(CourseThumbnailModal)
 const openPublishModal = useModal(CoursePublishModal)
 
@@ -193,14 +195,16 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
       <UIButton
         v-if="canSave"
         v-radar="{ name: 'publish-button', desc: 'Publish a release of this course' }"
-        class="mx-2"
-        size="small"
-        type="primary"
+        class="mr-3 shrink-0 whitespace-nowrap"
+        type="white"
+        icon="publish"
         :disabled="makingPrivate"
         :loading="publish.isLoading.value"
         @click="publish.fn"
-        >{{ $t({ en: 'Publish', zh: '发布' }) }}</UIButton
       >
+        {{ $t({ en: 'Publish', zh: '发布' }) }}
+      </UIButton>
+      <span v-if="signedIn.isSignedIn" aria-hidden="true" class="h-6 w-px shrink-0 bg-grey-1000/12 first:hidden"></span>
     </template>
   </NavbarWrapper>
 </template>

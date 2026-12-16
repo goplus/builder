@@ -310,6 +310,7 @@ onUnmounted(() => {
         <EditorModeSwitch v-if="activeEditorState != null" :state="activeEditorState" />
         <UIButton
           v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
+          class="mr-3"
           size="small"
           type="secondary"
           :loading="isOpeningPreview"
