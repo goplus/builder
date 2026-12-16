@@ -1,5 +1,5 @@
 <template>
-  <NavbarWrapper compact-notifications>
+  <NavbarWrapper>
     <template #left>
       <NavbarDropdown
         :trigger-radar="{
@@ -81,17 +81,19 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
-      <UIButton
-        v-if="isOwnProject"
-        v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="mr-3 shrink-0 whitespace-nowrap"
-        type="white"
-        icon="publish"
-        :disabled="!isOnline"
-        @click="handlePublishProject"
-      >
-        {{ $t({ en: 'Publish', zh: '发布' }) }}
-      </UIButton>
+      <template v-if="isOwnProject">
+        <UIButton
+          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+          class="mr-3 shrink-0 whitespace-nowrap"
+          type="white"
+          icon="publish"
+          :disabled="!isOnline"
+          @click="handlePublishProject"
+        >
+          {{ $t({ en: 'Publish', zh: '发布' }) }}
+        </UIButton>
+        <span aria-hidden="true" class="h-6 w-px shrink-0 bg-grey-1000/12"></span>
+      </template>
     </template>
   </NavbarWrapper>
 </template>

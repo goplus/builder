@@ -13,16 +13,7 @@
       </div>
       <div class="basis-[30%] flex items-center justify-end" :class="!centered && 'mr-2'">
         <slot name="right"></slot>
-        <span
-          v-if="signedIn.isSignedIn"
-          aria-hidden="true"
-          class="h-6 w-px shrink-0 bg-grey-1000/12 first:hidden"
-        ></span>
-        <NavbarNotifications
-          v-if="signedIn.isSignedIn"
-          :key="signedIn.username ?? undefined"
-          :compact="compactNotifications"
-        />
+        <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
         <NavbarProfile />
       </div>
     </div>
@@ -43,7 +34,6 @@ withDefaults(
      * - We center the navbar content for community pages
      */
     centered?: boolean
-    compactNotifications?: boolean
   }>(),
   {
     centered: false

@@ -52,7 +52,8 @@ describe('notifications', () => {
 
   it.each([
     { path: '/', actions: ['Search input'] },
-    { path: '/editor/alice/First%20flight', actions: ['Editor mode menu', 'Publish button'] }
+    { path: '/editor/alice/First%20flight', actions: ['Editor mode menu', 'Publish button'] },
+    { path: '/editor/bob/First%20flight', actions: ['Editor mode menu'] }
   ])('lays out the right navbar controls on $path', async ({ path, actions }) => {
     await signIn()
     const { wrapper } = await mountPages(path)
@@ -64,7 +65,9 @@ describe('notifications', () => {
     const bell = wrapper.get('nav [aria-label="Notifications button"]').element
     const profile = wrapper.get('nav [aria-label="Profile menu"]').element
     expect(bell.nextElementSibling).toBe(profile)
-    expect(bell.previousElementSibling?.getAttribute('aria-hidden')).toBe('true')
+    const hasPublishButton = actions.includes('Publish button')
+    expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(hasPublishButton)
+    expect(bell.previousElementSibling?.matches('span[aria-hidden="true"]')).toBe(hasPublishButton)
   })
 
   it('shows a feedback reply and previews its image', async () => {
