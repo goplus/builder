@@ -1,10 +1,10 @@
 <template>
   <section class="h-full flex flex-col overflow-hidden">
-    <UICardHeader class="h-11 w-20 justify-center">
+    <UICardHeader class="h-11 w-18 justify-center">
       {{ $t({ en: 'Stage', zh: '舞台' }) }}
     </UICardHeader>
     <main class="flex-[1_1_0] flex flex-col items-center">
-      <div class="flex-none p-3">
+      <div class="flex-none p-2">
         <div
           v-radar="{ name: 'stage-overview', desc: 'Overview of the stage, click to view stage details' }"
           class="relative h-14 w-14 cursor-pointer flex items-center justify-center rounded-md border border-grey-400 transition-colors"
@@ -93,7 +93,7 @@ transition-colors hover:bg-grey-300'
 
 <style scoped>
 .scroll-container {
-  padding: 12px 0 12px 12px; /* no right padding to allow optional scrollbar */
+  padding: 8px 0 8px 8px; /* no right padding to allow optional scrollbar */
   scrollbar-width: thin;
 }
 </style>

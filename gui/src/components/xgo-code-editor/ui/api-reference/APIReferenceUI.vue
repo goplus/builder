@@ -39,7 +39,7 @@ const err = computed(() => {
     v-radar="{
       name: 'api-references',
       label: 'API References',
-      desc: 'All available code snippets at left side of the code editor. Drag-n-drop or click one item to insert corresponding code snippet.'
+      desc: 'Available code snippets beside the code editor. Drag or click a snippet to insert it.'
     }"
     class="flex min-h-0 flex-col"
   >

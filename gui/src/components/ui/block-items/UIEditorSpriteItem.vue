@@ -1,7 +1,7 @@
 <template>
   <UIBlockItem :active="selected" :interactive="!!selectable">
     <slot name="img" :style="imgStyle"></slot>
-    <UIBlockItemTitle size="medium" :title="name">
+    <UIBlockItemTitle :title="name">
       {{ name }}
       <template v-if="visible === false" #suffix>
         <UIIcon
@@ -37,8 +37,8 @@ const props = withDefaults(
 const selected = computed(() => props.selectable && props.selectable.selected)
 
 const imgStyle: CSSProperties = {
-  marginBottom: '2px',
-  height: '60px',
-  width: '60px'
+  marginBlock: '2px 4px',
+  height: '40px',
+  width: '40px'
 }
 </script>

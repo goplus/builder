@@ -35,6 +35,6 @@ const highlight = computed(() => props.gen.contentPreparingState.status === 'fin
     :highlight="highlight"
     :placeholder="spriteSVG"
   >
-    <UIBlockItemTitle size="medium" :title="gen.settings.name">{{ gen.settings.name }}</UIBlockItemTitle>
+    <UIBlockItemTitle :title="gen.settings.name">{{ gen.settings.name }}</UIBlockItemTitle>
   </GenItem>
 </template>

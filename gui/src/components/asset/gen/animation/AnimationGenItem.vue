@@ -66,7 +66,7 @@ const highlight = computed(() => props.gen.generateVideoState.status === 'finish
       />
       <UIImg v-else class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
     </template>
-    <UIBlockItemTitle size="medium" :title="gen.name">{{ gen.name }}</UIBlockItemTitle>
+    <UIBlockItemTitle :title="gen.name">{{ gen.name }}</UIBlockItemTitle>
     <CornerMenu v-if="active">
       <RenameMenuItem v-radar="{ name: 'rename', desc: 'Click to rename the animation' }" @click="emit('rename')" />
       <RemoveMenuItem v-radar="{ name: 'remove', desc: 'Click to remove the animation' }" @click="emit('remove')" />

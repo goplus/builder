@@ -67,7 +67,6 @@
           </slot>
         </UIMenu>
       </NavbarDropdown>
-
       <NavbarTutorials v-if="showTutorialsEntry" />
 
       <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
@@ -82,6 +81,19 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+      <template v-if="isOwnProject">
+        <UIButton
+          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+          class="mr-3 shrink-0 whitespace-nowrap"
+          type="white"
+          icon="publish"
+          :disabled="!isOnline"
+          @click="handlePublishProject"
+        >
+          {{ $t({ en: 'Publish', zh: '发布' }) }}
+        </UIButton>
+        <span aria-hidden="true" class="h-6 w-px shrink-0 bg-grey-1000/12"></span>
+      </template>
     </template>
   </NavbarWrapper>
 </template>
@@ -89,7 +101,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
+import { UIButton, UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useConfirmDialog, useMessage, UITag } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'

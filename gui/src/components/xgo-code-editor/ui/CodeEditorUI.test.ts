@@ -117,6 +117,46 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
+  it.each([false, true])('resizes the right sidebar within its limits (simpleMode=%s)', async (simpleMode) => {
+    const wrapper = shallowMount(CodeEditorUI, {
+      props: { codeFilePath: 'Cat.spx', simpleMode },
+      global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
+    })
+    let editorWidth = 736
+    Object.defineProperty(wrapper.element, 'clientWidth', { get: () => editorWidth })
+    const sidebar = wrapper.get<HTMLElement>('aside[style]')
+    const handle = wrapper.get('.cursor-col-resize')
+    const width = () => sidebar.element.style.flexBasis
+    expect(wrapper.element.lastElementChild).toBe(sidebar.element)
+    expect(handle.classes()).toContain('-left-1.75')
+    expect(width()).toBe('280px')
+
+    async function dragBy(pixels: number) {
+      const startX = 400
+      await handle.trigger('mousedown', { clientX: startX })
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: startX + pixels }))
+      window.dispatchEvent(new MouseEvent('mouseup'))
+      // Wait for the chosen width to reach the sidebar.
+      await nextTick()
+    }
+
+    // Wait for the mounted resize handle to register its mouse listener.
+    await nextTick()
+    await dragBy(-96)
+    expect(width()).toBe('376px')
+    editorWidth = 400
+    window.dispatchEvent(new Event('resize'))
+    // Give any window resize listeners a chance to update the layout.
+    await nextTick()
+    expect(width()).toBe('376px')
+    expect(wrapper.find('.cursor-col-resize').exists()).toBe(true)
+    await dragBy(-100)
+    expect(width()).toBe('200px')
+    await dragBy(100)
+    expect(width()).toBe('160px')
+    wrapper.unmount()
+  })
+
   it.each([false, true])(
     'hides only completed empty results and restores the sidebar (simpleMode=%s)',
     async (simpleMode) => {
