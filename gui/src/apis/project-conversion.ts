@@ -6,11 +6,9 @@ import { client } from './common'
 // Match the archive limit enforced by sb2xbp's WASM reader (scratch.MaxExpanded).
 const maxArchiveSize = 1024 ** 3
 
-sb2xbp.setup({
-  convertWithManifest(form, signal) {
-    return client.postBinary('/project-conversions/with-manifest', form, { signal, timeout: 60_000 })
-  }
-})
+export function convertWithManifest(form: FormData, signal?: AbortSignal) {
+  return client.postBinary('/project-conversions/with-manifest', form, { signal, timeout: 60_000 })
+}
 
 export function prefetchScratchConverter() {
   return sb2xbp.preload().catch(capture)

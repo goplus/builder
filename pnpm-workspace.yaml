@@ -5,4 +5,4 @@ allowBuilds:
   vue-demi: true
 minimumReleaseAgeExclude:
   - '@xgo-pkgs/spx'
-  - '@xgo-pkgs/sb2xbp@1.0.4'
+  - '@xgo-pkgs/sb2xbp'
