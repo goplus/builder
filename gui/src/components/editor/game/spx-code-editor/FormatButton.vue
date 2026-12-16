@@ -1,16 +1,21 @@
 <template>
-  <UIButton
-    v-radar="{ name: 'format-button', desc: 'Click to format the code' }"
-    type="white"
-    :loading="handleFormat.isLoading.value"
-    @click="handleFormat.fn"
-  >
+  <UITooltip placement="top-end">
+    <template #trigger>
+      <UIButton
+        v-radar="{ name: 'format-button', desc: 'Click to format the code' }"
+        type="neutral"
+        :loading="handleFormat.isLoading.value"
+        @click="handleFormat.fn"
+      >
+        {{ $t({ en: 'Format', zh: '格式化' }) }}
+      </UIButton>
+    </template>
     {{ $t({ en: 'Format', zh: '格式化' }) }}
-  </UIButton>
+  </UITooltip>
 </template>
 
 <script setup lang="ts">
-import { UIButton } from '@/components/ui'
+import { UIButton, UITooltip } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { getTextDocumentId, useCodeEditor } from '@/components/xgo-code-editor'
 import { useEditorCtx } from '../EditorContextProvider.vue'

@@ -39,7 +39,7 @@ describe('Code Editor UI options', () => {
     })
     const dispose = vi.spyOn(CodeEditorUIController.prototype, 'dispose').mockImplementation(() => {})
     const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx', simpleMode: true },
+      props: { codeFilePath: 'Cat.spx', simpleMode: true, bottomInset: 80 },
       global: { plugins: [i18n], directives: { radar: {} } }
     })
     expect(wrapper.getComponent({ name: 'MonacoEditorComp' }).props('options').readOnlyMessage).toEqual({
@@ -55,6 +55,8 @@ describe('Code Editor UI options', () => {
     await flushPromises()
     const ui = attachUI.mock.calls.at(-1)![0] as CodeEditorUIController
     expect(editor.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ readOnly: false }))
+    await wrapper.setProps({ bottomInset: 160 })
+    expect(editor.updateOptions).toHaveBeenLastCalledWith(expect.objectContaining({ padding: { bottom: 160 } }))
     await wrapper.setProps({ readOnly: true })
     expect(ui.readOnly).toBe(true)
     expect(editor.updateOptions).toHaveBeenLastCalledWith(
@@ -117,6 +119,53 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
+  it('opens snippet categories from the header of the right sidebar in Normal Mode', async () => {
+    vi.spyOn(APIReferenceController.prototype, 'items', 'get').mockReturnValue(
+      Array.from(
+        { length: 20 },
+        (_, i) =>
+          ({
+            definition: { name: `move${i}` },
+            categories: [['motion', 'default']]
+          }) as APIReferenceItem
+      )
+    )
+    vi.spyOn(APIReferenceController.prototype, 'categoryViewInfos', 'get').mockReturnValue([
+      {
+        id: 'motion',
+        label: { en: 'Motion', zh: '运动' },
+        icon: '',
+        subCategories: [{ id: 'default', label: { en: 'Movement', zh: '移动' } }]
+      }
+    ])
+    const wrapper = shallowMount(CodeEditorUI, {
+      props: { codeFilePath: 'Cat.spx' },
+      global: {
+        plugins: [createI18n({ lang: 'en' })],
+        directives: { radar: {} },
+        stubs: {
+          APIReferenceUI: false,
+          APIReferenceCategorized: false,
+          APIReferenceHeader: false,
+          APIReferenceCategoryMenu: false,
+          UITooltip: { template: '<slot name="trigger" />' },
+          UIDropdown: { props: ['visible'], template: '<div><slot name="trigger" /><slot v-if="visible" /></div>' },
+          CategoryMenuPanel: { template: '<ul><slot /></ul>' }
+        }
+      }
+    })
+    const sidebar = wrapper.get('aside.order-3')
+    const titleRow = sidebar.get('h4').element.parentElement!
+    const menu = sidebar.getComponent({ name: 'APIReferenceCategoryMenu' })
+    const toggle = menu.get('button')
+    expect(titleRow.contains(toggle.element)).toBe(true)
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(menu.get('li button').text()).toBe('Motion')
+    wrapper.unmount()
+  })
+
   it.each([false, true])(
     'hides only completed empty results and restores the sidebar (simpleMode=%s)',
     async (simpleMode) => {
@@ -128,7 +177,7 @@ describe('API Reference layout', () => {
         props: { codeFilePath: 'Cat.spx', simpleMode },
         global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
       })
-      const sidebar = () => wrapper.find('aside[style]')
+      const sidebar = () => wrapper.find('aside[style*="flex-basis"]')
       const handle = () => wrapper.find('.cursor-col-resize')
       expect(sidebar().exists()).toBe(true)
       expect(handle().exists()).toBe(true)

@@ -15,6 +15,7 @@ import { throttle } from 'lodash'
 import { type InjectionKey, inject, provide, ref, watchEffect, shallowRef, watch, computed } from 'vue'
 import { computedShallowReactive, untilNotNull, untilTaskScheduled } from '@/utils/utils'
 import { getCleanupSignal } from '@/utils/disposable'
+import { useContentSize } from '@/utils/dom'
 import { useRegisterLoading } from '@/utils/readiness'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { getXGoIdentifierNameTip, validateXGoIdentifierName } from '@/utils/xgo'
@@ -43,6 +44,7 @@ import { useUserLocalStorage } from '@/utils/user-storage'
 const props = withDefaults(
   defineProps<{
     codeFilePath: string
+    bottomInset?: number
     simpleMode?: boolean
     apiReferenceEnabled?: boolean
     readOnly?: boolean
@@ -50,6 +52,7 @@ const props = withDefaults(
   }>(),
   {
     apiReferenceEnabled: true,
+    bottomInset: 0,
     readOnlyMessage: () => ({ en: 'Cannot edit in read-only editor', zh: '无法在只读编辑器中编辑' })
   }
 )
@@ -103,6 +106,7 @@ const monacoEditorOptions = computed<monaco.editor.IStandaloneEditorConstruction
   fontSize: fontSize.value,
   wordWrap: wordWrap.value ? 'on' : 'off',
   contextmenu: false,
+  padding: { bottom: props.bottomInset ?? 0 },
   readOnly: props.readOnly ?? false,
   readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
 }))
@@ -111,6 +115,7 @@ const monacoEditorRef = shallowRef<MonacoEditor | null>(null)
 
 watchEffect(() => {
   monacoEditorRef.value?.updateOptions({
+    padding: { bottom: props.bottomInset ?? 0 },
     wordWrap: wordWrap.value ? 'on' : 'off',
     readOnly: props.readOnly ?? false,
     readOnlyMessage: { value: i18n.t(props.readOnlyMessage) }
@@ -225,11 +230,25 @@ const minSidebarWidth = 160 // px
 const minMonacoEditorWidth = 200 // px
 const codeEditorEl = ref<HTMLDivElement>()
 const resizeHandleEl = ref<HTMLDivElement>()
+const editorToolsEl = ref<HTMLElement | null>(null)
+const editorSize = useContentSize(() => codeEditorEl.value ?? null)
+const editorToolsSize = useContentSize(editorToolsEl)
 const sidebarWidth = useUserLocalStorage(
   props.simpleMode ? 'builder-simple-code-editor-sidebar-width' : 'spx-code-editor-sidebar-width',
   defaultSidebarWidth
 )
 const isResizing = ref(false)
+const maxSidebarWidth = computed(() =>
+  editorSize.value == null
+    ? defaultSidebarWidth
+    : Math.max(
+        0,
+        editorSize.value.width -
+          minMonacoEditorWidth -
+          (editorToolsSize.value == null ? 0 : editorToolsEl.value?.offsetWidth ?? 0)
+      )
+)
+const resolvedSidebarWidth = computed(() => Math.min(sidebarWidth.value, maxSidebarWidth.value))
 
 watchEffect((onCleanup) => {
   if (resizeHandleEl.value == null) return
@@ -241,7 +260,8 @@ watchEffect((onCleanup) => {
   }
   function handleMouseMove(e: MouseEvent) {
     const offset = e.clientX - resizing.initialClientX
-    sidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
+    const width = resizing.initialWidth + (props.simpleMode ? offset : -offset)
+    sidebarWidth.value = Math.min(Math.max(minSidebarWidth, width), resizing.maxWidth)
   }
   function endResizing() {
     isResizing.value = false
@@ -251,11 +271,13 @@ watchEffect((onCleanup) => {
   resizeHandleEl.value.addEventListener(
     'mousedown',
     (e) => {
+      if (e.button !== 0) return
+      e.preventDefault()
       isResizing.value = true
       resizing = {
         initialClientX: e.clientX,
-        initialWidth: sidebarWidth.value,
-        maxWidth: codeEditorEl.value!.clientWidth - minMonacoEditorWidth
+        initialWidth: resolvedSidebarWidth.value,
+        maxWidth: maxSidebarWidth.value
       }
       window.addEventListener('mousemove', handleMouseMove)
       window.addEventListener('mouseup', endResizing)
@@ -293,8 +315,9 @@ providePopupContainer(codeEditorEl)
   >
     <aside
       v-if="apiReferenceVisible"
-      class="relative flex min-h-0 min-w-0 flex-none flex-col border-r border-r-dividing-line-2"
-      :style="{ flexBasis: `${sidebarWidth}px` }"
+      class="relative flex min-h-0 min-w-0 flex-none flex-col"
+      :class="simpleMode ? 'border-r border-r-dividing-line-2' : 'order-3 border-l border-l-dividing-line-2'"
+      :style="{ flexBasis: `${resolvedSidebarWidth}px` }"
     >
       <APIReferenceUI
         class="flex-[1_1_0]"
@@ -307,9 +330,13 @@ providePopupContainer(codeEditorEl)
       v-if="apiReferenceVisible"
       ref="resizeHandleEl"
       v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
-      class="absolute z-10 -ml-1.75 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
-      :class="{ 'bg-black/10': isResizing }"
-      :style="{ left: `${sidebarWidth}px` }"
+      class="absolute z-10 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
+      :class="{
+        'bg-black/10': isResizing,
+        '-translate-x-1/2': simpleMode,
+        'translate-x-1/2': !simpleMode
+      }"
+      :style="simpleMode ? { left: `${resolvedSidebarWidth}px` } : { right: `${resolvedSidebarWidth}px` }"
     ></div>
     <MonacoEditorComp
       v-radar="{ name: 'code-text-editor', desc: 'Text editor for code' }"
@@ -330,7 +357,12 @@ providePopupContainer(codeEditorEl)
     <InlayHintUI :controller="uiRef.inlayHintController" />
     <DropIndicatorUI :controller="uiRef.dropIndicatorController" />
     <ExecutionLocationUI v-if="props.simpleMode" />
-    <aside v-if="!simpleMode" class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3">
+    <aside
+      v-if="!simpleMode"
+      ref="editorToolsEl"
+      class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3"
+      :style="{ paddingBottom: `calc(0.75rem + ${bottomInset}px)` }"
+    >
       <DocumentTabs class="min-h-0 flex-[0_1_auto]" />
       <CodeEditorSettings v-model:word-wrap="wordWrap" @in="zoomIn" @out="zoomOut" @reset="zoomReset" />
     </aside>

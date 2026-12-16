@@ -103,6 +103,7 @@ const handleAskCopilot = useMessageHandle(
       v-if="completedSearch != null && count > 0"
       ref="listElement"
       class="relative flex min-h-0 flex-col overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"
+      style="padding-bottom: calc(0.75rem + var(--editor-console-safe-area, 0px))"
     >
       <APIReferenceListContent :data="completedSearch" compact>
         <template #default="{ item }">

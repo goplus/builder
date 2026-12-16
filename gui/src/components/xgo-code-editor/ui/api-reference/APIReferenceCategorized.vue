@@ -164,6 +164,7 @@ function scrollToCategory(id: string) {
       <ul
         ref="browseListRef"
         class="relative min-h-0 flex-[1_1_0] min-w-0 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"
+        style="padding-bottom: calc(0.75rem + var(--editor-console-safe-area, 0px))"
       >
         <APIReferenceListContent :data="renderedBrowseData">
           <template #default="{ item }">
