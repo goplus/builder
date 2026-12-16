@@ -4852,6 +4852,8 @@ paths:
         | `generateAnimationVideo` | Generate animation video |
         | `extractVideoFrames` | Extract frames from video |
         | `generateBackdrop` | Generate backdrop image |
+        | `generateSound` | Generate sound effects or background music |
+        | `generateSpeech` | Generate character voiceover or speech audio |
 
         Each task consumes quota from the authenticated user's AIGC allowance based on the task type.
       requestBody:
@@ -5004,6 +5006,67 @@ paths:
                           default: 1
                           examples:
                             - 4
+                - title: generateSound
+                  type: object
+                  required:
+                    - type
+                    - parameters
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - generateSound
+                    parameters:
+                      description: Parameters for sound effect or background music generation.
+                      type: object
+                      required:
+                        - settings
+                      properties:
+                        settings:
+                          description: Sound settings. `description` must be a non-blank string.
+                          allOf:
+                            - $ref: "#/components/schemas/AIGCSoundSettings"
+                            - type: object
+                              required:
+                                - description
+                              properties:
+                                description:
+                                  minLength: 1
+                                  pattern: "\\S"
+                        n:
+                          description: Number of audio takes to generate.
+                          type: integer
+                          minimum: 1
+                          maximum: 4
+                          default: 1
+                          examples:
+                            - 4
+                - title: generateSpeech
+                  type: object
+                  required:
+                    - type
+                    - parameters
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - generateSpeech
+                    parameters:
+                      description: Parameters for speech / character voiceover generation.
+                      type: object
+                      required:
+                        - settings
+                      properties:
+                        settings:
+                          $ref: "#/components/schemas/AIGCSpeechSettings"
+                        n:
+                          description: Number of audio takes to generate.
+                          type: integer
+                          minimum: 1
+                          maximum: 4
+                          default: 1
+                          examples:
+                            - 1
       responses:
         "202":
           description: Task accepted and queued for processing.
@@ -5432,6 +5495,16 @@ paths:
                     properties:
                       settings:
                         $ref: "#/components/schemas/AIGCBackdropSettings"
+                - if:
+                    required:
+                      - assetType
+                    properties:
+                      assetType:
+                        const: sound
+                  then:
+                    properties:
+                      settings:
+                        $ref: "#/components/schemas/AIGCSoundSettings"
               properties:
                 assetType:
                   description: Type of asset to enrich settings for.
@@ -5441,6 +5514,7 @@ paths:
                     - costume
                     - animation
                     - backdrop
+                    - sound
                 input:
                   description: User's text description of the asset.
                   type: string
@@ -5477,6 +5551,7 @@ paths:
                   - $ref: "#/components/schemas/AIGCCostumeSettings"
                   - $ref: "#/components/schemas/AIGCAnimationSettings"
                   - $ref: "#/components/schemas/AIGCBackdropSettings"
+                  - $ref: "#/components/schemas/AIGCSoundSettings"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -10288,6 +10363,8 @@ components:
             - generateAnimationVideo
             - extractVideoFrames
             - generateBackdrop
+            - generateSound
+            - generateSpeech
           examples:
             - removeBackground
         status:
@@ -10352,6 +10429,28 @@ components:
               properties:
                 imageUrls:
                   description: Universal URLs of the generated backdrop images (e.g. kodo://bucket/key).
+                  type: array
+                  items:
+                    type: string
+                    format: uri
+            - title: generateSound
+              type: object
+              required:
+                - audioUrls
+              properties:
+                audioUrls:
+                  description: Universal URLs of the generated audio files (e.g. kodo://bucket/key).
+                  type: array
+                  items:
+                    type: string
+                    format: uri
+            - title: generateSpeech
+              type: object
+              required:
+                - audioUrls
+              properties:
+                audioUrls:
+                  description: Universal URLs of the generated speech audio files (e.g. kodo://bucket/key).
                   type: array
                   items:
                     type: string
@@ -10584,6 +10683,87 @@ components:
               enum:
                 - ui
                 - unspecified
+
+    AIGCSoundSettings:
+      description: Settings for sound asset enrichment and sound effect / music generation.
+      allOf:
+        - $ref: "#/components/schemas/AIGCAssetBaseSettings"
+        - type: object
+          properties:
+            description:
+              description: Acoustic description of the sound or music (required and non-blank for `generateSound`, max 1000 Unicode code points).
+              type: string
+              maxLength: 1000
+              examples:
+                - Crisp metallic coin pickup chime with an upbeat rising tail.
+            category:
+              description: Sound category.
+              type: string
+              enum:
+                - effect
+                - music
+                - unspecified
+              examples:
+                - effect
+            duration:
+              description: "Optional target duration in seconds (`effect`: 1-10s, `music`: 5-30s, `unspecified`: 1-30s)."
+              type: number
+              minimum: 1
+              maximum: 30
+              examples:
+                - 3
+
+    AIGCSpeechSettings:
+      description: Settings for generating character voiceover / speech audio.
+      type: object
+      required:
+        - text
+      properties:
+        text:
+          description: Non-blank speech lines to synthesize (max 1000 Unicode code points).
+          type: string
+          minLength: 1
+          maxLength: 1000
+          pattern: "\\S"
+          examples:
+            - Hello adventurer, welcome to the village!
+        voice:
+          description: Optional semantic speech voice identifier.
+          type: string
+          enum:
+            - deep-male
+            - sunny-youth
+            - crisp-youth
+            - steady-uncle
+            - gentle-female
+            - lively-female
+            - warm-female
+            - sweet-girl
+            - playful-boy
+            - sweet-child
+            - sunny-boy
+            - lively-kid
+          default: gentle-female
+          examples:
+            - gentle-female
+        speed:
+          description: Optional speaking rate multiplier.
+          type: number
+          minimum: 0.5
+          maximum: 2
+          default: 1
+          examples:
+            - 1
+        tone:
+          description: Optional delivery tone.
+          type: string
+          enum:
+            - happy
+            - angry
+            - sad
+            - calm
+          examples:
+            - happy
 
     Feedback:
       description: Problem report submitted by a user.
