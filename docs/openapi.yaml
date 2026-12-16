@@ -5023,7 +5023,7 @@ paths:
                         - settings
                       properties:
                         settings:
-                          description: Sound settings. `description` must be a non-blank string.
+                          description: Sound settings with a required non-blank description.
                           allOf:
                             - $ref: "#/components/schemas/AIGCSoundSettings"
                             - type: object
@@ -5033,7 +5033,7 @@ paths:
                                 description:
                                   pattern: "\\S"
                         n:
-                          description: Number of audio takes to generate (each take yields one entry in `audioUrls`).
+                          description: Number of sound audio files to generate.
                           type: integer
                           minimum: 1
                           maximum: 4
@@ -5051,7 +5051,7 @@ paths:
                       enum:
                         - generateSpeech
                     parameters:
-                      description: Parameters for speech / character voiceover generation.
+                      description: Parameters for speech or character voiceover generation.
                       type: object
                       required:
                         - settings
@@ -5059,7 +5059,7 @@ paths:
                         settings:
                           $ref: "#/components/schemas/AIGCSpeechSettings"
                         n:
-                          description: Number of audio takes to generate (each take yields one entry in `audioUrls`).
+                          description: Number of speech audio files to generate.
                           type: integer
                           minimum: 1
                           maximum: 4
@@ -10438,7 +10438,7 @@ components:
                 - audioUrls
               properties:
                 audioUrls:
-                  description: Universal URLs of the generated audio files (e.g. kodo://bucket/key).
+                  description: Universal URLs of the generated sound audio files (e.g. kodo://bucket/key).
                   type: array
                   items:
                     type: string
@@ -10684,19 +10684,19 @@ components:
                 - unspecified
 
     AIGCSoundSettings:
-      description: Settings for sound asset enrichment and sound effect / music generation.
+      description: Settings for generating a sound asset.
       allOf:
         - $ref: "#/components/schemas/AIGCAssetBaseSettings"
         - type: object
           properties:
             description:
-              description: Acoustic description of the sound or music (required and non-blank for `generateSound`, max 1000 Unicode code points).
+              description: Description of the sound or music (max 1000 Unicode code points).
               type: string
               maxLength: 1000
               examples:
                 - Crisp metallic coin pickup chime with an upbeat rising tail.
             category:
-              description: Sound generation category (distinct from asset-library SoundCategory; defaults to `unspecified` when omitted).
+              description: Sound category.
               type: string
               enum:
                 - effect
@@ -10706,7 +10706,7 @@ components:
               examples:
                 - effect
             duration:
-              description: "Optional target duration in milliseconds (`effect`: 1000-10000, `music`: 5000-30000, `unspecified`: 1000-30000)."
+              description: "Target duration in milliseconds (effect: 1000-10000, music: 5000-30000, unspecified: 1000-30000)."
               type: integer
               minimum: 1000
               maximum: 30000
@@ -10736,20 +10736,20 @@ components:
                 maximum: 30000
 
     AIGCSpeechSettings:
-      description: Settings for one-shot character voiceover / speech synthesis (`generateSpeech`). Intentionally standalone and not part of asset settings enrichment.
+      description: Settings for generating character voiceover or speech audio.
       type: object
       required:
         - text
       properties:
         text:
-          description: Non-blank speech lines to synthesize (max 1000 Unicode code points).
+          description: Speech text to synthesize (max 1000 Unicode code points).
           type: string
           maxLength: 1000
           pattern: "\\S"
           examples:
             - Hello adventurer, welcome to the village!
         voice:
-          description: Optional semantic speech voice identifier.
+          description: Speech voice identifier.
           type: string
           enum:
             - deep-male
@@ -10768,7 +10768,7 @@ components:
           examples:
             - gentle-female
         speed:
-          description: Optional speaking rate multiplier.
+          description: Speaking rate multiplier.
           type: number
           minimum: 0.5
           maximum: 2
@@ -10776,7 +10776,7 @@ components:
           examples:
             - 1
         tone:
-          description: Optional delivery tone.
+          description: Speech delivery tone.
           type: string
           enum:
             - happy
