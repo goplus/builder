@@ -2,7 +2,7 @@ import { effectScope, ref, shallowRef, toValue, type WatchSource } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
 import type { OpenView } from '../course-views'
@@ -39,7 +39,7 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.loadFiles(makeFiles())
   project.setMetadata({ id: '2337', displayName: 'Move Lita to Mushroom' })
   return project
@@ -59,7 +59,7 @@ function preloadedSkills() {
 
 /** Run the composable in its own scope, as a mounted component would. */
 function runInScope(
-  project: PlaygroundCourseProject,
+  project: PlaygroundLessonProject,
   open: WatchSource<OpenView>,
   isPreviewing: WatchSource<boolean> = () => false
 ) {

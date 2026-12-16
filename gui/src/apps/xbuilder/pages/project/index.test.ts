@@ -28,7 +28,7 @@ describe('community project', () => {
       expect(wrapper.find('nav').exists()).toBe(true)
       expect(loadingArea.childElementCount).toBe(0)
 
-      finishProject({ ...makeProject('lesson'), type: projectApis.ProjectType.GuidedCourse })
+      finishProject({ ...makeProject('lesson'), type: projectApis.ProjectType.GuidedLesson })
       await vi.waitFor(() => expect(loadingComponent).toHaveBeenCalled())
       expect(wrapper.get(loading).element).toBe(loadingArea)
 
@@ -164,7 +164,7 @@ describe('community project', () => {
     await vi.waitFor(() => expect(like.classes()).not.toContain('text-red-main!'))
   })
 
-  it.each([projectApis.ProjectType.GuidedCourse, projectApis.ProjectType.PlaygroundCourse])(
+  it.each([projectApis.ProjectType.GuidedLesson, projectApis.ProjectType.PlaygroundLesson])(
     'shows the current title and published cover of a %s and links to learning',
     async (type) => {
       await signIn()

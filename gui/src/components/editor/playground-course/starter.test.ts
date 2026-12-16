@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { fromConfig, toText, type Files } from '@/models/common/file'
-import { configFilePath, mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { configFilePath, mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { createStarterCourseFiles } from './starter'
 
 /** The smallest SPX project that loads, standing in for the default project the app builds. */
@@ -13,7 +13,7 @@ describe('createStarterCourseFiles', () => {
   it('produces a course the editor can open', async () => {
     const files = createStarterCourseFiles(projectFiles())
 
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     await project.loadFiles(files)
 
     expect(project.config).toEqual({

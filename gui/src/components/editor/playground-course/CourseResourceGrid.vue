@@ -22,10 +22,10 @@ import { useI18n } from '@/utils/i18n'
 import { stripExt } from '@/utils/path'
 import { selectFilesWithUploadLimit } from '@/models/common/cloud'
 import { fromNativeFile } from '@/models/common/file'
-import { validateImageName, validateVideoName } from '@/models/playground-course/asset-name'
-import { Image } from '@/models/playground-course/image'
-import { Video } from '@/models/playground-course/video'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { validateImageName, validateVideoName } from '@/models/playground-lesson/asset-name'
+import { Image } from '@/models/playground-lesson/image'
+import { Video } from '@/models/playground-lesson/video'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { History } from '@/components/editor/common/history'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { UIButton, UIEmpty, useConfirmDialog, useModal } from '@/components/ui'
@@ -35,7 +35,7 @@ import { getViewLabel, type ResourceView } from './course-views'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */
-  project: PlaygroundCourseProject
+  project: PlaygroundLessonProject
   /** Which resource view this is; it decides the type, the wording and the files accepted. */
   view: ResourceView
   /** The course's own history, which records every change made here. */

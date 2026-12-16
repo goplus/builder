@@ -36,7 +36,7 @@ function makeSeries(id: string, courses: string[], units: CourseSeries['units'] 
 
 const course = { id: '2345', owner: 'curator', name: 'lesson', displayName: 'New course' }
 const params: AddProjectParams = {
-  type: ProjectType.GuidedCourse,
+  type: ProjectType.GuidedLesson,
   visibility: Visibility.Private,
   name: course.name,
   displayName: course.displayName,

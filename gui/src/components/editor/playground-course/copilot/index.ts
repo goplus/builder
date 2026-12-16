@@ -3,7 +3,7 @@ import { Disposable } from '@/utils/disposable'
 import { useCopilot } from '@/components/copilot/context'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialCourse } from '@/components/copilot/skills/built-in'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { OpenView } from '../course-views'
 
 /**
@@ -24,7 +24,7 @@ function whileAuthoring(isAuthoring: WatchSource<boolean>, provider: ICopilotCon
 }
 
 class CourseContextProvider implements ICopilotContextProvider {
-  constructor(private project: WatchSource<PlaygroundCourseProject>) {}
+  constructor(private project: WatchSource<PlaygroundLessonProject>) {}
 
   provideContext(): string {
     const project = toValue(this.project)
@@ -43,7 +43,7 @@ Videos the course program can play by name: ${videos}.`
 
 /** The course program is what the author actually writes, so it is given in full rather than sampled around a cursor. */
 class CourseProgramContextProvider implements ICopilotContextProvider {
-  constructor(private project: WatchSource<PlaygroundCourseProject>) {}
+  constructor(private project: WatchSource<PlaygroundLessonProject>) {}
 
   provideContext(): string {
     const code = toValue(this.project).courseCode
@@ -85,7 +85,7 @@ The author is editing the course program.`
 
 /** Tell Copilot about the course being authored and preload the course-authoring skill, for the calling scope. */
 export function useCourseEditorCopilot(
-  project: WatchSource<PlaygroundCourseProject>,
+  project: WatchSource<PlaygroundLessonProject>,
   open: WatchSource<OpenView>,
   /** Providers are available while a course is loaded and being edited. */
   isAuthoring: WatchSource<boolean>

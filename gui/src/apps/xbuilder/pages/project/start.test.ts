@@ -19,7 +19,7 @@ describe('course start', () => {
       if (name !== project.name) return { ...makeProject(name), owner }
       return {
         ...project,
-        type: ProjectType.GuidedCourse,
+        type: ProjectType.GuidedLesson,
         files: files('/explore', 'Draft prompt'),
         latestRelease: {
           id: 'r1',
@@ -54,7 +54,7 @@ describe('course start', () => {
 
   it('starts Guided Copilot on the current page when the course has no entrypoint', async () => {
     await signIn()
-    const project = { ...makeProject('project-first-flight'), type: ProjectType.GuidedCourse }
+    const project = { ...makeProject('project-first-flight'), type: ProjectType.GuidedLesson }
     vi.mocked(projectApis.getProject).mockResolvedValue({
       ...project,
       files: {
@@ -76,7 +76,7 @@ describe('course start', () => {
     const course = {
       ...makeProject('project-first-flight'),
       id: 'first-flight',
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint: '/explore' })),
         'prompt.md': 'data:text/plain,Try%20Builder'

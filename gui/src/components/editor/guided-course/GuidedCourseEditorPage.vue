@@ -7,7 +7,7 @@ import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
-import { GuidedCourseProject } from '@/models/guided-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useSeries } from '@/stores/course-series'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
@@ -29,7 +29,7 @@ const projectQuery = useQueryV2({
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new GuidedCourseProject()
+    const project = new GuidedLessonProject()
     project.disposeOnSignal(signal)
     const editing = createEditing(project)
     editing.disposeOnSignal(signal)
@@ -79,7 +79,7 @@ usePageTitle(() => {
     { en: 'Course editor', zh: '课程编辑器' }
   ]
 })
-function validateGuidedCourseEntrypoint(value: string): LocaleMessage | null {
+function validateGuidedLessonEntrypoint(value: string): LocaleMessage | null {
   if (value === '') return { en: 'Enter a starting path', zh: '请输入起始地址' }
   if (value.startsWith('/')) {
     try {
@@ -92,7 +92,7 @@ function validateGuidedCourseEntrypoint(value: string): LocaleMessage | null {
 }
 
 const entrypointError = computed(() =>
-  project.value == null ? null : validateGuidedCourseEntrypoint(project.value.entrypoint)
+  project.value == null ? null : validateGuidedLessonEntrypoint(project.value.entrypoint)
 )
 </script>
 

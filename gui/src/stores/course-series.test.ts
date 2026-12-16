@@ -50,7 +50,7 @@ function coursesKey(seriesID: string, username: string | null = 'curator') {
 }
 
 function makeCourse(id: string): ProjectData {
-  return { ...makeProject(id), id, owner: 'curator', type: ProjectType.PlaygroundCourse }
+  return { ...makeProject(id), id, owner: 'curator', type: ProjectType.PlaygroundLesson }
 }
 
 function makeSeries(id: string, ids: string[]) {

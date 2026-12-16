@@ -6,7 +6,7 @@ import { createI18n } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { updateProject, Visibility, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
-import { GuidedCourseProject } from '@/models/guided-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import { Editing } from '@/components/editor/common/editing'
 
@@ -19,7 +19,7 @@ vi.mock('@/apis/project', async (original) => ({
   updateProject: vi.fn()
 }))
 function setup() {
-  const project = new GuidedCourseProject()
+  const project = new GuidedLessonProject()
   project.setMetadata({
     owner: 'alice',
     name: 'lesson',

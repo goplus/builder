@@ -6,7 +6,7 @@ import { extname, join, resolve } from '@/utils/path'
 import { fromConfig, listDirs, toConfig, type File, type Files } from '@/models/common/file'
 
 import { validateImageName } from './asset-name'
-import type { PlaygroundCourseProject } from './project'
+import type { PlaygroundLessonProject } from './project'
 
 export type ImageInits = {
   id?: string
@@ -32,8 +32,8 @@ export class Image {
   id: string
 
   /** Owning course, or null while the resource is detached. */
-  _project: PlaygroundCourseProject | null = null
-  setProject(project: PlaygroundCourseProject | null) {
+  _project: PlaygroundLessonProject | null = null
+  setProject(project: PlaygroundLessonProject | null) {
     this._project = project
   }
 

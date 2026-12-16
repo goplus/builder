@@ -5,7 +5,7 @@ import { getValidName } from '@/models/common/name'
 
 import type { Video } from './video'
 import type { Image } from './image'
-import type { PlaygroundCourseProject } from './project'
+import type { PlaygroundLessonProject } from './project'
 
 const assetNameMaxLength = 100
 
@@ -21,7 +21,7 @@ function validateAssetName(name: string): LocaleMessage | null {
   return validatePathSegment(name) ?? null
 }
 
-export function validateVideoName(name: string, project: PlaygroundCourseProject | null): LocaleMessage | null {
+export function validateVideoName(name: string, project: PlaygroundLessonProject | null): LocaleMessage | null {
   const err = validateAssetName(name)
   if (err != null) return err
   if (project?.videos.some((video) => video.name === name)) {
@@ -38,7 +38,7 @@ export function ensureValidVideoName(name: string, videos: readonly Video[]) {
   )
 }
 
-export function validateImageName(name: string, project: PlaygroundCourseProject | null): LocaleMessage | null {
+export function validateImageName(name: string, project: PlaygroundLessonProject | null): LocaleMessage | null {
   const err = validateAssetName(name)
   if (err != null) return err
   if (project?.images.some((image) => image.name === name)) {

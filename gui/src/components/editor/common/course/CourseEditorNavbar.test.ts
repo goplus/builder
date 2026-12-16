@@ -9,8 +9,8 @@ import { createProjectRelease } from '@/apis/project-release'
 import * as cloud from '@/models/common/cloud'
 import { fromConfig, fromText, toConfig } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
-import { GuidedCourseProject } from '@/models/guided-course/project'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Editing, SavingState } from '@/components/editor/common/editing'
 import { History } from '@/components/editor/common/history'
 import { useUnpublishProject } from '@/components/project/common'
@@ -57,7 +57,7 @@ describe('course draft persistence', () => {
   })
   afterEach(() => vi.resetAllMocks())
 
-  function openDraft(project: GuidedCourseProject | PlaygroundCourseProject, scope: ReturnType<typeof effectScope>) {
+  function openDraft(project: GuidedLessonProject | PlaygroundLessonProject, scope: ReturnType<typeof effectScope>) {
     return scope.run(() => {
       const editing = new Editing(
         project,
@@ -74,7 +74,7 @@ describe('course draft persistence', () => {
   }
 
   function setup(visibility: Visibility) {
-    const project = new GuidedCourseProject()
+    const project = new GuidedLessonProject()
     project.setEntrypoint('/tutorials')
     project.setMetadata({
       owner: 'alice',
@@ -101,7 +101,7 @@ describe('course draft persistence', () => {
     { result: 'available', dimensions: { width: 640, height: 360 } },
     { result: 'unavailable', dimensions: null }
   ])('autosaves an existing Playground video when its dimensions are $result', async ({ dimensions }) => {
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     const scope = effectScope()
     const manifestPath = 'assets/videos/intro/index.json'
     const manifest = { path: 'video.mp4', builder_id: 'intro' }
@@ -450,13 +450,13 @@ describe('course draft persistence', () => {
     try {
       project.setPrompt('Unsaved work')
       project.setMetadata({ displayName: 'Original', description: 'Original summary', releaseCount: 3 })
-      const info = { displayName: 'Imported', type: ProjectType.GuidedCourse }
+      const info = { displayName: 'Imported', type: ProjectType.GuidedLesson }
       const validFiles = {
         'index.json': fromConfig('index.json', { entrypoint: '/' }),
         'prompt.md': fromText('prompt.md', 'Imported prompt')
       }
       const wrongType = await xbpHelpers.save({
-        metadata: { ...info, type: ProjectType.PlaygroundCourse },
+        metadata: { ...info, type: ProjectType.PlaygroundLesson },
         files: validFiles
       })
       await expect(replaceProjectFromXbp(project, editing, wrongType, history)).rejects.toThrow('same project type')
@@ -498,7 +498,7 @@ describe('course draft persistence', () => {
   })
 
   it('records a Playground import in the existing file history', async () => {
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     const scope = effectScope()
     try {
       const files = createStarterCourseFiles({ 'assets/index.json': fromConfig('index.json', {}) })
@@ -512,7 +512,7 @@ describe('course draft persistence', () => {
         project.setCourseCode(editedCode)
       })
       const file = await xbpHelpers.save({
-        metadata: { type: ProjectType.PlaygroundCourse },
+        metadata: { type: ProjectType.PlaygroundLesson },
         files: { ...files, 'main_course.gox': fromText('main_course.gox', importedCode) }
       })
 

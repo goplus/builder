@@ -4,7 +4,7 @@ import { defineComponent, h, ref, shallowRef } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { fromConfig, fromText } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import {
   getTextDocumentId,
   loadMonaco,
@@ -23,7 +23,7 @@ vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
 }))
 
 async function createProject() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.loadFiles({
     'index.json': fromConfig('index.json', {
       project: { type: 'spx', root: 'project' },

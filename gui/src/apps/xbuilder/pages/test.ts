@@ -369,9 +369,9 @@ export function setupPageTests() {
         ...makeProject('project-first-flight'),
         id: 'first-flight',
         displayName: 'First flight',
-        type: ProjectType.GuidedCourse
+        type: ProjectType.GuidedLesson
       },
-      { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedCourse }
+      { ...makeProject('project-landing'), id: 'landing', displayName: 'Landing', type: ProjectType.GuidedLesson }
     ])
   })
 }

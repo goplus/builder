@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ProjectExtraSettingsSource } from '@/apis/project'
 import { GameProject } from '../game/project'
 import { Sound } from '../game/sound'
-import { GuidedCourseProject } from '../guided-course/project'
-import { PlaygroundCourseProject } from '../playground-course/project'
+import { GuidedLessonProject } from '../guided-lesson/project'
+import { PlaygroundLessonProject } from '../playground-lesson/project'
 import { fromText } from './file'
 import { localHelpers } from './local'
 
@@ -39,7 +39,7 @@ describe.each([
   [
     'Guided Course',
     () => {
-      const project = new GuidedCourseProject()
+      const project = new GuidedLessonProject()
       project.setPrompt('Guide the learner.')
       return project
     }
@@ -47,7 +47,7 @@ describe.each([
   [
     'Playground Course',
     () => {
-      const project = new PlaygroundCourseProject()
+      const project = new PlaygroundLessonProject()
       project.setCourseCode('onStart => {}')
       return project
     }

@@ -21,7 +21,7 @@ vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() })
 function archive(): SeriesArchive {
   return {
     series: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
-    courses: [{ project: { metadata: { type: ProjectType.GuidedCourse }, files: {} } }],
+    courses: [{ project: { metadata: { type: ProjectType.GuidedLesson }, files: {} } }],
     units: [{ title: 'Basics', courseCount: 1 }],
     projects: []
   }
@@ -49,7 +49,7 @@ function makeTarget(): SeriesWithCourses {
         owner: 'alice',
         name: 'old-course',
         displayName: 'Old course',
-        type: ProjectType.GuidedCourse,
+        type: ProjectType.GuidedLesson,
         thumbnail: '',
         createdAt: '',
         updatedAt: ''

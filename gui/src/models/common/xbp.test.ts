@@ -51,6 +51,14 @@ async function rewriteBuilderMetadata(
 }
 
 describe('save', () => {
+  it.each([
+    [ProjectType.GuidedLesson, 'guided-lesson'],
+    [ProjectType.PlaygroundLesson, 'playground-lesson']
+  ] as const)('round-trips the %s project type', async (type, expected) => {
+    const file = await save({ type }, {})
+    expect((await load(file)).metadata.type).toBe(expected)
+  })
+
   it('should get xbp file correctly', async () => {
     const project = makeProject('test')
     const { metadata, files } = await project.export()

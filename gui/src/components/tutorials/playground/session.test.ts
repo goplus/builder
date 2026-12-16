@@ -7,7 +7,7 @@ import { createReadinessScope } from '@/utils/readiness'
 import { ProgressReporter } from '@/utils/progress'
 import { DefaultException } from '@/utils/exception'
 import { Sprite } from '@/models/game/sprite'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
 import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
@@ -47,7 +47,7 @@ vi.mock('@/utils/xgoexec', async (importOriginal) => {
 })
 
 function makeProject() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   project.setMetadata({ displayName: 'Build a game' })
   project.config = {
     project: { type: 'spx', root: 'project' },

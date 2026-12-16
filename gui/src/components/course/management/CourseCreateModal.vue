@@ -4,7 +4,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind, CourseSeries } from '@/apis/course-series'
 import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
-import { GuidedCourseProject } from '@/models/guided-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { saveFile, saveFiles } from '@/models/common/cloud'
 import { useUpdateCourseSeries } from '@/stores/course-series'
 import { createStarterCourseFiles } from '@/components/editor/playground-course/starter'
@@ -66,7 +66,7 @@ const form = useForm({
 
 async function buildStarterContent(kind: CourseKind) {
   if (kind === 'guided') {
-    const project = new GuidedCourseProject()
+    const project = new GuidedLessonProject()
     try {
       project.setEntrypoint('/')
       return (await saveFiles(project.exportFiles())).fileCollection

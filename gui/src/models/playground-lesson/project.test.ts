@@ -4,7 +4,7 @@ import { ProjectType } from '@/apis/project'
 import type { PartialMetadata } from '@/models/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { Sprite } from '@/models/game/sprite'
-import { mainCourseFilePath, PlaygroundCourseProject } from './project'
+import { mainCourseFilePath, PlaygroundLessonProject } from './project'
 import { Image } from './image'
 import { Video } from './video'
 
@@ -12,7 +12,7 @@ function makeMetadata(): PartialMetadata {
   return {
     id: 'course-id',
     owner: 'teacher',
-    type: ProjectType.PlaygroundCourse,
+    type: ProjectType.PlaygroundLesson,
     displayName: 'Move Lita',
     thumbnail: null,
     createdAt: '2026-01-01T00:00:00Z',
@@ -42,12 +42,12 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.load({ metadata: makeMetadata(), files: makeFiles() })
   return project
 }
 
-describe('PlaygroundCourseProject', () => {
+describe('PlaygroundLessonProject', () => {
   it('loads course metadata, code, project, videos and images', async () => {
     const tutorial = await loadProject()
 
@@ -71,7 +71,7 @@ describe('PlaygroundCourseProject', () => {
     expect(await toText(files[mainCourseFilePath]!)).toBe('onStart => { showVideo "step-to" }')
     expect(await toConfig(files['project/assets/index.json']!)).toBeDefined()
 
-    const reloaded = new PlaygroundCourseProject()
+    const reloaded = new PlaygroundLessonProject()
     await reloaded.loadFiles(files)
     expect(reloaded.project.sprites.map((sprite) => sprite.name)).toEqual(['Lita'])
   })
@@ -87,10 +87,10 @@ describe('PlaygroundCourseProject', () => {
 
   it('keys the embedded SPX project by its Playground Course Project ID', async () => {
     const tutorial = await loadProject()
-    expect(tutorial.project.key).toBe(`playground-course:${makeMetadata().id}`)
+    expect(tutorial.project.key).toBe(`playground-lesson:${makeMetadata().id}`)
     tutorial.setMetadata({ displayName: 'Updated title' })
-    expect(tutorial.project.key).toBe(`playground-course:${makeMetadata().id}`)
-    expect(new PlaygroundCourseProject().project.key).toBeNull()
+    expect(tutorial.project.key).toBe(`playground-lesson:${makeMetadata().id}`)
+    expect(new PlaygroundLessonProject().project.key).toBeNull()
   })
 
   it('loads and exports metadata with files', async () => {
@@ -163,7 +163,7 @@ describe('PlaygroundCourseProject', () => {
     tutorial.images[0].setFile(fromText('map.jpg', 'jpg'))
     tutorial.addVideo(new Video('outro', fromText('outro.webm', 'outro')))
 
-    const reloaded = new PlaygroundCourseProject()
+    const reloaded = new PlaygroundLessonProject()
     await reloaded.loadFiles(tutorial.exportFiles())
 
     expect(reloaded.videos.map((v) => v.name).sort()).toEqual(['intro', 'outro'])
@@ -175,7 +175,7 @@ describe('PlaygroundCourseProject', () => {
     const files = makeFiles()
     files['notes.md'] = fromText('notes.md', 'notes')
     files['assets/texts/note/index.json'] = fromConfig('index.json', { path: 'note.txt' })
-    const tutorial = new PlaygroundCourseProject()
+    const tutorial = new PlaygroundLessonProject()
     await tutorial.load({ metadata: makeMetadata(), files })
 
     const exported = Object.keys(tutorial.exportFiles())

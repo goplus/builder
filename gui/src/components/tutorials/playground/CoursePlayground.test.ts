@@ -9,7 +9,7 @@ import { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Progress } from '@/utils/progress'
 import { createResolvedQueryRet, type QueryRet } from '@/utils/query'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
@@ -184,14 +184,14 @@ beforeEach(() => {
 })
 
 function makeCourseProject(displayName = 'Course') {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   project.setMetadata({ displayName })
   return project
 }
 
 function createProjectQueryRet(
-  project: PlaygroundCourseProject | null = makeCourseProject()
-): QueryRet<PlaygroundCourseProject> {
+  project: PlaygroundLessonProject | null = makeCourseProject()
+): QueryRet<PlaygroundLessonProject> {
   return {
     data: shallowRef(project),
     isLoading: ref(project == null),
@@ -253,7 +253,7 @@ describe('Playground project menu', () => {
       export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
     }
     const wrapper = mountPlayground(
-      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundCourseProject)
+      createProjectQueryRet({ ...makeCourseProject(), project } as unknown as PlaygroundLessonProject)
     )
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')

@@ -14,7 +14,7 @@ beforeEach(() => {
 })
 
 function makeCourse(id: string, displayName: string) {
-  return { ...makeProject('project-' + id), id, displayName, type: ProjectType.GuidedCourse }
+  return { ...makeProject('project-' + id), id, displayName, type: ProjectType.GuidedLesson }
 }
 
 function mockSeriesProjects(courses: ReturnType<typeof makeCourse>[]) {

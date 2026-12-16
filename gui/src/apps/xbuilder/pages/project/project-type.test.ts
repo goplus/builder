@@ -208,7 +208,7 @@ describe('editor project selection', () => {
     expect(getProject).toHaveBeenCalledOnce()
   })
 
-  it.each([ProjectType.GuidedCourse, ProjectType.PlaygroundCourse])(
+  it.each([ProjectType.GuidedLesson, ProjectType.PlaygroundLesson])(
     'keeps one startup screen for %s and retries a failed series load',
     async (type) => {
       await signIn()
@@ -225,7 +225,7 @@ describe('editor project selection', () => {
         displayName: 'First steps',
         type,
         files:
-          type === ProjectType.GuidedCourse
+          type === ProjectType.GuidedLesson
             ? {
                 'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
                 'prompt.md': 'data:text/plain,Hi'
@@ -269,7 +269,7 @@ describe('editor project selection', () => {
     await signIn()
     const course = {
       ...makeProject('lesson'),
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       files: {
         'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
         'prompt.md': 'data:text/plain,Cloud'
@@ -305,7 +305,7 @@ describe('editor project selection', () => {
     const course = {
       ...makeProject('lesson'),
       owner: 'bob',
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       visibility: Visibility.Public,
       files: {
         'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
@@ -351,7 +351,7 @@ describe('editor project selection', () => {
     const course = {
       ...makeProject('lesson'),
       owner: 'bob',
-      type: ProjectType.PlaygroundCourse,
+      type: ProjectType.PlaygroundLesson,
       visibility: Visibility.Public,
       files: {
         'index.json':
@@ -371,7 +371,7 @@ describe('editor project selection', () => {
     expect(updateProject).not.toHaveBeenCalled()
   })
 
-  it.each([ProjectType.GuidedCourse, ProjectType.PlaygroundCourse])(
+  it.each([ProjectType.GuidedLesson, ProjectType.PlaygroundLesson])(
     'switches between %s series members',
     async (type) => {
       await signIn()
@@ -380,7 +380,7 @@ describe('editor project selection', () => {
         id: name.replace('project-', ''),
         type,
         files:
-          type === ProjectType.GuidedCourse
+          type === ProjectType.GuidedLesson
             ? {
                 'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
                 'prompt.md': 'data:text/plain,prompt'
@@ -405,7 +405,7 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.find(trigger).exists()).toBe(true))
       const pathInput = () => wrapper.get<HTMLInputElement>('input[placeholder="/sprites/Lita/code"]')
       const undo = () => wrapper.get<HTMLButtonElement>('[aria-label="Undo button"]')
-      if (type === ProjectType.PlaygroundCourse) {
+      if (type === ProjectType.PlaygroundLesson) {
         await pathInput().setValue('/stage')
         await vi.waitFor(() => expect(undo().element.disabled).toBe(false))
       }
@@ -419,7 +419,7 @@ describe('editor project selection', () => {
       await vi.waitFor(() =>
         expect(router.currentRoute.value.fullPath).toBe('/editor/alice/project-landing?series=space')
       )
-      if (type === ProjectType.PlaygroundCourse) {
+      if (type === ProjectType.PlaygroundLesson) {
         await vi.waitFor(() => expect(pathInput().element.value).toBe(''))
         expect(undo().element.disabled).toBe(true)
       }
@@ -430,7 +430,7 @@ describe('editor project selection', () => {
     await signIn()
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('project-first-flight'),
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       files: {
         'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
         'prompt.md': 'data:text/plain,prompt'
@@ -453,7 +453,7 @@ describe('editor project selection', () => {
     await signIn()
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('lesson'),
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       files: {
         'index.json': 'data:application/json,%7B%22entrypoint%22%3A%22%2F%22%7D',
         'prompt.md': 'data:text/plain,prompt'
@@ -483,7 +483,7 @@ describe('editor project selection', () => {
     const course: ProjectData = {
       ...makeProject('first-flight'),
       displayName: 'First flight',
-      type: ProjectType.PlaygroundCourse,
+      type: ProjectType.PlaygroundLesson,
       thumbnail: initialCover,
       files: {
         'index.json':
@@ -576,7 +576,7 @@ describe('editor project selection', () => {
     await signIn()
     const course = {
       ...makeProject('lesson'),
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       visibility: Visibility.Private,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint: '/tutorials' })),
@@ -670,7 +670,7 @@ describe('editor project selection', () => {
     await signIn()
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('lesson'),
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify({ entrypoint: '/tutorials' })),
         'prompt.md': 'data:text/plain,Explore'
@@ -698,7 +698,7 @@ describe('editor project selection', () => {
     const config = { project: { type: 'spx', root: 'project' }, inEditorPath: '', copilotContext: '' }
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('lesson'),
-      type: ProjectType.PlaygroundCourse,
+      type: ProjectType.PlaygroundLesson,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify(config)),
         'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
@@ -758,11 +758,11 @@ describe('editor project selection', () => {
     expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('Imported')
   })
 
-  it.each([ProjectType.GuidedCourse, ProjectType.PlaygroundCourse] as const)(
+  it.each([ProjectType.GuidedLesson, ProjectType.PlaygroundLesson] as const)(
     'replaces and downloads the current %s draft as a single XBP',
     async (type) => {
       await signIn()
-      const guided = type === ProjectType.GuidedCourse
+      const guided = type === ProjectType.GuidedLesson
       const json = (value: unknown) => 'data:application/json,' + encodeURIComponent(JSON.stringify(value))
       const source: ProjectData = {
         ...makeProject('lesson'),

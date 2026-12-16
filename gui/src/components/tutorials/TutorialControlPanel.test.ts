@@ -68,7 +68,7 @@ vi.mock('@/components/ui', () => ({
 enableAutoUnmount(afterEach)
 
 function makeCourse(id: string): ProjectData {
-  return { ...makeProject(`project-${id}`), id, displayName: `Course ${id}`, type: ProjectType.GuidedCourse }
+  return { ...makeProject(`project-${id}`), id, displayName: `Course ${id}`, type: ProjectType.GuidedLesson }
 }
 
 function mountPanel(editingCourse: CourseIdentifier | null = null) {

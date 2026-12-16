@@ -9,7 +9,7 @@ import { ProjectType } from '@/apis/project'
 import { makeProject as makeProjectData } from '@/apis/project-test'
 import { cloudHelpers } from '@/models/common/cloud'
 import { fromConfig } from '@/models/common/file'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { provideCopilot } from '@/components/copilot/context'
 import { Copilot, RoundState } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
@@ -48,7 +48,7 @@ vi.mock('@/components/ui', async (original) => ({
 }))
 
 async function makeProject(id: string) {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   project.setMetadata({ id, name: id, displayName: id, owner: 'alice' })
   await project.loadFiles(createStarterCourseFiles({ 'assets/index.json': fromConfig('index.json', {}) }))
   onTestFinished(() => project.dispose())
@@ -58,7 +58,7 @@ async function makeProject(id: string) {
 function makeSeries(): CourseSeries {
   const courseProjects = ['first', 'second'].map((name) => ({
     ...makeProjectData(name),
-    type: ProjectType.PlaygroundCourse
+    type: ProjectType.PlaygroundLesson
   }))
   return {
     id: 'series',
@@ -89,11 +89,11 @@ function deferred<T>() {
 }
 
 async function mountPreview(
-  project: PlaygroundCourseProject,
+  project: PlaygroundLessonProject,
   series?: CourseSeries,
   copilot = new Copilot(new InMemorySkillRegistry())
 ) {
-  useCreateEditing.mockReturnValue((workingProject: PlaygroundCourseProject) => ({
+  useCreateEditing.mockReturnValue((workingProject: PlaygroundLessonProject) => ({
     loadProject: (projectData: Awaited<ReturnType<typeof cloudHelpers.load>>) => workingProject.load(projectData),
     startEditing: vi.fn(),
     dispose: vi.fn(),
@@ -279,7 +279,7 @@ describe('PlaygroundCourseEditorPage preview', () => {
     const preview = playground().props('projectQueryRet')
     const snapshot = preview.data.value!
     expect(router.currentRoute.value.path).toBe(previewPath + '/stage')
-    expect(snapshot).toBeInstanceOf(PlaygroundCourseProject)
+    expect(snapshot).toBeInstanceOf(PlaygroundLessonProject)
     expect(snapshot.courseCode).toBe(author.courseCode)
     expect(snapshot.project.stage.code).toBe('println "Draft"')
     snapshot.project.stage.setCode('println "Practice"')
@@ -380,9 +380,9 @@ describe('PlaygroundCourseEditorPage preview, entered again', () => {
 
   it('keeps the running preview when a snapshot it walked away from fails later', async () => {
     const first = await makeProject('first')
-    const abandoned = deferred<Awaited<ReturnType<PlaygroundCourseProject['export']>>>()
+    const abandoned = deferred<Awaited<ReturnType<PlaygroundLessonProject['export']>>>()
     // The first preview's snapshot hangs; the one after it is taken as usual.
-    const exportProject = vi.spyOn(PlaygroundCourseProject.prototype, 'export').mockReturnValueOnce(abandoned.promise)
+    const exportProject = vi.spyOn(PlaygroundLessonProject.prototype, 'export').mockReturnValueOnce(abandoned.promise)
     onTestFinished(() => exportProject.mockRestore())
     const { wrapper, playground, router, previewPath, click } = await mountPreview(first)
     await click('Back to editor')

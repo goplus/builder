@@ -50,9 +50,9 @@ async function getProjectEditorPageComponent(type: ProjectType) {
   switch (type) {
     case ProjectType.Game:
       return (await import('@/components/editor/game/GameEditorPage.vue')).default
-    case ProjectType.GuidedCourse:
+    case ProjectType.GuidedLesson:
       return (await import('@/components/editor/guided-course/GuidedCourseEditorPage.vue')).default
-    case ProjectType.PlaygroundCourse:
+    case ProjectType.PlaygroundLesson:
       return (await import('@/components/editor/playground-course/PlaygroundCourseEditorPage.vue')).default
     default:
       throw new Error(`Unsupported project type: ${type}`)

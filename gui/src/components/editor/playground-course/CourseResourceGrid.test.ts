@@ -6,8 +6,8 @@ import { readVideoDimensions } from '@/utils/video'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
-import { Video } from '@/models/playground-course/video'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { Video } from '@/models/playground-lesson/video'
 import { History } from '@/components/editor/common/history'
 import type { ResourceView } from './course-views'
 import CourseResourceGrid from './CourseResourceGrid.vue'
@@ -72,7 +72,7 @@ function makeFiles(): Files {
 
 /** The project and the history the Course Editor gives the page. */
 async function makeCourse() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.loadFiles(makeFiles())
   const history = new History(project)
   return { project, history }

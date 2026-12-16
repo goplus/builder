@@ -6,7 +6,7 @@ export type CompletionAction = 'continueEditing' | 'retry' | 'next' | 'exit'
 import { computed } from 'vue'
 
 import type { LocaleMessage } from '@/utils/i18n'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UIButton, UIImg, UIModal } from '@/components/ui'
 import CourseMarkdown from './CourseMarkdown.vue'
 
@@ -14,7 +14,7 @@ import successImg from './images/success.svg'
 
 const props = defineProps<{
   visible: boolean
-  course: PlaygroundCourseProject
+  course: PlaygroundLessonProject
   hasNextCourse: boolean
   feedback: string | null
   exitLabel: LocaleMessage

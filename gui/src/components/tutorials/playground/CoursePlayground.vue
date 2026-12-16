@@ -8,7 +8,7 @@ import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCopilot } from '@/components/copilot/context'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import type { ILocalCache } from '@/components/editor/common/editing'
@@ -24,7 +24,7 @@ import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
 import { PlaygroundCourseSession } from './session'
 
 const props = defineProps<{
-  projectQueryRet: QueryRet<PlaygroundCourseProject>
+  projectQueryRet: QueryRet<PlaygroundLessonProject>
   /** Navigation scoped to this Course Playground. */
   router: IScopedRouter
 }>()

@@ -26,7 +26,7 @@ function makeCourse(id: string, displayName: string): projectApis.ProjectData {
     ...makeProject(id),
     id,
     owner: 'alice',
-    type: projectApis.ProjectType.GuidedCourse,
+    type: projectApis.ProjectType.GuidedLesson,
     name: id,
     displayName,
     thumbnail: 'data:image/png;base64,',
@@ -222,7 +222,7 @@ describe('course management series page', () => {
     async (kind, thumbnail) => {
       const { setSeries, writes } = serveSeries()
       setSeries({ kind })
-      const type = kind === 'guided' ? projectApis.ProjectType.GuidedCourse : projectApis.ProjectType.PlaygroundCourse
+      const type = kind === 'guided' ? projectApis.ProjectType.GuidedLesson : projectApis.ProjectType.PlaygroundLesson
       const saveFiles = vi.spyOn(cloud, 'saveFiles').mockImplementation(async (files) => ({
         fileCollection: Object.fromEntries(Object.keys(files).map((path) => [path, 'data:text/plain,saved'])),
         fileCollectionHash: 'hash'
