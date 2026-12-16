@@ -79,19 +79,18 @@
     </template>
     <template #right>
       <EditorModeSwitch v-if="state != null" :state="state" />
-      <template v-if="isOwnProject">
-        <UIButton
-          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-          class="mr-3 shrink-0 whitespace-nowrap"
-          type="white"
-          icon="publish"
-          :disabled="!isOnline"
-          @click="handlePublishProject"
-        >
-          {{ $t({ en: 'Publish', zh: '发布' }) }}
-        </UIButton>
-        <span aria-hidden="true" class="h-6 w-px shrink-0 bg-grey-1000/12"></span>
-      </template>
+      <UIButton
+        v-if="isOwnProject"
+        v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+        class="mr-3 shrink-0 whitespace-nowrap"
+        type="white"
+        icon="publish"
+        :disabled="!isOnline"
+        @click="handlePublishProject"
+      >
+        {{ $t({ en: 'Publish', zh: '发布' }) }}
+      </UIButton>
+      <span v-if="signedIn.isSignedIn" aria-hidden="true" class="h-6 w-px shrink-0 bg-grey-1000/12 first:hidden"></span>
     </template>
   </NavbarWrapper>
 </template>

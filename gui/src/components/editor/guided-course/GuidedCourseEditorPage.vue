@@ -108,6 +108,7 @@ const entrypointError = computed(() =>
         <UIButton
           v-if="course != null"
           v-radar="{ name: 'preview-button', desc: 'Start the Guided course in the learner view' }"
+          class="mr-3"
           size="small"
           type="secondary"
           :loading="isStartingCourse"
