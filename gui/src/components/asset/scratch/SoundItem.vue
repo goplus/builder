@@ -3,7 +3,7 @@
     <template #player>
       <BlobSoundPlayer :blob="asset.blob" />
     </template>
-    <UICornerIcon v-show="selected" size="large" type="check" />
+    <UICornerIcon v-show="selected" type="check" />
   </UISoundItem>
 </template>
 <script setup lang="ts">

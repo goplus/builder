@@ -3,7 +3,7 @@
     <div class="icon-container mt-1 mb-1.5 h-9 w-9">
       <slot name="icon"></slot>
     </div>
-    <UIBlockItemTitle size="medium" :title="name">
+    <UIBlockItemTitle :title="name">
       {{ name }}
       <template v-if="visible === false" #suffix>
         <UIIcon class="cursor-auto text-grey-700" type="eyeOff" />

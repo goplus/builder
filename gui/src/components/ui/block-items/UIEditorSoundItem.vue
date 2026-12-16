@@ -3,7 +3,7 @@
     <div class="mt-1 mb-1.5 h-9 w-9">
       <slot name="player"></slot>
     </div>
-    <UIBlockItemTitle size="medium" :title="name">
+    <UIBlockItemTitle :title="name">
       {{ name }}
     </UIBlockItemTitle>
     <slot></slot>

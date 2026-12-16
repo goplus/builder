@@ -17,7 +17,7 @@ const emit = defineEmits<{
 <template>
   <UIDropdown trigger="click">
     <template #trigger>
-      <UICornerIcon size="large" type="more" />
+      <UICornerIcon type="more" />
     </template>
     <UIMenu>
       <UIMenuItem v-if="asset.visibility === Visibility.Private" @click="emit('publish')">

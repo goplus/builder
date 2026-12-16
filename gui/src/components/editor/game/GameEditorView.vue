@@ -12,13 +12,15 @@
         :code-file-path="selectedSprite.codeFilePath"
         :read-only="editorCtx.state.codeReadOnly"
         :read-only-message="editorCtx.state.codeReadOnlyReason"
-        api-reference-on-right
         simple-mode
-      />
-      <div class="z-10 flex flex-none items-center justify-end gap-4 pr-3 pb-4">
-        <div ref="simpleControlsAnchor"></div>
-        <DockedCopilotUI />
-      </div>
+      >
+        <template #footer>
+          <div class="z-10 flex flex-none items-center justify-end gap-4 pr-3 pb-4">
+            <div ref="simpleControlsAnchor"></div>
+            <DockedCopilotUI />
+          </div>
+        </template>
+      </CodeEditorUI>
     </UICard>
     <EditorPlaceholder v-else />
   </template>

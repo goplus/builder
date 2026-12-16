@@ -117,25 +117,24 @@ describe('Code Editor UI options', () => {
 })
 
 describe('API Reference layout', () => {
-  it.each(['left', 'right'] as const)('uses the existing drag limits on the %s side', async (side) => {
-    const onRight = side === 'right'
+  it.each([false, true])('resizes the right sidebar within its limits (simpleMode=%s)', async (simpleMode) => {
     const wrapper = shallowMount(CodeEditorUI, {
-      props: { codeFilePath: 'Cat.spx', apiReferenceOnRight: onRight },
+      props: { codeFilePath: 'Cat.spx', simpleMode },
       global: { plugins: [createI18n({ lang: 'en' })], directives: { radar: {} } }
     })
     let editorWidth = 736
     Object.defineProperty(wrapper.element, 'clientWidth', { get: () => editorWidth })
-    const sidebar = wrapper.get('aside')
+    const sidebar = wrapper.get<HTMLElement>('aside[style]')
     const handle = wrapper.get('.cursor-col-resize')
     const width = () => sidebar.element.style.flexBasis
-    expect(sidebar.classes().includes('order-last')).toBe(onRight)
-    expect(handle.classes()).toContain(onRight ? '-left-1.75' : '-right-1.75')
+    expect(wrapper.element.lastElementChild).toBe(sidebar.element)
+    expect(handle.classes()).toContain('-left-1.75')
     expect(width()).toBe('280px')
 
     async function dragBy(pixels: number) {
       const startX = 400
       await handle.trigger('mousedown', { clientX: startX })
-      window.dispatchEvent(new MouseEvent('mousemove', { clientX: startX + (onRight ? -pixels : pixels) }))
+      window.dispatchEvent(new MouseEvent('mousemove', { clientX: startX + pixels }))
       window.dispatchEvent(new MouseEvent('mouseup'))
       // Wait for the chosen width to reach the sidebar.
       await nextTick()
@@ -143,7 +142,7 @@ describe('API Reference layout', () => {
 
     // Wait for the mounted resize handle to register its mouse listener.
     await nextTick()
-    await dragBy(96)
+    await dragBy(-96)
     expect(width()).toBe('376px')
     editorWidth = 400
     window.dispatchEvent(new Event('resize'))
@@ -151,9 +150,9 @@ describe('API Reference layout', () => {
     await nextTick()
     expect(width()).toBe('376px')
     expect(wrapper.find('.cursor-col-resize').exists()).toBe(true)
-    await dragBy(100)
-    expect(width()).toBe('200px')
     await dragBy(-100)
+    expect(width()).toBe('200px')
+    await dragBy(100)
     expect(width()).toBe('160px')
     wrapper.unmount()
   })

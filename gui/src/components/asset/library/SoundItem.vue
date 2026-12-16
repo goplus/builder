@@ -3,7 +3,7 @@
     <template #player>
       <SoundPlayer :src="audioSrc" size="large" />
     </template>
-    <UICornerIcon v-show="selected" size="large" type="check" />
+    <UICornerIcon v-show="selected" type="check" />
   </UISoundItem>
 </template>
 

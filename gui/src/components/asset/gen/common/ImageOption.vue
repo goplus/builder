@@ -24,7 +24,7 @@ const emit = defineEmits<{
     <div class="mt-0.5 flex min-h-0 w-full flex-col items-center">
       <UIImg class="h-11 w-16 rounded-sm" :src="image" />
     </div>
-    <UIBlockItemTitle size="medium" :title="label">{{ label }}</UIBlockItemTitle>
+    <UIBlockItemTitle :title="label">{{ label }}</UIBlockItemTitle>
     <UICornerIcon
       v-if="active && (clearable || removable)"
       v-radar="{
