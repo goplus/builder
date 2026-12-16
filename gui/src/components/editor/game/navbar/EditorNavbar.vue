@@ -1,5 +1,5 @@
 <template>
-  <NavbarWrapper>
+  <NavbarWrapper compact-notifications>
     <template #left>
       <NavbarDropdown
         :trigger-radar="{
@@ -84,7 +84,7 @@
       <UIButton
         v-if="isOwnProject"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-        class="shrink-0 whitespace-nowrap"
+        class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
         icon="publish"
         :disabled="!isOnline"

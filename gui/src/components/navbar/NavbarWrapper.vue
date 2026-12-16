@@ -18,7 +18,11 @@
           aria-hidden="true"
           class="h-6 w-px shrink-0 bg-grey-1000/12 first:hidden"
         ></span>
-        <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
+        <NavbarNotifications
+          v-if="signedIn.isSignedIn"
+          :key="signedIn.username ?? undefined"
+          :compact="compactNotifications"
+        />
         <NavbarProfile />
       </div>
     </div>
@@ -39,6 +43,7 @@ withDefaults(
      * - We center the navbar content for community pages
      */
     centered?: boolean
+    compactNotifications?: boolean
   }>(),
   {
     centered: false

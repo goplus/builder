@@ -5,6 +5,8 @@ import { useUnreadNotificationCounts } from '@/stores/notification'
 import { UIDropdown, UIIcon, UITooltip } from '@/components/ui'
 import NotificationPanel from '@/components/notification/NotificationPanel.vue'
 
+defineProps<{ compact?: boolean }>()
+
 const { total: unreadCount } = useUnreadNotificationCounts()
 
 const panelVisible = ref(false)
@@ -28,7 +30,8 @@ const panelVisible = ref(false)
             type="button"
             aria-haspopup="dialog"
             :aria-expanded="panelVisible"
-            class="h-full cursor-pointer border-0 bg-transparent px-3 text-grey-1000 hover:bg-grey-400 focus-visible:outline-primary-main"
+            class="h-full cursor-pointer border-0 bg-transparent text-grey-1000 hover:bg-grey-400 focus-visible:outline-primary-main"
+            :class="compact ? 'px-1' : 'px-3'"
             @click="panelVisible = !panelVisible"
           >
             <span class="relative flex size-9 items-center justify-center">
