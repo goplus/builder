@@ -116,14 +116,11 @@ function makeEditorState(
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
 ): EditorState {
-  const projectEditing = new editing.Editing(
-    project,
-    cloudHelpers,
-    localCache,
-    isOnline,
-    makeSignedInMock(userQuery),
-    { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
-  )
+  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
+    confirmOpenTargetWithAnotherInCache: vi.fn(),
+    confirmDiscardStaleCache: vi.fn(),
+    openProject: vi.fn()
+  })
   const state = new EditorState(project, projectEditing, new History(project))
   state.addDisposable(projectEditing)
   return state
