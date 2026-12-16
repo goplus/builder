@@ -1,16 +1,27 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as sb2xbp from '@xgo-pkgs/sb2xbp'
+import * as exceptions from '@/utils/exception'
 import { client } from './common'
 import { convertScratchProject, prefetchScratchConverter } from './project-conversion'
 
 vi.mock('@xgo-pkgs/sb2xbp', () => ({ setup: vi.fn(), preload: vi.fn(), convert: vi.fn() }))
 vi.mock('./common', () => ({ client: { postBinary: vi.fn() } }))
 
+function scratchFile(size: number) {
+  const file = new File([], 'demo.sb3')
+  Object.defineProperty(file, 'size', { value: size })
+  return file
+}
+
 describe('Scratch project conversion', () => {
   beforeEach(() => {
     vi.mocked(sb2xbp.preload).mockReset()
     vi.mocked(sb2xbp.convert).mockReset()
     vi.mocked(client.postBinary).mockReset()
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('forwards the prepared form and abort signal to the shared client', async () => {
@@ -28,10 +39,12 @@ describe('Scratch project conversion', () => {
     })
   })
 
-  it('still imports the selected file after a failed preload', async () => {
-    vi.mocked(sb2xbp.preload).mockRejectedValue(new Error('offline'))
+  it('reports a failed preload and still imports the selected file', async () => {
+    const capture = vi.spyOn(exceptions, 'capture')
+    const failure = new Error('download failed')
+    vi.mocked(sb2xbp.preload).mockRejectedValue(failure)
     await prefetchScratchConverter()
-    expect(sb2xbp.preload).toHaveBeenCalledOnce()
+    expect(capture).toHaveBeenCalledExactlyOnceWith(failure)
 
     const file = new File(['media'], 'demo.sb3')
     const { signal } = new AbortController()
@@ -41,10 +54,38 @@ describe('Scratch project conversion', () => {
     expect(sb2xbp.convert).toHaveBeenCalledExactlyOnceWith(file, signal)
   })
 
-  it('propagates conversion errors without retrying with the original archive', async () => {
+  it('allows archives up to the 1 GiB WASM limit', async () => {
+    const file = scratchFile(1024 ** 3)
+    const xbp = new Blob(['complete'])
+    vi.mocked(sb2xbp.convert).mockResolvedValue(xbp)
+    await expect(convertScratchProject(file)).resolves.toBe(xbp)
+  })
+
+  it('reports the size limit in both languages before starting conversion', async () => {
+    await expect(convertScratchProject(scratchFile(1024 ** 3 + 1))).rejects.toMatchObject({
+      name: 'DefaultException',
+      userMessage: { en: 'file size exceeds the 1 GB limit', zh: '文件大小超过 1 GB 上限' }
+    })
+    expect(sb2xbp.convert).not.toHaveBeenCalled()
+  })
+
+  it('preserves cancellation even when the selected archive is too large', async () => {
+    const signal = AbortSignal.abort(new exceptions.Cancelled())
+    await expect(convertScratchProject(scratchFile(1024 ** 3 + 1), signal)).rejects.toBe(signal.reason)
+    expect(sb2xbp.convert).not.toHaveBeenCalled()
+  })
+
+  it('propagates a failed manifest request without uploading the archive', async () => {
+    const [{ convertWithManifest }] = vi.mocked(sb2xbp.setup).mock.calls[0]
+    const form = new FormData()
+    vi.mocked(sb2xbp.convert).mockImplementation(async () => {
+      await convertWithManifest(form)
+      return new Blob()
+    })
     const failure = new Error('conversion denied')
-    vi.mocked(sb2xbp.convert).mockRejectedValue(failure)
+    vi.mocked(client.postBinary).mockRejectedValue(failure)
     await expect(convertScratchProject(new File([], 'demo.sb2'))).rejects.toBe(failure)
-    expect(client.postBinary).not.toHaveBeenCalled()
+    expect(client.postBinary).toHaveBeenCalledOnce()
+    expect(vi.mocked(client.postBinary).mock.calls[0][1]).toBe(form)
   })
 })

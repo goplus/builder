@@ -21,7 +21,7 @@
                 <template #icon><img :src="importProjectSvg" /></template>
                 {{ $t({ en: 'Import project file...', zh: '导入项目文件...' }) }}
               </UIMenuItem>
-              <UIMenuItem class="p-2" @click="handleImportFromScratch">
+              <UIMenuItem class="p-2" :disabled="!isOnline" @click="handleImportFromScratch">
                 <template #icon><img :src="importScratchSvg" /></template>
                 <span class="mr-2 flex-1">
                   {{ $t({ en: 'Import Scratch project file...', zh: '导入 Scratch 项目文件...' }) }}

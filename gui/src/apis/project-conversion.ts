@@ -1,5 +1,10 @@
 import * as sb2xbp from '@xgo-pkgs/sb2xbp'
+import { capture, DefaultException } from '@/utils/exception'
+import { humanizeFileSize } from '@/utils/utils'
 import { client } from './common'
+
+// Match the archive limit enforced by sb2xbp's WASM reader (scratch.MaxExpanded).
+const maxArchiveSize = 1024 ** 3
 
 sb2xbp.setup({
   convertWithManifest(form, signal) {
@@ -8,11 +13,17 @@ sb2xbp.setup({
 })
 
 export function prefetchScratchConverter() {
-  return sb2xbp.preload().catch(() => {
-    // A later import retries a failed preload.
-  })
+  return sb2xbp.preload().catch(capture)
 }
 
-export function convertScratchProject(file: File, signal?: AbortSignal) {
+export async function convertScratchProject(file: File, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  if (file.size > maxArchiveSize) {
+    const limit = humanizeFileSize(maxArchiveSize)
+    throw new DefaultException({
+      en: `file size exceeds the ${limit.en} limit`,
+      zh: `文件大小超过 ${limit.zh} 上限`
+    })
+  }
   return sb2xbp.convert(file, signal)
 }
