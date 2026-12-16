@@ -9,7 +9,8 @@ gui, and delivers host events back to the course's callbacks. It runs on the fra
 ## For course authors
 
 The guide for course authors is kept as a skill in [`skills/tutorial-course`](./skills/tutorial-course/), so that
-people and the Course Editor's assistant read the same text: gui links the directory in as a built-in skill.
+people and the Course Editor's assistant read the same text. The GUI bundles its Markdown files from `@xbuilder/tutorial`.
+See [updating local tool packages](../../gui/README.md#update-local-tool-packages) to preview changes in the Course Editor.
 
 - [`SKILL.md`](./skills/tutorial-course/SKILL.md): what a course is made of, how its program drives the learner's
   session, and how to work on a course in the Course Editor.

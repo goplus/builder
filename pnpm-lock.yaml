@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  gui:
     dependencies:
       '@floating-ui/dom':
         specifier: ^1.7.6
@@ -84,8 +86,14 @@ importers:
         specifier: ^0.8.1
         version: 0.8.1(typescript@5.9.3)(vue@3.5.25(typescript@5.9.3))
       '@xbuilder/hosthttp':
-        specifier: file:../tools/hosthttp
-        version: file:../tools/hosthttp
+        specifier: workspace:*
+        version: link:../tools/hosthttp
+      '@xbuilder/spxls':
+        specifier: workspace:*
+        version: link:../tools/spxls
+      '@xbuilder/tutorial':
+        specifier: workspace:*
+        version: link:../tools/tutorial
       '@xgo-pkgs/sb2xbp':
         specifier: 1.0.4
         version: 1.0.4
@@ -227,6 +235,20 @@ importers:
       zod-to-json-schema:
         specifier: ^3.24.1
         version: 3.24.5(zod@3.24.2)
+
+  tools/hosthttp:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.10.1
+
+  tools/spxls:
+    dependencies:
+      vscode-languageserver-protocol:
+        specifier: ^3.17.5
+        version: 3.17.5
+
+  tools/tutorial: {}
 
 packages:
 
@@ -1253,9 +1275,6 @@ packages:
     resolution: {integrity: sha512-e89uuTLMh0U5cZ9iDpEI2senqPGfbPRTHM/0AaQkcxnpqjkZqDYP8rpfm7edOz8s+pOCOROEy1PIveSW8+fL5g==}
     peerDependencies:
       vue: ^3.5.0
-
-  '@xbuilder/hosthttp@file:../tools/hosthttp':
-    resolution: {directory: ../tools/hosthttp, type: directory}
 
   '@xgo-pkgs/sb2xbp@1.0.4':
     resolution: {integrity: sha512-VIHlAhj9SutgmvX7Z9jwSZvOqrlApV7Qu/CnmDVwEUvYSVxV0AY22j3UN1i5/SULGvHbN6RcasniXB6kUErO5Q==}
@@ -4282,8 +4301,6 @@ snapshots:
   '@vueuse/shared@13.9.0(vue@3.5.25(typescript@5.9.3))':
     dependencies:
       vue: 3.5.25(typescript@5.9.3)
-
-  '@xbuilder/hosthttp@file:../tools/hosthttp': {}
 
   '@xgo-pkgs/sb2xbp@1.0.4': {}
 
