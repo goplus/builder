@@ -4838,7 +4838,7 @@ paths:
       summary: Create an AIGC task
       description: |
         Create an asynchronous AIGC task for resource-intensive generation and media-processing operations such as image
-        generation, video generation, background removal, and video frame extraction.
+        generation, video generation, audio generation, background removal, and video frame extraction.
 
         Use the returned task ID to poll for status via `GET /aigc/tasks/{taskID}` or subscribe to real-time updates via
         `GET /aigc/tasks/{taskID}/events`.
@@ -5031,10 +5031,9 @@ paths:
                                 - description
                               properties:
                                 description:
-                                  minLength: 1
                                   pattern: "\\S"
                         n:
-                          description: Number of audio takes to generate.
+                          description: Number of audio takes to generate (each take yields one entry in `audioUrls`).
                           type: integer
                           minimum: 1
                           maximum: 4
@@ -5060,7 +5059,7 @@ paths:
                         settings:
                           $ref: "#/components/schemas/AIGCSpeechSettings"
                         n:
-                          description: Number of audio takes to generate.
+                          description: Number of audio takes to generate (each take yields one entry in `audioUrls`).
                           type: integer
                           minimum: 1
                           maximum: 4
@@ -10697,24 +10696,47 @@ components:
               examples:
                 - Crisp metallic coin pickup chime with an upbeat rising tail.
             category:
-              description: Sound category.
+              description: Sound generation category (distinct from asset-library SoundCategory; defaults to `unspecified` when omitted).
               type: string
               enum:
                 - effect
                 - music
                 - unspecified
+              default: unspecified
               examples:
                 - effect
             duration:
-              description: "Optional target duration in seconds (`effect`: 1-10s, `music`: 5-30s, `unspecified`: 1-30s)."
-              type: number
-              minimum: 1
-              maximum: 30
+              description: "Optional target duration in milliseconds (`effect`: 1000-10000, `music`: 5000-30000, `unspecified`: 1000-30000)."
+              type: integer
+              minimum: 1000
+              maximum: 30000
               examples:
-                - 3
+                - 3000
+        - if:
+            required:
+              - category
+            properties:
+              category:
+                const: effect
+          then:
+            properties:
+              duration:
+                minimum: 1000
+                maximum: 10000
+        - if:
+            required:
+              - category
+            properties:
+              category:
+                const: music
+          then:
+            properties:
+              duration:
+                minimum: 5000
+                maximum: 30000
 
     AIGCSpeechSettings:
-      description: Settings for generating character voiceover / speech audio.
+      description: Settings for one-shot character voiceover / speech synthesis (`generateSpeech`). Intentionally standalone and not part of asset settings enrichment.
       type: object
       required:
         - text
@@ -10722,7 +10744,6 @@ components:
         text:
           description: Non-blank speech lines to synthesize (max 1000 Unicode code points).
           type: string
-          minLength: 1
           maxLength: 1000
           pattern: "\\S"
           examples:
