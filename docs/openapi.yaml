@@ -5058,14 +5058,6 @@ paths:
                       properties:
                         settings:
                           $ref: "#/components/schemas/AIGCSpeechSettings"
-                        n:
-                          description: Number of speech audio files to generate.
-                          type: integer
-                          minimum: 1
-                          maximum: 4
-                          default: 1
-                          examples:
-                            - 1
       responses:
         "202":
           description: Task accepted and queued for processing.
@@ -10446,14 +10438,12 @@ components:
             - title: generateSpeech
               type: object
               required:
-                - audioUrls
+                - audioUrl
               properties:
-                audioUrls:
-                  description: Universal URLs of the generated speech audio files (e.g. kodo://bucket/key).
-                  type: array
-                  items:
-                    type: string
-                    format: uri
+                audioUrl:
+                  description: Universal URL of the generated speech audio file (e.g. kodo://bucket/key).
+                  type: string
+                  format: uri
         error:
           description: Error details. Only available when status is failed.
           type: object
