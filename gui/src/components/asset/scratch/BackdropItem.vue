@@ -1,6 +1,6 @@
 <template>
   <UIBackdropItem :selectable="{ selected }" :img-src="imgSrc" :img-loading="!imgSrc" :name="asset.name">
-    <UICornerIcon v-show="selected" type="check" />
+    <UICornerIcon v-show="selected" size="large" type="check" />
   </UIBackdropItem>
 </template>
 

@@ -15,6 +15,7 @@ import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { EditMode } from '@/components/editor/game/editor-state'
 import EditorPreview from '@/components/editor/game/preview/EditorPreview.vue'
 import { UICardHeader } from '@/components/ui'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
@@ -50,6 +51,19 @@ describe('editor', () => {
     await wrapper.get('nav [aria-label="Publish button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Project publish modal"] [aria-label="Cancel button"]').trigger('click')
+  })
+
+  it('keeps Publish available to the owner in Simple Mode and during a run', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(true))
+    const state = wrapper.getComponent(EditorContextProvider).props('state')
+    state.selectEditMode(EditMode.Simple)
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(false))
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    state.runtime.setRunning({ mode: 'debug', initializing: false }, 'test-files-hash')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
   })
 
   it('saves edits made during a rename before loading the new project route', async () => {

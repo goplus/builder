@@ -10,7 +10,7 @@
       />
       <UIImg v-else :style="style" :src="imgSrc" :loading="imgLoading" />
     </template>
-    <UICornerIcon v-show="selected" type="check" />
+    <UICornerIcon v-show="selected" size="large" type="check" />
   </UISpriteItem>
 </template>
 

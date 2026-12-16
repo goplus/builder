@@ -7,7 +7,7 @@
     :class="rootClass"
     @click.stop="emit('click', $event)"
   >
-    <UIIcon class="size-4 in-[.ui-block-item-medium]:size-3.5" :type="type" />
+    <UIIcon :class="size === 'medium' ? 'size-3.5' : 'size-4'" :type="type" />
   </component>
 </template>
 
@@ -19,11 +19,13 @@ import UIIcon, { type Type as IconType } from '../icons/UIIcon.vue'
 
 const props = withDefaults(
   defineProps<{
+    size?: 'medium' | 'large'
     type: IconType
     button?: boolean
     class?: ClassValue
   }>(),
   {
+    size: 'medium',
     class: undefined,
     button: false
   }
@@ -35,11 +37,9 @@ const emit = defineEmits<{
 
 const rootClass = computed(() =>
   cn(
-    'absolute -top-1.5 -right-1.5 h-6 w-6 flex items-center justify-center rounded-full cursor-pointer',
+    'absolute -top-1.5 -right-1.5 flex items-center justify-center rounded-full cursor-pointer',
+    props.size === 'medium' ? 'size-5' : 'size-6',
     'text-grey-100 bg-primary-main hover:bg-primary-400 active:bg-primary-600',
-    'in-[.ui-block-item-medium]:top-[var(--block-item-corner-inset,1px)] in-[.ui-block-item-medium]:right-[var(--block-item-corner-inset,1px)]',
-    'in-[.ui-block-item-medium]:translate-x-1/2 in-[.ui-block-item-medium]:-translate-y-1/2',
-    'in-[.ui-block-item-medium]:border-2 in-[.ui-block-item-medium]:border-transparent in-[.ui-block-item-medium]:bg-clip-padding',
     props.button && 'border-0 p-0',
     props.class
   )

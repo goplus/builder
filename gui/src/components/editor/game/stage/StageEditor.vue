@@ -38,7 +38,7 @@
       visible: state.selected.type === 'code'
     }"
     :code-file-path="stage.codeFilePath"
-    :api-reference-on-right="paneWidth != null"
+    api-reference-on-right
   />
   <BackdropsEditor v-if="state.selected.type === 'backdrops'" :state="state.backdropsState" />
   <SoundsEditor v-else-if="state.selected.type === 'sounds'" :state="state.soundsState" />
@@ -192,6 +192,5 @@ import BackdropModeSelector from './backdrop/BackdropModeSelector.vue'
 defineProps<{
   stage: Stage
   state: StageEditorState
-  paneWidth?: number
 }>()
 </script>

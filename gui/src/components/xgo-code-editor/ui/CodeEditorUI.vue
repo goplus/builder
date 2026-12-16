@@ -22,7 +22,6 @@ import { theme, tabSize, insertSpaces } from '@/utils/xgo/highlighter'
 import { providePopupContainer, useModal } from '@/components/ui'
 import RenameModal from '@/components/common/RenameModal.vue'
 import { useCodeEditor } from '../context'
-import { defaultSidebarWidth, minMonacoEditorWidth, minSidebarWidth } from '../layout'
 import { getDdiDragData, getTextDocumentId, type Position, type Range, type TextDocumentIdentifier } from '../common'
 import { type MonacoEditor, type monaco } from '../monaco'
 import { fromMonacoPosition } from './common'
@@ -221,6 +220,10 @@ const codeEditorUICtx = computedShallowReactive<CodeEditorUICtx>(() => ({
 }))
 provide(codeEditorUICtxInjectionKey, codeEditorUICtx)
 
+// TODO: use percentage instead of px as default width
+const defaultSidebarWidth = 280 // px
+const minSidebarWidth = 160 // px
+const minMonacoEditorWidth = 200 // px
 const codeEditorEl = ref<HTMLDivElement>()
 const resizeHandleEl = ref<HTMLDivElement>()
 const sidebarWidth = useUserLocalStorage(

@@ -2,10 +2,10 @@
   <UICard
     v-radar="{ name: 'editor-preview', desc: 'Preview panel for stage preview and project running' }"
     class="editor-preview relative flex flex-col overflow-hidden"
-    :class="{ 'flex-[1_1_0] min-h-0': simpleMode, '@container': classicLayout }"
+    :class="{ 'flex-[1_1_0] min-h-0': simpleMode }"
   >
-    <UICardHeader v-if="!simpleMode" :class="classicLayout ? 'flex-none gap-1 @[22rem]:gap-3' : 'gap-3'">
-      <div class="flex-1 text-title" :class="{ 'whitespace-nowrap': classicLayout }">
+    <UICardHeader v-if="!simpleMode" class="gap-3">
+      <div class="flex-1 text-title">
         {{ $t(headerTitle) }}
       </div>
       <template v-if="runnerState === 'initial'">
@@ -17,17 +17,6 @@
           @click="handleRun.fn"
         >
           {{ $t({ en: 'Run', zh: '运行' }) }}
-        </UIButton>
-
-        <UIButton
-          v-if="!standalone && canManageProject"
-          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-          type="secondary"
-          icon="publish"
-          :disabled="!isOnline"
-          @click="handlePublishProject"
-        >
-          {{ $t({ en: 'Publish', zh: '发布' }) }}
         </UIButton>
       </template>
       <template v-else>
@@ -80,26 +69,18 @@
       </UITooltip>
     </div>
 
-    <div
-      class="flex justify-center"
-      :class="[
-        classicLayout ? 'm-3 min-h-0 aspect-4/3 [container-type:size]' : 'grow overflow-hidden p-3',
-        { 'items-center': simpleMode || classicLayout }
-      ]"
-    >
+    <div class="flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': simpleMode }">
       <div
         ref="stageContainerRef"
         class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
-        :style="classicLayout ? { width: 'min(100%, calc(100cqh * 4 / 3))' } : null"
         :class="{
-          'aspect-4/3': classicLayout,
           'stage-viewer-container-running': runnerState !== 'initial',
           'h-full': simpleMode
         }"
       >
         <StageViewer
           class="stage-viewer"
-          :class="{ 'h-full': simpleMode || classicLayout, 'aspect-auto': simpleMode }"
+          :class="{ 'h-full aspect-auto': simpleMode }"
           :simple-mode="simpleMode"
           :ruler-active="rulerActive"
         />
@@ -170,11 +151,8 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { useNetwork } from '@/utils/network'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
-import { useSignedIn } from '@/stores/user'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
-import { usePublishProject } from '@/components/project/game'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
@@ -190,15 +168,11 @@ import RulerToggle from './stage-viewer/ruler/RulerToggle.vue'
 
 const props = withDefaults(
   defineProps<{
-    standalone?: boolean
-    classicLayout?: boolean
     simpleMode?: boolean
     /** Where simple-mode Run/Stop controls are rendered beside the docked Copilot UI. */
     controlsAnchor?: HTMLElement | null
   }>(),
   {
-    standalone: false,
-    classicLayout: false,
     simpleMode: false,
     controlsAnchor: null
   }
@@ -211,8 +185,6 @@ const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
 const editorCtx = useEditorCtx()
 const codeEditor = useCodeEditor()
-const { isOnline } = useNetwork()
-const signedIn = useSignedIn()
 
 const runtime = computed(() => editorCtx.state.runtime)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
@@ -374,22 +346,6 @@ async function executeRun(action: 'run' | 'rerun') {
     throw error
   }
 }
-
-const canManageProject = computed(() => {
-  if (editorCtx.project == null) return false
-  const signedInUsername = signedIn.username
-  if (signedInUsername == null) return false
-  if (editorCtx.project.owner !== signedInUsername) return false
-  return true
-})
-const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(
-  () => publishProject(editorCtx.project, editorCtx.state.editing, editorCtx.state.genState),
-  {
-    en: 'Failed to publish project',
-    zh: '发布项目失败'
-  }
-).fn
 
 const handleRun = useMessageHandle(
   async () => {

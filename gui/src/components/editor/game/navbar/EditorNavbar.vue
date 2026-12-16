@@ -1,5 +1,5 @@
 <template>
-  <NavbarWrapper :standalone-editor="standalone">
+  <NavbarWrapper>
     <template #left>
       <NavbarDropdown
         :trigger-radar="{
@@ -79,21 +79,19 @@
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
       </div>
     </template>
-    <template v-if="state != null && !isSimpleMode" #right>
-      <div class="flex shrink-0 items-center">
-        <EditorModeSwitch :state="state" />
-        <UIButton
-          v-if="standalone && isOwnProject && state.runtime.running.mode === 'none'"
-          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-          class="shrink-0 whitespace-nowrap"
-          type="white"
-          icon="publish"
-          :disabled="!isOnline"
-          @click="handlePublishProject"
-        >
-          {{ $t({ en: 'Publish', zh: '发布' }) }}
-        </UIButton>
-      </div>
+    <template #right>
+      <EditorModeSwitch v-if="state != null && !isSimpleMode" :state="state" />
+      <UIButton
+        v-if="isOwnProject"
+        v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
+        class="shrink-0 whitespace-nowrap"
+        type="white"
+        icon="publish"
+        :disabled="!isOnline"
+        @click="handlePublishProject"
+      >
+        {{ $t({ en: 'Publish', zh: '发布' }) }}
+      </UIButton>
     </template>
   </NavbarWrapper>
 </template>
@@ -149,7 +147,6 @@ const props = defineProps<{
   project: GameProject | null
   state: EditorState | null
   title?: string
-  standalone?: boolean
 }>()
 
 const { isOnline } = useNetwork()
