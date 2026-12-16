@@ -13,7 +13,7 @@ import { Video } from './video'
 export const configFilePath = 'index.json'
 export const mainCourseFilePath = 'main_course.gox'
 
-const playgroundCourseProjectConfigSchema = z.object({
+const playgroundLessonProjectConfigSchema = z.object({
   /** The embedded learner project. */
   project: z.object({
     /** Selects the editor the learner gets; `spx` is the only one so far. */
@@ -26,11 +26,11 @@ const playgroundCourseProjectConfigSchema = z.object({
   /** Copilot instructions supplied by the course author. */
   copilotContext: z.string()
 })
-export type PlaygroundCourseProjectConfig = z.infer<typeof playgroundCourseProjectConfigSchema>
+export type PlaygroundLessonProjectConfig = z.infer<typeof playgroundLessonProjectConfigSchema>
 
 /** A course that runs an author-written tutorial program alongside the learner’s embedded game. */
-export class PlaygroundCourseProject extends Disposable implements IProject {
-  readonly type = ProjectType.PlaygroundCourse
+export class PlaygroundLessonProject extends Disposable implements IProject {
+  readonly type = ProjectType.PlaygroundLesson
   readonly mutex = new Mutex()
 
   readonly metadata: PartialMetadata = {}
@@ -55,7 +55,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
     Object.assign(this.metadata, metadata)
     const { id } = this.metadata
     // The project ID and the legacy course ID belong to different namespaces.
-    this.project.setKey(id ? `playground-course:${id}` : null)
+    this.project.setKey(id ? `playground-lesson:${id}` : null)
   }
 
   /** XGo source for the author-written program that drives the lesson. */
@@ -68,12 +68,12 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
   project = new GameProject(undefined, undefined, this.mutex)
 
   /** Course settings, including the learner’s starting view and Copilot context. */
-  config: PlaygroundCourseProjectConfig = {
+  config: PlaygroundLessonProjectConfig = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '',
     copilotContext: ''
   }
-  setConfig(config: Partial<PlaygroundCourseProjectConfig>) {
+  setConfig(config: Partial<PlaygroundLessonProjectConfig>) {
     this.config = { ...this.config, ...config }
   }
 
@@ -147,7 +147,7 @@ export class PlaygroundCourseProject extends Disposable implements IProject {
       Video.loadAll(files, signal),
       Image.loadAll(files, signal)
     ])
-    const config = playgroundCourseProjectConfigSchema.parse(rawConfig)
+    const config = playgroundLessonProjectConfigSchema.parse(rawConfig)
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))

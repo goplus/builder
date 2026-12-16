@@ -1,17 +1,17 @@
 /**
  * Project Editor hosts for the learner project embedded in a course, by project type. Supporting another type means
- * adding a host here and to the `type` union in `models/playground-course/project.ts`.
+ * adding a host here and to the `type` union in `models/playground-lesson/project.ts`.
  */
 import type { QueryRet } from '@/utils/query'
 import type { IScopedRouter } from '@/utils/route'
 import type { ComponentDefinition } from '@/utils/types'
 import type { GameProject } from '@/models/game/project'
-import type { PlaygroundCourseProjectConfig } from '@/models/playground-course/project'
+import type { PlaygroundLessonProjectConfig } from '@/models/playground-lesson/project'
 import type { EditorState } from '@/components/editor/game/editor-state'
 import type { History } from '@/components/editor/common/history'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
-export type TutorialProjectType = PlaygroundCourseProjectConfig['project']['type']
+export type TutorialProjectType = PlaygroundLessonProjectConfig['project']['type']
 
 export type ProjectEditorHostProps = {
   /** The learner project to edit, already loaded. A new instance re-creates the editor state. */

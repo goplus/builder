@@ -4,12 +4,12 @@ import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, toConfig, toText } from './common/file'
 import { xbpHelpers } from './common/xbp'
 import { GameProject } from './game/project'
-import { GuidedCourseProject } from './guided-course/project'
-import { PlaygroundCourseProject } from './playground-course/project'
+import { GuidedLessonProject } from './guided-lesson/project'
+import { PlaygroundLessonProject } from './playground-lesson/project'
 
 describe('course project models', () => {
   it('loads, edits and round-trips a Guided project through the shared project contract', async () => {
-    const project = new GuidedCourseProject()
+    const project = new GuidedLessonProject()
     project.setMetadata({
       owner: 'curator',
       name: 'lesson',
@@ -36,11 +36,11 @@ describe('course project models', () => {
     expect(serialized.metadata).toMatchObject({
       owner: project.owner,
       name: project.name,
-      type: ProjectType.GuidedCourse
+      type: ProjectType.GuidedLesson
     })
     const decoded = await xbpHelpers.load(await xbpHelpers.save(serialized))
     expect(decoded.metadata.type).toBe(project.type)
-    const imported = new GuidedCourseProject()
+    const imported = new GuidedLessonProject()
     await imported.load(decoded)
     expect(imported.metadata).toMatchObject({
       displayName: '程序的开关',
@@ -52,7 +52,7 @@ describe('course project models', () => {
   })
 
   it('exports the modeled Playground files across edits and waits for edits to the learner project', async () => {
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     const metadata = { type: project.type, owner: 'teacher', name: 'lesson', revision: 6 }
     const files = {
       'index.json': fromConfig('index.json', {
@@ -94,7 +94,7 @@ describe('course project models', () => {
     expect(Object.keys(exported.files).sort()).toEqual(Object.keys(loaded).sort())
     const decoded = await xbpHelpers.load(await xbpHelpers.save(exported))
     expect(decoded.metadata.type).toBe(project.type)
-    const imported = new PlaygroundCourseProject()
+    const imported = new PlaygroundLessonProject()
     await imported.load(decoded)
     expect(imported.courseCode).toBe('playVideo "story%25"\n')
     expect(imported.images[0].name).toBe('封面%2F.1')
@@ -120,7 +120,7 @@ describe('course project models', () => {
   })
 
   it('serializes learner exports with course edits and exports the restored game when queued behind a reload', async () => {
-    const course = new PlaygroundCourseProject()
+    const course = new PlaygroundLessonProject()
     const game = course.project
     expect(game.mutex).toBe(course.mutex)
 
@@ -139,11 +139,11 @@ describe('course project models', () => {
   })
 
   it('keeps a loaded project intact after an invalid import', async () => {
-    const guided = new GuidedCourseProject()
+    const guided = new GuidedLessonProject()
     guided.setPrompt('original')
     await expect(guided.load({ metadata: { type: ProjectType.Game }, files: {} })).rejects.toThrow()
     expect(guided.prompt).toBe('original')
-    const playground = new PlaygroundCourseProject()
+    const playground = new PlaygroundLessonProject()
     const before = playground.project
     await expect(playground.load({ metadata: { name: 'invalid' }, files: {} })).rejects.toThrow()
     expect(playground.project).toBe(before)
@@ -152,7 +152,7 @@ describe('course project models', () => {
 
     const game = new GameProject()
     await expect(game.load({ metadata: { type: guided.type }, files: {} })).rejects.toThrow(
-      'Expected game project, received guided-course'
+      'Expected game project, received guided-lesson'
     )
     expect(game.type).toBe(ProjectType.Game)
     game.dispose()

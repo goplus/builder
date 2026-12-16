@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fromConfig, fromText, toText } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
@@ -8,7 +8,7 @@ import { History } from '@/components/editor/common/history'
 import { TutorialCodeEditorProject } from './code-editor'
 
 async function setup() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.loadFiles({
     'index.json': fromConfig('index.json', {
       project: { type: 'spx', root: 'project' },

@@ -9,8 +9,8 @@ import { ProjectType, Visibility } from '@/apis/project'
 import { type Files } from '@/models/common/file'
 import { mockFile, MockProject } from '@/models/common/test'
 import type { IProject, Metadata, ProjectSerialized } from '@/models/project'
-import { GuidedCourseProject } from '@/models/guided-course/project'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import {
   Editing,
@@ -149,14 +149,14 @@ describe('Editing', () => {
     vi.useRealTimers()
   })
 
-  it.each([GuidedCourseProject, PlaygroundCourseProject])('autosaves course model %s', async (Model) => {
+  it.each([GuidedLessonProject, PlaygroundLessonProject])('autosaves course model %s', async (Model) => {
     const project = new Model()
     project.setMetadata({ owner: 'teacher', name: 'lesson' })
     const localCacheHelper = makeLocalCache()
     const cloudHelpers = makeCloudHelpers()
     const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
     editing.startEditing()
-    if (project.type === ProjectType.GuidedCourse) project.setPrompt('Updated prompt')
+    if (project.type === ProjectType.GuidedLesson) project.setPrompt('Updated prompt')
     else project.setCourseCode('onStart => {}')
     await flushPromises()
     expect(editing.dirty).toBe(true)

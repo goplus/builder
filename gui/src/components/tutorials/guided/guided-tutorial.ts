@@ -4,7 +4,7 @@ import { isNavigationFailure, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
 import type { Metadata, ProjectSerialized } from '@/models/project'
-import { GuidedCourseProject } from '@/models/guided-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
 
@@ -59,7 +59,7 @@ export class GuidedTutorial {
   }
 
   async enterCourse(courseData: ProjectSerialized<Metadata>, seriesID: string, signal: AbortSignal): Promise<void> {
-    const course = new GuidedCourseProject()
+    const course = new GuidedLessonProject()
     course.disposeOnSignal(signal)
     await course.load(courseData, signal)
     signal.throwIfAborted()
@@ -94,7 +94,7 @@ export class GuidedTutorial {
     }
   }
 
-  protected generateTopic(course: GuidedCourseProject): GuidedTutorialTopic {
+  protected generateTopic(course: GuidedLessonProject): GuidedTutorialTopic {
     const { id, displayName: title } = course.metadata
     if (id == null || title == null) throw new Error('Expected a loaded Guided course project')
     const { prompt, entrypoint } = course

@@ -6,7 +6,7 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { path2PathSegments, useRouteQueryParamStr, useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { cloudHelpers } from '@/models/common/cloud'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import {
@@ -46,7 +46,7 @@ const sessionQuery = useQueryV2({
     const serialized = await cloudHelpers.load(courseInput.owner, courseInput.name, true, signal)
     signal.throwIfAborted()
 
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
     await project.load(serialized, signal)
     signal.throwIfAborted()

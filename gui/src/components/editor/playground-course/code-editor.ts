@@ -3,7 +3,7 @@ import { useI18n } from '@/utils/i18n'
 import { QueryMode, useQuery } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Files } from '@/models/common/file'
-import { mainCourseFilePath, type PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { History } from '@/components/editor/common/history'
 import {
   CodeChangeKind,
@@ -39,7 +39,7 @@ export class TutorialCodeEditorProject implements IXGoProject {
   }
 
   constructor(
-    private project: PlaygroundCourseProject,
+    private project: PlaygroundLessonProject,
     private history: History
   ) {}
 
@@ -58,7 +58,7 @@ export class TutorialCodeEditorProject implements IXGoProject {
 
 /** The Course Editor owns this session; program views only attach their UI to it. */
 export function useCourseCodeEditor(
-  sessionSource: WatchSource<{ project: PlaygroundCourseProject; history: History } | null>
+  sessionSource: WatchSource<{ project: PlaygroundLessonProject; history: History } | null>
 ) {
   const lang = useI18n().lang.value
   const query = useQuery({

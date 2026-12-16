@@ -4,7 +4,7 @@ import { ActionException, capture, type Exception } from '@/utils/exception'
 import type { ReadinessScope } from '@/utils/readiness'
 import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/game/editor-state'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
@@ -13,7 +13,7 @@ import { PlaygroundCourseProgram, type PlaygroundCourseCompletion, type Playgrou
 import { getPlaygroundCopilotTopic } from './copilot-topic'
 
 export type PlaygroundCourseSessionOptions = {
-  project: PlaygroundCourseProject
+  project: PlaygroundLessonProject
   editorState: EditorState
   copilot: Copilot
   presentation: PlaygroundCoursePresentation
@@ -32,7 +32,7 @@ export class PlaygroundCourseSession extends Emitter<{
   completed: PlaygroundCourseCompletion
   failed: Exception
 }> {
-  readonly project: PlaygroundCourseProject
+  readonly project: PlaygroundLessonProject
   readonly editorState: EditorState
   private readonly copilot: Copilot
   private readonly program: PlaygroundCourseProgram

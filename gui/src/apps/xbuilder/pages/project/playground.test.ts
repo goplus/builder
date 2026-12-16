@@ -28,7 +28,7 @@ function makeFiles(version: string) {
 function makeLesson(): ProjectData {
   return {
     ...makeProject('lesson'),
-    type: ProjectType.PlaygroundCourse,
+    type: ProjectType.PlaygroundLesson,
     displayName: 'First lesson',
     files: makeFiles('A')
   }

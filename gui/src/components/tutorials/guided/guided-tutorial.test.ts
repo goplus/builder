@@ -37,7 +37,7 @@ beforeEach(() => {
     metadata: {
       ...makeProject(metadata.name),
       ...metadata,
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       thumbnail: null,
       aiDescription: null,
       aiDescriptionHash: null

@@ -590,7 +590,7 @@ describe('editor', () => {
     const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '', copilotContext: '' }
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('lesson'),
-      type: ProjectType.PlaygroundCourse,
+      type: ProjectType.PlaygroundLesson,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify(config)),
         'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',

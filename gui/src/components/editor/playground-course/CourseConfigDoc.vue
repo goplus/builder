@@ -4,7 +4,7 @@ import { computed, onUnmounted } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { PlaygroundCourseProject } from '@/models/playground-course/project'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
 import type { Action, History } from '@/components/editor/common/history'
@@ -12,7 +12,7 @@ import { buildCourseCopilotContextPrompt } from './copilot/course-context'
 
 const props = defineProps<{
   /** The author's working copy of the Tutorial project. */
-  project: PlaygroundCourseProject
+  project: PlaygroundLessonProject
   /** The course's own history, which records every change made here. */
   history: History
 }>()

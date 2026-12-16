@@ -18,7 +18,7 @@ import { usePageTitle } from '@/utils/utils'
 import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { cloudHelpers } from '@/models/common/cloud'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
@@ -60,7 +60,7 @@ const projectQuery = useQueryV2({
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
     const editing = createEditing(project)
     editing.disposeOnSignal(signal)
@@ -155,7 +155,7 @@ watch(
 // Preview runs the real Tutorial lifecycle on a snapshot of the author's current work, so learner-side
 // edits and course execution never touch the working copy. The playground drives its scoped editor path;
 // entering and leaving preview, also through browser history, drives the state below.
-const preview = shallowRef<PlaygroundCourseProject | null>(null)
+const preview = shallowRef<PlaygroundLessonProject | null>(null)
 const previewProjectQueryRet = createResolvedQueryRet(preview)
 // The editor owns every snapshot it hands the playground, which runs it but does not dispose it: one taken off
 // the screen is disposed once the playground has unmounted, and the one on screen when the editor goes, in
@@ -188,7 +188,7 @@ async function startPreviewedCourse(courseName: string | null, fromStart = true)
   previewCourseName.value = courseName
   previewError.value = null
   preview.value = null
-  const snapshot = new PlaygroundCourseProject()
+  const snapshot = new PlaygroundLessonProject()
   try {
     const selected =
       courseName == null || courseName === workingCourseName.value ? null : parseProjectFullName(courseName)

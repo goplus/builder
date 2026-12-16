@@ -9,15 +9,15 @@ import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
 const configFilePath = 'index.json'
 const promptFilePath = 'prompt.md'
 
-const rawGuidedCourseConfigSchema = z.object({
+const rawGuidedLessonConfigSchema = z.object({
   /** XBuilder route opened when the learner starts the course. */
   entrypoint: z.string()
 })
-type RawGuidedCourseConfig = z.infer<typeof rawGuidedCourseConfigSchema>
+type RawGuidedLessonConfig = z.infer<typeof rawGuidedLessonConfigSchema>
 
 /** A course in which Copilot guides the learner from an author-selected starting page. */
-export class GuidedCourseProject extends Disposable implements IProject {
-  readonly type = ProjectType.GuidedCourse
+export class GuidedLessonProject extends Disposable implements IProject {
+  readonly type = ProjectType.GuidedLesson
   readonly mutex = new Mutex()
 
   readonly metadata: PartialMetadata = {}
@@ -73,14 +73,14 @@ export class GuidedCourseProject extends Disposable implements IProject {
     if (index == null || promptFile == null)
       throw new Error(`Guided course requires ${configFilePath} and ${promptFilePath}`)
     const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
-    const { entrypoint } = rawGuidedCourseConfigSchema.parse(config)
+    const { entrypoint } = rawGuidedLessonConfigSchema.parse(config)
     signal?.throwIfAborted()
     this.setEntrypoint(entrypoint)
     this.setPrompt(prompt)
   }
 
   private exportFilesWithoutMemo(): Files {
-    const config: RawGuidedCourseConfig = { entrypoint: this.entrypoint }
+    const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
     return {
       [configFilePath]: fromConfig(configFilePath, config),
       [promptFilePath]: fromText(promptFilePath, this.prompt)

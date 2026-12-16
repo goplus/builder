@@ -4,8 +4,8 @@ import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { Sprite } from '@/models/game/sprite'
 import { GameProject } from '@/models/game/project'
-import { GuidedCourseProject } from '@/models/guided-course/project'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { History, type Action } from './history'
 
 function mockFile(name = 'mocked') {
@@ -40,12 +40,12 @@ function makeProject() {
 }
 
 describe('History', () => {
-  it.each([GuidedCourseProject, PlaygroundCourseProject])('restores course edits with %s', async (Model) => {
+  it.each([GuidedLessonProject, PlaygroundLessonProject])('restores course edits with %s', async (Model) => {
     const project = new Model()
     const history = new History(project)
-    const read = () => (project instanceof GuidedCourseProject ? project.prompt : project.courseCode)
+    const read = () => (project instanceof GuidedLessonProject ? project.prompt : project.courseCode)
     await history.doAction(actionUpdateCode, () => {
-      if (project instanceof GuidedCourseProject) project.setPrompt('updated')
+      if (project instanceof GuidedLessonProject) project.setPrompt('updated')
       else project.setCourseCode('updated')
     })
     await history.undo()

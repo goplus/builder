@@ -101,7 +101,7 @@ function installProjects(projects: ProjectData[]) {
 }
 
 function makeGuided(name: string, entrypoint: string) {
-  return makeProject(name, ProjectType.GuidedCourse, {
+  return makeProject(name, ProjectType.GuidedLesson, {
     'index.json': configURL({ entrypoint }),
     'prompt.md': toURL(prompt)
   })
@@ -180,7 +180,7 @@ describe('v4 course series archive', () => {
     expect(collection.courses.map((c) => c.name)).toEqual(['review', 'intro'])
     const course = collection.courses[1].project
     expect(course.metadata).toMatchObject({
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       displayName: 'Title intro',
       description: 'Description',
       instructions: 'Instructions'
@@ -204,7 +204,7 @@ describe('v4 course series archive', () => {
     const videoPath = 'assets/videos/story/story.webm'
     const code = 'onStart => { showVideo "story" }'
     const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '/stage/code', copilotContext: '你好' }
-    const course = makeProject('watch', ProjectType.PlaygroundCourse, {
+    const course = makeProject('watch', ProjectType.PlaygroundLesson, {
       'index.json': configURL(config),
       'main_course.gox': toURL(code),
       'practice/assets/index.json': configURL({}),
@@ -239,7 +239,7 @@ describe('v4 course series archive', () => {
   }
   async function guidedEntry(entrypoint = '/community') {
     const xbp = await xbpHelpers.save({
-      metadata: { type: ProjectType.GuidedCourse },
+      metadata: { type: ProjectType.GuidedLesson },
       files: { 'index.json': fromConfig('index.json', { entrypoint }), 'prompt.md': fromText('prompt.md', prompt) }
     })
     return { [coursePath]: new Uint8Array(await xbp.arrayBuffer()) }
@@ -280,7 +280,7 @@ describe('v4 course series archive', () => {
           entries
         )
       )
-    ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('Expected a playground-course') } })
+    ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('Expected a playground-lesson') } })
     await expect(
       readCourseSeriesFile(await makeArchive({ ...seriesManifest, units: [{ title: 'A', courseCount: 2 }] }, entries))
     ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('unit course counts') } })
@@ -305,7 +305,7 @@ const options = { owner, target: null, newSeriesOrder: 70, createReleases: false
 function archive(entrypoint = '/tutorials'): SeriesArchive {
   const project = {
     metadata: {
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       displayName: 'Walk on the moon',
       description: 'A lesson',
       instructions: 'Use arrows',
@@ -341,7 +341,7 @@ function mockServer() {
       revision: 1,
       releaseCount: 0,
       updatedAt: 'before',
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       ...fields
     } as ProjectData
     projects.set(name, project)
@@ -469,7 +469,7 @@ describe('importing a course series', () => {
       description: 'A lesson',
       instructions: 'Use arrows',
       extraSettings: {},
-      type: ProjectType.GuidedCourse,
+      type: ProjectType.GuidedLesson,
       visibility: Visibility.Private,
       files: { 'index.json': expect.stringContaining('/tutorials') }
     })
@@ -608,7 +608,7 @@ describe('importing a course series', () => {
     file.projects = [{ owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } }]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
       const result = server.addProject(params.name, params as Partial<ProjectData>)
-      if (params.type === ProjectType.GuidedCourse) throw new Error('lost receipt')
+      if (params.type === ProjectType.GuidedLesson) throw new Error('lost receipt')
       return result
     })
     await expect(importCourseSeriesFile(file, options)).rejects.toThrow('curator/course-41-1, curator/moon')
@@ -624,7 +624,7 @@ describe('importing a course series', () => {
     file.courses = [
       {
         project: {
-          metadata: { type: ProjectType.PlaygroundCourse, displayName: 'Rocket' },
+          metadata: { type: ProjectType.PlaygroundLesson, displayName: 'Rocket' },
           files: {
             'main_course.gox': fromText('main_course.gox', 'onStart'),
             'practice/main.spx': fromText('main.spx', 'onStart')
@@ -651,7 +651,7 @@ describe('importing a course series', () => {
     expect(onProgress).toHaveBeenCalledWith({ step: 'upload', done: 1, total: 1, files: { done: 2, total: 2 } })
     expect(imported.order).toBe(options.newSeriesOrder)
     expect(server.projects.get('course-41-1')).toMatchObject({
-      type: ProjectType.PlaygroundCourse,
+      type: ProjectType.PlaygroundLesson,
       releaseCount: 1,
       files: { 'main_course.gox': 'onStart' }
     })

@@ -2,8 +2,8 @@ import { fromConfig, fromText, prefixFiles, type Files } from '@/models/common/f
 import {
   configFilePath,
   mainCourseFilePath,
-  type PlaygroundCourseProjectConfig
-} from '@/models/playground-course/project'
+  type PlaygroundLessonProjectConfig
+} from '@/models/playground-lesson/project'
 
 /** Directory the embedded project starts in; the author can move it by editing the configuration. */
 const starterProjectRoot = 'project'
@@ -32,7 +32,7 @@ export function createStarterCourseFiles(
   /** The embedded project's files, keyed by path relative to the project root. */
   projectFiles: Files
 ): Files {
-  const config: PlaygroundCourseProjectConfig = {
+  const config: PlaygroundLessonProjectConfig = {
     project: { type: 'spx', root: starterProjectRoot },
     // Left empty: the learner's editor opens wherever it would by default until the author picks a path.
     inEditorPath: '',

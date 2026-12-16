@@ -35,8 +35,8 @@ import { createAIDescriptionFiles } from '@/models/common'
 import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
 import { File as LazyFile } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
-import { GuidedCourseProject } from '@/models/guided-course/project'
-import { PlaygroundCourseProject } from '@/models/playground-course/project'
+import { GuidedLessonProject } from '@/models/guided-lesson/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
 import type { SeriesWithCourses } from '@/stores/course-series'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -132,7 +132,7 @@ export async function exportCourseSeriesFile(
     const project = await cloudHelpers.load(owner, name, false, signal)
     checkType(project, courseProjectTypes[series.kind], name)
     if (series.kind === 'guided') {
-      const course = new GuidedCourseProject()
+      const course = new GuidedLessonProject()
       try {
         await course.loadFiles(project.files, signal)
         addExample(examples, course.entrypoint)
@@ -229,11 +229,11 @@ export async function readCourseSeriesFile(
     const expectedExamples = new Map<string, ProjectAddress>()
     for (const course of courses) {
       const project = await readProject(course.path, courseProjectTypes[courseSeries.kind])
-      const model = courseSeries.kind === 'guided' ? new GuidedCourseProject() : new PlaygroundCourseProject()
+      const model = courseSeries.kind === 'guided' ? new GuidedLessonProject() : new PlaygroundLessonProject()
       try {
         // Validate the files through the editor model; keep the original XBP files, including additional assets.
         await model.load(project, signal)
-        if (model instanceof GuidedCourseProject) addExample(expectedExamples, model.entrypoint)
+        if (model instanceof GuidedLessonProject) addExample(expectedExamples, model.entrypoint)
       } finally {
         model.dispose()
       }
@@ -401,7 +401,7 @@ export async function importCourseSeriesFile(
     const fileCount = Object.keys(files).length
     let reportingFiles = true
     const reporter =
-      type === ProjectType.PlaygroundCourse && fileCount > 0 && options.onProgress != null
+      type === ProjectType.PlaygroundLesson && fileCount > 0 && options.onProgress != null
         ? new ProgressReporter(({ percentage }) => {
             if (!reportingFiles || signal?.aborted) return
             const done = previousFiles + Math.round(fileCount * percentage)
@@ -613,7 +613,7 @@ export async function rewriteGuidedExample(
   copies: ReadonlyMap<string, ProjectAddress>,
   signal?: AbortSignal
 ): Promise<ProjectSerialized> {
-  const course = new GuidedCourseProject()
+  const course = new GuidedLessonProject()
   try {
     await course.loadFiles(project.files, signal)
     const source = getGuidedExample(course.entrypoint)

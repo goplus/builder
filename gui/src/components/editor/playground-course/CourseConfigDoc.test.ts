@@ -5,7 +5,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
-import { mainCourseFilePath, PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UITextInput } from '@/components/ui'
 import { History } from '@/components/editor/common/history'
 import CourseConfigDoc from './CourseConfigDoc.vue'
@@ -51,7 +51,7 @@ const ButtonStub = defineComponent({
 })
 
 async function mountDoc() {
-  const project = new PlaygroundCourseProject()
+  const project = new PlaygroundLessonProject()
   await project.load({
     metadata: {
       id: '2338',

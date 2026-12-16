@@ -2,7 +2,7 @@ import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkH
 import { Disposable } from '@/utils/disposable'
 import { XGoExecutor, type XGoExitReason } from '@/utils/xgoexec'
 import { ActionException, Cancelled, DefaultException, type Exception } from '@/utils/exception/base'
-import { mainCourseFilePath, type PlaygroundCourseProject } from '@/models/playground-course/project'
+import { mainCourseFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot } from '@/components/copilot/copilot'
 import type { EditorState } from '@/components/editor/game/editor-state'
 import { RuntimeOutputKind } from '@/components/editor/game/runtime'
@@ -24,7 +24,7 @@ export type PlaygroundCourseCompletion = {
 }
 
 export type PlaygroundCourseProgramOptions = {
-  project: PlaygroundCourseProject
+  project: PlaygroundLessonProject
   editorState: EditorState
   copilot: Copilot
   presentation: PlaygroundCoursePresentation
