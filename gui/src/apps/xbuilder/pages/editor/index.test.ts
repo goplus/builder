@@ -9,7 +9,6 @@ import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
-import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
@@ -106,8 +105,8 @@ describe('editor', () => {
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
 
-    editor.genState.addSprite(
-      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+    editor.project.addSpriteGen(
+      new SpriteGen(editor.project, {
         settings: { name: 'Hero', description: 'Brave knight' },
         genImagesTask: new Task(TaskType.GenerateCostume, {
           id: 'task-hero-1',
@@ -172,8 +171,8 @@ describe('editor', () => {
     await vi.waitFor(() =>
       expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
     )
-    await vi.waitFor(() => expect(getViewerEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
-    expect(getViewerEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+    await vi.waitFor(() => expect(getViewerEditor().project.spriteGens[0].imagesGenState.status).toBe('failed'))
+    expect(getViewerEditor().project.spriteGens[0].imagesGenState.error?.userMessage?.en).toBe(
       'Could not continue to generate sprite images. Please try again.'
     )
     expect(getViewerEditor().editing.dirty).toBe(false)
@@ -190,8 +189,8 @@ describe('editor', () => {
     const { wrapper: guestWrapper } = await mountPages('/editor/alice/First%20flight')
     const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('state')
     await vi.waitFor(() => expect(guestWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true))
-    await vi.waitFor(() => expect(getGuestEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
-    expect(getGuestEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+    await vi.waitFor(() => expect(getGuestEditor().project.spriteGens[0].imagesGenState.status).toBe('failed'))
+    expect(getGuestEditor().project.spriteGens[0].imagesGenState.error?.userMessage?.en).toBe(
       'Could not continue to generate sprite images. Please try again.'
     )
     expect(getGuestEditor().editing.dirty).toBe(false)

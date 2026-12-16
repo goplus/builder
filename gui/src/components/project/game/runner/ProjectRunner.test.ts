@@ -13,7 +13,10 @@ vi.mock('@/utils/img-rendering', async () => {
   return { useRenderableImageUrl: () => [ref(null), ref(false)] }
 })
 vi.mock('@/models/common/hash', () => ({ hashFiles: async () => 'files-hash' }))
-vi.mock('@/apis/common', () => ({ client: { urlFor: (path: string) => new URL(path, 'https://api.test') } }))
+vi.mock('@/apis/common', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/apis/common')>()),
+  client: { urlFor: (path: string) => new URL(path, 'https://api.test') }
+}))
 vi.mock('@/components/ui', () => ({
   UIImg: { name: 'UIImg', render: () => null },
   UIDetailedLoading: { name: 'UIDetailedLoading', render: () => null }

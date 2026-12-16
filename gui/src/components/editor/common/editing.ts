@@ -151,11 +151,7 @@ export type UIHelpersForLoadingProject = {
  * - Monitoring dirty state and triggering auto-saves
  * - Pre-loading project files for performance
  *
- * Note: `Editing` operates on the full project (including gen state via `GameProjectWithGens`).
- * `History` (undo/redo) is intentionally kept separate in `EditorState` and operates only on
- * the base `GameProject` files, so that gen-state changes do not affect the undo/redo stack.
- *
- * TODO: Since history in not included in `Editing` now, which is counterintuitive, consider
+ * TODO: Since history is not included in `Editing` now, which is counterintuitive, consider
  * renaming it with a more accurate name.
  */
 export class Editing extends Disposable {

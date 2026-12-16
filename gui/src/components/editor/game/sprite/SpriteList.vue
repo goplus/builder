@@ -6,7 +6,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { untilNotNull } from '@/utils/utils'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
 
-import { useSpriteGenModal } from '@/components/asset'
+import { useAddSpriteByGen } from '@/components/asset'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
@@ -42,7 +42,7 @@ onBeforeUnmount(
   })
 )
 
-const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.state.genState.sprites])
+const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.project.spriteGens])
 const listWrapper = ref<HTMLElement | null>(null)
 
 const sortableOptions: Pick<DragSortableOptions, 'filterItem' | 'filterMove'> = {
@@ -81,16 +81,11 @@ useDragSortable(list, listWrapper, {
   ...sortableOptions
 })
 
-const invokeSpriteGenModal = useSpriteGenModal()
+const addSpriteByGen = useAddSpriteByGen()
 
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
-    const result = await invokeSpriteGenModal(editorCtx.project, gen)
-
-    await editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
-      editorCtx.project.addSprite(result)
-      await result.autoFit()
-    })
+    const result = await addSpriteByGen(editorCtx.project, gen)
     editorCtx.state.selectSprite(result.id)
   },
   {
@@ -115,7 +110,7 @@ const handleSpriteGenClick = useMessageHandle(
       @click="handleSpriteClick(sprite)"
     />
     <SpriteGenItem
-      v-for="gen in editorCtx.state.genState.sprites"
+      v-for="gen in editorCtx.project.spriteGens"
       :key="gen.id"
       :ref="(el) => setSpriteGenItemRef(el, gen)"
       :gen="gen"

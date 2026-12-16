@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { MapMode, Stage } from './stage'
 import { Monitor } from './widget/monitor'
 import { Backdrop } from './backdrop'
+import { BackdropGen } from './gen/backdrop-gen'
 import { File } from '../common/file'
 
 function makeBackdrop(name: string) {
@@ -355,5 +356,27 @@ describe('Stage', () => {
       height: 360,
       mode: 'actualSize'
     })
+  })
+
+  it('should manage backdropGens naming and export', async () => {
+    const stage = new Stage()
+
+    const emptyNameGen = new BackdropGen({ settings: { name: '' } })
+    stage.addBackdropGen(emptyNameGen)
+    expect(emptyNameGen.settings.name).not.toBe('')
+
+    const castleGens = [
+      new BackdropGen({ settings: { name: 'castle' } }),
+      new BackdropGen({ settings: { name: 'castle' } }),
+      new BackdropGen({ settings: { name: 'castle' } })
+    ]
+    castleGens.forEach((gen) => stage.addBackdropGen(gen))
+    expect(castleGens.map((g) => g.settings.name)).toEqual(['castle', 'castle2', 'castle3'])
+
+    const [, stageFiles] = stage.export()
+    expect(Object.keys(stageFiles)).not.toContain('assets/backdrop-gens/castle/index.json')
+
+    stage.removeBackdropGen(castleGens[0].id)
+    expect(stage.backdropGens.some((g) => g.id === castleGens[0].id)).toBe(false)
   })
 })
