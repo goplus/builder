@@ -1,1091 +1,1007 @@
 # XBuilder Account facades technical design
 
-Account facades use the same Account backend for identity verification and OAuth authorization while holding independent
-Account sessions. The backend stores interaction state. Integrating apps receive authorization results through the
-original return channel.
+Account Web and Account WeChat use the same APIs to create interactions, read progress, and submit actions. The facade
+that starts an interaction returns the authorization result. When authentication spans facades, the assisting facade
+handles a single third-party authentication attempt in the original interaction without creating another interaction.
 
-This document defines the data model, transactions, APIs, frontend integration, and release plan for the initial Web and
-WeChat [Account facades](../product/account-facades.md). Apps, OAuth clients, user grants, and tokens follow the
-[app registration and integration technical design](account-app-integration.md). See
-[XBuilder Account](../product/account.md) for account and identity rules. The complete OpenAPI contract is defined in
+This document defines integration configuration, facade bindings, cross-facade authentication, and the delivery of
+authorization results for [XBuilder Account facades](../product/account-facades.md). See the
+[XBuilder Account hosted interaction technical design](account-hosted-interaction.md) for interaction steps, account
+operations, and authorization processing. The complete OpenAPI contract is defined in
 [`docs/openapi.yaml`](../openapi.yaml) and updated alongside endpoint implementation and frontend integration.
 
 ## Implementation structure
 
-The backend implementation resides in the Account module of
-[goplus/builder-backend](https://github.com/goplus/builder-backend). It reuses PostgreSQL, GORM, identity adapters,
-account resolution, and token services. Browsers and mini programs call the same authorization operations. The HTTP
-layer delivers redirect addresses or structured results as appropriate.
+### Backend
+
+The Account backend resides in [goplus/builder-backend](https://github.com/goplus/builder-backend). Both facades use the
+same [interaction service](account-hosted-interaction.md#backend) to manage interaction steps and enforce authorization
+rules.
 
 | Module | Responsibility |
 | - | - |
-| `internal/model` | Persistence mappings for sessions, short-lived flows, and OAuth client return configuration |
-| `internal/account.AuthFlowService` | PAR, entry binding, authorization confirmation, authorization code issuance, and result recovery |
-| `internal/account.AuthenticationService` | Authentication requests, upstream verification, account interactions, and authentication result consumption |
-| `internal/account.IdentityProviderRegistry` | Generate authorization addresses and verify credentials using registered application configurations |
-| `internal/account.ProviderIdentityService` | Read, create, and explicitly link Account accounts using verified identities |
-| `internal/account.UserSessionService` | Issue, validate, and revoke Account sessions by facade |
-| `internal/signin` | Short-lived sign-in transactions for XBuilder as an integrating app, obtaining product tokens through Account OAuth APIs |
-| `internal/controller`, `cmd/xbuilder-backend` | DTOs, HTTP authentication, cookies, dependency assembly, and cleanup task lifecycle |
-| `gui/src/apis/account` | Flow and session API adapters for Web |
-| `gui/src/apps/account` | Authorization pages, authentication assistance pages, and flow models |
-| `miniprogram/` | The XBuilder main mini program project, hosting native Account pages and WeChat API adapters |
+| `cmd/xbuilder-backend` | Distinguish browser requests from mini program requests, validate request origins, read and write facade credentials, and return JSON or redirect the browser |
+| `internal/controller` | Validate request fields and submission methods for OAuth client registration, interaction creation, action submission, and assisted authentication |
+| `internal/account` | Check integration configuration, facade bindings, and sessions, manage authentication attempts, verify third-party credentials, and generate authorization responses |
+| `internal/model` | Define persistence models for OAuth clients, facade bindings, sessions, and authentication attempts |
 
-Provider callbacks only verify upstream credentials and store authentication results. The initiating entry point calls
-account resolution, identity linking, and session issuance when consuming authentication results. The helping entry
-point does not perform these operations. Services receive stores, a clock, a random value generator, upstream clients,
-configuration, and result encryption through constructor parameters.
+When XBuilder acts as an integrating app, its product backend creates, resumes, and cancels
+[mini program sign-in requests](#sign-in-requests-in-integrating-apps). It validates callbacks, exchanges authorization
+codes, and refreshes and revokes tokens on behalf of the mini program and its embedded web pages. These operations are
+separate from the Account interaction service.
 
-## Request identifiers and credentials
+### Frontend
 
-An authorization request stores the integrating app's OAuth parameters for an attempt. An authentication request records
-one identity verification attempt and its state. The integrating app queries authorization status and reopens the
-original entry point to receive a result that was not delivered. The initiating entry point recovers authentication
-results.
+In [goplus/builder](https://github.com/goplus/builder), Account Web resides in `gui/`. The XBuilder main mini program
+uses a new standalone TypeScript project under `miniprogram/`.
 
-Request references and credentials are generated independently and are not derived from one another. Private credentials
-use the existing 32-byte secure random value generator, encoded as unpadded Base64url. The backend stores SHA-256
-hashes. Each validation also checks request type, owning client, status, and validity period.
+| Module | Responsibility |
+| - | - |
+| `gui/src/apps/account` | Show authentication methods and interaction progress in Account Web and handle assisted authentication on the `/authenticate` page |
+| `gui/src/apis/account` | Encapsulate interaction and assisted authentication requests for Account Web and select form or JSON submission based on the action and authentication method |
+| `gui/src/apps/xbuilder/pages/admin` | Display and validate OAuth client settings by purpose and application type |
+| `miniprogram/pages/account/index` | Handle authorization requests in the XBuilder main mini program, display interaction pages, and return results to the original caller |
+| `miniprogram/pages/account/verify` | Help Account Web verify WeChat identities in the main mini program |
 
-| Value | Holder | Purpose and transfer |
+Account Web supports four [interaction types](account-hosted-interaction.md#interaction-creation-in-account-web):
+`authorize`, `signIn`, `addIdentity`, and `removeIdentity`. Only Account Web can read the
+[list of linked accounts](account-hosted-interaction.md#list-of-linked-accounts) and use `identityRef` to specify the
+binding to remove.
+
+Account WeChat creates only `authorize` interactions. The authorization page reads progress using the interaction
+handle. The assisted authentication page uses an assistance reference to locate one authentication attempt. Opening the
+assisted authentication page does not replace the request saved by the authorization page.
+
+Only the initiating facade asks the user to confirm authorization. Account WeChat follows
+[Account Web's rules for displaying the requesting app and permissions](account-hosted-interaction.md#account-web)
+but must also verify the [original calling relationship](#restoring-the-original-calling-relationship).
+
+Integrating apps request user authorization only through OAuth. They do not call the interaction or assisted
+authentication APIs. The product module in the XBuilder main mini program and embedded pages that need separate
+authorization each start sign-in through the product backend and associate the request with the original page. Even when
+the product module and the Account module run in the same mini program, the product module cannot use an Account session
+to access product APIs.
+
+## Integration configuration
+
+Integrating apps register separate OAuth clients for [different purposes](account-app-integration.md#oauth-client). For
+user authorization, they register a separate client for each application type. These clients share the app's
+[user grants](account-app-integration.md#user-grants).
+
+### OAuth client registration
+
+The [OAuth client creation request and `AccountOAuthClient`](account-app-integration.md#app-and-client-management)
+include two new fields. Both are immutable after creation. Neither applies to clients that support only
+`client_credentials`. Requests must omit fields that do not apply. Responses omit them as well, and the corresponding
+columns in `account_oauth_client` are `NULL`.
+
+| Field | PostgreSQL column | Description |
 | - | - | - |
-| `request_uri` / `requestURI` | Integrating app and Account facade | The same PAR reference in OAuth parameters and flow JSON |
-| `recoveryToken` | Integrating app backend | Query authorization status, cancel unfinished requests, and prepare a continuation entry point |
-| `entryToken` | Integrating app frontend, then the Account facade | Open or resume an entry point once, valid for 60 seconds, without permission to read results |
-| `flowToken` | Initiating or helping entry point | Operate on authorization or the specified authentication according to its binding, without returning it to the integrating app |
-| `authenticationRequestID` | Initiating and helping entry points | Locate the specified authentication. The helping entry point can only view the request description and perform that authentication |
-| Account session token | Its owning facade | Prove Account sign-in state without replacing the request correlation above |
+| `applicationType` | `application_type` (`smallint`) | Application type. Required for clients that support `authorization_code` |
+| `wechatMiniProgramAppID` | `wechat_mini_program_app_id` (`text`) | AppID of the WeChat mini program that initiates the call and receives the callback. Required for `wechatMiniProgram` and not applicable to other types |
 
-Before binding a request, the facade prepares and stores `flowToken`. The initial authorization entry consumes
-`entryToken` and records the binding. Retrying the open operation with the same flow credential returns the original
-context so a lost response does not prevent continuation.
+In both the creation request and response, `applicationType` follows `clientType` and `wechatMiniProgramAppID` follows
+the redirect URI settings. The optional audit `reason` remains last in the creation request.
 
-The recovery credential is bound to the original OAuth client and grants no direct access to the authorization code. The
-bound facade always delivers the code through the registered return channel, following the
-[OAuth requirements for return and request binding](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1). See
-[Recovery and cleanup](#recovery-and-cleanup) for the flow when a return is lost.
+The `clientType` field indicates whether the client can keep its credentials confidential. The `applicationType` field
+determines the authorization facade and redirect URI rules. The admin console and backend enforce the following
+registration rules:
 
-Web stores `flowToken` in a `__Host-xbuilder-account-flow` cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, and
-`Path=/`, without `Domain`. Account WeChat stores the flow credential in private storage and submits it in the
-`Account-Flow-Token` header. Preparation reuses a valid credential and resets the cookie lifetime or local retention
-period to 30 minutes. Each request remains subject to its own deadline. A random value not bound to a request grants no
-flow permissions.
+| `applicationType` | `clientType` | Authorization facade | Redirect URIs |
+| - | - | - | - |
+| `web` | `public` or `confidential` | Account Web | HTTPS in production. HTTP loopback URIs are allowed for local development |
+| `native` | `public` | Account Web | Prefer app-claimed HTTPS URIs. Other options are [private-use URI schemes based on reversed domain names](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.1) and HTTP loopback IP URIs |
+| `wechatMiniProgram` | `confidential` | Account WeChat | HTTPS only |
 
-## Data model
+Each `wechatMiniProgram` client registers exactly one calling mini program AppID. Internal requests in the main mini
+program use its own AppID. An embedded web page requesting separate authorization through its host uses a
+`wechatMiniProgram` client registered with the host's AppID, not a `web` client. Changing the caller requires a new
+client.
 
-### OAuth client WeChat return configuration
-
-Add `wechat_return_targets jsonb` to `account_oauth_client`, storing an empty array when unconfigured. Each entry
-contains `redirectURI` and `miniProgramAppID`, and their combination must be unique. The configuration does not include
-the integrating mini program's AppSecret.
+For example, native mini program pages and embedded web pages of the same product can share one client and use the
+following two redirect URIs, respectively:
 
 ```json
 {
-  "wechatReturnTargets": [
-    {
-      "redirectURI": "https://xatom.example.com/account/callback",
-      "miniProgramAppID": "<caller-mini-program-app-id>"
-    }
-  ]
+  "name": "wechat",
+  "clientType": "confidential",
+  "applicationType": "wechatMiniProgram",
+  "grantTypes": ["authorization_code", "refresh_token"],
+  "redirectURIs": [
+    "https://app.example.com/mini-program/callback",
+    "https://app.example.com/account/callback"
+  ],
+  "wechatMiniProgramAppID": "wx1234567890abcdef"
 }
 ```
 
-`redirectURI` must be an exactly registered callback for the client. Preview wildcard rules do not apply. The WeChat
-return target is the original calling mini program. The integrating app manages page routing after return, without
-registering internal pages.
+### Redirect URI validation
 
-Add `wechatReturnTargets` to client creation, query, and PATCH endpoints. Administrators replace the target
-configuration with a complete array. The backend validates duplicates and callback associations against the complete
-resulting client configuration. A client used for app-only access must have empty `wechatReturnTargets`. Changes to
-`redirectURIs` also validate associated targets and record the management audit in the same transaction. Removing or
-modifying a target invalidates affected unfinished authorization requests and unredeemed authorization codes, without
-revoking access tokens already issued to that client.
+Each client used for user authorization must register at least one full redirect URI in `redirectURIs`. When creating a
+client or updating its redirect URIs, the admin console and backend validate the URIs against the rules for that
+application type. URIs must not contain user information, fragments, or query parameters named `code`, `error`, or
+`state`.
 
-WeChat authorization still stores and validates the original OAuth `redirect_uri`, with the authorization code delivered
-through the WeChat return channel. This is Account's platform interaction extension. PAR, PKCE, and token exchange
-retain OAuth rules.
+When accepting a PAR, the backend requires `redirect_uri` to
+[match a registered URI exactly](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1). Two cases have specific
+rules:
 
-### Account session
+- For `web` clients, HTTPS preview URIs can also match
+  [preview rules configured by operations staff](account-app-integration.md#oauth-client). The admin API exposes
+  `redirectURIPatterns` as a read-only field
+- For `native` clients using [HTTP loopback IP URIs](https://www.rfc-editor.org/rfc/rfc8252.html#section-7.3), only the
+  port may differ. For example, an app registered with `http://127.0.0.1/callback` can submit
+  `http://127.0.0.1:49152/callback` in the PAR
 
-Add `facade smallint` to `account_user_session`, with `0 = web` and `1 = wechat`. Sessions continue to store opaque
-token hashes and retain the existing lifetime, revocation, and user association rules.
+In all cases, the backend stores the full URI from the PAR in the interaction and the authorization code record. Both
+the authorization response and the [code exchange](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.3) must use
+that URI, including the same port.
 
-Web uses only the session cookie under the Account Web domain. APIs retain the Account Web same-origin proxy. Account
-WeChat uses `Authorization: Bearer <account-session-token>`. Only flow endpoints, `GET /account/session`, and
-`DELETE /account/session` accept this credential. The two channels validate `facade = web` and `facade = wechat`,
-respectively. Product APIs, the OAuth token endpoint, and app-only access do not query Account sessions as Bearer
-credentials. Add `facade` to the session DTO. Existing session management continues to validate user ownership.
+When removing a redirect URI from a mini program client, the backend records an admin audit event and invalidates all
+unconsumed PARs, unfinished interactions, and unredeemed authorization codes for that client and URI. It also clears the
+redirect URI and `state` retained for returning errors from affected interactions still within the
+[result retention period](account-hosted-interaction.md#expiry-and-cleanup). All these changes commit in the same
+transaction. Registering the URI again does not make it usable by old requests.
 
-A request carrying both a session cookie and an Account session Bearer credential returns `400` to avoid implicitly
-choosing an identity. Web endpoints that change state validate a trusted `Origin`. Upstream callbacks use one-time state
-bound to the authentication request and the corresponding provider checks.
+## Facade bindings and sessions
 
-### Short-lived flow records
+An interaction handle identifies one interaction, a facade binding identifies a browser or app instance, and an Account
+session identifies the signed-in account. None can substitute for another. The initiating and assisting facades each use
+their own instance's binding.
 
-Reuse `account_auth_flow`, retaining its app, OAuth client, user, grant, handle hash, payload, expiration, consumption,
-and revocation fields. Add the following fields:
+| Purpose | Account Web | Account WeChat |
+| - | - | - |
+| Locate the interaction | Interaction handle in the page URL fragment | Interaction handle saved by the Account module for this request |
+| Verify the facade binding | `__Host-xbuilder-account-binding` cookie | `Account-Binding` request header |
+| Verify the Account session | `__Host-xbuilder-account-session` cookie | Session credential sent in `Authorization: Bearer` |
+
+Account Web calls the backend through same-origin `/api/*` routes and follows the existing
+[browser binding](account-hosted-interaction.md#establishing-the-browser-binding) and
+[request origin validation](account-hosted-interaction.md#request-protection-and-observability) rules. Account WeChat
+calls `api.xbuilder.com/account/*` directly without browser cookies. The backend rejects requests that mix credentials
+from the two facades. The same-origin Web proxy does not forward `Account-Binding`. The API gateway does not allow
+cross-origin browser requests to set this header.
+
+### Facade binding
+
+Rename `account_browser_binding` to `account_facade_binding` and `account_interaction.browser_binding_id` to
+`facade_binding_id`, preserving the existing foreign keys and indexes. Add a non-nullable `facade_type` column of type
+`smallint` to both the binding table and `account_user_session`. The value `0` denotes `web` and `1` denotes `wechat`.
+An interaction identifies the initiating facade through the binding record without duplicating the binding digest or
+facade type.
+
+Before its first request to the interaction or assisted authentication APIs, the Account module in the main mini program
+calls [`wx.getRandomValues`](https://developers.weixin.qq.com/miniprogram/dev/api/device/crypto/wx.getRandomValues.html)
+to generate 32 cryptographically secure random bytes. It encodes the value as unpadded Base64url and stores it
+separately from the session credential. Pages in the same instance share one binding value and serialize reads and
+writes during initialization. If the module cannot generate or store the value, it does not send the request. The
+product and Account modules share a runtime. Their code and storage fall within the same application's trust boundary.
+
+A facade binding can be associated with multiple interactions and authentication attempts. The backend stores only a
+digest of the binding value. It creates or renews the binding on interaction creation or successful pairing, using the
+existing [binding lifetime](account-hosted-interaction.md#expiry-and-cleanup). Signing in or rotating the session does
+not change the binding value. Reading or resuming an interaction requires the original binding and facade type to match.
+The handle alone cannot establish a new binding.
+
+The main mini program uses `bindingExpiresAt` to update the expiry of the binding value used for the request. It
+receives this field when creating or resuming an interaction, pairing successfully, or reading a paired attempt.
+Resuming and reading do not renew the binding. If the outcome is unknown, the main mini program keeps the original value
+for recovery. Concurrent responses must not shorten the lifetime or overwrite a replacement binding. Once the binding
+expires, the main mini program generates a new value for new operations.
+
+### Session changes
+
+Both facades follow the existing [commit conditions](account-hosted-interaction.md#commit-conditions). Each interaction
+records the initial `session_version` and session ID. When creating, switching, or rotating a session, the backend
+increments the facade binding's `session_version`. If the interaction remains active, the backend updates the recorded
+session version and session ID for this interaction only.
+
+The backend returns new credentials to the initiating facade only after the
+[session change transaction](account-hosted-interaction.md#sessions-and-auditing) commits. Account Web receives the
+credential in a session cookie. Account WeChat receives it in `sessionToken` in the action response. Reading or resuming
+the interaction cannot retrieve the credential. The assisting facade never receives it. If an account operation has
+committed but the initiating facade did not receive the new credential, the user must sign in again without repeating
+account creation or identity linking.
+
+Account WeChat sends its session credential only to the interaction endpoints, `GET /account/session`, and
+`DELETE /account/session`. In the main mini program's settings, the Account module uses the latter two endpoints to show
+the current account and end the current session, respectively. Neither operation creates an interaction. Product tokens
+are not used or cleared.
+
+The backend verifies the session's facade type and rejects product access tokens. The main mini program serializes
+actions that can change the session. Before writing or clearing credentials, it checks the request and the original
+session so late responses cannot overwrite the result of a subsequent sign-in or sign-out.
+
+## Authorization and callbacks
+
+The browser visits the authorization endpoint and follows
+[HTTP redirects](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.7) to Account Web and back to the integrating
+app. [WeChat mini programs](#wechat-mini-program-integration) use platform navigation to pass authorization and callback
+URLs in the same format. Mini program navigation is a convention between XBuilder and its first-party apps. It does not
+change OAuth protocol parameters.
+
+### Authorization URL
+
+Integrating apps follow the existing
+[authorization request flow](account-hosted-interaction.md#authorization-initiated-by-an-integrating-app) with PAR and
+PKCE S256. Each sign-in request associates `state`, the PKCE verifier, the OAuth client, `redirect_uri`, and the
+original page location with the browser or app instance that initiated sign-in. The PAR does not include a facade type,
+calling mini program AppID, or third-party credentials.
+
+With a dedicated mini program client, the integrating app's backend authenticates using `client_secret_basic` both when
+submitting the PAR and when exchanging the authorization code. The `client_id` in the PAR form must match the
+authenticated client. The token exchange form does not repeat `client_id`. The mini program holds neither the client
+secret nor the PKCE verifier.
+
+The PAR response includes `request_uri` and `expires_in`. The integrating app adds `client_id` and `request_uri` as
+query parameters to the Account authorization endpoint for the current environment to build the full authorization URL.
+
+Consider an embedded web page that needs separate authorization in a mini program. The integrating app's backend submits
+a PAR using the [dedicated mini program client](#integration-configuration) and
+`https://app.example.com/account/callback` as the redirect URI. The resulting authorization URL is:
+
+```text
+https://api.xbuilder.com/account/oauth/authorize?client_id=zl5FoWK_Daqkhgu6BfuDCw&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3AOk-VA0r5PhiV-Zi_8l7dRMsPUAF3xDfsEq1v92EFE8s
+```
+
+The `request_uri` is an opaque reference returned by the backend, not an address to open. Each facade parses the query
+parameters once and preserves the reference value as received.
+
+| Facade | How it opens the authorization URL |
+| - | - |
+| Account Web | The browser visits `GET /account/oauth/authorize`. The backend redirects it to `/sign-in` with `302` |
+| Account WeChat | The main mini program handles the URL on its local authorization page without sending an HTTP request to the Web authorization endpoint |
+
+### Creating and resuming interactions
+
+Both facades submit `type: "authorize"`, `clientID`, and `requestURI` to `POST /account/interactions`. Account WeChat
+must also submit the `wechatMiniProgramAppID` obtained from the [current invocation](#opening-the-authorization-page).
+Account Web must omit it. This field is only used to check the source. It cannot specify where to return the result. In
+the example above, Account WeChat submits the following request body:
+
+```json
+{
+  "type": "authorize",
+  "clientID": "zl5FoWK_Daqkhgu6BfuDCw",
+  "requestURI": "urn:ietf:params:oauth:request_uri:Ok-VA0r5PhiV-Zi_8l7dRMsPUAF3xDfsEq1v92EFE8s",
+  "wechatMiniProgramAppID": "wx1234567890abcdef"
+}
+```
+
+The backend looks up the registered [`applicationType`](#oauth-client-registration) by `clientID` and rejects any
+application type supplied in the request. The Web authorization endpoint and Account Web accept only `web` and `native`
+clients. Account WeChat accepts only `wechatMiniProgram` clients, and the submitted AppID must match the registered
+value. If the facade does not support the application type or the caller AppID does not match, the backend returns `400`
+without consuming the PAR or returning a callback URL.
+
+An integrating app can use a given `request_uri` [only once](https://www.rfc-editor.org/rfc/rfc9126.html#section-4).
+Both facades follow the same
+[PAR consumption and recovery rules](account-hosted-interaction.md#par-consumption-and-recovery). Creating the
+interaction returns `201`. If the user reloads the original authorization page before the facade receives a handle, the
+facade can repeat the creation request while the PAR is valid. Successful recovery returns `200` and the original
+interaction.
+
+Once they have the handle, both facades [read progress](account-hosted-interaction.md#reading-progress) through
+`GET /account/interactions/{handle}` without resubmitting `request_uri`. Interaction paths use `handle`, not `id`. When
+submitting an action to `POST /account/interactions/{handle}/actions`, the facade sets `expectedRevision` to the
+`revision` in the response that offered the action.
+
+If the integrating app specifies `ui_locales` in the PAR, Account Web reads `uiLocales` from the `/sign-in` query
+parameters. Account WeChat reads `uiLocales` from the response to the creation request. If the first response is lost,
+the backend still reads this field from the valid PAR for the `200` response that resumes the interaction. Both facades
+select the interface language in order of preference only on first entry. Neither changes the account's
+`preferredLanguage`.
+
+### Callback URL
+
+The backend starts with the `redirect_uri` saved in the interaction, preserves
+[existing query parameters](https://www.rfc-editor.org/rfc/rfc6749.html#section-3.1.2), and appends either `code` or
+`error` along with the original `state` using the
+[OAuth authorization response](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.2) encoding rules. The following
+callback URLs show approval and denial of the example request, respectively:
+
+```text
+https://app.example.com/account/callback?code=vyTviuMD-2wTUWM3ynuf81i32RA2QeyD9U7Oy4BDiYA&state=b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM
+https://app.example.com/account/callback?error=access_denied&state=b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM
+```
+
+In authorization interactions, `continueToApp`, `approve`, `cancel`, and `returnToApp` follow the existing
+[result delivery rules](account-hosted-interaction.md#returning-results). The backend delivers a callback URL only when
+the interaction has ended and it is safe to return the result. For example, if the existing grant does not cover the
+request, `continueToApp` only advances the interaction to `reviewPermissions`. If the backend cannot verify which app
+the request belongs to or no longer trusts the redirect URI, only the current facade shows the error.
+
+| Facade | Submission method | Return to the integrating app | Further user action required |
+| - | - | - | - |
+| Account Web | Same-origin form | The backend redirects the browser to the callback URL with `303` | The backend redirects the browser to the original interaction page with `303` |
+| Account WeChat | JSON | The backend returns `200` and an object containing only `url`. The main mini program [returns the full callback URL to the original caller](#delivering-and-validating-the-callback) | The backend returns `200` and the latest interaction state without `url` |
+
+Mini program action responses do not return the OAuth parameters `code`, `error`, or `state` as separate fields. Reading
+or resuming an interaction or resubmitting an action cannot retrieve an authorization code that has already been issued.
+
+The integrating app validates the response according to the
+[callback parameter rules](account-hosted-interaction.md#integrating-apps). It matches `state` exactly against pending
+sign-in requests and checks the redirect URI.
+
+On an OAuth error, the app ends the sign-in request without exchanging a code. On success, it calls
+`POST /account/oauth/token` with the original client, PKCE verifier, and `redirect_uri` used in the PAR. The
+`redirect_uri` for the exchange does not include the appended `code` and `state`.
+
+## Third-party authentication
+
+### Authentication attempt data model
+
+`account_interaction_attempt` stores only the current attempt for each interaction and retains the unique index on
+`interaction_id`. The following new or modified fields follow the type and nullability conventions of the
+[interaction data model](account-hosted-interaction.md#data-model).
 
 | Field | PostgreSQL type | Meaning |
 | - | - | - |
-| `parent_id` | `bigint`, nullable | Parent flow foreign key, restricted to the same app and OAuth client |
-| `status` | `text`, nullable | Business status of a PAR or authentication request |
-| `version` | `bigint` | Concurrency control version incremented on each state change |
-| `recovery_token_hash` | `bytea`, nullable | Hash of the integrating app's PAR recovery credential |
-| `owner_token_hash` | `bytea`, nullable | Hash of the flow credential held by the PAR's initiating entry point or the authentication request's helping entry point |
-| `result_type` | `text`, nullable | Type of the current encrypted content |
-| `result_ciphertext` | `bytea`, nullable | Encrypted recoverable result |
-| `result_key_id` | `text`, nullable | Key version used to encrypt the result |
-| `result_expires_at` | `timestamptz`, nullable | Expiration time of the recoverable result |
+| `method` | `smallint` | Method selected at the start of authentication. Together with `provider` and `client_id`, it determines which third-party application to use |
+| `assistance_reference` | `text`, nullable | Random reference the assisting facade uses to locate the attempt. The browser also uses it to return to the assisted authentication page after the callback |
+| `verification_code_hash` | `bytea`, nullable | Digest of the verification code stored until pairing |
+| `verification_failures` | `smallint` | Number of incorrect verification code submissions, initialized to 0 |
+| `helper_binding_id` | `bigint`, nullable | Assisting facade's binding established on successful pairing, referencing `account_facade_binding.id` |
+| `callback_url` | `text`, nullable | Fixed callback URL selected when creating a browser authentication attempt. Null for `wx.login` |
+| `state_hash` | `bytea`, nullable | Digest of the single-use `state` generated when redirecting the browser to the provider. Null before the redirect and for `wx.login` |
+| `consumed_at` | `timestamptz`, nullable | Time the backend accepted the third-party callback or WeChat mini program credential, independent of the pairing time |
 
-Create a unique constraint on `(id, app_id, oauth_client_id)` and the corresponding composite parent flow foreign key,
-plus indexes on `parent_id` and `(flow_type, status, expires_at)`. Add a `CHECK` constraint requiring both app and
-client to be non-null when a parent flow exists. Retain the unique handle hash index. Create a partial unique index on
-`(parent_id, flow_type)` for `flow_type IN (1, 2)` so each authentication has only one upstream state and each PAR
-issues only one authorization code. Create a partial index on `result_expires_at` for non-null ciphertext to support
-expiration cleanup.
+Create a unique index on non-null `assistance_reference` values and an index on `helper_binding_id`. Keep the unique
+index on `state_hash`. The backend uses `method` to determine which facade authenticates the user and how to verify the
+credential. Direct authentication leaves the assistance reference, verification code digest, and assisting facade
+binding unset.
 
-| Flow type | Parent flow | Stored content |
+The backend generates the assistance reference with `GenerateOpaqueSecret`. Following the
+[short code example in RFC 8628](https://www.rfc-editor.org/rfc/rfc8628.html#section-5.1), it selects 8 characters
+independently and uniformly from `BCDFGHJKLMNPQRSTVWXZ`. Codes are case-insensitive, with at most 5 checks per
+authentication attempt. The backend computes a digest of the assistance reference concatenated with the uppercase
+verification code. The code is only for pairing. It cannot replace third-party authentication or proof of account
+control.
+
+`interaction_revision` records the interaction revision immediately after the attempt starts. Pairing, submitting a
+credential, and saving the result update only the attempt and related bindings. They do not change the interaction's
+`revision` or `updatedAt`.
+
+### Selecting an authentication method
+
+At the `signIn`, `addIdentity`, and `proveAccountControl` steps, `providers` lists available identity providers in
+registration order. It does not indicate which third-party accounts are linked to the target account. Each entry retains
+`name`, `displayName`, and `enabled` from `AccountIdentityProvider` and adds a nonempty `methods` array listing the
+authentication methods available in the current facade. The `enabled` field still indicates only whether the deployment
+enables the provider. The individual `provider` field, list of linked accounts, and identity details shown to
+administrators do not include `methods`.
+
+| `method` | Initiating facade | Authentication method |
 | - | - | - |
-| `pushedAuthorizationRequest` | None | OAuth parameters, entry point, current authentication, and authorization result |
-| `authenticationRequest` | PAR, or the primary authentication request for identity linking | Specified authentication, verified identity, and session issuance result |
-| `providerRedirectState` | Authentication request | Upstream state, callback, PKCE, and nonce verification context |
-| `authorizationCode` | PAR | User grant, actual redirect URI, scope, and PKCE challenge |
-| `providerCredentialUse` | Authentication request | Fingerprint of a credential submitted for upstream verification |
+| `redirect` | Account Web | Open the authorization page of a provider other than WeChat in the current browser |
+| `wechatWebsite` | Account Web | Scan a QR code for WeChat website application sign-in |
+| `wechatServiceAccount` | Account Web | Use service account web authorization in WeChat's built-in browser |
+| `wechatLogin` | Account WeChat | Call `wx.login` in the main mini program |
+| `assistedWeb` | Account Web or Account WeChat | Copy the link to the system browser and authenticate with a provider other than WeChat in Account Web |
+| `assistedWeChat` | Account Web | Open the main mini program through a URL Link to authenticate with WeChat |
 
-Flow enums are `0 = pushedAuthorizationRequest`, `1 = providerRedirectState`, `2 = authorizationCode`,
-`3 = providerCredentialUse`, and `4 = authenticationRequest`. Business code writes `version` starting at 1, without a
-database default.
+The backend filters methods by the current step, the
+[user's environment](../product/account-facades.md#sign-in-methods-and-authentication-methods), and the enabled
+third-party applications. It omits providers with no available methods. Browser information is used only for filtering,
+not as evidence of authentication. For example, to comply with
+[Google's browser requirements for authorization](https://developers.google.com/identity/protocols/oauth2/policies#browsers),
+Account Web offers `assistedWeb` for Google in WeChat's built-in browser instead of opening the Google authorization
+page directly.
 
-PAR and authentication request payloads retain their public references verbatim for recovery after a lost response and
-continuation after callbacks. Associations use numeric record primary keys. External references remain public request
-references.
+Before the user chooses a method, the initiating facade explains where authentication takes place and how to return.
+Password sign-in and password verification for proof of account control both take place in the initiating facade without
+creating a third-party authentication attempt.
 
-The business layer decodes each payload type into a distinct Go type. Behavior is not determined by arbitrary field
-combinations. The owning app, client, and parent flow are immutable after creation. Parent type, provider, operation
-purpose, and credential category must match. One-time protocol state continues to record consumption in `consumed_at`
-and administrative revocation in `revoked_at`. Changing expiration times cannot replace these facts.
+### WeChat application configuration
 
-### Authorization requests
+The website application, service account, and main mini program share the `wechat` identity provider. The backend
+configures a separate AppID and AppSecret for each. It does not use the integrating mini program's AppID to verify
+WeChat identities or require the integrating app to provide a WeChat AppSecret.
 
-The PAR payload retains the original `redirectURI`, `state`, scope, PKCE challenge, and UI locales, with these
-additions:
+| `method` | Application | Verification method |
+| - | - | - |
+| `wechatWebsite` | WeChat website application | Website application sign-in with `snsapi_login` |
+| `wechatServiceAccount` | Verified service account | [Web authorization](https://developers.weixin.qq.com/doc/service/guide/h5/auth.html) with `snsapi_userinfo` |
+| `wechatLogin`, `assistedWeChat` | XBuilder main mini program | Call [`code2Session`](https://developers.weixin.qq.com/miniprogram/dev/server/API/user-login/api_code2session.html) to verify the credential obtained by the main mini program |
 
-| Field | Meaning |
+Both the website application and the service account use `/api/identity-providers/wechat/callback` on Account Web. The
+service account must configure the Account Web domain as its web authorization domain. The backend selects the original
+configuration using the `method` and `client_id` stored in the authentication attempt, not the browser that sends the
+callback.
+
+The service account authorization URL must encode `appid`, `redirect_uri`, `response_type`, `scope`, and `state` in that
+order and end with `#wechat_redirect`. To meet the service account's requirement that `state` contain only letters and
+digits, the backend encodes 32 cryptographically secure random bytes as 64 hexadecimal characters and stores the digest
+as usual.
+
+All three WeChat applications are linked to the same WeChat Open Platform account. The backend identifies WeChat
+identities through the
+[UnionID mechanism](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/union-id.html).
+Authentication fails if `unionid` is missing. The backend uses `openid` only for source records and
+[legacy mappings](account-hosted-interaction.md#identity-lookup-and-source-records) for the corresponding application.
+When [unlinking a third-party account](account-hosted-interaction.md#unlinking-a-third-party-account), the backend
+counts identity bindings, not source records.
+
+`code2Session` does not return a display name or avatar. For WeChat identities verified in the main mini program, both
+`displayName` and `avatar` are `null` in `authenticatedIdentity` or `pendingIdentity`. When the user chooses to
+[create an account](account-hosted-interaction.md#account-creation), the backend suggests a randomly generated username
+and provides a default avatar. The `profileSuggestion.displayName` field is `null`. The display name follows the
+username until the user edits the display name.
+
+### Starting authentication
+
+When the initiating facade submits `authenticate`, it sets `providerName` to the selected provider's `name` and `method`
+to one of its `methods`. The backend determines the authentication purpose from the current step. It returns `400` for
+an invalid combination of provider and method. The `retryAuthentication` action accepts neither field. It reuses the
+original provider, method, and purpose. If that method is no longer available, the backend omits `retryAuthentication`
+from `actions` and the user must choose another method.
+
+The frontend determines the submission method from the user's selected `method` on the first attempt and the current
+attempt's `method` on retry. The backend applies the same rule to validate the request media type.
+
+| Scenario | Submission method for `authenticate` and `retryAuthentication` | Result |
+| - | - | - |
+| Direct authentication in Account Web | Same-origin form | Redirect the browser to the third-party authorization page with `303` |
+| Direct authentication in Account WeChat | JSON | Return the interaction state with `submitWeChatCode` in `actions` |
+| Either facade requests assistance | JSON | Return the interaction state, authentication link, and verification code. The initiating facade keeps the original page open |
+
+For `assistedWeChat`, the main mini program must have published `pages/account/verify` and have
+[permission to generate URL Links](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/url-link.html).
+After preliminary validation and rate limiting, the backend calls the
+[URL Link API](https://developers.weixin.qq.com/miniprogram/dev/server/API/qrcode-link/url-link/api_generateurllink.html)
+outside the transaction. The `path` points to the assisted authentication page and `query` carries only `reference`. If
+link generation fails, the backend does not create or replace an attempt. A URL Link only opens the assisted
+authentication page. It does not establish a calling relationship between mini programs or extend the attempt lifetime.
+
+For all methods, the backend rechecks the interaction revision and action, advances the interaction to
+`awaitAuthentication`, increments the revision, and creates or replaces the
+[authentication attempt](account-hosted-interaction.md#third-party-authentication-attempt) in one transaction. If the
+transaction rolls back, the generated link has no matching valid attempt.
+
+At `awaitAuthentication`, `purpose` is the authentication purpose: `signIn`, `addIdentity`, or `proveAccountControl`.
+The `provider` and `method` fields identify the provider and authentication method for this attempt. The
+`attemptExpiresAt` field gives its expiry time. For assisted authentication, the response also includes `paired` to
+indicate whether the attempt is bound to an assisting facade. The backend derives it from `helper_binding_id`.
+
+After the transaction commits, the backend returns `assistance.url` and `assistance.verificationCode` only in the
+response to the action that starts or retries assisted authentication. The link contains only a random assistance
+reference, never the verification code, interaction handle, PAR reference, facade binding value, or session credential.
+The initiating facade keeps the link and code only in the current page's memory. Copying the link does not copy the
+code. The page stops showing both as soon as it learns that pairing succeeded or the attempt ended.
+
+The initiating facade reads the interaction again if the page reloads or the response to a request to start or retry
+assisted authentication is lost. It first checks `actions` for an action to
+[process the authentication result](#processing-authentication-results). If the attempt is still valid and has no
+result, `paired` set to `true` means the user can keep waiting. If the link or code is lost before pairing, the user can
+retry or choose another method as allowed by `actions`. The page does not replace the attempt automatically.
+
+### Assisted authentication APIs
+
+Account Web's `/authenticate` page and the main mini program's `pages/account/verify` page use the following APIs for
+assisted authentication. The `reference` identifies a single attempt. The assisting facade never receives the original
+interaction's `id`, `handle`, or `revision` and does not submit `expectedRevision`.
+
+| Endpoint | Responsibility |
 | - | - |
-| `facade` | `web` or `wechat` for this attempt |
-| `entryPurpose` | `authorize` opens unfinished authorization, and `return` resumes the return of an issued result |
-| `entryTokenHash`, `entryExpiresAt`, `entryConsumedAt` | Current one-time entry credential |
-| `wechatReturnTarget` | Snapshot of the caller AppID and callback validated against client configuration |
-| `activeAuthenticationRequestID` | Record ID of the current primary authentication |
-| `confirmedUserID`, `confirmedSessionID` | Account and session used for user confirmation |
+| `GET /account/authentication-attempts/{reference}` | Read the description, status, and available actions for this attempt |
+| `POST /account/authentication-attempts/{reference}/actions` | Submit an assisted authentication action specified by `action`. Update only this attempt and the assisting facade's binding |
 
-A PAR is valid for 10 minutes from creation and hosts a single authorization. Entry binding consumes `entryToken` once.
-Unfinished requests continue within the original parameters and flow, following the
-[PAR rules for repeated requests](https://www.rfc-editor.org/rfc/rfc9126.html#section-4). Authorization confirmation
-consumes the PAR and writes the authorization code, authorization result, and terminal status in the same transaction.
+Successful reads and JSON action submissions return `200` and the state of this attempt:
 
-Preparing entry again invalidates any previous unused `entryToken` without extending the PAR or code lifetime.
-Reentering unfinished authorization restores the original context when the original `flowToken` is valid. If the
-credential is lost, cancel in-flight authentication and clear its results before rebinding. Returning an authorized
-request accepts only the original `flowToken` and does not allow rebinding. Create a new authorization when the private
-context is lost, without revoking an established Account session.
+- `sourceFacade` identifies the initiating facade type, either `web` or `wechat`. `interactionType` is the original
+  interaction's `type`
+- `purpose` and `provider` identify the authentication purpose and identity provider, matching the fields the initiating
+  facade receives at `awaitAuthentication`
+- `status` describes the state of the attempt. Its `expiresAt` matches `attemptExpiresAt` in the original interaction
+- `actions` lists the actions the assisting facade can submit
+- Only `authorize` interactions include `app.displayName` to identify the requesting app
 
-### Authentication requests
+The assisting facade receives no `scope`, account information, third-party profile data, or progress details from the
+original interaction. When the main mini program pairs successfully or reads a paired attempt, the response also
+includes `bindingExpiresAt` for the [facade binding](#facade-binding).
 
-An authentication request has an independent random public `authenticationRequestID`, rather than the PAR URN. Its
-payload stores the authentication method, `purpose`, initiating and executing facades, provider application identifier,
-original PAR reference, a six-digit comparison code, `activeAccountProofRequestID`, and the completion request digest.
-`purpose` is `sign_in` or `account_proof`, determined by the relationship between primary authentication and account
-proof.
+The backend derives `status` from the current attempt rather than storing it separately. When `result` is present,
+success, cancellation, and failure correspond to `completed`, `cancelled`, and `failed`, respectively. Without a result,
+a non-null `consumed_at` means verification is in progress (`processing`). Otherwise the attempt is waiting for
+authentication (`pending`).
 
-An authentication request is valid for 5 minutes from creation and expires no later than its original PAR. Verified
-identities contain the stable subject, namespace, source application, client subject, and limited display data required
-by `VerifiedProviderIdentity`, stored as encrypted results. Password verification returns and stores the user ID,
-credential record ID, and `updatedAt`. Before completion, check that the same credential still exists with an unchanged
-version. Do not store the password or a copy of its hash.
+If the user reaches the limit on incorrect codes or cancels in the assisting facade, the backend records failure or
+cancellation directly. The `consumed_at` field remains null.
 
-When linking an existing account, create an account proof child request for the verified primary authentication without
-replacing the PAR's current primary authentication. The child only verifies an existing user's identity and does not
-automatically create an account. It is valid only while the primary authentication remains `verified` and is waiting for
-that child request. Identity linking consumes both proofs in the same transaction.
+The assisted authentication page offers only the actions listed in `actions`. The backend accepts the following actions
+only while the original interaction is waiting for this attempt, the attempt has not expired, and `status` is `pending`.
+If no actions are available, `actions` is an empty array.
 
-The provider code fingerprint is a SHA-256 digest of the provider, upstream application client ID, and code encoded with
-length prefixes. Store it in `providerCredentialUse.handle_hash`. The unique constraint applies across OAuth clients,
-and consumption is recorded before verification starts. Repeated submissions to the same authentication request return
-the stored state without calling the upstream provider again.
-
-### Recoverable results
-
-The original authorization code is retained briefly only in the PAR's encrypted result. The authorization code record
-continues to store only its hash. The result contains `code`, the original `state`, redirect URI, and code expiration
-time. It is valid for 5 minutes from issuance and delivered only to the original facade.
-
-After primary authentication completes, replace the recoverable result with the completion request content, session IDs
-before and after completion, and the content needed for the initial response. Newly issued Web and WeChat session tokens
-are retained encrypted for at most 5 minutes so the original facade can recover the same result. Web delivers through
-cookies, and WeChat through JSON. Reusing an existing session does not return a new token. Recovery validates result
-lifetime and session status without consuming authentication proofs again or reactivating revoked sessions.
-
-`result_type` distinguishes `provider_redirect`, `verified_identity`, `password_proof`, `session_result`, and
-`authorization_result`. The result type, ciphertext, key version, and expiration time are written or cleared together.
-Entering the next phase replaces the previous encrypted content. Identity proofs are not retained long term.
-
-Result encryption uses AES-256 and
-[`cipher.NewGCMWithRandomNonce`](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce) from the Go standard library.
-AAD binds the deployment environment, flow and parent flow IDs, flow and result types, app, client, and purpose. The key
-identifier and ciphertext are stored separately. Keys come from deployment secrets and are not stored in the database.
-Key usage follows the API's limits. Rotation retains versions still used by valid results.
-
-Authorization result recovery validates the code's own lifetime, independently of the PAR's original validity period.
-Consumed, expired, or revoked codes no longer return their original values.
-
-## Authorization and authentication flows
-
-### State transitions
-
-| Request | State | Subsequent behavior |
+| `action` | When available | Input and handling |
 | - | - | - |
-| Authorization request | `pending` | Entry binding, authentication, account selection, and confirmation |
-| Authorization request | `authorized` | The original facade can redeliver a valid authorization code, and the integrating app can query result availability |
-| Authorization request | `denied`, `cancelled`, `expired` | Return the terminal state and corresponding error. The integrating app creates a new request as needed |
-| Authentication request | `pending` | Perform the selected authentication |
-| Authentication request | `verifying` | Wait for credential verification already in progress without replaying the credential |
-| Authentication request | `verified` | The initiating entry point confirms the account and consumes the result |
-| Authentication request | `completed` | Primary authentication recovers the same session issuance result. Account proof only records consumption |
-| Authentication request | `failed`, `cancelled`, `expired` | Retain the original authorization request and allow the initiating entry point to authenticate again or choose another method |
+| `confirm` | Not yet paired and the current facade supports this authentication method | Submit `verificationCode` as JSON. On successful pairing, return the available actions |
+| `authenticate` | Browser paired, redirect not yet started | Submit a same-origin form. The backend redirects the browser to the specified provider's authorization page with `303` |
+| `submitWeChatCode` | Main mini program paired | Submit the `code` obtained from this call to `wx.login` as JSON |
+| `cancel` | Paired | Submit JSON to cancel only this authentication attempt |
 
-Late callbacks cannot overwrite terminal states. After a method change, entry rebinding, or reauthentication, the old
-request is no longer the current authentication. Its result cannot create a session or complete authorization. Clear
-recoverable results for replaced authentication requests, retaining the original terminal state if already completed.
+### Pairing the assisting facade
 
-Context responses include the owning record's `version`. State changes by a bound entry point submit `expectedVersion`.
-A mismatch under the lock returns `request_changed`, and the frontend reads the context again. Repeated start or
-completion operations first identify the same stored operation, then recover its result. Submitting authentication
-results and completing account operations must check that the authentication remains the PAR's current primary
-authentication and that an account proof remains its current child request. Entry binding, cancellation initiated by the
-integrating app, and provider callbacks use their respective credentials and locked state without requiring an earlier
-version read.
+Opening the authentication link for the first time only loads the description. It does not establish a binding or start
+authentication. Users can open `/authenticate` in Account Web directly or return to it after a third-party callback.
+Without a valid reference, the page directs the user back to the initiating facade instead of starting local sign-in.
 
-### Web authorization
+Before pairing, the backend applies the [authentication method selection rules](#selecting-an-authentication-method) to
+check whether the current browser supports authentication with the specified provider. If not, the read request returns
+`200` with `status` set to `pending` and an empty `actions` array. The page hides the verification code field and
+directs the user to open the original link in a supported browser.
 
-The integrating app backend generates and stores the PKCE verifier and OAuth state. After creating a PAR, it stores the
-recovery credential returned by Account. The backend provides the browser authorization entry point and local sign-in
-flow correlation to the frontend, which navigates to that address.
+The assisted authentication page shows the initiating facade, identity provider, and purpose of authentication. For
+`authorize` interactions, it also shows `app.displayName`. The page asks the user to
+[check that they initiated the operation](https://www.rfc-editor.org/rfc/rfc8628.html#section-5.4) and not to enter a
+code supplied by someone else.
 
-`GET /account/oauth/authorize` validates the client, PAR, selected facade, and entry credential, then uses `302` to
-direct the browser to Account Web's `/sign-in`. The page first temporarily stores the entry credential in the current
-tab's `sessionStorage` and removes it from the URL. It then prepares the flow cookie and binds the request through the
-structured open operation. After binding is confirmed, delete the temporary credential and use only the public request
-reference and private cookie. If the open response is lost, the same flow credential can retry or read the original
-context.
+When `purpose` is `proveAccountControl`, the page uses `interactionType` to explain why verification is required. For
+`removeIdentity`, the user is verifying control before unlinking a third-party account. For other interaction types, the
+user is verifying control before linking one. The user cannot
+[prove account control](../product/account-hosted-interaction.md#authentication-methods) with the account being linked
+but can use the account being unlinked if it is still available for sign-in.
 
-After the user confirms the account and scope, Account Web submits the authorization decision. The backend validates the
-current cookie session against the confirmed values, issues an authorization code, and stores the result. The page then
-navigates to the registered callback. Native integrating apps use this same path through a system authentication
-browser, with the client's registered URI as the callback.
+When Account Web submits `confirm`, the backend validates the request origin and ignores any Account session the browser
+sends automatically. The page submits the redirect form only after successful pairing. Account WeChat uses the main
+mini program's binding value without submitting a session credential.
 
-### Mini program authorization
+On `confirm`, the backend checks the assisting facade type, original interaction revision, and attempt expiry. If the
+attempt is still eligible for pairing, the backend rechecks whether the current facade supports the authentication
+method. If not, it returns `409` without establishing a binding or counting a failed code entry. In one transaction, the
+backend verifies the code, creates or renews the facade binding, records `helper_binding_id`, and clears the code
+digest. At most one concurrent pairing request can succeed.
 
-The following example uses WeChat sign-in. An existing valid session can proceed directly to authorization confirmation.
+For an incorrect code, the backend increments the failure count without establishing a binding. If retries remain, it
+returns `200` with the current assisted authentication state and sets `fieldErrors.verificationCode` to `invalid` in
+this response. At the limit, it clears the digest, marks the attempt as failed, disables the link, and returns `404`.
 
-```mermaid
-sequenceDiagram
-    participant S as Client mini program
-    participant B as Client backend
-    participant M as XBuilder mini program
-    participant A as Account backend
-    participant W as WeChat
+After pairing, only the original assisting facade can continue using the reference and binding. Based on the returned
+`actions`, the page immediately submits the redirect form or calls `wx.login`. Before redirecting the browser, the
+backend rechecks provider availability and allows `state_hash` to be written only once.
 
-    S->>B: Prepare local sign-in
-    B->>A: POST /account/oauth/par with PKCE and WeChat target
-    A->>B: Request URI, recovery token, entry token
-    B->>S: Local flow reference and entry token
-    S->>M: User opens Account page
-    M->>A: POST /account/flow-tokens
-    A->>M: Flow token
-    M->>M: Store token before binding
-    M->>A: POST /account/authorization-requests/open
-    A->>M: Bound request context
-    opt Account sign-in is needed
-        M->>A: POST /account/authentication-requests
-        A->>M: Authentication reference
-        M->>W: wx.login
-        W->>M: Main mini-program code
-        M->>A: POST /account/authentication-requests/{id}/credentials
-        A->>M: Account action
-        M->>A: POST /account/authentication-requests/{id}/complete
-        A->>M: WeChat Account session
-    end
-    M->>A: POST /account/authorization-requests/decision
-    A->>M: Authorization code and state
-    M->>S: navigateBackMiniProgram extraData
-    S->>B: Validate and complete local sign-in
-    B->>A: POST /account/oauth/token with original PKCE verifier
-    A->>B: OAuth tokens
-    B->>S: Confirm product sign-in result
+When the user refreshes the page or reopens the link after pairing, the page reads the state again. It does not ask for
+the verification code again, repeat the redirect automatically, or call `wx.login` automatically.
+
+| State after refresh or reopening | Assisted authentication page behavior |
+| - | - |
+| `authenticate` or `submitWeChatCode` is available | Submit the redirect form or call `wx.login` when the user chooses to continue |
+| `status` is `pending` and `actions` contains only `cancel` | Ask the user to finish authentication on the third-party page already open. If they cannot continue, direct them back to the initiating facade to retry |
+| `status` is `processing` | Do not submit the credential again. Direct the user back to the initiating facade to check progress |
+| `status` is `completed`, `cancelled`, or `failed` | Show the outcome and direct the user back to the initiating facade without offering sign-in or authorization actions |
+
+The assisted authentication APIs follow the
+[interaction API error handling rules](account-hosted-interaction.md#error-handling). If the reference does not exist,
+is disabled, has expired, or does not match the binding, the backend returns `404`. The page directs the user back to
+the initiating facade to check progress without inferring the result. If a JSON action no longer applies, the backend
+returns `409`. The page reads the state again without replaying the action. For a recoverable form submission conflict,
+the backend checks the origin and binding before redirecting the browser to the original assisted authentication page
+with `303`.
+
+### Credential verification
+
+Direct and assisted browser authentication share the same
+[third-party callbacks](account-hosted-interaction.md#third-party-authentication). The backend locates the attempt by
+its single-use `state`. For direct authentication it checks the initiating browser's binding. For assisted
+authentication it checks `helper_binding_id`. Cross-site `form_post` responses from Apple and other providers use the
+existing same-origin relay.
+
+After saving the result, the backend redirects the browser with `303` to the original interaction page for direct
+authentication or to `/authenticate#reference={reference}` for assisted authentication. If `state` was consumed but the
+result is unknown or could not be saved, the backend makes the same redirect only if it can verify that the original
+binding, interaction, and attempt are still valid. Otherwise it displays an error locally. The backend must not expose
+the original interaction handle to the assisting browser.
+
+For direct authentication in the main mini program, the interaction's `actions` includes `submitWeChatCode` only while
+the current `wechatLogin` attempt is valid, no credential has been accepted, and there is no result. For assisted
+authentication, the main mini program uses the `actions` returned by the
+[assisted authentication APIs](#assisted-authentication-apis).
+
+After the user selects WeChat authentication or completes pairing, the main mini program calls
+[`wx.login`](https://developers.weixin.qq.com/miniprogram/dev/api/open-api/login/wx.login.html) if credential submission
+is allowed. The returned `code` is a WeChat sign-in credential, not the authorization code Account issues to the
+integrating app. The main mini program submits `submitWeChatCode` as JSON without constructing a browser callback or
+`state`.
+
+| Authentication method | Endpoint | Request fields |
+| - | - | - |
+| Direct | `POST /account/interactions/{handle}/actions` | `action`, `code`, and `expectedRevision` from the time of the `wx.login` call |
+| Assisted | `POST /account/authentication-attempts/{reference}/actions` | `action` and `code` |
+
+If the user has chosen another method, retried, or cancelled, the main mini program discards late credentials rather
+than submitting them to a new attempt. If `wx.login` fails or the user closes the page before it receives a credential,
+the main mini program reads progress again when the user returns. It calls `wx.login` again only if `submitWeChatCode`
+is still available and the user chooses to continue.
+
+Third-party callbacks and WeChat mini program credentials follow the
+[same transaction boundaries](account-hosted-interaction.md#third-party-authentication). In the first transaction, the
+backend checks the facade binding, attempt ID, interaction revision, authentication purpose, and expiry. It records the
+acceptance time only if both `consumed_at` and `result` are null. After the transaction commits, the backend verifies
+the credential outside the transaction using the original configuration. Before saving the result, it reacquires the
+locks and checks that the original interaction is still waiting for the same attempt. If the outcome is unknown, the
+backend does not submit the credential again. The user can retry or choose another method in the initiating facade.
+
+For direct authentication, `submitWeChatCode` returns the interaction state. For assisted authentication, it returns
+only the state of the attempt.
+
+### Processing authentication results
+
+At `awaitAuthentication`, the backend includes one of the following actions in the initiating facade's `actions` only if
+the attempt is still valid and `result` is not null.
+
+| Action | When available | Initiating facade behavior |
+| - | - | - |
+| `continueAuthentication` | Direct authentication has a result, or assisted authentication failed or was cancelled | Account Web follows the [automatic submission rules](account-hosted-interaction.md#account-web). Each Account WeChat instance automatically submits at most once per interaction revision |
+| `confirmAuthentication` | Assisted authentication succeeded | Show the identity provider, authentication purpose, and identity details obtained during this attempt. Submit only after the user confirms use of the result |
+
+The interaction response to the initiating facade includes `authenticatedIdentity` only when `confirmAuthentication` is
+available. It has the same [third-party identity fields](account-hosted-interaction.md#reading-progress) as
+`pendingIdentity`: `provider`, `displayName`, and `avatar`, in that order. The backend reads these details from the
+current attempt's `result` without looking up or showing the owning account. If the display name is missing or the
+[avatar preview](account-hosted-interaction.md#account-creation) is unavailable, the corresponding field is `null`. When
+verifying account control, `authenticatedIdentity` does not replace the identity the user wants to link in the original
+interaction.
+
+Both actions submit only `action` and `expectedRevision`. Account Web uses a same-origin form to process direct
+authentication results and JSON for assisted authentication results. Account WeChat always uses JSON.
+
+The backend rechecks the initiating facade's binding, current session, interaction revision, and available actions. If
+the provider has been disabled, the user cancelled authentication, or verification failed, the interaction returns to
+the step that started authentication. Returning to account control verification preserves the pending identity and any
+established target account. If authentication succeeded and the provider is still available, the backend processes the
+result according to the
+[original authentication purpose](account-hosted-interaction.md#identity-lookup-and-source-records). Both actions delete
+the attempt in the same transaction that advances the interaction.
+
+Within one instance, Account WeChat serializes checks and writes of the automatic submission marker by interaction `id`.
+The marker records `revision` and `attemptExpiresAt` and is cleared on expiry. If the marker cannot be stored reliably
+or automatic submission is interrupted, the page reads progress again and lets the user continue manually if still
+allowed.
+
+Account Web reads the original interaction when the page becomes visible again or is restored from the browser cache. On
+`App.onShow`, Account WeChat resumes only the interaction associated with the current authorization page. Users can also
+check the result manually. At `attemptExpiresAt`, the page reads progress again. It does not poll the assisted
+authentication APIs. The available `actions` can change even within the same interaction revision. The page uses only
+the latest response for the current interaction and does not replay actions after a revision conflict.
+
+### Concurrency and cleanup
+
+Writes follow the [interaction service's lock order](account-hosted-interaction.md#reads-and-lock-order). When both
+facade bindings need to be locked, lock them in ascending order of binding ID before locking the interaction and current
+attempt. The assisting facade cannot change the original interaction's pending identity, target account, session, or
+authorization.
+
+While waiting for authentication, during credential verification, or after a result is available, the user can choose
+another method, retry, or cancel as permitted by `actions` in the initiating facade. The backend deletes the previous
+attempt in the same transaction, invalidating its link, verification code, and result. Late callbacks and verification
+results cannot update the new attempt. Cancellation in the assisting facade only records cancellation of this attempt.
+It does not deny authorization to the integrating app.
+
+The assistance reference and verification code expire with the
+[authentication attempt](account-hosted-interaction.md#expiry-and-cleanup). Pairing and credential submission do not
+extend the lifetime. Before deleting an expired binding, the cleanup task must check that no interaction or assisted
+authentication attempt still references it.
+
+The assisted authentication pages and APIs follow the existing
+[request and data protection rules](account-hosted-interaction.md#request-protection-and-observability). Assistance
+references, verification codes, binding values, session credentials, and WeChat credentials must stay out of logs,
+monitoring, audit records, and analytics tools. The backend neither stores nor returns `session_key`. Assisted
+authentication itself makes no account changes. When the user submits an account operation in the initiating facade, the
+backend records the audit event in the account change transaction.
+
+### Example: linking an identity to an existing account in a mini program
+
+Consider a user of the XAtom mini program who already signs in to an XBuilder account with GitHub and wants to link an
+unbound WeChat identity to that account. The interaction has two successive authentication attempts. Account WeChat
+verifies the WeChat identity directly, and Account Web assists with GitHub authentication.
+
+| Action | Interaction revision | Current step |
+| - | - | - |
+| Create an `authorize` interaction | 1 | `signIn` |
+| Submit `authenticate` with `wechatLogin` | 2 | `awaitAuthentication` |
+| Submit `submitWeChatCode`. The backend saves the authentication result | 2 | `awaitAuthentication` |
+| Automatically submit `continueAuthentication`. The backend finds that the WeChat identity is unbound | 3 | `resolveIdentity` |
+| Submit `linkAccount` with `targetSource` set to `authentication` | 4 | `proveAccountControl` |
+
+The user chooses GitHub to prove account control. Account WeChat submits the following request to
+`POST /account/interactions/{handle}/actions`:
+
+```json
+{
+  "action": "authenticate",
+  "providerName": "github",
+  "method": "assistedWeb",
+  "expectedRevision": 4
+}
 ```
 
-The caller enables the sign-in button after preparing the request and entry credential, and prepares entry again when
-the credential expires. A user click directly triggers
-[`wx.navigateToMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateToMiniProgram.html).
-The path points to `pages/account/index` and carries only public references. `entryToken` is passed through `extraData`.
-The PKCE verifier, Account recovery credential, and product credentials remain with the caller.
+The interaction advances to `awaitAuthentication` at revision 5. The response includes the following `assistance`
+object:
 
-When the platform explicitly reports that the user cancelled opening the authorization entry point, the caller cancels
-the unfinished authorization request through its own backend. Other opening failures retain correlation and allow entry
-preparation and retry.
+```json
+{
+  "url": "https://account.xbuilder.com/authenticate#reference=GF93KaNSY0bsAH9egRzSgOBZhVv4YBtabGwuW4n4AYA",
+  "verificationCode": "VFKQWXRP"
+}
+```
 
-On first receipt, the main mini program reads the source AppID provided by WeChat and compares it with the registered
-caller returned by the backend. A source mismatch prevents opening the authorization interaction. The backend validates
-the association between the client, callback, and registered mini program. A WeChat code does not prove the caller's
-source.
+The user opens the authentication link in the system browser. Account Web reads `reference` from the URL fragment and
+calls `GET /account/authentication-attempts/{reference}` through the same-origin proxy to retrieve the details of this
+attempt:
 
-When reusing a valid Account session, display the current account. Only after the user chooses WeChat sign-in does the
-facade create the corresponding authentication request, call
-[`wx.login()`](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/login.html) for a fresh main mini
-program code, and submit it for verification. Passwords are verified inside the mini program. Other third-party
-authentication follows the [authentication assistance](#authentication-assistance) flow.
+```json
+{
+  "sourceFacade": "wechat",
+  "interactionType": "authorize",
+  "purpose": "proveAccountControl",
+  "provider": { "name": "github", "displayName": "GitHub", "enabled": true },
+  "status": "pending",
+  "expiresAt": "2026-07-08T10:05:00Z",
+  "actions": ["confirm"],
+  "app": { "displayName": "XAtom" }
+}
+```
 
-Authorization results return through `extraData` in
-[`wx.navigateBackMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateBackMiniProgram.html),
-containing `requestURI`, `code`, and `state`, or an OAuth error and `state`. Before returning, check that the current
-navigation relationship still points to the original caller. If the source changes or the return fails, display return
-instructions without sending the result to a new opener.
+After the user checks the requesting app and purpose and enters the verification code, Account Web submits the following
+request to `POST /account/authentication-attempts/{reference}/actions`:
 
-In `App.onShow`, the integrating mini program validates saved flow correlation, `state`, and the return source, then
-completes sign-in through its own backend and restores the original business page. `wx.navigateBackMiniProgram` returns
-only to the original mini program. The integrating app handles page routing. Missing return data triggers a query for
-the known flow. If authorized, the user reopens the original Account entry point to complete the return. Event
-parameters cannot create new pending requests. A cancelled local sign-in does not accept late results.
+```json
+{
+  "action": "confirm",
+  "verificationCode": "VFKQWXRP"
+}
+```
 
-Authorization inside the main mini program uses its own OAuth client with the main mini program AppID registered. The
-business module opens the Account page locally and passes the entry credential. Completion returns to the local business
-page. If the page stack is lost, the business module recovers using its saved correlation.
+After pairing, Account Web submits a form with `action=authenticate` to the same endpoint. The browser redirects to
+GitHub. On success, the original interaction remains at revision 5 and `actions` now includes `confirmAuthentication`.
+The user returns to Account WeChat, reviews the GitHub identity in `authenticatedIdentity`, and confirms use of the
+result. Account WeChat submits the following action to the original interaction:
+
+```json
+{
+  "action": "confirmAuthentication",
+  "expectedRevision": 5
+}
+```
+
+The backend identifies the target account from the bound GitHub identity and issues proof of account control. The
+interaction advances to `confirmLink` at revision 6. The pending identity is still the WeChat identity. The
+[proof lifetime](account-hosted-interaction.md#proof-of-account-control) starts when GitHub authentication succeeds.
+
+In this example, the user has not yet authorized XAtom with the target account. Once the user confirms the link, the
+interaction advances to `reviewPermissions`.
+
+## WeChat mini program integration
+
+### Opening the authorization page
+
+To request authorization across mini programs, the user clicks or taps the sign-in button in the integrating mini
+program to open the authorization page in the XBuilder main mini program. The integrating mini program calls
+[`wx.navigateToMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateToMiniProgram.html)
+for full-screen mode. With a registered
+[half-screen calling relationship](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/openEmbeddedMiniProgram.html),
+it can also call
+[`wx.openEmbeddedMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.openEmbeddedMiniProgram.html).
+Both calls use the preconfigured AppID and page path of the main mini program and pass the full authorization URL in
+`extraData.url`.
+
+If the conditions for half-screen mode are not met, WeChat may open the page in full-screen mode instead. The main mini
+program uses the half-screen layout only if `apiCategory` in the current entry parameters is `embedded`. If the user
+cancels navigation, the integrating mini program ends the sign-in request without treating the cancellation as a denial
+of authorization.
+
+| Invocation | Source of the calling mini program AppID and authorization URL |
+| - | - |
+| From another mini program | Read `referrerInfo.appId` and `referrerInfo.extraData.url` only if the scene code for the [current entry event](https://developers.weixin.qq.com/miniprogram/dev/api/base/app/life-cycle/wx.getEnterOptionsSync.html) is `1037` |
+| Within the main mini program | Read the authorization URL from the local sign-in request saved by the product module or [web page host](#web-pages-inside-mini-programs). The caller's AppID is the main mini program's own AppID |
+
+Account WeChat accepts only the HTTPS authorization endpoint configured for the current environment. The host, port, and
+path must match the configuration. The URL must not contain user information or a fragment. The only query parameters
+allowed are `client_id` and `request_uri`. Each must occur exactly once and have a nonempty value. If validation fails,
+Account WeChat rejects the request locally without opening an external page.
+
+The main mini program cannot take the caller's AppID from the authorization URL or treat an external request with no
+source as an internal request. The Account backend checks the AppID submitted by the main mini program against the
+[registered value](#integration-configuration), but the request body or facade credentials alone cannot verify the
+WeChat calling relationship. The main mini program checks the source reported by the platform and the actual recipient
+of the result.
+
+### Restoring the original calling relationship
+
+For each interaction handle, the main mini program saves the invocation type, caller's AppID, and a digest of the
+original authorization URL. For an internal request, it also records the initiating module or page. Even requests from
+the same mini program need separate records. The latest entry parameters must not overwrite earlier records. The main
+mini program clears a record once the interaction has ended and no result remains to be returned.
+
+When the user returns from the system browser, the main mini program resumes the interaction with the original handle
+and binding, without using `request_uri` again. Whether it can return a result to the integrating app depends on whether
+the original calling relationship is still valid:
+
+- For calls between mini programs, the latest entry parameters returned by `wx.getEnterOptionsSync` must match the
+  original scene code, caller's AppID, and authorization URL digest. A cached AppID or a page still on the navigation
+  stack cannot by itself identify the recipient
+- For internal calls, the local request that initiated authorization and the receiving module or page must still be
+  valid. The main mini program does not use the API for returning to another mini program
+
+If the calling relationship between mini programs is lost, the user can reopen the original authorization page from the
+integrating mini program:
+
+1. The integrating mini program checks that it is still waiting for the callback and that the original authorization URL
+   held in memory is still valid according to the expiry returned by the integrating app's backend.
+2. The main mini program rechecks the scene code, caller's AppID, and authorization URL digest for this entry. If they
+   match, it calls `GET /account/interactions/{handle}` with the original handle and binding instead of resubmitting
+   `request_uri`. If the interaction is still active, the authorization page shows the current step.
+
+If the interaction has ended, the main mini program offers to return an error only if `returnToApp` is available and the
+original calling relationship is still trusted. If it can neither resume the interaction nor return a result, the main
+mini program directs the user back to the integrating mini program to start a new sign-in request. It does not generate
+a new callback URL.
+
+The `actions` returned by the backend do not reflect the WeChat calling relationship. The main mini program checks the
+original calling relationship before showing actions and again before submitting requests. If it cannot verify the
+relationship, it directs the user back to the integrating app and neither offers nor submits `continueToApp`, `approve`,
+or `returnToApp`. Even at `reviewPermissions`, the page does not list permissions.
+
+Users can still perform account operations allowed by `actions` or end an active interaction with `cancel`. The main
+mini program returns no result, including cancellation, to an unverified caller.
+
+### Delivering and validating the callback
+
+After receiving `url`, the main mini program checks the original calling relationship again before returning the result.
+If the relationship has changed or delivery fails, the main mini program does not forward the result to another caller,
+and the Account backend does not resend the authorization code.
+
+To return to another mini program, the main mini program calls
+[`wx.navigateBackMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateBackMiniProgram.html)
+with the unmodified callback URL in `extraData.url`. This API can only return to the previous mini program. It cannot
+specify a recipient. The integrating mini program checks the scene code and `referrerInfo.appId` in `App.onShow`. It
+reads `referrerInfo.extraData.url` only if the scene code is `1038` and the source is the XBuilder main mini program.
+
+For internal calls, the main mini program delivers the callback URL to the original product module or web page host. In
+both cases, the integrating app checks the response parameters against the
+[callback URL validation rules](#callback-url). Apart from the appended response parameters, the callback URL, including
+its original query parameters, must exactly match the `redirect_uri` saved for the matching request. Another URI
+registered for the same client cannot substitute for it.
+
+After validation, the integrating app passes the full URL to the native sign-in module or web page for this request. If
+validation fails, the app does not open the URL, try another return channel, or clear other requests.
+
+Authorization and callback URLs must stay out of mini program persistent storage, shared content, logs, and analytics
+tools. The callback URL stays in memory only during delivery and never appears in a mini program page path.
 
 ### Web pages inside mini programs
 
-When the host mini program and the business H5 page belong to the same product, the product backend can validate the
-host's product session and then establish a web session for the trusted H5 page. The host must keep its existing product
-credentials out of URLs and `postMessage`.
+If the host mini program and the page belong to the same product, the product backend can use existing product sign-in
+state to establish a product session for the trusted page. If the page needs separate authorization, the host
+preconfigures its allowed OAuth client and redirect URI. The redirect URI must have the same origin as the page. The
+backend of the integrating app that owns the page submits the PAR using a client registered with the host's AppID.
 
-If the business H5 page needs its own Account authorization, its backend prepares a `wechat` authorization request for
-the registered host AppID. The page then opens the host's native sign-in page through `wx.miniProgram.navigateTo`. The
-host receives the request reference, entry credential, local flow reference, `state`, and registered business callback
-URI. It verifies that the current trusted web page opened the native sign-in page, and checks the page stack and saved
-correlation. External launch parameters cannot create a pending sign-in.
+1. The page calls
+   [`wx.miniProgram.navigateTo`](https://developers.weixin.qq.com/miniprogram/dev/component/web-view.html) to open the
+   host's native sign-in page. It encodes the authorization URL, its expiry time, `state`, and the selected
+   `redirect_uri` as separate navigation parameters.
+2. The host checks the native page stack, `web-view` instance, and trusted product domain. It validates the
+   authorization URL and checks that its `client_id` and the `redirect_uri` supplied by the page exactly match the
+   original page's configuration.
+3. For the original instance, the host keeps the authorization URL, its expiry time, `state`, and the redirect URI in
+   memory. It passes only the authorization URL to Account WeChat. The XBuilder main mini program opens its local
+   authorization page. In other hosts, the user clicks or taps to initiate a call to the main mini program.
+4. The host validates the response under the [mini program callback rules](#delivering-and-validating-the-callback),
+   verifies that the original page is still in the corresponding `web-view`, and opens the callback URL in that
+   instance. The page reads the callback parameters, immediately removes them from the page URL, and independently
+   validates the request and completes sign-in with its backend. The host does not receive the page's PKCE verifier,
+   client secret, or product tokens.
 
-In the XBuilder main mini program, the native sign-in page opens the local Account module. Other hosts provide a button
-for the user to open Account WeChat. The business H5 backend retains the PKCE verifier and Account recovery credential.
-The page uses a sign-in flow cookie under its own domain. The host does not receive these credentials.
+Neither navigation parameters nor the URL in a `bind:load` event can establish the page's origin on their own. If the
+host cannot verify the original page or correlate the request, it does not return the result to another page. The page
+can query its own backend for the sign-in result but cannot rely on `postMessage` for real-time notification. If the
+host does not support this integration, the user must first open the product page in the system browser and then start a
+new request through the Web integration.
 
-After receiving the result, the host opens the registered business callback URI in the original `web-view`, passing the
-authorization code or OAuth error along with `state`. The callback has the same origin as the original page and meets
-the host's business domain configuration requirements. The page checks that the result matches the original request. On
-receiving an authorization code, it exchanges the code through its own backend and restores the business page. The
-callback page removes the code from the URL before loading analytics or third-party scripts.
+## Sign-in requests in integrating apps
 
-When return data is missing, the host first restores the original business page. The H5 page queries status through its
-own backend. To receive an issued result, the host reopens the original Account entry point and receives the result
-through the same channel. The lifecycle behavior of `postMessage` follows the
-[WeChat component documentation](https://developers.weixin.qq.com/miniprogram/dev/component/web-view.html). It does not
-deliver authorization codes in real time.
+The integrating app uses its own sign-in request to correlate the product page with the OAuth callback. It neither holds
+the interaction handle nor queries Account for authorization progress. If the integrating mini program reopens the
+authorization page but still receives no matching callback, the request remains pending. The mini program cannot infer
+from the navigation outcome whether the interaction ended or the user denied authorization.
 
-### Authentication assistance
+The user can cancel sign-in or start over. In either case, the integrating app stops accepting callbacks for the
+original request. To start over, the app submits a new PAR with a fresh `state` and PKCE verifier.
 
-```mermaid
-sequenceDiagram
-    participant F as Initiating facade
-    participant A as Account backend
-    participant H as Helping facade
-    participant P as Identity provider
+### Correlating requests and callbacks
 
-    F->>A: Create authentication request with flow proof
-    A->>F: Authentication reference and helper entry
-    F->>H: User opens selected authentication
-    H->>A: Read trusted purpose and confirm request
-    H->>P: Perform selected authentication
-    alt Provider redirect
-        P->>A: Callback with bound state
-    else Mini-program login
-        P->>H: wx.login code
-        H->>A: Submit code with helper flow proof
-    end
-    A->>P: Verify code using the fixed provider application
-    P->>A: Provider identity
-    A->>A: Save verified identity without issuing a session
-    A->>H: Show result and return instructions
-    H->>F: User returns to original context
-    F->>A: Read authentication result with flow proof
-    A->>F: Account action and candidate identity
-    F->>A: Confirm and complete authentication
-    A->>F: Issue session for initiating facade
-    F->>A: Continue original authorization
-```
+XBuilder Web follows the [browser integration rules](account-hosted-interaction.md#integrating-apps) and keeps the
+request correlation data and PKCE verifier in the current tab. Native pages in the XBuilder main mini program and
+XBuilder web pages that need separate authorization initiate sign-in through the XBuilder backend. The backend selects
+the preconfigured client, permissions, and redirect URI for the integration and holds the client secret and PKCE
+verifier.
 
-| Scenario | Helping entry point |
+The XBuilder backend temporarily stores mini program sign-in requests in the existing Redis instance and binds each
+request to the browser or mini program instance that initiated sign-in. Web pages use a same-origin product session or
+browser binding. Native pages use a random binding value private to the product module. Both are independent of the
+Account facade binding. The request identifier only locates the record and cannot retrieve the sign-in result on its
+own.
+
+| Operation | XBuilder backend behavior |
 | - | - |
-| Non-WeChat third-party authentication in Account WeChat | Copy the authentication link and open Account Web's `/authenticate` page in a system browser |
-| Non-WeChat third-party authentication restricted by the browser in Account Web | Open the same `/authenticate` entry point in a supported system browser |
-| WeChat authentication in a mobile browser outside WeChat | Account generates a [URL Link](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/url-link.html) to open `pages/account/verify` in the main mini program |
+| Prepare sign-in | Save the request binding, client, redirect URI, `state`, and PKCE verifier. After submitting the PAR, return the request identifier, authorization URL and its expiry, `state`, and redirect URI to the original instance |
+| Handle the callback | Recheck the request binding, redirect URI, and `state`. Accept only requests still awaiting a callback. On an OAuth error, end the request without changing existing sign-in state |
+| Exchange the authorization code | Change the request state from waiting for a callback to exchanging the code. Only the instance that successfully updates the state calls the token endpoint. Save the sign-in result on success |
+| Resume sign-in | Return the saved result to the original instance. If the exchange is in progress, return the current status. Require a new sign-in request if the outcome is still unknown after the exchange deadline |
+| Cancel sign-in | End the sign-in request without calling Account to cancel the interaction |
 
-The authentication request fixes the provider, execution mode, requester, and sign-in operation. The helping entry point
-offers no method selection. It displays the initiating facade and the same comparison code. The user checks the original
-entry point before confirming authentication. The comparison code is only for checking the request and cannot read
-authentication results.
+For each request, the frontend saves the destination on success and the return page on cancellation or failure. It never
+reads these locations from callback parameters. The authorization URL is usable only during the PAR lifetime. The
+callback waiting period must cover the full lifetime of an interaction created just before PAR expiry and its
+[result retention period](account-hosted-interaction.md#expiry-and-cleanup).
 
-The helping entry point first prepares its own flow credential, using a flow cookie in a browser or private storage in
-the main mini program. The start operation binds its hash to the authentication request. Only that helping context can
-continue afterward. The current Account session does not participate in this verification. Assistance does not set,
-rotate, or clear that session.
+Backend instances use [atomic operations](https://redis.io/docs/latest/interact/programmability/eval-intro/) in Redis to
+update each record based on its current state. If the request has been cancelled, replaced, or expired before the result
+can be saved, the backend revokes the tokens obtained from this exchange. Once sign-in is complete, the user signs out
+to end the product's sign-in state. If the request record is lost or expires, the backend does not recreate it from a
+callback or exchange the code again. Existing product sign-in state is unaffected.
 
-The helping entry point displays only completion status and return instructions, without returning the verified identity
-or a session token. On resuming, the initiating entry point checks the account, obtains user confirmation, and creates
-or reuses its own Account session. Copied links and URL Links do not carry the source `flowToken` or guarantee an
-automatic return to the original browser tab.
+### Tokens and sign-in results
 
-### Account interactions and session issuance
+XBuilder uses the [Account-issued token model](../product/account.md#first-party-apps). When a user signs in through a
+mini program client, the XBuilder backend returns `clientID`, the access token, and its expiry time to the original
+instance. If Account issued a refresh token, the backend returns it as well. Other integrating apps can use the
+App-owned session model, keeping tokens on their own backends and returning only a product session to the frontend.
 
-When the initiating entry point reads a `verified` primary authentication request, the backend returns the corresponding
-account action and required fields. Provider display data is only input for account creation. It does not overwrite
-existing user fields or automatically merge accounts by email or username.
+XBuilder web pages store `clientID` with the sign-in credentials in `gui/src/stores/user/signed-in.ts`. The product
+module in the main mini program also stores this identifier. Token refresh and revocation use the original client rather
+than inferring it from the current page's environment. Web clients continue to use `gui/src/utils/oauth`. For mini
+program clients, the XBuilder backend calls `POST /account/oauth/token` and `POST /account/oauth/revoke`.
 
-Authorization confirmation displays the account, trusted requester, and all requested scopes. When authentication is
-required, one confirmation can sequentially consume authentication and submit the authorization decision. The backend
-validates each separately.
+The XBuilder backend encrypts temporarily stored PKCE verifiers and tokens. It clears the verifier as soon as code
+exchange is no longer needed. It retains the sign-in result no longer than the lifetime of the access token and does not
+recalculate the expiry time on recovery. When a sign-in request is replaced or cancelled, the user signs out, or tokens
+rotate, the backend clears the corresponding temporary result and the frontend stops accepting late responses.
 
-| Account action | Condition and handling | Completion action |
-| - | - | - |
-| `confirm_account` | Verified credentials identify an existing user. Display the user and confirm continuation | `sign_in` |
-| `create_account` | The third-party identity is unbound. Prepare minimal user data under existing rules | `create_user` |
-| `confirm_link` | The user chooses to link an existing account. Require valid proofs for the primary identity and existing account, and confirm the target | `link_identity` |
-| `identity_conflict` | The linking target differs from the identity's existing owner. Reject reassignment | Confirm sign-in to the owning account or choose another method |
+## Migration and rollout
 
-Before creating an account, allow edits to `username` and `displayName`, applying existing field validation on
-submission. Missing optional provider display names or avatars use existing generation rules without adding required
-profile fields.
+Before migration, verify the purpose and application type of each client in each deployment, including disabled clients.
+An HTTPS redirect URI alone cannot distinguish web apps from native apps. Confirm any unclear uses, split clients shared
+by both application types, and correct any configurations that do not meet the registration requirements before
+proceeding.
 
-Verified credentials or a valid session determine the target user. Client-submitted expected user and session values
-only check consistency. Identity linking and account creation use `ProviderIdentityService`. Required proofs, binding
-writes, authentication consumption, and session issuance commit together. Account proofs do not independently issue
-sessions and are consumed only by their primary authentication.
+Add a SQL migration that updates facade bindings, sessions, interactions, authentication attempts, and OAuth clients in
+one explicit transaction. After the following backfill, set the required columns to `NOT NULL` without leaving database
+defaults:
 
-Reuse the current valid session when its user matches the verified user. Otherwise, issue a new session for the current
-facade. If the session associated with completed authentication becomes invalid, create a new sign-in authentication
-request. Linking an existing account always requires fresh account proof.
+- Set the facade type of existing browser bindings and sessions to `web`
+- Set `method` to `wechatWebsite` for existing WeChat authentication attempts and `redirect` for other providers. Set
+  the verification failure count to 0 for all attempts
+- Set `application_type` to `web` or `native` as verified for each user authorization client. Leave it `NULL` for
+  app-only clients and leave `wechat_mini_program_app_id` `NULL` for all existing clients
 
-Completing an account operation stores a SHA-256 digest of the validated request content in the same transaction, using
-stable encoding and excluding `expectedVersion`. Repeated completion first validates request content, the flow
-credential, and the current session, then recovers the same session without creating another. The current session must
-be either the original session from the first operation or the issued session. A different session returns
-`account_changed`. The frontend serializes session changes, accepts responses only for the current request, and reads
-the session again before authorization.
+Stop reads and writes from the old version before renaming tables and columns. After migration, switch the backend,
+admin console, and Account Web together. Users must reload any pages still running the old version before choosing an
+authentication method. Existing accounts, identity bindings, user grants, and tokens need no migration.
 
-Before issuing an authorization code, revalidate that the Account session is valid, the account matches this
-confirmation, the app and client are available, the scope is approved, and the callback and WeChat return configuration
-remain trusted. If switching or revoking the session from another page causes validation to fail, retain the unfinished
-authorization and require confirmation or authentication again.
+When XBuilder Web reads previously stored sign-in credentials that lack `clientID`, it clears the local credentials and
+prompts the user to sign in again rather than trying to refresh or revoke tokens with a different client.
 
-## Transactions and lifecycle
+All backend instances in an environment use the same third-party application configuration. Before enabling mini program
+authorization, verify the [platform requirements](../product/account-facades.md#platform-requirements), configure the
+main mini program's request domains, and publish its authorization page. Embedded page domains must be on the host mini
+program's business domain list. Account Web offers `assistedWeChat` only after the assisted authentication page is
+published and the main mini program has permission to generate URL Links.
 
-### Lock order
+## Verification
 
-Retain the lock order from the app integration design, placing new records in their corresponding stages:
-
-1. App and OAuth client
-2. Users, identities, password credentials, and Account sessions requiring writes, sorting multiple records of the same
-   type by stable primary key
-3. User grant to the app
-4. PAR, authentication, upstream redirect, and authorization code records, with parents before children and records at
-   the same level sorted by ID
-5. Token families and token records
-
-Operations lock only the records they involve. `ProviderIdentityService` separates data preparation from transactional
-writes. Read verified identities, prepare avatars, and determine candidate users outside the transaction. Inside the
-transaction, revalidate username uniqueness, identity ownership, and password credential versions. An ownership change
-rolls back the transaction and restarts preparation. Do not acquire earlier-stage record locks while holding flow locks.
-If creating an identity encounters a unique conflict, read the actual binding again rather than transferring the
-existing identity to another user.
-
-Request lifetime and verification completion deadline checks use the current time after acquiring the relevant locks.
-Result lifetime starts at actual issuance, rather than a time captured before waiting for locks or upstream
-verification.
-
-Authorization confirmation validates the expected session, updates `app_grant`, consumes the PAR, and writes the unique
-authorization code and encrypted result in one transaction. Token exchange consumes the code, issues tokens, and clears
-the corresponding ciphertext in one transaction.
-
-Administrative disabling or configuration invalidation writes `revoked_at` to associated flows in the same lock order.
-Unfinished authorization and authentication requests become `cancelled`, and recoverable ciphertext is cleared.
-Authorized requests retain their original state and report result unavailability according to code revocation. Restoring
-configuration does not restore invalidated flows.
-
-### Upstream verification and unknown outcomes
-
-To verify upstream credentials, first lock the PAR and current authentication request, check the flow credential,
-version, and status, record the credential fingerprint, and commit the transition to `verifying`. Then call the upstream
-provider outside the transaction. The entire verification has a 15-second timeout, and the authentication request has a
-completion deadline 30 seconds after entering `verifying`. Upstream callbacks first consume the corresponding state
-once, then verify under the same rules. Do not wait for network operations while holding database locks.
-
-After the upstream response, acquire flow locks again and store the verified identity only if the original authorization
-remains valid, the authentication is still the current attempt, and its status allows the update. Results arriving after
-cancellation, method changes, or expiration do not create accounts or sessions. Persist upstream authentication failure
-before returning an error. An error response must not roll back the credential consumption record.
-
-If the process crashes or the network outcome is unknown, authentication remains `verifying` at most until its
-completion deadline, then becomes `failed`. An explicit retry creates a new authentication request and obtains a fresh
-provider code. It does not replay a submitted code or save raw credentials for automatic background retries.
-
-### Recovery and cleanup
-
-Status queries read complete records by handle and ownership. Result reads validate the result's own lifetime without
-requiring that the original request remain unconsumed. Authorization confirmation and code exchange each validate their
-current pending state.
-
-If an authorization code fails to reach the integrating app and remains available, the app keeps the original
-`requestURI` and reopens the original facade to receive the same code through the registered return channel.
-
-```mermaid
-sequenceDiagram
-    participant C as Integrating app
-    participant B as Integrating app backend
-    participant F as Original Account facade
-    participant A as Account backend
-
-    C->>B: Recover the original sign-in
-    B->>A: POST /account/authorization-requests/status with recoveryToken
-    A-->>B: status = authorized, codeAvailable = true
-    B->>A: POST /account/authorization-requests/entry with recoveryToken
-    A-->>B: New entryToken with entryPurpose = return
-    B-->>C: Prepared return entry
-    C->>F: Reopen the facade with entryToken
-    F->>A: POST /account/authorization-requests/open with entryToken and original flowToken
-    A-->>F: Authorization context
-    F->>A: POST /account/authorization-requests/return with original flowToken
-    A-->>F: Original authorization code and state
-    F-->>C: Deliver the result through the registered return channel
-```
-
-If the original flow credential is lost or the code is no longer valid, the integrating app starts a new authorization.
-Revoking an Account session does not revoke previously issued authorization codes or product tokens by default.
-
-The integrating app backend coordinates token exchange through its local sign-in flow. If exchange has started and the
-result is unknown, first check saved product sign-in state. If no result can be recovered, create a new authorization
-request without exchanging the old code again. After the integrating app cancels local sign-in, stop accepting
-completion results for that flow. Late callbacks must not sign the user in again.
-
-Clear ciphertext and key references when results expire or become invalid. Retain finished flows and credential usage
-fingerprints for 24 hours, then delete them in batches. Delete parent records only after all associated children can be
-deleted. `cmd/xbuilder-backend` owns an Account cleanup loop that starts scans every minute, processes up to 1000
-records per batch by stable primary key, and uses conditional updates and parent-child lock order for competition
-between instances. Stop the loop and wait for it on shutdown. Endpoints enforce validity and verification completion
-deadlines in real time, independently of cleanup timing.
-
-## Provider and deployment configuration
-
-`IdentityProviderRegistry` registers adapters by `applicationKey` and validates the provider owning each configuration.
-The displayed list deduplicates by provider and retains the existing order. The backend selects an application from
-configured options suitable for the current entry point. The authentication request stores the application identifier,
-client ID, callback, scope, and audience or nonce needed for validation. Verification does not depend on configuration
-resubmitted by the caller. Runtime environment information selects interactions but does not prove user or caller
-identity.
-
-| `applicationKey` | Purpose | Application and scope |
-| - | - | - |
-| `wechat.website` | Regular desktop browsers and an explicit alternative for incompatible H5 clients | Website application, `snsapi_login` |
-| `wechat.service_account` | Mobile and desktop WeChat H5 | Verified service account, `snsapi_userinfo` |
-| `wechat.mini_program` | WeChat identity verification in mini programs | XBuilder main mini program, verified through `code2Session` |
-
-The WeChat adapter explicitly selects `qrconnect`, web OAuth, or `code2Session`. An empty callback does not determine
-the mode. Configure separate AppID/AppSecret pairs for all three application types without falling back to another
-type's secret. They bind to the same Open Platform account, resolve identities through UnionID, and record applications
-and OpenIDs using the existing `user_identity_source` model. A missing required identifier fails the authentication
-attempt.
-
-To generate a URL Link, first call
-[`stable_token`](https://developers.weixin.qq.com/miniprogram/dev/server/API/mp-access-token/api_getstableaccesstoken.html)
-with the main mini program credentials, using normal mode with `force_refresh = false`. Cache the application access
-token in the existing Redis by environment and main mini program AppID, with a lifetime equal to the returned remaining
-lifetime minus 60 seconds. Do not persist it in account tables or write it to logs.
-
-Then call the
-[URL Link API](https://developers.weixin.qq.com/miniprogram/dev/server/API/qrcode-link/url-link/api_generateurllink.html),
-fixing the published assistance page, `env_version = release`, and `expire_type = 0`. Set `expire_time` to the
-authentication request's Unix expiration time. The query contains only that request's public reference. This capability
-requires a mainland China mini program operated by a non-individual entity. The backend still independently validates
-request lifetime. Links do not carry user data. Account pages and provider addresses returned by APIs must belong to
-trusted configuration. They must not provide an arbitrary redirect proxy.
-
-Other providers reuse registered Web applications and adapters. PKCE, nonce, and callback state bind to the
-authentication request. Provider PKCE verifiers retain the existing derivation from a server-side secret and state,
-without adding plaintext persistence. Raw provider tokens are used briefly only to obtain a stable identity. See
-[Helping entry points and provider callbacks](#helping-entry-points-and-provider-callbacks) for callback browser
-binding.
-
-Deployment configuration adds service account credentials and main mini program entry points, retaining existing fields
-for website application and main mini program credentials:
-
-```dotenv
-ACCOUNT_PROVIDER_WECHAT_CLIENT_ID=<website-app-id>
-ACCOUNT_PROVIDER_WECHAT_CLIENT_SECRET=<website-secret>
-ACCOUNT_PROVIDER_WECHAT_SERVICE_ACCOUNT_CLIENT_ID=<service-account-app-id>
-ACCOUNT_PROVIDER_WECHAT_SERVICE_ACCOUNT_CLIENT_SECRET=<service-secret>
-ACCOUNT_PROVIDER_WECHAT_MINI_PROGRAM_CLIENT_ID=<main-mini-program-app-id>
-ACCOUNT_PROVIDER_WECHAT_MINI_PROGRAM_CLIENT_SECRET=<mini-program-secret>
-ACCOUNT_FACADE_WECHAT_ENABLED=true
-ACCOUNT_FACADE_WECHAT_AUTHORIZATION_PATH=pages/account/index
-ACCOUNT_FACADE_WECHAT_AUTHENTICATION_PATH=pages/account/verify
-ACCOUNT_FLOW_ENCRYPTION_ACTIVE_KEY_ID=2026-11
-ACCOUNT_FLOW_ENCRYPTION_KEYS='{"2026-11":"<base64-encoded-32-byte-key>"}'
-```
-
-Parse and validate the complete configuration at startup. Enabling the WeChat facade requires complete main mini program
-credentials and page paths. Configuration errors fail startup. All instances use the same set of valid encryption keys.
-Distribute a new key before switching the write version. Do not remove old keys still needed by database results or
-short-lived product caches. If an application identity or callback configuration change prevents existing authentication
-from continuing, return `configuration_changed` so the initiating entry point can authenticate again.
-
-## API contract
-
-### OAuth and integrating app operations
-
-PAR and token endpoints retain OAuth request and response formats. PAR does not accept `xbuilder_provider` or
-`xbuilder_provider_code`. Third-party credentials are submitted only to their corresponding authentication requests.
-
-| PAR parameter | Rule |
+| Area | Key cases |
 | - | - |
-| `client_id`, `redirect_uri`, scope, `state`, PKCE, `ui_locales` | Retain existing client binding and parameter validation |
-| `xbuilder_facade` | `web` or `wechat`, defaulting to the browser flow `web` when omitted |
-| `xbuilder_wechat_mini_program_appid` | Required for `wechat` and must match the return configuration for that client and callback |
-
-Success returns `201`, adding three extension fields to the standard PAR response:
-
-```json
-{
-  "request_uri": "urn:ietf:params:oauth:request_uri:par_reference",
-  "expires_in": 600,
-  "xbuilder_recovery_token": "<recovery-token>",
-  "xbuilder_entry_token": "<entry-token>",
-  "xbuilder_entry_expires_in": 60
-}
-```
-
-The integrating app backend stores the recovery credential and PKCE verifier, returning only entry information and local
-flow correlation to its frontend. The browser opens `GET /account/oauth/authorize` with the original `client_id`,
-`request_uri`, and `xbuilder_entry_token`. This endpoint guides browsers only for `web`. Account Web and WeChat share
-the structured open operation below for entry binding. WeChat does not depend on HTTP redirects to open the main mini
-program.
-
-| Endpoint | Request and result |
-| - | - |
-| `POST /account/authorization-requests/entry` | `clientID`, `requestURI`, and `recoveryToken`, returning `entryPurpose`, a new `entryToken`, and expiration time |
-| `POST /account/authorization-requests/status` | The same recovery parameters, returning `AuthorizationStatus` without a code |
-| `POST /account/authorization-requests/cancel` | The same recovery parameters, updating unfinished requests to the target cancelled state and returning `AuthorizationStatus` |
-
-The integrating app backend calls these endpoints. Confidential clients also use `client_secret_basic`. Public clients
-still require the correct recovery credential. Each operation validates client binding. Credentials cannot be used
-across requests. Cancelling a finished request returns its existing result without changing the fact of issuance.
-
-`AuthorizationStatus` contains `requestURI`, `version`, `status`, and the original `state`. `pending` returns
-`expiresAt`. `authorized` returns `codeAvailable` and `codeExpiresAt`, with `unavailableReason` set to `consumed`,
-`expired`, or `revoked` when unavailable. `denied` and `cancelled` return OAuth `access_denied`. A request that expires
-before authorization completes returns `invalid_request`.
-
-An unfinished request has entry purpose `authorize`. An authorized request with an available code has purpose `return`.
-Entry credential lifetime cannot exceed the PAR or code deadline, respectively. A Web `return` entry point opens Account
-Web directly without submitting a consumed or expired PAR to OAuth authorize. Entry validation failures display only a
-local error and do not redirect to an unverified address.
-
-### Facade authorization operations
-
-`POST /account/flow-tokens` accepts `facade`. Web validates a same-origin request, prepares or reuses the flow cookie,
-and returns `204`. WeChat calls it only when no valid local credential exists, receives `flowToken` and its retention
-period, and stores it before binding a request. The operation does not create users, sessions, or independent database
-flow records.
-
-```http
-POST /account/authorization-requests/open
-Account-Flow-Token: <flow-token>
-Content-Type: application/json
-
-{
-  "clientID": "K7mR2qV9sT4wX6yZ8aB0Cg",
-  "requestURI": "urn:ietf:params:oauth:request_uri:par_reference",
-  "entryToken": "<entry-token>",
-  "facade": "wechat",
-  "sourceMiniProgramAppID": "<caller-mini-program-app-id>"
-}
-```
-
-The open operation returns `AuthorizationContext`. Initial binding consumes the entry credential once. Retrying with the
-same flow credential returns the existing context. A `return` entry validates the original binding without creating a
-new one. Opening a fresh return entry with a new flow credential returns `return_context_lost`, requiring the
-integrating app to authorize again. Web submits the flow credential through a cookie and omits WeChat source fields. The
-main mini program fills `sourceMiniProgramAppID` from the actual platform-provided source. Local entry uses the main
-mini program AppID.
-
-| Endpoint | Authentication and behavior |
-| - | - |
-| `POST /account/authorization-requests/context` | Use the flow credential and `requestURI` to return request context |
-| `POST /account/authorization-requests/decision` | Use the same flow credential with `requestURI`, `expectedVersion`, and `decision` to return the authorization result |
-| `POST /account/authorization-requests/return` | Use the original flow credential and `requestURI` to return the same still-valid authorization result |
-| `GET /account/session` | Validate the Web cookie or WeChat session Bearer credential and return the current session and user |
-| `DELETE /account/session` | Revoke the current corresponding session, also clearing the session cookie on Web |
-
-Web submits the flow credential through a cookie, and WeChat through `Account-Flow-Token`, not in JSON. Operations
-needing the current account also submit the corresponding Account session. Opening an entry point does not authenticate
-an identity or create a session.
-
-`decision` is `approve`, `deny`, or `cancel`. Approval also requires `expectedUserID` and `expectedSessionID` and
-validates the current Account session. Denial and cancellation do not require sign-in. Finished requests return the
-original result. Repeating a decision cannot authorize another account.
-
-`decision` and `return` return `AuthorizationResult`, extending `AuthorizationStatus` with `redirectURI` and the
-registered WeChat return target. They include `code` only when `codeAvailable = true`. `return` does not repeat account
-selection or authorization. Changes to the current Account session do not alter the issued result.
-
-`AuthorizationContext` contains `requestURI`, `version`, status, expiration time, trusted app display data, requested
-scope, facade, WeChat return target, current authentication reference, available authentication methods, and the current
-Account session. Authorized requests also return `authorizedUser` and code expiration time. The return page displays the
-original authorized account. Responses do not contain the integrating app's recovery credential, PKCE verifier, or
-provider secret.
-
-### Authentication and session operations
-
-```http
-POST /account/authentication-requests
-Account-Flow-Token: <flow-token>
-Content-Type: application/json
-
-{
-  "requestURI": "urn:ietf:params:oauth:request_uri:par_reference",
-  "expectedVersion": 2,
-  "method": "google",
-  "acquisition": "external_browser"
-}
-```
-
-Creation returns `201` and `AuthenticationRequest`. `method` and `acquisition` must be among the options provided by the
-context. The backend fixes the provider application and operation purpose. Replacing primary authentication updates the
-PAR's current authentication association, cancels unfinished old attempts, and clears their recoverable results.
-Creating account proof also submits `parentAuthenticationRequestID`. Compare `expectedVersion` with that primary
-authentication's version, and update its current proof association. In the example above, Account Web provides
-assistance and the response includes a link to copy for that authentication.
-
-| Endpoint | Behavior |
-| - | - |
-| `GET /account/authentication-requests/{requestID}` | The initiating entry point reads status, account actions, and allowed operations. After primary authentication completes, it can recover the original completion request content, without receiving a session token |
-| `POST /account/authentication-requests/{requestID}/credentials` | Submit the password or main mini program code for this attempt and return the stored authentication state |
-| `POST /account/authentication-requests/{requestID}/start` | Prepare the fixed provider authorization address or WeChat URL Link and return the corresponding entry point |
-| `POST /account/authentication-requests/{requestID}/complete` | Complete only primary authentication, consuming authentication and required account proof, performing account operations, and issuing a session for the initiating facade |
-| `POST /account/authentication-requests/{requestID}/cancel` | Cancel the current authentication while retaining the still-valid original authorization request |
-
-`AuthenticationRequest` contains `authenticationRequestID`, `version`, `status`, `method`, `purpose`, `acquisition`,
-expiration time, the comparison code, and account actions allowed in that state. State changes submit that
-authentication request's `expectedVersion`. Repeated start or completion operations recover the committed result.
-Provider callbacks correlate through one-time state.
-
-| `acquisition` | Scenario | Operation |
-| - | - | - |
-| `password` | Admin-managed password sign-in on Web or WeChat | Submit the password through `credentials` |
-| `wechat_login` | WeChat sign-in in Account WeChat | Submit the main mini program code through `credentials` |
-| `wechat_website` | Website application sign-in on Web and the explicit alternative entry point | Execute the provider callback after `start` |
-| `wechat_service_account` | Service account web authorization in WeChat H5 | Execute the provider callback after `start` |
-| `provider_redirect` | Other third-party OAuth in supported browsers | Execute the provider callback after `start` |
-| `external_browser` | Other providers in WeChat or restricted browsers | Copy the assistance link and execute the provider callback after `helper/start` |
-| `wechat_url_link` | WeChat sign-in in a mobile browser outside WeChat | `start` generates the URL Link, and the main mini program submits the code through `helper/wechat` |
-
-The backend restricts operations according to the fixed `acquisition`. Direct and assisted authentication each bind
-their own flow credentials. The other category of endpoint cannot take over the flow.
-
-Credential submissions include `expectedVersion` and either password fields
-`{ "type": "password", "username": "alice", "password": "<password>" }` or WeChat fields
-`{ "type": "wechat_code", "code": "<code>" }`. The category must match the authentication request.
-
-Primary authentication verification returns only account actions and necessary candidate data to the initiating entry
-point. It does not return `VerifiedProviderIdentity`, raw subjects, or upstream tokens. `accountAction` contains `type`
-and `allowedActions`, with an existing `AccountUser`, new account data, or account proof requirements according to the
-action. Account proof returns only the verified existing user and status for the primary authentication's
-`link_identity` operation.
-
-Completion requests include `expectedVersion`, `action`, `expectedUserID`, and `expectedSessionID`, with `profile` or
-`accountProofRequestID` according to the action. `expectedUserID` is `null` for a new user. `expectedSessionID` is
-`null` when no current session exists. For example, confirming sign-in to an existing user:
-
-```http
-POST /account/authentication-requests/authentication_reference/complete
-Account-Flow-Token: <flow-token>
-Content-Type: application/json
-
-{
-  "expectedVersion": 4,
-  "action": "sign_in",
-  "expectedUserID": "42",
-  "expectedSessionID": null
-}
-```
-
-Success returns `status = completed` and `CurrentAccountSession`. Web sets the cookie through the response, without a
-token in JSON. WeChat also returns `sessionToken` when creating a session, retaining the existing local credential when
-reusing one. After a lost response, the initiating entry point can read `completion` from the still-valid completion
-result. It contains the original completion request content. Resubmitting the same request recovers the session without
-creating another user or session.
-
-`start` fixes upstream state or the assistance target in a transaction. First encrypt and store the original upstream
-state, then generate and store the authorization address. Retries use the same state. A URL Link references only the
-same authentication request. Generation failures or unknown responses allow generating it again without replaying user
-credentials. The frontend enables the open button after entry preparation completes.
-
-### Helping entry points and provider callbacks
-
-| Endpoint | Behavior |
-| - | - |
-| `GET /account/authentication-requests/{requestID}/helper` | Return the trusted requester, fixed method, operation purpose, comparison code, status, and expiration time, without identity results |
-| `POST /account/authentication-requests/{requestID}/helper/start` | After the user confirms the context, start the specified Web provider authentication and bind the helping browser's flow cookie |
-| `POST /account/authentication-requests/{requestID}/helper/wechat` | The main mini program submits a fresh code, completing only the fixed WeChat authentication |
-| `POST /account/authentication-requests/{requestID}/helper/cancel` | The bound helping entry point cancels the current authentication without cancelling the original authorization |
-| `GET /account/identity-providers/{provider}/callback` | Consume upstream state and store verification results in the parent authentication request |
-| `POST /account/identity-providers/{provider}/callback` | Receive Apple `form_post`, then verify and consume through a same-origin relay |
-
-Assistance state changes also submit `expectedVersion`. `helper/start` and `helper/wechat` bind the helping entry
-point's flow credential when they start. Only the bound temporary flow context can recover a browser provider
-authorization address. A lost start response returns the same valid redirect. Other contexts cannot replace the existing
-binding. This temporary result is encrypted and cleared when upstream verification ends or the request becomes invalid.
-Closing a page does not imply cancellation. The initiating entry point can query status before deciding to continue or
-cancel.
-
-Generating upstream state also stores the fixed Account return page and original request reference. Direct Web
-authentication returns to `/sign-in`. Assisted authentication returns to `/authenticate`. Arbitrary return URLs are not
-accepted.
-
-Callbacks read the provider, application, callback, PKCE, nonce, and parent request from state. Before consuming state
-or verifying a code, check the current browser's flow cookie. Direct authentication matches the PAR's initiating entry
-point. Assisted authentication matches the authentication request's helping entry point. The provider in the URL must
-also match the record. Forwarding an upstream authorization address cannot replace this check.
-
-Apple cross-site `form_post` first returns an Account same-origin relay form without verifying or consuming credentials.
-The form preserves the code, state, or error, escapes output through Go `html/template`, and automatically submits to
-the configured same-origin callback. The second submission validates Account Web's `Origin` and flow cookie, then
-verifies and returns to the page with `303`.
-
-The relay page uses `no-store`, a CSP that allows only nonce scripts and same-origin forms while prohibiting framing,
-and
-[`Referrer-Policy: origin`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy#effect_on_the_origin_header).
-This preserves the form submission's Origin and sends only origin information, without paths or queries. Upstream codes
-remain only in the relay form and are not persisted.
-
-A user declining authentication is recorded as `cancelled`. Other upstream failures are recorded as `failed`. Callbacks
-and assistance endpoints do not read or repair Account sessions, or append raw provider errors to return URLs. After
-returning to the page, read status using the original flow correlation.
-
-### Responses and errors
-
-Flow JSON endpoints retain `APIError` without adding a response envelope. Flow conflict and expiration errors add a
-stable `reason`, using `40900` and the new `41000`, without parsing `msg`. OAuth protocol endpoints continue to return
-`OAuthError`. Flow responses, responses containing credentials, and callback pages set `Cache-Control: no-store`.
-Account pages and navigation responses use `Referrer-Policy: no-referrer`. The Apple relay page uses `origin` as
-described above.
-
-Account pages set `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`, following the
-[OAuth clickjacking prevention requirements](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.16).
-
-```json
-{
-  "code": 40900,
-  "msg": "Conflict",
-  "reason": "request_changed"
-}
-```
-
-| HTTP status | Conditions and stable reasons |
-| - | - |
-| `400` | Invalid parameters, conflicting credential categories, or unknown callback types |
-| `401` | Missing valid flow credential, recovery credential, or Account session |
-| `403` | Source, facade, client purpose, or operation permission is not allowed |
-| `404` | The target corresponding to valid credentials does not exist, without revealing other requests |
-| `409` | `account_changed`, `request_changed`, `return_context_lost`, `already_completed`, `identity_conflict`, `configuration_changed` |
-| `410` | `request_expired` or `proof_expired`, requiring authentication or authorization again |
-| `429` | Sign-in, public entry, or recovery query rate limits exceeded, with `Retry-After` |
-
-Temporary failures return server errors while retaining request correlation. Queries for finished requests return stored
-state rather than using `410` to obscure their terminal status. Upstream authentication failures persist the
-authentication request's `failed` status and provide a displayable reason and allowed operations to the initiating entry
-point.
-
-All anonymous entry points are rate-limited by trusted client IP. Flow operations also count requests per flow. Password
-verification retains existing username and source limits. Queries default to once every 2 seconds, honor `Retry-After`,
-and stop when the page is left or the flow ends. Logs, audits, and tracing record only internal flow IDs, client,
-operation, and result. They do not record complete request handles, any flow credentials, sessions, codes, passwords, or
-provider tokens.
-
-## Frontend and product integration
-
-### Account Web
-
-Account Web adds authorization and authentication adapters in `gui/src/apis/account`, encapsulating flow credentials,
-responses, and stable error reasons. Metadata types, construction, and error-code type guards for flow errors belong in
-`gui/src/apis/common`. Feature adapters consume the validated results. `gui/src/apps/account/models/sign-in.ts` stores
-the current context, authentication, and allowed operations. Pages use this state to display the current account,
-sign-in choices, account actions, and completion status.
-
-`/sign-in` hosts authorization and account interactions. `/authenticate` hosts only fixed authentication and return
-instructions. Provider buttons first create an authentication request, then open the specified entry point according to
-the response's acquisition. They do not infer AppIDs again or construct callbacks. Model methods handle account
-switching, method changes, and retries by updating backend state. Discard old asynchronous responses by request and
-version.
-
-Account pages load only scripts built by this project. Immediately remove sensitive entry credentials and upstream
-callback parameters from URLs. Do not pass authentication parameters or results to analytics or error reporting. Tab
-recovery uses saved public correlation and temporary entry credentials, without obtaining session tokens from URLs.
-
-### Account WeChat
-
-`miniprogram/` organizes the main mini program as a native WeChat TypeScript project, separately from the Web Vite
-build. `app.json` registers `pages/account/index` and `pages/account/verify` for authorization and authentication
-assistance, respectively. API adapters distinguish flow credentials, Account sessions, and assistance calls that do not
-submit a session. Account sessions and flow correlation are stored separately by purpose. Only the Account module reads
-and writes session tokens. Business modules establish product sign-in state through their own backends.
-
-The main mini program stores authorization and authentication reference correlation separately. Assistance pages do not
-overwrite authorization page recovery information. On entering the foreground, read state using saved correlation.
-`App.onShow` does not restart stopped flows. Use half-screen entry when a calling relationship is registered and the
-client supports it, and offer full-screen entry when unsupported. Source mini program AppID, entry scenario, and
-returnable target come from platform APIs, not page query values.
-
-### Integration configuration
-
-The admin console's OAuth client form adds a `wechatReturnTargets` list, edited together with callback configuration.
-Removing a callback also removes associated targets. Submit the complete target state and update the interface using the
-client returned by the backend.
-
-### XBuilder product integration
-
-XBuilder retains Account-issued token model. `internal/signin` acts as an OAuth client calling Account PAR, result
-recovery, and token endpoints. It does not issue tokens directly or read internal Account sessions. Web and mini
-programs register separate clients. The server selects a fixed client, scope, callback, and WeChat target by platform.
-Callers cannot specify another app's client.
-
-Short-lived sign-in transactions reside in the existing Redis, containing the local request ID, platform, client,
-frontend credential hash, original business location, OAuth state, PKCE verifier, Account recovery credential, request
-reference, return data, and completion state. Private content uses result encryption, with AAD binding the environment,
-local request ID, client, and purpose. Records remain for at most 20 minutes. The original Account request and code
-deadlines apply independently. Redis loss requires restarting unfinished sign-in without affecting established product
-sign-in state.
-
-When XBuilder business pages initiate Account authorization, they use the `__Host-xbuilder-sign-in-flow` cookie under
-the product domain, with the same attributes as the Account flow cookie. A valid value can bind multiple local sign-ins.
-Native mini program pages use `Sign-In-Token`. Neither credential is passed to the Account facade or host. The host
-receives only public flow correlation and Account entry information. Subsequent product sign-in operations validate this
-credential. Web requests also validate the product's own trusted Origin.
-
-| Product endpoint | Behavior |
-| - | - |
-| `POST /sign-in-requests` | Prepare the platform's sign-in transaction and PAR, returning a local reference, expiration time, and Web or mini program entry point |
-| `POST /sign-in-requests/{requestID}/entry` | Use the local flow credential to prepare a still-valid Account entry point again |
-| `POST /sign-in-requests/{requestID}/complete` | Accept return data, recover local processing state, complete a single exchange, and deliver the product sign-in result |
-| `POST /sign-in-requests/{requestID}/cancel` | Close local sign-in and cancel unfinished Account authorization |
-
-Preparation accepts `platform`, `returnTo`, and `uiLocales`. `returnTo` accepts only valid paths within the product.
-`platform` selects the configured client and entry point according to this mapping:
-
-| `platform` | OAuth client | Account entry point |
-| - | - | - |
-| `web` | Web client | Account Web, including H5 in WeChat's built-in browser |
-| `wechat_mini_program` | WeChat client | Account page in the main mini program |
-| `wechat_web_view` | WeChat client | Account WeChat through the host's native sign-in page for independent H5 authorization |
-
-A successful preparation result contains `signInRequestID`, `state`, `expiresAt`, and `entry`. The frontend retains the
-original state to validate the return. `platform = wechat_mini_program` also returns the local `signInToken`.
-
-`entry` distinguishes authorization from return purposes. Depending on the platform, it provides a browser address or
-the main mini program AppID, page path, and `extraData`. Host navigation for business H5 pages also carries the
-backend-configured `redirectURI`.
-
-Completion requests carry the original callback's `code` and `state`, or an OAuth error and `state`. The backend
-validates the local flow credential and state, encrypts and stores the return data, and ensures each sign-in request
-accepts only the same result. Only after validating a successful authorization return does the backend use a Redis
-conditional update to move the local sign-in transaction to `exchanging`. Only one handler per request can call the
-token endpoint. The call timeout is 15 seconds, with a completion deadline of 30 seconds.
-
-Repeated completion first recovers accepted return data or saved exchange results. If no return has arrived, query
-Account status. Unfinished requests return `pending`. Authorized requests with an available result return
-`return_required` and a continuation entry point for the user to return to the original facade and complete the return.
-An error return, or an Account query confirming denial, cancellation, or expiration, ends local sign-in and returns
-`failed` with `oauthError`.
-
-After success, encrypt and store the same token result for at most 5 minutes and record a fixed access token expiration
-time. Repeated completion delivers that result only to a holder of the original local flow credential without another
-exchange. Recovery responses return `expires_in` based on remaining lifetime. Completed requests return `completed`,
-`clientID`, the token response, `accessTokenExpiresAt`, and the original business location. An ongoing exchange returns
-`pending`. Locally cancelled requests return `cancelled`. Unrecoverable results return `restart_required`.
-
-An unknown exchange result must not trigger another call to the token endpoint. If the completion deadline passes
-without a saved result, start sign-in again. Late responses after cancellation do not establish product sign-in state.
-The client revokes known but undelivered tokens. Integrating apps using App-owned session model store their product
-session results in their own backends rather than adopting XBuilder's token delivery mechanism.
-
-XBuilder backend configuration provides `XBUILDER_SIGN_IN_WEB_CLIENT_ID`, `XBUILDER_SIGN_IN_WEB_REDIRECT_URI`,
-`XBUILDER_SIGN_IN_WECHAT_CLIENT_ID`, and `XBUILDER_SIGN_IN_WECHAT_REDIRECT_URI`. Clients retain the public type. These
-settings belong to product integration and are independent of third-party provider configuration. The frontend obtains
-the client used for this attempt from the completion response.
-
-`gui/src/stores/user` prepares, recovers, and completes sign-in through the product sign-in adapter. Credential records
-retain the backend-returned `clientID` for that client's refresh and revocation. Recovered results use the fixed
-`accessTokenExpiresAt`. User profile reads and product token usage retain existing rules. Clear local flow correlation
-only after a backend-confirmed terminal state or explicit user cancellation.
-
-## Migration and release
-
-Implementation builds on the app / OAuth client model described above. Before release, obtain WeChat platform
-permission, bind applications, complete main mini program review, and prepare client configuration and return targets.
-
-Coordinate backend, Account Web, and integrating app releases through a maintenance window. Stop new authorization and
-provider redirects during the window, wait for active verification to finish, and run migrations after old instances
-stop.
-
-Mark existing Account sessions as `web`, initialize empty WeChat return target collections for clients, and clear old
-short-lived protocol records before adding flow fields, constraints, and indexes. Old records include type `3` handoff
-records, whose payloads are not migrated. Existing users, identity sources, Account sessions, and product tokens retain
-their rules. Product local credentials missing required associations require sign-in again.
-
-1. Release database changes and the unified flow, authentication, and result recovery services
-2. Update OpenAPI, Account Web, XBuilder backend sign-in transactions, and frontend adapters together
-3. Remove PAR provider handoff, old provider lists and direct authorization entry points, automatic session creation in
-   callbacks, direct password session creation, and frontend direct exchange paths, while reusing internal credential
-   verification and identity resolution
-4. Apply WeChat integration and client return configuration, checking business domains, request domains, callback
-   domains, and Open Platform bindings
-5. Release the main mini program and enable the WeChat facade after validating basic Web sign-in
-6. Use two integrating apps to verify independent client authorization, reuse of the same main mini program session, and
-   interruption recovery
-
-Application configuration, databases, and encryption keys are isolated by deployment environment. After enabling writes
-through the new flow, rollback must not restore old unfinished flows or reactivate consumed or revoked credentials.
-Restore service through controlled forward fixes.
-
-## Validation scope
-
-| Area | Required behavior |
-| - | - |
-| Models and bindings | Apps, clients, parent-child flows, provider configuration, and return targets are consistent, and invalid combinations are rejected |
-| Credential isolation | Recovery credentials cannot read codes or operate on authentication, assistance references cannot read identities or sessions, and Account sessions cannot serve as product tokens |
-| Authorization | Existing sessions, first authorization, scope expansion, account changes, session revocation, and disabled apps or clients |
-| Providers | One-time credentials, wrong applications, missing UnionID, cancellation, timeouts, process interruption after verification, and no raw token persistence |
-| Account interactions | Bound and unbound identities, new account data, account proof consumption, identity conflicts, concurrent linking, and repeated completion |
-| Authentication assistance | All three assistance paths, comparison code checks, source confirmation, flow cookie binding, rejection of forwarded authentication addresses, independent sessions in both entry points, and manual returns |
-| Return and recovery | Forwarding an authorization URL cannot retrieve a code through recovery endpoints, rebinding unfinished authorization invalidates old authentication, authorized entry points cannot be rebound, the original entry point redelivers the same authorization code, and loss of private context requires new authorization |
-| Mini programs | Full-screen and half-screen entry, local entry, source mismatches, navigation relationship changes, failed returns, process recreation, and late callbacks |
-| Authorization for web pages inside mini programs | Page flow cookies, host correlation, same-origin callbacks and business domains, independent exchange, component recreation, non-real-time `postMessage`, and original business page recovery |
-| Concurrency and recovery | Cancellation racing completion, authentication cancellation retaining authorization, entry cancellation ending authorization, old results after method changes, different completion requests, duplicate callbacks, no exchange for error returns, unknown exchange outcomes, and single authorization code issuance |
-| Encryption and cleanup | Wrong AAD, key rotation, expired results becoming unrecoverable, and cleanup preserving parent records required by valid codes |
-| HTTP and frontend | CSRF, state, PKCE, prohibition of page framing, Apple POST relay and retries, error feedback, rate-limit backoff, credential redaction, and discarding old responses |
-
-Backend unit tests reuse existing store interfaces, fakes, and `go-sqlmock` to cover parent-child flow binding, result
-uniqueness, cancellation races, lock order, and token exchange. Database migrations use the existing CI validation
-workflow. Encryption validation covers round trips, tampering, and context mismatches.
-
-Frontend validation uses public models and adapters to cover flow changes, errors, and recovery without relying on
-private component fields. Implementation runs backend `go test ./...`, frontend type checks, formatting, lint, and
-relevant behavior tests. Validate WeChat flows under the
-[product acceptance requirements](../product/account-facades.md#initial-delivery-and-acceptance) in real mobile and
-desktop clients with debugging disabled. Record actual versions, platform permissions, and calling relationships.
+| Client registration | Distinguish web and native apps with HTTPS redirect URIs, validate combinations of application type, calling mini program AppID, and redirect rules, and reject changes to the type or AppID |
+| Redirect URIs | Only native apps may vary the loopback IP port in a PAR. The port must match the PAR during code exchange. Only web apps may use preview rules |
+| Interactions and sessions | Resume Web interactions and reuse sessions after migration, sign out of the product and Account independently, handle concurrent sign-in, account switching, and sign-out in one instance, and reject cross-instance interaction takeover or mixed credentials |
+| Authentication methods | Filter methods by facade and environment, pair in a supported browser after opening the link in an unsupported one, submit forms or JSON based on the selected method, and do not switch applications to verify credentials after a configuration change |
+| Assisted authentication | Concurrent pairing, incorrect codes reaching the limit, lost pairing responses, interrupted callbacks, callbacks after cancellation, stale WeChat credentials after a retry, a provider disabled before confirmation, changed actions at the same revision, and distinguishing the verified identity from the pending identity |
+| Identities and bindings | Recognize one identity across all three WeChat applications, fail authentication without `unionid`, preserve the pending identity when verifying account control, and count bindings when unlinking |
+| Authorization and return | Reject a facade or caller mismatch without consuming the PAR, authorize different apps in the same session, share grants across clients of one app, remove and register a redirect URI again, and handle duplicate or missing callback parameters |
+| Calling relationship | Distinguish requests from the same mini program and test loss of the calling relationship before and after code issuance. Hide permissions until recovery, then show the latest step. After PAR expiry, resume by handle but do not reopen the original authorization URL from the integrating mini program |
+| Product sign-in | Replacement of the original page, duplicate callbacks, cancellation concurrent with code exchange, recovery after a lost response, and token refresh and revocation with the original client |
+
+Test with debugging disabled in both the mobile and desktop WeChat clients. Verify binding value generation and storage,
+internal calls in the main mini program, full-screen and half-screen calls between mini programs, embedded page
+authorization, and assisted authentication that takes the user to the system browser and back. Include full-screen
+behavior when half-screen mode is unavailable.
