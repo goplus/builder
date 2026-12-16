@@ -44,6 +44,7 @@ import {
   type ClassValue,
   providePopupContainer,
   providePopupReady,
+  useFullscreenContainer,
   useLastClickEvent,
   useLayerRegistration,
   useModalContainer
@@ -97,7 +98,9 @@ function handleMaskClick() {
   handleUpdateShow(false)
 }
 
-const attachTo = useModalContainer()
+const modalContainer = useModalContainer()
+const fullscreenContainer = useFullscreenContainer()
+const attachTo = computed(() => fullscreenContainer.value ?? modalContainer.value)
 const containerRef = ref<HTMLElement | undefined>(undefined)
 providePopupContainer(containerRef)
 
