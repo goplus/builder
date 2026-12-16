@@ -1,9 +1,9 @@
 <template>
   <section class="min-h-full w-full flex flex-col bg-grey-300">
     <header class="flex-none">
-      <EditorNavbar :project="state?.project ?? null" :state="state" standalone />
+      <EditorNavbar :project="state?.project ?? null" :state="state" />
     </header>
-    <main class="flex-[1_1_0] flex gap-xl p-4 pt-2 has-[>.stacked-preview]:flex-col">
+    <main class="flex-[1_1_0] flex gap-xl p-4 pt-2">
       <UIDetailedLoading v-if="allQueryRet.isLoading.value" :percentage="allQueryRet.progress.value.percentage">
         <span>{{ $t(allQueryRet.progress.value.desc ?? { en: 'Loading...', zh: '加载中...' }) }}</span>
       </UIDetailedLoading>
@@ -12,7 +12,7 @@
       </UIError>
       <EditorContextProvider v-else :project="state!.project" :state="state!">
         <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <GameEditorView standalone />
+          <GameEditorView />
         </CodeEditorProvider>
       </EditorContextProvider>
     </main>
@@ -318,9 +318,3 @@ function openProject(owner: string, name: string) {
   router.push(getProjectEditorRoute(owner, name))
 }
 </script>
-
-<style scoped>
-main:has(> .classic-preview) :deep(.ui-editor-sprite-item) {
-  --block-item-corner-inset: 6px;
-}
-</style>

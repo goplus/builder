@@ -1,7 +1,7 @@
 <template>
-  <UIBlockItem class="ui-editor-sprite-item" :active="selected" :interactive="!!selectable">
+  <UIBlockItem :active="selected" :interactive="!!selectable">
     <slot name="img" :style="imgStyle"></slot>
-    <UIBlockItemTitle size="medium" :title="name">
+    <UIBlockItemTitle :title="name">
       {{ name }}
       <template v-if="visible === false" #suffix>
         <UIIcon

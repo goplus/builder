@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive, useId } from 'vue'
+import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
 import { Sprite } from '@/models/game/sprite'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
@@ -11,9 +11,7 @@ import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 import { UIEmpty } from '@/components/ui'
-import PanelScrollArea from '../panels/common/PanelScrollArea.vue'
 
-defineProps<{ fixedScrollbar?: boolean }>()
 const editorCtx = useEditorCtx()
 const sprites = computed(() => editorCtx.project.sprites)
 const selectedSprite = computed(() => editorCtx.state.selectedSprite)
@@ -46,7 +44,6 @@ onBeforeUnmount(
 
 const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.state.genState.sprites])
 const listWrapper = ref<HTMLElement | null>(null)
-const listId = useId()
 
 const sortableOptions: Pick<DragSortableOptions, 'filterItem' | 'filterMove'> = {
   filterItem: (item: unknown) => {
@@ -104,63 +101,34 @@ const handleSpriteGenClick = useMessageHandle(
 </script>
 
 <template>
-  <PanelScrollArea
-    class="flex-[1_1_96px]"
-    :scrollport="fixedScrollbar ? listWrapper : null"
-    :label="$t({ en: 'Scroll sprite list', zh: '滚动精灵列表' })"
-  >
-    <div
-      :id="listId"
-      ref="listWrapper"
-      class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2 [scrollbar-width:thin]"
-      :class="{ 'sprite-grid': list.length > 0 }"
-    >
-      <UIEmpty v-if="list.length === 0" size="medium">
-        {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
-      </UIEmpty>
-      <SpriteItem
-        v-for="sprite in sprites"
-        :key="sprite.id"
-        :sprite="sprite"
-        :selectable="{ selected: isSelected(sprite) }"
-        operable
-        droppable
-        @click="handleSpriteClick(sprite)"
-      />
-      <SpriteGenItem
-        v-for="gen in editorCtx.state.genState.sprites"
-        :key="gen.id"
-        :ref="(el) => setSpriteGenItemRef(el, gen)"
-        :gen="gen"
-        @click="handleSpriteGenClick(gen)"
-      />
-    </div>
-  </PanelScrollArea>
+  <div ref="listWrapper" class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2">
+    <UIEmpty v-if="list.length === 0" size="medium">
+      {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
+    </UIEmpty>
+    <SpriteItem
+      v-for="sprite in sprites"
+      :key="sprite.id"
+      :sprite="sprite"
+      :selectable="{ selected: isSelected(sprite) }"
+      operable
+      droppable
+      @click="handleSpriteClick(sprite)"
+    />
+    <SpriteGenItem
+      v-for="gen in editorCtx.state.genState.sprites"
+      :key="gen.id"
+      :ref="(el) => setSpriteGenItemRef(el, gen)"
+      :gen="gen"
+      @click="handleSpriteGenClick(gen)"
+    />
+  </div>
 </template>
 
 <style scoped>
 .sprite-list {
-  flex: 1 1 96px; /* 72px card and 12px padding above and below */
-  column-gap: 6px;
-  padding: 12px 8px;
-}
-
-.classic-preview .sprite-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 72px);
-  justify-content: center;
-  padding-block-start: var(--ui-spacing-md);
-  overflow-x: hidden;
-  column-gap: 8px;
-}
-
-.stacked-preview .sprite-grid {
-  grid-template-columns: repeat(auto-fill, 72px);
-  column-gap: 6px;
-}
-
-.sprite-list :deep(> .ui-block-item-active) {
-  z-index: 1;
+  flex: 1 0 96px; /* 72px card with 12px padding above and below */
+  padding: 12px 0 12px 8px; /* no right padding to allow optional scrollbar */
+  scrollbar-width: thin;
 }
 
 /* Shadow-like effect */

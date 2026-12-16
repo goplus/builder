@@ -29,7 +29,7 @@
           </UIMenu>
         </template>
       </PanelHeader>
-      <SpriteList :fixed-scrollbar="fixedScrollbar" />
+      <SpriteList />
     </section>
   </div>
 </template>
@@ -44,8 +44,6 @@ import { UIMenu, UIMenuItem } from '@/components/ui'
 import type { Sprite } from '@/models/game/sprite'
 import SpriteList from '@/components/editor/game/sprite/SpriteList.vue'
 import PanelHeader from '../common/PanelHeader.vue'
-
-defineProps<{ fixedScrollbar: boolean }>()
 
 const editorCtx = useEditorCtx()
 

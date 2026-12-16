@@ -24,7 +24,7 @@ const item = computed(() => {
 <template>
   <UIBlockItem size="medium">
     <UIImg class="mt-0.5 mb-1 h-10 w-10" :src="getSpxEffectImage(item.name)" />
-    <UIBlockItemTitle size="medium" :title="$t(item.text)">
+    <UIBlockItemTitle :title="$t(item.text)">
       {{ $t(item.text) }}
     </UIBlockItemTitle>
   </UIBlockItem>

@@ -5,30 +5,20 @@
       :class="centered ? 'w-310 desktop-large:w-373' : 'w-full'"
     >
       <div class="basis-[30%] flex">
-        <NavbarLogo :class="{ 'ml-4': standaloneEditor }" />
+        <NavbarLogo />
         <slot name="left"></slot>
       </div>
       <div class="basis-[40%] flex items-center justify-center overflow-hidden">
         <slot name="center"></slot>
       </div>
-      <div
-        class="basis-[30%] flex items-center justify-end"
-        :class="{
-          'pr-1': standaloneEditor,
-          'mr-2': !centered && !standaloneEditor
-        }"
-      >
+      <div class="basis-[30%] flex items-center justify-end" :class="!centered && 'mr-2'">
         <slot name="right"></slot>
         <span
-          v-if="standaloneEditor && signedIn.isSignedIn && $slots.right"
-          aria-hidden="true"
-          class="mx-2 h-6 w-px shrink-0 self-center bg-grey-1000/12"
-        ></span>
-        <NavbarNotifications
           v-if="signedIn.isSignedIn"
-          :key="signedIn.username ?? undefined"
-          :compact="standaloneEditor"
-        />
+          aria-hidden="true"
+          class="h-6 w-px shrink-0 bg-grey-1000/12 first:hidden"
+        ></span>
+        <NavbarNotifications v-if="signedIn.isSignedIn" :key="signedIn.username ?? undefined" />
         <NavbarProfile />
       </div>
     </div>
@@ -49,8 +39,6 @@ withDefaults(
      * - We center the navbar content for community pages
      */
     centered?: boolean
-    /** Use the full-width standalone editor layout. */
-    standaloneEditor?: boolean
   }>(),
   {
     centered: false
