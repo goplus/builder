@@ -9,18 +9,19 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
 import { cn, type ClassValue } from '../utils'
+import { useBlockItemSize } from './UIBlockItem.vue'
 
 const props = defineProps<{
-  size: 'medium' | 'large'
   class?: ClassValue
   title: string
 }>()
 
 const slots = useSlots()
+const size = useBlockItemSize()
 const rootClass = computed(() =>
   cn(
     'w-full flex items-center text-center text-title',
-    props.size === 'large' ? 'h-5 gap-2 px-1.5 text-sm' : 'h-5.5 gap-0.5 px-1 text-2xs',
+    size?.value === 'large' ? 'h-5 gap-2 px-1.5 text-sm' : 'h-5.5 gap-0.5 px-1 text-2xs',
     props.class
   )
 )

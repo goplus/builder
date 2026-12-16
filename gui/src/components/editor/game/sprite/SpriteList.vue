@@ -120,8 +120,8 @@ const handleSpriteGenClick = useMessageHandle(
 
 <style scoped>
 .sprite-list {
-  flex: 1 0 112px; /* 112px: 1 row of sprite items height */
-  padding: 12px 0 12px 12px; /* no right padding to allow optional scrollbar */
+  flex: 1 0 96px; /* 72px card with 12px padding above and below */
+  padding: 12px 0 12px 8px; /* no right padding to allow optional scrollbar */
   scrollbar-width: thin;
 }
 

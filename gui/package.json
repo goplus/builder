@@ -47,6 +47,7 @@
     "@xbuilder/hosthttp": "workspace:*",
     "@xbuilder/spxls": "workspace:*",
     "@xbuilder/tutorial": "workspace:*",
+    "@xgo-pkgs/sb2xbp": "1.0.4",
     "@xgo-pkgs/spx": "4.0.4",
     "bowser": "^2.14.1",
     "browserslist": "^4.28.0",

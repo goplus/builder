@@ -28,7 +28,7 @@ const panelVisible = ref(false)
             type="button"
             aria-haspopup="dialog"
             :aria-expanded="panelVisible"
-            class="h-full cursor-pointer border-0 bg-transparent px-3 text-grey-1000 hover:bg-grey-400 focus-visible:outline-primary-main"
+            class="h-full cursor-pointer border-0 bg-transparent px-1 text-grey-1000 hover:bg-grey-400 focus-visible:outline-primary-main"
             @click="panelVisible = !panelVisible"
           >
             <span class="relative flex size-9 items-center justify-center">

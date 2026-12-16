@@ -1,9 +1,9 @@
 <template>
   <UIBlockItem :active="selectable && selectable.selected" :interactive="!!selectable">
-    <div class="my-3 h-9 w-9">
+    <div class="mt-2 mb-1.5 size-8 *:max-h-full *:max-w-full">
       <slot name="player"></slot>
     </div>
-    <UIBlockItemTitle size="medium" :title="name">
+    <UIBlockItemTitle :title="name">
       {{ name }}
     </UIBlockItemTitle>
     <slot></slot>

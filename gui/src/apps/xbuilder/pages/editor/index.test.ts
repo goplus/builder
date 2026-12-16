@@ -13,14 +13,57 @@ import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
-import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { EditMode } from '@/components/editor/game/editor-state'
+import EditorPreview from '@/components/editor/game/preview/EditorPreview.vue'
+import { UICardHeader } from '@/components/ui'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 vi.mock('@/apis/aigc', { spy: true })
 
 describe('editor', () => {
   setupPageTests()
+
+  it('keeps Run in the preview header and hides Publish for signed-out visitors', async () => {
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(EditorPreview).exists()).toBe(true), { timeout: 4000 })
+    const previewHeader = wrapper.getComponent(EditorPreview).getComponent(UICardHeader)
+    expect(previewHeader.find('[aria-label="Run button"]').exists()).toBe(true)
+    expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(false)
+  })
+
+  it('opens the existing publish dialog from the navbar for the project owner', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(true))
+    expect(wrapper.get('[aria-label="Editor preview"]').find('[aria-label="Publish button"]').exists()).toBe(false)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', true)
+    )
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    )
+    await wrapper.get('nav [aria-label="Publish button"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] [aria-label="Cancel button"]').trigger('click')
+  })
+
+  it('keeps Publish available to the owner in Simple Mode and during a run', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(true))
+    const state = wrapper.getComponent(EditorContextProvider).props('state')
+    state.selectEditMode(EditMode.Simple)
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(false))
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    state.runtime.setRunning({ mode: 'debug', initializing: false }, 'test-files-hash')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+  })
 
   it('saves edits made during a rename before loading the new project route', async () => {
     await signIn()
@@ -298,10 +341,9 @@ describe('editor', () => {
     await rename.get('[aria-label="Name input"] input').setValue('Landing')
     await rename.get('form').trigger('submit')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
-    const history = wrapper.getComponent(EditorNavbar).findAll('button')
-    await history[0].trigger('click')
+    await wrapper.get('[aria-label="Undo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Grassland']))
-    await history[1].trigger('click')
+    await wrapper.get('[aria-label="Redo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
     await wrapper.get('[aria-label="Backdrop mode selector"] [aria-label="Scale"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.mapMode).toBe('fillRatio'))

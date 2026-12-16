@@ -36,8 +36,8 @@ withDefaults(
 
 .gen-item .preview-wrapper {
   margin-bottom: 5px;
-  height: 60px;
-  width: 60px;
+  height: 41px;
+  width: 44px;
   display: flex;
   align-items: center;
   justify-content: center;

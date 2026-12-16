@@ -18,17 +18,6 @@
         >
           {{ $t({ en: 'Run', zh: '运行' }) }}
         </UIButton>
-
-        <UIButton
-          v-show="canManageProject"
-          v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
-          type="secondary"
-          icon="publish"
-          :disabled="!isOnline"
-          @click="handlePublishProject"
-        >
-          {{ $t({ en: 'Publish', zh: '发布' }) }}
-        </UIButton>
       </template>
       <template v-else>
         <UIButton
@@ -162,11 +151,8 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { useNetwork } from '@/utils/network'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
-import { useSignedIn } from '@/stores/user'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
-import { usePublishProject } from '@/components/project/game'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
@@ -199,8 +185,6 @@ const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
 const editorCtx = useEditorCtx()
 const codeEditor = useCodeEditor()
-const { isOnline } = useNetwork()
-const signedIn = useSignedIn()
 
 const runtime = computed(() => editorCtx.state.runtime)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
@@ -362,19 +346,6 @@ async function executeRun(action: 'run' | 'rerun') {
     throw error
   }
 }
-
-const canManageProject = computed(() => {
-  if (editorCtx.project == null) return false
-  const signedInUsername = signedIn.username
-  if (signedInUsername == null) return false
-  if (editorCtx.project.owner !== signedInUsername) return false
-  return true
-})
-const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(editorCtx.project, editorCtx.state.editing), {
-  en: 'Failed to publish project',
-  zh: '发布项目失败'
-}).fn
 
 const handleRun = useMessageHandle(
   async () => {
