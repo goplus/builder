@@ -562,7 +562,7 @@ describe('Project', () => {
     heroGens.forEach((gen) => project.addSpriteGen(gen))
     expect(heroGens.map((g) => g.settings.name)).toEqual(['Hero', 'Hero2', 'Hero3'])
 
-    const backdropGen = new BackdropGen(project, { settings: { name: 'forest' } })
+    const backdropGen = new BackdropGen({ settings: { name: 'forest' } })
     project.stage.addBackdropGen(backdropGen)
 
     const allFiles = project.exportFiles()
@@ -588,7 +588,7 @@ describe('Project', () => {
     const initialSpriteCount = project.sprites.length
 
     const spriteGen = new SpriteGen(project, { settings: { name: 'Hero' } })
-    const backdropGen = new BackdropGen(project, { settings: { name: 'forest' } })
+    const backdropGen = new BackdropGen({ settings: { name: 'forest' } })
     await history.doAction({ name: { en: 'Generate sprite', zh: '生成精灵' } }, () => {
       project.addSpriteGen(spriteGen)
     })

@@ -9,7 +9,6 @@ import { Disposable } from '@/utils/disposable'
 import { toText, type Files, fromText } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
-import type { GameProject } from './project'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
 import { BackdropGen } from './gen/backdrop-gen'
 import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
@@ -72,11 +71,6 @@ export type Physics = {
 export enum LayerSortMode {
   Default = '',
   Vertical = 'vertical'
-}
-
-export type StageLoadOptions = {
-  /** Owning project, used to load persisted `backdropGens` when present. */
-  project?: GameProject
 }
 
 export const stageCodeFilePaths = ['main.spx', 'index.spx', 'main.gmx', 'index.gmx']
@@ -371,8 +365,7 @@ export class Stage extends Disposable {
       autoSetCollisionLayer,
       ...extraConfig
     }: RawStageConfig,
-    files: Files,
-    { project }: StageLoadOptions = {}
+    files: Files
   ) {
     // TODO: empty stage
     const codeFilePath = stageCodeFilePaths.find((path) => files[path])
@@ -391,11 +384,9 @@ export class Stage extends Disposable {
     for (const backdrop of backdrops) {
       stage.addBackdrop(backdrop, true)
     }
-    if (project != null) {
-      const backdropGens = await BackdropGen.loadAll(project, files)
-      for (const gen of backdropGens) {
-        stage.addBackdropGen(gen, true)
-      }
+    const backdropGens = await BackdropGen.loadAll(files)
+    for (const gen of backdropGens) {
+      stage.addBackdropGen(gen, true)
     }
     const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
     for (const widget of widgets) {

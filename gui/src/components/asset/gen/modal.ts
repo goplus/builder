@@ -46,8 +46,8 @@ export function initSpriteGen(project: GameProject, helpers: GenHelpers, onClean
 }
 
 /** Init a backdrop-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initBackdropGen(project: GameProject, onCleanup: OnCleanup) {
-  const g = new BackdropGen(project)
+export function initBackdropGen(onCleanup: OnCleanup) {
+  const g = new BackdropGen()
   onCleanup(() => {
     g.cancel()
     g.dispose()

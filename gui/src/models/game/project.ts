@@ -558,7 +558,7 @@ export class GameProject extends Disposable implements IProject {
     this.maxFPS = maxFPS
 
     const stageConfig = { ...rawStageConfig, widgets }
-    const stage = await Stage.load(stageConfig, files, { project: this })
+    const stage = await Stage.load(stageConfig, files)
 
     this.stage.dispose()
     this.stage = stage

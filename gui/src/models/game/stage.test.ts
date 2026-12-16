@@ -4,7 +4,6 @@ import { MapMode, Stage } from './stage'
 import { Monitor } from './widget/monitor'
 import { Backdrop } from './backdrop'
 import { BackdropGen } from './gen/backdrop-gen'
-import { GameProject } from './project'
 import { File } from '../common/file'
 
 function makeBackdrop(name: string) {
@@ -360,17 +359,16 @@ describe('Stage', () => {
   })
 
   it('should manage backdropGens naming and export', async () => {
-    const project = new GameProject()
-    const stage = project.stage
+    const stage = new Stage()
 
-    const emptyNameGen = new BackdropGen(project, { settings: { name: '' } })
+    const emptyNameGen = new BackdropGen({ settings: { name: '' } })
     stage.addBackdropGen(emptyNameGen)
     expect(emptyNameGen.settings.name).not.toBe('')
 
     const castleGens = [
-      new BackdropGen(project, { settings: { name: 'castle' } }),
-      new BackdropGen(project, { settings: { name: 'castle' } }),
-      new BackdropGen(project, { settings: { name: 'castle' } })
+      new BackdropGen({ settings: { name: 'castle' } }),
+      new BackdropGen({ settings: { name: 'castle' } }),
+      new BackdropGen({ settings: { name: 'castle' } })
     ]
     castleGens.forEach((gen) => stage.addBackdropGen(gen))
     expect(castleGens.map((g) => g.settings.name)).toEqual(['castle', 'castle2', 'castle3'])

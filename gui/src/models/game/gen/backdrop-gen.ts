@@ -47,15 +47,13 @@ function assetsPathFor(name: string) {
 
 export class BackdropGen extends Disposable {
   id: string
-  private project: GameProject
   private enrichPhase: Phase<BackdropSettings>
   private generateTask: Task<TaskType.GenerateBackdrop> | null
   private generatePhase: Phase<File[]>
 
-  constructor(project: GameProject, inits: BackdropGenInits = {}) {
+  constructor(inits: BackdropGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
-    this.project = project
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich backdrop settings', zh: '丰富背景设置' })
     this.generateTask = inits.generateTask ?? null
     if (this.generateTask != null) this.addDisposable(this.generateTask)
@@ -97,9 +95,9 @@ export class BackdropGen extends Disposable {
   get enrichState() {
     return this.enrichPhase.state
   }
-  async enrich(lang: Lang) {
+  async enrich(project: GameProject, lang: Lang) {
     const draft = await this.enrichPhase.track(
-      enrichBackdropSettings(this.settings.description, this.settings, getProjectSettings(this.project), lang)
+      enrichBackdropSettings(this.settings.description, this.settings, getProjectSettings(project), lang)
     )
     this.setSettings(draft)
   }
@@ -230,12 +228,12 @@ export class BackdropGen extends Disposable {
     return files
   }
 
-  static async loadAll(project: GameProject, files: Files) {
+  static async loadAll(files: Files) {
     const names = listDirs(files, backdropGenAssetPath)
-    return Promise.all(names.map((name) => BackdropGen.load(name, project, files)))
+    return Promise.all(names.map((name) => BackdropGen.load(name, files)))
   }
 
-  static async load(name: string, project: GameProject, files: Files) {
+  static async load(name: string, files: Files) {
     const configFile = files[`${backdropGenAssetPath}/${name}/${backdropGenConfigFileName}`]
     if (configFile == null) throw new Error(`config file not found for backdrop gen ${name}`)
     const config = (await toConfig(configFile)) as RawBackdropGenConfig
@@ -269,7 +267,7 @@ export class BackdropGen extends Disposable {
     if (resultConfig != null) {
       inits.result = await Backdrop.load(resultConfig, files, { assetPath: `${assetsPath}/result` })
     }
-    const gen = new BackdropGen(project, inits)
+    const gen = new BackdropGen(inits)
     gen.restoreGenerateTask()
     return gen
   }

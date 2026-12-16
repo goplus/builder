@@ -72,7 +72,7 @@ describe('generation task persistence', () => {
             taskKey: 'genImagesTaskSerialized'
           }
         }
-        const gen = new BackdropGen(project, inits)
+        const gen = new BackdropGen(inits)
         return {
           gen,
           generate: () => gen.genImages(),
