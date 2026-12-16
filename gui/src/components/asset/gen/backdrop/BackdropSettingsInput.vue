@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
+import type { GameProject } from '@/models/game/project'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import SettingsInput from '../common/SettingsInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
@@ -12,6 +14,7 @@ import ReferenceImageButton from '../common/ReferenceImageButton.vue'
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
+    project: GameProject
     descriptionPlaceholder?: string
     // TODO: Clarify if disabled logic should live in this component or be delegated to parent
     disabled?: boolean
@@ -33,7 +36,9 @@ const submitDisabled = computed(
 const submitting = computed(() => props.gen.imagesGenState.status === 'running')
 const enriching = computed(() => props.gen.enrichState.status === 'running')
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
+const i18n = useI18n()
+
+const handleEnrich = useMessageHandle(() => props.gen.enrich(props.project, i18n.lang.value), {
   en: 'Failed to enrich backdrop details',
   zh: '丰富背景细节失败'
 }).fn

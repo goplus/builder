@@ -11,6 +11,7 @@ import { AssetType } from '@/apis/asset'
 import type { Sprite } from '@/models/game/sprite'
 import { asset2Sprite } from '@/models/game/common/asset'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { humanizeTimeLeft } from '../common/time-left'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
@@ -40,7 +41,9 @@ const emit = defineEmits<{
 
 const canSubmit = computed(() => props.gen.image != null)
 
-const handleSubmit = useMessageHandle(() => props.gen.prepareContent(), {
+const i18n = useI18n()
+
+const handleSubmit = useMessageHandle(() => props.gen.prepareContent(i18n.lang.value), {
   en: 'Failed to generate sprite content',
   zh: '生成精灵内容失败'
 })

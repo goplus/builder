@@ -1,7 +1,7 @@
+import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkHost } from '@xbuilder/tutorial'
 import { Disposable } from '@/utils/disposable'
 import { XGoExecutor, type XGoExitReason } from '@/utils/xgoexec'
 import { ActionException, Cancelled, DefaultException, type Exception } from '@/utils/exception/base'
-import { createTutorialFramework, type SpotlightOptions, type TutorialFrameworkHost } from '@/utils/tutorial-framework'
 import { mainCourseFilePath } from '@/models/tutorial/course'
 import type { TutorialProject } from '@/models/tutorial/project'
 import type { Copilot } from '@/components/copilot/copilot'

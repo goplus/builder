@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n } from '@/utils/i18n'
+import type { Lang } from '@/utils/i18n'
 import { ArtStyle, Perspective } from '@/apis/common'
 import { enrichCostumeSettings, Facing, isTerminalTaskStatus, TaskType, type CostumeSettings } from '@/apis/aigc'
 import type { File, Files } from '../../common/file'
@@ -73,7 +73,6 @@ function assetsPathFor(basePath: string, name: string) {
 /** `CostumeGen` tracks the generation process of a costume. */
 export class CostumeGen extends Disposable {
   id: string
-  private i18n: I18n
   parent: Sprite | SpriteGen
   get sprite(): Sprite {
     if (this.parent instanceof Sprite) return this.parent
@@ -85,10 +84,9 @@ export class CostumeGen extends Disposable {
   private generatePhase: Phase<File>
   private finishPhase: Phase<Costume>
 
-  constructor(i18n: I18n, parent: Sprite | SpriteGen, project: GameProject, inits: CostumeGenInits = {}) {
+  constructor(parent: Sprite | SpriteGen, project: GameProject, inits: CostumeGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
-    this.i18n = i18n
     this.parent = parent
     this.project = project
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich costume settings', zh: '丰富造型设置' })
@@ -126,14 +124,14 @@ export class CostumeGen extends Disposable {
   get enrichState() {
     return this.enrichPhase.state
   }
-  async enrich() {
+  async enrich(lang: Lang) {
     const enriched = await this.enrichPhase.track(
       enrichCostumeSettings(
         this.settings.description,
         this.settings,
         getSpriteSettings(this.sprite),
         getProjectSettings(this.project),
-        this.i18n.lang.value
+        lang
       )
     )
     this.setSettings(enriched)
@@ -281,7 +279,6 @@ export class CostumeGen extends Disposable {
   }
 
   static load(
-    i18n: I18n,
     parent: Sprite | SpriteGen,
     project: GameProject,
     config: RawCostumeGenConfig,
@@ -328,7 +325,7 @@ export class CostumeGen extends Disposable {
         })
       )
     }
-    const gen = new CostumeGen(i18n, parent, project, inits)
+    const gen = new CostumeGen(parent, project, inits)
     gen.restoreGenerateTask()
     return gen
   }

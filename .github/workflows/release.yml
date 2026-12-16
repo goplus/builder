@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 24.11.1
           cache: pnpm
-          cache-dependency-path: gui/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Node modules
         working-directory: gui

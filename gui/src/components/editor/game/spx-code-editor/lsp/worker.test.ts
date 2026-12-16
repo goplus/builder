@@ -2,8 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
+import type { xgoGetInputSlots, xgoGetProperties } from '@xbuilder/spxls'
 import { startWorker } from '@/components/xgo-code-editor/lsp/test'
-import type { xgoGetInputSlots, xgoGetProperties } from '@/components/xgo-code-editor/lsp/spxls/commands'
 import { spxClassFramework, spxSupportedDirectImports } from './class-framework'
 
 const startSpxWorker = (sources: Record<string, string>) =>

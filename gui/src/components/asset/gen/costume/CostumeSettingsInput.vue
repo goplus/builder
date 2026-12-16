@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
@@ -14,7 +15,8 @@ const props = defineProps<{
 }>()
 
 const readonly = computed(() => props.gen.result != null)
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
+const i18n = useI18n()
+const handleEnrich = useMessageHandle(() => props.gen.enrich(i18n.lang.value), {
   en: 'Failed to enrich costume details',
   zh: '丰富造型细节失败'
 }).fn

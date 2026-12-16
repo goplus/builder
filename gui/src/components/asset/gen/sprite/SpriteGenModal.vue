@@ -23,7 +23,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  resolved: [Sprite]
+  resolved: [Sprite | SpriteGenModel]
   cancelled: []
 }>()
 
@@ -34,7 +34,7 @@ const gen = useWatchResult(
   () => [props.gen, props.project, props.helpers] as const,
   ([gen, project, helpers], onCleanup) => {
     if (gen != null) return gen
-    return initSpriteGen(i18n, project, helpers, onCleanup)
+    return initSpriteGen(project, helpers, onCleanup)
   }
 )
 

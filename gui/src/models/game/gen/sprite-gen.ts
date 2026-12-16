@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
+import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { getContentBoundingRect } from '@/utils/img'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
 import {
@@ -86,7 +86,6 @@ export type RawSpriteGenConfig = Prettify<
 
 export class SpriteGen extends Disposable {
   id: string
-  private i18n: I18n
   private project: GameProject
   private enrichPhase: Phase<SpriteSettings>
   private genImagesTask: Task<TaskType.GenerateCostume> | null
@@ -94,12 +93,11 @@ export class SpriteGen extends Disposable {
   private prepareContentPhase: Phase<void>
   private animationGenIdBindings: Partial<Record<State, string>> = {}
 
-  constructor(i18n: I18n, project: GameProject, inits: SpriteGenInits | string = {}) {
+  constructor(project: GameProject, inits: SpriteGenInits | string = {}) {
     super()
     const initialDescription = typeof inits === 'string' ? inits : ''
     if (typeof inits === 'string') inits = {}
     this.id = inits.id ?? nanoid()
-    this.i18n = i18n
     this.project = project
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich sprite settings', zh: '丰富角色设置' })
     this.genImagesTask = inits.genImagesTask ?? null
@@ -127,6 +125,7 @@ export class SpriteGen extends Disposable {
     this.previewProject.addSprite(this.previewSprite)
     this.result = null
     this.addDisposer(() => {
+      this.setParent(null)
       this.previewProject.dispose()
       this.costumes.forEach((c) => c.dispose())
       this.animations.forEach((a) => a.dispose())
@@ -142,16 +141,19 @@ export class SpriteGen extends Disposable {
     })
   }
 
-  private parent: SpriteLikeParent | null = null
-  setParent(parent: SpriteLikeParent | null) {
+  private parent: GameProject | null = null
+  setParent(parent: GameProject | null) {
     this.parent = parent
+  }
+  private get spriteLikeParent(): SpriteLikeParent | null {
+    return this.parent != null ? { sprites: this.parent.spriteGens } : null
   }
 
   get name() {
     return this.settings.name
   }
   setName(name: string) {
-    const err = validateSpriteName(name, this.parent)
+    const err = validateSpriteName(name, this.spriteLikeParent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
   }
@@ -159,14 +161,9 @@ export class SpriteGen extends Disposable {
   get enrichState() {
     return this.enrichPhase.state
   }
-  async enrich() {
+  async enrich(lang: Lang) {
     const draft = await this.enrichPhase.track(
-      enrichSpriteSettings(
-        this.settings.description,
-        this.settings,
-        getProjectSettings(this.project),
-        this.i18n.lang.value
-      )
+      enrichSpriteSettings(this.settings.description, this.settings, getProjectSettings(this.project), lang)
     )
     this.setSettings(draft)
   }
@@ -178,7 +175,7 @@ export class SpriteGen extends Disposable {
    */
   setSettings(updates: Partial<SpriteSettings>) {
     if (updates.name != null && updates.name !== this.settings.name) {
-      const newName = ensureValidSpriteName(updates.name, this.parent)
+      const newName = ensureValidSpriteName(updates.name, this.spriteLikeParent)
       updates = { ...updates, name: newName }
     }
     Object.assign(this.settings, updates)
@@ -187,11 +184,11 @@ export class SpriteGen extends Disposable {
   get imagesGenState() {
     return this.genImagesPhase.state
   }
-  private getDefaultCostumeSettings(): CostumeSettings {
+  private getDefaultCostumeSettings(lang: Lang): CostumeSettings {
     const settings = this.settings
-    const name = this.i18n.t({ en: 'default', zh: '默认' })
+    const name = defaultCostumeName[lang]
     // Append extra description for default costume
-    const extraDescription = this.i18n.t(defaultCostumeExtraDescriptions[settings.category])
+    const extraDescription = defaultCostumeExtraDescriptions[settings.category][lang]
     const description = [settings.description, extraDescription].filter((s) => s.trim() !== '').join('\n')
     // Determine facing based on sprite category
     let facing = Facing.Front
@@ -209,7 +206,7 @@ export class SpriteGen extends Disposable {
       referenceImageUrl: null
     }
   }
-  async genImages() {
+  async genImages(lang: Lang) {
     this.setImageIndex(null)
     this.genImagesTask?.tryCancel()
     this.genImagesTask?.dispose()
@@ -218,7 +215,7 @@ export class SpriteGen extends Disposable {
     this.addDisposable(task)
     const signal = task.getSignal()
     return this.genImagesPhase.run(async (reporter) => {
-      const settings = this.getDefaultCostumeSettings()
+      const settings = this.getDefaultCostumeSettings(lang)
       if (this.referenceImage != null) {
         settings.referenceImageUrl = await saveFile(this.referenceImage, { signal })
       }
@@ -323,7 +320,7 @@ export class SpriteGen extends Disposable {
   get contentPreparingState() {
     return this.prepareContentPhase.state
   }
-  async prepareContent() {
+  async prepareContent(lang: Lang) {
     const image = this.image
     if (image == null) throw new Error('image expected')
     await this.prepareContentPhase.run(async () => {
@@ -337,20 +334,20 @@ export class SpriteGen extends Disposable {
       this.preparePreviewSprite()
 
       // Generate default costume
-      const defaultCostumeGen = new CostumeGen(this.i18n, this, project, { settings: this.getDefaultCostumeSettings() })
+      const defaultCostumeGen = new CostumeGen(this, project, { settings: this.getDefaultCostumeSettings(lang) })
       defaultCostumeGen.setImage(image)
       const defaultCostume = await defaultCostumeGen.finish()
       this.costumes.push(defaultCostumeGen)
 
       // Generate additional costumes & animations
-      const settings = await generateSpriteContentSettings(this.settings, this.i18n.lang.value)
+      const settings = await generateSpriteContentSettings(this.settings, lang)
       this.costumes.push(
         ...settings.costumes.map(
-          (s) => new CostumeGen(this.i18n, this, project, { settings: s, referenceCostumeId: defaultCostume.id })
+          (s) => new CostumeGen(this, project, { settings: s, referenceCostumeId: defaultCostume.id })
         )
       )
       this.animations = settings.animations.map(
-        (s) => new AnimationGen(this.i18n, this, project, { settings: s, referenceCostumeId: defaultCostume.id })
+        (s) => new AnimationGen(this, project, { settings: s, referenceCostumeId: defaultCostume.id })
       )
       // Store recommended animation bindings. Replace animation names with animation-gen IDs in case of name changes.
       const recommendedBindings = settings.animationBindings || {}
@@ -375,11 +372,11 @@ export class SpriteGen extends Disposable {
     if (this.costumes.length === 0) return null
     return this.costumes[0]
   }
-  addCostume() {
-    const name = getCostumeName(this, this.i18n.t(resourceCostumeName) + '1')
+  addCostume(lang: Lang) {
+    const name = getCostumeName(this, resourceCostumeName[lang] + '1')
     const defaultCostumeGen = this.defaultCostume
     if (defaultCostumeGen == null) throw new Error('default costume expected')
-    const costumeGen = new CostumeGen(this.i18n, this, this.project, {
+    const costumeGen = new CostumeGen(this, this.project, {
       settings: {
         name,
         artStyle: this.settings.artStyle,
@@ -408,11 +405,11 @@ export class SpriteGen extends Disposable {
 
   /** Animations gen */
   animations: AnimationGen[]
-  addAnimation() {
-    const name = getAnimationName(this, this.i18n.t(resourceAnimationName) + '1')
+  addAnimation(lang: Lang) {
+    const name = getAnimationName(this, resourceAnimationName[lang] + '1')
     const defaultCostumeGen = this.defaultCostume
     if (defaultCostumeGen == null) throw new Error('default costume expected')
-    const animationGen = new AnimationGen(this.i18n, this, this.project, {
+    const animationGen = new AnimationGen(this, this.project, {
       settings: {
         name,
         artStyle: this.settings.artStyle,
@@ -499,12 +496,12 @@ export class SpriteGen extends Disposable {
     ])
   }
 
-  static async loadAll(i18n: I18n, project: GameProject, files: Files) {
+  static async loadAll(project: GameProject, files: Files) {
     const names = listDirs(files, spriteGenAssetPath)
-    return Promise.all(names.map((name) => SpriteGen.load(name, i18n, project, files)))
+    return Promise.all(names.map((name) => SpriteGen.load(name, project, files)))
   }
 
-  static async load(name: string, i18n: I18n, project: GameProject, files: Files) {
+  static async load(name: string, project: GameProject, files: Files) {
     const configFile = files[`${spriteGenAssetPath}/${name}/${spriteGenConfigFileName}`]
     if (configFile == null) throw new Error(`config file not found for sprite gen ${name}`)
     const config = (await toConfig(configFile)) as RawSpriteGenConfig
@@ -550,13 +547,13 @@ export class SpriteGen extends Disposable {
     }
     if (prepareContentPhaseSerialized != null) inits.prepareContentPhase = Phase.load(prepareContentPhaseSerialized)
 
-    const gen = new SpriteGen(i18n, project, inits)
+    const gen = new SpriteGen(project, inits)
 
     if (costumeConfigs != null) {
-      gen.costumes = costumeConfigs.map((cc) => CostumeGen.load(i18n, gen, project, cc, files, basePath))
+      gen.costumes = costumeConfigs.map((cc) => CostumeGen.load(gen, project, cc, files, basePath))
     }
     if (animationConfigs != null) {
-      gen.animations = animationConfigs.map((ac) => AnimationGen.load(i18n, gen, project, ac, files, basePath))
+      gen.animations = animationConfigs.map((ac) => AnimationGen.load(gen, project, ac, files, basePath))
     }
     if (gen.contentPreparingState.status === 'finished') {
       gen.preparePreviewSprite()
@@ -610,6 +607,8 @@ export class SpriteGen extends Disposable {
     return files
   }
 }
+
+const defaultCostumeName: LocaleMessage = { en: 'default', zh: '默认' }
 
 // TODO: consider moving such logic to AIGC backend to colocate all AIGC generation prompts
 const defaultCostumeExtraDescriptions: Record<SpriteCategory, LocaleMessage> = {

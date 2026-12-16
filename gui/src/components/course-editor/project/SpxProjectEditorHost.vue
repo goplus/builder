@@ -111,15 +111,7 @@ async function initialize() {
   retainedPath.value = props.active ? routePath : []
 
   // The project comes already loaded, so there is no `editing.loadProject` here.
-  const nextState = new EditorState(
-    i18n,
-    props.project,
-    isOnline,
-    signedIn,
-    cloudHelpers,
-    noopLocalCache,
-    props.history
-  )
+  const nextState = new EditorState(props.project, isOnline, signedIn, cloudHelpers, noopLocalCache, props.history)
   try {
     nextState.editing.startEditing()
     nextState.syncWithRouter(editorRouter)
