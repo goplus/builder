@@ -168,10 +168,10 @@ describe('sprite generation', () => {
     await vi.waitFor(() => expect(detailName()).toBe(name))
     await wrapper.get('[aria-label="Animations management"]').get(`[title="${firstName}"]`).trigger('click')
     await wrapper.get('[aria-label="Undo button"]').trigger('click')
-    await vi.waitFor(() => expect(selection.gens).toHaveLength(1))
+    await vi.waitFor(() => expect(state.selectedSprite!.animationGens).toHaveLength(1))
     expect(detailName()).toBe(firstName)
     await wrapper.get('[aria-label="Redo button"]').trigger('click')
-    await vi.waitFor(() => expect(selection.gens).toHaveLength(0))
+    await vi.waitFor(() => expect(state.selectedSprite!.animationGens).toHaveLength(0))
     expect(detailName()).toBe(firstName)
   })
 

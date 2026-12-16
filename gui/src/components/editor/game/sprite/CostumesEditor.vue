@@ -57,7 +57,7 @@ export class CostumesEditorState {
 
   private selectedIdRef = ref<string | null>(null)
 
-  get gens() {
+  private get gens() {
     return this.getSprite()?.costumeGens ?? []
   }
 

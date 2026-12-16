@@ -113,7 +113,11 @@ export function usePublishProject() {
     project: GameProject,
     editing?: Editing
   ) {
-    if (project.spriteGens.length > 0 || project.stage.backdropGens.length > 0) {
+    if (
+      project.spriteGens.length > 0 ||
+      project.stage.backdropGens.length > 0 ||
+      project.sprites.some((s) => s.costumeGens.length > 0 || s.animationGens.length > 0)
+    ) {
       await withConfirm({
         title: t({
           en: 'Continue publishing before finishing asset generation?',

@@ -4,9 +4,6 @@ import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { computed } from 'vue'
 import GenItem from '../common/GenItem.vue'
 import spriteSVG from '../common/sprite.svg?raw'
-import { isCostumesLoading } from '../costume/CostumeGenItem.vue'
-import { isAnimationsLoading } from '../animation/AnimationGenItem.vue'
-
 const props = defineProps<{
   gen: SpriteGen
 }>()
@@ -14,8 +11,8 @@ const props = defineProps<{
 const isLoading = computed(() => {
   const { costumes, animations } = props.gen
   return (
-    isCostumesLoading(costumes) ||
-    isAnimationsLoading(animations) ||
+    costumes.some((g) => g.busy) ||
+    animations.some((g) => g.busy) ||
     [props.gen.contentPreparingState.status, props.gen.imagesGenState.status, props.gen.enrichState.status].includes(
       'running'
     )

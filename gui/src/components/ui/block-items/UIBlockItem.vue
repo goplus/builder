@@ -13,7 +13,7 @@
       v-if="loading"
       class="ui-block-item-loading-border"
       role="status"
-      :aria-label="$t({ en: 'Generating', zh: '正在生成' })"
+      :aria-label="$t({ en: 'Loading', zh: '加载中' })"
     ></span>
     <button
       v-if="interactive && buttonLabel != null"

@@ -3,7 +3,7 @@ import { reactive, watch } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { capture } from '@/utils/exception'
+import { Cancelled, capture } from '@/utils/exception'
 import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { getContentBoundingRect } from '@/utils/img'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
@@ -26,15 +26,7 @@ import { GameProject } from '../project'
 import { RotationStyle, Sprite, State } from '../sprite'
 import { Costume, type Pivot as CostumePivot } from '../costume'
 import type { Animation } from '../animation'
-import {
-  getBoundAnimationStates,
-  getProjectSettings,
-  mapPhaseResult,
-  Phase,
-  Task,
-  type PhaseSerialized,
-  type TaskSerialized
-} from './common'
+import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
 import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
@@ -205,7 +197,7 @@ export class SpriteGen extends Disposable {
   }
 
   private abortContentSettingsPrefetch() {
-    this.contentSettingsPrefetch?.abortController.abort()
+    this.contentSettingsPrefetch?.abortController.abort(new Cancelled('content settings prefetch aborted'))
     this.contentSettingsPrefetch = null
   }
 
@@ -215,9 +207,12 @@ export class SpriteGen extends Disposable {
     this.abortContentSettingsPrefetch()
     const abortController = new AbortController()
     const promise = generateSpriteContentSettings({ ...this.settings }, lang, abortController.signal)
-    // Suppress unhandled rejection when prefetched in the background; errors are handled when consumed.
-    promise.catch(() => {})
-    this.contentSettingsPrefetch = { key, abortController, promise }
+    const entry = { key, abortController, promise }
+    // Suppress unhandled rejection when prefetched in the background, and evict failed entries so retries can re-fetch.
+    promise.catch(() => {
+      if (this.contentSettingsPrefetch === entry) this.contentSettingsPrefetch = null
+    })
+    this.contentSettingsPrefetch = entry
     return promise
   }
 
@@ -719,6 +714,12 @@ const defaultCostumeExtraDescriptions: Record<SpriteCategory, LocaleMessage> = {
     en: '',
     zh: ''
   }
+}
+
+function getBoundAnimationStates(animationName: string, bindings?: Partial<Record<State, string>> | null): State[] {
+  if (bindings == null || animationName === '') return []
+  // Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
+  return [State.Default, State.Step, State.Die].filter((state) => bindings[state] === animationName)
 }
 
 function rotationStyleForPerspective(perspective: Perspective): RotationStyle {

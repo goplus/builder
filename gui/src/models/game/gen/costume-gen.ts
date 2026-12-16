@@ -19,8 +19,10 @@ import {
   getSpriteSettings,
   mapPhaseResult,
   Phase,
+  runPhaseWithStartHook,
   Task,
   type PhaseSerialized,
+  type PhaseStartHook,
   type StoredGenVersions,
   type TaskSerialized
 } from './common'
@@ -298,46 +300,36 @@ export class CostumeGen extends Disposable {
   }
   async generate(options?: {
     /** Wraps starting the backend task (e.g. inside `History.doAction`) without holding it while waiting for completion. */
-    onStart?: (fn: () => Promise<void>) => Promise<void>
+    onStart?: PhaseStartHook | null
   }) {
-    const runStart = options?.onStart ?? ((fn) => fn())
-    let completionPromise!: Promise<File>
-    await runStart(async () => {
-      if (this.finishState.status === 'running') {
-        throw new Error('cannot regenerate costume while saving')
-      }
-      this.resetFinishState()
-      this.setImage(null)
-      this.generateTask?.tryCancel()
-      this.generateTask?.dispose()
-      this.generateTask = new Task(TaskType.GenerateCostume)
-      const task = this.generateTask
-      this.addDisposable(task)
-      const signal = task.getSignal()
-      let resolveStarted!: () => void
-      let rejectStarted!: (err: unknown) => void
-      const started = new Promise<void>((resolve, reject) => {
-        resolveStarted = resolve
-        rejectStarted = reject
-      })
-      completionPromise = this.generatePhase.run(async (reporter) => {
-        try {
-          const referenceImageUrl = await this.uploadReferenceImage(signal)
-          signal.throwIfAborted()
-          await task.start({ settings: { ...this.settings, referenceImageUrl }, n: 1 })
-          resolveStarted()
-        } catch (err) {
-          rejectStarted(err)
-          throw err
+    let task!: Task<TaskType.GenerateCostume>
+    let signal!: AbortSignal
+    const image = await runPhaseWithStartHook(this.generatePhase, {
+      onStart: options?.onStart,
+      prepare: () => {
+        if (this.finishState.status === 'running') {
+          throw new Error('cannot regenerate costume while saving')
         }
+        this.resetFinishState()
+        this.setImage(null)
+        this.generateTask?.tryCancel()
+        this.generateTask?.dispose()
+        this.generateTask = new Task(TaskType.GenerateCostume)
+        task = this.generateTask
+        this.addDisposable(task)
+        signal = task.getSignal()
+      },
+      start: async () => {
+        const referenceImageUrl = await this.uploadReferenceImage(signal)
+        signal.throwIfAborted()
+        await task.start({ settings: { ...this.settings, referenceImageUrl }, n: 1 })
+      },
+      complete: async (reporter) => {
         const { imageUrls } = await task.untilCompleted(reporter)
         if (imageUrls.length < 1) throw new Error('no costume image generated')
         return createFileWithUniversalUrl(imageUrls[0])
-      })
-      completionPromise.catch(() => {})
-      await started
+      }
     })
-    const image = await completionPromise
     if (this.isDisposed) return
     this.setImage(image)
     this.recordVersion(image)

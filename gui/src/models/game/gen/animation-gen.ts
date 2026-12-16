@@ -26,8 +26,10 @@ import {
   getSpriteSettings,
   mapPhaseResult,
   Phase,
+  runPhaseWithStartHook,
   Task,
   type PhaseSerialized,
+  type PhaseStartHook,
   type StoredGenVersions,
   type TaskSerialized
 } from './common'
@@ -330,46 +332,36 @@ export class AnimationGen extends Disposable {
   }
   async generateVideo(options?: {
     /** Wraps starting the backend task (e.g. inside `History.doAction`) without holding it while waiting for completion. */
-    onStart?: (fn: () => Promise<void>) => Promise<void>
+    onStart?: PhaseStartHook | null
   }) {
-    const runStart = options?.onStart ?? ((fn) => fn())
-    let completionPromise!: Promise<File>
-    await runStart(async () => {
-      if (this.finishState.status === 'running') {
-        throw new Error('cannot regenerate video while extracting frames')
-      }
-      this.resetFinishState()
-      this.resetExtractFramesTask()
-      this.setVideo(null)
-      this.framesConfig = null
-      this.resetGenerateVideoTasks()
-      this.generateVideoTask = new Task(TaskType.GenerateAnimationVideo)
-      const task = this.generateVideoTask
-      this.addDisposable(task)
-      const signal = task.getSignal()
-      let resolveStarted!: () => void
-      let rejectStarted!: (err: unknown) => void
-      const started = new Promise<void>((resolve, reject) => {
-        resolveStarted = resolve
-        rejectStarted = reject
-      })
-      completionPromise = this.generateVideoPhase.run(async (reporter) => {
-        try {
-          const referenceFrameUrl = await this.uploadReferenceImage(signal)
-          signal.throwIfAborted()
-          await task.start({ settings: { ...this.settings, referenceFrameUrl } })
-          resolveStarted()
-        } catch (err) {
-          rejectStarted(err)
-          throw err
+    let task!: Task<TaskType.GenerateAnimationVideo>
+    let signal!: AbortSignal
+    const video = await runPhaseWithStartHook(this.generateVideoPhase, {
+      onStart: options?.onStart,
+      prepare: () => {
+        if (this.finishState.status === 'running') {
+          throw new Error('cannot regenerate video while extracting frames')
         }
+        this.resetFinishState()
+        this.resetExtractFramesTask()
+        this.setVideo(null)
+        this.framesConfig = null
+        this.resetGenerateVideoTasks()
+        this.generateVideoTask = new Task(TaskType.GenerateAnimationVideo)
+        task = this.generateVideoTask
+        this.addDisposable(task)
+        signal = task.getSignal()
+      },
+      start: async () => {
+        const referenceFrameUrl = await this.uploadReferenceImage(signal)
+        signal.throwIfAborted()
+        await task.start({ settings: { ...this.settings, referenceFrameUrl } })
+      },
+      complete: async (reporter) => {
         const { videoUrl } = await task.untilCompleted(reporter)
         return createFileWithUniversalUrl(videoUrl)
-      })
-      completionPromise.catch(() => {})
-      await started
+      }
     })
-    const video = await completionPromise
     if (this.isDisposed) return
     this.setVideo(video)
     this.recordVersion(video)

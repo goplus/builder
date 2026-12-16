@@ -4,6 +4,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
+import type { PhaseStartHook } from '@/models/game/gen/common'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
@@ -18,11 +19,11 @@ const props = withDefaults(
     gen: AnimationGen
     project: GameProject
     submitType?: 'primary' | 'secondary'
-    onGenerateStart?: (fn: () => Promise<void>) => Promise<void>
+    onGenerateStart?: PhaseStartHook | null
   }>(),
   {
     submitType: 'primary',
-    onGenerateStart: undefined
+    onGenerateStart: null
   }
 )
 
@@ -34,8 +35,9 @@ const isFinishing = computed(() => props.gen.finishState.status === 'running')
 const disabled = computed(() => isGenerating.value || isFinishing.value)
 const handleEnrich = useMessageHandle(
   async () => {
+    const gen = props.gen
     await ensureSignedIn()
-    return props.gen.enrich(props.project, i18n.lang.value)
+    return gen.enrich(props.project, i18n.lang.value)
   },
   {
     en: 'Failed to enrich animation details',
@@ -44,12 +46,13 @@ const handleEnrich = useMessageHandle(
 ).fn
 const handleGenerate = useMessageHandle(
   async () => {
+    const gen = props.gen
     await ensureSignedIn()
     try {
-      await props.gen.generateVideo({ onStart: props.onGenerateStart })
+      await gen.generateVideo({ onStart: props.onGenerateStart })
     } catch (err) {
       // `gen.generateVideoState` already renders an inline failure state.
-      if (props.gen.generateVideoState.status === 'failed') return
+      if (gen.generateVideoState.status === 'failed') return
       throw err
     }
   },

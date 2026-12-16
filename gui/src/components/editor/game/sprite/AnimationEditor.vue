@@ -75,7 +75,7 @@ export class AnimationsEditorState extends Disposable {
     return this.getSprite()?.animations ?? []
   }
 
-  get gens() {
+  private get gens() {
     return this.getSprite()?.animationGens ?? []
   }
 

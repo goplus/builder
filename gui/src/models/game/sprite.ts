@@ -142,7 +142,7 @@ function getSpriteCodeFilePath(name: string) {
 
 export const spriteConfigFileName = 'index.json'
 
-export const spriteResourceGenAssetPath = 'assets/sprite-resource-gens'
+const spriteResourceGenAssetPath = 'assets/sprite-resource-gens'
 const spriteResourceGenConfigFileName = 'index.json'
 
 function getSpriteResourceGenConfigPath(name: string) {
@@ -697,7 +697,7 @@ export class Sprite extends Disposable {
     return sprite
   }
 
-  async loadGens(files: Files) {
+  private async loadGens(files: Files) {
     const configFile = files[getSpriteResourceGenConfigPath(this.name)]
     if (configFile == null) return
     const { costumeConfigs, animationConfigs } = (await toConfig(configFile)) as RawSpriteResourceGensConfig

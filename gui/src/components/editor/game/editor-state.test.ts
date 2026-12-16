@@ -1124,6 +1124,8 @@ describe('EditorState', () => {
     it('should dispose all resources correctly', () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
+      editorState.selectAnimation(project.sprites[0].id, project.sprites[0].animations[0].id)
+
       // Ensure runtime and editing are created
       expect(editorState.runtime).toBeDefined()
       expect(editorState.editing).toBeDefined()
@@ -1132,12 +1134,16 @@ describe('EditorState', () => {
       const runtimeDispose = vi.spyOn(editorState.runtime, 'dispose')
       const editingDispose = vi.spyOn(editorState.editing, 'dispose')
       const stageStateDispose = vi.spyOn(editorState.stageState, 'dispose')
+      const spriteStateDispose = vi.spyOn(editorState.spriteState!, 'dispose')
+      const animationsStateDispose = vi.spyOn(editorState.spriteState!.animationsState, 'dispose')
 
       editorState.dispose()
 
       expect(runtimeDispose).toHaveBeenCalled()
       expect(editingDispose).toHaveBeenCalled()
       expect(stageStateDispose).toHaveBeenCalled()
+      expect(spriteStateDispose).toHaveBeenCalled()
+      expect(animationsStateDispose).toHaveBeenCalled()
     })
   })
 })

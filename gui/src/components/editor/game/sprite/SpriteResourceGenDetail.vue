@@ -161,43 +161,49 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       name:
         resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' }
     }
-    return await editorCtx.state.history.doAction(action, () => {
-      const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
-      if (currentSprite == null) throw new Cancelled('Generation removed')
-      const currentGen =
-        target instanceof CostumeGen
-          ? currentSprite.costumeGens.find((g) => g.id === id)
-          : currentSprite.animationGens.find((g) => g.id === id)
-      if (currentGen !== target) throw new Cancelled('Generation removed')
-      const currentMedia = target instanceof CostumeGen ? target.image : target.video
-      const currentFrames = target instanceof AnimationGen ? target.framesConfig : null
-      if (currentMedia !== media || !isEqual(currentFrames, framesConfig)) {
-        throw new DefaultException({
-          en: 'generation output changed, review it and try again',
-          zh: '生成内容已变化，请查看后重试'
-        })
+    return await editorCtx.state.history.doAction(
+      action,
+      () => {
+        const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
+        const reference = target.versionReferenceCostume
+        if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
+        if (resource instanceof Costume) {
+          // Remove the gen before adding the costume so bidirectional name checks do not conflict with itself.
+          currentSprite.removeCostumeGen(id)
+          currentSprite.addCostume(resource)
+          currentSprite.setDefaultCostume(resource.id)
+        } else {
+          const boundStates = target instanceof AnimationGen ? [...target.boundStates] : []
+          currentSprite.removeAnimationGen(id)
+          currentSprite.addAnimation(resource)
+          currentSprite.setAnimationBoundStates(resource.id, boundStates, false)
+        }
+        return resource
+      },
+      () => {
+        const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
+        if (currentSprite == null) throw new Cancelled('Generation removed')
+        const currentGen =
+          target instanceof CostumeGen
+            ? currentSprite.costumeGens.find((g) => g.id === id)
+            : currentSprite.animationGens.find((g) => g.id === id)
+        if (currentGen !== target) throw new Cancelled('Generation removed')
+        const currentMedia = target instanceof CostumeGen ? target.image : target.video
+        const currentFrames = target instanceof AnimationGen ? target.framesConfig : null
+        if (currentMedia !== media || !isEqual(currentFrames, framesConfig)) {
+          throw new DefaultException({
+            en: 'generation output changed, review it and try again',
+            zh: '生成内容已变化，请查看后重试'
+          })
+        }
+        if ((target.versionReferenceCostume?.img ?? null) !== referenceImage) {
+          throw new DefaultException({
+            en: 'reference costume changed, try again',
+            zh: '参考造型已变化，请重试'
+          })
+        }
       }
-      if ((target.versionReferenceCostume?.img ?? null) !== referenceImage) {
-        throw new DefaultException({
-          en: 'reference costume changed, try again',
-          zh: '参考造型已变化，请重试'
-        })
-      }
-      const reference = target.versionReferenceCostume
-      if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
-      if (resource instanceof Costume) {
-        // Remove the gen before adding the costume so bidirectional name checks do not conflict with itself.
-        currentSprite.removeCostumeGen(id)
-        currentSprite.addCostume(resource)
-        currentSprite.setDefaultCostume(resource.id)
-      } else {
-        const boundStates = target instanceof AnimationGen ? [...target.boundStates] : []
-        currentSprite.removeAnimationGen(id)
-        currentSprite.addAnimation(resource)
-        currentSprite.setAnimationBoundStates(resource.id, boundStates, false)
-      }
-      return resource
-    })
+    )
   } catch (err) {
     if (target.result === resource) target.resetFinishState()
     throw err
@@ -230,6 +236,7 @@ const finishing = computed(() => handleFinish.isLoading.value || gen.value.finis
 
 const discard = useMessageHandle(async () => {
   const current = props.gen
+  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
   await confirm({
     type: 'warning',
     title: t({ en: 'Discard generated versions?', zh: '放弃生成结果？' }),
@@ -245,7 +252,22 @@ const discard = useMessageHandle(async () => {
         ? { en: 'Discard generated costume', zh: '放弃生成的造型' }
         : { en: 'Discard generated animation', zh: '放弃生成的动画' }
   }
-  await editorCtx.state.history.doAction(action, () => current.discard())
+  await editorCtx.state.history.doAction(
+    action,
+    () => current.discard(),
+    () => {
+      const currentSprite = spriteId == null ? null : editorCtx.project.sprites.find((s) => s.id === spriteId)
+      const currentGen =
+        currentSprite == null
+          ? null
+          : current instanceof CostumeGen
+            ? currentSprite.costumeGens.find((g) => g.id === current.id)
+            : currentSprite.animationGens.find((g) => g.id === current.id)
+      if (currentGen !== current || current.busy || current.versions.length === 0) {
+        throw new Cancelled('Generation state changed')
+      }
+    }
+  )
 }).fn
 
 const canFinish = computed(

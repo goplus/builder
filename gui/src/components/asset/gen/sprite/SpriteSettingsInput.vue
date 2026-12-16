@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import SettingsInput from '../common/SettingsInput.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
@@ -28,16 +29,32 @@ const disabled = computed(() => props.disabled || imageGenerating.value || conte
 const buttonDisabled = computed(() => disabled.value || enriching.value || props.gen.settings.description === '')
 
 const i18n = useI18n()
+const ensureSignedIn = useEnsureSignedIn()
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(i18n.lang.value), {
-  en: 'Failed to enrich sprite details',
-  zh: '丰富精灵细节失败'
-}).fn
+const handleEnrich = useMessageHandle(
+  async () => {
+    const gen = props.gen
+    await ensureSignedIn()
+    return gen.enrich(i18n.lang.value)
+  },
+  {
+    en: 'Failed to enrich sprite details',
+    zh: '丰富精灵细节失败'
+  }
+).fn
 
-function handleSubmit() {
-  emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
-  props.gen.genImages(i18n.lang.value)
-}
+const handleSubmit = useMessageHandle(
+  async () => {
+    const gen = props.gen
+    await ensureSignedIn()
+    emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
+    gen.genImages(i18n.lang.value)
+  },
+  {
+    en: 'Failed to generate sprite',
+    zh: '生成精灵失败'
+  }
+).fn
 
 const submitText = computed(() => {
   if (props.gen.imagesGenState.status === 'initial') return { en: 'Generate', zh: '生成' }

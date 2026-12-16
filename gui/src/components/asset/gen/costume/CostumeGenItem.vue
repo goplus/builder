@@ -1,13 +1,3 @@
-<script lang="ts">
-export function isCostumeLoading(gen: CostumeGen) {
-  return [gen.enrichState.status, gen.generateState.status, gen.finishState.status].includes('running')
-}
-
-export function isCostumesLoading(gens: CostumeGen[]) {
-  return gens.some((gen) => isCostumeLoading(gen))
-}
-</script>
-
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
@@ -39,7 +29,7 @@ const emit = defineEmits<{
 
 const [url, imageLoading] = useRenderableImageUrl(() => props.gen.image)
 
-const isLoading = computed(() => isCostumeLoading(props.gen) || imageLoading.value)
+const isLoading = computed(() => props.gen.busy || imageLoading.value)
 const highlight = computed(() => props.gen.generateState.status === 'finished')
 </script>
 

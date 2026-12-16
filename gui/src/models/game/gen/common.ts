@@ -20,7 +20,7 @@ import {
   type TaskResult
 } from '@/apis/aigc'
 import type { GameProject } from '../project'
-import { State, type Sprite } from '../sprite'
+import type { Sprite } from '../sprite'
 
 export function getProjectSettings(project: GameProject): ProjectSettings {
   return {
@@ -103,21 +103,12 @@ export class GenVersions<V> {
     }
   }
 
-  static load<V, SV>(stored: StoredGenVersions<SV> | undefined, loadItem: (item: SV) => V): GenVersions<V> {
+  static load<V, SV>(stored: StoredGenVersions<SV> | null | undefined, loadItem: (item: SV) => V): GenVersions<V> {
     if (stored == null || !Array.isArray(stored.items)) return new GenVersions()
     const items = stored.items.map((item) => loadItem(item))
     const index = typeof stored.index === 'number' && Number.isFinite(stored.index) ? stored.index : -1
     return new GenVersions(items, index)
   }
-}
-
-export function getBoundAnimationStates(
-  animationName: string,
-  bindings?: Partial<Record<State, string>> | null
-): State[] {
-  if (bindings == null || animationName === '') return []
-  // Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
-  return [State.Default, State.Step, State.Die].filter((state) => bindings[state] === animationName)
 }
 
 export function getSpriteSettings(sprite: Sprite): SpriteSettings {
@@ -278,6 +269,47 @@ export class Phase<R> {
   export(): PhaseSerialized<R> {
     return { state: toValue(this.exportedState), actionName: this.actionName }
   }
+}
+
+export type PhaseStartHook = (fn: () => Promise<void>) => Promise<void>
+
+/**
+ * Runs a two-step phase where `onStart` wraps `prepare` + `start` (e.g. inside `History.doAction`),
+ * releasing `onStart` once `start` resolves while awaiting `complete` afterwards.
+ */
+export async function runPhaseWithStartHook<R>(
+  phase: Phase<R>,
+  options: {
+    onStart?: PhaseStartHook | null
+    prepare: () => void
+    start: () => Promise<void>
+    complete: (reporter: ProgressReporter) => Promise<R>
+  }
+): Promise<R> {
+  const runStart = options.onStart ?? ((fn) => fn())
+  let completionPromise!: Promise<R>
+  await runStart(async () => {
+    options.prepare()
+    let resolveStarted!: () => void
+    let rejectStarted!: (err: unknown) => void
+    const started = new Promise<void>((resolve, reject) => {
+      resolveStarted = resolve
+      rejectStarted = reject
+    })
+    completionPromise = phase.run(async (reporter) => {
+      try {
+        await options.start()
+        resolveStarted()
+      } catch (err) {
+        rejectStarted(err)
+        throw err
+      }
+      return options.complete(reporter)
+    })
+    completionPromise.catch(() => {})
+    await started
+  })
+  return completionPromise
 }
 
 const taskErrorMessages: Record<TaskErrorReason, LocaleMessage> = {

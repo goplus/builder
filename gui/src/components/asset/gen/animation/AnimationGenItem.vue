@@ -1,13 +1,3 @@
-<script lang="ts">
-export function isAnimationLoading(gen: AnimationGen) {
-  return [gen.enrichState.status, gen.generateVideoState.status, gen.finishState.status].includes('running')
-}
-
-export function isAnimationsLoading(gens: AnimationGen[]) {
-  return gens.some((gen) => isAnimationLoading(gen))
-}
-</script>
-
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
 
@@ -38,7 +28,7 @@ const wrapperRef = ref<InstanceType<typeof GenItem>>()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.result?.costumes[0].img)
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 
-const isLoading = computed(() => isAnimationLoading(props.gen) || imgLoading.value)
+const isLoading = computed(() => props.gen.busy || imgLoading.value)
 const highlight = computed(() => props.gen.generateVideoState.status === 'finished')
 </script>
 

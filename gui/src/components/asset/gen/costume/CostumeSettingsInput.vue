@@ -4,6 +4,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
+import type { PhaseStartHook } from '@/models/game/gen/common'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -17,11 +18,11 @@ const props = withDefaults(
     gen: CostumeGen
     project: GameProject
     submitType?: 'primary' | 'secondary'
-    onGenerateStart?: (fn: () => Promise<void>) => Promise<void>
+    onGenerateStart?: PhaseStartHook | null
   }>(),
   {
     submitType: 'primary',
-    onGenerateStart: undefined
+    onGenerateStart: null
   }
 )
 
@@ -30,8 +31,9 @@ const ensureSignedIn = useEnsureSignedIn()
 const readonly = computed(() => props.gen.result != null)
 const handleEnrich = useMessageHandle(
   async () => {
+    const gen = props.gen
     await ensureSignedIn()
-    return props.gen.enrich(props.project, i18n.lang.value)
+    return gen.enrich(props.project, i18n.lang.value)
   },
   {
     en: 'Failed to enrich costume details',
@@ -40,12 +42,13 @@ const handleEnrich = useMessageHandle(
 ).fn
 const handleGenerate = useMessageHandle(
   async () => {
+    const gen = props.gen
     await ensureSignedIn()
     try {
-      await props.gen.generate({ onStart: props.onGenerateStart })
+      await gen.generate({ onStart: props.onGenerateStart })
     } catch (err) {
       // `gen.generateState` already renders an inline failure state.
-      if (props.gen.generateState.status === 'failed') return
+      if (gen.generateState.status === 'failed') return
       throw err
     }
   },

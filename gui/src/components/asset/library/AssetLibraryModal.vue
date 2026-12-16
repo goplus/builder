@@ -25,6 +25,7 @@ import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useWatchResult } from '@/utils/utils'
 import { useQuery } from '@/utils/query'
+import { useEnsureSignedIn } from '@/utils/user'
 import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
 import { type GameProject } from '@/models/game/project'
 import {
@@ -197,9 +198,18 @@ async function handleAssetClick(asset: AssetData) {
 /** If the user is generating an asset. */
 const isGenerating = ref(false)
 
-function handleGenStart() {
-  isGenerating.value = true
-}
+const ensureSignedIn = useEnsureSignedIn()
+
+const handleGenStart = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    isGenerating.value = true
+  },
+  {
+    en: 'Failed to start generation',
+    zh: '进入素材生成失败'
+  }
+).fn
 
 // Handle returning from generation to asset library:
 // reset search criteria and recreate gen to prevent unexpected intermediate states.
