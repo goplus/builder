@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@/utils/query'
-
+import { useRequiredSignedInUser } from '@/utils/user'
 import { usePageTitle } from '@/utils/utils'
 import { useSignedIn } from '@/stores/user'
 import { UIError, UILoading, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
@@ -15,9 +14,7 @@ usePageTitle({ en: 'Admin console', zh: '管理后台' })
 const route = useRoute()
 const router = useRouter()
 const signedIn = useSignedIn()
-const signedInUserQuery = useQuery({
-  queryFn: ({ signal }) => signedIn.getUser({ signal })
-})
+const signedInUserQuery = useRequiredSignedInUser(route)
 const canManageAccount = computed(() => signedIn.user?.capabilities.canManageAccount === true)
 const canManageFeedback = computed(() => signedIn.user?.capabilities.canManageFeedback === true)
 const canUseAdminConsole = computed(() => signedIn.canUseAdminConsole === true)
@@ -44,12 +41,7 @@ watch(
   async ([path, isLoading]) => {
     if (isLoading || signedInUserQuery.error.value != null) return
     const user = signedInUserQuery.data.value
-    if (user == null) {
-      await signedIn.signIn(route.fullPath)
-      return
-    }
-
-    if (path !== '/admin' && path !== '/admin/') return
+    if (user == null || (path !== '/admin' && path !== '/admin/')) return
     const defaultRoute = getAdminDefaultRoute(user.capabilities)
     if (defaultRoute != null) await router.replace(defaultRoute)
   },

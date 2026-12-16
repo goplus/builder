@@ -16,7 +16,7 @@ import router from './router'
 initDayjs()
 
 const app = createApp(App)
-initSentry(app, router, env.sentry)
+initSentry(app, router, { ...env.sentry, attachProps: false, captureConsole: false })
 initI18n(app, env.defaultLang)
 app.use(router)
 app.mount('#app')

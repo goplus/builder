@@ -37,6 +37,7 @@ function useCourseHashNavigation(courseSeries: WatchSource<CourseSeries | null>,
 import { computed } from 'vue'
 
 import type { Course } from '@/apis/course'
+import { getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 import TextView from '@/components/community/TextView.vue'
@@ -60,6 +61,7 @@ const props = defineProps<{
 
 const tutorial = useTutorial()
 const ensureSignedIn = useEnsureSignedIn()
+const signInSignal = getCleanupSignal(onBeforeUnmount)
 
 const seriesWithCoursesQuery = useSeriesWithCourses(() => props.courseSeriesIdInput)
 
@@ -101,6 +103,8 @@ const { fn: handleCourseClick } = useMessageHandle(
     event.preventDefault()
     await ensureSignedIn({
       returnTo: tutorial.getCourseStartRoute(courseSeries.id, course.id),
+      fallbackTo: getCourseSeriesPageRoute(courseSeries.id, course.id),
+      signal: signInSignal,
       content: {
         en: 'Sign in to start learning this course.',
         zh: '登录后即可开始学习这节课程。'

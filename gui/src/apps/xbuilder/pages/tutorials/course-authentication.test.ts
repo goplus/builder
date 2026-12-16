@@ -3,6 +3,7 @@ import { computed, defineComponent, ref, watch, type Ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { promiseForSignal } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 
@@ -96,8 +97,7 @@ vi.mock('@/utils/utils', async (importOriginal) => ({
 }))
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
-  useModal: () => vi.fn(),
-  useConfirmDialog: () => mocks.confirm,
+  useModal: (component: unknown) => (component === UIConfirmDialog ? mocks.confirm : vi.fn()),
   useResponsive: () => ref(false),
   useMessage: () => ({ error: mocks.error })
 }))
@@ -108,6 +108,7 @@ vi.mock('@/components/community/CommunityNavbar.vue', () => ({ default: { templa
 vi.mock('@/components/community/footer/CommunityFooter.vue', () => ({ default: { template: '<footer />' } }))
 vi.mock('../community/search.vue', () => ({ searchKeywordQueryParamName: 'q' }))
 
+import { UIConfirmDialog } from '@/components/ui'
 import PlaygroundComponent from '@/components/tutorials/playground/CoursePlayground.vue'
 import CourseStart from './course-start.vue'
 import CoursePlayground from './course-playground.vue'
@@ -166,7 +167,11 @@ describe('Course authentication', () => {
     const { router, page } = await openPage('/course-series/series?p=3')
     await page.get('a[href="/course/series/course/start"]').trigger('click')
     await flushPromises()
-    expect(mocks.signIn).toHaveBeenCalledWith('/course/series/course/start')
+    expect(mocks.signIn).toHaveBeenCalledWith({
+      returnTo: '/course/series/course/start',
+      fallbackTo: '/course-series/series#course-course',
+      signal: expect.any(AbortSignal)
+    })
     expect(router.currentRoute.value.fullPath).toBe('/course-series/series?p=3')
     expect(mocks.start).not.toHaveBeenCalled()
   })
@@ -179,6 +184,17 @@ describe('Course authentication', () => {
     expect(router.currentRoute.value.fullPath).toBe('/course-series/series?p=3')
     expect(mocks.signIn).not.toHaveBeenCalled()
     expect(mocks.start).not.toHaveBeenCalled()
+  })
+
+  it('abandons sign-in when leaving the list while waiting for PAR', async () => {
+    mocks.signIn.mockImplementation(({ signal }) => promiseForSignal(signal))
+    const { page } = await openPage('/course-series/series?p=3')
+    await page.get('a[href="/course/series/course/start"]').trigger('click')
+    page.unmount()
+    await flushPromises()
+    expect(mocks.signIn.mock.calls[0][0].signal.aborted).toBe(true)
+    expect(mocks.start).not.toHaveBeenCalled()
+    expect(mocks.error).not.toHaveBeenCalled()
   })
 
   it('keeps the list when starting sign-in fails', async () => {
@@ -203,7 +219,10 @@ describe('Course authentication', () => {
     'protects direct entry %s before starting a runtime',
     async (destination) => {
       const { router } = await openPage(destination)
-      expect(mocks.signIn).toHaveBeenCalledWith()
+      expect(mocks.signIn).toHaveBeenCalledWith({
+        fallbackTo: '/course-series/series#course-course',
+        signal: expect.any(AbortSignal)
+      })
       expect(router.currentRoute.value.fullPath).toBe(destination)
       expect(mocks.enter).not.toHaveBeenCalled()
       expect(mocks.load).not.toHaveBeenCalled()

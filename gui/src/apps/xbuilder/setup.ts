@@ -29,7 +29,9 @@ export function configureXBuilderApp(app: VueApp, router?: Router) {
   })
   provideDisableAIGC(app, env.disableAIGC)
   provideProjectConfig(app, { defaultFontPreferences: env.defaultFontPreferences })
-  configureApp(app, router, env)
+  // The full app includes admin password forms. Embedded widgets do not.
+  const sentry = router == null ? env.sentry : { ...env.sentry, attachProps: false }
+  configureApp(app, router, { defaultLang: env.defaultLang, sentry })
   const signedIn = initSignedIn(app, { oauthClientId: env.accountOAuthClientId })
   client.setTokenProvider(() => signedIn.ensureAccessToken())
 }

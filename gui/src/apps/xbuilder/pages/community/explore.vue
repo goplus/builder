@@ -29,6 +29,7 @@ import { useQuery } from '@/utils/query'
 import { useRouteQueryParamStrEnum } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { exploreProjects, ExploreOrder as Order, ProjectType } from '@/apis/project'
+import { getExploreRoute } from '@/apps/xbuilder/router'
 import { UIChipRadioGroup, UIChipRadio } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
@@ -51,8 +52,8 @@ const maxCount = 50
 const ensureSignedIn = useEnsureSignedIn()
 
 const queryRet = useQuery({
-  queryFn: async () => {
-    if (order.value === Order.FollowingCreated) await ensureSignedIn()
+  queryFn: async ({ signal }) => {
+    if (order.value === Order.FollowingCreated) await ensureSignedIn({ fallbackTo: getExploreRoute(), signal })
     return exploreProjects({
       order: order.value,
       count: maxCount,

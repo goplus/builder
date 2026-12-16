@@ -41,7 +41,7 @@ const sessionQueryRet = useQuery({
     const [series, course] = await Promise.all([composeQuery(ctx, seriesQueryRet), composeQuery(ctx, courseQueryRet)])
     ctx.signal.throwIfAborted()
     if (!signedIn.isSignedIn) {
-      await signedIn.signIn()
+      await signedIn.signIn({ fallbackTo: getCourseSeriesPageRoute(series.id, course.id), signal: ctx.signal })
       throw new Cancelled('redirected to sign in')
     }
     if (!series.courseIDs.includes(courseID)) {

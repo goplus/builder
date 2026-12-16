@@ -1,92 +1,85 @@
+import { z } from 'zod'
+import type {
+  OAuthAPIs,
+  OAuthPARParams,
+  OAuthAuthorizeParams,
+  OAuthExchangeTokenParams,
+  OAuthRefreshTokenParams,
+  OAuthRevokeTokenParams
+} from '@/utils/oauth'
 import { Client } from '@/apis/common/client'
-import type { OAuthAPIs } from '@/utils/oauth'
-import { accountClient } from './common'
 
-export type PARParams = {
-  client_id: string
-  redirect_uri: string
-  state: string
-  code_challenge: string
-  ui_locales?: string
-}
+const parResponse = z.object({
+  request_uri: z.string().min(1),
+  expires_in: z.number().int().positive()
+})
 
-export type PARResponse = {
-  request_uri: string
-  expires_in?: number | null
-}
-
-export type AuthorizeParams = {
-  client_id: string
-  request_uri: string
-}
-
-export type ExchangeTokenParams = {
-  client_id: string
-  redirect_uri: string
-  code: string
-  code_verifier: string
-}
-
-export type RefreshTokenParams = {
-  client_id: string
-  refresh_token: string
-}
-
-export type TokenResponse = {
-  access_token: string
-  expires_in: number
-  refresh_token?: string | null
-  token_type?: string
-  scope?: string
-}
-
-export type RevokeTokenParams = {
-  client_id: string
-  token: string
-}
+const tokenResponse = z.object({
+  access_token: z.string().min(1),
+  token_type: z.literal('Bearer'),
+  expires_in: z.number().int().positive(),
+  refresh_token: z.string().min(1).optional(),
+  scope: z.string().min(1)
+})
 
 class AccountOAuthApis implements OAuthAPIs {
   constructor(private client: Client) {}
 
-  createPAR(params: PARParams) {
-    return this.client.postForm('/oauth/par', {
-      response_type: 'code',
-      code_challenge_method: 'S256',
-      scope: 'account:user:read',
-      ...params
-    }) as Promise<PARResponse>
+  async createPAR(
+    { client_id, redirect_uri, state, code_challenge, ui_locales }: OAuthPARParams,
+    signal?: AbortSignal
+  ) {
+    const response = await this.client.postForm(
+      '/oauth/par',
+      {
+        response_type: 'code',
+        client_id,
+        redirect_uri,
+        state,
+        code_challenge,
+        code_challenge_method: 'S256',
+        scope: 'account:user:read',
+        ui_locales
+      },
+      { signal }
+    )
+    const result = parResponse.safeParse(response)
+    if (!result.success) throw new Error('Invalid pushed authorization response')
+    return result.data
   }
 
-  buildAuthorizeUrl(params: AuthorizeParams) {
+  buildAuthorizeUrl(params: OAuthAuthorizeParams) {
     const url = this.client.urlFor('/oauth/authorize')
     url.searchParams.set('client_id', params.client_id)
     url.searchParams.set('request_uri', params.request_uri)
     return url.toString()
   }
 
-  exchangeToken(params: ExchangeTokenParams) {
-    return this.client.postForm('/oauth/token', {
-      grant_type: 'authorization_code',
-      ...params
-    }) as Promise<TokenResponse>
+  private async requestToken(
+    params:
+      | ({ grant_type: 'authorization_code' } & OAuthExchangeTokenParams)
+      | ({ grant_type: 'refresh_token' } & OAuthRefreshTokenParams)
+  ) {
+    const response = await this.client.postForm('/oauth/token', params)
+    const result = tokenResponse.safeParse(response)
+    if (!result.success) throw new Error('Invalid OAuth token response')
+    return result.data
   }
 
-  refreshToken(params: RefreshTokenParams) {
-    return this.client.postForm('/oauth/token', {
-      grant_type: 'refresh_token',
-      ...params
-    }) as Promise<TokenResponse>
+  exchangeToken(params: OAuthExchangeTokenParams) {
+    return this.requestToken({ grant_type: 'authorization_code', ...params })
   }
 
-  async revokeToken(params: RevokeTokenParams) {
+  refreshToken(params: OAuthRefreshTokenParams) {
+    return this.requestToken({ grant_type: 'refresh_token', ...params })
+  }
+
+  async revokeToken(params: OAuthRevokeTokenParams) {
     await this.client.postForm('/oauth/revoke', params)
   }
 }
 
-/** Account OAuth APIs for use by app xbuilder. */
+/** Account OAuth APIs for XBuilder. */
 export const accountOAuthClientForXBuilder = new Client()
 
-export const accountOAuthApisForXBuilder = new AccountOAuthApis(accountOAuthClientForXBuilder)
-
-/** Account OAuth APIs for use by app account. */
-export const accountOAuthApis = new AccountOAuthApis(accountClient)
+export const accountOAuthApisForXBuilder: OAuthAPIs = new AccountOAuthApis(accountOAuthClientForXBuilder)

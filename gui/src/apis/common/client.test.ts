@@ -173,6 +173,23 @@ describe('Client', () => {
   })
 
   describe('OAuth errors', () => {
+    it.each(['api', 'oauth', 'non-json'])('keeps callback data out of %s diagnostics', async (type) => {
+      const response =
+        type === 'api'
+          ? makeTooManyRequestsResponse('1')
+          : type === 'oauth'
+            ? makeOAuthErrorResponse()
+            : new Response('', { status: 500 })
+      fetchMock.mockResolvedValueOnce(response)
+      const error = await expectRejected(
+        client.post('/api/interactions/private-handle/actions?code=private-code&state=private-state'),
+        'expected failure'
+      )
+      expect(error).toBeInstanceOf(Error)
+      expect(String(error)).toContain('/api/interactions/{interaction}/actions')
+      expect(String(error)).not.toContain('private-')
+    })
+
     it('should parse OAuth error payloads', async () => {
       fetchMock.mockResolvedValueOnce(makeOAuthErrorResponse())
 

@@ -3,44 +3,32 @@
  * Course management: the author's course series, then the courses of one series. Each course belongs to exactly one
  * series, so courses are only reached, created and ordered through their series.
  */
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
-import { useSignedIn } from '@/stores/user'
-import { useQuery } from '@/utils/query'
+import { useRequiredSignedInUser } from '@/utils/user'
 import { UIError, UILoading } from '@/components/ui'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
 
 const route = useRoute()
-const signedIn = useSignedIn()
-const signedInUserQuery = useQuery({
-  queryFn: ({ signal }) => signedIn.getUser({ signal })
-})
-
-const canManageCourses = computed(() => signedIn.user?.capabilities.canManageCourses === true)
-
-watch(
-  () => signedIn.isSignedIn,
-  async (isSignedIn) => {
-    if (!isSignedIn) await signedIn.signIn(route.fullPath)
-  },
-  { immediate: true }
-)
+const signedInUserQuery = useRequiredSignedInUser(route)
+const canManageCourses = computed(() => signedInUserQuery.data.value?.capabilities.canManageCourses === true)
 </script>
 
 <template>
   <div class="h-full w-full flex flex-col overflow-y-auto bg-grey-300">
     <CommunityNavbar />
     <main class="flex-1">
-      <div
-        v-if="signedInUserQuery.isLoading.value || signedInUserQuery.data.value == null"
-        class="h-full min-h-80 flex items-center justify-center"
-      >
-        <UIError v-if="signedInUserQuery.error.value != null">
-          {{ $t(signedInUserQuery.error.value.userMessage) }}
-        </UIError>
-        <UILoading v-else />
+      <div v-if="signedInUserQuery.isLoading.value" class="h-full min-h-80 flex items-center justify-center">
+        <UILoading />
       </div>
+      <UIError
+        v-else-if="signedInUserQuery.error.value != null"
+        class="h-full min-h-80"
+        :retry="signedInUserQuery.refetch"
+      >
+        {{ $t(signedInUserQuery.error.value.userMessage) }}
+      </UIError>
       <UIError v-else-if="!canManageCourses" class="h-full min-h-80">
         {{ $t({ en: 'Access denied', zh: '没有访问权限' }) }}
         <template #sub-message>

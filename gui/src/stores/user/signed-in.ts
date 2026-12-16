@@ -1,7 +1,10 @@
+import { nanoid } from 'nanoid'
 import { inject, ref, shallowRef, watch, type App, type InjectionKey, type Ref, type ShallowRef } from 'vue'
+import { z } from 'zod'
 import { useQueryCache } from '@/utils/query'
 import { ActionException, Cancelled, capture } from '@/utils/exception'
-import { Disposable } from '@/utils/disposable'
+import { Disposable, mergeSignals } from '@/utils/disposable'
+import Emitter from '@/utils/emitter'
 import { OAuthErrorCode, OAuthFlow, type OAuthTokenResponse } from '@/utils/oauth'
 import { normalizeLang, useI18n, type I18n, type Lang } from '@/utils/i18n'
 import { OAuthException } from '@/apis/common/exception'
@@ -12,11 +15,41 @@ import { getUserQueryKey } from './query-keys'
 export type SignedInUser = userApis.SignedInUser
 export type SignedInOptions = { oauthClientId: string }
 
+const destinationSchema = z.string().refine((path) => localDestination(path) === path)
+const signInRequestSchema = z.object({
+  signInId: z.string().min(1),
+  returnTo: destinationSchema,
+  fallbackTo: destinationSchema
+})
+type SignInRequest = z.infer<typeof signInRequestSchema>
+
+export type SignInOptions = {
+  /** Defaults to the current page, including its query and fragment. */
+  returnTo?: string
+  /** A public page that does not initiate sign-in. */
+  fallbackTo?: string
+  signal?: AbortSignal
+}
+
+type SignInResult = {
+  status: 'success' | 'cancelled' | 'failed'
+  destination: string
+}
+
 type Credentials = {
+  /** Correlates a saved result without retaining OAuth state or the authorization code. */
+  signInId: string
   accessToken: string
   accessTokenExpiresAt: number
   refreshToken: string | null
   username: string
+}
+
+function localDestination(path: string) {
+  if (!path.startsWith('/') || path.startsWith('//') || path.startsWith('/\\')) return '/'
+  const url = new URL(path, window.location.origin)
+  if (url.origin !== window.location.origin || url.pathname === '/sign-in/callback') return '/'
+  return path
 }
 
 /** Storage key for user credentials. */
@@ -29,8 +62,10 @@ const tokenRefreshBuffer = 60 * 1000
 const signedInKey: InjectionKey<SignedIn> = Symbol('signed-in')
 
 /** Owns app credentials, current user information and their asynchronous operations. */
-export class SignedIn extends Disposable {
-  private readonly oauthFlow: OAuthFlow<{ returnTo: string }>
+export class SignedIn extends Emitter<{ signInFailed: void }> {
+  private readonly oauthFlow: OAuthFlow<SignInRequest>
+  private signInScope = new Disposable()
+  private pendingSignIn: { signal: AbortSignal; followsRoute: boolean } | null = null
 
   constructor(
     private readonly i18n: I18n,
@@ -51,7 +86,8 @@ export class SignedIn extends Disposable {
 
     this.oauthFlow = new OAuthFlow(oauthApis, {
       clientId: oauthClientId,
-      redirectUri: `${window.location.origin}/sign-in/callback`
+      redirectUri: `${window.location.origin}/sign-in/callback`,
+      parseData: signInRequestSchema.parse
     })
     const restore = (event: StorageEvent) => {
       if (event.key == null || event.key === credentialsStorageKey) this.syncStoredCredentials()
@@ -59,6 +95,7 @@ export class SignedIn extends Disposable {
     window.addEventListener('storage', restore)
     this.addDisposer(() => window.removeEventListener('storage', restore))
     this.addDisposer(() => this.identityScope.dispose())
+    this.addDisposer(() => this.signInScope.dispose())
     this.addDisposer(
       watch(
         this.usernameRef,
@@ -99,8 +136,7 @@ export class SignedIn extends Disposable {
     else localStorage.setItem(credentialsStorageKey, JSON.stringify(credentials))
   }
 
-  private syncStoredCredentials() {
-    const next = this.readStoredCredentials()
+  private syncStoredCredentials(next = this.readStoredCredentials()) {
     const previous = this.credentials
     const changed = next?.username !== previous?.username || (next == null) !== (previous == null)
     if (!changed) {
@@ -133,17 +169,16 @@ export class SignedIn extends Disposable {
       this.syncStoredCredentials()
       const credentials = this.credentials
       if (this.validateCredentials(credentials)) return
-      const refreshToken = credentials?.refreshToken
-      if (refreshToken == null) {
+      if (credentials == null || credentials.refreshToken == null) {
         this.clearCredentials()
         return
       }
       const signal = this.identityScope.getSignal()
       try {
-        const token = await this.oauthFlow.refreshToken(refreshToken)
+        const token = await this.oauthFlow.refreshToken(credentials.refreshToken)
         signal.throwIfAborted()
         // Persist rotated tokens without requiring a successful profile request.
-        const next = { ...this.parseTokenResponse(token), username: this.credentials!.username }
+        const next = { ...credentials, ...this.parseTokenResponse(token) }
         this.updateCredentials(next)
         this.writeStoredCredentials(next)
       } catch (e) {
@@ -159,7 +194,7 @@ export class SignedIn extends Disposable {
     return this.credentials?.accessToken ?? null
   }
 
-  private parseTokenResponse(token: OAuthTokenResponse): Omit<Credentials, 'username'> {
+  private parseTokenResponse(token: OAuthTokenResponse) {
     return {
       accessToken: token.access_token,
       accessTokenExpiresAt: Date.now() + token.expires_in * 1000,
@@ -195,29 +230,94 @@ export class SignedIn extends Disposable {
     this.updateCredentials(credentials)
   }
 
-  async signIn(returnTo = window.location.pathname + window.location.search + window.location.hash) {
-    const { authorizeUrl } = await this.oauthFlow.createAuthorization({
-      data: { returnTo },
-      uiLocales: normalizeLang(this.i18n.lang.value)
-    })
-    window.location.assign(authorizeUrl)
+  async signIn(options?: SignInOptions) {
+    const {
+      returnTo = window.location.pathname + window.location.search + window.location.hash,
+      fallbackTo = '/',
+      signal
+    } = options ?? {}
+    signal?.throwIfAborted()
+    // Repeated requests for the current page must not supersede an active sign-in.
+    if (options == null && this.pendingSignIn != null && !this.pendingSignIn.signal.aborted) return
+    this.cancelSignIn()
+    const requestSignal = mergeSignals(this.signInScope.getSignal(), signal)
+    this.pendingSignIn = { signal: requestSignal, followsRoute: signal == null }
+    try {
+      const { authorizeUrl } = await this.oauthFlow.createAuthorization({
+        data: { signInId: nanoid(), returnTo: localDestination(returnTo), fallbackTo: localDestination(fallbackTo) },
+        signal: requestSignal,
+        uiLocales: normalizeLang(this.i18n.lang.value)
+      })
+      requestSignal.throwIfAborted()
+      window.location.assign(authorizeUrl)
+    } catch (e) {
+      // Pages and dialogs that initiate their own request handle failures locally.
+      if (options != null) throw e
+      if (!requestSignal.aborted) {
+        capture(e, 'Failed to start sign-in')
+        this.emit('signInFailed')
+      }
+    } finally {
+      if (this.pendingSignIn?.signal === requestSignal) this.pendingSignIn = null
+    }
   }
 
-  async completeSignIn(search: string) {
-    const signal = this.identityScope.getSignal()
-    const { token, extraData } = await this.oauthFlow.completeAuthorization(search)
-    signal.throwIfAborted()
-    const credentials = this.parseTokenResponse(token)
-    const user = await userApis.getSignedInUser(token.access_token)
-    signal.throwIfAborted()
-    const next = { ...credentials, username: user.username }
-    this.writeStoredCredentials(next)
-    this.resetIdentity(next, user)
-    if (user.preferredLanguage != null) this.i18n.setLang(user.preferredLanguage)
-    return extraData
+  /** Only cancel a pending redirect when the caller did not supply its own lifetime. */
+  cancelRouteSignIn() {
+    if (this.pendingSignIn?.followsRoute) this.cancelSignIn()
+  }
+
+  /** Abandon this tab's pending request, including any in-flight PAR or token exchange. */
+  cancelSignIn() {
+    this.pendingSignIn = null
+    this.signInScope.dispose()
+    this.signInScope = new Disposable()
+    this.oauthFlow.cancelAuthorization()
+  }
+
+  /** Unmatched or malformed callbacks have no trusted destination and reject. */
+  async completeSignIn(search: string, signal?: AbortSignal): Promise<SignInResult> {
+    const requestSignal = mergeSignals(this.signInScope.getSignal(), signal)
+    requestSignal.throwIfAborted()
+    const identitySignal = this.identityScope.getSignal()
+    const result = await this.oauthFlow.completeAuthorization(search)
+    requestSignal.throwIfAborted()
+    const { signInId, returnTo, fallbackTo } = result.extraData
+    const failed: SignInResult = { status: 'failed', destination: fallbackTo }
+    if ('error' in result) {
+      if (result.error === OAuthErrorCode.AccessDenied) return { status: 'cancelled', destination: fallbackTo }
+      return failed
+    }
+
+    if ('exchangeFailed' in result) {
+      // Another copy of the tab may have completed this request. An older session is not a sign-in result.
+      const saved = this.readStoredCredentials()
+      if (saved == null || saved.signInId !== signInId) return failed
+      this.syncStoredCredentials(saved)
+      if (!this.isSignedIn) return failed
+    } else {
+      identitySignal.throwIfAborted()
+      const credentials = this.parseTokenResponse(result.token)
+      let user: SignedInUser
+      try {
+        user = await userApis.getSignedInUser(result.token.access_token)
+        requestSignal.throwIfAborted()
+        identitySignal.throwIfAborted()
+        const next = { ...credentials, username: user.username, signInId }
+        this.writeStoredCredentials(next)
+        this.resetIdentity(next, user)
+      } catch {
+        requestSignal.throwIfAborted()
+        identitySignal.throwIfAborted()
+        return failed
+      }
+      if (user.preferredLanguage != null) this.i18n.setLang(user.preferredLanguage)
+    }
+    return { status: 'success', destination: returnTo }
   }
 
   async signOut() {
+    this.cancelSignIn()
     const credentials = this.credentials
     this.clearCredentials()
     await Promise.all(

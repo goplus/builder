@@ -5,6 +5,7 @@ import { usePageTitle } from '@/utils/utils'
 import { useCourse } from '@/stores/course'
 import { useSeries } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
+import { getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import { UIDetailedLoading, UIError } from '@/components/ui'
@@ -30,7 +31,7 @@ const allQueryRet = useQuery({
     const [course, series] = await Promise.all([composeQuery(ctx, courseQueryRet), composeQuery(ctx, seriesQueryRet)])
     ctx.signal.throwIfAborted()
     if (!signedIn.isSignedIn) {
-      await signedIn.signIn()
+      await signedIn.signIn({ fallbackTo: getCourseSeriesPageRoute(series.id, course.id), signal: ctx.signal })
       throw new Cancelled('redirected to sign in')
     }
     await tutorial.enterCourse(course, series)

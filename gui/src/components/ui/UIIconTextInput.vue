@@ -3,17 +3,23 @@
 // Long term, we should decide whether it should become a UITextInput/UIInputFrame variant or stay as a separate UI primitive.
 import { useFieldControlBindings } from './form/field-control-bindings'
 
+defineOptions({ inheritAttrs: false })
+
 withDefaults(
   defineProps<{
     modelValue: string
     type?: string
     placeholder: string
+    disabled?: boolean
     iconUrl: string
     rightIconUrl?: string | null
+    rightIconTitle?: string
   }>(),
   {
     type: 'text',
-    rightIconUrl: null
+    disabled: false,
+    rightIconUrl: null,
+    rightIconTitle: undefined
   }
 )
 
@@ -38,8 +44,10 @@ function handleInput(event: Event) {
       <input
         :type="type"
         :placeholder="placeholder"
+        :aria-label="placeholder"
+        :disabled="disabled"
         :value="modelValue"
-        v-bind="controlBindings"
+        v-bind="{ ...$attrs, ...controlBindings }"
         class="box-border h-[50px] w-full rounded-lg border px-3 pl-11 text-base outline-none"
         :class="[
           rightIconUrl != null ? 'pr-11' : '',
@@ -53,6 +61,9 @@ function handleInput(event: Event) {
       <button
         v-if="rightIconUrl != null"
         type="button"
+        :title="rightIconTitle"
+        :aria-label="rightIconTitle"
+        :disabled="disabled"
         class="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
         @click="$emit('right-icon-click')"
       >

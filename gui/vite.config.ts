@@ -58,6 +58,21 @@ export default defineConfig(({ mode }) => {
             ]
           },
           {
+            source: '/sign-in/callback',
+            headers: [
+              { key: 'Cache-Control', value: 'no-store' },
+              { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+              { key: 'Referrer-Policy', value: 'no-referrer' }
+            ]
+          },
+          {
+            source: '/api/account/(.*)',
+            headers: [
+              { key: 'Cache-Control', value: 'no-store' },
+              { key: 'Referrer-Policy', value: 'no-referrer' }
+            ]
+          },
+          {
             source: '/widgets/(.*)',
             headers: [
               {

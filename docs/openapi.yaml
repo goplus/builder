@@ -50,93 +50,143 @@ security:
   - bearerAuth: []
 
 paths:
-  /account/identity-providers:
-    get:
-      operationId: listAccountIdentityProviders
+  /account/interactions:
+    post:
+      operationId: createAccountInteraction
       tags:
         - Account
-      summary: List identity providers
+      summary: Create or resume a hosted interaction
       description: |
-        Retrieve a list of identity providers available for hosted sign-in.
+        Account Web starts a local operation or submits a pushed authorization request (PAR) from the authorization
+        endpoint. Creating an authorization interaction consumes the PAR atomically. A consumed but unexpired PAR can
+        resume its active interaction only in the original browser with the expected session.
 
-        Account Web calls this endpoint with `clientID` and `requestURI` read from the hosted sign-in URL query.
-      security: []
-      parameters:
-        - name: clientID
-          description: OAuth client ID of the app requesting hosted sign-in.
-          in: query
-          required: true
-          schema:
-            $ref: "#/components/schemas/OAuthClientID"
-        - name: requestURI
-          description: Pushed authorization request URI returned by `/account/oauth/par`.
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uri
-            minLength: 1
+        A trusted Account Web origin is required even before sign-in. Adding or removing an identity requires the
+        current Account session. The browser binding cookie is independent of that session.
+      security:
+        - accountSessionCookie: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountInteractionRequest"
       responses:
-        "200":
-          description: Successful response.
+        "201":
+          description: Interaction created.
+          headers:
+            Set-Cookie:
+              description: Sets or renews the host-only browser binding cookie with Secure, HttpOnly, SameSite=Lax and Path=/.
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/AccountIdentityProvider"
+                $ref: "#/components/schemas/AccountInteraction"
+        "200":
+          $ref: "#/components/responses/AccountInteraction"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
-  /account/identity-providers/{provider}/authorize:
+  /account/interactions/{interaction}:
     get:
-      operationId: authorizeAccountIdentityProvider
+      operationId: getAccountInteraction
       tags:
         - Account
-      summary: Start identity provider authorization
+      summary: Read the current interaction
       description: |
-        Redirect the user to the provider authorization endpoint for the current hosted sign-in flow.
-
-        Account Web calls this endpoint with `clientID` and `requestURI` read from the hosted sign-in URL query.
-      security: []
+        Requires the original browser binding and, while active, the expected Account session or signed-out state.
+        Reading does not advance the interaction. Use the latest actions even if the version has not changed.
+      security:
+        - accountBrowserBindingCookie: []
       parameters:
-        - name: provider
-          description: Identity provider name.
-          in: path
-          required: true
-          schema:
-            $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
-        - name: clientID
-          description: OAuth client ID of the app requesting hosted sign-in.
-          in: query
-          required: true
-          schema:
-            $ref: "#/components/schemas/OAuthClientID"
-        - name: requestURI
-          description: Pushed authorization request URI returned by `/account/oauth/par`.
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uri
-            minLength: 1
+        - $ref: "#/components/parameters/AccountInteractionHandle"
       responses:
-        "302":
-          description: Redirect to the identity provider authorization endpoint.
+        "200":
+          $ref: "#/components/responses/AccountInteraction"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /account/interactions/{interaction}/actions:
+    post:
+      operationId: submitAccountInteractionAction
+      tags:
+        - Account
+      summary: Submit a hosted interaction action
+      description: |
+        Submit an allowed action from the displayed version. A trusted Account Web origin and the original browser
+        binding are required. Send navigation actions as same-origin forms and all other actions as JSON. Do not
+        repeat fields or include inputs that are not defined for the action.
+
+        Form submissions redirect to the provider, Account Web, or the validated app callback. Recoverable errors
+        redirect to Account Web for a fresh read. On a JSON version conflict, read the latest state without replaying
+        the action. Checking a username neither advances the interaction nor reserves the username.
+      security:
+        - accountBrowserBindingCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AccountInteractionHandle"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountInteractionAction"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/AccountInteractionFormAction"
+      responses:
+        "200":
+          description: Updated interaction state or a username check result.
+          headers:
+            Set-Cookie:
+              description: Sets the Account session cookie only after committing a new session.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AccountInteraction"
+                  - $ref: "#/components/schemas/AccountUsernameCheck"
+        "303":
+          description: Navigate after processing a form action.
           headers:
             Location:
-              description: Provider authorization URL.
+              description: Provider authorization URL, Account Web page, or app callback with state and either code or error.
               schema:
                 type: string
                 format: uri
-                minLength: 1
+            Set-Cookie:
+              description: Sets the Account session cookie only after committing a new session.
+              schema:
+                type: string
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /account/identity-providers/{provider}/callback:
     get:
@@ -145,13 +195,11 @@ paths:
         - Account
       summary: Handle identity provider callback
       description: |
-        Handle the identity provider callback for hosted sign-in.
-
-        Callback state is used to associate the provider response with the hosted sign-in flow and provide CSRF
-        protection.
-
-        The provider callback includes either an authorization code or an OAuth error.
-      security: []
+        Record the provider result for the matching authentication attempt without signing in or changing the
+        interaction version. Provide a single state and exactly one of code or error. The original browser binding
+        is required.
+      security:
+        - accountBrowserBindingCookie: []
       parameters:
         - name: provider
           description: Identity provider name.
@@ -179,20 +227,8 @@ paths:
             type: string
             minLength: 1
       responses:
-        "302":
-          description: Redirect back to hosted sign-in.
-          headers:
-            Location:
-              description: Hosted sign-in URL with the original `clientID`, `requestURI`, and optional `uiLocales`.
-              schema:
-                type: string
-                format: uri
-                minLength: 1
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie when the provider callback creates an account session.
-              schema:
-                type: string
+        "303":
+          $ref: "#/components/responses/AccountInteractionRedirect"
         "400":
           $ref: "#/components/responses/BadRequest"
     post:
@@ -201,13 +237,12 @@ paths:
         - Account
       summary: Submit identity provider callback
       description: |
-        Handle identity provider callbacks that use form post response mode.
-
-        These external callbacks use the OAuth state parameter for CSRF protection instead of a same-site web CSRF
-        token.
-
-        The provider callback includes either an authorization code or an OAuth error.
-      security: []
+        Receive a cross-site form post from a trusted provider and return an intermediate page. The page submits
+        the validated fields to the same path with the original browser binding. Only the same-origin submission
+        consumes state and records the attempt result. No Account session is required.
+      security:
+        - accountBrowserBindingCookie: []
+        - {}
       parameters:
         - name: provider
           description: Identity provider name.
@@ -226,6 +261,9 @@ paths:
                   required:
                     - code
                     - state
+                  not:
+                    required:
+                      - error
                   properties:
                     code:
                       description: Provider authorization code.
@@ -240,6 +278,9 @@ paths:
                   required:
                     - state
                     - error
+                  not:
+                    required:
+                      - code
                   properties:
                     state:
                       description: Provider callback state.
@@ -250,22 +291,20 @@ paths:
                       type: string
                       minLength: 1
       responses:
-        "302":
-          description: Redirect back to hosted sign-in.
-          headers:
-            Location:
-              description: Hosted sign-in URL with the original `clientID`, `requestURI`, and optional `uiLocales`.
+        "200":
+          description: Same-origin form relay for a trusted provider's cross-site callback.
+          content:
+            text/html:
               schema:
                 type: string
-                format: uri
-                minLength: 1
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie when the provider callback creates an account session.
-              schema:
-                type: string
+        "303":
+          $ref: "#/components/responses/AccountInteractionRedirect"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /account/user:
     get:
@@ -401,8 +440,8 @@ paths:
       operationId: listAccountUserIdentities
       tags:
         - Account
-      summary: List current account user identities
-      description: Retrieve a list of third-party identities linked to the current user.
+      summary: List the current account's sign-in methods
+      description: List each third-party binding once, including identities from disabled providers.
       security:
         - accountSessionCookie: []
       parameters:
@@ -424,7 +463,7 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/AccountUserIdentity"
+                      $ref: "#/components/schemas/AccountSignInMethod"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -472,47 +511,6 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
 
   /account/session:
-    post:
-      operationId: createAccountSession
-      tags:
-        - Account
-      summary: Create an account session
-      description: Create an account session for hosted sign-in.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAccountSessionRequest"
-            examples:
-              password:
-                summary: Password sign-in
-                value:
-                  username: john
-                  password: <your-password>
-      responses:
-        "201":
-          description: Account session created.
-          headers:
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`,
-                and no `Domain`.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CurrentAccountSession"
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
     get:
       operationId: getAccountSession
       tags:
@@ -752,10 +750,9 @@ paths:
       description: |
         Create a pushed authorization request for an app using OAuth 2.0 PAR.
 
-        The requested redirect URI must exactly match the app allowlist.
-
-        Provider credential handoff codes, when supplied, must be valid, unexpired, unused, and match the requested
-        provider. Invalid provider codes must not produce usable `request_uri` values.
+        The redirect URI must match the client's registered URI or preview rule and must not already include
+        `code`, `error`, or `state`. Provider credentials are not accepted. Requests containing `xbuilder_provider`
+        or `xbuilder_provider_code` return `invalid_request`.
 
         The returned `request_uri` is an opaque, short-lived, single-use reference and is not a dereferenceable URL.
       security:
@@ -767,19 +764,7 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              allOf:
-                - if:
-                    required:
-                      - xbuilder_provider_code
-                  then:
-                    required:
-                      - xbuilder_provider
-                - if:
-                    required:
-                      - xbuilder_provider
-                  then:
-                    required:
-                      - xbuilder_provider_code
+              additionalProperties: false
               required:
                 - response_type
                 - client_id
@@ -814,27 +799,18 @@ paths:
                     - S256
                 scope:
                   description: OAuth scope requested by the app.
-                  allOf:
-                    - $ref: "#/components/schemas/OAuthScope"
+                  $ref: "#/components/schemas/DelegatedOAuthScope"
                 ui_locales:
                   description: |
                     Preferred UI locales for hosted sign-in, using space-separated BCP 47 language tags.
 
-                    The server uses a supported locale from this list when possible and may fall back to a default
-                    locale.
+                    Account Web selects the first supported language or keeps the current language if none is supported.
                   type: string
                   minLength: 1
                   maxLength: 256
                   pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?: [A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)*$"
                   examples:
                     - zh-CN zh en
-                xbuilder_provider:
-                  description: Identity provider used for provider credential handoff.
-                  $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
-                xbuilder_provider_code:
-                  description: Short-lived provider code obtained by the app frontend.
-                  type: string
-                  minLength: 1
       responses:
         "201":
           description: Pushed authorization request created.
@@ -856,23 +832,10 @@ paths:
         - Account OAuth
       summary: Handle an OAuth authorization request
       description: |
-        Start or complete the OAuth authorization code flow for a registered app.
-
-        This endpoint accepts PAR authorization requests only. The app must push authorization request parameters to
-        `/account/oauth/par` first and then call this endpoint with `client_id` and `request_uri`.
-
-        The `request_uri` value must reference a valid pushed authorization request bound to the `client_id`.
-
-        The account can be resolved from an account session or from provider credential handoff stored in the pushed
-        authorization request.
-
-        If the account cannot be resolved or hosted interaction is required, this endpoint redirects to hosted sign-in.
-        The hosted sign-in URL carries `clientID`, `requestURI`, and optional `uiLocales` query parameters for Account
-        Web.
-
-        After the account is resolved and the OAuth authorization request can be completed, the authorization response
-        redirects to the app callback with an authorization code and the original `state`, or with OAuth error
-        parameters and the original `state`.
+        Validate the OAuth client and PAR, then redirect the browser to Account Web. This endpoint does not read
+        the Account session, consume the PAR, or issue an authorization code. Account Web creates or resumes the
+        interaction in the original browser. When authorization ends, the app receives the original `state` with
+        either `code` or an OAuth `error` at the validated callback URI.
       security: []
       parameters:
         - name: client_id
@@ -893,16 +856,10 @@ paths:
               - urn:ietf:params:oauth:request_uri:6esc_11ACC5bwc014ltc14eY22c
       responses:
         "302":
-          description: |
-            Redirect to hosted sign-in, or to the app callback with an authorization code or OAuth error parameters.
+          description: Redirect to Account Web.
           headers:
             Location:
-              description: |
-                Hosted sign-in URL or app callback URL.
-
-                Hosted sign-in URLs contain `clientID`, `requestURI`, and optional `uiLocales`.
-
-                App callback URLs contain `code` and `state`, or OAuth error parameters and `state`.
+              description: Account Web sign-in URL with `clientID`, `requestURI`, and optional `uiLocales`.
               schema:
                 type: string
                 format: uri
@@ -7343,12 +7300,31 @@ components:
         The cookie must be `HttpOnly`, `Secure`, `SameSite=Lax`, use `Path=/`, and omit `Domain`.
 
         Cookie-authenticated mutation endpoints must validate Origin or use equivalent CSRF protection.
+    accountBrowserBindingCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-xbuilder-account-binding
+      description: Host-only browser binding, independent of the Account session.
     oauthClientSecretBasic:
       type: http
       scheme: basic
       description: OAuth client authentication using client secret basic.
 
   responses:
+    AccountInteraction:
+      description: Current interaction state.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AccountInteraction"
+    AccountInteractionRedirect:
+      description: Return to Account Web without changing the Account session.
+      headers:
+        Location:
+          description: Account Web page with the interaction handle in the URL fragment.
+          schema:
+            type: string
+            format: uri
     MovedPermanently:
       description: Requested resource moved to its canonical route.
       headers:
@@ -7994,7 +7970,7 @@ components:
 
     AccountIdentityProvider:
       type: object
-      description: Identity provider available for hosted sign-in.
+      description: Identity provider for a sign-in method.
       required:
         - name
         - displayName
@@ -8018,7 +7994,7 @@ components:
           examples:
             - GitHub
         enabled:
-          description: Whether the identity provider is currently available for hosted sign-in.
+          description: Whether the provider is enabled in this deployment, independent of browser support.
           type: boolean
           examples:
             - true
@@ -8101,21 +8077,558 @@ components:
             - string
             - "null"
 
-    CreateAccountSessionRequest:
+    CreateAccountInteractionRequest:
+      description: Local operations never accept OAuth parameters or a return URL.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - type
+            - clientID
+            - requestURI
+          properties:
+            type:
+              const: authorize
+            clientID:
+              $ref: "#/components/schemas/OAuthClientID"
+            requestURI:
+              type: string
+              format: uri
+              description: The request_uri returned by the PAR endpoint.
+        - type: object
+          additionalProperties: false
+          required:
+            - type
+          properties:
+            type:
+              const: signIn
+        - type: object
+          additionalProperties: false
+          required:
+            - type
+          properties:
+            type:
+              const: addIdentity
+        - type: object
+          additionalProperties: false
+          required:
+            - type
+            - identityRef
+          properties:
+            type:
+              const: removeIdentity
+            identityRef:
+              $ref: "#/components/schemas/AccountSignInMethod/properties/identityRef"
+
+    AccountInteractionVersion:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Version of the interaction state displayed when the user chose the action.
+
+    AccountInteractionAction:
+      description: JSON actions. Use cancel here only for local operations.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - expectedVersion
+          properties:
+            action:
+              type: string
+              enum:
+                - useCurrentAccount
+                - switchAccount
+                - retryAvatar
+                - confirmLink
+                - confirmRemoval
+                - chooseSignInMethod
+                - chooseResolution
+                - chooseProvider
+                - verifyAgain
+                - cancel
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - password
+            - expectedVersion
+          properties:
+            action:
+              const: signInWithPassword
+            username:
+              type: string
+              minLength: 1
+            password:
+              description: Admin-managed password submitted verbatim, up to 128 bytes in UTF-8.
+              type: string
+              minLength: 1
+              maxLength: 128
+              writeOnly: true
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - expectedVersion
+          properties:
+            action:
+              const: checkUsername
+            username:
+              type: string
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - displayName
+            - avatarSource
+            - expectedVersion
+          properties:
+            action:
+              const: createAccount
+            username:
+              type: string
+            displayName:
+              type: string
+            avatarSource:
+              type: string
+              enum:
+                - provider
+                - default
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - target
+            - expectedVersion
+          properties:
+            action:
+              const: linkAccount
+            target:
+              description: Use the current account or determine the target by authenticating to an existing account.
+              type: string
+              enum:
+                - current
+                - existing
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - password
+            - expectedVersion
+          properties:
+            action:
+              const: proveWithPassword
+            username:
+              description: Required if targetAccount is absent and forbidden otherwise.
+              type: string
+              minLength: 1
+            password:
+              description: Admin-managed password submitted verbatim, up to 128 bytes in UTF-8.
+              type: string
+              minLength: 1
+              maxLength: 128
+              writeOnly: true
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+
+    AccountInteractionFormAction:
+      description: Navigation actions. Use cancel here only for OAuth interactions, including denial of consent.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - provider
+            - expectedVersion
+          properties:
+            action:
+              const: authenticate
+            provider:
+              $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+        - type: object
+          additionalProperties: false
+          required:
+            - action
+            - expectedVersion
+          properties:
+            action:
+              type: string
+              enum:
+                - continueAuthentication
+                - retryAuthentication
+                - continueToApp
+                - approve
+                - returnToApp
+                - cancel
+            expectedVersion:
+              $ref: "#/components/schemas/AccountInteractionVersion"
+
+    AccountInteraction:
       type: object
-      description: Request to create an account session with an administrator-managed password.
+      description: |
+        Server-owned progress for one interaction. Display fields are present only when needed. A terminal state
+        omits the step and all account and identity details. The handle alone does not authorize access.
+      required:
+        - handle
+        - type
+        - status
+        - version
+        - actions
+        - expiresAt
+      allOf:
+        - if:
+            properties:
+              status:
+                const: active
+          then:
+            required:
+              - step
+            properties:
+              actions:
+                items:
+                  not:
+                    const: returnToApp
+            oneOf:
+              - properties:
+                  step:
+                    enum:
+                      - signIn
+                      - addIdentity
+                      - proveAccountControl
+                required:
+                  - providers
+              - properties:
+                  step:
+                    const: awaitAuthentication
+                required:
+                  - provider
+                  - attemptExpiresAt
+              - properties:
+                  step:
+                    const: chooseAccount
+                required:
+                  - currentAccount
+                  - verifiedAccount
+                  - pendingIdentity
+              - properties:
+                  step:
+                    const: resolveIdentity
+                required:
+                  - pendingIdentity
+                  - profileSuggestion
+              - properties:
+                  step:
+                    const: confirmLink
+                required:
+                  - targetAccount
+                  - pendingIdentity
+              - properties:
+                  step:
+                    const: confirmRemoval
+                required:
+                  - selectedIdentity
+                  - remainingIdentities
+              - properties:
+                  step:
+                    enum:
+                      - confirmAccess
+                      - reviewPermissions
+                required:
+                  - currentAccount
+            if:
+              properties:
+                type:
+                  const: authorize
+            then:
+              required:
+                - app
+                - scope
+            else:
+              properties:
+                app: false
+                scope: false
+          else:
+            if:
+              properties:
+                type:
+                  const: authorize
+                status:
+                  enum:
+                    - expired
+                    - invalidated
+                    - failed
+            then:
+              properties:
+                actions:
+                  items:
+                    const: returnToApp
+            else:
+              properties:
+                actions:
+                  maxItems: 0
+            properties:
+              step: false
+              fieldErrors: false
+              app: false
+              scope: false
+              currentAccount: false
+              providers: false
+              provider: false
+              attemptExpiresAt: false
+              verifiedAccount: false
+              pendingIdentity: false
+              profileSuggestion: false
+              targetAccount: false
+              selectedIdentity: false
+              remainingIdentities: false
+      properties:
+        handle:
+          description: Opaque base64url reference to this interaction in the original browser.
+          type: string
+          pattern: "^[A-Za-z0-9_-]+$"
+        type:
+          type: string
+          enum:
+            - authorize
+            - signIn
+            - addIdentity
+            - removeIdentity
+        status:
+          type: string
+          enum:
+            - active
+            - completed
+            - cancelled
+            - expired
+            - invalidated
+            - failed
+        version:
+          $ref: "#/components/schemas/AccountInteractionVersion"
+        step:
+          type: string
+          enum:
+            - signIn
+            - addIdentity
+            - awaitAuthentication
+            - chooseAccount
+            - resolveIdentity
+            - proveAccountControl
+            - confirmLink
+            - confirmRemoval
+            - confirmAccess
+            - reviewPermissions
+        actions:
+          description: Actions currently allowed, possibly empty. A provider callback can change this list without a new version.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - useCurrentAccount
+              - authenticate
+              - signInWithPassword
+              - continueAuthentication
+              - retryAuthentication
+              - switchAccount
+              - checkUsername
+              - retryAvatar
+              - createAccount
+              - linkAccount
+              - proveWithPassword
+              - confirmLink
+              - confirmRemoval
+              - continueToApp
+              - approve
+              - chooseSignInMethod
+              - chooseResolution
+              - chooseProvider
+              - verifyAgain
+              - cancel
+              - returnToApp
+        resultCode:
+          description: Outcome of the last action or reason for termination, for localized messages.
+          type: string
+          enum:
+            - authenticationCancelled
+            - authenticationFailed
+            - alreadyLinked
+            - identityInUse
+            - temporarilyUnavailable
+            - serverError
+        fieldErrors:
+          description: Field errors for this submission only. Correcting input does not require a new interaction.
+          type: object
+          additionalProperties: false
+          minProperties: 1
+          properties:
+            username:
+              type: string
+              enum:
+                - invalid
+                - unavailable
+            displayName:
+              const: invalid
+            avatarSource:
+              const: unavailable
+        app:
+          type: object
+          required:
+            - displayName
+          properties:
+            displayName:
+              $ref: "#/components/schemas/AccountApp/properties/displayName"
+        scope:
+          $ref: "#/components/schemas/DelegatedOAuthScope"
+        currentAccount:
+          $ref: "#/components/schemas/AccountInteractionAccount"
+        providers:
+          type: array
+          items:
+            $ref: "#/components/schemas/AccountIdentityProvider"
+        provider:
+          $ref: "#/components/schemas/AccountIdentityProvider"
+        attemptExpiresAt:
+          type: string
+          format: date-time
+        verifiedAccount:
+          $ref: "#/components/schemas/AccountInteractionAccount"
+        pendingIdentity:
+          $ref: "#/components/schemas/AccountInteractionIdentity"
+        profileSuggestion:
+          type: object
+          required:
+            - username
+            - displayName
+            - defaultAvatar
+          properties:
+            username:
+              $ref: "#/components/schemas/AccountUser/properties/username"
+            displayName:
+              description: Use the chosen username until the user edits the display name if no suggestion is available.
+              oneOf:
+                - $ref: "#/components/schemas/AccountUser/properties/displayName"
+                - type: "null"
+            defaultAvatar:
+              $ref: "#/components/schemas/AccountAvatarThumbnail"
+        targetAccount:
+          $ref: "#/components/schemas/AccountInteractionAccount"
+        selectedIdentity:
+          $ref: "#/components/schemas/AccountInteractionBinding"
+        remainingIdentities:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AccountInteractionBinding"
+        expiresAt:
+          description: Fixed interaction expiry time, not the end of the result retention period.
+          type: string
+          format: date-time
+
+    AccountInteractionAccount:
+      type: object
       required:
         - username
-        - password
+        - displayName
+        - avatar
       properties:
         username:
-          description: Username for password sign-in.
           $ref: "#/components/schemas/AccountUser/properties/username"
-        password:
-          description: |
-            Administrator-managed password submitted verbatim for sign-in, up to 128 bytes when encoded as UTF-8.
+        displayName:
+          $ref: "#/components/schemas/AccountUser/properties/displayName"
+        avatar:
+          $ref: "#/components/schemas/AccountUser/properties/avatar"
+
+    AccountInteractionIdentity:
+      type: object
+      required:
+        - provider
+        - displayName
+        - avatar
+      properties:
+        provider:
+          $ref: "#/components/schemas/AccountIdentityProvider"
+        displayName:
+          type:
+            - string
+            - "null"
+        avatar:
+          description: A thumbnail data URL, not the provider's original URL.
+          oneOf:
+            - $ref: "#/components/schemas/AccountAvatarThumbnail"
+            - type: "null"
+
+    AccountAvatarThumbnail:
+      description: Size-limited image generated by Account for display in Account Web.
+      type: string
+      format: uri
+      pattern: "^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$"
+
+    AccountInteractionBinding:
+      allOf:
+        - $ref: "#/components/schemas/AccountInteractionIdentity"
+        - type: object
+          required:
+            - boundAt
+          properties:
+            boundAt:
+              description: When the identity was linked, independent of subsequent profile updates.
+              type: string
+              format: date-time
+
+    AccountSignInMethod:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/AccountInteractionBinding"
+      required:
+        - identityRef
+        - removable
+      properties:
+        identityRef:
+          description: Opaque reference to this binding valid only in the current Account session.
           type: string
           minLength: 1
+        removable:
+          description: Whether at least one usable third-party sign-in method would remain after removal.
+          type: boolean
+
+    AccountUsernameCheck:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - available
+          properties:
+            available:
+              type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - fieldErrors
+          properties:
+            fieldErrors:
+              type: object
+              additionalProperties: false
+              required:
+                - username
+              properties:
+                username:
+                  const: invalid
 
     CurrentAccountSession:
       type: object
@@ -8289,6 +8802,7 @@ components:
             Allowed redirect URIs.
 
             The server must require exact redirect URI matching. Production web redirect URIs must use `https`.
+            Query parameters must not include `code`, `error`, or `state`, which are reserved for the authorization response.
 
             Native app and loopback exceptions must be explicitly registered and validated by client type.
           type: array
@@ -8550,6 +9064,15 @@ components:
         - account:user:write
         - account:user:read account:user:write
         - account:app:read account:user:read
+
+    DelegatedOAuthScope:
+      description: Permissions requested on behalf of a user, each at most once.
+      type: string
+      enum:
+        - account:user:read
+        - account:user:write
+        - account:user:read account:user:write
+        - account:user:write account:user:read
 
     OAuthPKCECodeChallenge:
       description: PKCE code challenge.
@@ -10765,6 +11288,13 @@ components:
         examples:
           - asc
 
+    AccountInteractionHandle:
+      name: interaction
+      description: Opaque handle returned when the interaction was created.
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/AccountInteraction/properties/handle"
     PageIndex:
       name: pageIndex
       description: Index of the page to retrieve.
