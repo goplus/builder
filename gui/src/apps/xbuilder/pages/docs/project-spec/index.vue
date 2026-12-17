@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onMounted, ref, watch, type FunctionalComponent } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import MarkdownView from '@/components/common/markdown-vue/MarkdownView'
 import logo from '@/components/navbar/logo.svg'
 import { usePageTitle } from '@/utils/utils'
 import { anchor, base, chapters, chapterContent, linkTo, revision, shortRevision, slugOf } from './reference'
 
 const route = useRoute()
-const router = useRouter()
 const revisionLabel = import.meta.env.DEV ? 'Local base' : 'Revision'
 const slug = computed(() => String(route.params.chapter ?? ''))
 const current = computed(() => chapters.find((c) => c.slug === slug.value)!)
@@ -26,27 +25,8 @@ const link: FunctionalComponent<{ href?: string }> = (props, { slots }) => {
 link.props = ['href']
 
 const reader = ref<HTMLElement>()
-// Keep links to sections that moved between chapters working.
-const movedSections: Record<string, string> = {
-  '/project#metadata': '/project#project-metadata',
-  '/project#metadata-example': '/storage#metadata-example',
-  '/project#examples': '/storage#builder-meta',
-  '/project#project-identity': '/storage#cloud-storage',
-  '#reading-and-writing': '#how-to-read-this-specification',
-  '#install-this-revision': '/usage#install-this-revision',
-  '#validating-json-files': '/usage#validating-json-files',
-  '#conformance-tests': '/usage#conformance-tests',
-  '#cases-example': '/usage#cases-example',
-  '#roundtrip-example': '/usage#roundtrip-example',
-  '#examples': '/usage#conformance-tests'
-}
 function scrollToSection() {
-  const redirect = movedSections[route.path.slice(base.length) + route.hash]
-  if (redirect) {
-    void router.replace(base + redirect)
-    return
-  }
-  const hash = route.hash === '#examples' ? '#' + content.value.sections.find((s) => s.examples.length)?.id : route.hash
+  const hash = route.hash
   const target = hash ? document.getElementById(hash.slice(1)) : null
   if (target instanceof HTMLDetailsElement) target.open = true
   if (target != null) target.scrollIntoView()
@@ -149,7 +129,7 @@ watch(
               </div>
             </template>
             <details v-for="example in examples" :id="example.id" :key="example.id" :open="example.open">
-              <summary><span v-if="slug">Example </span>{{ example.name }}</summary>
+              <summary><span v-if="!example.testData">Example </span>{{ example.name }}</summary>
               <pre>{{ example.code }}</pre>
             </details>
           </section>

@@ -48,10 +48,16 @@ Only listed resources have a specified editor order. The order of sprites
 in the editor is independent of the [drawing order](../spx/index.schema.json)
 in `zorder`.
 
+[Example: assets/index.json](../tests/roundtrip.json#/game/exampleStage)
+
 ### [Sprite](sprite.schema.json)
 
 Game Projects support [SPX frame animations](../spx/README.md#animation)
 in `fAnimations`.
+
+[Example: assets/sprites/Hero/index.json](../tests/roundtrip.json#/game/expectedSprite)
+
+[Example: fAnimations.jump](../tests/roundtrip.json#/game/animation/expected)
 
 ### [Sound](sound.schema.json)
 

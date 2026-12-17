@@ -99,6 +99,8 @@ The image file must exist at `path` relative to `assets/`. For example,
 `"path": "clouds.png"` refers to `assets/clouds.png`. Divide `x` and `y` by
 `bitmapResolution` to obtain the pivot in logical units from the top left.
 
+[Example: backdrops[0]](../examples/spx/backdrop.json)
+
 ## [Costume](costume.schema.json)
 
 A costume defines an appearance of a sprite. Its `name` must be a string unique
@@ -114,6 +116,8 @@ For example, `"path": "pose.png"` on `Hero` refers to
 `assets/sprites/Hero/pose.png`. Divide `x` and `y` by `bitmapResolution`
 to obtain the pivot in logical units from the top left. The `faceRight`
 field describes the costume’s orientation.
+
+[Example: costumes[0]](../examples/spx/costume.json)
 
 ## Widgets
 
@@ -135,6 +139,8 @@ Modes 1 and 2 show a normal or large readout. In slider mode (3),
 steps. In list mode (4), `width` and `height` set the list dimensions.
 An omitted `fontPreferences` inherits the project’s Font Preferences.
 An explicit array, even an empty one, replaces them for this monitor.
+
+[Example: zorder[0]](../examples/spx/monitor.json)
 
 ## [Sound](sound.schema.json)
 

@@ -542,5 +542,7 @@
       },
       "animBindings": {}
     }
-  }
+  },
+  { "schema": "game/sprite", "value": { "x": "bad" }, "valid": false },
+  { "schema": "game/sprite", "value": { "builder_id": 1 }, "valid": false }
 ]

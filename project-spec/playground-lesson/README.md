@@ -28,6 +28,8 @@ The required `project.type` value `spx` selects the learner editor.
 relative to the lesson root. This directory path must be nonempty, have
 no trailing slash and avoid overlap with lesson resources.
 
+[Example: index.json](../tests/roundtrip.json#/playground/config)
+
 ### Embedded Game Project
 
 The directory at `project.root` contains a [Game Project](../game/README.md)
@@ -51,10 +53,14 @@ one directory tree.
         └── index.json
 ```
 
+[Example: exercise/builder-meta.json](../tests/roundtrip.json#/playground/embeddedMetadata)
+
 ### main_course.gox
 
 This file contains the lesson program. It can reference the lesson’s
 [media resources](#media) by name.
+
+[Example: main_course.gox](../tests/roundtrip.json#/playground/code)
 
 ### Media
 
@@ -91,3 +97,5 @@ media collection and remain stable across saves and renames.
 `assets/videos/<name>/index.json` identifies the video file and records its
 dimensions when known. The optional `width` and `height` fields must appear
 together. Both are positive integers measured in pixels.
+
+[Example: assets/videos/intro/index.json](../tests/roundtrip.json#/playground/video)

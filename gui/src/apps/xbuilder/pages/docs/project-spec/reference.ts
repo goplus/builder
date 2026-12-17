@@ -1,6 +1,4 @@
 import { fromMarkdown } from 'mdast-util-from-markdown'
-import cases from '@xbuilder/project-spec/tests/cases.json'
-import fixture from '@xbuilder/project-spec/tests/roundtrip.json'
 
 export const base = '/docs/project-spec'
 export const revision: string = import.meta.env.VITE_SPEC_REVISION
@@ -19,13 +17,20 @@ export const chapters = [
   { slug: 'spx', label: 'SPX' }
 ]
 
-const documents = import.meta.glob<string>('../../../../../../../project-spec/{README.md,*/README.md}', {
+// Vite resolves glob aliases in the returned keys.
+function specFile<T>(files: Record<string, T>, path: string) {
+  const key = Object.keys(files).find((key) => key.endsWith('/project-spec/' + path))
+  if (!key) throw new Error('Missing project specification file ' + path)
+  return files[key]
+}
+
+const documents = import.meta.glob<string>('@xbuilder/project-spec/{README.md,*/README.md}', {
   eager: true,
   query: '?raw',
   import: 'default'
 })
 export function markdown(slug: string, sha = revision) {
-  const source = documents['../../../../../../../project-spec/' + (slug ? slug + '/' : '') + 'README.md']
+  const source = specFile(documents, (slug ? slug + '/' : '') + 'README.md')
   if (slug !== 'usage' || !sha) return source
   return source.replaceAll('<short-sha>', shortRevision(sha))
 }
@@ -54,7 +59,7 @@ type Schema = {
 }
 type Document = Schema & { $id: string; title: string }
 export const schemas = Object.values(
-  import.meta.glob<Document>('../../../../../../../project-spec/*/*.schema.json', {
+  import.meta.glob<Document>('@xbuilder/project-spec/*/*.schema.json', {
     eager: true,
     import: 'default'
   })
@@ -89,56 +94,41 @@ export function linkTo(slug: string, href: string) {
   return url.href
 }
 
-const schemaUrls = import.meta.glob<string>('../../../../../../../project-spec/*/*.schema.json', {
+const schemaUrls = import.meta.glob<string>('@xbuilder/project-spec/*/*.schema.json', {
   eager: true,
   query: '?url&no-inline',
   import: 'default'
 })
 
-const { game, guided, playground } = fixture
-type Sample = { id: string; name: string; value: unknown }
-function validExample(schema: string) {
-  return cases.find((c) => c.schema === schema && c.valid)!.value
-}
+const data = import.meta.glob<unknown>('@xbuilder/project-spec/{tests/*.json,examples/*/*.json}', {
+  eager: true,
+  import: 'default'
+})
 
-const samples: Record<string, Sample[]> = {
-  'usage/conformance-tests': [
-    { id: 'cases', name: 'cases.json', value: cases },
-    { id: 'roundtrip', name: 'roundtrip.json', value: fixture }
-  ],
-  'storage/builder-meta': [
-    {
-      id: 'metadata',
-      name: 'builder-meta.json',
-      value: validExample('storage/builder-meta')
+function example(label: string, href: string) {
+  const [path, fragment] = href.split('#')
+  let value = specFile(data, path.replace(/^\.\.\//, ''))
+  if (fragment) {
+    const pointer = decodeURIComponent(fragment)
+    if (!pointer.startsWith('/')) throw new Error('Invalid JSON Pointer in ' + href)
+    for (const part of pointer.slice(1).split('/')) {
+      const key = part.replaceAll('~1', '/').replaceAll('~0', '~')
+      if (value == null || typeof value !== 'object' || !Object.hasOwn(value, key))
+        throw new Error('Missing example in ' + href)
+      value = (value as Record<string, unknown>)[key]
     }
-  ],
-  'spx/monitor': [{ id: 'monitor', name: 'zorder[0]', value: validExample('spx/monitor') }],
-  'spx/backdrop': [{ id: 'backdrop', name: 'backdrops[0]', value: validExample('spx/backdrop') }],
-  'spx/costume': [{ id: 'costume', name: 'costumes[0]', value: validExample('spx/costume') }],
-  'game/index': [{ id: 'stage', name: 'assets/index.json', value: game.exampleStage }],
-  'game/sprite': [
-    { id: 'sprite', name: 'assets/sprites/Hero/index.json', value: game.expectedSprite },
-    { id: 'animation', name: 'fAnimations.jump', value: game.animation.expected }
-  ],
-  'guided-lesson/index': [{ id: 'index', name: 'index.json', value: guided.config }],
-  'guided-lesson/promptmd': [{ id: 'prompt', name: 'prompt.md', value: guided.prompt }],
-  'playground-lesson/index': [{ id: 'index', name: 'index.json', value: playground.config }],
-  'playground-lesson/embedded-game-project': [
-    {
-      id: 'embedded-metadata',
-      name: playground.config.project.root + '/builder-meta.json',
-      value: playground.embeddedMetadata
-    }
-  ],
-  'playground-lesson/main_coursegox': [{ id: 'lesson', name: 'main_course.gox', value: playground.code }],
-  'playground-lesson/video': [{ id: 'video', name: 'assets/videos/intro/index.json', value: playground.video }]
+  }
+  const code = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
+  const name = label.slice(label.indexOf(': ') + 2)
+  const id = name.replace(/\.json$/, '').replace(/[^\w-]+/g, '-') + '-example'
+  return { id, name, code, open: code.split('\n').length <= 12, testData: label.startsWith('Test data: ') }
 }
 
 export function chapterContent(slug: string) {
   const source = markdown(slug)
-  const headings = fromMarkdown(source)
-    .children.filter((node) => node.type === 'heading')
+  const nodes = fromMarkdown(source).children
+  const headings = nodes
+    .filter((node) => node.type === 'heading')
     .filter((node) => node.depth === 2 || node.depth === 3)
   const sections = headings.map((heading, i) => {
     const title = heading.children[0]
@@ -148,16 +138,26 @@ export function chapterContent(slug: string) {
       title.type === 'link' ? schemas.find((s) => slugOf(s) === slug && anchor(s) + '.schema.json' === title.url) : null
     if (title.type === 'link' && !doc) throw new Error('Unknown schema ' + title.url)
     const id = doc ? anchor(doc) : text.value.toLowerCase().replaceAll('.', '').replaceAll(' ', '-')
-    const body = source.slice(heading.position!.end.offset, headings[i + 1]?.position!.start.offset).trim()
-    const examples = (samples[slug + '/' + id] ?? []).map(({ id, name, value }) => {
-      const code = typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-      return { id: id + '-example', name, code, open: code.split('\n').length <= 12 }
-    })
+    const next = headings[i + 1]
+    let end = next?.position!.start.offset
+    const examples = []
+    // Standalone links at the end of a section become disclosures below its field table.
+    for (let j = (next ? nodes.indexOf(next) : nodes.length) - 1; j >= 0; j--) {
+      const block = nodes[j]
+      if (block.type !== 'paragraph' || block.children.length !== 1) break
+      const link = block.children[0]
+      if (link.type !== 'link' || link.children.length !== 1) break
+      const label = link.children[0]
+      if (label.type !== 'text' || !/^(Example|Test data): /.test(label.value)) break
+      examples.unshift(example(label.value, link.url))
+      end = block.position!.start.offset
+    }
+    const body = source.slice(heading.position!.end.offset, end).trim()
     const table = doc
       ? {
           rows: fields(doc),
           parents: parentsOf(doc),
-          url: schemaUrls['../../../../../../../project-spec/' + slug + '/' + id + '.schema.json']
+          url: specFile(schemaUrls, slug + '/' + id + '.schema.json')
         }
       : null
     return { id, title: text.value, depth: heading.depth, body, table, examples }
