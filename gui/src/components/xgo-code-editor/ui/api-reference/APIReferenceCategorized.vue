@@ -72,8 +72,6 @@ watch(
   () => searchState.value?.data.value ?? null,
   (data) => {
     activeSearchCategoryId.value = data?.groups[0]?.id ?? null
-    const searchListElement = searchResultsRef.value?.listElement
-    if (searchListElement != null) searchListElement.scrollTop = 0
   },
   { immediate: true, flush: 'post' }
 )
@@ -161,7 +159,7 @@ function scrollToCategory(id: string) {
       v-radar="{ name: 'browse-api-references', desc: 'Browse snippets by category', visible: searchState == null }"
       class="flex min-h-0 flex-[1_1_0] flex-col"
     >
-      <UIScrollArea ref="browseListRef" horizontal class="min-h-0 min-w-0 flex-1">
+      <UIScrollArea ref="browseListRef" horizontal class="min-h-0 min-w-0 flex-[1_1_0]">
         <ul class="px-3 pb-3">
           <APIReferenceListContent :data="renderedBrowseData">
             <template #default="{ item }">

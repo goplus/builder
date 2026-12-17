@@ -5,6 +5,7 @@ import { createI18n } from '@/utils/i18n'
 import { Radar } from '@/utils/radar'
 import * as utils from '@/utils/utils'
 import { createAPIReferenceSearch } from '@/apis/api-reference'
+import { UIScrollArea } from '@/components/ui'
 import { UIMessageProvider } from '@/components/ui/message'
 import { providePopupReady, provideRootContainer } from '@/components/ui/utils'
 import { SpxAPIReferenceProvider } from '@/components/editor/game/spx-code-editor/api-reference'
@@ -38,10 +39,6 @@ const motionCategory: APICategoryViewInfo = {
 
 const searchToggle = '[aria-label="Toggle api search"]'
 const categoryToggle = '[aria-label="Api categories"]'
-
-function getScrollViewport(element: Element) {
-  return element.closest<HTMLElement>('[data-overlayscrollbars-viewport]')!
-}
 
 function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true) {
   ui.resolveAction
@@ -107,7 +104,14 @@ function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true) {
     await wrapper.get('form').trigger('submit')
   }
 
-  return { state, wrapper, items, popupReady, radar, submitSearch }
+  function getScrollViewport(selector: string) {
+    const element = wrapper.get(selector).element
+    const area = wrapper.findAllComponents(UIScrollArea).find((area) => area.element.contains(element))
+    if (area?.vm.viewport == null) throw new Error('No scroll viewport for ' + selector)
+    return area.vm.viewport
+  }
+
+  return { state, wrapper, items, popupReady, radar, submitSearch, getScrollViewport }
 }
 
 enableAutoUnmount(afterEach)
@@ -144,21 +148,26 @@ describe('API Reference search lifecycle', () => {
     expect(state.search).toHaveBeenCalledTimes(1)
   })
 
-  it('resets the results viewport on a new search and preserves the browse position', async () => {
-    const { wrapper, submitSearch } = setup()
+  it('opens new search results at the top and preserves the browse position', async () => {
+    const { state, wrapper, submitSearch, getScrollViewport } = setup()
     await flushPromises()
-    const browse = getScrollViewport(wrapper.get('[data-category-id]').element)
+    const browse = getScrollViewport('[data-category-id]')
     browse.scrollTop = 120
     await submitSearch('animate')
     await flushPromises()
-    const results = () => getScrollViewport(wrapper.get('[data-search-result]').element)
-    results().scrollTop = 60
+    const firstResults = getScrollViewport('[data-search-result]')
+    firstResults.scrollTop = 60
+    let finish!: (items: APIReferenceItem[]) => void
+    state.search.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
     await wrapper.get('input').setValue('turn')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(results().scrollTop).toBe(0)
+    expect(firstResults.isConnected).toBe(false)
+    finish([monitor])
+    await flushPromises()
+    expect(getScrollViewport('[data-search-result]').scrollTop).toBe(0)
     await wrapper.get(searchToggle).trigger('click')
-    expect(getScrollViewport(wrapper.get('[data-category-id]').element).scrollTop).toBe(120)
+    expect(getScrollViewport('[data-category-id]').scrollTop).toBe(120)
   })
 
   it('closes the search form on Escape from its input while the category menu is open', async () => {
@@ -366,11 +375,10 @@ describe('API Reference search lifecycle', () => {
   })
 
   it('focuses the current category when the popup is ready and returns focus to the toggle after navigating', async () => {
-    const { wrapper, popupReady } = setup()
+    const { wrapper, popupReady, getScrollViewport } = setup()
     await flushPromises()
-    const group = wrapper.get('[data-category-id="looks"]').element
     const scrollTo = vi.fn()
-    Object.defineProperty(getScrollViewport(group), 'scrollTo', { value: scrollTo })
+    Object.defineProperty(getScrollViewport('[data-category-id="looks"]'), 'scrollTo', { value: scrollTo })
 
     const toggle = wrapper.get<HTMLButtonElement>(categoryToggle)
     popupReady.value = false
@@ -391,7 +399,7 @@ describe('API Reference search lifecycle', () => {
   })
 
   it('enables category navigation with result counts when the search completes', async () => {
-    const { state, wrapper, items, submitSearch } = setup()
+    const { state, wrapper, items, submitSearch, getScrollViewport } = setup()
     let finish!: (results: APIReferenceItem[]) => void
     state.search.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
     await flushPromises()
@@ -408,8 +416,7 @@ describe('API Reference search lifecycle', () => {
     expect(category.text()).toMatch(/^Looks\s*1$/)
     expect(category.attributes('disabled')).toBeUndefined()
     const scrollTo = vi.fn()
-    const resultsGroup = wrapper.get('[aria-busy="false"] [data-category-id="looks"]')
-    const resultsList = getScrollViewport(resultsGroup.element)
+    const resultsList = getScrollViewport('[aria-busy="false"] [data-category-id="looks"]')
     Object.defineProperty(resultsList, 'scrollTo', { value: scrollTo })
     await category.trigger('click')
     await flushPromises()
@@ -417,7 +424,7 @@ describe('API Reference search lifecycle', () => {
   })
 
   it('highlights the last category at the bottom even if it cannot reach the top of the list', async () => {
-    const { state, wrapper, items } = setup()
+    const { state, wrapper, items, getScrollViewport } = setup()
     state.items = [...items.slice(0, -1), { ...items[items.length - 1], categories: [['motion', 'default']] }]
     state.categoryViewInfos = [...categoryViewInfos, motionCategory]
     await flushPromises()
@@ -425,7 +432,7 @@ describe('API Reference search lifecycle', () => {
     expect(wrapper.get('button[aria-pressed="true"]').text()).toBe('Looks')
 
     const lastCategory = wrapper.get('[data-category-id="motion"]').element
-    const list = getScrollViewport(lastCategory)
+    const list = getScrollViewport('[data-category-id="motion"]')
     Object.defineProperty(lastCategory, 'offsetTop', { value: 180 })
     Object.defineProperties(list, {
       clientHeight: { value: 100 },

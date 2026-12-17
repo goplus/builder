@@ -100,7 +100,7 @@ const handleAskCopilot = useMessageHandle(
     </button>
   </div>
   <div v-if="searchState != null" class="flex min-h-0 flex-[1_1_0] flex-col" :aria-busy="searchState.isLoading.value">
-    <UIScrollArea v-if="completedSearch != null && count > 0" ref="listRef" horizontal class="min-h-0 min-w-0 flex-1">
+    <UIScrollArea v-if="completedSearch != null && count > 0" ref="listRef" horizontal class="min-h-0 min-w-0">
       <ul class="flex flex-col px-3 pb-3">
         <APIReferenceListContent :data="completedSearch" compact>
           <template #default="{ item }">

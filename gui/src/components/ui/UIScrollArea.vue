@@ -1,10 +1,15 @@
 <script setup lang="ts">
-import { shallowRef } from 'vue'
-import type { OverlayScrollbars } from 'overlayscrollbars'
+import { computed, shallowRef } from 'vue'
+import type { OverlayScrollbars, PartialOptions } from 'overlayscrollbars'
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-vue'
 import 'overlayscrollbars/overlayscrollbars.css'
 
-defineProps<{ horizontal?: boolean }>()
+const props = defineProps<{ horizontal?: boolean }>()
+
+const options = computed<PartialOptions>(() => ({
+  overflow: { x: props.horizontal ? 'scroll' : 'hidden' },
+  scrollbars: { clickScroll: 'instant' }
+}))
 
 const viewport = shallowRef<HTMLElement | null>(null)
 function handleInitialized(instance: OverlayScrollbars) {
@@ -14,11 +19,7 @@ defineExpose({ viewport })
 </script>
 
 <template>
-  <OverlayScrollbarsComponent
-    class="ui-scroll-area"
-    :options="{ overflow: { x: horizontal ? 'scroll' : 'hidden' }, scrollbars: { clickScroll: 'instant' } }"
-    @os-initialized="handleInitialized"
-  >
+  <OverlayScrollbarsComponent class="ui-scroll-area" :options="options" @os-initialized="handleInitialized">
     <slot></slot>
   </OverlayScrollbarsComponent>
 </template>

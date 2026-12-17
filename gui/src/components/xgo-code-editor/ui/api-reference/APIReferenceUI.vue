@@ -56,7 +56,7 @@ const err = computed(() => {
         <h4 class="text-sm font-medium text-title">{{ $t({ en: 'Code snippets', zh: '代码片段' }) }}</h4>
       </div>
       <UIError v-if="err != null">{{ $t(err.userMessage) }}</UIError>
-      <UIScrollArea v-else horizontal class="min-h-0 min-w-0 flex-1">
+      <UIScrollArea v-else horizontal class="min-h-0 min-w-0 flex-[1_1_0]">
         <ul class="flex flex-col gap-md p-3">
           <APIReferenceItemComp
             v-for="item in itemsForDisplay"
