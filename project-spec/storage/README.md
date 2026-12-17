@@ -67,6 +67,8 @@ Each project root must contain `builder-meta.json` with an explicit `type`.
 Include optional properties such as `displayName` when present and omit
 them when absent. Omit cloud record fields such as `owner` and `name`.
 
+[Example: builder-meta.json](../examples/storage/builder-meta.json)
+
 ### Embedded projects
 
 Apply the same mapping at the embedded project’s root. For example,

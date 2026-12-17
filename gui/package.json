@@ -45,10 +45,12 @@
     "@vue/test-utils": "^2.4.5",
     "@vue/tsconfig": "^0.8.1",
     "@xbuilder/hosthttp": "workspace:*",
+    "@xbuilder/project-spec": "workspace:*",
     "@xbuilder/spxls": "workspace:*",
     "@xbuilder/tutorial": "workspace:*",
     "@xgo-pkgs/sb2xbp": "1.0.4",
     "@xgo-pkgs/spx": "4.0.4",
+    "ajv": "8.17.1",
     "bowser": "^2.14.1",
     "browserslist": "^4.28.0",
     "browserslist-to-esbuild": "^2.1.1",
@@ -103,9 +105,5 @@
   },
   "browserslist": [
     "baseline widely available on 2025-12-01"
-  ],
-  "devDependencies": {
-    "@xbuilder/project-spec": "link:../project-spec",
-    "ajv": "8.17.1"
-  }
+  ]
 }
