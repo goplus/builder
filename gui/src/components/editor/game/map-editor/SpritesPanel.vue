@@ -103,7 +103,7 @@ const handleGenerate = useMessageHandle(
       </template>
     </PanelHeader>
 
-    <SpriteList class="flex-1" />
+    <SpriteList />
 
     <PanelFooter
       v-if="footerExpanded && selectedSprite != null"
