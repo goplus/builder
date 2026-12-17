@@ -1,21 +1,18 @@
 import type { App as VueApp } from 'vue'
 import type { Router } from 'vue-router'
 import VueKonva from 'vue-konva'
-import { VueQueryPlugin } from '@tanstack/vue-query'
 import { setWasmUrl as setDotLottieWasmUrl } from '@lottiefiles/dotlottie-vue'
 
 import { CustomTransformer } from '@/components/editor/game/common/viewer/custom-transformer'
 import { createAppState } from '@/utils/app-state'
 import { initDeveloperMode } from '@/utils/developer-mode'
-import { createRadar } from '@/utils/radar'
 import { createSpotlight } from '@/utils/spotlight'
 
-import type { SentryConfig } from './sentry'
+import { configureBaseApp, type AppConfig } from './base'
 import { initDayjs } from './dayjs'
-import { initI18n } from './i18n'
-import { initSentry } from './sentry'
 
 export { getUIConfig } from './i18n'
+export { configureBaseApp, type AppConfig } from './base'
 
 function initDotLottie() {
   const dotLottiePlayerWasmUrl = new URL('@lottiefiles/dotlottie-web/dist/dotlottie-player.wasm', import.meta.url).href
@@ -29,29 +26,12 @@ export function setup() {
   initDeveloperMode()
 }
 
-export type AppConfig = {
-  defaultLang: string
-  sentry: SentryConfig
-}
-
 /** Configure the Vue app by installing plugins, etc. */
 export function configureApp(app: VueApp, router: Router | undefined, config: AppConfig) {
-  initSentry(app, router, config.sentry)
-  initI18n(app, config.defaultLang)
+  configureBaseApp(app, router, config)
   app.use(VueKonva as any, {
     customNodes: { CustomTransformer }
   })
-  app.use(VueQueryPlugin, {
-    queryClientConfig: {
-      defaultOptions: {
-        queries: {
-          refetchOnReconnect: false,
-          refetchOnWindowFocus: false
-        }
-      }
-    }
-  })
-  app.use(createRadar())
   app.use(createSpotlight())
   app.use(createAppState())
 }

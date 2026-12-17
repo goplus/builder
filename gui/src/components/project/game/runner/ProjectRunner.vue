@@ -123,7 +123,7 @@ export function prefetchProjectRunnerAssets() {
 }
 
 /** Runner state */
-export type State =
+type State =
   | {
       /** Initial state before any project has been run */
       type: 'initial'
@@ -178,8 +178,6 @@ const emit = defineEmits<{
   log: [log: SpxLog]
   executionLocations: [locations: readonly SpxExecutionLocation[]]
   exit: [code: number]
-  /** Emitted when the runner state changes, including progress updates while starting. */
-  stateChange: [state: State]
 }>()
 const emitExecutionLocations = throttle(
   (locations: readonly SpxExecutionLocation[]) => {
@@ -297,11 +295,6 @@ watch(state, ({ type }) => {
   else audioPlayerRegistered.onStopped()
 })
 
-watch(
-  () => (state.value.type === 'starting' ? { ...state.value, progress: { ...state.value.progress } } : state.value),
-  (s) => emit('stateChange', s)
-)
-
 let runPromise: Promise<unknown> | null = null
 let runCtrl: AbortController | null = null
 function getRunCtrl() {
@@ -413,6 +406,11 @@ const startingProgress = computed(() => {
 })
 
 defineExpose({
+  state,
+  /** Focus the game so it receives keyboard input. */
+  focus() {
+    runnerIframeRef.value?.focus()
+  },
   async run() {
     const ctrl = getRunCtrl()
     const promise = runInternal(ctrl)

@@ -2,10 +2,7 @@
   <UIConfigProvider :config="uiConfig">
     <UIMessageProvider>
       <UIModalProvider>
-        <div
-          ref="rootRef"
-          class="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-black/15 bg-white"
-        >
+        <div class="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-black/15 bg-white">
           <div class="absolute top-3 right-3 z-100 flex gap-2">
             <button
               v-if="!running"
@@ -25,13 +22,7 @@
           </div>
 
           <div class="relative h-full w-full flex-1">
-            <ProjectRunner
-              v-if="project != null"
-              ref="runner"
-              :project="project"
-              @exit="handleExit"
-              @state-change="handleRunnerStateChange"
-            />
+            <ProjectRunner v-if="project != null" ref="runner" :project="project" @exit="handleExit" />
             <UILoading v-if="isLoading" cover mask="solid" />
             <UIError v-else-if="error != null" cover :retry="refetch">
               {{ $t(error.userMessage) }}
@@ -44,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { capture } from '@/utils/exception'
@@ -52,8 +43,8 @@ import { untilNotNull } from '@/utils/utils'
 import { cloudHelpers } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import { UIConfigProvider, UIMessageProvider, UIModalProvider, UIError, UILoading, type Config } from '@/components/ui'
-import ProjectRunner, { type State as ProjectRunnerState } from '@/components/project/game/runner/ProjectRunner.vue'
-import { getUIConfig } from '@/setup'
+import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
+import { getUIConfig } from '@/setup/i18n'
 import { connectFrameBridge, toRunnerError } from './frame-bridge'
 import type { SpxRunnerCommand, SpxRunnerState } from './protocol'
 
@@ -70,9 +61,7 @@ const runFailedMessage: LocaleMessage = { en: 'Failed to run project', zh: 'é¡¹ç
 const i18n = useI18n()
 const uiConfig = computed<Config>(() => getUIConfig(i18n))
 
-const rootRef = ref<HTMLElement>()
 const runner = ref<InstanceType<typeof ProjectRunner>>()
-const runnerState = shallowRef<ProjectRunnerState>({ type: 'initial' })
 /** Whether the game has exited by itself after it started running. */
 const exited = ref(false)
 
@@ -97,7 +86,7 @@ const {
 const state = computed<SpxRunnerState>(() => {
   if (isLoading.value) return { type: 'loading' }
   if (error.value != null) return { type: 'failed', error: toRunnerError(error.value, loadFailedMessage) }
-  const s = runnerState.value
+  const s = runner.value?.state ?? { type: 'initial' }
   switch (s.type) {
     case 'initial':
       return { type: 'idle' }
@@ -114,10 +103,6 @@ const state = computed<SpxRunnerState>(() => {
 const running = computed(() => state.value.type === 'starting' || state.value.type === 'running')
 const runnable = computed(() => project.value != null && !isLoading.value && error.value == null)
 
-function handleRunnerStateChange(s: ProjectRunnerState) {
-  runnerState.value = s
-}
-
 async function ensureRunner() {
   if (error.value != null) throw error.value
   return untilNotNull(runner)
@@ -129,7 +114,7 @@ async function run() {
   exited.value = false
   const promise = r.run()
   // Keyboard input should go to the game, including runs started by the embedding page.
-  rootRef.value?.querySelector('iframe')?.focus()
+  r.focus()
   await promise
 }
 
@@ -164,10 +149,7 @@ function handleExit() {
   exited.value = true
 }
 
-const bridge =
-  props.parentOrigin == null
-    ? null
-    : connectFrameBridge({ self: window, parentOrigin: props.parentOrigin, handleCommand })
+const bridge = props.parentOrigin == null ? null : connectFrameBridge(window, props.parentOrigin, handleCommand)
 // `state` may be recomputed with an equal value, so compare serialized states to avoid duplicate events.
 watch(
   () => JSON.stringify(state.value),

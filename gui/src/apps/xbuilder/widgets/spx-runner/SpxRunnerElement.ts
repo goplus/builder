@@ -21,9 +21,8 @@ export class SpxRunnerCommandError extends Error {
 }
 
 function getDefaultFrameUrl() {
-  // The frame page is emitted next to the widget script in production builds.
-  const path = import.meta.env.DEV ? './frame.html' : './spx-runner-frame.html'
-  return new URL(path, import.meta.url)
+  // The frame page is served from the same origin as the widget script.
+  return new URL('/widgets/spx-runner-frame.html', import.meta.url)
 }
 
 type Pending = {
@@ -204,9 +203,7 @@ export class SpxRunnerElement extends HTMLElement {
     frameUrl.searchParams.set(frameQuery.parentOrigin, location.origin)
 
     this.setState({ type: 'loading' })
-    const session = new Session(frameUrl, (state) => {
-      if (this.session === session) this.setState(state)
-    })
+    const session = new Session(frameUrl, (state) => this.setState(state))
     this.session = session
     this.shadowRoot!.append(session.iframe)
   }

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { DefaultException } from '@/utils/exception'
 import { connectFrameBridge, parseOrigin, toRunnerError } from './frame-bridge'
 import { unwrapMessage, wrapMessage, type FrameMessage, type SpxRunnerCommand } from './protocol'
 
@@ -19,8 +20,10 @@ describe('parseOrigin', () => {
 describe('toRunnerError', () => {
   it('uses the user message when available', () => {
     const userMessage = { en: 'Not found', zh: '未找到' }
-    const err = Object.assign(new Error('404'), { userMessage })
-    expect(toRunnerError(err, fallback)).toEqual({ message: userMessage, detail: '404' })
+    expect(toRunnerError(new DefaultException(userMessage), fallback)).toEqual({
+      message: userMessage,
+      detail: 'Not found'
+    })
   })
 
   it('falls back for other values', () => {
@@ -33,7 +36,7 @@ describe('toRunnerError', () => {
 function setup(handleCommand = vi.fn(async (_command: SpxRunnerCommand) => {})) {
   const parent = { postMessage: vi.fn() }
   const self = Object.assign(new EventTarget(), { parent }) as unknown as Window
-  const bridge = connectFrameBridge({ self, parentOrigin: 'https://host.test', handleCommand })
+  const bridge = connectFrameBridge(self, 'https://host.test', handleCommand)
   const posted = () =>
     parent.postMessage.mock.calls.map(([data, origin]) => [unwrapMessage<FrameMessage>(data), origin])
   function receive(data: unknown, { source = parent as unknown, origin = 'https://host.test' } = {}) {
@@ -45,15 +48,9 @@ function setup(handleCommand = vi.fn(async (_command: SpxRunnerCommand) => {})) 
 }
 
 describe('connectFrameBridge', () => {
-  it('returns null when not embedded', () => {
-    const self = new EventTarget() as unknown as Window & { parent: Window }
-    ;(self as { parent: unknown }).parent = self
-    expect(connectFrameBridge({ self, parentOrigin: 'https://host.test', handleCommand: vi.fn() })).toBeNull()
-  })
-
   it('announces readiness and posts state to the parent origin', () => {
     const { bridge, posted } = setup()
-    bridge!.postState({ type: 'idle' })
+    bridge.postState({ type: 'idle' })
     expect(posted()).toEqual([
       [{ type: 'ready' }, 'https://host.test'],
       [{ type: 'state', state: { type: 'idle' } }, 'https://host.test']
@@ -95,7 +92,7 @@ describe('connectFrameBridge', () => {
 
   it('stops handling commands after dispose', async () => {
     const { bridge, receive, handleCommand } = setup()
-    bridge!.dispose()
+    bridge.dispose()
     receive(wrapMessage({ type: 'command', id: 1, command: 'run' }))
     await Promise.resolve()
     expect(handleCommand).not.toHaveBeenCalled()

@@ -1,4 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
+import { Exception } from '@/utils/exception'
 import {
   unwrapMessage,
   wrapMessage,
@@ -10,10 +11,7 @@ import {
 } from './protocol'
 
 export function toRunnerError(err: unknown, fallbackMessage: LocaleMessage): SpxRunnerError {
-  let message = fallbackMessage
-  if (typeof err === 'object' && err != null && 'userMessage' in err && err.userMessage != null) {
-    message = err.userMessage as LocaleMessage
-  }
+  const message = (err instanceof Exception ? err.userMessage : null) ?? fallbackMessage
   const detail = err instanceof Error ? err.message : err == null ? null : String(err)
   return { message, detail }
 }
@@ -28,25 +26,15 @@ export function parseOrigin(origin: string | null) {
   }
 }
 
-export type FrameBridge = {
-  postState(state: SpxRunnerState): void
-  dispose(): void
-}
-
-export type FrameBridgeOptions = {
-  /** Window of the runner frame. */
-  self: Window
-  /** Origin of the embedding page. Messages from other origins are ignored. */
-  parentOrigin: string
-  handleCommand(command: SpxRunnerCommand): Promise<void>
-}
-
 const commandFailedMessage: LocaleMessage = { en: 'Failed to control the project', zh: '控制项目失败' }
 
-/** Connects the runner frame to its embedding page, or returns `null` when the frame is not embedded. */
-export function connectFrameBridge({ self, parentOrigin, handleCommand }: FrameBridgeOptions): FrameBridge | null {
+/** Connects the runner frame to its embedding page. Messages from other origins are ignored. */
+export function connectFrameBridge(
+  self: Window,
+  parentOrigin: string,
+  handleCommand: (command: SpxRunnerCommand) => Promise<void>
+) {
   const parent = self.parent
-  if (parent === self) return null
 
   function post(message: FrameMessage) {
     parent.postMessage(wrapMessage(message), parentOrigin)
@@ -68,7 +56,7 @@ export function connectFrameBridge({ self, parentOrigin, handleCommand }: FrameB
   post({ type: 'ready' })
 
   return {
-    postState(state) {
+    postState(state: SpxRunnerState) {
       post({ type: 'state', state })
     },
     dispose() {

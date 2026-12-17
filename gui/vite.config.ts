@@ -9,7 +9,6 @@ import browserslistToEsbuild from 'browserslist-to-esbuild'
 
 import { createAppHtmlEntryPlugin } from './build/vite-plugins/app-html-entry-plugin.js'
 import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plugin.js'
-import { createHtmlOutputPathPlugin } from './build/vite-plugins/html-output-path-plugin.js'
 import { getDefaultLang } from './build/lang.js'
 import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 
@@ -27,7 +26,7 @@ export default defineConfig(({ mode }) => {
   const input: Record<string, string> = {
     main: resolve('index.html'),
     'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
-    'spx-runner-frame': resolve('src/apps/xbuilder/widgets/spx-runner/frame.html'),
+    'spx-runner-frame': resolve('widgets/spx-runner-frame.html'),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
   if (mode === 'development') {
@@ -39,10 +38,6 @@ export default defineConfig(({ mode }) => {
     envDir: xbuilderEnvDir,
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
-      createHtmlOutputPathPlugin({
-        // Keep the frame next to `spx-runner.js`, which locates it with a relative URL.
-        'src/apps/xbuilder/widgets/spx-runner/frame.html': 'widgets/spx-runner-frame.html'
-      }),
       vue(),
       tailwindcss(),
       ViteEjsPlugin({ defaultLang, pageMeta: pageMeta[defaultLang] }),

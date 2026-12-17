@@ -1,6 +1,7 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unwrapMessage, wrapMessage, type FrameMessage, type ParentMessage, type SpxRunnerState } from './protocol'
 import { SpxRunnerCommandError, SpxRunnerElement } from './SpxRunnerElement'
+import './index'
 
 const frameOrigin = 'https://frame.test'
 
@@ -8,10 +9,6 @@ const frameOrigin = 'https://frame.test'
 type HappyDOMFetchSettings = { interceptor: unknown }
 const happyDOMFetch = (window as unknown as { happyDOM: { settings: { fetch: HappyDOMFetchSettings } } }).happyDOM
   .settings.fetch
-
-beforeAll(() => {
-  if (customElements.get('spx-runner') == null) customElements.define('spx-runner', SpxRunnerElement)
-})
 
 let previousInterceptor: unknown
 beforeEach(() => {
@@ -118,15 +115,6 @@ describe('SpxRunnerElement', () => {
     const url = new URL(getIframe(el).src)
     expect([url.searchParams.get('owner'), url.searchParams.get('name')]).toEqual(['bob', 'other'])
     expect(states.at(-1)).toEqual({ type: 'loading' })
-  })
-
-  it('ignores state from a replaced frame', async () => {
-    const { el } = mount()
-    const old = spyFrame(el)
-    el.setAttribute('name', 'other')
-    await Promise.resolve()
-    old.receive({ type: 'state', state: { type: 'running' } })
-    expect(el.state).toEqual({ type: 'loading' })
   })
 
   it('removes the frame when disconnected', async () => {
