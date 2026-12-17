@@ -40,7 +40,7 @@
       </UIMenu>
     </template>
     <template #detail>
-      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
+      <SpriteContentGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
       <AnimationDetail
         v-else-if="state.selected != null"
         :animation="state.selected"
@@ -141,7 +141,7 @@ import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import AnimationDetail from './AnimationDetail.vue'
 import AnimationItem from './AnimationItem.vue'
-import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
+import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 
 const props = defineProps<{
   sprite: Sprite

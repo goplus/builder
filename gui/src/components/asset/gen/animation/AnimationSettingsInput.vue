@@ -4,7 +4,6 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
-import type { PhaseStartHook } from '@/models/game/gen/common'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
@@ -19,11 +18,11 @@ const props = withDefaults(
     gen: AnimationGen
     project: GameProject
     submitType?: 'primary' | 'secondary'
-    onGenerateStart?: PhaseStartHook | null
+    generate?: (() => Promise<void>) | null
   }>(),
   {
     submitType: 'primary',
-    onGenerateStart: null
+    generate: null
   }
 )
 
@@ -49,7 +48,7 @@ const handleGenerate = useMessageHandle(
     const gen = props.gen
     await ensureSignedIn()
     try {
-      await gen.generateVideo({ onStart: props.onGenerateStart })
+      await (props.generate != null ? props.generate() : gen.startGenerateVideo())
     } catch (err) {
       // `gen.generateVideoState` already renders an inline failure state.
       if (gen.generateVideoState.status === 'failed') return

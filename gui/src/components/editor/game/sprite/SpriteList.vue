@@ -82,6 +82,10 @@ useDragSortable(list, listWrapper, {
 
 const addSpriteByGen = useAddSpriteByGen()
 
+function isSpriteGenerating(sprite: Sprite) {
+  return sprite.costumeGens.some((g) => g.busy) || sprite.animationGens.some((g) => g.busy)
+}
+
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
     const { sprite } = await addSpriteByGen(editorCtx.project, gen)
@@ -104,6 +108,7 @@ const handleSpriteGenClick = useMessageHandle(
       :key="sprite.id"
       :sprite="sprite"
       :selectable="{ selected: isSelected(sprite) }"
+      :loading="isSpriteGenerating(sprite)"
       operable
       droppable
       @click="handleSpriteClick(sprite)"

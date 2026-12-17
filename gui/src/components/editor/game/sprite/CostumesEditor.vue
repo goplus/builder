@@ -41,7 +41,7 @@
       </UIMenu>
     </template>
     <template #detail>
-      <SpriteResourceGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
+      <SpriteContentGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
       <CostumeDetail
         v-else-if="state.selected != null"
         :costume="state.selected"
@@ -139,7 +139,7 @@ import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import CostumeDetail from './CostumeDetail.vue'
 import CostumeItem from './CostumeItem.vue'
-import SpriteResourceGenDetail from './SpriteResourceGenDetail.vue'
+import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 
 const props = defineProps<{
   sprite: Sprite

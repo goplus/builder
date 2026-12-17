@@ -213,32 +213,49 @@ export class Phase<R> {
     this.runId++
     this.state = { status: 'finished', result }
   }
+  private handleError(err: unknown) {
+    if (err instanceof Cancelled) {
+      this.state = { status: 'failed', error: err }
+    } else if (err instanceof TaskInaccessibleException) {
+      this.state = {
+        status: 'failed',
+        error: new DefaultException({
+          zh: `${this.actionName.zh}中断，请重试。`,
+          en: `Could not continue to ${this.actionName.en}. Please try again.`
+        })
+      }
+    } else {
+      const ae = new ActionException(err, {
+        zh: `${this.actionName.zh}失败`,
+        en: `Failed to ${this.actionName.en}`
+      })
+      this.state = { status: 'failed', error: ae }
+      capture(err)
+    }
+  }
   private async _track(promise: Promise<R>, currentRun: number): Promise<R> {
     try {
       const result = await promise
       if (currentRun === this.runId) this.state = { status: 'finished', result }
       return result
     } catch (err) {
-      if (currentRun === this.runId) {
-        if (err instanceof Cancelled) {
-          this.state = { status: 'failed', error: err }
-        } else if (err instanceof TaskInaccessibleException) {
-          this.state = {
-            status: 'failed',
-            error: new DefaultException({
-              zh: `${this.actionName.zh}中断，请重试。`,
-              en: `Could not continue to ${this.actionName.en}. Please try again.`
-            })
-          }
-        } else {
-          const ae = new ActionException(err, {
-            zh: `${this.actionName.zh}失败`,
-            en: `Failed to ${this.actionName.en}`
-          })
-          this.state = { status: 'failed', error: ae }
-          capture(err)
-        }
-      }
+      if (currentRun === this.runId) this.handleError(err)
+      throw err
+    }
+  }
+
+  /**
+   * Runs a preparation/start step while marking the phase as `running`.
+   * On failure, transitions the phase to `failed` and rethrows; on success, keeps the phase
+   * in `running` so the caller can hand off completion tracking to `run()` or `track()`.
+   */
+  async runStart(fn: () => Promise<void>): Promise<void> {
+    const currentRun = ++this.runId
+    this.state = { status: 'running', timeLeft: null }
+    try {
+      await fn()
+    } catch (err) {
+      if (currentRun === this.runId) this.handleError(err)
       throw err
     }
   }
@@ -273,47 +290,6 @@ export class Phase<R> {
   export(): PhaseSerialized<R> {
     return { state: toValue(this.exportedState), actionName: this.actionName }
   }
-}
-
-export type PhaseStartHook = (fn: () => Promise<void>) => Promise<void>
-
-/**
- * Runs a two-step phase where `onStart` wraps `prepare` + `start` (e.g. inside `History.doAction`),
- * releasing `onStart` once `start` resolves while awaiting `complete` afterwards.
- */
-export async function runPhaseWithStartHook<R>(
-  phase: Phase<R>,
-  options: {
-    onStart?: PhaseStartHook | null
-    prepare: () => void
-    start: () => Promise<void>
-    complete: (reporter: ProgressReporter) => Promise<R>
-  }
-): Promise<R> {
-  const runStart = options.onStart ?? ((fn) => fn())
-  let completionPromise!: Promise<R>
-  await runStart(async () => {
-    options.prepare()
-    let resolveStarted!: () => void
-    let rejectStarted!: (err: unknown) => void
-    const started = new Promise<void>((resolve, reject) => {
-      resolveStarted = resolve
-      rejectStarted = reject
-    })
-    completionPromise = phase.run(async (reporter) => {
-      try {
-        await options.start()
-        resolveStarted()
-      } catch (err) {
-        rejectStarted(err)
-        throw err
-      }
-      return options.complete(reporter)
-    })
-    completionPromise.catch(() => {})
-    await started
-  })
-  return completionPromise
 }
 
 const taskErrorMessages: Record<TaskErrorReason, LocaleMessage> = {

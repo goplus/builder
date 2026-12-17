@@ -19,10 +19,8 @@ import {
   getSpriteSettings,
   mapPhaseResult,
   Phase,
-  runPhaseWithStartHook,
   Task,
   type PhaseSerialized,
-  type PhaseStartHook,
   type StoredGenVersions,
   type TaskSerialized
 } from './common'
@@ -293,40 +291,47 @@ export class CostumeGen extends Disposable {
   get generateState() {
     return this.generatePhase.state
   }
-  async generate(options?: {
-    /** Wraps starting the backend task (e.g. inside `History.doAction`) without holding it while waiting for completion. */
-    onStart?: PhaseStartHook | null
-  }) {
-    let task!: Task<TaskType.GenerateCostume>
-    let signal!: AbortSignal
-    const image = await runPhaseWithStartHook(this.generatePhase, {
-      onStart: options?.onStart,
-      prepare: () => {
-        if (this.finishState.status === 'running') {
-          throw new Error('cannot regenerate costume while saving')
-        }
-        this.resetFinishState()
-        this.setImage(null)
-        this.resetGenerateTask()
-        this.generateTask = new Task(TaskType.GenerateCostume)
-        task = this.generateTask
-        this.addDisposable(task)
-        signal = task.getSignal()
-      },
-      start: async () => {
-        const referenceImageUrl = await this.uploadReferenceImage(signal)
-        signal.throwIfAborted()
-        await task.start({ settings: { ...this.settings, referenceImageUrl }, n: 1 })
-      },
-      complete: async (reporter) => {
-        const { imageUrls } = await task.untilCompleted(reporter)
-        if (imageUrls.length < 1) throw new Error('no costume image generated')
-        return createFileWithUniversalUrl(imageUrls[0])
-      }
+  private async startGenerateTask() {
+    if (this.finishState.status === 'running') {
+      throw new Error('cannot regenerate costume while saving')
+    }
+    this.resetFinishState()
+    this.setImage(null)
+    this.resetGenerateTask()
+    this.generateTask = new Task(TaskType.GenerateCostume)
+    const task = this.generateTask
+    this.addDisposable(task)
+    const signal = task.getSignal()
+    await this.generatePhase.runStart(async () => {
+      const referenceImageUrl = await this.uploadReferenceImage(signal)
+      signal.throwIfAborted()
+      await task.start({ settings: { ...this.settings, referenceImageUrl }, n: 1 })
+      signal.throwIfAborted()
     })
-    if (this.isDisposed) return
-    this.setImage(image)
-    this.recordVersion(image)
+    return task
+  }
+  private trackGenerateTask(task: Task<TaskType.GenerateCostume>) {
+    return this.generatePhase.run(async (reporter) => {
+      const { imageUrls } = await task.untilCompleted(reporter)
+      if (imageUrls.length < 1) throw new Error('no costume image generated')
+      const image = createFileWithUniversalUrl(imageUrls[0])
+      if (!this.isDisposed) {
+        this.setImage(image)
+        this.recordVersion(image)
+      }
+      return image
+    })
+  }
+  /** Start costume generation and track completion in the background. */
+  async startGenerate() {
+    const task = await this.startGenerateTask()
+    // Errors are already handled by `Phase`; suppress unhandled rejection in background tracking.
+    this.trackGenerateTask(task).catch(() => {})
+  }
+  /** Start costume generation and wait for completion. */
+  async generate() {
+    const task = await this.startGenerateTask()
+    await this.trackGenerateTask(task)
   }
   private resetGenerateTask() {
     this.generateTask?.tryCancel()
@@ -335,20 +340,9 @@ export class CostumeGen extends Disposable {
   }
   restoreGenerateTask() {
     const task = this.generateTask
-    if (task?.data == null || isTerminalTaskStatus(task.data?.status)) return
-    this.generatePhase
-      .run(async (reporter) => {
-        const { imageUrls } = await task.untilCompleted(reporter)
-        if (imageUrls.length < 1) throw new Error('no costume image generated')
-        const image = createFileWithUniversalUrl(imageUrls[0])
-        if (!this.isDisposed) {
-          this.setImage(image)
-          this.recordVersion(image)
-        }
-        return image
-      })
-      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
-      .catch(() => {})
+    if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
+    // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
+    this.trackGenerateTask(task).catch(() => {})
   }
 
   get finishState() {

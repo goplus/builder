@@ -468,19 +468,8 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = null
     this.aiDescription = null
     this.aiDescriptionHash = null
-    this.exportGameFilesComputed = computed(() => reactiveThis.exportGameFilesWithoutMemo())
-    this.exportFilesComputed = computed(() => {
-      const gameFiles = reactiveThis.exportGameFiles()
-      const genFiles = [
-        ...reactiveThis.stage.backdropGens.map((g) => g.export()),
-        ...reactiveThis.spriteGens.map((g) => g.export()),
-        ...reactiveThis.sprites
-          .filter((s) => s.costumeGens.length > 0 || s.animationGens.length > 0)
-          .map((s) => s.exportGens())
-      ]
-      if (genFiles.length === 0) return gameFiles
-      return Object.assign({}, gameFiles, ...genFiles)
-    })
+    this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
+    this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
     return reactiveThis
   }
 
@@ -593,9 +582,9 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = cameraFollowSprite?.id || null
   }
 
-  private exportGameFilesWithoutMemo(): Files {
+  private exportFilesWithoutMemo(includeGens: boolean): Files {
     const files: Files = {}
-    const [stageConfig, stageFiles] = this.stage.export()
+    const [stageConfig, stageFiles] = this.stage.export({ includeGens })
     const { widgets, ...restStageConfig } = stageConfig
 
     const tilemap = this.tilemap
@@ -627,7 +616,10 @@ export class GameProject extends Disposable implements IProject {
     }
     files[projectConfigFilePath] = fromConfig(projectConfigFileName, config)
     Object.assign(files, stageFiles)
-    Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds })))
+    Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds, includeGens })))
+    if (includeGens) {
+      Object.assign(files, ...this.spriteGens.map((g) => g.export()))
+    }
     Object.assign(files, ...this.sounds.map((s) => s.export()))
     Object.assign(files, ...this.fonts.map((fontFamily) => fontFamily.export()))
     return files

@@ -404,7 +404,7 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export(): [RawStageConfig, Files] {
+  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
     const files: Files = {}
     const backdropConfigs: RawBackdropConfig[] = []
     files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
@@ -431,6 +431,11 @@ export class Stage extends Disposable {
       layerSortMode: this.layerSortMode,
       autoSetCollisionLayer: !this.physics.enabled,
       ...this.extraConfig
+    }
+    if (includeGens) {
+      for (const gen of this.backdropGens) {
+        Object.assign(files, gen.export())
+      }
     }
     return [config, files]
   }

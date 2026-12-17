@@ -28,12 +28,14 @@ const props = withDefaults(
     autoplay?: boolean
     /** If droppable for dragging items like costumes and animations, etc. */
     droppable?: boolean
+    loading?: boolean
   }>(),
   {
     selectable: false,
     operable: false,
     autoplay: false,
-    droppable: false
+    droppable: false,
+    loading: false
   }
 )
 
@@ -43,9 +45,6 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.sprite.defaultCos
 const wrapperRef = ref<InstanceType<typeof UIEditorSpriteItem>>()
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 const animation = computed(() => props.sprite.getDefaultAnimation())
-const generating = computed(
-  () => props.sprite.costumeGens.some((g) => g.busy) || props.sprite.animationGens.some((g) => g.busy)
-)
 
 const radarNodeMeta = computed(() => {
   const desc = props.selectable ? 'Click to select the sprite and view more options' : ''
@@ -159,7 +158,7 @@ useDragDroppable(() => (props.droppable ? wrapperRef.value?.$el : null), {
     :name="sprite.name"
     :selectable="selectable"
     :visible="sprite.visible"
-    :loading="generating"
+    :loading="loading"
   >
     <template #img="{ style }">
       <CostumesAutoPlayer

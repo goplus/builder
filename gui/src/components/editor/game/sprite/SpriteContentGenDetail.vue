@@ -10,12 +10,11 @@ const previewHorizontalPadding = 48
 const minPreviewSize = 80
 const minAnimationPreviewWidth = 320
 
-/** Keeps the reference costume's pivot offset from its image center on the generated resource. */
-function alignPivot(resource: Costume | Animation, reference: Costume, rawSize: Size) {
-  const size = reference.getSizeFromRaw(rawSize)
-  const delta = { x: reference.pivot.x - size.width / 2, y: reference.pivot.y - size.height / 2 }
-  if (resource instanceof Costume) resource.setPivot({ x: resource.pivot.x + delta.x, y: resource.pivot.y + delta.y })
-  else resource.applyCostumesPivotChange(delta)
+/** Keeps the reference costume's pivot offset from its image center on the generated content. */
+function alignPivot(content: Costume | Animation, reference: Costume, referenceSize: Size) {
+  const delta = { x: reference.pivot.x - referenceSize.width / 2, y: reference.pivot.y - referenceSize.height / 2 }
+  if (content instanceof Costume) content.setPivot({ x: content.pivot.x + delta.x, y: content.pivot.y + delta.y })
+  else content.applyCostumesPivotChange(delta)
 }
 </script>
 
@@ -25,7 +24,6 @@ import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
-import { getImageSize } from '@/models/common/file'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
 import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { Sprite } from '@/models/game/sprite'
@@ -134,14 +132,17 @@ function assertGenActive(spriteId: string | null, target: CostumeGen | Animation
   if (currentGen !== target) throw new Cancelled('Generation removed')
 }
 
-function handleGenerateStart(fn: () => Promise<void>) {
+function handleGenerate() {
+  const current = props.gen
   const action = {
     name:
-      props.gen instanceof CostumeGen
+      current instanceof CostumeGen
         ? { en: 'Generate costume', zh: '生成造型' }
         : { en: 'Generate animation', zh: '生成动画' }
   }
-  return editorCtx.state.history.doAction(action, fn)
+  return editorCtx.state.history.doAction(action, () =>
+    current instanceof CostumeGen ? current.startGenerate() : current.startGenerateVideo()
+  )
 }
 
 async function finishGen(target: CostumeGen | AnimationGen) {
@@ -149,11 +150,11 @@ async function finishGen(target: CostumeGen | AnimationGen) {
   const spriteId = target.parent.id
   const id = target.id
   const reference = target.versionReferenceCostume
-  // Keep the same list selection when finish, undo or redo swaps a generation and its resource.
+  // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource = target.result ?? (await target.finish(id))
   try {
     // Measure outside the history lock so that undo stays available while the image loads.
-    const rawSize = reference == null ? null : await getImageSize(reference.img)
+    const referenceSize = reference == null ? null : await reference.getSize()
     const action = {
       name:
         resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' }
@@ -162,7 +163,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       action,
       () => {
         const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
-        if (reference != null && rawSize != null) alignPivot(resource, reference, rawSize)
+        if (reference != null && referenceSize != null) alignPivot(resource, reference, referenceSize)
         if (resource instanceof Costume) {
           // Remove the gen before adding the costume so bidirectional name checks do not conflict with itself.
           currentSprite.removeCostumeGen(id)
@@ -251,7 +252,7 @@ const backToCurrentVersion = computed(() =>
 <template>
   <div
     v-radar="{
-      name: 'sprite-resource-gen-detail',
+      name: 'sprite-content-gen-detail',
       desc: `Detail view of the selected generation \u0022${gen.name}\u0022`,
       attrs: { name: gen.name }
     }"
@@ -394,14 +395,14 @@ const backToCurrentVersion = computed(() =>
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :on-generate-start="handleGenerateStart"
+        :generate="handleGenerate"
       />
       <AnimationSettingsInput
         v-else
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :on-generate-start="handleGenerateStart"
+        :generate="handleGenerate"
       />
     </div>
   </div>

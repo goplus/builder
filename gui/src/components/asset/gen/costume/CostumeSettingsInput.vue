@@ -4,7 +4,6 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
-import type { PhaseStartHook } from '@/models/game/gen/common'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -18,11 +17,11 @@ const props = withDefaults(
     gen: CostumeGen
     project: GameProject
     submitType?: 'primary' | 'secondary'
-    onGenerateStart?: PhaseStartHook | null
+    generate?: (() => Promise<void>) | null
   }>(),
   {
     submitType: 'primary',
-    onGenerateStart: null
+    generate: null
   }
 )
 
@@ -45,7 +44,7 @@ const handleGenerate = useMessageHandle(
     const gen = props.gen
     await ensureSignedIn()
     try {
-      await gen.generate({ onStart: props.onGenerateStart })
+      await (props.generate != null ? props.generate() : gen.startGenerate())
     } catch (err) {
       // `gen.generateState` already renders an inline failure state.
       if (gen.generateState.status === 'failed') return

@@ -111,15 +111,12 @@ export class Costume {
     return getImageSize(this.img)
   }
 
-  getSizeFromRaw(rawSize: Size): Size {
+  async getSize(): Promise<Size> {
+    const rawSize = await this.getRawSize()
     return {
       width: rawSize.width / this.bitmapResolution,
       height: rawSize.height / this.bitmapResolution
     }
-  }
-
-  async getSize() {
-    return this.getSizeFromRaw(await this.getRawSize())
   }
 
   constructor(name: string, file: File, inits?: CostumeInits) {

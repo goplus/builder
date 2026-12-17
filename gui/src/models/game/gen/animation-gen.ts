@@ -26,10 +26,8 @@ import {
   getSpriteSettings,
   mapPhaseResult,
   Phase,
-  runPhaseWithStartHook,
   Task,
   type PhaseSerialized,
-  type PhaseStartHook,
   type StoredGenVersions,
   type TaskSerialized
 } from './common'
@@ -327,41 +325,48 @@ export class AnimationGen extends Disposable {
   get generateVideoState() {
     return this.generateVideoPhase.state
   }
-  async generateVideo(options?: {
-    /** Wraps starting the backend task (e.g. inside `History.doAction`) without holding it while waiting for completion. */
-    onStart?: PhaseStartHook | null
-  }) {
-    let task!: Task<TaskType.GenerateAnimationVideo>
-    let signal!: AbortSignal
-    const video = await runPhaseWithStartHook(this.generateVideoPhase, {
-      onStart: options?.onStart,
-      prepare: () => {
-        if (this.finishState.status === 'running') {
-          throw new Error('cannot regenerate video while extracting frames')
-        }
-        this.resetFinishState()
-        this.resetExtractFramesTask()
-        this.setVideo(null)
-        this.framesConfig = null
-        this.resetGenerateVideoTasks()
-        this.generateVideoTask = new Task(TaskType.GenerateAnimationVideo)
-        task = this.generateVideoTask
-        this.addDisposable(task)
-        signal = task.getSignal()
-      },
-      start: async () => {
-        const referenceFrameUrl = await this.uploadReferenceImage(signal)
-        signal.throwIfAborted()
-        await task.start({ settings: { ...this.settings, referenceFrameUrl } })
-      },
-      complete: async (reporter) => {
-        const { videoUrl } = await task.untilCompleted(reporter)
-        return createFileWithUniversalUrl(videoUrl)
-      }
+  private async startGenerateVideoTask() {
+    if (this.finishState.status === 'running') {
+      throw new Error('cannot regenerate video while extracting frames')
+    }
+    this.resetFinishState()
+    this.resetExtractFramesTask()
+    this.setVideo(null)
+    this.framesConfig = null
+    this.resetGenerateVideoTasks()
+    this.generateVideoTask = new Task(TaskType.GenerateAnimationVideo)
+    const task = this.generateVideoTask
+    this.addDisposable(task)
+    const signal = task.getSignal()
+    await this.generateVideoPhase.runStart(async () => {
+      const referenceFrameUrl = await this.uploadReferenceImage(signal)
+      signal.throwIfAborted()
+      await task.start({ settings: { ...this.settings, referenceFrameUrl } })
+      signal.throwIfAborted()
     })
-    if (this.isDisposed) return
-    this.setVideo(video)
-    this.recordVersion(video)
+    return task
+  }
+  private trackGenerateVideoTask(task: Task<TaskType.GenerateAnimationVideo>) {
+    return this.generateVideoPhase.run(async (reporter) => {
+      const { videoUrl } = await task.untilCompleted(reporter)
+      const video = createFileWithUniversalUrl(videoUrl)
+      if (!this.isDisposed) {
+        this.setVideo(video)
+        this.recordVersion(video)
+      }
+      return video
+    })
+  }
+  /** Start animation video generation and track completion in the background. */
+  async startGenerateVideo() {
+    const task = await this.startGenerateVideoTask()
+    // Errors are already handled by `Phase`; suppress unhandled rejection in background tracking.
+    this.trackGenerateVideoTask(task).catch(() => {})
+  }
+  /** Start animation video generation and wait for completion. */
+  async generateVideo() {
+    const task = await this.startGenerateVideoTask()
+    await this.trackGenerateVideoTask(task)
   }
   private resetGenerateVideoTasks() {
     this.generateVideoTask?.tryCancel()
@@ -371,18 +376,8 @@ export class AnimationGen extends Disposable {
   restoreGenerateVideoTask() {
     const task = this.generateVideoTask
     if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
-    this.generateVideoPhase
-      .run(async (reporter) => {
-        const { videoUrl } = await task.untilCompleted(reporter)
-        const video = createFileWithUniversalUrl(videoUrl)
-        if (!this.isDisposed) {
-          this.setVideo(video)
-          this.recordVersion(video)
-        }
-        return video
-      })
-      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
-      .catch(() => {})
+    // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
+    this.trackGenerateVideoTask(task).catch(() => {})
   }
 
   video: File | null
