@@ -7,32 +7,7 @@
     "builder_id": {
       "type": "string",
       "description": "Stable editor identity, preserved across renames."
-    },
-    "type": { "const": "monitor" },
-    "name": { "type": "string" },
-    "x": { "type": "number" },
-    "y": { "type": "number" },
-    "size": { "type": "number" },
-    "visible": { "type": "boolean" },
-    "mode": {
-      "enum": [1, 2, 3, 4],
-      "description": "Normal, large, slider or list, respectively."
-    },
-    "style": { "enum": ["default", "scratch"], "default": "default" },
-    "label": { "type": "string" },
-    "target": {
-      "type": "string",
-      "description": "Sprite name or an empty string for the stage.",
-      "default": ""
-    },
-    "val": { "type": "string", "description": "Property to display." },
-    "sliderMin": { "type": "number" },
-    "sliderMax": { "type": "number" },
-    "isDiscrete": { "type": "boolean" },
-    "width": { "type": "number" },
-    "height": { "type": "number" },
-    "color": { "anyOf": [{ "type": "number" }, { "type": "string" }] },
-    "fontPreferences": { "type": "array", "items": { "type": "string" } }
+    }
   },
-  "required": ["type", "builder_id", "name", "mode", "target", "val"]
+  "allOf": [{ "$ref": "../spx/monitor.schema.json" }]
 }

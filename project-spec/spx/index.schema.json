@@ -6,8 +6,8 @@
   "properties": {
     "backdrops": {
       "type": "array",
-      "items": { "$ref": "image.schema.json" },
-      "description": "Stage images in selection order."
+      "items": { "$ref": "backdrop.schema.json" },
+      "description": "Stage backdrops in selection order."
     },
     "backdropIndex": {
       "type": "integer",
@@ -19,7 +19,7 @@
         "width": { "type": "number" },
         "height": { "type": "number" }
       },
-      "required": ["width", "height"],
+      "dependentRequired": { "width": ["height"], "height": ["width"] },
       "description": "Viewport dimensions in logical units."
     },
     "map": {
@@ -29,7 +29,7 @@
         "height": { "type": "number" },
         "mode": { "type": "string" }
       },
-      "required": ["width", "height", "mode"],
+      "dependentRequired": { "width": ["height"], "height": ["width"] },
       "description": "World dimensions and background layout."
     },
     "camera": {
@@ -37,15 +37,14 @@
       "properties": {
         "on": {
           "type": "string",
-          "description": "Name of the followed sprite. Empty disables tracking."
+          "description": "Name of the followed sprite. Omit or use an empty string for no tracking."
         }
       },
-      "required": ["on"],
       "description": "Camera tracking settings."
     },
     "zorder": {
       "type": "array",
-      "items": { "anyOf": [{ "type": "string" }, { "type": "object" }] }
+      "items": { "anyOf": [{ "type": "string" }, { "$ref": "monitor.schema.json" }] }
     },
     "physics": { "type": "boolean" },
     "globalGravity": { "type": "number" },
@@ -63,7 +62,7 @@
     "fontPreferences": {
       "type": "array",
       "items": { "type": "string" },
-      "description": "Font family names in fallback order."
+      "description": "Project-wide Font Preferences in fallback order. The reserved name default selects the spx Default Font."
     }
   }
 }

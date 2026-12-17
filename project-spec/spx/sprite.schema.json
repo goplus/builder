@@ -20,8 +20,10 @@
     "isDraggable": { "type": "boolean" },
     "collisionPivot": {
       "type": "object",
-      "properties": { "x": { "type": "number" }, "y": { "type": "number" } },
-      "required": ["x", "y"]
+      "properties": {
+        "x": { "type": "number", "default": 0 },
+        "y": { "type": "number", "default": 0 }
+      }
     },
     "collisionShapeType": { "type": "string" },
     "collisionShapeParams": {
@@ -35,32 +37,37 @@
     },
     "costumes": {
       "type": "array",
-      "items": {
-        "allOf": [{ "$ref": "image.schema.json" }],
-        "type": "object",
-        "properties": { "faceRight": { "type": "number" } }
-      }
+      "items": { "$ref": "costume.schema.json" },
+      "description": "Sprite costumes in selection order, including animation frames."
     },
     "fAnimations": {
       "type": "object",
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "frameFrom": { "type": "string" },
-          "frameTo": { "type": "string" },
-          "frameFps": { "type": "number" },
+          "frameFrom": {
+            "description": "First costume name, inclusive.",
+            "type": "string"
+          },
+          "frameTo": {
+            "description": "Last costume name, inclusive.",
+            "type": "string"
+          },
+          "frameFps": { "type": "integer", "default": 25 },
           "onStart": {
+            "description": "Plays the named sound once.",
             "type": "object",
             "properties": { "play": { "type": "string" } },
             "required": ["play"]
           },
           "onPlay": {
+            "description": "Loops the named sound.",
             "type": "object",
             "properties": { "play": { "type": "string" } },
             "required": ["play"]
           }
         },
-        "required": ["frameFrom", "frameTo", "frameFps"]
+        "required": ["frameFrom", "frameTo"]
       },
       "description": "Frame animations keyed by name."
     },

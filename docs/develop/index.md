@@ -15,6 +15,7 @@ See `package.json` or `go.mod` files in subdirectories for details.
 ### Project Maintenance
 
 - [Issue Management](./issue-management.md)
+- [Maintaining the project specification](./project-spec.md)
 
 ### Frontend Development
 

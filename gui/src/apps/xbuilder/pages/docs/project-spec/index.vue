@@ -1,24 +1,17 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onMounted, ref, watch, type FunctionalComponent } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import MarkdownView from '@/components/common/markdown-vue/MarkdownView'
 import logo from '@/components/navbar/logo.svg'
 import { usePageTitle } from '@/utils/utils'
-import { anchor, base, chapters, examples, fields, linkTo, markdown, schemas, slugOf } from './reference'
+import { anchor, base, chapters, chapterContent, linkTo, revision, shortRevision, slugOf } from './reference'
 
 const route = useRoute()
+const router = useRouter()
+const revisionLabel = import.meta.env.DEV ? 'Local base' : 'Revision'
 const slug = computed(() => String(route.params.chapter ?? ''))
 const current = computed(() => chapters.find((c) => c.slug === slug.value)!)
-const tables = computed(() =>
-  schemas
-    .filter((doc) => slugOf(doc) === slug.value)
-    .map((doc) => ({
-      doc,
-      id: anchor(doc),
-      rows: fields(doc)
-    }))
-)
-const samples = computed(() => Object.entries(examples(slug.value)))
+const content = computed(() => chapterContent(slug.value))
 const chapterUrl = (id: string) => (id ? base + '/' + id : base)
 usePageTitle(() => [
   { en: current.value.label, zh: current.value.label },
@@ -33,8 +26,28 @@ const link: FunctionalComponent<{ href?: string }> = (props, { slots }) => {
 link.props = ['href']
 
 const reader = ref<HTMLElement>()
+// Keep links to sections that moved between chapters working.
+const movedSections: Record<string, string> = {
+  '/project#metadata': '/project#project-metadata',
+  '/project#metadata-example': '/storage#metadata-example',
+  '/project#examples': '/storage#builder-meta',
+  '/project#project-identity': '/storage#cloud-storage',
+  '#reading-and-writing': '#how-to-read-this-specification',
+  '#install-this-revision': '/usage#install-this-revision',
+  '#validating-json-files': '/usage#validating-json-files',
+  '#conformance-tests': '/usage#conformance-tests',
+  '#cases-example': '/usage#cases-example',
+  '#roundtrip-example': '/usage#roundtrip-example',
+  '#examples': '/usage#conformance-tests'
+}
 function scrollToSection() {
-  const target = route.hash ? document.getElementById(route.hash.slice(1)) : null
+  const redirect = movedSections[route.path.slice(base.length) + route.hash]
+  if (redirect) {
+    void router.replace(base + redirect)
+    return
+  }
+  const hash = route.hash === '#examples' ? '#' + content.value.sections.find((s) => s.examples.length)?.id : route.hash
+  const target = hash ? document.getElementById(hash.slice(1)) : null
   if (target instanceof HTMLDetailsElement) target.open = true
   if (target != null) target.scrollIntoView()
   else reader.value?.scrollTo(0, 0)
@@ -51,83 +64,93 @@ watch(
     <header>
       <RouterLink to="/"><img :src="logo" alt="XBuilder" /></RouterLink>
       <RouterLink :to="base" class="title">Project specification</RouterLink>
+      <a
+        v-if="revision"
+        class="revision"
+        :href="`https://github.com/goplus/builder/tree/${revision}/project-spec`"
+        :title="revision"
+      >
+        {{ revisionLabel }} <code>{{ shortRevision(revision) }}</code>
+      </a>
+      <span v-else class="revision">Unknown revision</span>
       <RouterLink class="api" to="/docs/api">API reference ↗</RouterLink>
     </header>
     <div class="layout">
       <nav aria-label="Project specification">
         <template v-for="chapter in chapters" :key="chapter.slug">
           <h2 v-if="chapter.slug === ''">Getting started</h2>
-          <h2 v-if="chapter.slug === 'spx'">Content formats</h2>
+          <h2 v-if="chapter.slug === 'project'">Project specification</h2>
+          <h2 v-if="chapter.slug === 'game'">Project types</h2>
+          <h2 v-if="chapter.slug === 'spx'">Upstream formats</h2>
           <RouterLink :to="chapterUrl(chapter.slug)" :aria-current="chapter === current ? 'page' : undefined">{{
             chapter.label
           }}</RouterLink>
-          <div v-if="chapter === current && (tables.length || samples.length)" class="subnav">
+          <div v-if="chapter === current && content.sections.length" class="subnav">
             <RouterLink
-              v-for="{ doc, id } in tables"
+              v-for="{ id, title, depth } in content.sections"
               :key="id"
+              :class="{ nested: depth === 3 }"
               :to="'#' + id"
               :aria-current-value="route.hash === '#' + id ? 'location' : 'false'"
-              >{{ doc.title }}</RouterLink
-            >
-            <RouterLink
-              v-if="samples.length"
-              to="#examples"
-              :aria-current-value="route.hash === '#examples' ? 'location' : 'false'"
-              >Examples</RouterLink
+              >{{ title }}</RouterLink
             >
           </div>
         </template>
       </nav>
       <main ref="reader">
         <article :key="slug">
-          <MarkdownView class="prose" :value="markdown(slug)" :components="{ link }" complete />
-          <section v-for="{ doc, id, rows } in tables" :id="id" :key="id">
-            <h2>
-              <RouterLink :to="'#' + id">{{ doc.title }}</RouterLink>
-            </h2>
-            <p class="path">{{ slug }}/{{ id }}.schema.json</p>
-            <p v-for="part in doc.allOf" :key="part.$ref">
-              Extends <RouterLink v-if="part.$ref" :to="linkTo(slug, part.$ref)">{{ part.$ref }}</RouterLink>
-            </p>
-            <div class="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Field</th>
-                    <th>Type or values</th>
-                    <th>Required</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="row in rows" :key="row.name">
-                    <td>
-                      <code>{{ row.name }}</code>
-                      <div v-if="row.notes" class="notes">{{ row.notes }}</div>
-                      <RouterLink
-                        v-for="refDoc in row.references"
-                        :key="refDoc.$id"
-                        :to="chapterUrl(slugOf(refDoc)) + '#' + anchor(refDoc)"
-                        >{{ refDoc.title }} →</RouterLink
-                      >
-                    </td>
-                    <td>
-                      <code>{{ row.type }}</code>
-                    </td>
-                    <td>{{ row.required ? 'Yes' : 'No' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <details>
-              <summary>View JSON Schema</summary>
-              <pre>{{ JSON.stringify(doc, null, 2) }}</pre>
-            </details>
-          </section>
-          <section v-if="samples.length" id="examples">
-            <h2>Examples</h2>
-            <details v-for="[key, value] in samples" :id="key + '-example'" :key="key">
-              <summary>{{ key }}.json</summary>
-              <pre>{{ JSON.stringify(value, null, 2) }}</pre>
+          <MarkdownView class="prose" :value="content.intro" :components="{ link }" complete />
+          <section v-for="{ id, title, depth, body, table, examples } in content.sections" :id="id" :key="id">
+            <component :is="depth === 3 ? 'h3' : 'h2'">
+              <RouterLink :to="'#' + id">{{ title }}</RouterLink>
+            </component>
+            <MarkdownView v-if="body" class="prose" :value="body" :components="{ link }" complete />
+            <template v-if="table">
+              <div class="table-tools">
+                <span v-for="parent in table.parents" :key="parent.$id">
+                  Extends
+                  <RouterLink :to="chapterUrl(slugOf(parent)) + '#' + anchor(parent)"
+                    >SPX {{ parent.title }}</RouterLink
+                  >
+                </span>
+                <a :href="table.url" target="_blank" rel="noopener" :aria-label="title + ' JSON Schema'"
+                  >JSON Schema ↗</a
+                >
+              </div>
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Field</th>
+                      <th>Type or values</th>
+                      <th>Required</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="row in table.rows" :key="row.name">
+                      <td>
+                        <code>{{ row.name }}</code>
+                        <div v-if="row.notes" class="notes">{{ row.notes }}</div>
+                      </td>
+                      <td>
+                        <code
+                          ><template v-for="(part, i) in row.type" :key="i"
+                            ><template v-if="typeof part === 'string'">{{ part }}</template
+                            ><RouterLink v-else :to="chapterUrl(slugOf(part)) + '#' + anchor(part)">{{
+                              part.title
+                            }}</RouterLink></template
+                          ></code
+                        >
+                      </td>
+                      <td>{{ row.required ? 'Yes' : 'No' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </template>
+            <details v-for="example in examples" :id="example.id" :key="example.id" :open="example.open">
+              <summary><span v-if="slug">Example </span>{{ example.name }}</summary>
+              <pre>{{ example.code }}</pre>
             </details>
           </section>
         </article>
@@ -169,6 +192,18 @@ header img {
   border-left: 1px solid var(--line);
   padding-left: 20px;
   margin-left: 20px;
+}
+.revision {
+  margin-left: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.revision code {
+  font-family: ui-monospace, monospace;
+  color: var(--accent);
+}
+a.revision:hover {
+  text-decoration: underline;
 }
 .api {
   margin-left: auto;
@@ -225,6 +260,9 @@ nav > [aria-current='page'] {
 .subnav a {
   padding-block: 4px;
 }
+.subnav a.nested {
+  padding-left: 24px;
+}
 .subnav [aria-current='location'] {
   background: #e6f3f4;
   color: var(--accent);
@@ -263,6 +301,11 @@ article :deep(h2) {
   margin: 38px 0 15px;
   line-height: 1.35;
 }
+article h3 {
+  font-size: 19px;
+  font-weight: 640;
+  margin: 30px 0 12px;
+}
 article :deep(p),
 article :deep(li) {
   margin: 0 0 14px;
@@ -279,8 +322,7 @@ article :deep(strong) {
   font-weight: 650;
 }
 article :deep(code),
-pre,
-.path {
+pre {
   font:
     0.9em/1.6 ui-monospace,
     monospace;
@@ -320,15 +362,14 @@ section,
 details {
   scroll-margin-top: 32px;
 }
-section h2 a {
+section :is(h2, h3) a {
   color: inherit;
   text-decoration: none;
 }
-section h2 a:hover::after {
+section :is(h2, h3) a:hover::after {
   content: ' #';
   color: var(--accent);
 }
-.path,
 .notes {
   color: var(--muted);
   font-size: 13px;
@@ -336,11 +377,28 @@ section h2 a:hover::after {
 .notes {
   margin-top: 5px;
 }
+.table-tools {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.table-tools > a {
+  margin-left: auto;
+  color: var(--muted);
+  text-decoration: none;
+}
+.table-tools > a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
 .scroll {
   overflow-x: auto;
 }
 .scroll table {
   min-width: 490px;
+  margin-top: 6px;
   margin-bottom: 12px;
 }
 .scroll th:last-child {
@@ -349,9 +407,6 @@ section h2 a:hover::after {
 }
 .scroll td:first-child {
   width: 50%;
-}
-.scroll td:first-child > a {
-  display: block;
 }
 details {
   border: 1px solid var(--line);
@@ -366,8 +421,21 @@ summary {
   font-weight: 550;
   color: var(--accent);
 }
+summary span {
+  color: var(--muted);
+  margin-right: 12px;
+  font-size: 13px;
+}
 summary:hover {
   background: #f3f7f9;
+}
+.prose :deep(pre) {
+  margin-bottom: 12px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+.prose :deep(code.language-sh) {
+  user-select: all;
 }
 article :deep(pre) {
   overflow: auto;
@@ -379,12 +447,30 @@ article :deep(pre) {
 @media (max-width: 760px) {
   header {
     padding: 0 15px;
-    height: 54px;
+    height: 70px;
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-rows: 1fr 1fr;
+  }
+  header > a:first-child,
+  .api {
+    grid-row: 1 / 3;
+  }
+  .api {
+    grid-column: 3;
+  }
+  .revision {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: start;
+    margin-left: 21px;
+    font-size: 11px;
   }
   header img {
     width: 84px;
   }
   .title {
+    align-self: end;
     font-size: 13px;
     padding-left: 10px;
     margin-left: 10px;

@@ -1,42 +1,85 @@
 # Storage mappings
 
-| Logical data                                              | XBP entry or portable directory path |
-| --------------------------------------------------------- | ------------------------------------ |
-| [Portable JSON metadata](../project/metadata.schema.json) | `builder-meta.json`                  |
-| Optional thumbnail                                        | `builder-thumbnail.<extension>`      |
-| Optional AI description                                   | `builder-ai-description.md`          |
-| Optional hash text                                        | `builder-ai-description.hash`        |
-| Type-specific content                                     | All owned paths directly at the root |
+## Cloud storage
+
+A **Cloud Project Record** stores a [Project](../project/README.md) together
+with its cloud identity and storage state. The pair `owner` and `name`
+identifies the record as `owner/name`. The record also has an `id`,
+`revision`, `visibility`, `createdAt` and `updatedAt`. These fields belong
+to the record and stay in the cloud when the project is exported.
+
+For example, Alice can export `alice/my-game` with the title `Moon Garden`.
+Bob can save the same project as `bob/garden` and keep `Moon Garden` as its
+`displayName`. The two records have independent identities and revisions.
+
+The [OpenAPI contract](../../docs/openapi.yaml) represents the record as
+`Project`. Its `type`, `displayName`, `description`, `instructions` and
+`extraSettings` fields carry [Project Metadata](../project/README.md#project-metadata).
+
+`Project.files` maps each content path to a universal URL for the file’s
+bytes. It also includes the optional AI description and hash files.
+`Project.thumbnail` holds the top-level thumbnail URL.
+
+An [embedded project](../project/README.md#embedded-projects) shares the
+parent’s cloud record. It has its own `displayName` if supplied. Its files,
+including its own metadata and optional
+thumbnail, appear under its root in the parent’s `Project.files` map.
+
+## Portable layout
+
+XBP archives and portable directories use the same paths for
+[Project Metadata](../project/README.md#project-metadata) and
+[Project Content](../project/README.md#project-content). The metadata paths
+below are reserved. Type-specific content must use distinct paths.
+
+| Logical data                                                             | XBP entry or portable directory path                                  |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Project type, display name, description, instructions and extra settings | [`builder-meta.json`](builder-meta.schema.json)                       |
+| Optional thumbnail                                                       | `builder-thumbnail.<extension>`                                       |
+| Optional AI description                                                  | `builder-ai-description.md`                                           |
+| Optional hash of the content described by the AI                         | `builder-ai-description.hash`                                         |
+| Type-specific content                                                    | Paths relative to the project root, as defined by the content format. |
+
+Each project root may contain at most one thumbnail. Its filename extension
+should match the image format.
+
+For example, in a [Game](../game/README.md) project, `main.spx` and
+`builder-meta.json` share the same directory. The stage configuration
+keeps its path `assets/index.json` in both the XBP archive and the local
+project directory.
+
+```text
+.
+├── builder-meta.json
+├── builder-thumbnail.png
+├── main.spx
+├── Hero.spx
+└── assets/
+    ├── index.json
+    └── sprites/
+        └── Hero/
+            └── index.json
+```
+
+### [builder-meta.json](builder-meta.schema.json)
+
+Each project root must contain `builder-meta.json` with an explicit `type`.
+Include optional properties such as `displayName` when present and omit
+them when absent. Omit cloud record fields such as `owner` and `name`.
+
+### Embedded projects
+
+Apply the same mapping at the embedded project’s root. For example,
+`builder-meta.json` describes the lesson and `exercise/builder-meta.json`
+describes the game when [the configured root](../playground-lesson/README.md#embedded-game-project)
+is `exercise`. Each root can have its own thumbnail, AI description and hash.
 
 ## XBP
 
-An XBP is a ZIP with the above entries and no enclosing folder. Extract the
-reserved entries before handing the remaining files to the content reader.
-Accept at most one thumbnail. Use its MIME extension when writing, with
-`jpg` as the GUI fallback. A missing metadata file or an absent or null type
-selects `game` for legacy archives. Reject other unknown types.
-Write the explicit type on every new archive. Omit absent optional properties.
-Cloud ID, owner, name, timestamps, visibility and revision are outside the
-portable JSON. An archive filename may suggest a name but cannot establish
-identity. A fresh full export contains the modeled files only.
+An XBP file is a ZIP archive containing the [portable layout](#portable-layout)
+at its root, with no enclosing directory.
 
-**Interoperability note.** The GUI archive writer accepts `extraSettings`
-when supplied, but the current Game model omits it from exported metadata.
-Preserve supplied settings when copying an archive. A missing value does
-not establish that the author deliberately cleared the settings.
+## Local directory
 
-## Local directory convention
-
-A portable directory uses the same root layout without ZIP compression.
-A content-only directory may instead be opened with an explicit type from
-the caller. For example, an existing Playground checkout can begin directly
-with `index.json` and `main_course.gox`. Do not infer a game from missing
-metadata in that case. Require an unambiguous type from metadata or the
-caller and report conflicting types. Keep a content-only directory free of
-added metadata on save unless converting to a portable project.
-
-In-place tools must distinguish owned files from unrelated files such as a
-scene README. Never replace a checkout with a fresh full export. Leave
-unaffected bytes alone, including JSON formatting. This convention defines
-the mapping for local tools. Directory watching, simultaneous writes and
-conflict handling belong to [#3793](https://github.com/goplus/builder/issues/3793).
+A local project directory follows the [portable layout](#portable-layout),
+with the directory itself serving as the project root.

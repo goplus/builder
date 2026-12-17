@@ -2,6 +2,12 @@
   "name": "@xbuilder/project-spec",
   "version": "0.0.0",
   "private": true,
+  "description": "JSON schemas, documentation and shared fixtures for XBuilder projects",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goplus/builder.git",
+    "directory": "project-spec"
+  },
   "files": [
     "*/*.schema.json",
     "tests/*.json",

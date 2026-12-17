@@ -1,13 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/goplus/builder/project-spec/spx/image.schema.json",
-  "title": "ImageResource",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/costume.schema.json",
+  "title": "Costume",
   "type": "object",
   "properties": {
-    "name": { "type": "string" },
+    "name": {
+      "description": "Costume name within this sprite.",
+      "type": "string"
+    },
     "path": {
       "type": "string",
-      "description": "Image file relative to its configuration."
+      "description": "Image file relative to the sprite directory."
     },
     "x": {
       "type": "number",
@@ -20,6 +23,10 @@
     "bitmapResolution": {
       "type": "number",
       "description": "Image pixels per logical unit."
+    },
+    "faceRight": {
+      "type": "number",
+      "description": "Orientation of the costume when facing right."
     },
     "imageWidth": { "type": "number" },
     "imageHeight": { "type": "number" }

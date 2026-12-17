@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/goplus/builder/project-spec/playground-course/video.schema.json",
+  "$id": "https://github.com/goplus/builder/project-spec/playground-lesson/video.schema.json",
   "title": "Video",
   "type": "object",
   "properties": {
@@ -23,6 +23,9 @@
       "description": "Frame height in pixels."
     }
   },
-  "required": ["path", "builder_id"],
-  "dependentRequired": { "width": ["height"], "height": ["width"] }
+  "required": ["path"],
+  "dependentRequired": {
+    "width": ["height"],
+    "height": ["width"]
+  }
 }

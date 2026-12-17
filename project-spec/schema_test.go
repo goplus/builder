@@ -61,8 +61,8 @@ func TestSchemas(t *testing.T) {
 
 	var fixture struct {
 		Guided     struct{ Config any }
-		Playground struct{ Config, ExpectedVideo any }
-		Game       struct{ ExpectedStage, ExpectedSprite any }
+		Playground struct{ Config, EmbeddedMetadata, Video any }
+		Game       struct{ ExampleStage, ExpectedSprite any }
 	}
 	data, err = tests.Fixtures.ReadFile("roundtrip.json")
 	if err != nil {
@@ -72,10 +72,11 @@ func TestSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, value := range map[string]any{
-		"guided-course/index":     fixture.Guided.Config,
-		"playground-course/index": fixture.Playground.Config,
-		"playground-course/video": fixture.Playground.ExpectedVideo,
-		"game/index":              fixture.Game.ExpectedStage,
+		"storage/builder-meta":    fixture.Playground.EmbeddedMetadata,
+		"guided-lesson/index":     fixture.Guided.Config,
+		"playground-lesson/index": fixture.Playground.Config,
+		"playground-lesson/video": fixture.Playground.Video,
+		"game/index":              fixture.Game.ExampleStage,
 		"game/sprite":             fixture.Game.ExpectedSprite,
 	} {
 		cases = append(cases, testCase{Schema: name, Value: value, Valid: true})

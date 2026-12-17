@@ -1,89 +1,113 @@
 {
   "guided": {
-    "config": { "entrypoint": "/editor/teacher/start" },
+    "config": {
+      "entrypoint": "/editor/teacher/start"
+    },
     "prompt": "Find the next step.\n"
   },
   "playground": {
     "config": {
-      "project": { "type": "spx", "root": "exercise" },
+      "project": {
+        "type": "spx",
+        "root": "exercise"
+      },
       "copilotContext": "Give hints.",
       "inEditorPath": "/simple/sprites/Hero"
     },
+    "embeddedMetadata": {
+      "type": "game",
+      "displayName": "Hero’s Journey",
+      "extraSettings": { "artStyle": "pixel-art" }
+    },
     "code": "playVideo \"intro\"\n",
     "video": {
-      "builder_id": "intro",
-      "path": "original.mp4",
-      "width": "unknown",
+      "builder_id": "vid-42",
+      "path": "clips/start.mp4",
+      "width": 640,
       "height": 360
-    },
-    "expectedVideo": { "builder_id": "intro", "path": "video.mp4" }
+    }
   },
   "game": {
     "stage": {
       "fontPreferences": ["default"],
       "zorder": ["Hero"],
-      "camera": { "on": "Hero" }
+      "camera": {
+        "on": "Hero"
+      },
+      "builder_spriteOrder": ["spr-17"],
+      "builder_soundOrder": []
     },
-    "sprite": { "builder_id": "hero", "x": 5, "costumes": [] },
+    "sprite": {
+      "builder_id": "spr-17",
+      "x": 5,
+      "costumes": []
+    },
     "editX": 42,
     "expectedSprite": {
-      "builder_id": "hero",
+      "builder_id": "spr-17",
       "x": 42,
-      "y": 0,
-      "size": 0,
-      "heading": 0,
-      "rotationStyle": "normal",
-      "physicsMode": "no",
-      "visible": false,
-      "isDraggable": false,
-      "collisionPivot": { "x": 0, "y": 0 },
-      "collisionShapeType": "none",
-      "collisionShapeParams": [],
-      "costumes": [],
-      "costumeIndex": 0,
-      "fAnimations": {},
-      "animBindings": {}
+      "costumes": []
     },
-    "expectedStage": {
+    "exampleStage": {
       "fontPreferences": ["default"],
       "zorder": ["Hero"],
-      "camera": { "on": "Hero" },
+      "camera": {
+        "on": "Hero"
+      },
       "backdrops": [],
       "backdropIndex": 0,
-      "map": { "width": 480, "height": 360, "mode": "fillRatio" },
+      "map": {
+        "width": 480,
+        "height": 360,
+        "mode": "fillRatio"
+      },
       "physics": false,
       "layerSortMode": "",
       "autoSetCollisionLayer": true,
       "audioAttenuation": 0,
       "audioMaxDistance": 768,
-      "run": { "width": 480, "height": 360 },
-      "builder_spriteOrder": ["hero"],
+      "run": {
+        "width": 480,
+        "height": 360
+      },
+      "builder_spriteOrder": ["spr-17"],
       "builder_soundOrder": [],
       "maxFPS": 60
     },
     "animation": {
       "sprite": {
         "costumes": [
-          { "builder_id": "frame", "name": "up", "path": "frame.svg" }
+          {
+            "builder_id": "img-5",
+            "name": "up",
+            "path": "frame.svg"
+          }
         ],
         "fAnimations": {
           "jump": {
             "builder_id": "motion",
-            "from": 0,
-            "to": 0,
-            "fps": 8,
-            "onStart": { "play": "jump" }
+            "frameFrom": "up",
+            "frameTo": "up",
+            "frameFps": 8,
+            "onStart": {
+              "play": "boing"
+            }
           }
         }
       },
-      "sound": { "builder_id": "effect", "path": "jump.wav" },
+      "sound": {
+        "builder_id": "snd-8",
+        "path": "spring.wav"
+      },
       "renameTo": "bounce",
       "expected": {
         "builder_id": "motion",
-        "frameFrom": "__animation_jump_up",
-        "frameTo": "__animation_jump_up",
+        "frameFrom": "up",
+        "frameTo": "up",
         "frameFps": 8,
-        "onStart": { "play": "bounce" }
+        "onStart": {
+          "play": "bounce"
+        }
       }
     }
   }
