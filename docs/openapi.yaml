@@ -5025,7 +5025,7 @@ paths:
                         settings:
                           description: Sound settings with a required non-blank description.
                           allOf:
-                            - $ref: "#/components/schemas/AIGCSoundSettings"
+                            - $ref: "#/components/schemas/AIGCSoundGenSettings"
                             - type: object
                               required:
                                 - description
@@ -5495,7 +5495,7 @@ paths:
                   then:
                     properties:
                       settings:
-                        $ref: "#/components/schemas/AIGCSoundSettings"
+                        $ref: "#/components/schemas/AIGCSoundGenSettings"
               properties:
                 assetType:
                   description: Type of asset to enrich settings for.
@@ -5542,7 +5542,7 @@ paths:
                   - $ref: "#/components/schemas/AIGCCostumeSettings"
                   - $ref: "#/components/schemas/AIGCAnimationSettings"
                   - $ref: "#/components/schemas/AIGCBackdropSettings"
-                  - $ref: "#/components/schemas/AIGCSoundSettings"
+                  - $ref: "#/components/schemas/AIGCSoundGenSettings"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -10675,6 +10675,19 @@ components:
 
     AIGCSoundSettings:
       description: Settings for generating a sound asset.
+      oneOf:
+        - $ref: "#/components/schemas/AIGCSoundGenSettings"
+        - $ref: "#/components/schemas/AIGCSpeechSettings"
+      discriminator:
+        propertyName: category
+        mapping:
+          effect: "#/components/schemas/AIGCSoundGenSettings"
+          music: "#/components/schemas/AIGCSoundGenSettings"
+          unspecified: "#/components/schemas/AIGCSoundGenSettings"
+          speech: "#/components/schemas/AIGCSpeechSettings"
+
+    AIGCSoundGenSettings:
+      description: Settings for generating a sound effect or background music asset.
       allOf:
         - $ref: "#/components/schemas/AIGCAssetBaseSettings"
         - type: object
@@ -10729,8 +10742,16 @@ components:
       description: Settings for generating character voiceover or speech audio.
       type: object
       required:
+        - category
         - text
       properties:
+        category:
+          description: Sound category.
+          type: string
+          enum:
+            - speech
+          examples:
+            - speech
         text:
           description: Speech text to synthesize (max 1000 Unicode code points).
           type: string
