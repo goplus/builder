@@ -1,5 +1,6 @@
+import { version } from '@xbuilder/project-spec/package.json'
 import { describe, expect, it } from 'vitest'
-import { anchor, base, chapters, chapterContent, fields, linkTo, markdown, schemas, slugOf } from './reference'
+import { anchor, base, chapters, chapterContent, fields, linkTo, markdown, schemas, slugOf, tag } from './reference'
 
 describe('Project specification reference', () => {
   it('loads all chapters and resolves every schema in its own directory', () => {
@@ -95,7 +96,7 @@ describe('Project specification reference', () => {
   it('separates the overview from the usage guide', () => {
     expect(chapterContent('').sections.map((s) => s.title)).toEqual(['How to read this specification'])
     expect(chapterContent('usage').sections.map((s) => s.title)).toEqual([
-      'Install this revision',
+      'Install the package',
       'Validating JSON files',
       'Conformance tests'
     ])
@@ -104,13 +105,12 @@ describe('Project specification reference', () => {
     expect(linkTo('usage', '../tests/cases.json')).toBe(base + '/usage#cases-example')
   })
 
-  it('pins both installation commands to the same spec revision', () => {
-    const sha = '0123456789abcdef0123456789abcdef01234567'
-    const guide = markdown('usage', sha)
-    expect(guide).toContain('npm install --save-exact @xbuilder/project-spec@0.0.0-g012345678')
-    expect(guide).toContain('go get github.com/goplus/builder/project-spec@012345678\n')
-    expect(guide).not.toContain('<short-sha>')
-    expect(markdown('usage', '')).toContain('@<short-sha>')
+  it('uses the package version for installation and source links', () => {
+    const guide = markdown('usage')
+    expect(tag).toBe(`project-spec/v${version}`)
+    expect(guide).toContain(`npm install --save-exact @xbuilder/project-spec@${version}\n`)
+    expect(guide).toContain(`go get github.com/goplus/builder/project-spec@v${version}\n`)
+    expect(linkTo('game', '../../docs/example')).toBe(`https://github.com/goplus/builder/blob/${tag}/docs/example`)
   })
 
   it('inherits SPX optional fields without imposing editor defaults', () => {

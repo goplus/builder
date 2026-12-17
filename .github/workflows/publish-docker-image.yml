@@ -18,12 +18,6 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@v7
-        with:
-          fetch-depth: ${{ matrix.name == 'Builder' && '0' || '1' }}
-      - name: Get project specification revision
-        if: matrix.name == 'Builder'
-        id: spec
-        run: echo "revision=$(bash gui/build/project-spec-revision.sh)" >> "$GITHUB_OUTPUT"
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
       - name: Log in to GitHub Container Registry
@@ -39,7 +33,6 @@ jobs:
           file: ${{ matrix.dockerfile }}
           build-args: |
             VITE_MODE=staging
-            PROJECT_SPEC_REVISION=${{ steps.spec.outputs.revision }}
           provenance: false
           sbom: false
           push: ${{ github.event_name == 'push' && github.ref_name == 'dev' }}
