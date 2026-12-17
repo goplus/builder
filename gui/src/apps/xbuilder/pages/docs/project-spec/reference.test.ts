@@ -173,6 +173,20 @@ describe('Project specification reference', () => {
     expect(JSON.parse(example.code)).toMatchObject({ type: 'game', extraSettings: { artStyle: 'pixel-art' } })
   })
 
+  it('reads standalone examples from Markdown without leaving duplicate links in the text', () => {
+    const sections = chapterContent('spx').sections
+    for (const [id, name, value] of [
+      ['backdrop', 'backdrops[0]', 'Sky'],
+      ['costume', 'costumes[0]', 'idle'],
+      ['monitor', 'zorder[0]', 'Score']
+    ]) {
+      const section = sections.find((s) => s.id === id)!
+      expect(section.body).not.toContain('[Example:')
+      expect(section.examples[0].name).toBe(name)
+      expect(JSON.parse(section.examples[0].code).name).toBe(value)
+    }
+  })
+
   it('shows short file examples in their own sections', () => {
     const sections = chapterContent('guided-lesson').sections.filter((s) => s.depth === 3)
     expect(sections.map((s) => s.title)).toEqual(['index.json', 'prompt.md'])
@@ -185,7 +199,7 @@ describe('Project specification reference', () => {
   it('keeps test data in the usage guide and the animation example with the sprite', () => {
     const tests = chapterContent('usage').sections.find((s) => s.id === 'conformance-tests')!
     expect(tests.examples.map((e) => e.name)).toEqual(['cases.json', 'roundtrip.json'])
-    expect(tests.examples.every((e) => !e.open)).toBe(true)
+    expect(tests.examples.every((e) => e.testData && !e.open)).toBe(true)
     const sprite = chapterContent('game').sections.find((s) => s.id === 'sprite')!
     expect(sprite.examples[0].open).toBe(true)
     expect(JSON.parse(sprite.examples[1].code)).toEqual(JSON.parse(tests.examples[1].code).game.animation.expected)

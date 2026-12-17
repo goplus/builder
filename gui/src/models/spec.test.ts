@@ -3,7 +3,6 @@ import { createRequire } from 'node:module'
 import { dirname, sep } from 'node:path'
 import { Ajv2020 } from 'ajv/dist/2020'
 import { describe, expect, it } from 'vitest'
-import cases from '@xbuilder/project-spec/tests/cases.json'
 import { game, guided, playground } from '@xbuilder/project-spec/tests/roundtrip.json'
 import { ProjectType } from '@/apis/project'
 import { filename, resolve } from '@/utils/path'
@@ -22,9 +21,9 @@ for (const path of globSync('*/*.schema.json', { cwd: root })) {
   ajv.addSchema(schema, path.split(sep).join('/').replace('.schema.json', ''))
 }
 
-function check(schema: string, value: unknown, valid = true) {
+function check(schema: string, value: unknown) {
   const result = ajv.validate(schema, value)
-  expect(result, ajv.errorsText()).toBe(valid)
+  expect(result, ajv.errorsText()).toBe(true)
 }
 
 function gameFiles(prefix: string): Files {
@@ -41,13 +40,9 @@ async function checkGame(files: Files, prefix: string) {
   const sprite = await toConfig(files[prefix + 'assets/sprites/Hero/index.json']!)
   check('game/sprite', sprite)
   expect(sprite).toMatchObject(game.expectedSprite)
-  check('game/sprite', { ...game.expectedSprite, x: 'bad' }, false)
-  check('game/sprite', { ...game.expectedSprite, builder_id: 1 }, false)
 }
 
 describe('Project specification', () => {
-  it.each(cases)('checks $schema case %#', ({ schema, value, valid }) => check(schema, value, valid))
-
   it('exports a legacy monitor as a complete SPX and Game widget', () => {
     const monitor = Monitor.load({ type: 'monitor', name: 'Score', mode: 1, val: 'getVar:score' })
     const record = monitor.export()

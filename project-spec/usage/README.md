@@ -78,3 +78,7 @@ for the following scenarios.
   retains its own type (`game`), display name and art style. Check that the
   video named `intro` retains its ID and dimensions and that its `path`
   resolves to the original video data.
+
+[Test data: cases.json](../tests/cases.json)
+
+[Test data: roundtrip.json](../tests/roundtrip.json)

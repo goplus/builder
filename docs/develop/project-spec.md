@@ -13,16 +13,30 @@ the same directory, for example `### [Stage](index.schema.json)`, to include
 its field table after the section text. The schema filename supplies the
 section anchor. Plain headings such as `## prompt.md` use the lowercase
 title with periods removed and spaces replaced by hyphens. The [reader](../../gui/src/apps/xbuilder/pages/docs/project-spec/reference.ts)
-associates examples with these anchors using the shared test data.
+displays standalone example links at the end of a section below its field table.
+Put each link in its own paragraph. A JSON Pointer fragment selects a value
+from a shared fixture. For example, the Guided Lesson chapter uses
+
+```md
+[Example: index.json](../tests/roundtrip.json#/guided/config)
+```
+
+For a standalone JSON example, use a path such as
+`[Example: backdrops[0]](../examples/spx/backdrop.json)`. Each file under
+`examples/<chapter>/<name>.json` is checked against
+`<chapter>/<name>.schema.json`. Use the label prefix `Test data: ` for
+whole conformance fixtures in the usage guide.
 
 When adding a project type, document its content root, layout and compatibility
 rules, register its type in [portable metadata](../../project-spec/storage/builder-meta.schema.json)
 and add shared test cases. If SPX moves to a separate repository, pin its
 revision and include its schemas for offline validation.
 
-Run `go test ./...` in `project-spec/` and
-`pnpm exec vitest run src/models/spec.test.ts` in `gui/`. Both suites use the
-[shared cases](../../project-spec/tests/cases.json).
+Run `pnpm test` and `go test ./...` in `project-spec/` to check the
+[shared cases](../../project-spec/tests/cases.json) in JavaScript and Go.
+In `gui/`, run `pnpm exec vitest run src/models/spec.test.ts` to check model
+exports and `pnpm exec vitest run src/apps/xbuilder/pages/docs/project-spec/reference.test.ts`
+to check the reader.
 
 ## Publishing
 

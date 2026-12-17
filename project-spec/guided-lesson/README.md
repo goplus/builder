@@ -23,7 +23,11 @@ The lesson configuration specifies the learner’s starting page. The
 `entrypoint` field holds the XBuilder route to that page. If the route
 opens another project, that project remains separate from the lesson.
 
+[Example: index.json](../tests/roundtrip.json#/guided/config)
+
 ### prompt.md
 
 This file contains the author’s instructions for Copilot. The prompt
 includes all Markdown formatting, line breaks and any trailing newline.
+
+[Example: prompt.md](../tests/roundtrip.json#/guided/prompt)
