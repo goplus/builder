@@ -64,12 +64,50 @@ export type BackdropSettings = {
   referenceImageUrl: UniversalUrl | null
 }
 
+export type SoundGenCategory = 'effect' | 'music' | 'unspecified'
+
+export type SoundGenSettings = {
+  name?: string
+  description: string
+  category?: SoundGenCategory
+  /** Target duration in milliseconds (effect: 1000-10000, music: 5000-30000, unspecified: 1000-30000). */
+  duration?: number
+}
+
+export type SpeechVoice =
+  | 'deep-male'
+  | 'sunny-youth'
+  | 'crisp-youth'
+  | 'steady-uncle'
+  | 'gentle-female'
+  | 'lively-female'
+  | 'warm-female'
+  | 'sweet-girl'
+  | 'playful-boy'
+  | 'sweet-child'
+  | 'sunny-boy'
+  | 'lively-kid'
+
+export type SpeechTone = 'happy' | 'angry' | 'sad' | 'calm'
+
+export type SpeechSettings = {
+  category: 'speech'
+  text: string
+  voice?: SpeechVoice
+  speed?: number
+  tone?: SpeechTone
+}
+
+export type SoundSettings = SoundGenSettings | SpeechSettings
+
 export const enum TaskType {
   RemoveBackground = 'removeBackground',
   GenerateCostume = 'generateCostume',
   GenerateAnimationVideo = 'generateAnimationVideo',
   ExtractVideoFrames = 'extractVideoFrames',
-  GenerateBackdrop = 'generateBackdrop'
+  GenerateBackdrop = 'generateBackdrop',
+  GenerateSound = 'generateSound',
+  GenerateSpeech = 'generateSpeech'
 }
 
 export const enum TaskStatus {
@@ -119,12 +157,22 @@ export type TaskResultGenerateBackdrop = {
   imageUrls: UniversalUrl[]
 }
 
+export type TaskResultGenerateSound = {
+  audioUrls: UniversalUrl[]
+}
+
+export type TaskResultGenerateSpeech = {
+  audioUrl: UniversalUrl
+}
+
 export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskResultRemoveBackground
   [TaskType.GenerateCostume]: TaskResultGenerateCostume
   [TaskType.GenerateAnimationVideo]: TaskResultGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskResultExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskResultGenerateBackdrop
+  [TaskType.GenerateSound]: TaskResultGenerateSound
+  [TaskType.GenerateSpeech]: TaskResultGenerateSpeech
 }[T]
 
 export type Task<T extends TaskType = TaskType> = {
@@ -173,12 +221,24 @@ export type TaskParamsGenerateBackdrop = {
   n: number
 }
 
+export type TaskParamsGenerateSound = {
+  settings: SoundGenSettings
+  /** Number of sound audio files to generate. Defaults to 1. */
+  n?: number
+}
+
+export type TaskParamsGenerateSpeech = {
+  settings: SpeechSettings
+}
+
 export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskParamsRemoveBackground
   [TaskType.GenerateCostume]: TaskParamsGenerateCostume
   [TaskType.GenerateAnimationVideo]: TaskParamsGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskParamsExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskParamsGenerateBackdrop
+  [TaskType.GenerateSound]: TaskParamsGenerateSound
+  [TaskType.GenerateSpeech]: TaskParamsGenerateSpeech
 }[T]
 
 export function createTask<T extends TaskType>(type: T, params: TaskParams<T>, signal?: AbortSignal): Promise<Task<T>> {
@@ -259,7 +319,8 @@ export const enum AIGCAssetType {
   Sprite = 'sprite',
   Costume = 'costume',
   Animation = 'animation',
-  Backdrop = 'backdrop'
+  Backdrop = 'backdrop',
+  Sound = 'sound'
 }
 
 export type Lang = 'en' | 'zh'
@@ -267,13 +328,18 @@ export type Lang = 'en' | 'zh'
 export type EnrichAssetSettingsParams = {
   assetType: AIGCAssetType
   input: string
-  settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings
+  settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings | SoundGenSettings
   spriteSettings?: SpriteSettings
   projectSettings?: ProjectSettings
   lang?: Lang
 }
 
-export type EnrichAssetSettingsResult = SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings
+export type EnrichAssetSettingsResult =
+  | SpriteSettings
+  | CostumeSettings
+  | AnimationSettings
+  | BackdropSettings
+  | SoundGenSettings
 
 export function enrichAssetSettings(
   params: EnrichAssetSettingsParams,
@@ -381,4 +447,23 @@ export function enrichSpriteSettings(
     },
     signal
   ) as Promise<SpriteSettings>
+}
+
+export function enrichSoundSettings(
+  input: string,
+  settings?: SoundGenSettings,
+  projectSettings?: ProjectSettings,
+  lang?: Lang,
+  signal?: AbortSignal
+): Promise<SoundGenSettings> {
+  return enrichAssetSettings(
+    {
+      assetType: AIGCAssetType.Sound,
+      input,
+      settings,
+      projectSettings,
+      lang
+    },
+    signal
+  ) as Promise<SoundGenSettings>
 }

@@ -10,6 +10,7 @@ import {
   type BackdropSettings,
   type CostumeSettings,
   type ProjectSettings,
+  type SoundGenSettings,
   type SpriteContentSettings,
   type SpriteSettings,
   type Task,
@@ -44,6 +45,7 @@ type MockableMethod =
   | 'enrichCostumeSettings'
   | 'enrichAnimationSettings'
   | 'enrichSpriteSettings'
+  | 'enrichSoundSettings'
   | 'generateSpriteContentSettings'
   | 'createTask'
   | 'getTask'
@@ -93,6 +95,8 @@ export class MockAigcApis {
     vi.mocked(aigcApis.enrichAnimationSettings).mockImplementation(this.enrichAnimationSettings)
     this.enrichSpriteSettings = vi.fn(this.enrichSpriteSettings.bind(this))
     vi.mocked(aigcApis.enrichSpriteSettings).mockImplementation(this.enrichSpriteSettings)
+    this.enrichSoundSettings = vi.fn(this.enrichSoundSettings.bind(this))
+    vi.mocked(aigcApis.enrichSoundSettings).mockImplementation(this.enrichSoundSettings)
     this.generateSpriteContentSettings = vi.fn(this.generateSpriteContentSettings.bind(this))
     vi.mocked(aigcApis.generateSpriteContentSettings).mockImplementation(this.generateSpriteContentSettings)
     // `as` preserve the generic method signature because vi.fn widens it to Task<TaskType>.
@@ -180,6 +184,16 @@ export class MockAigcApis {
   ): Promise<SpriteSettings> {
     this.checkAndThrowError('enrichSpriteSettings')
     return this.enrichAssetSettings(AIGCAssetType.Sprite, input, settings) as SpriteSettings
+  }
+
+  async enrichSoundSettings(
+    input: string,
+    settings?: SoundGenSettings,
+    _projectSettings?: ProjectSettings,
+    _lang?: aigcApis.Lang
+  ): Promise<SoundGenSettings> {
+    this.checkAndThrowError('enrichSoundSettings')
+    return this.enrichAssetSettings(AIGCAssetType.Sound, input, settings) as SoundGenSettings
   }
 
   async generateSpriteContentSettings(settings: SpriteSettings, _lang?: aigcApis.Lang): Promise<SpriteContentSettings> {
@@ -470,6 +484,21 @@ export class MockAigcApis {
           imageUrls: this.range(p.n).map((i) => this.url(`backdrop-${name}-${i + 1}.webp`))
         } as TaskResult<T>
       }
+      case TaskType.GenerateSound: {
+        const p = params as TaskParams<TaskType.GenerateSound>
+        const name = this.sanitize(p.settings.name ?? p.settings.description)
+        const count = p.n ?? 1
+        return {
+          audioUrls: this.range(count).map((i) => this.url(`sound-${name}-${i + 1}.mp3`))
+        } as TaskResult<T>
+      }
+      case TaskType.GenerateSpeech: {
+        const p = params as TaskParams<TaskType.GenerateSpeech>
+        const name = this.sanitize(p.settings.text)
+        return {
+          audioUrl: this.url(`speech-${name}.mp3`)
+        } as TaskResult<T>
+      }
       default:
         throw new Error(`unsupported task type: ${type as string}`)
     }
@@ -478,13 +507,28 @@ export class MockAigcApis {
   private enrichAssetSettings(
     assetType: AIGCAssetType,
     input: string,
-    settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings
+    settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings | SoundGenSettings
   ) {
     const fallbackName = this.defaultName(assetType)
     const name = settings?.name == null || settings.name.trim() === '' ? fallbackName : settings.name
     const description = input.trim() !== '' ? `Enriched description for ${input}` : settings?.description ?? ''
-    const artStyle = settings?.artStyle ?? ArtStyle.Unspecified
-    const perspective = settings?.perspective ?? Perspective.Unspecified
+    if (assetType === AIGCAssetType.Sound) {
+      const soundSettings = settings as SoundGenSettings | undefined
+      return {
+        name,
+        description,
+        category: soundSettings?.category ?? 'unspecified',
+        ...(soundSettings?.duration != null ? { duration: soundSettings.duration } : {})
+      } satisfies SoundGenSettings
+    }
+    const graphicSettings = settings as
+      | SpriteSettings
+      | CostumeSettings
+      | AnimationSettings
+      | BackdropSettings
+      | undefined
+    const artStyle = graphicSettings?.artStyle ?? ArtStyle.Unspecified
+    const perspective = graphicSettings?.perspective ?? Perspective.Unspecified
     if (assetType === AIGCAssetType.Sprite) {
       return {
         name,
@@ -528,6 +572,7 @@ export class MockAigcApis {
     if (type === AIGCAssetType.Sprite) return 'EnrichedSprite'
     if (type === AIGCAssetType.Costume) return 'enriched-costume'
     if (type === AIGCAssetType.Animation) return 'enriched-animation'
+    if (type === AIGCAssetType.Sound) return 'enriched-sound'
     return 'enriched-backdrop'
   }
 

@@ -39,6 +39,12 @@
           <UIMenuItem v-radar="{ name: 'record-sound', desc: 'Click to record a new sound' }" @click="handleRecord">
             {{ $t({ en: 'Record', zh: '录音' }) }}
           </UIMenuItem>
+          <UIMenuItem
+            v-radar="{ name: 'generate-sound', desc: 'Click to generate sound with AI' }"
+            @click="handleGenerate"
+          >
+            {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
+          </UIMenuItem>
         </UIMenu>
       </UIDropdown>
     </ul>
@@ -101,7 +107,12 @@ import {
 } from '@/components/ui'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SoundItem from '@/components/editor/game/stage/sound/SoundItem.vue'
-import { useAddAssetFromLibrary, useAddSoundFromLocalFile, useAddSoundByRecording } from '@/components/asset'
+import {
+  useAddAssetFromLibrary,
+  useAddSoundByGen,
+  useAddSoundByRecording,
+  useAddSoundFromLocalFile
+} from '@/components/asset'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 
@@ -157,6 +168,15 @@ const handleRecord = useMessageHandle(
     selected.value = sound.id
   },
   { en: 'Failed to record sound', zh: '录音失败' }
+).fn
+
+const addSoundByGen = useAddSoundByGen()
+const handleGenerate = useMessageHandle(
+  async () => {
+    const sound = await addSoundByGen(editorCtx.project)
+    selected.value = sound.id
+  },
+  { en: 'Failed to generate sound', zh: '生成声音失败' }
 ).fn
 
 async function handleConfirm() {
