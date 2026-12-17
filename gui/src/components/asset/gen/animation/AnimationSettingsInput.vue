@@ -1,16 +1,17 @@
 <script lang="ts" setup>
-import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
-import { useEnsureSignedIn } from '@/utils/user'
+import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
+import { enrichAnimationSettings } from '@/apis/aigc'
 import type { GameProject } from '@/models/game/project'
-import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import { getProjectSettings, getSpriteSettings } from '@/models/game/gen/common'
+import type { AnimationGen, AnimationGenSubmitInput } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
 import SettingsInput from '../common/SettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
+import { useGenSettingsDraft } from '../common/use-gen-settings-draft'
 import AnimationLoopModeInput from './AnimationLoopModeInput.vue'
 
 const props = withDefaults(
@@ -18,7 +19,7 @@ const props = withDefaults(
     gen: AnimationGen
     project: GameProject
     submitType?: 'primary' | 'secondary'
-    generate?: (() => Promise<void>) | null
+    generate?: ((input: AnimationGenSubmitInput) => Promise<void>) | null
   }>(),
   {
     submitType: 'primary',
@@ -27,45 +28,57 @@ const props = withDefaults(
 )
 
 const i18n = useI18n()
-const ensureSignedIn = useEnsureSignedIn()
-const readonly = computed(() => props.gen.result != null)
-const isGenerating = computed(() => props.gen.generateVideoState.status === 'running')
-const isFinishing = computed(() => props.gen.finishState.status === 'running')
-const disabled = computed(() => isGenerating.value || isFinishing.value)
-const handleEnrich = useMessageHandle(
-  async () => {
-    const gen = props.gen
-    await ensureSignedIn()
-    return gen.enrich(props.project, i18n.lang.value)
+
+const {
+  draft,
+  referenceSelection,
+  readonly,
+  isGenerating,
+  isEnriching,
+  disabled,
+  submitDisabled,
+  submitText,
+  handleEnrich,
+  handleGenerate
+} = useGenSettingsDraft({
+  gen: () => props.gen,
+  generateState: (gen) => gen.generateVideoState,
+  initialDraft: () => ({
+    description: '',
+    artStyle: ArtStyle.Unspecified,
+    perspective: Perspective.Unspecified,
+    loopMode: AnimationLoopMode.NonLoopable
+  }),
+  syncDraft: (gen, d) => {
+    d.description = gen.settings.description
+    d.artStyle = gen.settings.artStyle
+    d.perspective = gen.settings.perspective
+    d.loopMode = gen.settings.loopMode
   },
-  {
+  enrich: async (gen, sprite, d, signal) => {
+    const enriched = await enrichAnimationSettings(
+      d.description,
+      { ...gen.settings, ...d },
+      getSpriteSettings(sprite),
+      getProjectSettings(props.project),
+      i18n.lang.value,
+      signal
+    )
+    if (signal.aborted) return
+    d.description = enriched.description
+    d.artStyle = enriched.artStyle
+    d.perspective = enriched.perspective
+    d.loopMode = enriched.loopMode
+  },
+  enrichErrorMessage: {
     en: 'Failed to enrich animation details',
     zh: '丰富动画细节失败'
-  }
-).fn
-const handleGenerate = useMessageHandle(
-  async () => {
-    const gen = props.gen
-    await ensureSignedIn()
-    try {
-      await (props.generate != null ? props.generate() : gen.startGenerateVideo())
-    } catch (err) {
-      // `gen.generateVideoState` already renders an inline failure state.
-      if (gen.generateVideoState.status === 'failed') return
-      throw err
-    }
   },
-  {
+  generate: (gen, input) => (props.generate != null ? props.generate(input) : gen.startGenerateVideo(input)),
+  generateErrorMessage: {
     en: 'Failed to generate animation',
     zh: '生成动画失败'
   }
-).fn
-const submitDisabled = computed(
-  () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
-)
-const submitText = computed(() => {
-  if (props.gen.generateVideoState.status === 'initial') return { en: 'Generate', zh: '生成' }
-  return { en: 'Regenerate', zh: '重新生成' }
 })
 </script>
 
@@ -75,26 +88,26 @@ const submitText = computed(() => {
       name: 'animation-generation-settings',
       desc: 'Enter an animation description, or enrich details to generate an animation'
     }"
-    :description="gen.settings.description"
-    :enriching="gen.enrichState.status === 'running'"
+    :description="draft.description"
+    :enriching="isEnriching"
     :readonly="readonly"
     :disabled="disabled"
-    @update:description="gen.setSettings({ description: $event })"
+    @update:description="draft.description = $event"
     @enrich="handleEnrich"
   >
     <template #extra>
       <ReferenceImageInput
         :key="gen.id"
         :costumes="gen.sprite?.costumes ?? []"
-        :selection="gen.referenceImageSelection"
+        :selection="referenceSelection"
         :fallback-costume-id="gen.sprite?.defaultCostume?.id ?? null"
         :clearable="false"
         :validate="validateAnimationReferenceImage"
-        @update:selection="gen.setReferenceImageSelection($event)"
+        @update:selection="referenceSelection = $event"
       />
-      <ArtStyleInput :value="gen.settings.artStyle" @update:value="gen.setSettings({ artStyle: $event })" />
-      <PerspectiveInput :value="gen.settings.perspective" @update:value="gen.setSettings({ perspective: $event })" />
-      <AnimationLoopModeInput :value="gen.settings.loopMode" @update:value="gen.setSettings({ loopMode: $event })" />
+      <ArtStyleInput :value="draft.artStyle" @update:value="draft.artStyle = $event" />
+      <PerspectiveInput :value="draft.perspective" @update:value="draft.perspective = $event" />
+      <AnimationLoopModeInput :value="draft.loopMode" @update:value="draft.loopMode = $event" />
     </template>
     <template #submit>
       <UIButton

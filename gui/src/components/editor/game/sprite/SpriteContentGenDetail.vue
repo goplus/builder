@@ -9,6 +9,10 @@ const maxPreviewWidth = 640
 const previewHorizontalPadding = 48
 const minPreviewSize = 80
 const minAnimationPreviewWidth = 320
+const updateFramesConfigAction = {
+  name: { en: 'Update animation frames', zh: '调整动画帧范围' },
+  mergeable: true
+}
 
 /** Keeps the reference costume's pivot offset from its image center on the generated content. */
 function alignPivot(content: Costume | Animation, reference: Costume, referenceSize: Size) {
@@ -24,8 +28,8 @@ import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
-import { AnimationGen } from '@/models/game/gen/animation-gen'
-import { CostumeGen } from '@/models/game/gen/costume-gen'
+import { AnimationGen, type AnimationGenSubmitInput, type FramesConfig } from '@/models/game/gen/animation-gen'
+import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
 import { Sprite } from '@/models/game/sprite'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
@@ -59,10 +63,12 @@ const [image, loadingImage] = useRenderableImage(() => {
   return (current.referenceCostume ?? current.sprite?.defaultCostume)?.img ?? null
 })
 const videoReady = ref(false)
+const defaultFramesConfig = ref<FramesConfig | null>(null)
 watch(
   () => (props.gen instanceof CostumeGen ? null : props.gen.video),
   () => {
     videoReady.value = false
+    defaultFramesConfig.value = null
   }
 )
 const animationLoadingMounted = ref(false)
@@ -132,16 +138,36 @@ function assertGenActive(spriteId: string | null, target: CostumeGen | Animation
   if (currentGen !== target) throw new Cancelled('Generation removed')
 }
 
-function handleGenerate() {
+function handleGenerateCostume(input: CostumeGenSubmitInput) {
   const current = props.gen
-  const action = {
-    name:
-      current instanceof CostumeGen
-        ? { en: 'Generate costume', zh: '生成造型' }
-        : { en: 'Generate animation', zh: '生成动画' }
-  }
-  return editorCtx.state.history.doAction(action, () =>
-    current instanceof CostumeGen ? current.startGenerate() : current.startGenerateVideo()
+  if (!(current instanceof CostumeGen)) return Promise.resolve()
+  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
+  return current.startGenerate(input, (commit) =>
+    editorCtx.state.history.doAction({ name: { en: 'Generate costume', zh: '生成造型' } }, commit, () =>
+      assertGenActive(spriteId, current)
+    )
+  )
+}
+
+function handleGenerateAnimation(input: AnimationGenSubmitInput) {
+  const current = props.gen
+  if (!(current instanceof AnimationGen)) return Promise.resolve()
+  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
+  return current.startGenerateVideo(input, (commit) =>
+    editorCtx.state.history.doAction({ name: { en: 'Generate animation', zh: '生成动画' } }, commit, () =>
+      assertGenActive(spriteId, current)
+    )
+  )
+}
+
+function handleUpdateFramesConfig(config: FramesConfig) {
+  const current = props.gen
+  if (!(current instanceof AnimationGen)) return
+  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
+  void editorCtx.state.history.doAction(
+    updateFramesConfigAction,
+    () => current.setFramesConfig(config),
+    () => assertGenActive(spriteId, current)
   )
 }
 
@@ -150,8 +176,10 @@ async function finishGen(target: CostumeGen | AnimationGen) {
   const spriteId = target.parent.id
   const id = target.id
   const reference = target.versionReferenceCostume
+  const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
-  const resource = target.result ?? (await target.finish(id))
+  const resource =
+    target.result ?? (target instanceof AnimationGen ? await target.finish(id, framesConfig) : await target.finish(id))
   try {
     // Measure outside the history lock so that undo stays available while the image loads.
     const referenceSize = reference == null ? null : await reference.getSize()
@@ -234,8 +262,11 @@ const discard = useMessageHandle(async () => {
   )
 }).fn
 
+const effectiveFramesConfig = computed(() =>
+  props.gen instanceof AnimationGen ? props.gen.framesConfig ?? defaultFramesConfig.value : null
+)
 const canFinish = computed(
-  () => props.gen.hasMedia && (props.gen instanceof CostumeGen || props.gen.framesConfig != null)
+  () => props.gen.hasMedia && (props.gen instanceof CostumeGen || effectiveFramesConfig.value != null)
 )
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
@@ -244,8 +275,8 @@ const versionLabel = computed(() => {
     ? { en: 'Not generated', zh: '未生成' }
     : { en: `Version ${props.gen.versionIndex + 1}`, zh: `第 ${props.gen.versionIndex + 1} 版` }
 })
-const backToCurrentVersion = computed(() =>
-  props.gen.versionIndex >= 0 ? () => props.gen.selectVersion(props.gen.versionIndex) : null
+const backToPreviousVersion = computed(() =>
+  props.gen.canGoPreviousVersion ? () => props.gen.previousVersion() : null
 )
 </script>
 
@@ -270,7 +301,7 @@ const backToCurrentVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="gen.busy || finishing || (gen.hasMedia && gen.versionIndex <= 0)"
+                :disabled="!gen.canGoPreviousVersion || finishing"
                 @click="gen.previousVersion()"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4" /></template>
@@ -321,7 +352,7 @@ const backToCurrentVersion = computed(() =>
     </div>
     <div ref="preview" class="flex w-full min-h-36 flex-[1_1_0] items-center justify-center">
       <div class="relative overflow-hidden rounded-md" :style="previewStyle">
-        <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToCurrentVersion" />
+        <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToPreviousVersion" />
         <template v-else>
           <template v-if="gen instanceof CostumeGen && gen.image != null">
             <UIImg class="h-full w-full bg-white" :src="image?.src ?? null" :loading="loadingImage" />
@@ -333,14 +364,15 @@ const backToCurrentVersion = computed(() =>
           </template>
           <AnimationVideoPreview
             v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
-            :key="`${gen.id}:${gen.versionIndex}:${gen.versions.length}`"
+            :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
             controls-below
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"
             :video="gen.video"
             :frames-config="gen.framesConfig"
             @ready="videoReady = true"
-            @update:frames-config="gen.setFramesConfig($event)"
+            @default-frames-config="defaultFramesConfig = $event"
+            @update:frames-config="handleUpdateFramesConfig($event)"
           />
           <UIEmpty v-else-if="phase.status === 'initial' || phase.status === 'failed'" size="large" img="box">
             <template #default />
@@ -395,14 +427,14 @@ const backToCurrentVersion = computed(() =>
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :generate="handleGenerate"
+        :generate="handleGenerateCostume"
       />
       <AnimationSettingsInput
         v-else
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :generate="handleGenerate"
+        :generate="handleGenerateAnimation"
       />
     </div>
   </div>

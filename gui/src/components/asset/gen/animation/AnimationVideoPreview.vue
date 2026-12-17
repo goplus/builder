@@ -159,6 +159,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   ready: []
+  defaultFramesConfig: [FramesConfig]
   'update:framesConfig': [FramesConfig]
 }>()
 
@@ -195,11 +196,10 @@ function notifyFramesConfigChanged() {
 }
 
 const playingRange = computed<PlayRange | null>(() => {
-  if (props.framesConfig == null) return null
-  const { startTime = 0, duration } = props.framesConfig
+  if (cutEndRef.value <= cutStartRef.value) return null
   return {
-    start: startTime,
-    end: startTime + duration
+    start: cutStartRef.value,
+    end: cutEndRef.value
   }
 })
 
@@ -214,21 +214,28 @@ const progress = computed(() => {
   return (currentTime.value - cutStartRef.value) / total
 })
 
+function syncCutRange(duration: number, config: FramesConfig | null) {
+  if (config != null) {
+    const startTime = config.startTime ?? 0
+    cutStartRef.value = clamp(startTime, 0, duration)
+    cutEndRef.value = clamp(cutStartRef.value + config.duration, cutStartRef.value, duration)
+  } else {
+    cutStartRef.value = 0
+    cutEndRef.value = duration
+  }
+}
+
 watch(
   [videoDurationRef, () => props.framesConfig],
   ([newDuration, config]) => {
     if (newDuration == null || newDuration <= 0) return
-    if (config != null) {
-      const startTime = config.startTime ?? 0
-      cutStartRef.value = clamp(startTime, 0, newDuration)
-      cutEndRef.value = clamp(cutStartRef.value + config.duration, cutStartRef.value, newDuration)
-      if (cutStartRef.value !== startTime || cutEndRef.value - cutStartRef.value !== config.duration) {
-        notifyFramesConfigChanged()
-      }
-    } else if (cutEndRef.value === 0) {
-      cutStartRef.value = 0
-      cutEndRef.value = newDuration
-      notifyFramesConfigChanged()
+    syncCutRange(newDuration, config)
+    if (config == null) {
+      emit('defaultFramesConfig', {
+        startTime: 0,
+        duration: newDuration,
+        interval: frameInterval.value
+      })
     }
   },
   { immediate: true }
@@ -295,10 +302,13 @@ watch(
       const interruptedDrag = draggingRef.value
       stop()
       stopDragging()
-      if (interruptedDrag != null && interruptedDrag.target !== 'preview' && props.framesConfig != null) {
-        const startTime = props.framesConfig.startTime ?? 0
-        cutStartRef.value = startTime
-        cutEndRef.value = startTime + props.framesConfig.duration
+      if (
+        interruptedDrag != null &&
+        interruptedDrag.target !== 'preview' &&
+        videoDurationRef.value != null &&
+        videoDurationRef.value > 0
+      ) {
+        syncCutRange(videoDurationRef.value, props.framesConfig)
       }
     }
   }

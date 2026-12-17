@@ -163,7 +163,6 @@ export type SpriteExportLoadOptions = {
   includeId?: boolean
   includeCode?: boolean
   includeAssetMetadata?: boolean
-  includeGens?: boolean
 }
 
 export class Sprite extends Disposable {
@@ -780,7 +779,7 @@ export class Sprite extends Disposable {
     includeAssetMetadata = true,
     includeGens = false,
     sounds
-  }: SpriteExportLoadOptions): Files {
+  }: SpriteExportLoadOptions & { includeGens?: boolean }): Files {
     const assetPath = getSpriteAssetPath(this.name)
     const costumeConfigs: RawCostumeConfig[] = []
     const files: Files = {}

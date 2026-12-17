@@ -27,7 +27,7 @@ const emit = defineEmits<{
   remove: []
 }>()
 
-const [url, imageLoading] = useRenderableImageUrl(() => props.gen.image)
+const [url, imageLoading] = useRenderableImageUrl(() => props.gen.result?.img)
 
 const isLoading = computed(() => props.gen.busy || imageLoading.value)
 const highlight = computed(() => props.gen.generateState.status === 'finished')

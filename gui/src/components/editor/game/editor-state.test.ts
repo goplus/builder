@@ -769,7 +769,7 @@ describe('EditorState', () => {
     })
 
     it.each([makeSignedInUser('other-user'), null])(
-      'loads persisted sprite resource generations for non-owners without marking dirty and retries with a new task',
+      'loads persisted sprite content generations for non-owners without marking dirty and retries with a new task',
       async (viewer) => {
         vi.useRealTimers()
         const aigcMock = setupAigcMock()
@@ -790,6 +790,7 @@ describe('EditorState', () => {
           const [firstTaskId] = [...aigcMock.tasks.keys()]
           const persistedFiles = source.exportFiles()
           sourceEditor.dispose()
+          source.dispose()
 
           injectTaskNotFound(aigcMock)
           const cloudHelpers: editing.CloudHelpers = {

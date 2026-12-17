@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
-import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import type { AnimationGen, FramesConfig } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
 import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
@@ -22,9 +22,12 @@ const handleRenameAnimation = useMessageHandle(() => renameAnimation(props.gen),
   zh: '重命名动画失败'
 }).fn
 
+const defaultFramesConfig = ref<FramesConfig | null>(null)
+const effectiveFramesConfig = computed(() => props.gen.framesConfig ?? defaultFramesConfig.value)
+
 const canSaveAnimation = computed(() => {
-  const { video, framesConfig, result } = props.gen
-  return video != null && framesConfig != null && result == null
+  const { video, result } = props.gen
+  return video != null && effectiveFramesConfig.value != null && result == null
 })
 
 const savingAnimation = computed(() => {
@@ -34,7 +37,7 @@ const savingAnimation = computed(() => {
 
 async function handleSaveAnimation() {
   const gen = props.gen
-  await gen.finish()
+  await gen.finish(undefined, effectiveFramesConfig.value)
 }
 
 function handleSaveErrorBack() {
@@ -53,6 +56,7 @@ watch(
   () => props.gen.video,
   () => {
     videoReady.value = false
+    defaultFramesConfig.value = null
   }
 )
 </script>
@@ -72,6 +76,7 @@ watch(
         :video="gen.video"
         :frames-config="gen.framesConfig"
         @ready="videoReady = true"
+        @default-frames-config="defaultFramesConfig = $event"
         @update:frames-config="gen.setFramesConfig($event)"
       />
       <GenLoading v-if="gen.finishState.status === 'running'" cover>

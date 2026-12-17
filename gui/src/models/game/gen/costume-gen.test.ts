@@ -50,11 +50,11 @@ describe('CostumeGen', () => {
     const sprite = Sprite.create('TestSprite', '')
     const gen = makeCostumeGen(sprite, {
       settings: { name: 'a/b' },
-      image: mockFile('image.png')
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
 
     const [, files] = gen.export('gen/assets/sprites/TestSprite')
-    expect(Object.keys(files)).toContain('gen/assets/sprites/TestSprite/costumes/a%2Fb/image.png')
+    expect(Object.keys(files)).toContain('gen/assets/sprites/TestSprite/costumes/a%2Fb/reference_image.png')
   })
 
   it('does not repeatedly encode a costume name across export/load cycles', () => {
@@ -62,14 +62,14 @@ describe('CostumeGen', () => {
     const basePath = 'gen/assets/sprites/TestSprite'
     let gen = makeCostumeGen(sprite, {
       settings: { name: 'a/b' },
-      image: mockFile('image.png')
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
 
     for (let i = 0; i < 3; i++) {
       const [rawConfig, rawFiles] = gen.export(basePath)
       const files = sndFiles(rawFiles)
-      expect(Object.keys(files)).toContain(`${basePath}/costumes/a%2Fb/image.png`)
-      expect(Object.keys(files)).not.toContain(`${basePath}/costumes/a%252Fb/image.png`)
+      expect(Object.keys(files)).toContain(`${basePath}/costumes/a%2Fb/reference_image.png`)
+      expect(Object.keys(files)).not.toContain(`${basePath}/costumes/a%252Fb/reference_image.png`)
 
       gen = loadCostumeGen(sprite, sndConfig(rawConfig), files, basePath)
       expect(gen.name).toBe('a/b')
@@ -481,7 +481,7 @@ describe('CostumeGen', () => {
     const loaded = loadCostumeGen(sprite, config, files)
     expect(loaded.referenceImageSelection).toBeNull()
     expect(loaded.image?.meta.universalUrl).toBe(gen.image?.meta.universalUrl)
-    expect(loaded.export()[0].generateTaskSerialized).toEqual(config.generateTaskSerialized)
+    expect(loaded.export()[0].versionsSerialized).toEqual(config.versionsSerialized)
     gen.dispose()
     loaded.dispose()
   })

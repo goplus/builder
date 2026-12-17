@@ -18,6 +18,7 @@ import {
 } from '@/apis/aigc'
 import { AnimationLoopMode, ArtStyle, BackdropCategory, Perspective, SpriteCategory } from '@/apis/common'
 import * as aigcApis from '@/apis/aigc'
+import { clearGenTaskCache } from './common'
 
 export function setupAigcMock(): MockAigcApis {
   vi.mock('@/apis/aigc', { spy: true })
@@ -106,6 +107,7 @@ export class MockAigcApis {
   }
 
   reset() {
+    clearGenTaskCache()
     this.seq = 0
     this.tasks.clear()
     this.errorInjections.clear()

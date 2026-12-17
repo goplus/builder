@@ -1,4 +1,4 @@
-import { computed, reactive, toValue, type ComputedRef } from 'vue'
+import { computed, markRaw, reactive, shallowRef, toValue, type ComputedRef, type ShallowRef } from 'vue'
 import { ActionException, Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
 import { Disposable, mergeSignals, promiseForSignal } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
@@ -53,7 +53,7 @@ export type StoredGenVersions<SV> = {
   index: number
 }
 
-/** Ordered list of completed generation snapshots with a selectable current index. */
+/** Ordered list of generation snapshots with a selectable current index. */
 export class GenVersions<V> {
   items: V[] = []
   index = -1
@@ -72,9 +72,23 @@ export class GenVersions<V> {
     if (this.current != null) Object.assign(this.current, updates)
   }
 
-  push(version: V) {
+  /**
+   * Appends a new version after truncating any redo branch.
+   * When `replaceCurrent` is true (e.g. retrying after a failed version), truncates from `index`
+   * so failed attempts do not remain in version history.
+   */
+  push(version: V, replaceCurrent = false) {
+    const cutAt = replaceCurrent ? this.index : this.index + 1
+    this.items.splice(Math.max(0, cutAt))
     this.items.push(version)
     this.index = this.items.length - 1
+  }
+
+  /** Removes the currently selected version and steps back to the previous one if present. */
+  popCurrent() {
+    if (this.index < 0) return
+    this.items.splice(this.index, 1)
+    this.index = Math.min(this.index - 1, this.items.length - 1)
   }
 
   select(index: number): V | null {
@@ -84,8 +98,8 @@ export class GenVersions<V> {
     return version
   }
 
-  previous(hasMedia: boolean): V | null {
-    return this.select(hasMedia ? this.index - 1 : this.index)
+  previous(): V | null {
+    return this.select(this.index - 1)
   }
 
   next(): V | null {
@@ -167,7 +181,7 @@ export function mapPhaseResult<R, T>(serialized: PhaseSerialized<R>, fn: (input:
   return { state: { ...state, result: fn(state.result) }, actionName }
 }
 
-const initialPhaseState: PhaseState<never> = { status: 'initial' }
+export const initialPhaseState: PhaseState<never> = { status: 'initial' }
 
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
@@ -213,6 +227,11 @@ export class Phase<R> {
     this.runId++
     this.state = { status: 'finished', result }
   }
+  /** Sets the phase directly to a failed state, discarding any in-flight run. */
+  fail(err: unknown) {
+    this.runId++
+    this.handleError(err)
+  }
   private handleError(err: unknown) {
     if (err instanceof Cancelled) {
       this.state = { status: 'failed', error: err }
@@ -238,22 +257,6 @@ export class Phase<R> {
       const result = await promise
       if (currentRun === this.runId) this.state = { status: 'finished', result }
       return result
-    } catch (err) {
-      if (currentRun === this.runId) this.handleError(err)
-      throw err
-    }
-  }
-
-  /**
-   * Runs a preparation/start step while marking the phase as `running`.
-   * On failure, transitions the phase to `failed` and rethrows; on success, keeps the phase
-   * in `running` so the caller can hand off completion tracking to `run()` or `track()`.
-   */
-  async runStart(fn: () => Promise<void>): Promise<void> {
-    const currentRun = ++this.runId
-    this.state = { status: 'running', timeLeft: null }
-    try {
-      await fn()
     } catch (err) {
       if (currentRun === this.runId) this.handleError(err)
       throw err
@@ -352,6 +355,64 @@ function isTaskInaccessible(err: unknown) {
   )
 }
 
+function applyTaskEvent<T extends TaskType>(data: TaskData<T>, event: aigcApis.TaskEvent) {
+  switch (event.type) {
+    case TaskEventType.Snapshot:
+      Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
+      break
+    case TaskEventType.Completed:
+      data.status = TaskStatus.Completed
+      data.result = event.data.result as TaskResult<T>
+      break
+    case TaskEventType.Failed:
+      data.status = TaskStatus.Failed
+      data.error = event.data.error
+      break
+    case TaskEventType.Cancelling:
+      data.status = TaskStatus.Cancelling
+      break
+    case TaskEventType.Cancelled:
+      data.status = TaskStatus.Cancelled
+      break
+  }
+}
+
+function reportTaskProgress(type: TaskType, createdAt: string, reporter: ProgressReporter, signal: AbortSignal) {
+  const elapsed = Date.now() - new Date(createdAt).getTime()
+  const taskDurationMs = taskDurations[type] * 1000
+  const timeLeft = Math.max(1000, taskDurationMs - elapsed)
+  // startAutoReport reports percentage: 0 synchronously, so Phase.run sets state.timeLeft immediately
+  reporter.startAutoReport(timeLeft, { signal })
+}
+
+function resolveTerminalTask<T extends TaskType>(data: TaskData<T>): TaskResult<T> {
+  if (data.status === TaskStatus.Completed) return data.result!
+  if (data.status === TaskStatus.Failed) throw new TaskException(data.id, data.error!)
+  if (data.status === TaskStatus.Cancelled) throw new Cancelled('task cancelled')
+  throw new Error('unexpected task status: ' + data.status)
+}
+
+/** Runs `fn` raced against `signal` so aborting rejects immediately even if underlying work ignores the signal. */
+export async function runWithSignal<T>(signal: AbortSignal, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  return Promise.race([fn(signal), promiseForSignal(signal)])
+}
+
+/** Cancels a task on the backend without throwing; returns true if the server reported it inaccessible. */
+export async function cancelTaskBestEffort(
+  taskId: string,
+  apis: Pick<TaskApis, 'cancelTask'> = aigcApis
+): Promise<boolean> {
+  try {
+    await apis.cancelTask(taskId)
+    return false
+  } catch (err) {
+    if (isTaskInaccessible(err)) return true
+    capture(err, `failed to cancel task ${taskId}`)
+    return false
+  }
+}
+
 /** Estimated duration (in seconds) for each task type. null means duration is unknown. */
 export const taskDurations: Record<TaskType, number> = {
   [TaskType.RemoveBackground]: 5,
@@ -385,8 +446,7 @@ export class Task<T extends TaskType> extends Disposable {
     const ctrl = new AbortController()
     const signal = mergeSignals(this.getSignal(), ctrl.signal)
     try {
-      signal.throwIfAborted()
-      return await Promise.race([this.waitForCompletion(signal, reporter), promiseForSignal(signal)])
+      return await runWithSignal(signal, (s) => this.waitForCompletion(s, reporter))
     } finally {
       ctrl.abort()
     }
@@ -397,34 +457,12 @@ export class Task<T extends TaskType> extends Disposable {
     if (data == null) throw new Error('task not started')
     if (this.inaccessible) throw new TaskInaccessibleException(data.id)
     if (reporter != null && !isTerminalTaskStatus(data.status)) {
-      const elapsed = Date.now() - new Date(data.createdAt).getTime()
-      const taskDurationMs = taskDurations[this.type] * 1000
-      const timeLeft = Math.max(1000, taskDurationMs - elapsed)
-      // startAutoReport reports percentage: 0 synchronously, so Phase.run sets state.timeLeft immediately
-      reporter.startAutoReport(timeLeft, { signal })
+      reportTaskProgress(this.type, data.createdAt, reporter, signal)
     }
     if (!isTerminalTaskStatus(data.status)) {
       try {
         for await (const event of this.apis.subscribeTaskEvents(data.id, signal)) {
-          switch (event.type) {
-            case TaskEventType.Snapshot:
-              Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
-              break
-            case TaskEventType.Completed:
-              data.status = TaskStatus.Completed
-              data.result = event.data.result as TaskResult<T>
-              break
-            case TaskEventType.Failed:
-              data.status = TaskStatus.Failed
-              data.error = event.data.error
-              break
-            case TaskEventType.Cancelling:
-              data.status = TaskStatus.Cancelling
-              break
-            case TaskEventType.Cancelled:
-              data.status = TaskStatus.Cancelled
-              break
-          }
+          applyTaskEvent(data, event)
           if (isTerminalTaskStatus(data.status)) break
         }
       } catch (err) {
@@ -436,10 +474,7 @@ export class Task<T extends TaskType> extends Disposable {
       }
     }
     reporter?.report(1)
-    if (data.status === TaskStatus.Completed) return data.result!
-    else if (data.status === TaskStatus.Failed) throw new TaskException(data.id, data.error!)
-    else if (data.status === TaskStatus.Cancelled) throw new Cancelled('task cancelled')
-    else throw new Error('unexpected task status: ' + data.status)
+    return resolveTerminalTask(data)
   }
 
   /** Start task with given parameters. */
@@ -457,16 +492,11 @@ export class Task<T extends TaskType> extends Disposable {
    */
   async tryCancel() {
     if (this.data == null || isTerminalTaskStatus(this.data.status) || this.inaccessible) return
-    const id = this.data.id
     // We are not using `this.getSignal()` here to avoid aborting the "task cancellation" request itself when task is disposed.
     // It is usual to call `dispose()` right after calling `tryCancel()` and we should not increase the burden of the caller.
-    await this.apis.cancelTask(id).catch((err) => {
-      if (isTaskInaccessible(err)) {
-        this.inaccessible = true
-        return
-      }
-      capture(err, `failed to cancel task ${id}`)
-    })
+    if (await cancelTaskBestEffort(this.data.id, this.apis)) {
+      this.inaccessible = true
+    }
   }
 
   static load<T extends TaskType>(serialized: TaskSerialized<T>, apis: TaskApis = aigcApis): Task<T> {
@@ -475,6 +505,334 @@ export class Task<T extends TaskType> extends Disposable {
 
   export(): TaskSerialized<T> {
     return { type: this.type, data: this.data }
+  }
+}
+
+type GenTaskEntry<R> = {
+  taskId: string
+  phase: Phase<R>
+  watchers: number
+  terminal: boolean
+  controller: AbortController | null
+}
+
+const activeTaskStores = new Set<{ clear(): void }>()
+
+/** Clears all session-level generation task caches. Intended for test isolation. */
+export function clearGenTaskCache() {
+  for (const store of activeTaskStores) store.clear()
+}
+
+/**
+ * Session-level reactive store mapping `taskId` to its runtime `Phase<R>`.
+ * Keeps task progress and results out of History-managed models so Undo/Redo and
+ * version switching read results immediately without mutating exported files.
+ */
+export class GenTaskStore<T extends TaskType, R> {
+  private entries = new Map<string, GenTaskEntry<R>>()
+
+  constructor(
+    private type: T,
+    readonly actionName: LocaleMessage,
+    private extractResult: (result: TaskResult<T>) => R,
+    readonly apis: TaskApis = aigcApis
+  ) {
+    activeTaskStores.add(this)
+  }
+
+  /** Registers a newly created task and starts streaming its events in the background. */
+  register(data: TaskData<T>): Promise<R> {
+    const previous = this.entries.get(data.id)
+    previous?.controller?.abort(new Cancelled('task replaced'))
+
+    const controller = new AbortController()
+    const entry: GenTaskEntry<R> = {
+      taskId: data.id,
+      phase: new Phase(this.actionName),
+      watchers: previous?.watchers ?? 0,
+      terminal: false,
+      controller
+    }
+    this.entries.set(data.id, entry)
+    return this.streamKnownTask(entry, { ...data }, controller.signal)
+  }
+
+  /**
+   * Acquires the reactive `Phase<R>` for `taskId`.
+   * Returns cached state immediately on hit; on cold load probes the server silently
+   * so already-completed tasks transition directly to `finished` without flashing `running`.
+   */
+  acquire(taskId: string): Phase<R> {
+    const existing = this.entries.get(taskId)
+    if (existing != null) {
+      existing.watchers++
+      return existing.phase
+    }
+    const controller = new AbortController()
+    const entry: GenTaskEntry<R> = {
+      taskId,
+      phase: new Phase(this.actionName),
+      watchers: 1,
+      terminal: false,
+      controller
+    }
+    this.entries.set(taskId, entry)
+    void this.probeTask(entry, controller.signal)
+    return entry.phase
+  }
+
+  /** Releases one observer of `taskId`, stopping active SSE streams once no observer remains. */
+  release(taskId: string) {
+    const entry = this.entries.get(taskId)
+    if (entry == null) return
+    entry.watchers = Math.max(0, entry.watchers - 1)
+    if (entry.watchers === 0 && !entry.terminal) {
+      entry.controller?.abort(new Cancelled('task released'))
+      entry.controller = null
+      this.entries.delete(taskId)
+    }
+  }
+
+  /** Cancels a running task on the server and aborts its local stream. */
+  async cancel(taskId: string) {
+    const entry = this.entries.get(taskId)
+    if (entry?.terminal) return
+    if (entry != null) {
+      const reason = new Cancelled('task cancelled')
+      entry.terminal = true
+      entry.controller?.abort(reason)
+      entry.controller = null
+      if (entry.phase.state.status === 'running' || entry.phase.state.status === 'initial') {
+        entry.phase.fail(reason)
+      }
+    }
+    await cancelTaskBestEffort(taskId, this.apis)
+  }
+
+  clear() {
+    const reason = new Cancelled('task cache cleared')
+    for (const entry of this.entries.values()) {
+      entry.controller?.abort(reason)
+      entry.controller = null
+    }
+    this.entries.clear()
+  }
+
+  private async nextEvent(iterator: AsyncIterator<aigcApis.TaskEvent>, taskId: string, signal: AbortSignal) {
+    try {
+      return await runWithSignal(signal, () => iterator.next())
+    } catch (err) {
+      if (isTaskInaccessible(err)) throw new TaskInaccessibleException(taskId)
+      throw err
+    }
+  }
+
+  private async streamFromIterator(
+    entry: GenTaskEntry<R>,
+    data: TaskData<T>,
+    iterator: AsyncIterator<aigcApis.TaskEvent>,
+    signal: AbortSignal
+  ): Promise<R> {
+    try {
+      const result = await entry.phase.run(async (reporter) => {
+        if (!isTerminalTaskStatus(data.status)) {
+          reportTaskProgress(this.type, data.createdAt, reporter, signal)
+          while (!isTerminalTaskStatus(data.status)) {
+            const next = await this.nextEvent(iterator, entry.taskId, signal)
+            if (next.done) break
+            applyTaskEvent(data, next.value)
+          }
+        }
+        reporter.report(1)
+        return this.extractResult(resolveTerminalTask(data))
+      })
+      entry.terminal = true
+      entry.controller = null
+      return result
+    } catch (err) {
+      if (!signal.aborted) {
+        entry.terminal = true
+        entry.controller = null
+      }
+      throw err
+    } finally {
+      await iterator.return?.(undefined).catch(() => {})
+    }
+  }
+
+  private streamKnownTask(entry: GenTaskEntry<R>, data: TaskData<T>, signal: AbortSignal): Promise<R> {
+    const iterator = this.apis.subscribeTaskEvents(entry.taskId, signal)[Symbol.asyncIterator]()
+    return this.streamFromIterator(entry, data, iterator, signal)
+  }
+
+  private async probeTask(entry: GenTaskEntry<R>, signal: AbortSignal): Promise<void> {
+    const iterator = this.apis.subscribeTaskEvents(entry.taskId, signal)[Symbol.asyncIterator]()
+    let handedOff = false
+    try {
+      const first = await this.nextEvent(iterator, entry.taskId, signal)
+      if (first.done || first.value.type !== TaskEventType.Snapshot) {
+        throw new Error(`expected initial snapshot for task ${entry.taskId}`)
+      }
+      const data: TaskData<T> = { ...(first.value.data as TaskData<T>) }
+      if (isTerminalTaskStatus(data.status)) {
+        entry.phase.setResult(this.extractResult(resolveTerminalTask(data)))
+        entry.terminal = true
+        entry.controller = null
+        return
+      }
+      handedOff = true
+      await this.streamFromIterator(entry, data, iterator, signal)
+    } catch (err) {
+      if (handedOff || signal.aborted) return
+      entry.phase.fail(err)
+      entry.terminal = true
+      entry.controller = null
+    } finally {
+      if (!handedOff) await iterator.return?.(undefined).catch(() => {})
+    }
+  }
+}
+
+/**
+ * Per-instance lifecycle helper pairing pre-task preparation (`startPhase`, e.g. reference upload
+ * and `createTask`) with observing the current version's task in `GenTaskStore`.
+ * Marked raw so Vue's `reactive()` wrapper on parent models does not proxy `AbortController`.
+ */
+export class GenTaskTracker<T extends TaskType, R> {
+  private startPhase: Phase<void>
+  private startRunId = 0
+  private startController: AbortController | null = null
+  private pendingTaskId: string | null = null
+  private observedTaskId: string | null = null
+  private observedTaskPhase: ShallowRef<Phase<R> | null> = shallowRef(null)
+
+  constructor(
+    private store: GenTaskStore<T, R>,
+    private ownerSignal: AbortSignal
+  ) {
+    this.startPhase = new Phase(store.actionName)
+    return markRaw(this)
+  }
+
+  get state(): PhaseState<R> {
+    if (this.startPhase.state.status === 'running' || this.startPhase.state.status === 'failed') {
+      return this.startPhase.state
+    }
+    return this.observedTaskPhase.value?.state ?? initialPhaseState
+  }
+
+  get isStartFailed() {
+    return this.startPhase.state.status === 'failed'
+  }
+
+  get isObservedFailed() {
+    return this.observedTaskPhase.value?.state.status === 'failed'
+  }
+
+  get isObservedRunning() {
+    return this.observedTaskId != null && this.observedTaskPhase.value?.state.status === 'running'
+  }
+
+  get isStarting() {
+    return this.startController != null
+  }
+
+  resetStart() {
+    this.startPhase.reset()
+  }
+
+  abortStart() {
+    this.startRunId++
+    this.startController?.abort(new Cancelled('task cancelled'))
+    this.startController = null
+    this.pendingTaskId = null
+  }
+
+  observe(taskId: string | null) {
+    if (taskId === this.observedTaskId) return
+    const prevTaskId = this.observedTaskId
+    // Acquire before releasing so Undo/Redo and version transitions never drop watchers prematurely.
+    if (taskId != null) {
+      this.observedTaskId = taskId
+      this.observedTaskPhase.value = this.store.acquire(taskId)
+    } else {
+      this.observedTaskId = null
+      this.observedTaskPhase.value = null
+    }
+    if (prevTaskId != null) this.store.release(prevTaskId)
+  }
+
+  /**
+   * Cancels any running work, runs `create` (e.g. reference upload + `createTask`),
+   * registers the created task in the store, invokes `commit` to record the new version,
+   * and switches observation to that task.
+   */
+  async start(
+    create: (signal: AbortSignal) => Promise<TaskData<T>>,
+    commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
+  ): Promise<{ completion: Promise<R> }> {
+    this.abortStart()
+    if (this.isObservedRunning) {
+      void this.store.cancel(this.observedTaskId!)
+    }
+
+    const runId = ++this.startRunId
+    const controller = new AbortController()
+    this.startController = controller
+    const signal = mergeSignals(this.ownerSignal, controller.signal)
+
+    let createdTask!: TaskData<T>
+    try {
+      await this.startPhase.track(
+        runWithSignal(signal, async (s) => {
+          createdTask = await create(s)
+          if (this.startRunId === runId) this.pendingTaskId = createdTask.id
+          if (s.aborted) {
+            await cancelTaskBestEffort(createdTask.id, this.store.apis)
+            s.throwIfAborted()
+          }
+        })
+      )
+    } finally {
+      if (this.startRunId === runId) {
+        this.startController = null
+        this.pendingTaskId = null
+      }
+    }
+    if (signal.aborted) {
+      const cancelled = signal.reason instanceof Cancelled ? signal.reason : new Cancelled('task cancelled')
+      this.startPhase.fail(cancelled)
+      throw cancelled
+    }
+
+    const replaceCurrent = this.isObservedFailed
+    try {
+      await commit(createdTask.id, replaceCurrent)
+    } catch (err) {
+      await cancelTaskBestEffort(createdTask.id, this.store.apis)
+      if (err instanceof Cancelled) this.startPhase.reset()
+      else this.startPhase.fail(err)
+      throw err
+    }
+    const completion = this.store.register(createdTask)
+    this.observe(createdTask.id)
+    this.startPhase.reset()
+    return { completion }
+  }
+
+  async cancel() {
+    const pendingTaskId = this.pendingTaskId
+    this.abortStart()
+    if (pendingTaskId != null) {
+      await cancelTaskBestEffort(pendingTaskId, this.store.apis)
+    } else if (this.isObservedRunning) {
+      await this.store.cancel(this.observedTaskId!)
+    }
+  }
+
+  dispose() {
+    this.abortStart()
+    this.observe(null)
   }
 }
 

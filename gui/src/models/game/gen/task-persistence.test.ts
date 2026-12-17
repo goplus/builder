@@ -99,13 +99,29 @@ describe('generation task persistence', () => {
       const generating = generate()
       try {
         await flushPromises()
-        expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: null } })
+        if (kind === 'costume' || kind === 'animation') {
+          expect(await toConfig(saved)).not.toHaveProperty('versionsSerialized')
+        } else {
+          expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: null } })
+        }
 
         finishUpload('kodo://mock-bucket/reference.png')
         await flushPromises()
         expect(aigcMock.tasks.size).toBe(1)
         const [taskId] = aigcMock.tasks.keys()
-        expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: { id: taskId } } })
+        if (kind === 'costume' || kind === 'animation') {
+          const savedAfterStart = saved
+          expect(await toConfig(savedAfterStart)).toMatchObject({
+            versionsSerialized: { index: 0, items: [{ taskId }] }
+          })
+          // Completing the task in the background must not mutate exported files or re-trigger saves.
+          finishTask()
+          await generating
+          await flushPromises()
+          expect(saved).toBe(savedAfterStart)
+        } else {
+          expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: { id: taskId } } })
+        }
       } finally {
         unwatch()
         finishUpload('kodo://mock-bucket/reference.png')

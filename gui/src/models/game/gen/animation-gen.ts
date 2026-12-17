@@ -1,12 +1,13 @@
 import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
-import { encodePathSegment, extname } from '@/utils/path'
+import { encodePathSegment } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
 import type { Lang } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import {
   type AnimationSettings,
+  createTask,
   enrichAnimationSettings,
   isTerminalTaskStatus,
   type TaskParamsExtractVideoFrames,
@@ -21,13 +22,17 @@ import { Animation, type RawAnimationConfig } from '../animation'
 import { Costume, type RawCostumeConfig } from '../costume'
 import type { SpriteGen } from './sprite-gen'
 import {
+  GenTaskStore,
+  GenTaskTracker,
   GenVersions,
   getProjectSettings,
   getSpriteSettings,
+  initialPhaseState,
   mapPhaseResult,
   Phase,
   Task,
   type PhaseSerialized,
+  type PhaseState,
   type StoredGenVersions,
   type TaskSerialized
 } from './common'
@@ -46,17 +51,22 @@ import {
 export type FramesConfig = Omit<TaskParamsExtractVideoFrames, 'videoUrl'>
 
 export type AnimationGenVersion = {
+  taskId: string
   settings: Omit<AnimationSettings, 'name'>
   referenceImageSelection: ReferenceImageSelection
-  video: File
   framesConfig: FramesConfig | null
 }
 
 type StoredAnimationGenVersion = {
+  taskId: string
   settings: Omit<AnimationSettings, 'name'>
   reference: StoredReferenceImageSelection
-  videoPath: string
   framesConfig: FramesConfig | null
+}
+
+export type AnimationGenSubmitInput = {
+  settings: Partial<Omit<AnimationSettings, 'name' | 'referenceFrameUrl'>>
+  referenceImageSelection: ReferenceImageSelection
 }
 
 export type AnimationGenInits = {
@@ -70,8 +80,6 @@ export type AnimationGenInits = {
   framesConfig?: FramesConfig
   versions?: GenVersions<AnimationGenVersion>
   enrichPhase?: Phase<AnimationSettings>
-  generateVideoTask?: Task<TaskType.GenerateAnimationVideo>
-  generateVideoPhase?: Phase<File>
   extractFramesTask?: Task<TaskType.ExtractVideoFrames>
   finishPhase?: Phase<Animation>
 }
@@ -81,22 +89,17 @@ export type RawAnimationGenConfig = Prettify<
     AnimationGenInits,
     | 'versions'
     | 'enrichPhase'
-    | 'generateVideoTask'
-    | 'generateVideoPhase'
     | 'extractFramesTask'
     | 'finishPhase'
     | 'video'
     | 'referenceCostumeId'
     | 'referenceImageSelection'
   > & {
-    videoPath?: string
     reference?: StoredReferenceImageSelection
     /** Read only for migration; new saves use reference. */
     referenceCostumeId?: string
     versionsSerialized?: StoredGenVersions<StoredAnimationGenVersion>
     enrichPhaseSerialized?: PhaseSerialized<AnimationSettings>
-    generateVideoTaskSerialized?: TaskSerialized<TaskType.GenerateAnimationVideo>
-    generateVideoPhaseSerialized?: PhaseSerialized<string>
     extractFramesTaskSerialized?: TaskSerialized<TaskType.ExtractVideoFrames>
     finishPhaseSerialized?: PhaseSerialized<{
       animationConfig: RawAnimationConfig
@@ -104,6 +107,12 @@ export type RawAnimationGenConfig = Prettify<
     }>
   }
 >
+
+const generateVideoActionName = { en: 'generate animation video', zh: '生成动画视频' }
+
+const animationTaskStore = new GenTaskStore(TaskType.GenerateAnimationVideo, generateVideoActionName, ({ videoUrl }) =>
+  createFileWithUniversalUrl(videoUrl)
+)
 
 function assetsPathFor(basePath: string, name: string) {
   return `${basePath}/animations/${encodePathSegment(name)}`
@@ -133,8 +142,8 @@ export class AnimationGen extends Disposable {
 
   private versionHistory: GenVersions<AnimationGenVersion>
   private enrichPhase: Phase<AnimationSettings>
-  private generateVideoTask: Task<TaskType.GenerateAnimationVideo> | null
-  private generateVideoPhase: Phase<File>
+  private taskTracker: GenTaskTracker<TaskType.GenerateAnimationVideo, File>
+  private presetVideo: File | null = null
   private extractFramesTask: Task<TaskType.ExtractVideoFrames> | null
   private finishPhase: Phase<Animation>
 
@@ -158,18 +167,20 @@ export class AnimationGen extends Disposable {
       inits.referenceCostumeId
     )
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich animation settings', zh: '丰富动画设置' })
-    this.generateVideoTask = inits.generateVideoTask ?? null
-    if (this.generateVideoTask != null) this.addDisposable(this.generateVideoTask)
-    this.generateVideoPhase =
-      inits.generateVideoPhase ?? new Phase({ en: 'generate animation video', zh: '生成动画视频' })
-    this.video = inits.video ?? null
+    this.taskTracker = new GenTaskTracker(animationTaskStore, this.getSignal())
+    this.presetVideo = inits.video ?? null
     this.framesConfig = inits.framesConfig ?? null
     this.extractFramesTask = inits.extractFramesTask ?? null
     if (this.extractFramesTask != null) this.addDisposable(this.extractFramesTask)
     this.finishPhase =
       inits.finishPhase ?? new Phase({ en: 'extract frames and save animation', zh: '提取帧并保存动画' })
-    this.addDisposer(() => this.setParent(null))
-    return reactive(this) as this
+    const reactiveThis = reactive(this) as this
+    reactiveThis.taskTracker.observe(reactiveThis.currentTaskId)
+    this.addDisposer(() => {
+      reactiveThis.taskTracker.dispose()
+      reactiveThis.setParent(null)
+    })
+    return reactiveThis
   }
 
   get name() {
@@ -197,7 +208,7 @@ export class AnimationGen extends Disposable {
     return this.video != null
   }
 
-  /** Completed generation snapshots available for version switching, ordered oldest to newest. */
+  /** Generation snapshots available for version switching, ordered oldest to newest. */
   get versions(): readonly AnimationGenVersion[] {
     return this.versionHistory.items
   }
@@ -207,39 +218,42 @@ export class AnimationGen extends Disposable {
     return this.versionHistory.index
   }
 
+  /** Task ID of the currently selected version, or `null` when there is no version. */
+  get currentTaskId() {
+    return this.versionHistory.current?.taskId ?? null
+  }
+
   /** Reference costume recorded on the currently selected version, used for pivot alignment when finishing. */
   get versionReferenceCostume() {
     return resolveReferenceCostume(this.sprite, this.versionHistory.current?.referenceImageSelection)
   }
 
-  private recordVersion(video: File) {
-    if (this.versionHistory.current?.video === video) return
-    const { name: _, ...settings } = this.settings
-    this.versionHistory.push({
-      settings,
-      referenceImageSelection: this.referenceImageSelection,
-      video,
-      framesConfig: this.framesConfig == null ? null : { ...this.framesConfig }
-    })
+  /** Whether navigating back to a previous version (or dismissing a pre-task error) is currently available. */
+  get canGoPreviousVersion() {
+    if (this.busy) return false
+    return this.taskTracker.isStartFailed ? this.versionIndex >= 0 : this.versionIndex > 0
   }
 
-  private applyVersion(version: AnimationGenVersion, withMedia: boolean) {
+  private applyVersion(version: AnimationGenVersion, withFramesConfig: boolean) {
+    this.taskTracker.resetStart()
     this.enrichPhase.reset()
     this.resetFinishState()
     this.resetExtractFramesTask()
-    this.resetGenerateVideoTasks()
+    this.presetVideo = null
     this.setSettings(version.settings)
     this.referenceImageSelection = version.referenceImageSelection
-    this.setVideo(withMedia ? version.video : null)
-    this.framesConfig = withMedia ? (version.framesConfig == null ? null : { ...version.framesConfig }) : null
-    if (withMedia) this.generateVideoPhase.setResult(version.video)
-    else this.generateVideoPhase.reset()
+    this.framesConfig = withFramesConfig && version.framesConfig != null ? { ...version.framesConfig } : null
+    this.taskTracker.observe(this.currentTaskId)
   }
 
-  /** Moves to the previous version, or restores the current version after a failed regeneration. */
+  /** Moves to the previous version, or restores the current version after a pre-task generation error. */
   previousVersion() {
-    if (this.busy) return
-    const version = this.versionHistory.previous(this.hasMedia)
+    if (!this.canGoPreviousVersion) return
+    if (this.taskTracker.isStartFailed && this.versionHistory.current != null) {
+      this.taskTracker.resetStart()
+      return
+    }
+    const version = this.versionHistory.previous()
     if (version != null) this.applyVersion(version, true)
   }
 
@@ -303,17 +317,29 @@ export class AnimationGen extends Disposable {
     this.setReferenceImageSelection(costumeId == null ? null : { type: 'costume', costumeId })
   }
 
+  private invalidateInFlightGeneration() {
+    if (this.taskTracker.isStarting) {
+      void this.taskTracker.cancel()
+      this.taskTracker.resetStart()
+    }
+    if (this.taskTracker.isObservedRunning) {
+      void this.taskTracker.cancel()
+      this.versionHistory.popCurrent()
+      this.taskTracker.observe(this.currentTaskId)
+    }
+  }
+
   setReferenceImageSelection(selection: ReferenceImageSelection) {
     if (selection?.type === 'local-image') validateReferenceImage(selection.file)
-    if (!sameReferenceSelection(selection, this.referenceImageSelection)) this.resetGenerateVideoTasks()
+    if (!sameReferenceSelection(selection, this.referenceImageSelection)) {
+      this.invalidateInFlightGeneration()
+    }
     this.referenceImageSelection = selection
   }
 
-  private async uploadReferenceImage(signal: AbortSignal) {
+  private async uploadReferenceImage(selection: ReferenceImageSelection, signal: AbortSignal) {
     const image =
-      this.referenceImageSelection?.type === 'local-image'
-        ? this.referenceImageSelection.file
-        : this.referenceCostume?.img
+      selection?.type === 'local-image' ? selection.file : resolveReferenceCostume(this.sprite, selection)?.img
     if (image == null) throw new Error('reference image or costume expected')
     const prepared = await prepareReferenceImageForAigc(image, signal)
     signal.throwIfAborted()
@@ -322,73 +348,81 @@ export class AnimationGen extends Disposable {
     return saveFile(prepared, { signal })
   }
 
-  get generateVideoState() {
-    return this.generateVideoPhase.state
+  get generateVideoState(): PhaseState<File> {
+    const state = this.taskTracker.state
+    if (state.status !== 'initial') return state
+    if (this.presetVideo != null) return { status: 'finished', result: this.presetVideo }
+    return initialPhaseState
   }
-  private async startGenerateVideoTask() {
+
+  private async startGenerateVideoTask(
+    input?: AnimationGenSubmitInput,
+    runCommit: (commit: () => void) => void | Promise<void> = (commit) => commit()
+  ) {
     if (this.finishState.status === 'running') {
       throw new Error('cannot regenerate video while extracting frames')
     }
-    this.resetFinishState()
-    this.resetExtractFramesTask()
-    this.setVideo(null)
-    this.framesConfig = null
-    this.resetGenerateVideoTasks()
-    this.generateVideoTask = new Task(TaskType.GenerateAnimationVideo)
-    const task = this.generateVideoTask
-    this.addDisposable(task)
-    const signal = task.getSignal()
-    await this.generateVideoPhase.runStart(async () => {
-      const referenceFrameUrl = await this.uploadReferenceImage(signal)
-      signal.throwIfAborted()
-      await task.start({ settings: { ...this.settings, referenceFrameUrl } })
-      signal.throwIfAborted()
-    })
-    return task
-  }
-  private trackGenerateVideoTask(task: Task<TaskType.GenerateAnimationVideo>) {
-    return this.generateVideoPhase.run(async (reporter) => {
-      const { videoUrl } = await task.untilCompleted(reporter)
-      const video = createFileWithUniversalUrl(videoUrl)
-      if (!this.isDisposed) {
-        this.setVideo(video)
-        this.recordVersion(video)
-      }
-      return video
-    })
-  }
-  /** Start animation video generation and track completion in the background. */
-  async startGenerateVideo() {
-    const task = await this.startGenerateVideoTask()
-    // Errors are already handled by `Phase`; suppress unhandled rejection in background tracking.
-    this.trackGenerateVideoTask(task).catch(() => {})
-  }
-  /** Start animation video generation and wait for completion. */
-  async generateVideo() {
-    const task = await this.startGenerateVideoTask()
-    await this.trackGenerateVideoTask(task)
-  }
-  private resetGenerateVideoTasks() {
-    this.generateVideoTask?.tryCancel()
-    this.generateVideoTask?.dispose()
-    this.generateVideoTask = null
-  }
-  restoreGenerateVideoTask() {
-    const task = this.generateVideoTask
-    if (task?.data == null || isTerminalTaskStatus(task.data.status)) return
-    // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
-    this.trackGenerateVideoTask(task).catch(() => {})
+    const nextReference = input !== undefined ? input.referenceImageSelection : this.referenceImageSelection
+    if (nextReference?.type === 'local-image') validateReferenceImage(nextReference.file)
+    const nextSettings: AnimationSettings = {
+      ...this.settings,
+      ...(input?.settings ?? {})
+    }
+    return this.taskTracker.start(
+      async (signal) => {
+        const referenceFrameUrl = await this.uploadReferenceImage(nextReference, signal)
+        signal.throwIfAborted()
+        return createTask(TaskType.GenerateAnimationVideo, { settings: { ...nextSettings, referenceFrameUrl } }, signal)
+      },
+      (taskId, replaceCurrent) =>
+        runCommit(() => {
+          this.resetFinishState()
+          this.resetExtractFramesTask()
+          this.presetVideo = null
+          this.framesConfig = null
+          if (input != null) {
+            this.setSettings(input.settings)
+            this.referenceImageSelection = nextReference
+          }
+          const { name: _, ...versionSettings } = this.settings
+          this.versionHistory.push(
+            {
+              taskId,
+              settings: versionSettings,
+              referenceImageSelection: this.referenceImageSelection,
+              framesConfig: null
+            },
+            replaceCurrent
+          )
+        })
+    )
   }
 
-  video: File | null
+  /** Start animation video generation and track completion in the background. */
+  async startGenerateVideo(input?: AnimationGenSubmitInput, runCommit?: (commit: () => void) => void | Promise<void>) {
+    const { completion } = await this.startGenerateVideoTask(input, runCommit)
+    // Errors are already handled by `Phase`; suppress unhandled rejection in background tracking.
+    completion.catch(() => {})
+  }
+
+  /** Start animation video generation and wait for completion. */
+  async generateVideo(input?: AnimationGenSubmitInput) {
+    const { completion } = await this.startGenerateVideoTask(input)
+    await completion
+  }
+
+  /** Current generated video derived from the active task, or a pre-supplied fallback video. */
+  get video(): File | null {
+    return this.generateVideoState.status === 'finished' ? this.generateVideoState.result : null
+  }
   setVideo(video: File | null) {
-    this.video = video
+    this.presetVideo = video
   }
 
   framesConfig: FramesConfig | null
   setFramesConfig(config: FramesConfig | null) {
     this.framesConfig = config
-    if (this.video != null && this.versionHistory.current != null) {
+    if (this.versionHistory.current != null) {
       this.versionHistory.updateCurrent({ framesConfig: config == null ? null : { ...config } })
       if (this.result != null) this.resetFinishState()
     }
@@ -424,8 +458,8 @@ export class AnimationGen extends Disposable {
     this.extractFramesTask?.dispose()
     this.extractFramesTask = null
   }
-  async finish(id?: string) {
-    const { video, framesConfig } = this
+  async finish(id?: string, framesConfig: FramesConfig | null = this.framesConfig) {
+    const video = this.video
     if (video == null) throw new Error('video not ready yet')
     if (framesConfig == null) throw new Error('frames config not set')
     this.resetExtractFramesTask()
@@ -472,15 +506,13 @@ export class AnimationGen extends Disposable {
    * - The cancellation requests will not be aborted even if this gen instance is disposed.
    * - No exception will be thrown even if the cancellation requests fail.
    */
-  cancel() {
+  async cancel() {
     // TODO: Simplify generation cancellation (see https://github.com/goplus/builder/issues/3586)
-    const task = this.generateVideoTask
-    if (this.generateVideoState.status === 'running') this.generateVideoTask = null
-    task?.dispose()
+    const videoCancel = this.taskTracker.cancel()
     const extractTask = this.extractFramesTask
     if (this.finishState.status === 'running') this.extractFramesTask = null
     extractTask?.dispose()
-    return Promise.all([task?.tryCancel(), extractTask?.tryCancel()])
+    await Promise.all([videoCancel, extractTask?.tryCancel()])
   }
 
   export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawAnimationGenConfig, Files] {
@@ -492,13 +524,10 @@ export class AnimationGen extends Disposable {
       this.versions.length > 0
         ? this.versionHistory.export((version, i) => {
             const versionBasePath = `${assetsPath}/versions/${i}`
-            const reference = exportReferenceImageSelection(version.referenceImageSelection, files, versionBasePath)
-            const versionVideoPath = `${versionBasePath}/video${extname(version.video.name)}`
-            files[versionVideoPath] = version.video
             return {
+              taskId: version.taskId,
               settings: version.settings,
-              reference,
-              videoPath: versionVideoPath,
+              reference: exportReferenceImageSelection(version.referenceImageSelection, files, versionBasePath),
               framesConfig: version.framesConfig
             }
           })
@@ -513,12 +542,6 @@ export class AnimationGen extends Disposable {
       framesConfig: this.framesConfig ?? undefined,
       versionsSerialized,
       enrichPhaseSerialized: this.enrichPhase.export(),
-      generateVideoTaskSerialized: this.generateVideoTask?.export(),
-      generateVideoPhaseSerialized: mapPhaseResult(this.generateVideoPhase.export(), (result) => {
-        const filePath = `${assetsPath}/generated_video${extname(result.name)}`
-        files[filePath] = result
-        return filePath
-      }),
       extractFramesTaskSerialized: includeFinishResult ? this.extractFramesTask?.export() : undefined,
       finishPhaseSerialized: includeFinishResult
         ? mapPhaseResult(this.finishPhase.export(), (result) => {
@@ -530,12 +553,6 @@ export class AnimationGen extends Disposable {
             return { animationConfig, costumeConfigs }
           })
         : undefined
-    }
-
-    if (this.video != null) {
-      const videoPath = `${assetsPath}/video${extname(this.video.name)}`
-      files[videoPath] = this.video
-      config.videoPath = videoPath
     }
 
     return [config, files]
@@ -550,11 +567,8 @@ export class AnimationGen extends Disposable {
       reference,
       referenceCostumeId,
       framesConfig,
-      videoPath,
       versionsSerialized,
       enrichPhaseSerialized,
-      generateVideoTaskSerialized,
-      generateVideoPhaseSerialized,
       extractFramesTaskSerialized,
       finishPhaseSerialized
     } = config
@@ -573,28 +587,14 @@ export class AnimationGen extends Disposable {
     inits.referenceImageSelection = loadReferenceImageSelection(reference, referenceCostumeId, files)
     if (framesConfig != null) inits.framesConfig = framesConfig
     if (versionsSerialized != null) {
-      inits.versions = GenVersions.load(versionsSerialized, (stored) => {
-        const video = files[stored.videoPath]
-        if (video == null) throw new Error(`version video ${stored.videoPath} not found for animation gen ${genId}`)
-        return {
-          settings: stored.settings,
-          referenceImageSelection: loadReferenceImageSelection(stored.reference, null, files),
-          video,
-          framesConfig: stored.framesConfig ?? null
-        }
-      })
+      inits.versions = GenVersions.load(versionsSerialized, (stored) => ({
+        taskId: stored.taskId,
+        settings: stored.settings,
+        referenceImageSelection: loadReferenceImageSelection(stored.reference, null, files),
+        framesConfig: stored.framesConfig ?? null
+      }))
     }
     if (enrichPhaseSerialized != null) inits.enrichPhase = Phase.load(enrichPhaseSerialized)
-    if (generateVideoTaskSerialized != null) inits.generateVideoTask = Task.load(generateVideoTaskSerialized)
-    if (generateVideoPhaseSerialized != null) {
-      inits.generateVideoPhase = Phase.load(
-        mapPhaseResult(generateVideoPhaseSerialized, (filePath) => {
-          const file = files[filePath]
-          if (file == null) throw new Error(`file ${filePath} not found for animation gen ${genId}`)
-          return file
-        })
-      )
-    }
     if (extractFramesTaskSerialized != null) inits.extractFramesTask = Task.load(extractFramesTaskSerialized)
     if (finishPhaseSerialized != null) {
       inits.finishPhase = Phase.load(
@@ -607,14 +607,8 @@ export class AnimationGen extends Disposable {
         })
       )
     }
-    if (videoPath != null) {
-      const videoFile = files[videoPath]
-      if (videoFile == null) throw new Error(`file ${videoPath} not found for animation gen ${genId}`)
-      inits.video = videoFile
-    }
 
     const gen = new AnimationGen(inits)
-    gen.restoreGenerateVideoTask()
     gen.restoreExtractFramesTask()
     return gen
   }

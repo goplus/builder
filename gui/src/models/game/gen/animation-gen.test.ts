@@ -50,11 +50,11 @@ describe('AnimationGen', () => {
     const sprite = Sprite.create('TestSprite', '')
     const gen = makeAnimationGen(sprite, {
       settings: { name: 'a/b' },
-      video: mockFile('video.mp4')
+      referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
 
     const [, files] = gen.export('gen/assets/sprites/TestSprite')
-    expect(Object.keys(files)).toContain('gen/assets/sprites/TestSprite/animations/a%2Fb/video.mp4')
+    expect(Object.keys(files)).toContain('gen/assets/sprites/TestSprite/animations/a%2Fb/reference_image.png')
   })
 
   it('should work well', async () => {
@@ -588,7 +588,7 @@ describe('AnimationGen', () => {
     const [rawConfig, rawFiles] = gen.export()
     const loaded = loadAnimationGen(sprite, sndConfig(rawConfig), sndFiles(rawFiles))
     expect(loaded.referenceImageSelection).toMatchObject({ type: 'local-image', file: { name: localFile.name } })
-    expect(loaded.export()[0].generateVideoTaskSerialized?.data?.id).toBe(videoTask.task.id)
+    expect(loaded.export()[0].versionsSerialized?.items[0]?.taskId).toBe(videoTask.task.id)
     gen.dispose()
     loaded.dispose()
   })
@@ -657,7 +657,7 @@ describe('AnimationGen', () => {
             : { type: 'local-image', file: mockFile('replacement.png') }
         )
       const [config, files] = gen.export()
-      expect(config.generateVideoTaskSerialized).toBeUndefined()
+      expect(config.versionsSerialized).toBeUndefined()
       const loaded = loadAnimationGen(sprite, sndConfig(config), sndFiles(files))
       resume()
       expect(await pending).toBeInstanceOf(Error)
@@ -712,7 +712,7 @@ describe('AnimationGen', () => {
     const loaded = loadAnimationGen(sprite, config, files)
     expect(loaded.referenceImageSelection).toBeNull()
     expect(loaded.video?.meta.universalUrl).toBe(gen.video?.meta.universalUrl)
-    expect(loaded.export()[0].generateVideoTaskSerialized).toEqual(config.generateVideoTaskSerialized)
+    expect(loaded.export()[0].versionsSerialized).toEqual(config.versionsSerialized)
     gen.dispose()
     loaded.dispose()
   })
