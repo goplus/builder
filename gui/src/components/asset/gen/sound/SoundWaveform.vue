@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { formatDuration } from '@/utils/audio'
+import { useContentSize } from '@/utils/dom'
 import { useUIVariables } from '@/components/ui'
 
 const props = withDefaults(
@@ -28,9 +29,18 @@ const emit = defineEmits<{
 const uiVariables = useUIVariables()
 const trackRef = ref<HTMLElement | null>(null)
 const canvasRef = ref<HTMLCanvasElement | null>(null)
+const canvasSize = useContentSize(canvasRef)
 const scrubbing = ref(false)
 const hoverRatio = ref<number | null>(null)
-const trackWidth = ref(0)
+
+watch(
+  () => props.disabled,
+  (disabled) => {
+    if (!disabled) return
+    scrubbing.value = false
+    hoverRatio.value = null
+  }
+)
 
 function clampRatio(ratio: number) {
   return Math.max(0, Math.min(1, ratio))
@@ -47,8 +57,7 @@ function ratioFromEvent(event: PointerEvent) {
 function handlePointerDown(event: PointerEvent) {
   if (props.disabled || event.button !== 0) return
   event.stopPropagation()
-  const el = trackRef.value
-  el?.setPointerCapture(event.pointerId)
+  trackRef.value?.setPointerCapture(event.pointerId)
   scrubbing.value = true
   const ratio = ratioFromEvent(event)
   hoverRatio.value = ratio
@@ -74,7 +83,7 @@ function handlePointerUp(event: PointerEvent) {
   }
   const ratio = ratioFromEvent(event)
   scrubbing.value = false
-  if (props.playing) {
+  if (props.playing || ratio !== clampedProgress.value) {
     emit('seek', ratio)
   }
 }
@@ -128,9 +137,9 @@ const scrubTimeLabel = computed(() => {
 })
 
 const scrubPillLeft = computed(() => {
-  if (hoverRatio.value == null || trackWidth.value <= 0) return '50%'
-  const rawX = hoverRatio.value * trackWidth.value
-  const clampedX = Math.max(20, Math.min(trackWidth.value - 20, rawX))
+  const width = canvasSize.value?.width ?? 0
+  if (hoverRatio.value == null || width <= 0) return '50%'
+  const clampedX = Math.max(20, Math.min(width - 20, hoverRatio.value * width))
   return `${clampedX}px`
 })
 
@@ -156,9 +165,7 @@ function buildWavePath(ctx: CanvasRenderingContext2D, points: number[], width: n
     const y0 = midY - ampAt(i)
     const x1 = (i + 1) * step
     const y1 = midY - ampAt(i + 1)
-    const xc = (x0 + x1) / 2
-    const yc = (y0 + y1) / 2
-    ctx.quadraticCurveTo(x0, y0, xc, yc)
+    ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2)
   }
   ctx.lineTo(width, midY - ampAt(count - 1))
 
@@ -168,9 +175,7 @@ function buildWavePath(ctx: CanvasRenderingContext2D, points: number[], width: n
     const y0 = midY + ampAt(i)
     const x1 = (i - 1) * step
     const y1 = midY + ampAt(i - 1)
-    const xc = (x0 + x1) / 2
-    const yc = (y0 + y1) / 2
-    ctx.quadraticCurveTo(x0, y0, xc, yc)
+    ctx.quadraticCurveTo(x0, y0, (x0 + x1) / 2, (y0 + y1) / 2)
   }
   ctx.lineTo(0, midY + ampAt(0))
   ctx.closePath()
@@ -182,13 +187,14 @@ function draw() {
   const ctx = canvas.getContext('2d')
   if (ctx == null) return
 
-  const rect = canvas.getBoundingClientRect()
-  if (rect.width <= 0 || rect.height <= 0) return
+  const measured = canvasSize.value
+  const width = measured != null && measured.width > 0 ? measured.width : canvas.getBoundingClientRect().width
+  const height = measured != null && measured.height > 0 ? measured.height : canvas.getBoundingClientRect().height
+  if (width <= 0 || height <= 0) return
 
-  trackWidth.value = rect.width
   const dpr = window.devicePixelRatio || 1
-  const targetW = Math.round(rect.width * dpr)
-  const targetH = Math.round(rect.height * dpr)
+  const targetW = Math.round(width * dpr)
+  const targetH = Math.round(height * dpr)
   if (canvas.width !== targetW || canvas.height !== targetH) {
     canvas.width = targetW
     canvas.height = targetH
@@ -196,11 +202,9 @@ function draw() {
 
   ctx.save()
   ctx.scale(dpr, dpr)
-  ctx.clearRect(0, 0, rect.width, rect.height)
+  ctx.clearRect(0, 0, width, height)
 
   const points = props.peaks
-  const width = rect.width
-  const height = rect.height
 
   // Base neutral wave silhouette
   buildWavePath(ctx, points, width, height)
@@ -236,16 +240,20 @@ function draw() {
   ctx.restore()
 }
 
-onMounted(() => {
-  draw()
-  const el = canvasRef.value
-  if (el == null || typeof ResizeObserver === 'undefined') return
-  const observer = new ResizeObserver(() => draw())
-  observer.observe(el)
-  onUnmounted(() => observer.disconnect())
-})
-
-watch(() => [props.peaks, props.progress, props.playing, props.disabled, hoverRatio.value, scrubbing.value], draw)
+watch(
+  () => [
+    canvasRef.value,
+    canvasSize.value,
+    props.peaks,
+    props.progress,
+    props.playing,
+    props.disabled,
+    hoverRatio.value,
+    scrubbing.value
+  ],
+  draw,
+  { immediate: true, flush: 'post' }
+)
 </script>
 
 <template>

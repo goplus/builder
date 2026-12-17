@@ -98,8 +98,6 @@ export type SpeechSettings = {
   tone?: SpeechTone
 }
 
-export type SoundSettings = SoundGenSettings | SpeechSettings
-
 export const enum TaskType {
   RemoveBackground = 'removeBackground',
   GenerateCostume = 'generateCostume',

@@ -1,7 +1,30 @@
 <script lang="ts">
+import type { LocaleMessage } from '@/utils/i18n'
+import type { Type as IconType } from '@/components/ui/icons/UIIcon.vue'
+
 export type SoundGenMode = 'sound' | 'speech'
 
 const CANDIDATE_COUNT = 4
+
+const MODE_TABS: Array<{
+  value: SoundGenMode
+  icon: IconType
+  label: LocaleMessage
+  radar: { name: string; desc: string }
+}> = [
+  {
+    value: 'sound',
+    icon: 'sound',
+    label: { zh: '音效 / 音乐', en: 'Sound & Music' },
+    radar: { name: 'mode-sound', desc: 'Generate sound effects or background music' }
+  },
+  {
+    value: 'speech',
+    icon: 'microphone',
+    label: { zh: '角色配音', en: 'Voiceover' },
+    radar: { name: 'mode-speech', desc: 'Synthesize character voiceover from lines' }
+  }
+]
 </script>
 
 <script setup lang="ts">
@@ -10,13 +33,14 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { enrichSoundSettings, type SpeechVoice } from '@/apis/aigc'
 import { AssetType } from '@/apis/asset'
+import { SoundCategory } from '@/apis/common'
 import { fromBlob } from '@/models/common/file'
-import { asset2Sound } from '@/models/game/common/asset'
+import { asset2Sound, type AssetMetadata } from '@/models/game/common/asset'
 import { ensureValidSoundName } from '@/models/game/common/asset-name'
 import { getProjectSettings } from '@/models/game/gen/common'
 import type { GameProject } from '@/models/game/project'
 import { Sound } from '@/models/game/sound'
-import { UIButton, UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { UIButton, UIIcon, UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
@@ -87,8 +111,12 @@ const soundEnrichedName = ref('')
 const soundEnriched = ref(false)
 const soundEnriching = ref(false)
 const soundGenerating = ref(false)
+const hasGeneratedSound = ref(false)
 const soundResults = ref<Array<SoundSample | null>>([])
 const soundSelected = ref<number | null>(null)
+const soundResultBaseName = ref('')
+const soundResultDescription = ref('')
+const soundResultType = ref<SoundTypeValue>(DEFAULT_SOUND_TYPE)
 
 // Character Voiceover (speech) mode state
 const speechPrompt = ref('')
@@ -97,6 +125,7 @@ const voiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
 const speechTone = ref<SpeechToneValue>(DEFAULT_SPEECH_TONE)
 const speed = ref<number>(DEFAULT_SPEECH_SPEED)
 const speechGenerating = ref(false)
+const hasGeneratedSpeech = ref(false)
 const speechResult = ref<SoundSample | null>(null)
 const speechResultPrompt = ref('')
 const speechResultVoiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
@@ -104,6 +133,9 @@ const speechResultVoiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
 let enrichController: AbortController | null = null
 let soundGenerateController: AbortController | null = null
 let speechGenerateController: AbortController | null = null
+let voicePreviewSeq = 0
+let switchingMode = false
+let closing = false
 
 const isSpeechMode = computed(() => mode.value === 'speech')
 const activeDescription = computed(() => (isSpeechMode.value ? speechPrompt.value : soundDescription.value))
@@ -165,6 +197,11 @@ watch(isSpeechPlaying, (nextPlaying, prevPlaying) => {
   }
 })
 
+function stopAudio() {
+  voicePreviewSeq += 1
+  stopPlayback()
+}
+
 function focusTextarea() {
   const textarea = bodyRef.value?.querySelector('textarea')
   if (textarea instanceof HTMLTextAreaElement) {
@@ -172,25 +209,45 @@ function focusTextarea() {
   }
 }
 
-let switchingMode = false
-
-function clearSoundOutputs() {
+function abortEnrich() {
   enrichController?.abort()
   enrichController = null
   soundEnriching.value = false
+}
 
+function abortSoundGeneration() {
   soundGenerateController?.abort()
   soundGenerateController = null
   soundGenerating.value = false
-  soundResults.value = []
-  soundSelected.value = null
 }
 
-function clearSpeechOutputs() {
+function abortSpeechGeneration() {
   speechGenerateController?.abort()
   speechGenerateController = null
   speechGenerating.value = false
+}
+
+function abortActiveWork() {
+  abortEnrich()
+  abortSoundGeneration()
+  abortSpeechGeneration()
+}
+
+function clearSoundOutputs() {
+  abortEnrich()
+  abortSoundGeneration()
+  hasGeneratedSound.value = false
+  soundResults.value = []
+  soundSelected.value = null
+  soundResultBaseName.value = ''
+  soundResultDescription.value = ''
+}
+
+function clearSpeechOutputs() {
+  abortSpeechGeneration()
+  hasGeneratedSpeech.value = false
   speechResult.value = null
+  speechResultPrompt.value = ''
   speechPlayhead.value = 0
 }
 
@@ -213,8 +270,8 @@ const handleSelectMode = useMessageHandle(
                 en: 'Switching modes will cancel the current generation and clear results on this tab.'
               })
             : t({
-                zh: '切换后将清空当前已生成的声音，确认继续吗？',
-                en: 'Switching modes will clear the sounds generated on this tab. Continue?'
+                zh: '切换后将清空当前已生成的声音。',
+                en: 'Switching modes will clear the sounds generated on this tab.'
               }),
           confirmText: t({ zh: '切换', en: 'Switch' })
         })
@@ -227,7 +284,7 @@ const handleSelectMode = useMessageHandle(
       if (isBusyAdopting.value || mode.value === nextMode) return
     }
 
-    stopPlayback()
+    stopAudio()
     if (leavingSpeech) {
       clearSpeechOutputs()
     } else {
@@ -266,8 +323,8 @@ function handleUpdateDescription(nextValue: string) {
 function soundTakeCardName(index: number) {
   const fallback = t({ zh: '声音', en: 'sound' })
   const base =
-    soundEnrichedName.value.trim() !== ''
-      ? soundEnrichedName.value.trim()
+    soundResultBaseName.value !== ''
+      ? soundResultBaseName.value
       : derivePromptBaseName(soundDescription.value, fallback)
   return `${base} ${index + 1}`
 }
@@ -284,6 +341,22 @@ function adoptSoundName() {
   return soundTakeCardName(soundSelected.value ?? 0)
 }
 
+function buildAdoptAssetMetadata(): AssetMetadata {
+  if (isSpeechMode.value) {
+    return { description: speechResultPrompt.value }
+  }
+  const category =
+    soundResultType.value === 'effect'
+      ? SoundCategory.Effect
+      : soundResultType.value === 'music'
+        ? SoundCategory.Music
+        : undefined
+  return {
+    description: soundResultDescription.value,
+    ...(category != null ? { extraSettings: { category } } : {})
+  }
+}
+
 function isSoundTakePlaying(index: number) {
   return playing.value?.kind === 'sound' && playing.value.index === index
 }
@@ -291,6 +364,7 @@ function isSoundTakePlaying(index: number) {
 async function playSoundTake(index: number) {
   const sample = soundResults.value[index]
   if (sample == null) return
+  voicePreviewSeq += 1
   await startPlayback(sample.blob, sample.seconds, { kind: 'sound', index })
 }
 
@@ -300,13 +374,16 @@ function selectSoundTake(index: number) {
 }
 
 async function playVoicePreview(id: SpeechVoice) {
+  const requestSeq = ++voicePreviewSeq
   const preview = await getVoicePreview(id)
+  if (requestSeq !== voicePreviewSeq) return
   await startPlayback(preview.blob, preview.seconds, { kind: 'voice-preview', voiceId: id })
 }
 
 async function playSpeechTrack() {
   const sample = speechResult.value
   if (sample == null) return
+  voicePreviewSeq += 1
   const startRatio = speechPlayhead.value >= 0.99 ? 0 : speechPlayhead.value
   await startPlayback(sample.blob, sample.seconds, { kind: 'speech' }, startRatio)
 }
@@ -317,22 +394,8 @@ function seekSpeechTrack(ratio: number) {
   const clamped = Math.max(0, Math.min(1, ratio))
   speechPlayhead.value = clamped
   if (isSpeechPlaying.value) {
-    seekPlayback(sample.seconds, { kind: 'speech' }, clamped, (a, b) => a.kind === 'speech' && b.kind === 'speech')
+    seekPlayback(clamped)
   }
-}
-
-function abortActiveWork() {
-  enrichController?.abort()
-  enrichController = null
-  soundEnriching.value = false
-
-  soundGenerateController?.abort()
-  soundGenerateController = null
-  soundGenerating.value = false
-
-  speechGenerateController?.abort()
-  speechGenerateController = null
-  speechGenerating.value = false
 }
 
 const handleEnrich = useMessageHandle(
@@ -380,7 +443,7 @@ const generateSound = useMessageHandle(
     const trimmed = soundDescription.value.trim()
     if (trimmed === '' || isBusyAdopting.value || soundEnriching.value) return
 
-    stopPlayback()
+    stopAudio()
 
     soundGenerateController?.abort()
     const controller = new AbortController()
@@ -389,10 +452,18 @@ const generateSound = useMessageHandle(
     soundSelected.value = null
     soundResults.value = Array.from({ length: CANDIDATE_COUNT }, () => null)
 
+    const fallbackName = t({ zh: '声音', en: 'sound' })
+    soundResultBaseName.value =
+      soundEnrichedName.value.trim() !== ''
+        ? soundEnrichedName.value.trim()
+        : derivePromptBaseName(trimmed, fallbackName)
+    soundResultDescription.value = trimmed
+    soundResultType.value = soundType.value
+
     const category = soundType.value === 'auto' ? 'unspecified' : soundType.value
 
     try {
-      await generateSoundSamples(
+      const samples = await generateSoundSamples(
         {
           ...(soundEnrichedName.value.trim() !== '' ? { name: soundEnrichedName.value.trim() } : {}),
           category,
@@ -406,8 +477,13 @@ const generateSound = useMessageHandle(
           soundResults.value[index] = markRaw(sample)
         }
       )
+      if (!controller.signal.aborted) {
+        soundResults.value = samples.map((sample) => markRaw(sample))
+        hasGeneratedSound.value = true
+      }
     } catch (error) {
       if (controller.signal.aborted) return
+      hasGeneratedSound.value = false
       soundResults.value = []
       soundSelected.value = null
       throw error
@@ -426,7 +502,7 @@ const generateSpeech = useMessageHandle(
     const trimmed = speechPrompt.value.trim()
     if (trimmed === '' || isBusyAdopting.value) return
 
-    stopPlayback()
+    stopAudio()
 
     speechGenerateController?.abort()
     const controller = new AbortController()
@@ -450,9 +526,11 @@ const generateSpeech = useMessageHandle(
       )
       if (!controller.signal.aborted) {
         speechResult.value = markRaw(sample)
+        hasGeneratedSpeech.value = true
       }
     } catch (error) {
       if (controller.signal.aborted) return
+      hasGeneratedSpeech.value = false
       speechResult.value = null
       throw error
     } finally {
@@ -487,11 +565,11 @@ const { fn: adopt, isLoading: adopting } = useMessageHandle(
     if (sample == null) return
     if (!isSpeechMode.value && soundSelected.value == null) return
 
-    stopPlayback()
+    stopAudio()
     const name = ensureValidSoundName(adoptSoundName(), props.project)
     const ext = sample.blob.type === 'audio/mpeg' || sample.blob.type === 'audio/mp3' ? 'mp3' : 'wav'
     const file = fromBlob(`${name}.${ext}`, sample.blob)
-    const sound = await Sound.create(name, file)
+    const sound = await Sound.create(name, file, { assetMetadata: buildAdoptAssetMetadata() })
 
     abortActiveWork()
     emit('resolved', sound)
@@ -504,7 +582,7 @@ const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHan
     const asset = selectedLibraryAsset.value
     if (asset == null) throw new Error('no asset selected')
 
-    stopPlayback()
+    stopAudio()
     const sound = await asset2Sound(asset)
     abortActiveWork()
     emit('resolved', sound)
@@ -513,9 +591,9 @@ const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHan
 )
 
 const close = useMessageHandle(
-  async () => {
-    if (isBusyAdopting.value) return
-    stopPlayback()
+  async (visible = false) => {
+    if (visible || isBusyAdopting.value || closing) return
+    stopAudio()
 
     const hasUnsavedWork =
       soundEnriching.value ||
@@ -526,14 +604,20 @@ const close = useMessageHandle(
       soundDescription.value.trim() !== '' ||
       speechPrompt.value.trim() !== ''
     if (hasUnsavedWork) {
-      await confirm({
-        title: t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
-        content: t({
-          zh: '退出后，这次输入的内容和已生成的声音都不会保存。',
-          en: "If you exit, your input and any sounds generated here won't be saved."
-        }),
-        confirmText: t({ zh: '退出', en: 'Exit' })
-      })
+      closing = true
+      try {
+        await confirm({
+          title: t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
+          content: t({
+            zh: '退出后，这次输入的内容和已生成的声音都不会保存。',
+            en: "If you exit, your input and any sounds generated here won't be saved."
+          }),
+          confirmText: t({ zh: '退出', en: 'Exit' })
+        })
+      } finally {
+        closing = false
+      }
+      if (isBusyAdopting.value) return
     }
 
     abortActiveWork()
@@ -577,7 +661,7 @@ const backdropStyle = {
       <h2 id="sound-generation-title" class="text-xl text-title">
         {{ $t({ zh: '生成声音', en: 'Sound Generator' }) }}
       </h2>
-      <UIModalClose class="close" @click="close" />
+      <UIModalClose class="close" @click="close(false)" />
     </header>
 
     <main
@@ -595,66 +679,23 @@ const backdropStyle = {
             class="inline-flex items-center gap-1 rounded-lg bg-grey-300 p-1 select-none"
           >
             <button
-              v-radar="{ name: 'mode-sound', desc: 'Generate sound effects or background music' }"
+              v-for="tab in MODE_TABS"
+              :key="tab.value"
+              v-radar="tab.radar"
               type="button"
               role="tab"
-              :aria-selected="!isSpeechMode"
+              :aria-selected="mode === tab.value"
               :disabled="isBusyAdopting"
               class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors"
               :class="
-                !isSpeechMode
+                mode === tab.value
                   ? 'bg-grey-100 text-grey-1000 shadow-control cursor-default'
                   : 'bg-transparent text-grey-800 hover:text-grey-1000 cursor-pointer'
               "
-              @click="handleSelectMode('sound')"
+              @click="handleSelectMode(tab.value)"
             >
-              <svg
-                class="h-4 w-4 flex-none"
-                viewBox="0 0 16 16"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M2.5 8V8.01M5.25 5.25V10.75M8 3V13M10.75 5.25V10.75M13.5 7V9"
-                  stroke="currentColor"
-                  stroke-width="1.5"
-                  stroke-linecap="round"
-                />
-              </svg>
-              <span>{{ $t({ zh: '音效 / 音乐', en: 'Sound & Music' }) }}</span>
-            </button>
-
-            <button
-              v-radar="{ name: 'mode-speech', desc: 'Synthesize character voiceover from lines' }"
-              type="button"
-              role="tab"
-              :aria-selected="isSpeechMode"
-              :disabled="isBusyAdopting"
-              class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors"
-              :class="
-                isSpeechMode
-                  ? 'bg-grey-100 text-grey-1000 shadow-control cursor-default'
-                  : 'bg-transparent text-grey-800 hover:text-grey-1000 cursor-pointer'
-              "
-              @click="handleSelectMode('speech')"
-            >
-              <svg
-                class="h-4 w-4 flex-none"
-                viewBox="0 0 16 16"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <rect x="5.75" y="2.25" width="4.5" height="7" rx="2.25" stroke="currentColor" stroke-width="1.4" />
-                <path
-                  d="M3.5 7.5C3.5 9.985 5.515 12 8 12C10.485 12 12.5 9.985 12.5 7.5M8 12V14M5.75 14H10.25"
-                  stroke="currentColor"
-                  stroke-width="1.4"
-                  stroke-linecap="round"
-                />
-              </svg>
-              <span>{{ $t({ zh: '角色配音', en: 'Voiceover' }) }}</span>
+              <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
+              <span>{{ $t(tab.label) }}</span>
             </button>
           </div>
 
@@ -680,10 +721,7 @@ const backdropStyle = {
                   :options="SOUND_TYPE_OPTIONS"
                   :label="{ zh: '类型', en: 'Type' }"
                   :menu-title="{ zh: '声音类型', en: 'Sound type' }"
-                  radar-name="sound-type-selector"
-                  radar-desc="Click to select sound type"
-                  option-radar-name="sound-type-option"
-                  option-radar-desc-prefix="Select sound type"
+                  radar-prefix="sound-type"
                   :disabled="activeInputDisabled || soundEnriching"
                   @update:value="handleUpdateSoundType"
                 />
@@ -691,10 +729,7 @@ const backdropStyle = {
                   v-model:value="soundDuration"
                   :options="durationOptions"
                   :label="{ zh: '时长', en: 'Duration' }"
-                  radar-name="sound-duration-selector"
-                  radar-desc="Click to select target sound duration"
-                  option-radar-name="sound-duration-option"
-                  option-radar-desc-prefix="Select duration"
+                  radar-prefix="sound-duration"
                   :disabled="activeInputDisabled || soundEnriching"
                 />
               </template>
@@ -706,26 +741,20 @@ const backdropStyle = {
                   :playing-voice="playingVoiceId"
                   :playing-progress="playingVoiceId != null ? playingProgress : 0"
                   :play-voice="playVoicePreview"
-                  @stop-preview="stopPlayback"
+                  @stop-preview="stopAudio"
                 />
                 <SoundOptionSelector
                   v-model:value="speechTone"
                   :options="SPEECH_TONE_OPTIONS"
                   :label="{ zh: '语气', en: 'Tone' }"
-                  radar-name="tone-selector"
-                  radar-desc="Click to select speech delivery tone"
-                  option-radar-name="tone-option"
-                  option-radar-desc-prefix="Select tone"
+                  radar-prefix="tone"
                   :disabled="activeInputDisabled"
                 />
                 <SoundOptionSelector
                   v-model:value="speed"
                   :options="SPEECH_SPEED_OPTIONS"
                   :label="{ zh: '语速', en: 'Speed' }"
-                  radar-name="speed-selector"
-                  radar-desc="Click to select speech synthesis speed"
-                  option-radar-name="speed-option"
-                  option-radar-desc-prefix="Select speech speed"
+                  radar-prefix="speed"
                   :disabled="activeInputDisabled"
                 />
               </template>
@@ -742,11 +771,7 @@ const backdropStyle = {
                 @enrich="handleEnrich"
                 @submit="generateSound"
               >
-                {{
-                  soundResults.length > 0 && !soundGenerating
-                    ? $t({ zh: '重新生成', en: 'Regenerate' })
-                    : $t({ zh: '生成', en: 'Generate' })
-                }}
+                {{ hasGeneratedSound ? $t({ zh: '重新生成', en: 'Regenerate' }) : $t({ zh: '生成', en: 'Generate' }) }}
               </EnrichableSubmitButton>
 
               <UIButton
@@ -757,11 +782,7 @@ const backdropStyle = {
                 :loading="speechGenerating"
                 @click="generateSpeech"
               >
-                {{
-                  speechResult != null && !speechGenerating
-                    ? $t({ zh: '重新生成', en: 'Regenerate' })
-                    : $t({ zh: '生成', en: 'Generate' })
-                }}
+                {{ hasGeneratedSpeech ? $t({ zh: '重新生成', en: 'Regenerate' }) : $t({ zh: '生成', en: 'Generate' }) }}
               </UIButton>
             </template>
           </SettingsInput>
@@ -796,7 +817,7 @@ const backdropStyle = {
               :progress="speechProgress"
               :disabled="isBusyAdopting"
               :play="playSpeechTrack"
-              @stop="stopPlayback"
+              @stop="stopAudio"
               @seek="seekSpeechTrack"
             />
 
@@ -833,7 +854,7 @@ const backdropStyle = {
                   :disabled="isBusyAdopting"
                   :play="() => playSoundTake(index)"
                   @select="selectSoundTake(index)"
-                  @stop="stopPlayback"
+                  @stop="stopAudio"
                 />
               </li>
             </ul>

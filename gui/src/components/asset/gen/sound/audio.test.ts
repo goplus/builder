@@ -99,4 +99,43 @@ describe('sound audio helpers', () => {
     expect(TaskType.GenerateSpeech).toBe('generateSpeech')
     void pending
   })
+
+  it('normalizes generic MP3 MIME types and only extracts waveform peaks for speech', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        blob: () => Promise.resolve(new Blob(['mp3-data'], { type: 'application/octet-stream' }))
+      })
+    )
+    const decodeAudioData = vi.fn().mockResolvedValue({
+      duration: 2.5,
+      getChannelData: () => new Float32Array([0.1, 0.5, -0.8, 0.2])
+    })
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        decodeAudioData = decodeAudioData
+      }
+    )
+
+    vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
+    const untilSpy = vi
+      .spyOn(Task.prototype, 'untilCompleted')
+      .mockResolvedValueOnce({ audioUrls: ['kodo://a/1.mp3'] })
+      .mockResolvedValueOnce({ audioUrl: 'kodo://a/speech.mp3' })
+
+    const controller = new AbortController()
+    const [soundSample] = await generateSoundSamples({ description: 'jump' }, 1, controller.signal)
+    const speechSample = await generateSpeechSample({ category: 'speech', text: 'hello' }, controller.signal)
+
+    expect(untilSpy).toHaveBeenCalledTimes(2)
+    expect(soundSample.blob.type).toBe('audio/mpeg')
+    expect(soundSample.seconds).toBe(2.5)
+    expect(soundSample.peaks).toBeUndefined()
+
+    expect(speechSample.blob.type).toBe('audio/mpeg')
+    expect(speechSample.seconds).toBe(2.5)
+    expect(speechSample.peaks).toHaveLength(80)
+  })
 })

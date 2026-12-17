@@ -54,7 +54,7 @@ async function handlePlay() {
     :selectable="canInteract ? { selected: active } : false"
     :role="canInteract ? 'button' : undefined"
     :tabindex="canInteract ? 0 : undefined"
-    :aria-pressed="isReady ? active : undefined"
+    :aria-pressed="canInteract ? active : undefined"
     @click="canInteract && emit('select')"
     @keydown.enter.prevent="canInteract && emit('select')"
     @keydown.space.prevent="canInteract && emit('select')"

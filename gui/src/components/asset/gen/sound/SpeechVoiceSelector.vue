@@ -7,7 +7,7 @@ const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS
 import { computed, inject, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { SpeechVoice } from '@/apis/aigc'
-import { UIDropdown, UITooltip } from '@/components/ui'
+import { UIDropdown, UIIcon, UITooltip } from '@/components/ui'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
 import {
   SPEECH_VOICE_CATEGORIES,
@@ -47,6 +47,18 @@ const dropdownVisible = ref(false)
 const tooltipVisible = ref(false)
 const previewLoadingVoice = ref<SpeechVoice | null>(null)
 
+function stopPreview() {
+  previewLoadingVoice.value = null
+  emit('stopPreview')
+}
+
+watch(effectiveDisabled, (disabled) => {
+  if (!disabled) return
+  if (dropdownVisible.value) stopPreview()
+  dropdownVisible.value = false
+  tooltipVisible.value = false
+})
+
 const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
   male: SPEECH_VOICES_BY_CATEGORY.male[0].value,
   female: SPEECH_VOICES_BY_CATEGORY.female[0].value,
@@ -81,7 +93,7 @@ function handleDropdownVisibleChange(visible: boolean) {
   if (visible) {
     tooltipVisible.value = false
   } else {
-    emit('stopPreview')
+    stopPreview()
   }
 }
 
@@ -91,13 +103,13 @@ function handleTooltipVisibleChange(visible: boolean) {
 
 function handleSelectCategory(nextCategory: SpeechVoiceCategory) {
   if (props.category === nextCategory) return
-  emit('stopPreview')
+  stopPreview()
   emit('update:category', nextCategory)
   emit('update:voice', lastVoiceByCategory[nextCategory])
 }
 
 function handleSelectVoice(voiceId: SpeechVoice) {
-  emit('stopPreview')
+  stopPreview()
   lastVoiceByCategory[props.category] = voiceId
   emit('update:voice', voiceId)
   dropdownVisible.value = false
@@ -118,11 +130,10 @@ const runPlayVoice = useMessageHandle(
 ).fn
 
 function handleTogglePreview(voiceId: SpeechVoice) {
-  if (props.playingVoice === voiceId) {
-    emit('stopPreview')
+  if (props.playingVoice === voiceId || previewLoadingVoice.value === voiceId) {
+    stopPreview()
     return
   }
-  if (previewLoadingVoice.value === voiceId) return
   runPlayVoice(voiceId)
 }
 </script>
@@ -142,7 +153,7 @@ function handleTogglePreview(voiceId: SpeechVoice) {
           <button
             v-radar="{
               name: 'voice-selector',
-              desc: 'Click to select voice category and timbre'
+              desc: 'Click to select voice type and voice'
             }"
             type="button"
             class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
@@ -188,22 +199,7 @@ function handleTogglePreview(voiceId: SpeechVoice) {
               @click.stop="handleSelectCategory(item.value)"
             >
               <span class="whitespace-nowrap">{{ $t(item.label) }}</span>
-              <svg
-                v-if="category === item.value"
-                class="h-4 w-4 flex-none text-primary-main"
-                viewBox="0 0 16 16"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path
-                  d="M3.5 8.2L6.6 11.3L12.5 5.2"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <UIIcon v-if="category === item.value" type="check" class="h-4 w-4 flex-none text-primary-main" />
             </button>
           </li>
         </ul>
@@ -211,7 +207,7 @@ function handleTogglePreview(voiceId: SpeechVoice) {
 
       <div class="flex flex-col">
         <div class="px-2 pb-1.5 text-xs text-grey-700">
-          {{ $t({ zh: '音色', en: 'Timbre' }) }}
+          {{ $t({ zh: '音色', en: 'Voice' }) }}
         </div>
         <ul class="m-0 flex min-w-44 list-none flex-col gap-1 p-0">
           <li v-for="item in activeVoices" :key="item.value">
@@ -265,16 +261,7 @@ function handleTogglePreview(voiceId: SpeechVoice) {
                   v-if="playingVoice === item.value || previewLoadingVoice === item.value"
                   class="absolute h-2 w-2 rounded-[1.5px] bg-primary-main"
                 ></span>
-                <svg
-                  v-else
-                  class="h-3 w-3 translate-x-[0.5px]"
-                  viewBox="0 0 12 12"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                >
-                  <path d="M3.2 2.2L9.6 6L3.2 9.8V2.2Z" fill="currentColor" />
-                </svg>
+                <UIIcon v-else type="play" class="h-3 w-3 translate-x-[0.5px]" />
               </button>
 
               <button
@@ -288,22 +275,7 @@ function handleTogglePreview(voiceId: SpeechVoice) {
                 @click.stop="handleSelectVoice(item.value)"
               >
                 <span class="whitespace-nowrap">{{ $t(item.label) }}</span>
-                <svg
-                  v-if="voice === item.value"
-                  class="h-4 w-4 flex-none text-primary-main"
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3.5 8.2L6.6 11.3L12.5 5.2"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
+                <UIIcon v-if="voice === item.value" type="check" class="h-4 w-4 flex-none text-primary-main" />
               </button>
             </div>
           </li>
