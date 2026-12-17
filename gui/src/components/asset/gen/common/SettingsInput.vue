@@ -35,7 +35,9 @@ const props = withDefaults(
      * `description` will be synchronized with the placeholder value on the first focus.
      */
     descriptionPlaceholder?: string | null
+    /** Plain textarea placeholder shown without auto-adopting on focus. */
     placeholder?: string | null
+    /** Whether to show the inline "Enrich details" action when focused. */
     enrichable?: boolean
     enriching?: boolean
     disabled?: boolean

@@ -940,6 +940,94 @@ describe('SoundGenModal (Sound & Music mode)', () => {
     expect(typeTrigger.text()).toBe('类型：音效')
     expect(durationTrigger.text()).toBe('时长：自动')
   })
+
+  it('snapshots sound take names & metadata, reconciles partial backend counts, and avoids stacked close confirms', async () => {
+    mockEnrichSoundSettings.mockResolvedValue({
+      name: '魔法跳跃',
+      category: 'effect',
+      description: '清脆的魔法跳跃音效'
+    })
+    mockGenerateSoundSamples.mockImplementation(
+      async (
+        _settings: unknown,
+        _count: number,
+        _signal: AbortSignal,
+        onReady?: (i: number, s: SoundSample) => void
+      ) => {
+        const samples = [makeSample(2.1), makeSample(2.4)]
+        samples.forEach((sample, index) => onReady?.(index, sample))
+        return samples
+      }
+    )
+    const fakeSound = { id: 'sound-snap', name: '魔法跳跃 1' }
+    mockCreateSound.mockResolvedValue(fakeSound)
+
+    let resolveConfirm!: () => void
+    mockConfirm.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve
+        })
+    )
+
+    const wrapper = mountSoundModal()
+    await wrapper.get('textarea').setValue('魔法跳跃')
+    await wrapper.get('[data-test="inline-enrich"]').trigger('click')
+    await flushPromises()
+
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '生成')!
+      .trigger('click')
+    await flushPromises()
+
+    // Reconciles 4 placeholder slots down to the 2 samples returned by backend without lingering spinners
+    const cards = wrapper.findAllComponents(SoundTakeCard)
+    expect(cards).toHaveLength(2)
+    expect(cards.every((c) => c.props('sample') != null)).toBe(true)
+
+    // Editing the prompt after generating does not rename existing take cards or alter adopted metadata
+    await wrapper.get('textarea').setValue('完全不同的草稿')
+    await flushPromises()
+    expect(cards[0].props('name')).toBe('魔法跳跃 1')
+
+    // Triggering close twice while confirm dialog is pending only opens one confirm dialog
+    await wrapper.get('.close').trigger('click')
+    await wrapper.get('.close').trigger('click')
+    await flushPromises()
+    expect(mockConfirm).toHaveBeenCalledTimes(1)
+    resolveConfirm()
+    await flushPromises()
+
+    // Re-mount and verify adopt preserves snapshotted name and assetMetadata
+    const wrapper2 = mountSoundModal()
+    await wrapper2.get('textarea').setValue('魔法跳跃')
+    await wrapper2.get('[data-test="inline-enrich"]').trigger('click')
+    await flushPromises()
+    await wrapper2
+      .findAll('button')
+      .find((b) => b.text() === '生成')!
+      .trigger('click')
+    await flushPromises()
+    await wrapper2.get('textarea').setValue('临时修改的文案')
+    await flushPromises()
+
+    await wrapper2.findAllComponents(SoundTakeCard)[0].trigger('click')
+    await wrapper2
+      .findAll('button')
+      .find((b) => b.text() === '采用')!
+      .trigger('click')
+    await flushPromises()
+
+    expect(mockCreateSound).toHaveBeenCalledTimes(1)
+    expect(mockCreateSound.mock.calls[0][0]).toBe('魔法跳跃 1')
+    expect(mockCreateSound.mock.calls[0][2]).toEqual({
+      assetMetadata: {
+        description: '清脆的魔法跳跃音效',
+        extraSettings: { category: 'effect' }
+      }
+    })
+  })
 })
 
 describe('SoundGenModal (Voiceover mode)', () => {
@@ -1156,5 +1244,31 @@ describe('SoundGenModal (Voiceover mode)', () => {
     await flushPromises()
     expect(audioInstances).toHaveLength(1)
     expect(audioInstances[0].currentTime).toBeCloseTo(0.95, 2)
+  })
+
+  it('ignores stale voice preview fetches that resolve after the voice dropdown closes', async () => {
+    let resolvePreview!: (sample: SoundSample) => void
+    mockGetVoicePreview.mockImplementation(
+      () =>
+        new Promise<SoundSample>((resolve) => {
+          resolvePreview = resolve
+        })
+    )
+
+    const wrapper = mountSpeechModal()
+    const voiceDropdown = wrapper.findAll('[data-test="ui-dropdown"]')[0]
+    await voiceDropdown.get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+
+    // Start loading a preview, then close the dropdown before the fetch finishes
+    await voiceDropdown.findAll('[data-test="play-control"]')[0].trigger('click')
+    await flushPromises()
+    await voiceDropdown.get('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    await flushPromises()
+
+    resolvePreview(makeSample(3.2))
+    await flushPromises()
+
+    expect(audioInstances).toHaveLength(0)
   })
 })

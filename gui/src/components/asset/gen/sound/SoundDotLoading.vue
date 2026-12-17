@@ -60,22 +60,26 @@ watch([canvas, size, reducedMotion], ([el, dimensions, reduced], _, onCleanup) =
   const draw = (now: number) => {
     const time = reduced ? 0 : now / 1000
     ctx.clearRect(0, 0, width, height)
+    ctx.fillStyle = uiVariables.color.primary.main
+
+    // Single connected light field deforming continuously, matching GenLoading compact mode.
+    const centerX = 0.5 + Math.sin(time * 0.75) * 0.24
+    const centerY = 0.5 + Math.sin(time * 0.53) * 0.2
+    const dyScale = 0.58 + Math.sin(time * 0.4) * 0.05
 
     for (let row = 0; row < rows; row++) {
+      const y = gridY + row * DOT_SPACING
+      const ny = y / height
+      const rowWaveX = Math.sin(ny * 3 + time * 0.55) * 0.08 - centerX
+      const dy = (ny - centerY) / dyScale
+      const dySq = dy * dy
+
       for (let column = 0; column < columns; column++) {
         const x = gridX + column * DOT_SPACING
-        const y = gridY + row * DOT_SPACING
-        const nx = x / width
-        const ny = y / height
-        // Single connected light field deforming continuously, matching GenLoading compact mode.
-        const centerX = 0.5 + Math.sin(time * 0.75) * 0.24
-        const centerY = 0.5 + Math.sin(time * 0.53) * 0.2
-        const dx = (nx - centerX + Math.sin(ny * 3 + time * 0.55) * 0.08) / 0.64
-        const dy = (ny - centerY) / (0.58 + Math.sin(time * 0.4) * 0.05)
-        const field = Math.exp(-2 * (dx * dx + dy * dy))
+        const dx = (x / width + rowWaveX) / 0.64
+        const field = Math.exp(-2 * (dx * dx + dySq))
         const intensity = smooth(Math.max(0, Math.min(1, (field - 0.12) / 0.48)))
 
-        ctx.fillStyle = uiVariables.color.primary.main
         ctx.globalAlpha = reduced ? 0.45 : 0.04 + intensity * 0.96
         ctx.beginPath()
         ctx.arc(x, y, DOT_RADIUS, 0, Math.PI * 2)

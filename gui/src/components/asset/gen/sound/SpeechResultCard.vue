@@ -58,6 +58,7 @@ async function handlePlay() {
 </script>
 
 <template>
+  <!-- Keep overflow visible once ready so SoundWaveform's floating scrub-time pill can render above the track. -->
   <div
     v-radar="{
       name: 'speech-result-track',
