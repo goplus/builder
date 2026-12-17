@@ -194,7 +194,7 @@ const routes: Array<RouteRecordRaw> = [
     path: '/docs',
     children: [
       {
-        path: 'project-spec/:chapter(usage|project|storage|spx|game|guided-lesson|playground-lesson)?',
+        path: 'project-spec/:chapter?',
         component: () => import('./pages/docs/project-spec/index.vue')
       },
       {

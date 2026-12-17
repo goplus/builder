@@ -3,59 +3,56 @@ name: Publish project specification
 on:
   push:
     branches: [dev]
-    paths: ['project-spec/**']
-  workflow_dispatch:
+    paths: ['project-spec/package.json']
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
-
-concurrency:
-  group: publish-project-spec
-  cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.repository == 'goplus/builder' && github.ref == 'refs/heads/dev'
+    if: github.repository == 'goplus/builder'
+    concurrency: publish-project-spec
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: project-spec
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
-          filter: blob:none
-          persist-credentials: false
+          sparse-checkout: project-spec
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - uses: actions/setup-go@v7
-        with:
-          go-version: 1.26.x
-          cache-dependency-path: project-spec/go.sum
-      - run: go test ./...
-      - name: Publish the current dev revision to npm
-        run: |
-          revision=$(bash ../gui/build/project-spec-revision.sh)
-          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
-          version="0.0.0-g${revision:0:9}"
 
-          # Re-running an old workflow must not move latest backwards.
-          git fetch --no-tags origin dev
-          if [[ "$(git log -1 --format=%H FETCH_HEAD -- .)" != "$revision" ]]; then
-            echo "A newer specification is on dev. Skipping $version."
+      - name: Tag the Go module and publish the npm package
+        env:
+          BEFORE: ${{ github.event.before }}
+        shell: bash
+        run: |
+          file=project-spec/package.json
+          [[ -f "$file" ]] || exit 0
+          version=$(jq -er .version "$file")
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+
+          # Compare the entire push, including releases with multiple commits.
+          if [[ ! "$BEFORE" =~ ^0+$ ]]; then
+            git fetch --no-tags --depth=1 --filter=blob:none origin "$BEFORE"
+            if git cat-file -e "$BEFORE:$file" 2>/dev/null; then
+              previous=$(git show "$BEFORE:$file" | jq -er .version)
+              if [[ "$previous" == "$version" ]]; then
+                echo "Version unchanged. Skipping publication."
+                exit 0
+              fi
+            fi
+          fi
+
+          # Skip stale reruns so they cannot move npm latest backwards.
+          git fetch --no-tags --depth=1 origin dev
+          current=$(git show "FETCH_HEAD:$file" | jq -er .version)
+          if [[ "$current" != "$version" ]]; then
+            echo "Version on dev is $current. Skipping $version."
             exit 0
           fi
 
-          status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
-            "https://registry.npmjs.org/@xbuilder%2fproject-spec/$version")
-          case "$status" in
-            200) echo "$version is already published."; exit 0 ;;
-            404) ;;
-            *) echo "Registry check failed (HTTP $status)" >&2; exit 1 ;;
-          esac
-
-          npm pkg delete private
-          npm pkg set "version=$version"
-          npm publish --access public --tag latest
+          # A non-forced push accepts the same commit and rejects a different one.
+          git push origin "HEAD:refs/tags/project-spec/v$version"
+          cd project-spec
+          npm publish --access public

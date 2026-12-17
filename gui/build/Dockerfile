@@ -53,7 +53,6 @@ COPY tutorial ../tutorial
 COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets
 
 ARG VITE_MODE
-ARG PROJECT_SPEC_REVISION
 
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm run build

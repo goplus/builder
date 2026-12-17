@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onMounted, ref, watch, type FunctionalComponent } from 'vue'
+import { computed, defineAsyncComponent, h, nextTick, onMounted, ref, watch, type FunctionalComponent } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import MarkdownView from '@/components/common/markdown-vue/MarkdownView'
 import logo from '@/components/navbar/logo.svg'
 import { usePageTitle } from '@/utils/utils'
-import { anchor, base, chapters, chapterContent, linkTo, revision, shortRevision, slugOf } from './reference'
+import { anchor, base, chapters, chapterContent, linkTo, slugOf, tag, version } from './reference'
 
+const NotFound = defineAsyncComponent(() => import('../../404/index.vue'))
 const route = useRoute()
-const revisionLabel = import.meta.env.DEV ? 'Local base' : 'Revision'
 const slug = computed(() => String(route.params.chapter ?? ''))
-const current = computed(() => chapters.find((c) => c.slug === slug.value)!)
-const content = computed(() => chapterContent(slug.value))
+const current = computed(() => chapters.find((c) => c.slug === slug.value))
+const content = computed(() => (current.value == null ? null : chapterContent(current.value.slug)))
 const chapterUrl = (id: string) => (id ? base + '/' + id : base)
-usePageTitle(() => [
-  { en: current.value.label, zh: current.value.label },
-  { en: 'Project specification', zh: '项目规范' }
-])
+usePageTitle(() => {
+  if (current.value == null) return { en: 'Page not found', zh: '页面未找到' }
+  return [
+    { en: current.value.label, zh: current.value.label },
+    { en: 'Project specification', zh: '项目规范' }
+  ]
+})
 
 const link: FunctionalComponent<{ href?: string }> = (props, { slots }) => {
   if (!props.href) return slots.default?.()
@@ -40,19 +43,14 @@ watch(
 </script>
 
 <template>
-  <div class="spec">
+  <NotFound v-if="content == null" />
+  <div v-else class="spec">
     <header>
       <RouterLink to="/"><img :src="logo" alt="XBuilder" /></RouterLink>
       <RouterLink :to="base" class="title">Project specification</RouterLink>
-      <a
-        v-if="revision"
-        class="revision"
-        :href="`https://github.com/goplus/builder/tree/${revision}/project-spec`"
-        :title="revision"
-      >
-        {{ revisionLabel }} <code>{{ shortRevision(revision) }}</code>
+      <a class="version" :href="`https://github.com/goplus/builder/tree/${tag}/project-spec`">
+        <code>{{ version }}</code>
       </a>
-      <span v-else class="revision">Unknown revision</span>
       <RouterLink class="api" to="/docs/api">API reference ↗</RouterLink>
     </header>
     <div class="layout">
@@ -173,16 +171,16 @@ header img {
   padding-left: 20px;
   margin-left: 20px;
 }
-.revision {
+.version {
   margin-left: 14px;
   font-size: 12px;
   color: var(--muted);
 }
-.revision code {
+.version code {
   font-family: ui-monospace, monospace;
   color: var(--accent);
 }
-a.revision:hover {
+a.version:hover {
   text-decoration: underline;
 }
 .api {
@@ -439,7 +437,7 @@ article :deep(pre) {
   .api {
     grid-column: 3;
   }
-  .revision {
+  .version {
     grid-column: 2;
     grid-row: 2;
     align-self: start;

@@ -1,11 +1,10 @@
+import { version as packageVersion } from '@xbuilder/project-spec/package.json'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 
 export const base = '/docs/project-spec'
-export const revision: string = import.meta.env.VITE_SPEC_REVISION
-export function shortRevision(sha: string) {
-  return sha.slice(0, 9)
-}
-const sourceRoot = `https://github.com/goplus/builder/blob/${revision || 'dev'}/`
+export const version = 'v' + packageVersion
+export const tag = 'project-spec/' + version
+const sourceRoot = `https://github.com/goplus/builder/blob/${tag}/`
 export const chapters = [
   { slug: '', label: 'Overview' },
   { slug: 'usage', label: 'Using the specification' },
@@ -29,10 +28,9 @@ const documents = import.meta.glob<string>('@xbuilder/project-spec/{README.md,*/
   query: '?raw',
   import: 'default'
 })
-export function markdown(slug: string, sha = revision) {
+export function markdown(slug: string) {
   const source = specFile(documents, (slug ? slug + '/' : '') + 'README.md')
-  if (slug !== 'usage' || !sha) return source
-  return source.replaceAll('<short-sha>', shortRevision(sha))
+  return slug === 'usage' ? source.replaceAll('<version>', packageVersion) : source
 }
 
 // Only the JSON Schema keywords used by the project file formats are presented here.
@@ -84,7 +82,7 @@ export function linkTo(slug: string, href: string) {
   if (href.startsWith('#')) return base + (slug ? '/' + slug : '') + href
   const url = new URL(href, sourceRoot + 'project-spec/' + (slug ? slug + '/' : ''))
   if (!url.href.startsWith(sourceRoot)) return url.href
-  const path = url.pathname.split('/project-spec/')[1]
+  const path = url.pathname.split('/project-spec/').at(-1)
   if (path === 'README.md') return base + url.hash
   if (path?.endsWith('/README.md')) return base + '/' + path.split('/')[0] + url.hash
   if (path?.endsWith('.schema.json')) return base + '/' + path.replace('/', '#').replace('.schema.json', '')

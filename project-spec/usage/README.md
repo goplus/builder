@@ -3,26 +3,22 @@
 The npm package and Go module provide the JSON schemas and shared test
 data for the [Project specification](../README.md).
 
-## Install this revision
+## Install the package
 
-We currently identify specification releases by commit hash. This is a
-temporary scheme. We plan to adopt numeric release versions in the future.
-
-The page header links to the most recent commit that changed `project-spec/`.
-Both commands use the first nine characters of that commit’s hash.
-Use the same revision for the documentation, schemas and test data.
+Use the same package version for the documentation, schemas and test data.
+The version covers the whole specification. Individual project formats
+do not need a version field.
 
 ```sh
-npm install --save-exact @xbuilder/project-spec@0.0.0-g<short-sha>
+npm install --save-exact @xbuilder/project-spec@<version>
 ```
 
 ```sh
-go get github.com/goplus/builder/project-spec@<short-sha>
+go get github.com/goplus/builder/project-spec@v<version>
 ```
 
-Preview revisions may be unavailable through npm or Go module proxies.
-On a local preview, “Local base” identifies the committed snapshot.
-Local edits may differ from the installed files.
+See [package.json](../package.json) for the package version. The development site and
+local previews may include changes that have not been released yet.
 
 ## Validating JSON files
 
@@ -40,7 +36,7 @@ Load the schemas from the installed package and register each by its
 
 The validator resolves each `$ref` relative to the containing schema’s
 `$id`. With all schemas registered locally, validation needs no network
-access. Schema IDs stay the same across revisions, so use one revision
+access. Schema IDs stay the same across versions, so use one version
 per validator.
 
 ## Conformance tests
