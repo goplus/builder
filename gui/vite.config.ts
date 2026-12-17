@@ -1,6 +1,5 @@
 /// <reference types="vitest" />
 
-import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
@@ -17,20 +16,6 @@ import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 const require = createRequire(import.meta.url)
 const resolve = (dir: string) => path.join(__dirname, dir)
 const xbuilderEnvDir = resolve('src/apps/xbuilder')
-
-function getSpecRevision(env: Record<string, string>) {
-  const sha = env.PROJECT_SPEC_REVISION
-  if (sha && /^[0-9a-f]{40}$/.test(sha)) return sha
-  try {
-    return execFileSync('bash', [resolve('build/project-spec-revision.sh')], {
-      cwd: __dirname,
-      encoding: 'utf8',
-      stdio: 'pipe'
-    }).trim()
-  } catch {
-    return ''
-  }
-}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, xbuilderEnvDir, '')
@@ -50,7 +35,6 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: xbuilderEnvDir,
-    define: { 'import.meta.env.VITE_SPEC_REVISION': JSON.stringify(getSpecRevision(env)) },
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
       vue(),

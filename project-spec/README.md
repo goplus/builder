@@ -1,5 +1,8 @@
 # XBuilder Project specification
 
+This specification describes how to interpret and store XBuilder project
+data. It applies to any tool or service that reads or writes that data.
+
 Every [Project](project/README.md) has **Metadata** and **Content**.
 Metadata identifies the Project Type, which defines the structure of the
 Content and any type-specific metadata fields. [Storage mappings](storage/README.md) show
@@ -26,5 +29,5 @@ describe how the lesson is taught.
 - Compare JSON by value, preserving meaningful array order. ZIP timestamps,
   compression and JSON formatting do not affect project meaning.
 
-See [Using the specification](usage/README.md) to install a revision,
+See [Using the specification](usage/README.md) to install the package,
 validate project files and test your implementation.
