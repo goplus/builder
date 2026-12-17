@@ -2,7 +2,7 @@ import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { Prettify } from '@/utils/types'
-import type { I18n } from '@/utils/i18n'
+import type { Lang } from '@/utils/i18n'
 import { encodePathSegment, extname } from '@/utils/path'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import { enrichBackdropSettings, isTerminalTaskStatus, TaskType, type BackdropSettings } from '@/apis/aigc'
@@ -11,6 +11,7 @@ import { fromConfig, toConfig, listDirs } from '../../common/file'
 import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
 import { ensureValidBackdropName, validateBackdropName, type BackdropLikeParent } from '../common/asset-name'
 import type { GameProject } from '../project'
+import type { Stage } from '../stage'
 import { Backdrop, type RawBackdropConfig } from '../backdrop'
 import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
@@ -46,17 +47,13 @@ function assetsPathFor(name: string) {
 
 export class BackdropGen extends Disposable {
   id: string
-  private i18n: I18n
-  private project: GameProject
   private enrichPhase: Phase<BackdropSettings>
   private generateTask: Task<TaskType.GenerateBackdrop> | null
   private generatePhase: Phase<File[]>
 
-  constructor(i18n: I18n, project: GameProject, inits: BackdropGenInits = {}) {
+  constructor(inits: BackdropGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
-    this.i18n = i18n
-    this.project = project
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich backdrop settings', zh: '丰富背景设置' })
     this.generateTask = inits.generateTask ?? null
     if (this.generateTask != null) this.addDisposable(this.generateTask)
@@ -74,19 +71,23 @@ export class BackdropGen extends Disposable {
     if (this.referenceImage != null) validateReferenceImage(this.referenceImage)
     this.imageIndex = inits.imageIndex ?? null
     this.result = inits.result ?? null
+    this.addDisposer(() => this.setParent(null))
     return reactive(this) as this
   }
 
-  private parent: BackdropLikeParent | null = null
-  setParent(parent: BackdropLikeParent | null) {
+  private parent: Stage | null = null
+  setParent(parent: Stage | null) {
     this.parent = parent
+  }
+  private get backdropLikeParent(): BackdropLikeParent | null {
+    return this.parent != null ? { backdrops: this.parent.backdropGens } : null
   }
 
   get name() {
     return this.settings.name
   }
   setName(name: string) {
-    const err = validateBackdropName(name, this.parent)
+    const err = validateBackdropName(name, this.backdropLikeParent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
   }
@@ -94,14 +95,9 @@ export class BackdropGen extends Disposable {
   get enrichState() {
     return this.enrichPhase.state
   }
-  async enrich() {
+  async enrich(project: GameProject, lang: Lang) {
     const draft = await this.enrichPhase.track(
-      enrichBackdropSettings(
-        this.settings.description,
-        this.settings,
-        getProjectSettings(this.project),
-        this.i18n.lang.value
-      )
+      enrichBackdropSettings(this.settings.description, this.settings, getProjectSettings(project), lang)
     )
     this.setSettings(draft)
   }
@@ -113,7 +109,7 @@ export class BackdropGen extends Disposable {
    */
   setSettings(updates: Partial<BackdropSettings>) {
     if (updates.name != null && updates.name !== this.settings.name) {
-      const newName = ensureValidBackdropName(updates.name, this.parent)
+      const newName = ensureValidBackdropName(updates.name, this.backdropLikeParent)
       updates = { ...updates, name: newName }
     }
     Object.assign(this.settings, updates)
@@ -232,12 +228,12 @@ export class BackdropGen extends Disposable {
     return files
   }
 
-  static async loadAll(i18n: I18n, project: GameProject, files: Files) {
+  static async loadAll(files: Files) {
     const names = listDirs(files, backdropGenAssetPath)
-    return Promise.all(names.map((name) => BackdropGen.load(name, i18n, project, files)))
+    return Promise.all(names.map((name) => BackdropGen.load(name, files)))
   }
 
-  static async load(name: string, i18n: I18n, project: GameProject, files: Files) {
+  static async load(name: string, files: Files) {
     const configFile = files[`${backdropGenAssetPath}/${name}/${backdropGenConfigFileName}`]
     if (configFile == null) throw new Error(`config file not found for backdrop gen ${name}`)
     const config = (await toConfig(configFile)) as RawBackdropGenConfig
@@ -271,7 +267,7 @@ export class BackdropGen extends Disposable {
     if (resultConfig != null) {
       inits.result = await Backdrop.load(resultConfig, files, { assetPath: `${assetsPath}/result` })
     }
-    const gen = new BackdropGen(i18n, project, inits)
+    const gen = new BackdropGen(inits)
     gen.restoreGenerateTask()
     return gen
   }

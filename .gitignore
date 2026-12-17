@@ -22,3 +22,4 @@ go.work
 *.wasm
 /tools/ispx/ispx-imports.json
 /tools/xgoexec-bundle/xgoexec-imports.json
+node_modules/

@@ -10,7 +10,12 @@
 
 ### Environment Requirements
 
-See `package.json` or `go.mod` files in subdirectories for details.
+The [root package.json](../../package.json) pins the pnpm version. The [pnpm workspace](../../pnpm-workspace.yaml)
+shares one lockfile across `gui/` and the packages under `tools/*`. The tutorial books in `tutorial/` keep their own lockfile.
+
+See the [GUI setup guide](../../gui/README.md#environment-requirements) for Node.js and Go requirements
+and [local package development](../../gui/README.md#update-local-tool-packages) for the shared TypeScript checks.
+Each Go module specifies its Go version in its `go.mod`.
 
 ### Project Maintenance
 

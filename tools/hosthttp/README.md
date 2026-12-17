@@ -23,7 +23,8 @@ promise settles.
 
 The authentication callback returns the secret values it added to the request.
 The transport rejects redirects and responses that echo any of those values
-in a header or the body. GUI installs the TypeScript implementation as
-the local package `@xbuilder/hosthttp`, which exports `host.ts`.
+in a header or the body. The GUI imports `host.ts` through the workspace
+package `@xbuilder/hosthttp`.
 
-Run `npm test` in this directory to test the TypeScript transport with Node.js.
+Run `pnpm install --frozen-lockfile` at the repository root, then run
+`pnpm test` in this directory to test the TypeScript transport with Node.js.

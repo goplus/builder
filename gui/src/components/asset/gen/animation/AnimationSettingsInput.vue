@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
@@ -18,7 +19,8 @@ const readonly = computed(() => props.gen.result != null)
 const isGenerating = computed(() => props.gen.generateVideoState.status === 'running')
 const isFinishing = computed(() => props.gen.finishState.status === 'running')
 const disabled = computed(() => isGenerating.value || isFinishing.value)
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
+const i18n = useI18n()
+const handleEnrich = useMessageHandle(() => props.gen.enrich(i18n.lang.value), {
   en: 'Failed to enrich animation details',
   zh: '丰富动画细节失败'
 }).fn

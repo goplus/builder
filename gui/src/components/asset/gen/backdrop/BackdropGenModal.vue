@@ -23,7 +23,7 @@ const confirm = useConfirmDialog()
 
 const gen = useWatchResult(
   () => props.project,
-  (project, onCleanup) => initBackdropGen(i18n, project, onCleanup)
+  (_, onCleanup) => initBackdropGen(onCleanup)
 )
 
 const handleModalClose = useMessageHandle(
@@ -59,6 +59,7 @@ const handleModalClose = useMessageHandle(
       v-if="gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
+      :project="project"
       library-search-enabled
       @resolved="emit('resolved', $event)"
     />

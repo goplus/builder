@@ -38,6 +38,18 @@ function mountEditor(mode = 'simple') {
   return { wrapper, state }
 }
 
+describe('Game editor layout', () => {
+  it.each([
+    ['default', 'SpriteEditor'],
+    ['simple', 'CodeEditorUI']
+  ])('places the preview before the code editor in %s mode', (mode, component) => {
+    const { wrapper } = mountEditor(mode)
+    const preview = wrapper.getComponent({ name: 'EditorPreview' }).element
+    const editor = wrapper.getComponent({ name: component }).element
+    expect(preview.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
 describe('Simple Mode code editing', () => {
   it('passes the shared read-only state to the editor without replacing it', async () => {
     const { wrapper, state } = mountEditor()

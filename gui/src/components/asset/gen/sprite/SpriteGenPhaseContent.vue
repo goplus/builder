@@ -8,7 +8,6 @@
 import { computed, watch } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
-import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
@@ -29,7 +28,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   collapse: []
-  resolved: [Sprite]
+  resolved: [SpriteGen]
 }>()
 
 const selected = computed(() => {
@@ -79,7 +78,7 @@ const handleRemoveCostume = useMessageHandle((costumeGen: CostumeGen) => props.g
 }).fn
 
 function handleAddCostume() {
-  const costumeGen = props.gen.addCostume()
+  const costumeGen = props.gen.addCostume(i18n.lang.value)
   select('costume', costumeGen.id)
 }
 
@@ -98,7 +97,7 @@ const handleRemoveAnimation = useMessageHandle(
 ).fn
 
 function handleAddAnimation() {
-  const animationGen = props.gen.addAnimation()
+  const animationGen = props.gen.addAnimation(i18n.lang.value)
   select('animation', animationGen.id)
 }
 
@@ -172,17 +171,10 @@ async function beforeSubmit() {
   }
 }
 
-const handleSubmit = useMessageHandle(
-  async () => {
-    await beforeSubmit()
-    const sprite = await props.gen.finish()
-    emit('resolved', sprite)
-  },
-  {
-    en: 'Failed to create sprite',
-    zh: '创建精灵失败'
-  }
-)
+const handleSubmit = useMessageHandle(async () => {
+  await beforeSubmit()
+  emit('resolved', props.gen)
+})
 </script>
 
 <template>
@@ -191,7 +183,7 @@ const handleSubmit = useMessageHandle(
     class="h-full flex flex-col items-stretch"
   >
     <div class="flex-[1_1_0] flex flex-row items-stretch">
-      <aside class="w-102 flex-none bg-grey-100 pt-4 border-r border-grey-400 flex flex-col justify-between">
+      <aside class="w-min flex-none bg-grey-100 pt-4 border-r border-grey-400 flex flex-col justify-between">
         <div class="flex-[1_1_0] overflow-y-auto px-4 flex flex-col gap-6">
           <ListItemWrapper v-radar="{ name: 'costume-list', desc: 'List of costumes' }" @add="handleAddCostume">
             <template #title>{{ $t({ zh: '造型', en: 'Costume' }) }}</template>
@@ -222,7 +214,7 @@ const handleSubmit = useMessageHandle(
           </ListItemWrapper>
         </div>
 
-        <div class="px-4 py-5 mt-0">
+        <div class="px-4 py-5 mt-0 [contain:inline-size]">
           <CostumeSettingInput v-if="selectedCostume != null" :gen="selectedCostume" />
           <AnimationSettingInput v-if="selectedAnimation != null" :gen="selectedAnimation" />
         </div>

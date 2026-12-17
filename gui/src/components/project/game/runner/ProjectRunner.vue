@@ -331,7 +331,7 @@ async function runInternal(ctrl: AbortController) {
     const startGameReporter = collector.getSubReporter({ en: 'Starting project...', zh: '启动项目中...' }, 5)
 
     const project = props.project
-    const files = project.exportFiles()
+    const files = project.exportGameFiles()
     const projectKey = project.key
 
     const iframeWindow = await untilNotNull(runnerIframeWindowRef, ctrl.signal)
