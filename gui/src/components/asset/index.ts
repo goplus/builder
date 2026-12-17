@@ -36,6 +36,7 @@ import GroupCostumesModal from './animation/GroupCostumesModal.vue'
 import AssetLibraryManagementModal from './library/management/AssetLibraryManagementModal.vue'
 import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
+import SoundGenModal from './gen/sound/SoundGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
 async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen, genState: GenState) {
@@ -79,6 +80,18 @@ export function useAddBackdropByGen() {
       project.stage.addBackdrop(backdrop)
     })
     return backdrop
+  }
+}
+
+export function useAddSoundByGen() {
+  const editorCtx = useEditorCtx()
+  const invokeModal = useModal(SoundGenModal)
+  return async function addSoundByGen(project: GameProject) {
+    const sound = await invokeModal({ project })
+    await editorCtx.state.history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
+      project.addSound(sound)
+    })
+    return sound
   }
 }
 
