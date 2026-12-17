@@ -123,7 +123,7 @@ export function prefetchProjectRunnerAssets() {
 }
 
 /** Runner state */
-type State =
+export type State =
   | {
       /** Initial state before any project has been run */
       type: 'initial'
@@ -178,6 +178,8 @@ const emit = defineEmits<{
   log: [log: SpxLog]
   executionLocations: [locations: readonly SpxExecutionLocation[]]
   exit: [code: number]
+  /** Emitted when the runner state changes, including progress updates while starting. */
+  stateChange: [state: State]
 }>()
 const emitExecutionLocations = throttle(
   (locations: readonly SpxExecutionLocation[]) => {
@@ -294,6 +296,11 @@ watch(state, ({ type }) => {
   if (type === 'running') audioPlayerRegistered.onStart()
   else audioPlayerRegistered.onStopped()
 })
+
+watch(
+  () => (state.value.type === 'starting' ? { ...state.value, progress: { ...state.value.progress } } : state.value),
+  (s) => emit('stateChange', s)
+)
 
 let runPromise: Promise<unknown> | null = null
 let runCtrl: AbortController | null = null

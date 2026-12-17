@@ -1,15 +1,6 @@
-import '@/polyfills'
-import { defineCustomElement } from 'vue'
-import { setupXBuilder, configureXBuilderApp } from '../../setup'
-import spxRunner from './SpxRunner.ce.vue'
+import { SpxRunnerElement } from './SpxRunnerElement'
 
-setupXBuilder()
+export { SpxRunnerElement, SpxRunnerCommandError } from './SpxRunnerElement'
+export type { SpxRunnerState, SpxRunnerError } from './protocol'
 
-customElements.define(
-  'spx-runner',
-  defineCustomElement(spxRunner, {
-    configureApp(app) {
-      configureXBuilderApp(app)
-    }
-  })
-)
+if (customElements.get('spx-runner') == null) customElements.define('spx-runner', SpxRunnerElement)
