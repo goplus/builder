@@ -306,6 +306,78 @@
   },
   {
     "schema": "playground-lesson/index",
+    "valid": true,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "lessons/.exercise"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": ".."
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "./x"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "a/../b"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "a/."
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "a\u0000b"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
     "valid": false,
     "value": {
       "project": {
