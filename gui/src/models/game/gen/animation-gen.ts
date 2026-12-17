@@ -38,6 +38,7 @@ import {
   loadReferenceImageSelection,
   prepareReferenceImageForAigc,
   resolveInitialReferenceImageSelection,
+  resolveReferenceCostume,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateAnimationReferenceImage,
@@ -210,9 +211,7 @@ export class AnimationGen extends Disposable {
 
   /** Reference costume recorded on the currently selected version, used for pivot alignment when finishing. */
   get versionReferenceCostume() {
-    const selection = this.versionHistory.current?.referenceImageSelection
-    if (selection?.type !== 'costume') return null
-    return this.sprite?.costumes.find((c) => c.id === selection.costumeId) ?? null
+    return resolveReferenceCostume(this.sprite, this.versionHistory.current?.referenceImageSelection)
   }
 
   private recordVersion(video: File) {
@@ -300,9 +299,7 @@ export class AnimationGen extends Disposable {
 
   referenceImageSelection: ReferenceImageSelection
   get referenceCostume() {
-    const selection = this.referenceImageSelection
-    if (selection?.type !== 'costume') return null
-    return this.sprite?.costumes.find((costume) => costume.id === selection.costumeId) ?? null
+    return resolveReferenceCostume(this.sprite, this.referenceImageSelection)
   }
   setReferenceCostume(costumeId: string | null) {
     this.setReferenceImageSelection(costumeId == null ? null : { type: 'costume', costumeId })
@@ -397,7 +394,7 @@ export class AnimationGen extends Disposable {
   setFramesConfig(config: FramesConfig | null) {
     this.framesConfig = config
     if (this.video != null && this.versionHistory.current != null) {
-      this.versionHistory.current.framesConfig = config == null ? null : { ...config }
+      this.versionHistory.updateCurrent({ framesConfig: config == null ? null : { ...config } })
       if (this.result != null) this.resetFinishState()
     }
   }
@@ -444,7 +441,7 @@ export class AnimationGen extends Disposable {
     return this.finishPhase.run(async (reporter) => {
       const videoUrl = await saveFile(video, { signal })
       signal.throwIfAborted()
-      const duration = Math.floor(framesConfig.duration / 100) * 100
+      const duration = framesConfig.duration > 0 ? Math.max(100, Math.floor(framesConfig.duration / 100) * 100) : 0
       await task.start({ videoUrl, ...framesConfig, duration })
       const { frameUrls } = await task.untilCompleted(reporter)
       const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id)

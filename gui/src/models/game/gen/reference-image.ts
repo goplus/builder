@@ -3,6 +3,7 @@ import { toPng } from '@/utils/img'
 import { extname, stripExt } from '@/utils/path'
 import { DefaultException } from '@/utils/exception'
 import { fromBlob, getImageSize, toNativeFile, type File, type Files } from '../../common/file'
+import type { Sprite } from '../sprite'
 
 export const referenceImageExts = imgExts.filter((ext) => ext !== 'svg')
 
@@ -43,7 +44,7 @@ const maxAnimationRefDimension = 5760
 const targetMinSvgDimension = 512
 
 function getSvgRasterizeSize({ width, height }: { width: number; height: number }) {
-  if (width <= 0 || height <= 0) return undefined
+  if (width <= 0 || height <= 0) return null
   const minSide = Math.min(width, height)
   const maxSide = Math.max(width, height)
   if (minSide >= minAnimationRefDimension && maxSide <= maxAnimationRefDimension) {
@@ -85,6 +86,11 @@ export async function validateAnimationReferenceImage(file: File) {
       zh: `参考图宽高须在 ${minAnimationRefDimension}～${maxAnimationRefDimension} 像素之间（当前为 ${width}×${height} 像素）`
     })
   }
+}
+
+export function resolveReferenceCostume(sprite: Sprite | null, selection: ReferenceImageSelection | null | undefined) {
+  if (selection?.type !== 'costume') return null
+  return sprite?.costumes.find((costume) => costume.id === selection.costumeId) ?? null
 }
 
 /** Explicit selection (including null) takes precedence over legacy costume ID. */

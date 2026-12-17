@@ -31,6 +31,7 @@ import {
   loadReferenceImageSelection,
   prepareReferenceImageForAigc,
   resolveInitialReferenceImageSelection,
+  resolveReferenceCostume,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateReferenceImage
@@ -175,9 +176,7 @@ export class CostumeGen extends Disposable {
 
   /** Reference costume recorded on the currently selected version, used for pivot alignment when finishing. */
   get versionReferenceCostume() {
-    const selection = this.versionHistory.current?.referenceImageSelection
-    if (selection?.type !== 'costume') return null
-    return this.sprite?.costumes.find((c) => c.id === selection.costumeId) ?? null
+    return resolveReferenceCostume(this.sprite, this.versionHistory.current?.referenceImageSelection)
   }
 
   private recordVersion(image: File) {
@@ -193,9 +192,7 @@ export class CostumeGen extends Disposable {
   private applyVersion(version: CostumeGenVersion, withMedia: boolean) {
     this.enrichPhase.reset()
     this.resetFinishState()
-    this.generateTask?.tryCancel()
-    this.generateTask?.dispose()
-    this.generateTask = null
+    this.resetGenerateTask()
     this.setSettings(version.settings)
     this.referenceImageSelection = version.referenceImageSelection
     this.setImage(withMedia ? version.image : null)
@@ -264,9 +261,7 @@ export class CostumeGen extends Disposable {
 
   referenceImageSelection: ReferenceImageSelection
   get referenceCostume() {
-    const selection = this.referenceImageSelection
-    if (selection?.type !== 'costume') return null
-    return this.sprite?.costumes.find((costume) => costume.id === selection.costumeId) ?? null
+    return resolveReferenceCostume(this.sprite, this.referenceImageSelection)
   }
   setReferenceCostume(costumeId: string | null) {
     this.setReferenceImageSelection(costumeId == null ? null : { type: 'costume', costumeId })
@@ -312,8 +307,7 @@ export class CostumeGen extends Disposable {
         }
         this.resetFinishState()
         this.setImage(null)
-        this.generateTask?.tryCancel()
-        this.generateTask?.dispose()
+        this.resetGenerateTask()
         this.generateTask = new Task(TaskType.GenerateCostume)
         task = this.generateTask
         this.addDisposable(task)
@@ -333,6 +327,11 @@ export class CostumeGen extends Disposable {
     if (this.isDisposed) return
     this.setImage(image)
     this.recordVersion(image)
+  }
+  private resetGenerateTask() {
+    this.generateTask?.tryCancel()
+    this.generateTask?.dispose()
+    this.generateTask = null
   }
   restoreGenerateTask() {
     const task = this.generateTask

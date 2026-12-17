@@ -9,7 +9,7 @@ export function convertImg(
   /** Mime type of the output image, see details in https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob#type */
   type: string,
   /** Optional target pixel dimensions for the output image. */
-  targetSize?: { width: number; height: number }
+  targetSize?: { width: number; height: number } | null
 ) {
   const d = new Disposable()
   return new Promise<Blob>((resolve, reject) => {
@@ -40,7 +40,7 @@ export function toJpeg(blob: Blob) {
 }
 
 /** Convert arbitrary-type (supported by current browser) image content to type-`image/png` content. */
-export async function toPng(blob: Blob, targetSize?: { width: number; height: number }) {
+export async function toPng(blob: Blob, targetSize?: { width: number; height: number } | null) {
   return convertImg(blob, 'image/png', targetSize)
 }
 

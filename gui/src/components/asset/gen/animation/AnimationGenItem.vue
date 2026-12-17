@@ -1,15 +1,14 @@
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
-
-import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import { useHovered } from '@/utils/dom'
+import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
 import GenItem from '../common/GenItem.vue'
-import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useHovered } from '@/utils/dom'
-import { useRenderableImageUrl } from '@/utils/img-rendering'
 import animationSVG from '../common/animation.svg?raw'
 
 const props = defineProps<{

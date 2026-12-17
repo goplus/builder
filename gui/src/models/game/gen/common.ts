@@ -68,6 +68,10 @@ export class GenVersions<V> {
     return this.items[this.index] ?? null
   }
 
+  updateCurrent(updates: Partial<V>) {
+    if (this.current != null) Object.assign(this.current, updates)
+  }
+
   push(version: V) {
     this.items.push(version)
     this.index = this.items.length - 1

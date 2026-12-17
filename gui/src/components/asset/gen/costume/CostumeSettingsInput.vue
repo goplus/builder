@@ -60,7 +60,7 @@ const handleGenerate = useMessageHandle(
 const isGenerating = computed(() => props.gen.generateState.status === 'running')
 const isFinishing = computed(() => props.gen.finishState.status === 'running')
 const disabled = computed(() => isGenerating.value || isFinishing.value)
-const buttonDisabled = computed(
+const submitDisabled = computed(
   () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
 )
 const submitText = computed(() => {
@@ -101,7 +101,7 @@ const submitText = computed(() => {
           desc: 'Click to generate a costume'
         }"
         :type="submitType"
-        :disabled="buttonDisabled"
+        :disabled="submitDisabled"
         :loading="isGenerating"
         @click="handleGenerate"
       >

@@ -2,10 +2,10 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { makeAsset, mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' // Initializes page mocks before app modules load
-import { TaskType } from '@/apis/aigc'
-import { AssetType } from '@/apis/asset'
 import * as imgUtils from '@/utils/img'
+import { TaskType } from '@/apis/aigc'
 import * as assetApis from '@/apis/asset'
+import { AssetType } from '@/apis/asset'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'

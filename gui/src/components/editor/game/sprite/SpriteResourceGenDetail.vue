@@ -44,18 +44,17 @@ const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
 
-const gen = computed(() => props.gen)
-const phase = computed(() => (gen.value instanceof CostumeGen ? gen.value.generateState : gen.value.generateVideoState))
+const phase = computed(() => (props.gen instanceof CostumeGen ? props.gen.generateState : props.gen.generateVideoState))
 const failedPhase = computed(() =>
   phase.value.status === 'failed' && !(phase.value.error instanceof Cancelled) ? phase.value : null
 )
 const failedFinish = computed(() =>
-  gen.value.finishState.status === 'failed' && !(gen.value.finishState.error instanceof Cancelled)
-    ? gen.value.finishState
+  props.gen.finishState.status === 'failed' && !(props.gen.finishState.error instanceof Cancelled)
+    ? props.gen.finishState
     : null
 )
 const [image, loadingImage] = useRenderableImage(() => {
-  const current = gen.value
+  const current = props.gen
   if (current instanceof CostumeGen) return current.image
   const selection = current.referenceImageSelection
   if (selection?.type === 'local-image') return selection.file
@@ -63,7 +62,7 @@ const [image, loadingImage] = useRenderableImage(() => {
 })
 const videoReady = ref(false)
 watch(
-  () => (gen.value instanceof CostumeGen ? null : gen.value.video),
+  () => (props.gen instanceof CostumeGen ? null : props.gen.video),
   () => {
     videoReady.value = false
   }
@@ -80,12 +79,12 @@ watch(
 
 const showAnimationLoading = computed(
   () =>
-    !(gen.value instanceof CostumeGen) &&
+    !(props.gen instanceof CostumeGen) &&
     (phase.value.status === 'running' ||
-      (animationLoadingMounted.value && gen.value.video != null && !videoReady.value))
+      (animationLoadingMounted.value && props.gen.video != null && !videoReady.value))
 )
 const showLoading = computed(() =>
-  gen.value instanceof CostumeGen ? phase.value.status === 'running' : showAnimationLoading.value
+  props.gen instanceof CostumeGen ? phase.value.status === 'running' : showAnimationLoading.value
 )
 
 const preview = ref<HTMLElement | null>(null)
@@ -102,10 +101,10 @@ watch(
 )
 
 const previewStyle = computed(() => {
-  if (failedPhase.value != null || failedFinish.value != null || (!gen.value.hasMedia && !showLoading.value)) {
+  if (failedPhase.value != null || failedFinish.value != null || (!props.gen.hasMedia && !showLoading.value)) {
     return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
-  const isCostume = gen.value instanceof CostumeGen
+  const isCostume = props.gen instanceof CostumeGen
   const controlsHeight = isCostume ? 0 : animationControlsHeight
   const availableWidth = Math.max(
     minPreviewSize,
@@ -123,6 +122,17 @@ const previewStyle = computed(() => {
     height: `${Math.min(availableHeight, Math.max(minPreviewSize, fittedHeight)) + controlsHeight}px`
   }
 })
+
+function assertGenActive(spriteId: string | null, target: CostumeGen | AnimationGen) {
+  const currentSprite = spriteId == null ? null : editorCtx.project.sprites.find((s) => s.id === spriteId)
+  const currentGen =
+    currentSprite == null
+      ? null
+      : target instanceof CostumeGen
+        ? currentSprite.costumeGens.find((g) => g.id === target.id)
+        : currentSprite.animationGens.find((g) => g.id === target.id)
+  if (currentGen !== target) throw new Cancelled('Generation removed')
+}
 
 function handleGenerateStart(fn: () => Promise<void>) {
   const action = {
@@ -166,16 +176,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
         }
         return resource
       },
-      () => {
-        const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
-        const currentGen =
-          currentSprite == null
-            ? null
-            : target instanceof CostumeGen
-              ? currentSprite.costumeGens.find((g) => g.id === id)
-              : currentSprite.animationGens.find((g) => g.id === id)
-        if (currentGen !== target) throw new Cancelled('Generation removed')
-      }
+      () => assertGenActive(spriteId, target)
     )
   } catch (err) {
     if (target.result === resource) target.resetFinishState()
@@ -205,7 +206,7 @@ const handleFinish = useMessageHandle(async () => {
     )
   )
 })
-const finishing = computed(() => handleFinish.isLoading.value || gen.value.finishState.status === 'running')
+const finishing = computed(() => handleFinish.isLoading.value || props.gen.finishState.status === 'running')
 
 const discard = useMessageHandle(async () => {
   const current = props.gen
@@ -228,31 +229,22 @@ const discard = useMessageHandle(async () => {
   await editorCtx.state.history.doAction(
     action,
     () => current.discard(),
-    () => {
-      const currentSprite = spriteId == null ? null : editorCtx.project.sprites.find((s) => s.id === spriteId)
-      const currentGen =
-        currentSprite == null
-          ? null
-          : current instanceof CostumeGen
-            ? currentSprite.costumeGens.find((g) => g.id === current.id)
-            : currentSprite.animationGens.find((g) => g.id === current.id)
-      if (currentGen !== current) throw new Cancelled('Generation removed')
-    }
+    () => assertGenActive(spriteId, current)
   )
 }).fn
 
 const canFinish = computed(
-  () => gen.value.hasMedia && (gen.value instanceof CostumeGen || gen.value.framesConfig != null)
+  () => props.gen.hasMedia && (props.gen instanceof CostumeGen || props.gen.framesConfig != null)
 )
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
-  return !gen.value.hasMedia
+  return !props.gen.hasMedia
     ? { en: 'Not generated', zh: '未生成' }
-    : { en: `Version ${gen.value.versionIndex + 1}`, zh: `第 ${gen.value.versionIndex + 1} 版` }
+    : { en: `Version ${props.gen.versionIndex + 1}`, zh: `第 ${props.gen.versionIndex + 1} 版` }
 })
 const backToCurrentVersion = computed(() =>
-  gen.value.versionIndex >= 0 ? () => gen.value.selectVersion(gen.value.versionIndex) : null
+  props.gen.versionIndex >= 0 ? () => props.gen.selectVersion(props.gen.versionIndex) : null
 )
 </script>
 
@@ -319,7 +311,7 @@ const backToCurrentVersion = computed(() =>
             type="primary"
             size="medium"
             :disabled="gen.busy || finishing || !canFinish"
-            :loading="handleFinish.isLoading.value"
+            :loading="finishing"
             @click="handleFinish.fn"
             >{{ $t({ en: 'Apply', zh: '采用' }) }}</UIButton
           >
