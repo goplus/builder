@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { ActionException, Cancelled } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
-import { UIError } from '@/components/ui'
+import { UIError, UIScrollArea } from '@/components/ui'
 import { stringifyDefinitionId } from '../../definition-id'
 import type { APIReferenceController, APIReferenceItem } from '.'
 import APIReferenceCategorized from './APIReferenceCategorized.vue'
@@ -56,19 +56,18 @@ const err = computed(() => {
         <h4 class="text-sm font-medium text-title">{{ $t({ en: 'Code snippets', zh: '代码片段' }) }}</h4>
       </div>
       <UIError v-if="err != null">{{ $t(err.userMessage) }}</UIError>
-      <ul
-        v-else
-        class="relative min-h-0 flex flex-[1_1_0] min-w-0 flex-col gap-md overflow-y-auto px-3 pt-3 pb-3 [scrollbar-width:thin]"
-      >
-        <APIReferenceItemComp
-          v-for="item in itemsForDisplay"
-          :key="stringifyDefinitionId(item.definition)"
-          :item="item"
-          :interaction-disabled="false"
-          :block-style="simpleMode"
-          :disabled="disabled"
-        />
-      </ul>
+      <UIScrollArea v-else horizontal class="min-h-0 min-w-0 flex-1">
+        <ul class="flex flex-col gap-md p-3">
+          <APIReferenceItemComp
+            v-for="item in itemsForDisplay"
+            :key="stringifyDefinitionId(item.definition)"
+            :item="item"
+            :interaction-disabled="false"
+            :block-style="simpleMode"
+            :disabled="disabled"
+          />
+        </ul>
+      </UIScrollArea>
     </template>
   </section>
 </template>

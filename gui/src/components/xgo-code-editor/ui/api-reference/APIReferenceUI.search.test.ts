@@ -39,6 +39,10 @@ const motionCategory: APICategoryViewInfo = {
 const searchToggle = '[aria-label="Toggle api search"]'
 const categoryToggle = '[aria-label="Api categories"]'
 
+function getScrollViewport(element: Element) {
+  return element.closest<HTMLElement>('[data-overlayscrollbars-viewport]')!
+}
+
 function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true) {
   ui.resolveAction
     .mockReset()
@@ -138,6 +142,23 @@ describe('API Reference search lifecycle', () => {
     expect(radar.selectAll('api-reference')).toHaveLength(items.length)
     await vi.advanceTimersByTimeAsync(300)
     expect(state.search).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets the results viewport on a new search and preserves the browse position', async () => {
+    const { wrapper, submitSearch } = setup()
+    await flushPromises()
+    const browse = getScrollViewport(wrapper.get('[data-category-id]').element)
+    browse.scrollTop = 120
+    await submitSearch('animate')
+    await flushPromises()
+    const results = () => getScrollViewport(wrapper.get('[data-search-result]').element)
+    results().scrollTop = 60
+    await wrapper.get('input').setValue('turn')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(results().scrollTop).toBe(0)
+    await wrapper.get(searchToggle).trigger('click')
+    expect(getScrollViewport(wrapper.get('[data-category-id]').element).scrollTop).toBe(120)
   })
 
   it('closes the search form on Escape from its input while the category menu is open', async () => {
@@ -349,7 +370,7 @@ describe('API Reference search lifecycle', () => {
     await flushPromises()
     const group = wrapper.get('[data-category-id="looks"]').element
     const scrollTo = vi.fn()
-    Object.defineProperty(group.parentElement, 'scrollTo', { value: scrollTo })
+    Object.defineProperty(getScrollViewport(group), 'scrollTo', { value: scrollTo })
 
     const toggle = wrapper.get<HTMLButtonElement>(categoryToggle)
     popupReady.value = false
@@ -388,7 +409,7 @@ describe('API Reference search lifecycle', () => {
     expect(category.attributes('disabled')).toBeUndefined()
     const scrollTo = vi.fn()
     const resultsGroup = wrapper.get('[aria-busy="false"] [data-category-id="looks"]')
-    const resultsList = resultsGroup.element.parentElement
+    const resultsList = getScrollViewport(resultsGroup.element)
     Object.defineProperty(resultsList, 'scrollTo', { value: scrollTo })
     await category.trigger('click')
     await flushPromises()
@@ -404,7 +425,7 @@ describe('API Reference search lifecycle', () => {
     expect(wrapper.get('button[aria-pressed="true"]').text()).toBe('Looks')
 
     const lastCategory = wrapper.get('[data-category-id="motion"]').element
-    const list = lastCategory.parentElement!
+    const list = getScrollViewport(lastCategory)
     Object.defineProperty(lastCategory, 'offsetTop', { value: 180 })
     Object.defineProperties(list, {
       clientHeight: { value: 100 },

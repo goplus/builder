@@ -1,27 +1,29 @@
 <script setup lang="ts">
+import { shallowRef } from 'vue'
+import type { OverlayScrollbars } from 'overlayscrollbars'
 import { OverlayScrollbarsComponent } from 'overlayscrollbars-vue'
 import 'overlayscrollbars/overlayscrollbars.css'
+
+defineProps<{ horizontal?: boolean }>()
+
+const viewport = shallowRef<HTMLElement | null>(null)
+function handleInitialized(instance: OverlayScrollbars) {
+  viewport.value = instance.elements().viewport
+}
+defineExpose({ viewport })
 </script>
 
 <template>
   <OverlayScrollbarsComponent
     class="ui-scroll-area"
-    :options="{ overflow: { x: 'hidden' }, scrollbars: { clickScroll: 'instant' } }"
+    :options="{ overflow: { x: horizontal ? 'scroll' : 'hidden' }, scrollbars: { clickScroll: 'instant' } }"
+    @os-initialized="handleInitialized"
   >
     <slot></slot>
   </OverlayScrollbarsComponent>
 </template>
 
 <style scoped>
-.ui-scroll-area {
-  isolation: isolate;
-}
-
-/* Let raised controls inside the viewport take precedence over the scrollbar. */
-.ui-scroll-area > :deep([data-overlayscrollbars-viewport]) {
-  z-index: auto;
-}
-
 .ui-scroll-area > :deep(.os-scrollbar) {
   --os-size: 8px;
   --os-handle-interactive-area-offset: 0px;
