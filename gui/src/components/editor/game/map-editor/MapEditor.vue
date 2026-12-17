@@ -30,7 +30,7 @@ function handleSpriteSelect(sprite: Sprite | null) {
     <div class="flex-1 w-0 min-w-0 flex items-center justify-center">
       <MapViewer :project="project" :selected-sprite="selectedSprite" @update:selected-sprite="handleSpriteSelect" />
     </div>
-    <div class="flex-[0_0_408px] flex flex-col gap-xl desktop-large:basis-124">
+    <div class="flex-[0_0_408px] flex flex-col gap-xl desktop-large:basis-122">
       <UICard>
         <UICardHeader class="h-11">
           <div class="w-full flex items-center justify-between">
