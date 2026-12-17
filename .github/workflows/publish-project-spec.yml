@@ -55,4 +55,4 @@ jobs:
           # A non-forced push accepts the same commit and rejects a different one.
           git push origin "HEAD:refs/tags/project-spec/v$version"
           cd project-spec
-          npm publish --access public
+          npm publish --ignore-scripts --access public

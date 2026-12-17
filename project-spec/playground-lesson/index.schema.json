@@ -15,7 +15,8 @@
           "type": "string",
           "minLength": 1,
           "pattern": "^[^/]+(/[^/]+)*$",
-          "description": "Root directory of the embedded Game Project, relative to the lesson root."
+          "not": { "pattern": "(^|/)\\.{1,2}(/|$)|\u0000" },
+          "description": "Root directory of the embedded Game Project, relative to the lesson root. Each directory name must follow the project path rules and cannot be \".\" or \"..\"."
         }
       },
       "required": ["type", "root"],

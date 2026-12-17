@@ -16,7 +16,7 @@ usePageTitle(() => {
   if (current.value == null) return { en: 'Page not found', zh: '页面未找到' }
   return [
     { en: current.value.label, zh: current.value.label },
-    { en: 'Project specification', zh: '项目规范' }
+    { en: 'Project specification', zh: 'Project specification' }
   ]
 })
 
@@ -26,6 +26,7 @@ const link: FunctionalComponent<{ href?: string }> = (props, { slots }) => {
   return href.startsWith('/') ? h(RouterLink, { to: href }, slots) : h('a', { href }, slots.default?.())
 }
 link.props = ['href']
+const components = { link }
 
 const reader = ref<HTMLElement>()
 function scrollToSection() {
@@ -77,12 +78,12 @@ watch(
       </nav>
       <main ref="reader">
         <article :key="slug">
-          <MarkdownView class="prose" :value="content.intro" :components="{ link }" complete />
+          <MarkdownView class="prose" :value="content.intro" :components="components" complete />
           <section v-for="{ id, title, depth, body, table, examples } in content.sections" :id="id" :key="id">
             <component :is="depth === 3 ? 'h3' : 'h2'">
               <RouterLink :to="'#' + id">{{ title }}</RouterLink>
             </component>
-            <MarkdownView v-if="body" class="prose" :value="body" :components="{ link }" complete />
+            <MarkdownView v-if="body" class="prose" :value="body" :components="components" complete />
             <template v-if="table">
               <div class="table-tools">
                 <span v-for="parent in table.parents" :key="parent.$id">
