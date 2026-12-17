@@ -100,10 +100,10 @@ export class Tutorial {
   /** Opens the Playground or loads the Guided course at its entrypoint. */
   async enterCourse(course: ProjectIdentifier, series: CourseSeries, signal: AbortSignal) {
     signal.throwIfAborted()
-    assertCourseInSeries(series, course)
     if (series.kind === 'guided') {
       const courseData = await cloudHelpers.load(course.owner, course.name, true, signal)
       signal.throwIfAborted()
+      assertCourseInSeries(series, courseData.metadata)
       await this.guidedTutorial.enterCourse(courseData, series.id, signal)
       return
     }
