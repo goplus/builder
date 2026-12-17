@@ -88,6 +88,15 @@ describe('course Playground', () => {
     await checkSession(4, 'B')
   })
 
+  it('starts a renamed Playground course from its old link', async () => {
+    await signIn()
+    await mockPlaygroundSeries()
+    vi.mocked(getProject).mockResolvedValue(makeLesson())
+    const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
+    await mountPages('/project/alice/old-name/start?series=space')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
+  })
+
   it('keeps edits local to the learner and honors a direct editor subpath', async () => {
     const course = makeLesson()
     vi.mocked(getProject).mockResolvedValue(course)

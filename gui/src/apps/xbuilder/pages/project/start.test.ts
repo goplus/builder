@@ -71,7 +71,7 @@ describe('course start', () => {
     expect(router.currentRoute.value.fullPath).toBe(start)
   })
 
-  it('preserves the series while Guided opens the project it teaches', async () => {
+  it('stores the current Guided project address and series when starting from an old link', async () => {
     await signIn()
     const course = {
       ...makeProject('project-first-flight'),
@@ -86,19 +86,19 @@ describe('course start', () => {
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
-    const { router } = await mountPages('/project/alice/project-first-flight/start?series=space')
+    const { router } = await mountPages('/project/alice/old-name/start?series=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
     const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
     expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, seriesID: 'space' })
   })
 
-  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a nonmatching series address %s before loading', async (name) => {
+  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a resolved project outside the series: %s', async (name) => {
     await signIn()
     const path = `/project/alice/${name}/start?series=space`
     const { router, wrapper } = await mountPages(path)
     await vi.waitFor(() => expect(wrapper.text()).toContain('This course does not belong to the selected series.'))
     expect(router.currentRoute.value.fullPath).toBe(path)
-    expect(projectApis.getProject).not.toHaveBeenCalled()
+    expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
   })
 
   it('requires a series before loading the project', async () => {

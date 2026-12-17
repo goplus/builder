@@ -41,10 +41,10 @@ const sessionQuery = useQueryV2({
     }
     const courseInput = { owner: props.ownerInput, name: props.nameInput }
     const series = requireCourseSeries(await composeQuery(ctx, seriesQuery))
-    assertCourseInSeries(series, courseInput)
     reporter.startAutoReport(1000, { signal })
     const serialized = await cloudHelpers.load(courseInput.owner, courseInput.name, true, signal)
     signal.throwIfAborted()
+    assertCourseInSeries(series, serialized.metadata)
 
     const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
