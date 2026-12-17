@@ -167,7 +167,7 @@ useDragDroppable(() => (props.droppable ? wrapperRef.value?.$el : null), {
       />
       <UIImg v-else :style="style" :src="imgSrc" :loading="imgLoading" />
     </template>
-    <CornerMenu v-if="operable && selectable && selectable.selected" trigger-class="right-0">
+    <CornerMenu v-if="operable && selectable && selectable.selected">
       <UIMenuItem
         v-radar="{ name: 'visibility', desc: 'Click to toggle visibility the sprite' }"
         @click="toggleSpriteVisible"

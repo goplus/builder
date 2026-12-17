@@ -13,6 +13,15 @@ import 'overlayscrollbars/overlayscrollbars.css'
 </template>
 
 <style scoped>
+.ui-scroll-area {
+  isolation: isolate;
+}
+
+/* Let raised controls inside the viewport take precedence over the scrollbar. */
+.ui-scroll-area > :deep([data-overlayscrollbars-viewport]) {
+  z-index: auto;
+}
+
 .ui-scroll-area > :deep(.os-scrollbar) {
   --os-size: 8px;
   --os-handle-interactive-area-offset: 0px;

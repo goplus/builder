@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import { UIDropdown, UICornerIcon, UIMenu, type ClassValue } from '@/components/ui'
-
-defineProps<{ triggerClass?: ClassValue }>()
+import { UIDropdown, UICornerIcon, UIMenu } from '@/components/ui'
 </script>
 
 <template>
@@ -9,7 +7,6 @@ defineProps<{ triggerClass?: ClassValue }>()
     <template #trigger>
       <UICornerIcon
         v-radar="{ name: 'options-button', desc: 'Click to view more options (save to asset library, remove, etc.)' }"
-        :class="triggerClass"
         type="more"
       />
     </template>

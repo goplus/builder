@@ -104,6 +104,7 @@ const handleSpriteGenClick = useMessageHandle(
       <SpriteItem
         v-for="sprite in sprites"
         :key="sprite.id"
+        :class="{ 'z-1': isSelected(sprite) }"
         :sprite="sprite"
         :selectable="{ selected: isSelected(sprite) }"
         operable
