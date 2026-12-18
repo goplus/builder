@@ -35,13 +35,19 @@ const props = withDefaults(
      * `description` will be synchronized with the placeholder value on the first focus.
      */
     descriptionPlaceholder?: string
+    /** Plain textarea placeholder shown without auto-adopting on focus. */
+    placeholder?: string
+    /** Whether to show the inline "Enrich details" action when focused. */
+    enrichable?: boolean
     enriching?: boolean
     disabled?: boolean
     readonly?: boolean
   }>(),
   {
+    enrichable: true,
     enriching: false,
     descriptionPlaceholder: undefined,
+    placeholder: undefined,
     disabled: false,
     readonly: false
   }
@@ -53,7 +59,7 @@ const emit = defineEmits<{
 }>()
 
 const focus = ref(false)
-const enrichShow = computed(() => !ctx.readonly && focus.value && props.description.length > 0)
+const enrichShow = computed(() => props.enrichable && !ctx.readonly && focus.value && props.description.length > 0)
 
 const onInput = (e: InputEvent) => {
   const target = e.target
@@ -132,7 +138,7 @@ provide(settingsInputCtxKey, ctx)
         :placeholder="
           !adopted && descriptionPlaceholder != null && descriptionPlaceholder.length > 0
             ? descriptionPlaceholder
-            : $t({ zh: '请输入描述', en: 'Please enter description' })
+            : placeholder ?? $t({ zh: '请输入描述', en: 'Please enter description' })
         "
         :value="description"
         :disabled="ctx.disabled"
