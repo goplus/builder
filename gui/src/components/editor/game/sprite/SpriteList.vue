@@ -10,7 +10,7 @@ import { useAddSpriteByGen } from '@/components/asset'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
-import { UIEmpty } from '@/components/ui'
+import { UIEmpty, UIScrollArea } from '@/components/ui'
 
 const editorCtx = useEditorCtx()
 const sprites = computed(() => editorCtx.project.sprites)
@@ -96,36 +96,32 @@ const handleSpriteGenClick = useMessageHandle(
 </script>
 
 <template>
-  <div ref="listWrapper" class="sprite-list overflow-y-auto m-0 flex flex-wrap content-start gap-2">
+  <UIScrollArea class="flex-[1_0_96px]">
     <UIEmpty v-if="list.length === 0" size="medium">
       {{ $t({ en: 'Click + to add sprite', zh: '点击 + 号添加精灵' }) }}
     </UIEmpty>
-    <SpriteItem
-      v-for="sprite in sprites"
-      :key="sprite.id"
-      :sprite="sprite"
-      :selectable="{ selected: isSelected(sprite) }"
-      operable
-      droppable
-      @click="handleSpriteClick(sprite)"
-    />
-    <SpriteGenItem
-      v-for="gen in editorCtx.project.spriteGens"
-      :key="gen.id"
-      :ref="(el) => setSpriteGenItemRef(el, gen)"
-      :gen="gen"
-      @click="handleSpriteGenClick(gen)"
-    />
-  </div>
+    <div v-else ref="listWrapper" class="min-h-full flex flex-wrap content-start gap-2 overflow-x-clip px-2 py-3">
+      <SpriteItem
+        v-for="sprite in sprites"
+        :key="sprite.id"
+        :sprite="sprite"
+        :selectable="{ selected: isSelected(sprite) }"
+        operable
+        droppable
+        @click="handleSpriteClick(sprite)"
+      />
+      <SpriteGenItem
+        v-for="gen in editorCtx.project.spriteGens"
+        :key="gen.id"
+        :ref="(el) => setSpriteGenItemRef(el, gen)"
+        :gen="gen"
+        @click="handleSpriteGenClick(gen)"
+      />
+    </div>
+  </UIScrollArea>
 </template>
 
 <style scoped>
-.sprite-list {
-  flex: 1 0 96px; /* 72px card with 12px padding above and below */
-  padding: 12px 0 12px 8px; /* no right padding to allow optional scrollbar */
-  scrollbar-width: thin;
-}
-
 /* Shadow-like effect */
 /* TODO: Use other tools like svg-filter to achieve shadow-like effect, to avoid coupling here with `UIBlockItem` */
 :deep(.sortable-ghost-item) {

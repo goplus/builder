@@ -5,7 +5,7 @@ import { getCleanupSignal } from '@/utils/disposable'
 import type { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import { untilTaskScheduled } from '@/utils/utils'
-import { UIError } from '@/components/ui'
+import { UIError, UIScrollArea } from '@/components/ui'
 import type { APIReferenceController, APIReferenceItem } from '.'
 import APIReferenceCategoryMenu from './APIReferenceCategoryMenu.vue'
 import APIReferenceHeader from './APIReferenceHeader.vue'
@@ -59,12 +59,12 @@ const renderedBrowseData = computed(() => ({
 
 const activeBrowseCategoryId = ref<string | null>(null)
 const activeSearchCategoryId = ref<string | null>(null)
-const browseListRef = ref<HTMLUListElement | null>(null)
+const browseListRef = ref<InstanceType<typeof UIScrollArea> | null>(null)
 const searchResultsRef = ref<InstanceType<typeof APIReferenceSearchResults> | null>(null)
 const currentList = computed(() =>
   searchState.value != null
     ? { element: searchResultsRef.value?.listElement ?? null, activeCategoryIdRef: activeSearchCategoryId }
-    : { element: browseListRef.value, activeCategoryIdRef: activeBrowseCategoryId }
+    : { element: browseListRef.value?.viewport ?? null, activeCategoryIdRef: activeBrowseCategoryId }
 )
 const activeCategoryId = computed(() => currentList.value.activeCategoryIdRef.value)
 
@@ -72,8 +72,6 @@ watch(
   () => searchState.value?.data.value ?? null,
   (data) => {
     activeSearchCategoryId.value = data?.groups[0]?.id ?? null
-    const searchListElement = searchResultsRef.value?.listElement
-    if (searchListElement != null) searchListElement.scrollTop = 0
   },
   { immediate: true, flush: 'post' }
 )
@@ -161,21 +159,20 @@ function scrollToCategory(id: string) {
       v-radar="{ name: 'browse-api-references', desc: 'Browse snippets by category', visible: searchState == null }"
       class="flex min-h-0 flex-[1_1_0] flex-col"
     >
-      <ul
-        ref="browseListRef"
-        class="relative min-h-0 flex-[1_1_0] min-w-0 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"
-      >
-        <APIReferenceListContent :data="renderedBrowseData">
-          <template #default="{ item }">
-            <APIReferenceItemComp
-              :item="item"
-              :interaction-disabled="isScrolling"
-              :block-style="simpleMode"
-              :disabled="disabled"
-            />
-          </template>
-        </APIReferenceListContent>
-      </ul>
+      <UIScrollArea ref="browseListRef" horizontal class="min-h-0 min-w-0 flex-[1_1_0]">
+        <ul class="px-3 pb-3">
+          <APIReferenceListContent :data="renderedBrowseData">
+            <template #default="{ item }">
+              <APIReferenceItemComp
+                :item="item"
+                :interaction-disabled="isScrolling"
+                :block-style="simpleMode"
+                :disabled="disabled"
+              />
+            </template>
+          </APIReferenceListContent>
+        </ul>
+      </UIScrollArea>
     </div>
   </template>
 </template>
