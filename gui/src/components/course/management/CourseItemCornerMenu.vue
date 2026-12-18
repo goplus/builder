@@ -10,10 +10,13 @@ withDefaults(
     moveTargets?: Array<{ unitIndex: number; label: LocaleMessage }>
     /** Whether a new unit can start at the course, which is then not the first of its unit. */
     canSplit?: boolean
+    /** Limit cards without a server ID to local Duplicate and Delete actions. */
+    previewOnly?: boolean
   }>(),
   {
     moveTargets: () => [],
-    canSplit: false
+    canSplit: false,
+    previewOnly: false
   }
 )
 
@@ -22,6 +25,8 @@ const emit = defineEmits<{
   edit: []
   /** Open a Playground Course in the Course Editor. */
   openEditor: []
+  /** Request a page-local preview copy of the course. */
+  duplicate: []
   /** Start a new unit at the course. */
   split: []
   moveToUnit: [unitIndex: number]
@@ -42,15 +47,21 @@ const emit = defineEmits<{
     </template>
     <UIMenu>
       <UIMenuGroup>
-        <UIMenuItem v-if="isPlaygroundCourse(course)" @click="emit('openEditor')">
+        <UIMenuItem v-if="isPlaygroundCourse(course)" :disabled="previewOnly" @click="emit('openEditor')">
           {{ $t({ en: 'Edit course', zh: '编辑课程' }) }}
         </UIMenuItem>
-        <UIMenuItem v-else @click="emit('edit')">
+        <UIMenuItem v-else :disabled="previewOnly" @click="emit('edit')">
           {{ $t({ en: 'Edit', zh: '编辑' }) }}
+        </UIMenuItem>
+        <UIMenuItem
+          v-radar="{ name: 'duplicate-course-button', label: $t({ en: 'Duplicate', zh: '复制' }), desc: '' }"
+          @click="emit('duplicate')"
+        >
+          {{ $t({ en: 'Duplicate', zh: '复制' }) }}
         </UIMenuItem>
       </UIMenuGroup>
 
-      <UIMenuGroup v-if="canSplit || moveTargets.length > 0">
+      <UIMenuGroup v-if="!previewOnly && (canSplit || moveTargets.length > 0)">
         <UIMenuItem v-if="canSplit" @click="emit('split')">
           {{ $t({ en: 'Start a new unit here', zh: '从这节课起拆分新单元' }) }}
         </UIMenuItem>
