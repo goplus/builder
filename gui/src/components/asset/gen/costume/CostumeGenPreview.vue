@@ -4,6 +4,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIImg, UIButton, UIError } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import CostumeDetail from '@/components/editor/game/sprite/CostumeDetail.vue'
 import { useRenameCostumeGen } from '../..'
 import GenLoading from '../common/GenLoading.vue'
@@ -14,6 +15,11 @@ const props = defineProps<{
   gen: CostumeGen
 }>()
 
+const editorCtx = useEditorCtx()
+const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
+const image = computed(() => editorCtx.state.genState.getMedia(props.gen))
+
 const renameCostume = useRenameCostumeGen()
 const handleRenameCostume = useMessageHandle(() => renameCostume(props.gen), {
   en: 'Failed to rename costume',
@@ -21,23 +27,22 @@ const handleRenameCostume = useMessageHandle(() => renameCostume(props.gen), {
 }).fn
 
 const canSaveCostume = computed(() => {
-  const { image, result } = props.gen
-  if (image == null || result != null) return false
+  if (image.value == null || props.gen.result != null) return false
   if (imgLoading.value) return false
   return true
 })
 
-const savingCostume = computed(() => props.gen.finishState.status === 'running')
+const savingCostume = computed(() => finishState.value.status === 'running')
 
 async function handleSaveCostume() {
-  await props.gen.finish()
+  await editorCtx.state.genState.finish(props.gen)
 }
 
 function handleSaveErrorBack() {
-  props.gen.resetFinishState()
+  editorCtx.state.genState.resetFinishState(props.gen)
 }
 
-const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.image)
+const [imgSrc, imgLoading] = useRenderableImageUrl(() => image.value)
 </script>
 
 <template>
@@ -47,15 +52,15 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.image)
         $t({ en: 'Save costume', zh: '保存造型' })
       }}</UIButton>
     </template>
-    <GenLoading v-if="gen.generateState.status === 'running'">
+    <GenLoading v-if="generateState.status === 'running'">
       {{ $t({ en: 'Generating a costume...', zh: '正在生成造型...' }) }}
     </GenLoading>
-    <GenStateFailed v-else-if="gen.generateState.status === 'failed'" :state-failed="gen.generateState" />
+    <GenStateFailed v-else-if="generateState.status === 'failed'" :state-failed="generateState" />
     <GenLoading v-else-if="imgLoading">
       {{ $t({ en: 'Loading image...', zh: '正在加载图片...' }) }}
     </GenLoading>
     <div v-else class="relative flex-[1_1_0] overflow-hidden rounded-sm w-full bg-white">
-      <UIImg v-if="gen.image != null" class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
+      <UIImg v-if="image != null" class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
       <div v-else class="relative flex h-full w-full items-center justify-center text-hint-2">
         {{
           $t({
@@ -64,16 +69,11 @@ const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.image)
           })
         }}
       </div>
-      <GenLoading v-if="gen.finishState.status === 'running'" cover>
+      <GenLoading v-if="finishState.status === 'running'" cover>
         {{ $t({ en: 'Saving costume...', zh: '正在保存造型...' }) }}
       </GenLoading>
-      <UIError
-        v-else-if="gen.finishState.status === 'failed'"
-        cover
-        :retry="handleSaveCostume"
-        :back="handleSaveErrorBack"
-      >
-        {{ $t(gen.finishState.error.userMessage) }}
+      <UIError v-else-if="finishState.status === 'failed'" cover :retry="handleSaveCostume" :back="handleSaveErrorBack">
+        {{ $t(finishState.error.userMessage) }}
       </UIError>
     </div>
   </GenPreview>

@@ -86,7 +86,10 @@ const handleRemove = useMessageHandle(
     const spriteId = props.sprite.id
     const spriteName = props.sprite.name
     const action = { name: { en: `Remove sprite ${spriteName}`, zh: `删除精灵 ${spriteName}` } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.removeSprite(spriteId))
+    await editorCtx.state.history.doAction(action, () => {
+      void editorCtx.state.genState.cancelSprite(props.sprite)
+      editorCtx.project.removeSprite(spriteId)
+    })
   },
   {
     en: 'Failed to remove sprite',

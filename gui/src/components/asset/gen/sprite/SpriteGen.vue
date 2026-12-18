@@ -10,7 +10,7 @@ import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useSignedIn } from '@/stores/user'
 import { UIButton } from '@/components/ui'
 import type { ILocalCache } from '@/components/editor/common/editing'
-import { provideLocalEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { provideLocalEditorCtx, useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { EditorState } from '@/components/editor/game/editor-state'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
@@ -40,9 +40,21 @@ const localCache: ILocalCache = {
   save: () => Promise.reject(new Error('Not implemented')),
   clear: () => Promise.reject(new Error('Not implemented'))
 }
-// We should override the state to avoid history operations caused by animation / costume changes within sprite gen.
+const editorCtx = useEditorCtx()
+// Override the state to avoid history operations caused by animation / costume changes within sprite gen,
+// while borrowing the parent editor's genState so background tasks survive modal collapse.
+// Requires `props.gen` to be persisted in `props.project.spriteGens` so the parent genState keeps its tasks active.
 const editorStateInGen = useComputedDisposable(
-  () => new EditorState(props.gen.previewProject, isOnline, signedIn, cloudHelpers, localCache)
+  () =>
+    new EditorState(
+      props.gen.previewProject,
+      isOnline,
+      signedIn,
+      cloudHelpers,
+      localCache,
+      undefined,
+      editorCtx.state.genState
+    )
 )
 const editorCtxInGen = computedShallowReactive(() => ({
   project: props.gen.previewProject,

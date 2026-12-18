@@ -26,6 +26,7 @@ import { useMessage, useModal } from '@/components/ui'
 import RenameModal from '../common/RenameModal.vue'
 import SoundRecorderModal from '../editor/game/stage/sound/SoundRecorderModal.vue'
 import { useEditorCtx } from '../editor/game/EditorContextProvider.vue'
+import type { GenState } from '../editor/game/gen'
 import { getResourceIdentifier, useCodeEditor } from '../editor/game/spx-code-editor'
 import AssetLibraryModal from './library/AssetLibraryModal.vue'
 import AssetSaveModal from './library/AssetSaveModal.vue'
@@ -37,9 +38,10 @@ import SpriteGenModal from './gen/sprite/SpriteGenModal.vue'
 import BackdropGenModal from './gen/backdrop/BackdropGenModal.vue'
 import type { GenHelpers } from './gen/modal'
 
-async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen) {
+async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen, genState: GenState) {
   if (item instanceof SpriteGen) {
     const sprite = await item.finish()
+    void genState.cancelSpriteGen(item)
     // Remove the gen before adding the finished sprite so bidirectional name checks do not conflict with itself.
     if (project.spriteGens.some((g) => g.id === item.id)) project.removeSpriteGen(item.id)
     project.addSprite(sprite)
@@ -60,7 +62,7 @@ export function useAddSpriteByGen() {
     await ensureSignedIn()
     const { sprite: item, generated } = await invokeModal({ project, gen, helpers })
     const sprite = await editorCtx.state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
-      addSpriteOrGen(project, item)
+      addSpriteOrGen(project, item, editorCtx.state.genState)
     )
     return { sprite, generated }
   }

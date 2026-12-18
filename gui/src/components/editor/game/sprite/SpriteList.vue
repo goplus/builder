@@ -83,7 +83,10 @@ useDragSortable(list, listWrapper, {
 const addSpriteByGen = useAddSpriteByGen()
 
 function isSpriteGenerating(sprite: Sprite) {
-  return sprite.costumeGens.some((g) => g.busy) || sprite.animationGens.some((g) => g.busy)
+  return (
+    sprite.costumeGens.some((g) => editorCtx.state.genState.isBusy(g)) ||
+    sprite.animationGens.some((g) => editorCtx.state.genState.isBusy(g))
+  )
 }
 
 const handleSpriteGenClick = useMessageHandle(

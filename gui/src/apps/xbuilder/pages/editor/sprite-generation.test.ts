@@ -136,10 +136,10 @@ describe('sprite generation', () => {
     ]
     for (const gen of gens) {
       sprite.addAnimationGen(gen)
-      await gen.generateVideo()
+      await state.genState.generate(gen)
       gen.setFramesConfig({ startTime: 0, duration: 400, interval: 100 })
     }
-    const firstAnimation = await gens[0].finish(gens[0].id)
+    const firstAnimation = await state.genState.finish(gens[0], { id: gens[0].id })
     await state.history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
       sprite.removeAnimationGen(gens[0].id)
       sprite.addAnimation(firstAnimation)

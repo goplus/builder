@@ -5,6 +5,7 @@ import { setupAigcMock } from './aigc-mock' // Set up API mocks before importing
 import { TaskType } from '@/apis/aigc'
 import { fromConfig, toConfig } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
+import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { AnimationGen } from './animation-gen'
@@ -43,24 +44,26 @@ describe('generation task persistence', () => {
 
       const project = makeGameProject()
       const sprite = Sprite.create('TestSprite', '')
+      project.addSprite(sprite)
+      const genState = new GenState(project)
       const inits = { settings: { name: 'reference-test' } }
       const { gen, generate, exportConfig, taskKey } = (() => {
         if (kind === 'animation') {
           const gen = new AnimationGen(inits)
-          gen.setParent(sprite)
+          sprite.addAnimationGen(gen)
           return {
             gen,
-            generate: () => gen.generateVideo(),
+            generate: () => genState.generate(gen),
             exportConfig: () => fromConfig('index.json', gen.export()[0]),
             taskKey: 'generateVideoTaskSerialized'
           }
         }
         if (kind === 'costume') {
           const gen = new CostumeGen(inits)
-          gen.setParent(sprite)
+          sprite.addCostumeGen(gen)
           return {
             gen,
-            generate: () => gen.generate(),
+            generate: () => genState.generate(gen),
             exportConfig: () => fromConfig('index.json', gen.export()[0]),
             taskKey: 'generateTaskSerialized'
           }
@@ -127,6 +130,7 @@ describe('generation task persistence', () => {
         finishUpload('kodo://mock-bucket/reference.png')
         finishTask()
         await generating
+        genState.dispose()
         gen.dispose()
         project.dispose()
       }

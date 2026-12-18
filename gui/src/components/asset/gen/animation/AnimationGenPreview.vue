@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { AnimationGen, FramesConfig } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
@@ -16,6 +17,11 @@ const props = defineProps<{
   gen: AnimationGen
 }>()
 
+const editorCtx = useEditorCtx()
+const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
+const video = computed(() => editorCtx.state.genState.getMedia(props.gen))
+
 const renameAnimation = useRenameAnimationGen()
 const handleRenameAnimation = useMessageHandle(() => renameAnimation(props.gen), {
   en: 'Failed to rename animation',
@@ -26,23 +32,17 @@ const defaultFramesConfig = ref<FramesConfig | null>(null)
 const effectiveFramesConfig = computed(() => props.gen.framesConfig ?? defaultFramesConfig.value)
 
 const canSaveAnimation = computed(() => {
-  const { video, result } = props.gen
-  return video != null && effectiveFramesConfig.value != null && result == null
+  return video.value != null && effectiveFramesConfig.value != null && props.gen.result == null
 })
 
-const savingAnimation = computed(() => {
-  const gen = props.gen
-  return gen.finishState.status === 'running'
-})
+const savingAnimation = computed(() => finishState.value.status === 'running')
 
 async function handleSaveAnimation() {
-  const gen = props.gen
-  await gen.finish(null, effectiveFramesConfig.value)
+  await editorCtx.state.genState.finish(props.gen, { framesConfig: effectiveFramesConfig.value })
 }
 
 function handleSaveErrorBack() {
-  const gen = props.gen
-  gen.resetFinishState()
+  editorCtx.state.genState.resetFinishState(props.gen)
 }
 
 // Use a computed key to isolate playback/trim state across generation and version switches.
@@ -51,13 +51,10 @@ const videoPreviewKey = computed(() => {
   return `${gen.id}:${gen.currentTaskId ?? ''}`
 })
 const videoReady = ref(false)
-watch(
-  () => props.gen.video,
-  () => {
-    videoReady.value = false
-    defaultFramesConfig.value = null
-  }
-)
+watch(video, () => {
+  videoReady.value = false
+  defaultFramesConfig.value = null
+})
 </script>
 
 <template>
@@ -67,33 +64,33 @@ watch(
         $t({ en: 'Save animation', zh: '保存动画' })
       }}</UIButton>
     </template>
-    <GenStateFailed v-if="gen.generateVideoState.status === 'failed'" :state-failed="gen.generateVideoState" />
+    <GenStateFailed v-if="generateState.status === 'failed'" :state-failed="generateState" />
     <PreviewWithCheckerboardBg v-else>
       <AnimationVideoPreview
-        v-if="gen.video != null"
+        v-if="video != null"
         :key="videoPreviewKey"
-        :video="gen.video"
+        :video="video"
         :frames-config="gen.framesConfig"
         @ready="videoReady = true"
         @default-frames-config="defaultFramesConfig = $event"
         @update:frames-config="gen.setFramesConfig($event)"
       />
-      <GenLoading v-if="gen.finishState.status === 'running'" cover>
+      <GenLoading v-if="finishState.status === 'running'" cover>
         {{ $t({ en: 'Saving animation...', zh: '正在保存动画...' }) }}
       </GenLoading>
       <UIError
-        v-else-if="gen.finishState.status === 'failed'"
+        v-else-if="finishState.status === 'failed'"
         cover
         :retry="handleSaveAnimation"
         :back="handleSaveErrorBack"
       >
-        {{ $t(gen.finishState.error.userMessage) }}
+        {{ $t(finishState.error.userMessage) }}
       </UIError>
     </PreviewWithCheckerboardBg>
-    <GenLoading cover :visible="gen.generateVideoState.status === 'running' || (gen.video != null && !videoReady)">
-      <template v-if="gen.generateVideoState.status === 'running'">
+    <GenLoading cover :visible="generateState.status === 'running' || (video != null && !videoReady)">
+      <template v-if="generateState.status === 'running'">
         {{ $t({ en: 'Generating an animation...', zh: '正在生成动画...' }) }}
-        {{ gen.generateVideoState.timeLeft != null ? $t(humanizeTimeLeft(gen.generateVideoState.timeLeft)) : '' }}
+        {{ generateState.timeLeft != null ? $t(humanizeTimeLeft(generateState.timeLeft)) : '' }}
       </template>
     </GenLoading>
   </GenPreview>

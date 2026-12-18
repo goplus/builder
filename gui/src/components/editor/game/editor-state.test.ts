@@ -1,4 +1,4 @@
-import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
+import { computed, defineComponent, nextTick, reactive, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { IScopedRouter } from '@/utils/route'
@@ -739,7 +739,6 @@ describe('EditorState', () => {
         const sprite = project.sprites[0]
         const gen = new CostumeGen({ settings: { name: 'cape' } })
         sprite.addCostumeGen(gen)
-        gen.setImage(mockFile('cape.png'))
         editor.selectCostume(sprite.id, gen.id)
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
@@ -780,7 +779,7 @@ describe('EditorState', () => {
         const gen = new CostumeGen({ settings: { name: 'cape' } })
         source.sprites[0].addCostumeGen(gen)
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
-        const pending = gen.generate().catch(() => {})
+        const pending = sourceEditor.genState.generate(gen).catch(() => {})
         const loaded = new GameProject()
         loaded.bindScreenshotTaker(async () => mockFile())
         let editor: EditorState | null = null
@@ -814,10 +813,10 @@ describe('EditorState', () => {
           )
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
-          await vi.waitFor(() => expect(restored.generateState.status).toBe('failed'))
+          await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
           expect(editor.editing.dirty).toBe(false)
 
-          await restored.generate()
+          await editor.genState.generate(restored)
           expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
         } finally {
           release()
@@ -829,6 +828,61 @@ describe('EditorState', () => {
         }
       }
     )
+
+    it('isolates generation runtime state per EditorState and keeps backend tasks alive on dispose', async () => {
+      vi.useRealTimers()
+      const aigcMock = setupAigcMock()
+      aigcMock.reset()
+      mockSaveFile()
+      const projectA = makeProjectWithResources()
+      const projectB = makeProjectWithResources()
+      const editorA = makeEditorState(projectA)
+      const editorB = makeEditorState(projectB)
+      const genA = new CostumeGen({ settings: { name: 'cape' } })
+      projectA.sprites[0].addCostumeGen(genA)
+      const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+      const pending = editorA.genState.generate(genA).catch(() => {})
+      try {
+        await aigcMock.waitForTaskCount(1)
+        await flushPromises()
+        expect(editorA.genState.getGenerateState(genA).status).toBe('running')
+        expect(editorB.genState.getGenerateState(genA).status).toBe('initial')
+
+        editorA.dispose()
+        expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+        expect(editorA.genState.getGenerateState(genA).status).toBe('initial')
+      } finally {
+        release()
+        editorA.dispose()
+        editorB.dispose()
+        projectA.dispose()
+        projectB.dispose()
+        await pending
+      }
+    })
+
+    it('resets generation runtime state and re-probes active tasks when the signed-in account changes', async () => {
+      vi.useRealTimers()
+      const aigcMock = setupAigcMock()
+      aigcMock.reset()
+      mockSaveFile()
+      const project = makeProjectWithResources()
+      const signedIn = reactive({ username: 'owner-a' as string | null })
+      const editor = new EditorState(project, ref(true), signedIn, makeCloudHelpers(), makeLocalCache())
+      const gen = new CostumeGen({ settings: { name: 'cape' } })
+      project.sprites[0].addCostumeGen(gen)
+      try {
+        await editor.genState.generate(gen)
+        expect(editor.genState.getGenerateState(gen).status).toBe('finished')
+
+        injectTaskNotFound(aigcMock)
+        signedIn.username = 'owner-b'
+        await vi.waitFor(() => expect(editor.genState.getGenerateState(gen).status).toBe('failed'))
+      } finally {
+        editor.dispose()
+        project.dispose()
+      }
+    })
 
     it('should select the focused sprite for a Simple Mode route', async () => {
       const project = makeProjectWithResources()

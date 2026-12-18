@@ -14,8 +14,6 @@ type DraftGenTarget = {
   versions: readonly unknown[]
   currentVersion: { referenceImageSelection: ReferenceImageSelection } | null
   referenceImageSelection: ReferenceImageSelection
-  enrichState: PhaseState<unknown>
-  finishState: PhaseState<unknown>
   result: unknown
 }
 
@@ -27,6 +25,7 @@ type DraftGenTarget = {
 export function useGenSettingsDraft<G extends DraftGenTarget, D extends { description: string }>(options: {
   gen: () => G
   generateState: (gen: G) => PhaseState<unknown>
+  finishState: (gen: G) => PhaseState<unknown>
   initialDraft: () => D
   syncDraft: (gen: G, draft: D) => void
   enrich: (gen: G, sprite: Sprite, draft: D, signal: AbortSignal) => Promise<void>
@@ -103,8 +102,8 @@ export function useGenSettingsDraft<G extends DraftGenTarget, D extends { descri
 
   const readonly = computed(() => options.gen().result != null)
   const isGenerating = computed(() => options.generateState(options.gen()).status === 'running')
-  const isFinishing = computed(() => options.gen().finishState.status === 'running')
-  const isEnriching = computed(() => enriching.value || options.gen().enrichState.status === 'running')
+  const isFinishing = computed(() => options.finishState(options.gen()).status === 'running')
+  const isEnriching = computed(() => enriching.value)
   const disabled = computed(() => isGenerating.value || isFinishing.value)
   const submitDisabled = computed(() => isEnriching.value || isFinishing.value || draft.description === '')
   const submitText = computed(() => {

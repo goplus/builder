@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
@@ -27,10 +28,11 @@ const emit = defineEmits<{
   remove: []
 }>()
 
+const editorCtx = useEditorCtx()
 const [url, imageLoading] = useRenderableImageUrl(() => props.gen.result?.img)
 
-const isLoading = computed(() => props.gen.busy || imageLoading.value)
-const highlight = computed(() => props.gen.generateState.status === 'finished')
+const isLoading = computed(() => editorCtx.state.genState.isBusy(props.gen) || imageLoading.value)
+const highlight = computed(() => editorCtx.state.genState.getGenerateState(props.gen).status === 'finished')
 </script>
 
 <template>

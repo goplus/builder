@@ -368,10 +368,11 @@ export class SpriteGen extends Disposable {
       this.preparePreviewSprite()
 
       // Generate default costume
-      const defaultCostumeGen = new CostumeGen({ settings: this.getDefaultCostumeSettings(lang) })
+      const defaultCostumeSettings = this.getDefaultCostumeSettings(lang)
+      const defaultCostume = await Costume.create(defaultCostumeSettings.name, image)
+      await defaultCostume.autoFit()
+      const defaultCostumeGen = new CostumeGen({ settings: defaultCostumeSettings, result: defaultCostume })
       defaultCostumeGen.setParent(this)
-      defaultCostumeGen.setImage(image)
-      const defaultCostume = await defaultCostumeGen.finish()
       this.costumes.push(defaultCostumeGen)
 
       // Generate additional costumes & animations
@@ -461,7 +462,6 @@ export class SpriteGen extends Disposable {
     if (index === -1) throw new Error(`Costume with id ${id} not found`)
     if (id === this.defaultCostume?.id) throw new Error('Cannot remove default costume')
     const [c] = this.costumes.splice(index, 1)
-    c.cancel()
     c.dispose()
     if (this.selectedItem?.type === 'costume' && this.selectedItem.id === id) {
       this.selectedItem = null
@@ -493,7 +493,6 @@ export class SpriteGen extends Disposable {
     const index = this.animations.findIndex((a) => a.id === id)
     if (index === -1) throw new Error(`Animation with id ${id} not found`)
     const [a] = this.animations.splice(index, 1)
-    a.cancel()
     a.dispose()
     if (this.selectedItem?.type === 'animation' && this.selectedItem.id === id) {
       this.selectedItem = null
@@ -563,11 +562,7 @@ export class SpriteGen extends Disposable {
     const task = this.genImagesTask
     if (this.genImagesPhase.state.status === 'running') this.genImagesTask = null
     task?.dispose()
-    return Promise.all([
-      task?.tryCancel(),
-      ...this.costumes.map((c) => c.cancel()),
-      ...this.animations.map((a) => a.cancel())
-    ])
+    return Promise.all([task?.tryCancel()])
   }
 
   static async loadAll(project: GameProject, files: Files) {

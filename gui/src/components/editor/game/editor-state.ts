@@ -49,12 +49,22 @@ export class EditorState extends Disposable {
      * Where edits are recorded for undo and redo; a history of `project` alone by default. Pass one when the project
      * is part of something larger, so that its edits and those of the rest are undone in one order.
      */
-    history?: History
+    history?: History,
+    /**
+     * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
+     * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
+     */
+    genState?: GenState
   ) {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
     this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState()))
+    if (genState != null) {
+      this.genState = genState
+    } else {
+      this.genState = new GenState(project, signedIn)
+      this.addDisposable(this.genState)
+    }
     this.addDisposable((this.editing = new editing.Editing(project, cloudHelpers, localCache, isOnline, signedIn)))
     this.addDisposable(
       (this.stageState = new StageEditorState(

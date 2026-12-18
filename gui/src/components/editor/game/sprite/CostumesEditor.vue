@@ -172,7 +172,7 @@ const handleRemoveGen = useMessageHandle(
   async (gen: CostumeGen) => {
     const action = { name: { en: 'Remove costume', zh: '删除造型' } }
     await editorCtx.state.history.doAction(action, () => {
-      void gen.cancel()
+      void editorCtx.state.genState.cancel(gen)
       props.sprite.removeCostumeGen(gen.id)
     })
   },

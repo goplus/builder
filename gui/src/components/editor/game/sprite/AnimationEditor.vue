@@ -174,7 +174,7 @@ const handleRemoveGen = useMessageHandle(
   async (gen: AnimationGen) => {
     const action = { name: { en: 'Remove animation', zh: '删除动画' } }
     await editorCtx.state.history.doAction(action, () => {
-      void gen.cancel()
+      void editorCtx.state.genState.cancel(gen)
       props.sprite.removeAnimationGen(gen.id)
     })
   },

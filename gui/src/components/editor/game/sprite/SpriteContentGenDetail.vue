@@ -46,18 +46,16 @@ const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
 
-const phase = computed(() => (props.gen instanceof CostumeGen ? props.gen.generateState : props.gen.generateVideoState))
-const failedPhase = computed(() =>
-  phase.value.status === 'failed' && !(phase.value.error instanceof Cancelled) ? phase.value : null
-)
-const failedFinish = computed(() =>
-  props.gen.finishState.status === 'failed' && !(props.gen.finishState.error instanceof Cancelled)
-    ? props.gen.finishState
-    : null
-)
+const phase = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
+const media = computed(() => editorCtx.state.genState.getMedia(props.gen))
+const busy = computed(() => editorCtx.state.genState.isBusy(props.gen))
+const canGoPreviousVersion = computed(() => editorCtx.state.genState.canGoPreviousVersion(props.gen))
+const failedPhase = computed(() => (phase.value.status === 'failed' ? phase.value : null))
+const failedFinish = computed(() => (finishState.value.status === 'failed' ? finishState.value : null))
 const [image, loadingImage] = useRenderableImage(() => {
   const current = props.gen
-  if (current instanceof CostumeGen) return current.image
+  if (current instanceof CostumeGen) return media.value
   const selection = current.currentVersion?.referenceImageSelection ?? current.referenceImageSelection
   if (selection?.type === 'local-image') return selection.file
   return (current.referenceCostume ?? current.sprite?.defaultCostume)?.img ?? null
@@ -65,7 +63,7 @@ const [image, loadingImage] = useRenderableImage(() => {
 const videoReady = ref(false)
 const defaultFramesConfig = ref<FramesConfig | null>(null)
 watch(
-  () => (props.gen instanceof CostumeGen ? null : props.gen.video),
+  () => (props.gen instanceof CostumeGen ? null : media.value),
   () => {
     videoReady.value = false
     defaultFramesConfig.value = null
@@ -84,8 +82,7 @@ watch(
 const showAnimationLoading = computed(
   () =>
     !(props.gen instanceof CostumeGen) &&
-    (phase.value.status === 'running' ||
-      (animationLoadingMounted.value && props.gen.video != null && !videoReady.value))
+    (phase.value.status === 'running' || (animationLoadingMounted.value && media.value != null && !videoReady.value))
 )
 const showLoading = computed(() =>
   props.gen instanceof CostumeGen ? phase.value.status === 'running' : showAnimationLoading.value
@@ -105,7 +102,7 @@ watch(
 )
 
 const previewStyle = computed(() => {
-  if (failedPhase.value != null || failedFinish.value != null || (!props.gen.hasMedia && !showLoading.value)) {
+  if (failedPhase.value != null || failedFinish.value != null || (media.value == null && !showLoading.value)) {
     return { width: '100%', maxWidth: `${maxPreviewWidth}px`, height: '100%' }
   }
   const isCostume = props.gen instanceof CostumeGen
@@ -138,25 +135,17 @@ function assertGenActive(spriteId: string | null, target: CostumeGen | Animation
   if (currentGen !== target) throw new Cancelled('Generation removed')
 }
 
-function handleGenerateCostume(input: CostumeGenSubmitInput) {
+function handleGenerate(input: CostumeGenSubmitInput | AnimationGenSubmitInput) {
   const current = props.gen
-  if (!(current instanceof CostumeGen)) return Promise.resolve()
   const spriteId = current.parent instanceof Sprite ? current.parent.id : null
-  return current.startGenerate(input, (commit) =>
-    editorCtx.state.history.doAction({ name: { en: 'Generate costume', zh: '生成造型' } }, commit, () =>
-      assertGenActive(spriteId, current)
-    )
-  )
-}
-
-function handleGenerateAnimation(input: AnimationGenSubmitInput) {
-  const current = props.gen
-  if (!(current instanceof AnimationGen)) return Promise.resolve()
-  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
-  return current.startGenerateVideo(input, (commit) =>
-    editorCtx.state.history.doAction({ name: { en: 'Generate animation', zh: '生成动画' } }, commit, () =>
-      assertGenActive(spriteId, current)
-    )
+  const action = {
+    name:
+      current instanceof CostumeGen
+        ? { en: 'Generate costume', zh: '生成造型' }
+        : { en: 'Generate animation', zh: '生成动画' }
+  }
+  return editorCtx.state.genState.startGenerate(current, input, (commit) =>
+    editorCtx.state.history.doAction(action, commit, () => assertGenActive(spriteId, current))
   )
 }
 
@@ -179,7 +168,10 @@ async function finishGen(target: CostumeGen | AnimationGen) {
   const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource =
-    target.result ?? (target instanceof AnimationGen ? await target.finish(id, framesConfig) : await target.finish(id))
+    target.result ??
+    (target instanceof AnimationGen
+      ? await editorCtx.state.genState.finish(target, { id, framesConfig })
+      : await editorCtx.state.genState.finish(target, { id }))
   try {
     // Measure outside the history lock so that undo stays available while the image loads.
     const referenceSize = reference == null ? null : await reference.getSize()
@@ -212,7 +204,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
     )
   } catch (err) {
     if (target.result === resource) {
-      target.resetFinishState()
+      editorCtx.state.genState.resetFinishState(target)
       if (resource instanceof Animation) resource.dispose()
     }
     throw err
@@ -224,8 +216,8 @@ const handleFinish = useMessageHandle(async () => {
   try {
     await finishGen(current)
   } catch (err) {
-    // `gen.finishState` already renders an inline cover error with Retry/Back.
-    if (err instanceof Cancelled || current.finishState.status === 'failed') return
+    // `finishState` already renders an inline cover error with Retry/Back.
+    if (err instanceof Cancelled || editorCtx.state.genState.getFinishState(current).status === 'failed') return
     throw new ActionException(
       err,
       current instanceof CostumeGen
@@ -241,7 +233,7 @@ const handleFinish = useMessageHandle(async () => {
     )
   )
 })
-const finishing = computed(() => handleFinish.isLoading.value || props.gen.finishState.status === 'running')
+const finishing = computed(() => handleFinish.isLoading.value || finishState.value.status === 'running')
 
 const discard = useMessageHandle(async () => {
   const current = props.gen
@@ -263,7 +255,7 @@ const discard = useMessageHandle(async () => {
   }
   await editorCtx.state.history.doAction(
     action,
-    () => current.discard(),
+    () => editorCtx.state.genState.discard(current),
     () => assertGenActive(spriteId, current)
   )
 }).fn
@@ -272,17 +264,17 @@ const effectiveFramesConfig = computed(() =>
   props.gen instanceof AnimationGen ? props.gen.framesConfig ?? defaultFramesConfig.value : null
 )
 const canFinish = computed(
-  () => props.gen.hasMedia && (props.gen instanceof CostumeGen || effectiveFramesConfig.value != null)
+  () => media.value != null && (props.gen instanceof CostumeGen || effectiveFramesConfig.value != null)
 )
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
-  return !props.gen.hasMedia
+  return media.value == null
     ? { en: 'Not generated', zh: '未生成' }
     : { en: `Version ${props.gen.versionIndex + 1}`, zh: `第 ${props.gen.versionIndex + 1} 版` }
 })
 const backToPreviousVersion = computed(() =>
-  props.gen.canGoPreviousVersion ? () => props.gen.previousVersion() : null
+  canGoPreviousVersion.value ? () => editorCtx.state.genState.previousVersion(props.gen) : null
 )
 </script>
 
@@ -307,8 +299,8 @@ const backToPreviousVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="!gen.canGoPreviousVersion || finishing"
-                @click="gen.previousVersion()"
+                :disabled="!canGoPreviousVersion || finishing"
+                @click="editorCtx.state.genState.previousVersion(gen)"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4" /></template>
               </UIButton>
@@ -326,8 +318,8 @@ const backToPreviousVersion = computed(() =>
                 shape="square"
                 size="medium"
                 class="flex-none"
-                :disabled="gen.busy || finishing || gen.versionIndex >= gen.versions.length - 1"
-                @click="gen.nextVersion()"
+                :disabled="busy || finishing || gen.versionIndex >= gen.versions.length - 1"
+                @click="editorCtx.state.genState.nextVersion(gen)"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4 rotate-180" /></template>
               </UIButton>
@@ -340,7 +332,7 @@ const backToPreviousVersion = computed(() =>
             type="white"
             class="border-transparent! bg-transparent flex-none"
             size="medium"
-            :disabled="gen.busy || finishing"
+            :disabled="busy || finishing"
             @click="discard"
             >{{ $t({ en: 'Discard', zh: '放弃' }) }}</UIButton
           >
@@ -348,7 +340,7 @@ const backToPreviousVersion = computed(() =>
             v-radar="{ name: 'finish-generation', desc: 'Apply and add this version to the sprite' }"
             type="primary"
             size="medium"
-            :disabled="gen.busy || finishing || !canFinish"
+            :disabled="busy || finishing || !canFinish"
             :loading="finishing"
             @click="handleFinish.fn"
             >{{ $t({ en: 'Apply', zh: '采用' }) }}</UIButton
@@ -360,7 +352,7 @@ const backToPreviousVersion = computed(() =>
       <div class="relative overflow-hidden rounded-md" :style="previewStyle">
         <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToPreviousVersion" />
         <template v-else>
-          <template v-if="gen instanceof CostumeGen && gen.image != null">
+          <template v-if="gen instanceof CostumeGen && media != null">
             <UIImg class="h-full w-full bg-white" :src="image?.src ?? null" :loading="loadingImage" />
             <div
               v-if="phase.status !== 'running'"
@@ -369,12 +361,12 @@ const backToPreviousVersion = computed(() =>
             ></div>
           </template>
           <AnimationVideoPreview
-            v-else-if="!(gen instanceof CostumeGen) && gen.video != null"
+            v-else-if="!(gen instanceof CostumeGen) && media != null"
             :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
             controls-below
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"
-            :video="gen.video"
+            :video="media"
             :frames-config="gen.framesConfig"
             @ready="videoReady = true"
             @default-frames-config="defaultFramesConfig = $event"
@@ -403,7 +395,7 @@ const backToPreviousVersion = computed(() =>
             v-else-if="failedFinish != null"
             cover
             :retry="handleFinish.fn"
-            :back="() => gen.resetFinishState()"
+            :back="() => editorCtx.state.genState.resetFinishState(gen)"
             >{{ $t(failedFinish.error.userMessage) }}</UIError
           >
         </template>
@@ -433,14 +425,14 @@ const backToPreviousVersion = computed(() =>
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :generate="handleGenerateCostume"
+        :generate="handleGenerate"
       />
       <AnimationSettingsInput
         v-else
         :gen="gen"
         :project="editorCtx.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
-        :generate="handleGenerateAnimation"
+        :generate="handleGenerate"
       />
     </div>
   </div>
