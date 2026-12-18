@@ -209,6 +209,8 @@ provide(settingsInputCtxKey, ctx)
 }
 
 .description-input .main .description {
+  /* Let .main scroll the textarea and its mirror together. */
+  overflow: hidden;
   border: none;
   resize: none;
   background: transparent;
