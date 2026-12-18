@@ -11,7 +11,7 @@
   >
     <v-rect :config="rectConfig" />
     <v-text ref="labelTextRef" :config="labelTextConfig" />
-    <v-shape :config="labelValueSepConfig" />
+    <v-shape v-if="!localConfig.isDefaultReadout" :config="labelValueSepConfig" />
     <v-rect :config="valueBgConfig" />
     <v-text ref="valueTextRef" :config="valueTextConfig" />
   </v-group>
@@ -23,7 +23,7 @@ import type { RectConfig } from 'konva/lib/shapes/Rect'
 import type { Group, GroupConfig } from 'konva/lib/Group'
 import type { ShapeConfig } from 'konva/lib/Shape'
 import type { Size } from '@/models/common'
-import { round } from '@/utils/utils'
+import { round, useAsyncComputed } from '@/utils/utils'
 import { useUIVariables } from '@/components/ui'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
@@ -84,13 +84,17 @@ const minValueTextWidth = 32 // px, minimum width when variableName is empty
 
 function updateValueTextWidth() {
   if (valueTextRef.value == null) return
-  valueTextWidth.value = Math.max(valueTextRef.value.getNode().getWidth(), minValueTextWidth)
+  const width = valueTextRef.value.getNode().getWidth()
+  valueTextWidth.value = props.localConfig.isDefaultReadout ? width : Math.max(width, minValueTextWidth)
   triggerTransformerUpdate()
 }
 
 onMounted(() => {
   updateLabelTextWidth()
   updateValueTextWidth()
+
+  // The default readout must keep its label above the frame regardless of widget order.
+  if (props.localConfig.isDefaultReadout) return
 
   // Fix wrong zIndex after renaming
   // TODO: get rid of warning when renaming:
@@ -176,7 +180,49 @@ const groupConfig = computed<GroupConfig>(() => {
   }
 })
 
+// Match the BG branch of SPX's UiMonitor.tscn. Godot scales its local coordinates by 0.45.
+const readoutScale = 0.45
+const readoutLabelX = 22 * readoutScale
+const readoutInset = 9 * readoutScale
+const readoutValueHeight = 50 * readoutScale
+const readoutHeight = readoutValueHeight + 2 * readoutInset
+const readoutFont = useAsyncComputed(async () => {
+  const { isDefaultReadout, label, target, variableName } = props.localConfig
+  if (!isDefaultReadout) return null
+  // Konva caches widths. Switch families only after the faces needed by this readout load.
+  try {
+    await document.fonts.load('14px SpxMonitor', `0${label}${target}${variableName}`)
+    return 'SpxMonitor, sans-serif'
+  } catch {
+    return null
+  }
+})
+const readoutText = computed<TextConfig>(() => ({
+  fontFamily: readoutFont.value ?? 'sans-serif',
+  fontSize: 31 * readoutScale,
+  height: readoutHeight,
+  verticalAlign: 'middle'
+}))
+const readoutValueX = computed(
+  () => readoutLabelX + Math.max(36 * readoutScale, labelTextWidth.value) + 18 * readoutScale
+)
+const readoutValueWidth = computed(() => Math.max(80 * readoutScale, valueTextWidth.value + 32 * readoutScale))
+
 const rectConfig = computed<RectConfig>(() => {
+  if (props.localConfig.isDefaultReadout) {
+    // Konva centers the stroke on the path. Keep it inside the widget bounds.
+    const strokeWidth = 3 * readoutScale
+    return {
+      x: strokeWidth / 2,
+      y: strokeWidth / 2,
+      width: readoutValueX.value + readoutValueWidth.value + readoutInset - strokeWidth,
+      height: readoutHeight - strokeWidth,
+      fill: uiVariables.color.grey[100],
+      stroke: uiVariables.color.grey[700],
+      strokeWidth,
+      cornerRadius: 22 * readoutScale - strokeWidth / 2
+    }
+  }
   const width = paddingX + labelSectionWidth.value + valueTextWidth.value + paddingX
   return {
     width,
@@ -188,6 +234,9 @@ const rectConfig = computed<RectConfig>(() => {
 
 const labelTextConfig = computed<TextConfig>(() => {
   const { label } = props.localConfig
+  if (props.localConfig.isDefaultReadout) {
+    return { ...readoutText.value, text: label, x: readoutLabelX, fill: uiVariables.color.grey[1000] }
+  }
   return {
     text: label,
     x: paddingX,
@@ -217,6 +266,16 @@ const labelValueSepConfig = computed<ShapeConfig>(() => {
 })
 
 const valueBgConfig = computed<RectConfig>(() => {
+  if (props.localConfig.isDefaultReadout) {
+    return {
+      x: readoutValueX.value,
+      y: readoutInset,
+      width: readoutValueWidth.value,
+      height: readoutValueHeight,
+      fill: uiVariables.color.blue[700],
+      cornerRadius: 14 * readoutScale
+    }
+  }
   return {
     x: paddingX + labelSectionWidth.value - labelValueSepGap,
     y: 0,
@@ -235,6 +294,14 @@ const valueTextConfig = computed<TextConfig>(() => {
   } else {
     const prefix = target !== '' ? `${target}.` : ''
     text = `{${prefix}${variableName}}`
+  }
+  if (props.localConfig.isDefaultReadout) {
+    return {
+      ...readoutText.value,
+      text,
+      x: readoutValueX.value + (readoutValueWidth.value - valueTextWidth.value) / 2,
+      fill: uiVariables.color.grey[100]
+    }
   }
   return {
     text,
@@ -262,3 +329,16 @@ function handleClick() {
   editorCtx.state.selectWidget(props.localConfig.id)
 }
 </script>
+
+<style scoped>
+@font-face {
+  font-family: SpxMonitor;
+  src: url('@/assets/fonts/default/default.ttf') format('truetype');
+}
+
+@font-face {
+  font-family: SpxMonitor;
+  src: url('@/assets/fonts/basic-chinese/basic-chinese.ttf') format('truetype');
+  unicode-range: U+2E80-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+</style>
