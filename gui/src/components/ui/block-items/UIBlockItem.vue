@@ -115,7 +115,7 @@ provide(blockItemSizeKey, toRef(props, 'size'))
     mask-composite: exclude;
     pointer-events: none;
     background: conic-gradient(
-      from var(--ui-block-item-loading-angle) at 50% 50%,
+      from var(--ui-block-item-loading-angle, 0deg) at 50% 50%,
       var(--ui-color-primary-200) 100deg,
       var(--ui-color-primary-main) 288deg,
       var(--ui-color-primary-100) 324deg,

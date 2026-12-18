@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -48,7 +48,13 @@ const handleSubmit = useMessageHandle(
     const gen = props.gen
     await ensureSignedIn()
     emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
-    gen.genImages(i18n.lang.value)
+    try {
+      await gen.genImages(i18n.lang.value)
+    } catch (err) {
+      // Inline failure state is already rendered by `imagesGenState`.
+      if (err instanceof Cancelled || gen.imagesGenState.status === 'failed') return
+      throw err
+    }
   },
   {
     en: 'Failed to generate sprite',

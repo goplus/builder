@@ -79,9 +79,19 @@ function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchS
       video.addEventListener('loadedmetadata', handleLoadedMetadata)
       const handleSeeked = () => flushPendingSeek(video)
       video.addEventListener('seeked', handleSeeked)
+      // A new source (e.g. another version's video) invalidates duration and playback state.
+      const handleLoadStart = () => {
+        isPlaying.value = false
+        pausePlayback()
+        duration.value = null
+        currentTime.value = 0
+        pendingSeekTime = null
+      }
+      video.addEventListener('loadstart', handleLoadStart)
       onCleanup(() => {
         video.removeEventListener('loadedmetadata', handleLoadedMetadata)
         video.removeEventListener('seeked', handleSeeked)
+        video.removeEventListener('loadstart', handleLoadStart)
       })
     },
     { immediate: true }
@@ -94,7 +104,13 @@ function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchS
     startTick()
     const video = await untilNotNull(videoRef)
     if (!isPlaying.value || requestVersion !== playRequestVersion) return
-    return video.play()
+    try {
+      await video.play()
+    } catch (err) {
+      // Keep the player state consistent when playback is rejected (e.g. autoplay restriction).
+      if (requestVersion === playRequestVersion && isPlaying.value) stop()
+      throw err
+    }
   }
 
   function stop() {
@@ -115,9 +131,12 @@ function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchS
 
 function useTick(fn: () => void) {
   let ticking = false
+  let rafId: number | null = null
   function stop() {
     if (!ticking) return
     ticking = false
+    if (rafId != null) cancelAnimationFrame(rafId)
+    rafId = null
   }
   function start() {
     if (ticking) return
@@ -127,7 +146,7 @@ function useTick(fn: () => void) {
   function tick() {
     if (!ticking) return
     fn()
-    requestAnimationFrame(tick)
+    rafId = requestAnimationFrame(tick)
   }
   onScopeDispose(stop)
   return [start, stop] as const
@@ -211,7 +230,7 @@ const handlePlay = useMessageHandle(play, { en: 'Failed to play', zh: '播放失
 const progress = computed(() => {
   const total = cutEndRef.value - cutStartRef.value
   if (total <= 0) return 0
-  return (currentTime.value - cutStartRef.value) / total
+  return Math.min(1, Math.max(0, (currentTime.value - cutStartRef.value) / total))
 })
 
 function syncCutRange(duration: number, config: FramesConfig | null) {
@@ -242,8 +261,8 @@ watch(
 )
 
 const trackInnerRef = ref<HTMLDivElement | null>(null)
-// Shows nudge animation on mount, hides after first user hover or focus
-const shouldNudge = ref(true)
+// Shows nudge animation on mount when the video is not trimmed yet, hides after first user hover or focus
+const shouldNudge = ref(props.framesConfig == null)
 
 async function startPlayback() {
   shouldNudge.value = false
@@ -290,7 +309,7 @@ function stopDragging() {
   draggingRef.value = null
   window.removeEventListener('pointermove', handleDragMove)
   window.removeEventListener('pointerup', handleDragEnd)
-  window.removeEventListener('pointercancel', handleDragEnd)
+  window.removeEventListener('pointercancel', handleDragCancel)
 }
 
 onScopeDispose(stopDragging)
@@ -356,7 +375,7 @@ function handleDragStart(target: DragTarget, e: PointerEvent) {
   e.preventDefault()
   window.addEventListener('pointermove', handleDragMove)
   window.addEventListener('pointerup', handleDragEnd)
-  window.addEventListener('pointercancel', handleDragEnd)
+  window.addEventListener('pointercancel', handleDragCancel)
 }
 
 function handleDragMove(e: PointerEvent) {
@@ -388,10 +407,25 @@ function handleDragEnd(e: PointerEvent) {
     if (target === 'start') {
       cutStartRef.value = adjustStartTime(cutStartRef.value, true)
     } else {
-      cutEndRef.value = adjustEndTime(cutEndRef.value, videoDurationRef.value!, true)
+      const duration = videoDurationRef.value
+      if (duration != null) cutEndRef.value = adjustEndTime(cutEndRef.value, duration, true)
     }
     seek(getPreviewTimeForDragTarget(target))
-    notifyFramesConfigChanged()
+    // Skip committing a no-op (e.g. click without moving) so it does not pollute the history.
+    const changed = (target === 'start' ? cutStartRef.value : cutEndRef.value) !== dragging.initialTime
+    if (changed) notifyFramesConfigChanged()
+  }
+  if (wasPlaying) void handlePlay.fn()
+}
+
+function handleDragCancel(e: PointerEvent) {
+  const dragging = draggingRef.value
+  if (dragging == null || e.pointerId !== dragging.pointerId) return
+  const { target, wasPlaying } = dragging
+  stopDragging()
+  // Pointer cancel interrupts the drag: revert to the committed range instead of committing the partial one.
+  if (target !== 'preview' && videoDurationRef.value != null && videoDurationRef.value > 0) {
+    syncCutRange(videoDurationRef.value, props.framesConfig)
   }
   if (wasPlaying) void handlePlay.fn()
 }

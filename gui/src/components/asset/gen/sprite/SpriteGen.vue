@@ -18,7 +18,7 @@ import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 const props = defineProps<{
   gen: SpriteGen
   project: GameProject
-  descriptionPlaceholder?: string
+  descriptionPlaceholder?: string | null
   librarySearchEnabled?: boolean
 }>()
 

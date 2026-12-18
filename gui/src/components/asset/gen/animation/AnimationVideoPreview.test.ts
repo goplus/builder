@@ -74,7 +74,7 @@ describe('Animation trim dragging', () => {
 
   it('keeps the exact end of a video when the last frame interval is partial', async () => {
     const { wrapper, start, move } = await setup(5.175)
-    expect(wrapper.emitted('update:framesConfig')![0]).toEqual([{ startTime: 0, duration: 5175, interval: 100 }])
+    expect(wrapper.emitted('defaultFramesConfig')![0]).toEqual([{ startTime: 0, duration: 5175, interval: 100 }])
     await start('right', 500)
     await move(650)
     await move(650, 'pointerup')

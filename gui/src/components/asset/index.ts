@@ -69,7 +69,9 @@ export function useAddSpriteByGen() {
 export function useAddBackdropByGen() {
   const editorCtx = useEditorCtx()
   const invokeModal = useModal(BackdropGenModal)
+  const ensureSignedIn = useEnsureSignedIn()
   return async function addBackdropByGen(project: GameProject) {
+    await ensureSignedIn()
     const backdrop = await invokeModal({ project })
     await editorCtx.state.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
       project.stage.addBackdrop(backdrop)

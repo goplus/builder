@@ -1,7 +1,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import SettingsInput from '../common/SettingsInput.vue'
@@ -38,15 +39,34 @@ const enriching = computed(() => props.gen.enrichState.status === 'running')
 
 const i18n = useI18n()
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(props.project, i18n.lang.value), {
-  en: 'Failed to enrich backdrop details',
-  zh: '丰富背景细节失败'
-}).fn
+const ensureSignedIn = useEnsureSignedIn()
 
-function handleSubmit() {
-  emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to backdrop-gen)
-  props.gen.genImages()
-}
+const handleEnrich = useMessageHandle(
+  async () => {
+    const gen = props.gen
+    await ensureSignedIn()
+    return gen.enrich(props.project, i18n.lang.value)
+  },
+  {
+    en: 'Failed to enrich backdrop details',
+    zh: '丰富背景细节失败'
+  }
+).fn
+
+const handleSubmit = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to backdrop-gen)
+    try {
+      await props.gen.genImages()
+    } catch (err) {
+      // Inline failure state is already rendered by `imagesGenState`.
+      if (err instanceof Cancelled || props.gen.imagesGenState.status === 'failed') return
+      throw err
+    }
+  },
+  { en: 'Failed to generate backdrop', zh: '生成背景失败' }
+).fn
 
 const submitText = computed(() => {
   if (props.gen.imagesGenState.status === 'initial') return { en: 'Generate', zh: '生成' }

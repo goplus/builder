@@ -37,7 +37,7 @@ const savingAnimation = computed(() => {
 
 async function handleSaveAnimation() {
   const gen = props.gen
-  await gen.finish(undefined, effectiveFramesConfig.value)
+  await gen.finish(null, effectiveFramesConfig.value)
 }
 
 function handleSaveErrorBack() {
@@ -45,11 +45,10 @@ function handleSaveErrorBack() {
   gen.resetFinishState()
 }
 
-// Use a computed key to force re-mount AnimationVideoPreview when video file changes
-// TODO: improve AnimationVideoPreview to handle video file changes without re-mounting
+// Use a computed key to isolate playback/trim state across generation and version switches.
 const videoPreviewKey = computed(() => {
   const gen = props.gen
-  return gen.name + ':' + (gen.video != null ? gen.video.name : '')
+  return `${gen.id}:${gen.currentTaskId ?? ''}`
 })
 const videoReady = ref(false)
 watch(

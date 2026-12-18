@@ -79,7 +79,7 @@ function fieldDots(options: {
 </script>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useContentSize, useReducedMotion } from '@/utils/dom'
 import { useUIVariables } from '@/components/ui'
 
@@ -101,11 +101,11 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const size = useContentSize(canvas)
 const uiVariables = useUIVariables()
 // Keep one motion seed per loading session, including when the preview resizes.
-const motion = ref<{ seed: number; started: number } | null>(null)
-watch([canvas, () => props.compact], ([el, compact]) => {
-  motion.value =
-    el == null ? null : { seed: compact ? 0 : Math.random() * 1024, started: compact ? 0 : performance.now() }
-})
+const motion = computed(() =>
+  canvas.value == null
+    ? null
+    : { seed: props.compact ? 0 : Math.random() * 1024, started: props.compact ? 0 : performance.now() }
+)
 
 watch([motion, size, reducedMotion], ([currentMotion, dimensions, reduced], _, onCleanup) => {
   const el = canvas.value

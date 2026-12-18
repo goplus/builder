@@ -15,15 +15,19 @@ export function convertImg(
   return new Promise<Blob>((resolve, reject) => {
     const img = new Image()
     img.onload = async () => {
-      let size = targetSize ?? { width: img.naturalWidth, height: img.naturalHeight }
-      if (targetSize == null && isSvgMimeType(input.type)) {
-        const svgText = await input.text()
-        size = await getSVGSize(svgText)
+      try {
+        let size = targetSize ?? { width: img.naturalWidth, height: img.naturalHeight }
+        if (targetSize == null && isSvgMimeType(input.type)) {
+          const svgText = await input.text()
+          size = await getSVGSize(svgText)
+        }
+        const canvas = new OffscreenCanvas(size.width, size.height)
+        const ctx = getImgDrawingCtx(canvas)
+        ctx.drawImage(img, 0, 0, size.width, size.height)
+        resolve(await canvas.convertToBlob({ type }))
+      } catch (e) {
+        reject(e)
       }
-      const canvas = new OffscreenCanvas(size.width, size.height)
-      const ctx = getImgDrawingCtx(canvas)
-      ctx.drawImage(img, 0, 0, size.width, size.height)
-      resolve(canvas.convertToBlob({ type }))
     }
     img.onerror = (e) => reject(new Error(`load image failed: ${e.toString()}`))
     const url = URL.createObjectURL(input)
