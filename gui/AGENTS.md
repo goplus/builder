@@ -152,6 +152,7 @@ When working with backend unique string identifiers such as `username`, project 
 ### Defaults
 
 * Use Tailwind as the default for local layout and surface styling.
+* Use native scrollbars by default. In compact areas such as sidebars and popovers, consider `UIScrollArea` when the space taken by a native scrollbar would disrupt the layout (for example, by forcing cards onto another row).
 * Keep styles local to the page/feature/component. Do not move local styles into `src/app.css`.
 * Prefer readable template utilities and remove redundant local style blocks when they no longer improve clarity.
 * Prefer direct template utilities over local `@apply` blocks when the styles are only used by one or two template nodes.
