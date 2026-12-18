@@ -4,25 +4,25 @@ import {
   wrapMessage,
   type FrameMessage,
   type ParentMessage,
-  type SpxRunnerCommand,
-  type SpxRunnerError,
-  type SpxRunnerState
+  type XBuilderRunnerCommand,
+  type XBuilderRunnerError,
+  type XBuilderRunnerState
 } from './protocol'
 
 /** Features delegated to the runner frame. The frame delegates them further to its same-origin runner. */
 const allowedFeatures = 'autoplay; fullscreen; gamepad; clipboard-write'
 const readyTimeout = 30_000
 
-export class SpxRunnerCommandError extends Error {
-  constructor(public readonly error: SpxRunnerError) {
+export class XBuilderRunnerCommandError extends Error {
+  constructor(public readonly error: XBuilderRunnerError) {
     super(error.message.en)
-    this.name = 'SpxRunnerCommandError'
+    this.name = 'XBuilderRunnerCommandError'
   }
 }
 
 function getDefaultFrameUrl() {
   // The frame page is served from the same origin as the widget script.
-  return new URL('/widgets/spx-runner-frame.html', import.meta.url)
+  return new URL('/widgets/xbuilder-runner-frame.html', import.meta.url)
 }
 
 type Pending = {
@@ -44,7 +44,7 @@ class Session {
 
   constructor(
     frameUrl: URL,
-    private readonly onState: (state: SpxRunnerState) => void
+    private readonly onState: (state: XBuilderRunnerState) => void
   ) {
     this.frameOrigin = frameUrl.origin
     this.ready = new Promise<void>((resolve, reject) => {
@@ -54,18 +54,18 @@ class Session {
     // Avoid unhandled rejections when no command is waiting for the frame.
     this.ready.catch(() => {})
     this.readyTimer = setTimeout(() => {
-      const error: SpxRunnerError = {
+      const error: XBuilderRunnerError = {
         message: { en: 'Failed to load the runner', zh: '加载运行器失败' },
         detail: `runner frame was not ready in ${readyTimeout}ms`
       }
-      this.rejectReady(new SpxRunnerCommandError(error))
+      this.rejectReady(new XBuilderRunnerCommandError(error))
       this.onState({ type: 'failed', error })
     }, readyTimeout)
 
     window.addEventListener('message', this.handleMessage)
     this.iframe = document.createElement('iframe')
     this.iframe.allow = allowedFeatures
-    this.iframe.title = 'XBuilder SPX Runner'
+    this.iframe.title = 'XBuilder Runner'
     this.iframe.src = frameUrl.href
   }
 
@@ -86,21 +86,29 @@ class Session {
         if (pending == null) return
         this.pending.delete(message.id)
         if (message.error == null) pending.resolve()
-        else pending.reject(new SpxRunnerCommandError(message.error))
+        else pending.reject(new XBuilderRunnerCommandError(message.error))
         break
       }
     }
   }
 
-  async send(command: SpxRunnerCommand) {
+  private post(message: ParentMessage) {
+    this.iframe.contentWindow?.postMessage(wrapMessage(message), this.frameOrigin)
+  }
+
+  async send(command: XBuilderRunnerCommand) {
     await this.ready
-    if (this.disposed) throw new Error('spx-runner session disposed')
+    if (this.disposed) throw new Error('xbuilder-runner session disposed')
     const id = this.nextId++
-    const message: ParentMessage = { type: 'command', id, command }
     return new Promise<void>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      this.iframe.contentWindow?.postMessage(wrapMessage(message), this.frameOrigin)
+      this.post({ type: 'command', id, command })
     })
+  }
+
+  async setControls(visible: boolean) {
+    await this.ready
+    if (!this.disposed) this.post({ type: 'controls', visible })
   }
 
   dispose() {
@@ -110,7 +118,7 @@ class Session {
     window.removeEventListener('message', this.handleMessage)
     // Removing the iframe tears down the game it runs.
     this.iframe.remove()
-    const err = new Error('spx-runner session disposed')
+    const err = new Error('xbuilder-runner session disposed')
     this.rejectReady(err)
     for (const pending of this.pending.values()) pending.reject(err)
     this.pending.clear()
@@ -118,34 +126,35 @@ class Session {
 }
 
 /**
- * `<spx-runner owner="..." name="...">` runs a published XBuilder project.
+ * `<xbuilder-runner owner="..." name="...">` runs a published XBuilder project.
  *
  * The project runs in a frame hosted on the XBuilder origin, so the element works on any page.
  * Use `run()`, `stop()` and `rerun()` to control playback, and listen to `statechange` events
- * (with `SpxRunnerState` as `detail`) to follow it.
+ * (with `XBuilderRunnerState` as `detail`) to follow it. Set the `controls` attribute to show
+ * built-in playback controls.
  */
-export class SpxRunnerElement extends HTMLElement {
-  static observedAttributes = ['owner', 'name']
+export class XBuilderRunnerElement extends HTMLElement {
+  static observedAttributes = ['owner', 'name', 'controls']
 
   /** URL of the runner frame page. Overridable for testing. */
   static frameUrl: URL | null = null
 
   private session: Session | null = null
   private resetScheduled = false
-  private _state: SpxRunnerState = { type: 'loading' }
+  private _state: XBuilderRunnerState = { type: 'loading' }
 
   constructor() {
     super()
     const shadow = this.attachShadow({ mode: 'open' })
     const style = document.createElement('style')
     style.textContent = `
-      :host { display: block; position: relative; aspect-ratio: 4 / 3; }
+      :host { display: block; position: relative; aspect-ratio: 4 / 3; overflow: hidden; }
       iframe { display: block; width: 100%; height: 100%; border: 0; }
     `
     shadow.append(style)
   }
 
-  get state(): SpxRunnerState {
+  get state(): XBuilderRunnerState {
     return this._state
   }
 
@@ -173,7 +182,11 @@ export class SpxRunnerElement extends HTMLElement {
     this.session = null
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(name: string) {
+    if (name === 'controls') {
+      this.session?.setControls(this.hasAttribute('controls')).catch(() => {})
+      return
+    }
     if (!this.isConnected || this.resetScheduled) return
     // Coalesce changes of `owner` and `name` made together.
     this.resetScheduled = true
@@ -183,12 +196,12 @@ export class SpxRunnerElement extends HTMLElement {
     })
   }
 
-  private send(command: SpxRunnerCommand) {
-    if (this.session == null) return Promise.reject(new Error('spx-runner is not connected'))
+  private send(command: XBuilderRunnerCommand) {
+    if (this.session == null) return Promise.reject(new Error('xbuilder-runner is not connected'))
     return this.session.send(command)
   }
 
-  private setState(state: SpxRunnerState) {
+  private setState(state: XBuilderRunnerState) {
     this._state = state
     this.dispatchEvent(new CustomEvent('statechange', { detail: state }))
   }
@@ -197,7 +210,7 @@ export class SpxRunnerElement extends HTMLElement {
     this.session?.dispose()
     this.session = null
 
-    const frameUrl = new URL(SpxRunnerElement.frameUrl ?? getDefaultFrameUrl())
+    const frameUrl = new URL(XBuilderRunnerElement.frameUrl ?? getDefaultFrameUrl())
     frameUrl.searchParams.set(frameQuery.owner, this.getAttribute('owner') ?? '')
     frameUrl.searchParams.set(frameQuery.name, this.getAttribute('name') ?? '')
     frameUrl.searchParams.set(frameQuery.parentOrigin, location.origin)
@@ -206,5 +219,6 @@ export class SpxRunnerElement extends HTMLElement {
     const session = new Session(frameUrl, (state) => this.setState(state))
     this.session = session
     this.shadowRoot!.append(session.iframe)
+    session.setControls(this.hasAttribute('controls')).catch(() => {})
   }
 }

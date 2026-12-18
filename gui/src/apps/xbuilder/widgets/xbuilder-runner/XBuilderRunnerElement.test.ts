@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { unwrapMessage, wrapMessage, type FrameMessage, type ParentMessage, type SpxRunnerState } from './protocol'
-import { SpxRunnerCommandError, SpxRunnerElement } from './SpxRunnerElement'
+import { unwrapMessage, wrapMessage, type FrameMessage, type ParentMessage, type XBuilderRunnerState } from './protocol'
+import { XBuilderRunnerCommandError, XBuilderRunnerElement } from './XBuilderRunnerElement'
 import './index'
 
 const frameOrigin = 'https://frame.test'
@@ -12,7 +12,7 @@ const happyDOMFetch = (window as unknown as { happyDOM: { settings: { fetch: Hap
 
 let previousInterceptor: unknown
 beforeEach(() => {
-  SpxRunnerElement.frameUrl = new URL(`${frameOrigin}/frame.html`)
+  XBuilderRunnerElement.frameUrl = new URL(`${frameOrigin}/frame.html`)
   previousInterceptor = happyDOMFetch.interceptor
   happyDOMFetch.interceptor = {
     beforeAsyncRequest: async ({ request }: { request: Request }) =>
@@ -24,27 +24,27 @@ beforeEach(() => {
 
 afterEach(() => {
   happyDOMFetch.interceptor = previousInterceptor
-  SpxRunnerElement.frameUrl = null
+  XBuilderRunnerElement.frameUrl = null
   document.body.innerHTML = ''
   vi.useRealTimers()
 })
 
 function mount(attrs: Record<string, string> = { owner: 'alice', name: 'demo' }) {
-  const el = document.createElement('spx-runner') as SpxRunnerElement
+  const el = document.createElement('xbuilder-runner') as XBuilderRunnerElement
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
-  const states: SpxRunnerState[] = []
-  el.addEventListener('statechange', (e) => states.push((e as CustomEvent<SpxRunnerState>).detail))
+  const states: XBuilderRunnerState[] = []
+  el.addEventListener('statechange', (e) => states.push((e as CustomEvent<XBuilderRunnerState>).detail))
   document.body.append(el)
   return { el, states }
 }
 
-function getIframe(el: SpxRunnerElement) {
+function getIframe(el: XBuilderRunnerElement) {
   const iframes = el.shadowRoot!.querySelectorAll('iframe')
   expect(iframes).toHaveLength(1)
   return iframes[0]
 }
 
-function spyFrame(el: SpxRunnerElement) {
+function spyFrame(el: XBuilderRunnerElement) {
   const frameWindow = getIframe(el).contentWindow!
   const postMessage = vi.spyOn(frameWindow, 'postMessage').mockImplementation(() => {})
   const sent = () => postMessage.mock.calls.map(([data, origin]) => [unwrapMessage<ParentMessage>(data), origin])
@@ -56,7 +56,7 @@ function spyFrame(el: SpxRunnerElement) {
   return { sent, receive }
 }
 
-describe('SpxRunnerElement', () => {
+describe('XBuilderRunnerElement', () => {
   it('embeds the frame with project and parent origin', () => {
     const { el, states } = mount()
     const url = new URL(getIframe(el).src)
@@ -87,15 +87,32 @@ describe('SpxRunnerElement', () => {
     expect(sent()).toEqual([])
 
     receive({ type: 'ready' })
-    await vi.waitFor(() => expect(sent()).toEqual([[{ type: 'command', id: 1, command: 'run' }, frameOrigin]]))
+    await vi.waitFor(() =>
+      expect(sent()).toEqual([
+        [{ type: 'controls', visible: false }, frameOrigin],
+        [{ type: 'command', id: 1, command: 'run' }, frameOrigin]
+      ])
+    )
     receive({ type: 'result', id: 1, error: null })
     await expect(running).resolves.toBeUndefined()
 
     const stopping = el.stop()
-    await vi.waitFor(() => expect(sent()).toHaveLength(2))
+    await vi.waitFor(() => expect(sent()).toHaveLength(3))
     const error = { message: { en: 'Failed', zh: '失败' }, detail: 'boom' }
     receive({ type: 'result', id: 2, error })
-    await expect(stopping).rejects.toEqual(new SpxRunnerCommandError(error))
+    await expect(stopping).rejects.toEqual(new XBuilderRunnerCommandError(error))
+  })
+
+  it('syncs the controls attribute without replacing the frame', async () => {
+    const { el } = mount({ owner: 'alice', name: 'demo', controls: '' })
+    const iframe = getIframe(el)
+    const { sent, receive } = spyFrame(el)
+    receive({ type: 'ready' })
+    await vi.waitFor(() => expect(sent()).toEqual([[{ type: 'controls', visible: true }, frameOrigin]]))
+
+    el.removeAttribute('controls')
+    await vi.waitFor(() => expect(sent().at(-1)).toEqual([{ type: 'controls', visible: false }, frameOrigin]))
+    expect(getIframe(el)).toBe(iframe)
   })
 
   it('replaces the frame when the project changes', async () => {
@@ -131,7 +148,7 @@ describe('SpxRunnerElement', () => {
     vi.useFakeTimers()
     const { el } = mount()
     const running = el.run()
-    const assertion = expect(running).rejects.toBeInstanceOf(SpxRunnerCommandError)
+    const assertion = expect(running).rejects.toBeInstanceOf(XBuilderRunnerCommandError)
     await vi.advanceTimersByTimeAsync(30_000)
     await assertion
     expect(el.state).toMatchObject({ type: 'failed', error: { message: { en: 'Failed to load the runner' } } })

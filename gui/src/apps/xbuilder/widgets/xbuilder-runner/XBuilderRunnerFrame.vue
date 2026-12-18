@@ -2,32 +2,27 @@
   <UIConfigProvider :config="uiConfig">
     <UIMessageProvider>
       <UIModalProvider>
-        <div class="relative flex h-full w-full flex-col overflow-hidden rounded-md border border-black/15 bg-white">
-          <div class="absolute top-3 right-3 z-100 flex gap-2">
-            <button
-              v-if="!running"
-              :disabled="!runnable"
-              class="cursor-pointer rounded-full border-none bg-primary-main px-3 py-1 text-sm font-medium text-white shadow-sm transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
-              @click="handleRun"
-            >
-              {{ $t({ en: 'Run', zh: '运行' }) }}
-            </button>
-            <button
-              v-else
-              class="cursor-pointer rounded-full border-none bg-red-main px-3 py-1 text-sm font-medium text-white shadow-sm transition-opacity"
-              @click="handleStop"
-            >
-              {{ $t({ en: 'Stop', zh: '停止' }) }}
-            </button>
-          </div>
-
-          <div class="relative h-full w-full flex-1">
-            <ProjectRunner v-if="project != null" ref="runner" :project="project" @exit="handleExit" />
-            <UILoading v-if="isLoading" cover mask="solid" />
-            <UIError v-else-if="error != null" cover :retry="refetch">
-              {{ $t(error.userMessage) }}
-            </UIError>
-          </div>
+        <div class="relative h-full w-full overflow-hidden bg-white">
+          <ProjectRunner v-if="project != null" ref="runner" :project="project" @exit="handleExit" />
+          <button
+            v-if="controls && runnable && !running"
+            class="absolute top-1/2 left-1/2 z-100 flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center gap-2 rounded-full border-none bg-primary-main px-6 py-3 text-lg font-medium text-white shadow-md transition-opacity hover:opacity-90"
+            @click="handleRun"
+          >
+            <UIIcon type="play" class="size-6" />
+            {{ $t({ en: 'Run', zh: '运行' }) }}
+          </button>
+          <button
+            v-if="controls && running"
+            class="absolute top-3 right-3 z-100 cursor-pointer rounded-full border-none bg-red-main px-3 py-1 text-sm font-medium text-white shadow-sm transition-opacity hover:opacity-90"
+            @click="handleStop"
+          >
+            {{ $t({ en: 'Stop', zh: '停止' }) }}
+          </button>
+          <UILoading v-if="isLoading" cover mask="solid" />
+          <UIError v-else-if="error != null" cover :retry="refetch">
+            {{ $t(error.userMessage) }}
+          </UIError>
         </div>
       </UIModalProvider>
     </UIMessageProvider>
@@ -42,11 +37,19 @@ import { capture } from '@/utils/exception'
 import { untilNotNull } from '@/utils/utils'
 import { cloudHelpers } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
-import { UIConfigProvider, UIMessageProvider, UIModalProvider, UIError, UILoading, type Config } from '@/components/ui'
+import {
+  UIConfigProvider,
+  UIMessageProvider,
+  UIModalProvider,
+  UIError,
+  UIIcon,
+  UILoading,
+  type Config
+} from '@/components/ui'
 import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
 import { getUIConfig } from '@/setup/i18n'
 import { connectFrameBridge, toRunnerError } from './frame-bridge'
-import type { SpxRunnerCommand, SpxRunnerState } from './protocol'
+import type { XBuilderRunnerCommand, XBuilderRunnerState } from './protocol'
 
 const props = defineProps<{
   owner: string
@@ -64,6 +67,8 @@ const uiConfig = computed<Config>(() => getUIConfig(i18n))
 const runner = ref<InstanceType<typeof ProjectRunner>>()
 /** Whether the game has exited by itself after it started running. */
 const exited = ref(false)
+/** Built-in controls are shown by default only when the frame is opened directly. */
+const controls = ref(props.parentOrigin == null)
 
 const {
   data: project,
@@ -83,7 +88,7 @@ const {
   failureSummaryMessage: loadFailedMessage
 })
 
-const state = computed<SpxRunnerState>(() => {
+const state = computed<XBuilderRunnerState>(() => {
   if (isLoading.value) return { type: 'loading' }
   if (error.value != null) return { type: 'failed', error: toRunnerError(error.value, loadFailedMessage) }
   const s = runner.value?.state ?? { type: 'initial' }
@@ -93,7 +98,7 @@ const state = computed<SpxRunnerState>(() => {
     case 'starting':
       return { type: 'starting', progress: s.progress.percentage }
     case 'running':
-      return exited.value ? { type: 'idle' } : { type: 'running' }
+      return exited.value ? { type: 'exited' } : { type: 'running' }
     case 'failed':
       return { type: 'failed', error: toRunnerError(s.err, runFailedMessage) }
   }
@@ -124,7 +129,7 @@ async function stop() {
   exited.value = false
 }
 
-async function handleCommand(command: SpxRunnerCommand) {
+async function handleCommand(command: XBuilderRunnerCommand) {
   switch (command) {
     case 'run':
       return run()
@@ -142,14 +147,17 @@ function handleRun() {
 }
 
 function handleStop() {
-  stop().catch((err) => capture(err, 'SpxRunnerFrame stop error'))
+  stop().catch((err) => capture(err, 'XBuilderRunnerFrame stop error'))
 }
 
 function handleExit() {
   exited.value = true
 }
 
-const bridge = props.parentOrigin == null ? null : connectFrameBridge(window, props.parentOrigin, handleCommand)
+const bridge =
+  props.parentOrigin == null
+    ? null
+    : connectFrameBridge(window, props.parentOrigin, handleCommand, (visible) => (controls.value = visible))
 // `state` may be recomputed with an equal value, so compare serialized states to avoid duplicate events.
 watch(
   () => JSON.stringify(state.value),

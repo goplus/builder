@@ -1,11 +1,11 @@
 /**
- * Messages exchanged between the `<spx-runner>` element on the embedding page
+ * Messages exchanged between the `<xbuilder-runner>` element on the embedding page
  * and the runner frame page hosted on the XBuilder origin.
  */
 
 import type { LocaleMessage } from '@/utils/i18n'
 
-export const protocolName = 'xbuilder:spx-runner'
+export const protocolName = 'xbuilder:runner'
 export const protocolVersion = 1
 
 /** Query parameter names used in the frame URL. */
@@ -16,28 +16,33 @@ export const frameQuery = {
   parentOrigin: 'parentOrigin'
 } as const
 
-export type SpxRunnerError = {
+export type XBuilderRunnerError = {
   /** Message suitable for display to users. */
   message: LocaleMessage
   /** Technical details for debugging. */
   detail: string | null
 }
 
-export type SpxRunnerState =
+export type XBuilderRunnerState =
   | { type: 'loading' }
   | { type: 'idle' }
   | { type: 'starting'; progress: number }
   | { type: 'running' }
-  | { type: 'failed'; error: SpxRunnerError }
+  /** The game exited by itself. */
+  | { type: 'exited' }
+  | { type: 'failed'; error: XBuilderRunnerError }
 
-export type SpxRunnerCommand = 'run' | 'stop' | 'rerun'
+export type XBuilderRunnerCommand = 'run' | 'stop' | 'rerun'
 
-export type ParentMessage = { type: 'command'; id: number; command: SpxRunnerCommand }
+export type ParentMessage =
+  | { type: 'command'; id: number; command: XBuilderRunnerCommand }
+  /** Whether the frame shows its built-in controls. */
+  | { type: 'controls'; visible: boolean }
 
 export type FrameMessage =
   | { type: 'ready' }
-  | { type: 'state'; state: SpxRunnerState }
-  | { type: 'result'; id: number; error: SpxRunnerError | null }
+  | { type: 'state'; state: XBuilderRunnerState }
+  | { type: 'result'; id: number; error: XBuilderRunnerError | null }
 
 type Envelope<T> = T & { protocol: typeof protocolName; version: typeof protocolVersion }
 

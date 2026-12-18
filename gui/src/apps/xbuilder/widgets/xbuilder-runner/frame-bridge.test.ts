@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
 import { connectFrameBridge, parseOrigin, toRunnerError } from './frame-bridge'
-import { unwrapMessage, wrapMessage, type FrameMessage, type SpxRunnerCommand } from './protocol'
+import { unwrapMessage, wrapMessage, type FrameMessage, type XBuilderRunnerCommand } from './protocol'
 
 const fallback = { en: 'Fallback', zh: '兜底' }
 
@@ -33,10 +33,11 @@ describe('toRunnerError', () => {
   })
 })
 
-function setup(handleCommand = vi.fn(async (_command: SpxRunnerCommand) => {})) {
+function setup(handleCommand = vi.fn(async (_command: XBuilderRunnerCommand) => {})) {
   const parent = { postMessage: vi.fn() }
   const self = Object.assign(new EventTarget(), { parent }) as unknown as Window
-  const bridge = connectFrameBridge(self, 'https://host.test', handleCommand)
+  const handleControls = vi.fn()
+  const bridge = connectFrameBridge(self, 'https://host.test', handleCommand, handleControls)
   const posted = () =>
     parent.postMessage.mock.calls.map(([data, origin]) => [unwrapMessage<FrameMessage>(data), origin])
   function receive(data: unknown, { source = parent as unknown, origin = 'https://host.test' } = {}) {
@@ -44,7 +45,7 @@ function setup(handleCommand = vi.fn(async (_command: SpxRunnerCommand) => {})) 
     Object.defineProperty(event, 'source', { value: source })
     self.dispatchEvent(event)
   }
-  return { bridge, posted, receive, handleCommand }
+  return { bridge, posted, receive, handleCommand, handleControls }
 }
 
 describe('connectFrameBridge', () => {
@@ -58,7 +59,7 @@ describe('connectFrameBridge', () => {
   })
 
   it('handles commands and reports results', async () => {
-    const handleCommand = vi.fn(async (command: SpxRunnerCommand) => {
+    const handleCommand = vi.fn(async (command: XBuilderRunnerCommand) => {
       if (command === 'stop') throw new Error('stop failed')
     })
     const { posted, receive } = setup(handleCommand)
@@ -77,6 +78,14 @@ describe('connectFrameBridge', () => {
         'https://host.test'
       ]
     ])
+  })
+
+  it('handles controls visibility without replying', () => {
+    const { posted, receive, handleControls } = setup()
+    receive(wrapMessage({ type: 'controls', visible: true }))
+    receive(wrapMessage({ type: 'controls', visible: false }))
+    expect(handleControls.mock.calls).toEqual([[true], [false]])
+    expect(posted()).toHaveLength(1)
   })
 
   it('ignores messages from other origins, other sources and other protocols', async () => {

@@ -4,12 +4,12 @@ import { createApp } from 'vue'
 import { setupXBuilderWidget, configureXBuilderWidgetApp } from '../../setup-widget'
 import { parseOrigin } from './frame-bridge'
 import { frameQuery } from './protocol'
-import SpxRunnerFrame from './SpxRunnerFrame.vue'
+import XBuilderRunnerFrame from './XBuilderRunnerFrame.vue'
 
 const query = new URLSearchParams(location.search)
 
 setupXBuilderWidget()
-const app = createApp(SpxRunnerFrame, {
+const app = createApp(XBuilderRunnerFrame, {
   owner: query.get(frameQuery.owner) ?? '',
   name: query.get(frameQuery.name) ?? '',
   parentOrigin: parseOrigin(query.get(frameQuery.parentOrigin))

@@ -21,12 +21,12 @@ export default defineConfig(({ mode }) => {
   const vercelProxiedApiBaseURL =
     env.VITE_VERCEL_PROXIED_API_BASE_URL == null ? null : env.VITE_VERCEL_PROXIED_API_BASE_URL
 
-  // Widget scripts are loaded by other sites with stable URLs, e.g. `/widgets/spx-runner.js`.
-  const widgetScripts = ['spx-runner', 'xgo-code-editor']
+  // Widget scripts are loaded by other sites with stable URLs, e.g. `/widgets/xbuilder-runner.js`.
+  const widgetScripts = ['xbuilder-runner', 'xgo-code-editor']
   const input: Record<string, string> = {
     main: resolve('index.html'),
-    'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
-    'spx-runner-frame': resolve('widgets/spx-runner-frame.html'),
+    'xbuilder-runner': resolve('src/apps/xbuilder/widgets/xbuilder-runner/index.ts'),
+    'xbuilder-runner-frame': resolve('widgets/xbuilder-runner-frame.html'),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
   if (mode === 'development') {
