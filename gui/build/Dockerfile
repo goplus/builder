@@ -29,6 +29,7 @@ FROM node-base AS frontend-builder
 
 WORKDIR /app/gui
 
+COPY project-spec/package.json ../project-spec/
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ../
 COPY gui/package.json .
 COPY tools/hosthttp/package.json ../tools/hosthttp/
@@ -43,6 +44,7 @@ ENV npm_config_registry=${NPM_CONFIG_REGISTRY}
 RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY gui .
+COPY project-spec ../project-spec
 COPY tools/hosthttp/host.ts ../tools/hosthttp/
 COPY tools/spxls ../tools/spxls
 COPY tools/tutorial ../tools/tutorial

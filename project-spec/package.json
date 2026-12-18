@@ -1,0 +1,22 @@
+{
+  "name": "@xbuilder/project-spec",
+  "version": "0.1.0",
+  "description": "JSON schemas, documentation and shared fixtures for XBuilder projects",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/goplus/builder.git",
+    "directory": "project-spec"
+  },
+  "scripts": {
+    "test": "node --test schema.test.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1"
+  },
+  "files": [
+    "examples/*/*.json",
+    "*/*.schema.json",
+    "tests/*.json",
+    "*/README.md"
+  ]
+}

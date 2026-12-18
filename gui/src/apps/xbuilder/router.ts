@@ -196,6 +196,10 @@ const routes: Array<RouteRecordRaw> = [
     path: '/docs',
     children: [
       {
+        path: 'project-spec/:chapter?',
+        component: () => import('./pages/docs/project-spec/index.vue')
+      },
+      {
         path: 'api/:pathMatch(.*)?',
         component: () => import('./pages/docs/api.vue')
       },

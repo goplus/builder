@@ -1,5 +1,6 @@
 /// <reference types="vitest" />
 
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
@@ -12,6 +13,7 @@ import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plu
 import { getDefaultLang } from './build/lang.js'
 import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 
+const require = createRequire(import.meta.url)
 const resolve = (dir: string) => path.join(__dirname, dir)
 const xbuilderEnvDir = resolve('src/apps/xbuilder')
 
@@ -100,7 +102,9 @@ export default defineConfig(({ mode }) => {
     resolve: {
       alias: {
         '@': resolve('src'),
-        '@docs': resolve('../docs')
+        '@docs': resolve('../docs'),
+        // import.meta.glob needs an alias to expand wildcards under a package name.
+        '@xbuilder/project-spec': path.dirname(require.resolve('@xbuilder/project-spec/package.json'))
       }
     },
     build: {

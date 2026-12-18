@@ -147,7 +147,7 @@ describe('course project models', () => {
 
     const game = new GameProject()
     await expect(game.load({ metadata: { type: guided.type }, files: {} })).rejects.toThrow(
-      'Expected game project, received guided-course'
+      'Expected game project, received guided-lesson'
     )
     expect(game.type).toBe(ProjectType.Game)
     game.dispose()

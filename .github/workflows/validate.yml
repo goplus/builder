@@ -77,6 +77,39 @@ jobs:
       - name: Build
         run: pnpm run build
 
+  project-spec-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: project-spec
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.11.1
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install project spec dependencies
+        run: pnpm --filter @xbuilder/project-spec install --frozen-lockfile
+
+      - name: Check project schemas in JavaScript
+        run: pnpm test
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          cache-dependency-path: project-spec/go.sum
+
+      - name: Check project schemas in Go
+        run: go test ./...
+
   tools-ai-test:
     permissions:
       contents: read

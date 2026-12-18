@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/sound.schema.json",
+  "title": "Game sound",
+  "type": "object",
+  "properties": {
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity, preserved across renames."
+    },
+    "builder_assetMetadata": {
+      "type": "object",
+      "description": "Metadata about the corresponding asset in the asset library."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../spx/sound.schema.json"
+    }
+  ]
+}

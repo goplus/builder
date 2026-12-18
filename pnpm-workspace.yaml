@@ -1,5 +1,6 @@
 packages:
   - gui
+  - project-spec
   - 'tools/*'
 allowBuilds:
   vue-demi: true
