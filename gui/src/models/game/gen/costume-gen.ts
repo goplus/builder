@@ -194,7 +194,7 @@ export class CostumeGen extends Disposable {
     return initial
   }
 
-  /** Saved costume result when finished inside a `SpriteGen`, or `null` while still generating. */
+  /** Finished costume produced by `GenState.finish()`, cleared on version changes or discard. */
   result: Costume | null
   setResult(result: Costume | null) {
     this.result = result

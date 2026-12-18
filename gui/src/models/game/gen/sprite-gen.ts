@@ -397,6 +397,10 @@ export class SpriteGen extends Disposable {
     })
   }
 
+  /**
+   * Finishes the sprite using the selected image as its default costume.
+   * Suggested costume and animation generations are attached best-effort so failures do not block adopting the sprite.
+   */
   async finishWithDefaultCostume(lang: Lang) {
     const image = this.image
     if (image == null) throw new Error('image expected')
@@ -552,7 +556,8 @@ export class SpriteGen extends Disposable {
   }
 
   /**
-   * Cancel the ongoing generations if any.
+   * Cancel ongoing image generation and content-settings prefetch if any.
+   * Child costume and animation generations are cancelled via `GenState.cancelSpriteGen()`.
    * Note:
    * - The cancellation requests will not be aborted even if this gen instance is disposed.
    * - No exception will be thrown even if the cancellation requests fail.

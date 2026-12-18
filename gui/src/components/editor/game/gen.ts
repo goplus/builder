@@ -368,6 +368,7 @@ export class GenState extends Disposable {
     }
     for (const [genId, entry] of this.finishingMap) {
       if (!activeGenIds.has(genId)) {
+        void entry.extractTask?.tryCancel()
         entry.extractTask?.dispose()
         this.finishingMap.delete(genId)
       }

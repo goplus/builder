@@ -9,10 +9,6 @@ const maxPreviewWidth = 640
 const previewHorizontalPadding = 48
 const minPreviewSize = 80
 const minAnimationPreviewWidth = 320
-const updateFramesConfigAction = {
-  name: { en: 'Update animation frames', zh: '调整动画帧范围' },
-  mergeable: true
-}
 
 /** Keeps the reference costume's pivot offset from its image center on the generated content. */
 function alignPivot(content: Costume | Animation, reference: Costume, referenceSize: Size) {
@@ -149,16 +145,25 @@ function handleGenerate(input: CostumeGenSubmitInput | AnimationGenSubmitInput) 
   )
 }
 
-function handleUpdateFramesConfig(config: FramesConfig) {
-  const current = props.gen
-  if (!(current instanceof AnimationGen)) return
-  const spriteId = current.parent instanceof Sprite ? current.parent.id : null
-  void editorCtx.state.history.doAction(
-    updateFramesConfigAction,
-    () => current.setFramesConfig(config),
-    () => assertGenActive(spriteId, current)
-  )
+// Keep one action object per component instance (keyed by gen.id) so consecutive trims merge within one gen only.
+const updateFramesConfigAction = {
+  name: { en: 'Update animation frames', zh: '调整动画帧范围' },
+  mergeable: true
 }
+
+const handleUpdateFramesConfig = useMessageHandle(
+  (config: FramesConfig) => {
+    const current = props.gen
+    if (!(current instanceof AnimationGen)) return
+    const spriteId = current.parent instanceof Sprite ? current.parent.id : null
+    return editorCtx.state.history.doAction(
+      updateFramesConfigAction,
+      () => current.setFramesConfig(config),
+      () => assertGenActive(spriteId, current)
+    )
+  },
+  { en: 'Failed to update animation frames', zh: '调整动画帧范围失败' }
+).fn
 
 async function finishGen(target: CostumeGen | AnimationGen) {
   if (!(target.parent instanceof Sprite)) throw new Cancelled('Generation removed')

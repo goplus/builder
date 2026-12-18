@@ -461,8 +461,10 @@ function handleTimelineKeydown(target: DragTarget, event: KeyboardEvent) {
     seek(clamp(time, cutStartRef.value, Math.max(cutStartRef.value, cutEndRef.value - 1)))
     return
   }
-  if (target === 'start') cutStartRef.value = adjustStartTime(time, true)
-  else cutEndRef.value = adjustEndTime(time, duration, true)
+  const next = target === 'start' ? adjustStartTime(time, true) : adjustEndTime(time, duration, true)
+  if (next === current) return
+  if (target === 'start') cutStartRef.value = next
+  else cutEndRef.value = next
   seek(getPreviewTimeForDragTarget(target))
   notifyFramesConfigChanged()
 }

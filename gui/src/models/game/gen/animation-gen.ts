@@ -218,7 +218,7 @@ export class AnimationGen extends Disposable {
     return initial
   }
 
-  /** Saved animation result when finished inside a `SpriteGen`, or `null` while still generating. */
+  /** Finished animation produced by `GenState.finish()`, cleared on version changes or discard. */
   result: Animation | null
   setResult(result: Animation | null) {
     this.result = result
