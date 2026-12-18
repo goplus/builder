@@ -1,21 +1,21 @@
 <script lang="ts" setup>
-import { UIBlockItemTitle } from '@/components/ui'
-import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { computed } from 'vue'
+import type { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { UIBlockItemTitle } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import GenItem from '../common/GenItem.vue'
 import spriteSVG from '../common/sprite.svg?raw'
-import { isCostumesLoading } from '../costume/CostumeGenItem.vue'
-import { isAnimationsLoading } from '../animation/AnimationGenItem.vue'
-
 const props = defineProps<{
   gen: SpriteGen
 }>()
 
+const editorCtx = useEditorCtx()
+
 const isLoading = computed(() => {
   const { costumes, animations } = props.gen
   return (
-    isCostumesLoading(costumes) ||
-    isAnimationsLoading(animations) ||
+    costumes.some((g) => editorCtx.state.genState.isBusy(g)) ||
+    animations.some((g) => editorCtx.state.genState.isBusy(g)) ||
     [props.gen.contentPreparingState.status, props.gen.imagesGenState.status, props.gen.enrichState.status].includes(
       'running'
     )

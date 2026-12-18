@@ -27,7 +27,10 @@
         <UIEmpty v-if="selectedCostumes.length === 0" size="medium">
           {{ $t({ en: 'Select costumes to continue', zh: '请选择造型' }) }}
         </UIEmpty>
-        <AnimationPlayer v-else class="h-full w-full" :costumes="selectedCostumes" :duration="duration" :sound="null" />
+        <div v-else class="relative h-full w-full overflow-hidden rounded-sm">
+          <CheckerboardBackground class="absolute inset-0" />
+          <AnimationPlayer class="h-full w-full" :costumes="selectedCostumes" :duration="duration" :sound="null" />
+        </div>
       </div>
     </div>
     <div class="flex items-center gap-2 px-6 py-5">
@@ -60,6 +63,7 @@ import type { Costume } from '@/models/game/costume'
 import type { Sprite } from '@/models/game/sprite'
 import { defaultFps } from '@/models/game/animation'
 import AnimationPlayer from '@/components/editor/game/sprite/animation/AnimationPlayer.vue'
+import CheckerboardBackground from '@/components/editor/game/sprite/CheckerboardBackground.vue'
 import CostumeItem from '@/components/editor/game/sprite/CheckableCostumeItem.vue'
 
 const props = defineProps<{

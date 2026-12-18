@@ -376,6 +376,9 @@ describe('Stage', () => {
     const [, stageFiles] = stage.export()
     expect(Object.keys(stageFiles)).not.toContain('assets/backdrop-gens/castle/index.json')
 
+    const [, stageFilesWithGens] = stage.export({ includeGens: true })
+    expect(Object.keys(stageFilesWithGens)).toContain('assets/backdrop-gens/castle/index.json')
+
     stage.removeBackdropGen(castleGens[0].id)
     expect(stage.backdropGens.some((g) => g.id === castleGens[0].id)).toBe(false)
   })

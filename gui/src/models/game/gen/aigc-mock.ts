@@ -18,7 +18,6 @@ import {
 } from '@/apis/aigc'
 import { AnimationLoopMode, ArtStyle, BackdropCategory, Perspective, SpriteCategory } from '@/apis/common'
 import * as aigcApis from '@/apis/aigc'
-import { State } from '@/models/game/sprite'
 
 export function setupAigcMock(): MockAigcApis {
   vi.mock('@/apis/aigc', { spy: true })
@@ -222,8 +221,8 @@ export class MockAigcApis {
         }
       ],
       animationBindings: {
-        [State.Default]: 'walk',
-        [State.Step]: 'jump'
+        default: 'walk',
+        step: 'jump'
       }
     }
   }
