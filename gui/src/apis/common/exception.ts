@@ -2,6 +2,7 @@
  * @desc Definition & helpers for API errors
  */
 
+import { diagnosticPath } from '@/utils/diagnostics'
 import type { LocaleMessage } from '@/utils/i18n'
 import { Exception } from '@/utils/exception'
 
@@ -15,7 +16,7 @@ export class ApiException extends Exception {
     message: string,
     { req, meta }: { req: Request; meta?: unknown }
   ) {
-    super(`[${code}] ${message} (${req.method} ${req.url.slice(0, 200)})`)
+    super(`[${code}] ${message} (${req.method} ${diagnosticPath(req.url).slice(0, 200)})`)
     this.userMessage = codeMessages[this.code as ApiExceptionCode] ?? null
     this.meta = meta ?? null
   }
@@ -31,7 +32,7 @@ export class OAuthException extends Exception {
     public errorUri: string | null,
     { req }: { req: Request }
   ) {
-    super(`[${error}] ${errorDescription ?? error} (${req.method} ${req.url.slice(0, 200)})`)
+    super(`[${error}] ${errorDescription ?? error} (${req.method} ${diagnosticPath(req.url).slice(0, 200)})`)
   }
 }
 

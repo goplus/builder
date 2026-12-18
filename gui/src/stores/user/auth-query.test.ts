@@ -121,7 +121,8 @@ beforeEach(() => {
         access_token: 'rotated-access-token',
         refresh_token: 'rotated-refresh-token',
         expires_in: 3600,
-        token_type: 'Bearer'
+        token_type: 'Bearer',
+        scope: 'account:user:read'
       })
     }
     if (path === '/oauth/revoke' || path === '/user/avatar') return new Response(null, { status: 204 })

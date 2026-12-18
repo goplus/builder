@@ -6,12 +6,22 @@ import { createI18n, type I18n, normalizeLang } from '@/utils/i18n'
 const langLocalStorageKey = 'spx-gui-language'
 
 export function initI18n(app: VueApp, defaultLang: string) {
-  const lang = localStorage.getItem(langLocalStorageKey) ?? defaultLang
+  let lang = defaultLang
+  try {
+    lang = localStorage.getItem(langLocalStorageKey) ?? defaultLang
+  } catch (e) {
+    if (!(e instanceof DOMException)) throw e
+  }
   const i18n = createI18n({ lang: normalizeLang(lang) })
   const stop = watchEffect(() => {
     const currentLang = i18n.lang.value
     document.documentElement.lang = currentLang
-    localStorage.setItem(langLocalStorageKey, currentLang)
+    try {
+      localStorage.setItem(langLocalStorageKey, currentLang)
+    } catch (e) {
+      // The language still applies to this page when storage is blocked or full.
+      if (!(e instanceof DOMException)) throw e
+    }
   })
   app.onUnmount(stop)
   app.use(i18n)

@@ -1,9 +1,40 @@
 import { createApp, nextTick } from 'vue'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { useI18n } from '@/utils/i18n'
 import { initI18n } from './i18n'
 
 describe('initI18n', () => {
+  it.each([true, false])(
+    'keeps language changes in memory when storage is unwritable (blocked: %s)',
+    async (blocked) => {
+      const previousLang = document.documentElement.getAttribute('lang')
+      vi.stubGlobal('localStorage', {
+        getItem() {
+          if (blocked) throw new DOMException('Storage blocked', 'SecurityError')
+          return 'zh'
+        },
+        setItem() {
+          throw new DOMException('Storage full', 'QuotaExceededError')
+        }
+      })
+      const app = createApp(() => null)
+      try {
+        initI18n(app, 'en')
+        app.mount(document.createElement('div'))
+        expect(document.documentElement.lang).toBe(blocked ? 'en' : 'zh')
+        const language = blocked ? 'zh' : 'en'
+        app.runWithContext(useI18n).setLang(language)
+        await nextTick()
+        expect(document.documentElement.lang).toBe(language)
+      } finally {
+        app.unmount()
+        vi.unstubAllGlobals()
+        if (previousLang == null) document.documentElement.removeAttribute('lang')
+        else document.documentElement.lang = previousLang
+      }
+    }
+  )
+
   it.each([
     ['en', 'zh'],
     ['zh', 'en']

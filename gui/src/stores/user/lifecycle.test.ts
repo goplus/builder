@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { untilLoaded, useQuery, type QueryRet } from '@/utils/query'
 import { Cancelled } from '@/utils/exception'
-import { OAuthFlow } from '@/utils/oauth'
+import { createPendingOAuthAuthorizationStorage, OAuthFlow } from '@/utils/oauth'
 import * as userApis from '@/apis/user'
 import { accountOAuthApisForXBuilder } from '@/apis/account/oauth'
 import { initSignedIn, useSignedIn, type SignedIn, type SignedInUser } from './signed-in'
@@ -99,6 +99,97 @@ afterEach(() => {
   vi.restoreAllMocks()
   if (originalLocks != null) Object.defineProperty(navigator, 'locks', originalLocks)
   else Reflect.deleteProperty(navigator, 'locks')
+})
+
+describe('sign-in requests', () => {
+  const pending = createPendingOAuthAuthorizationStorage('builder-pending-oauth-authorization')
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    vi.spyOn(accountOAuthApisForXBuilder, 'createPAR').mockResolvedValue({ request_uri: 'urn:test' })
+    vi.spyOn(accountOAuthApisForXBuilder, 'buildAuthorizeUrl').mockReturnValue('https://account.example/authorize')
+  })
+
+  afterEach(() => {
+    sessionStorage.clear()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('stores both destinations only in this tab and rejects late callbacks after cancellation', async () => {
+    const signedIn = create()
+    const returnTo = '/course/course-series/123/playground?view=edit#code'
+    const fallbackTo = '/course-series/course-series#course-123'
+    window.history.replaceState(null, '', returnTo)
+    await signedIn.signIn({ fallbackTo })
+    const record = pending.read()!
+    expect(record.data).toMatchObject({ returnTo, fallbackTo })
+    expect(accountOAuthApisForXBuilder.createPAR).toHaveBeenCalledExactlyOnceWith(
+      {
+        client_id: 'test',
+        redirect_uri: window.location.origin + '/sign-in/callback',
+        state: record.state,
+        code_challenge: expect.any(String),
+        ui_locales: 'en'
+      },
+      expect.any(AbortSignal)
+    )
+    expect(window.location.assign).toHaveBeenCalledExactlyOnceWith('https://account.example/authorize')
+    signedIn.cancelSignIn()
+    expect(pending.read()).toBeNull()
+    const exchange = vi.spyOn(accountOAuthApisForXBuilder, 'exchangeToken')
+    await expect(signedIn.completeSignIn(`?code=late&state=${record.state}`)).rejects.toThrow('Missing pending')
+    expect(exchange).not.toHaveBeenCalled()
+  })
+
+  it('does not let a cancelled PAR response replace a new request or redirect', async () => {
+    const signedIn = create()
+    const par = deferred<{ request_uri: string }>()
+    vi.mocked(accountOAuthApisForXBuilder.createPAR).mockReturnValueOnce(par.promise)
+    const first = signedIn.signIn({ returnTo: '/first' })
+    await vi.waitFor(() => expect(accountOAuthApisForXBuilder.createPAR).toHaveBeenCalledOnce())
+    await signedIn.signIn({ returnTo: '/new' })
+    const latest = pending.read()
+    par.resolve({ request_uri: 'urn:old' })
+    await expect(first).rejects.toBeInstanceOf(Cancelled)
+    expect(pending.read()).toEqual(latest)
+    expect(window.location.assign).toHaveBeenCalledOnce()
+  })
+
+  it('does not replace or consume a pending request from a cancelled page', async () => {
+    const signedIn = create()
+    await signedIn.signIn()
+    const record = pending.read()!
+    const signal = AbortSignal.abort(new Cancelled('page closed'))
+    const exchange = vi.spyOn(accountOAuthApisForXBuilder, 'exchangeToken')
+    await expect(signedIn.signIn({ signal })).rejects.toBe(signal.reason)
+    await expect(signedIn.completeSignIn(`?code=value&state=${record.state}`, signal)).rejects.toBe(signal.reason)
+    expect(accountOAuthApisForXBuilder.createPAR).toHaveBeenCalledOnce()
+    expect(exchange).not.toHaveBeenCalled()
+    expect(pending.read()).toEqual(record)
+  })
+
+  it('discards a token exchange that finishes after cancellation', async () => {
+    const signedIn = create()
+    const token = deferred<{ access_token: string; expires_in: number }>()
+    vi.spyOn(accountOAuthApisForXBuilder, 'exchangeToken').mockReturnValueOnce(token.promise)
+    await signedIn.signIn()
+    const result = signedIn.completeSignIn(`?code=value&state=${pending.read()!.state}`)
+    signedIn.cancelSignIn()
+    token.resolve({ access_token: 'late', expires_in: 3600 })
+    await expect(result).rejects.toBeInstanceOf(Cancelled)
+    expect(userApis.getSignedInUser).not.toHaveBeenCalled()
+    expect(localStorage.getItem('builder-user')).toBeNull()
+  })
+
+  it.each(['https://other.example', '//other.example', '/\\other.example', '/sign-in/callback?state=late'])(
+    'does not store an unsafe destination %s',
+    async (path) => {
+      const signedIn = create()
+      await signedIn.signIn({ returnTo: path, fallbackTo: path })
+      expect(pending.read()?.data).toMatchObject({ returnTo: '/', fallbackTo: '/' })
+    }
+  )
 })
 
 describe('app-owned signed-in lifecycle', () => {
@@ -426,7 +517,10 @@ describe('app-owned signed-in lifecycle', () => {
     const stored = localStorage.getItem('builder-user')
     const state = getUserQuery(signedIn).data.value
     vi.mocked(userApis.getSignedInUser).mockRejectedValueOnce(new TypeError('offline'))
-    await expect(mockCompleteSignIn(signedIn, 'candidate-token')).rejects.toThrow('offline')
+    await expect(mockCompleteSignIn(signedIn, 'candidate-token')).resolves.toEqual({
+      status: 'failed',
+      destination: '/'
+    })
     expect(localStorage.getItem('builder-user')).toBe(stored)
     expect(getUserQuery(signedIn).data.value).toBe(state)
     expect(getUserQuery(signedIn).isLoading.value).toBe(false)
@@ -470,11 +564,14 @@ describe('app-owned signed-in lifecycle', () => {
     await flushPromises()
     vi.spyOn(OAuthFlow.prototype, 'completeAuthorization').mockResolvedValue({
       token: { access_token: 'oauth-token', refresh_token: 'oauth-refresh', expires_in: 3600, token_type: 'Bearer' },
-      extraData: { returnTo: '/admin/apps' }
+      extraData: { signInId: 'admin-sign-in', returnTo: '/admin/apps', fallbackTo: '/' }
     })
     const writes = vi.spyOn(localStorage, 'setItem')
     vi.mocked(userApis.getSignedInUser).mockClear()
-    await expect(signedIn.completeSignIn('?code=code&state=state')).resolves.toEqual({ returnTo: '/admin/apps' })
+    await expect(signedIn.completeSignIn('?code=code&state=state')).resolves.toEqual({
+      status: 'success',
+      destination: '/admin/apps'
+    })
     expect(writes).toHaveBeenCalledOnce()
     expect(JSON.parse(writes.mock.calls[0][1])).toMatchObject({
       accessToken: 'oauth-token',

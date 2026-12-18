@@ -26,7 +26,7 @@ export default defineConfig(({ mode }) => {
     accountBrowserHijackPlugins.push(
       createBrowserHijackPlugin({
         origin: accountWebOrigin,
-        routes: ['/sign-in', '/api/identity-providers/*/callback'],
+        routes: ['/', '/sign-in', '/api/identity-providers/*/callback'],
         startURL: 'http://localhost:5173'
       })
     )

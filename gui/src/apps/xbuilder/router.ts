@@ -70,6 +70,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** Whether the route is a search page */
     isSearch?: boolean
+    isSignInCallback?: boolean
   }
 }
 
@@ -185,10 +186,6 @@ const routes: Array<RouteRecordRaw> = [
     props: true
   },
   {
-    path: '/sign-in/callback',
-    component: () => import('./pages/sign-in/callback.vue')
-  },
-  {
     path: '/share/:owner/:name',
     redirect: (to) => getProjectPageRoute(to.params.owner as string, to.params.name as string)
   },
@@ -268,12 +265,34 @@ const routes: Array<RouteRecordRaw> = [
   }
 ]
 
-const router = createRouter({
-  history: createWebHistory(''),
-  routes
-})
+function createSignInCallbackRoute(): RouteRecordRaw {
+  const path = '/sign-in/callback'
+  let search = ''
+  // Read once before Vue Router, Sentry and navigation observers see the initial URL.
+  if (window.location.pathname === path) {
+    search = window.location.search
+    window.history.replaceState(null, '', path)
+  }
+  return {
+    path,
+    component: () => import('./pages/sign-in/callback.vue'),
+    meta: { isSignInCallback: true },
+    props: {
+      takeSearch() {
+        const value = search
+        search = ''
+        return value
+      }
+    }
+  }
+}
 
 export const initRouter = (app: App) => {
+  const callback = createSignInCallbackRoute()
+  const router = createRouter({
+    history: createWebHistory(''),
+    routes: [callback, ...routes]
+  })
   app.use(router)
   return router
 }

@@ -32,20 +32,25 @@ export async function createPKCEAuthorizationRequest(): Promise<PKCEAuthorizatio
   return { state, codeVerifier, codeChallenge }
 }
 
-export type OAuthCallbackParams = {
-  /** Authorization code returned by the authorization server. */
-  code: string
-  /** State returned by the authorization server; must match the pending authorization state. */
-  state: string
-}
+export type OAuthCallbackParams = { state: string } & ({ code: string } | { error: string })
 
 /** Parses and validates required OAuth authorization callback query parameters. */
 export function parseOAuthCallbackParams(search: string): OAuthCallbackParams {
   const params = new URLSearchParams(search)
-  const code = params.get('code')?.trim() ?? ''
-  const state = params.get('state')?.trim() ?? ''
-  if (code === '' || state === '') throw new Error('Missing OAuth callback parameters')
-  return { code, state }
+  const states = params.getAll('state')
+  const codes = params.getAll('code')
+  const errors = params.getAll('error')
+  if (
+    states.length !== 1 ||
+    states[0] === '' ||
+    codes.length + errors.length !== 1 ||
+    codes[0] === '' ||
+    errors[0] === ''
+  ) {
+    throw new Error('Invalid OAuth callback parameters')
+  }
+  const state = states[0]
+  return codes.length === 1 ? { state, code: codes[0] } : { state, error: errors[0] }
 }
 
 export type PendingOAuthAuthorization<TData extends object> = {
@@ -59,11 +64,11 @@ export type PendingOAuthAuthorization<TData extends object> = {
 
 export function createPendingOAuthAuthorizationStorage<TData extends object>(storageKey: string) {
   return {
-    read(): PendingOAuthAuthorization<TData> | null {
+    read(): { state: unknown; codeVerifier: unknown; data: unknown } | null {
       const stored = sessionStorage.getItem(storageKey)
       if (stored == null) return null
       try {
-        return JSON.parse(stored) as PendingOAuthAuthorization<TData>
+        return JSON.parse(stored)
       } catch {
         sessionStorage.removeItem(storageKey)
         return null
@@ -126,6 +131,7 @@ export type OAuthRefreshTokenParams = {
 }
 
 export enum OAuthErrorCode {
+  AccessDenied = 'access_denied',
   InvalidRequest = 'invalid_request',
   InvalidClient = 'invalid_client',
   InvalidGrant = 'invalid_grant',
@@ -156,7 +162,7 @@ export type OAuthRevokeTokenParams = {
 
 export type OAuthAPIs = {
   /** Create a pushed authorization request and return the request URI for the authorize URL. */
-  createPAR(params: OAuthPARParams): Promise<OAuthPARResponse>
+  createPAR(params: OAuthPARParams, signal?: AbortSignal): Promise<OAuthPARResponse>
   /** Build the browser-facing authorization URL. */
   buildAuthorizeUrl(params: OAuthAuthorizeParams): string
   /** Exchange an authorization callback code for tokens. */
@@ -167,11 +173,13 @@ export type OAuthAPIs = {
   revokeToken(params: OAuthRevokeTokenParams): Promise<void>
 }
 
-export type OAuthFlowConfig = {
+export type OAuthFlowConfig<ExtraData extends object> = {
   /** OAuth client id issued by the authorization server. */
   clientId: string
   /** Redirect URI registered with the authorization server and used during token exchange. */
   redirectUri: string
+  /** Validate the app's stored request data before exchanging a code. */
+  parseData: (data: unknown) => ExtraData
   /** Session storage key used for pending authorization state. */
   pendingAuthorizationStorageKey?: string
 }
@@ -186,21 +194,19 @@ export type CreateOAuthAuthorizationOptions<ExtraData extends object> = {
   data: ExtraData
   /** Preferred UI locales for hosted sign-in */
   uiLocales?: string
+  signal?: AbortSignal
 }
 
 export type OAuthCallbackResult<ExtraData extends object> = {
-  /** Token response obtained from the authorization server. */
-  token: OAuthTokenResponse
-  /** Extra data associated with the OAuth authorization */
   extraData: ExtraData
-}
+} & ({ token: OAuthTokenResponse } | { error: string } | { exchangeFailed: true })
 
 export class OAuthFlow<ExtraData extends object = object> {
   private pas: ReturnType<typeof createPendingOAuthAuthorizationStorage<ExtraData>>
 
   constructor(
     private apis: OAuthAPIs,
-    private config: OAuthFlowConfig
+    private config: OAuthFlowConfig<ExtraData>
   ) {
     const pendingAuthorizationStorageKey =
       config.pendingAuthorizationStorageKey ?? 'builder-pending-oauth-authorization'
@@ -208,39 +214,58 @@ export class OAuthFlow<ExtraData extends object = object> {
   }
 
   async createAuthorization(options: CreateOAuthAuthorizationOptions<ExtraData>): Promise<OAuthAuthorizationResult> {
-    const { data, uiLocales } = options
+    const { data, uiLocales, signal } = options
     const { state, codeVerifier, codeChallenge } = await createPKCEAuthorizationRequest()
-    const response = await this.apis.createPAR({
-      client_id: this.config.clientId,
-      redirect_uri: this.config.redirectUri,
-      state,
-      code_challenge: codeChallenge,
-      ui_locales: uiLocales
-    })
-    this.pas.write({ state, codeVerifier, data })
+    signal?.throwIfAborted()
+    const response = await this.apis.createPAR(
+      {
+        client_id: this.config.clientId,
+        redirect_uri: this.config.redirectUri,
+        state,
+        code_challenge: codeChallenge,
+        ui_locales: uiLocales
+      },
+      signal
+    )
+    signal?.throwIfAborted()
     const authorizeUrl = this.apis.buildAuthorizeUrl({
       client_id: this.config.clientId,
       request_uri: response.request_uri
     })
+    this.pas.write({ state, codeVerifier, data })
     return { authorizeUrl }
   }
 
+  cancelAuthorization() {
+    this.pas.clear()
+  }
+
   async completeAuthorization(search: string): Promise<OAuthCallbackResult<ExtraData>> {
-    const { code, state } = parseOAuthCallbackParams(search)
+    const params = parseOAuthCallbackParams(search)
     const pendingAuthorization = this.pas.read()
     if (pendingAuthorization == null) throw new Error('Missing pending OAuth authorization state')
-    if (pendingAuthorization.state !== state) throw new Error('OAuth state mismatch')
+    if (pendingAuthorization.state !== params.state) throw new Error('OAuth state mismatch')
+
+    // Consume before awaiting anything. A replay must not exchange the same code or clear a newer request.
+    this.pas.clear()
+    const { codeVerifier, data } = pendingAuthorization
+    if (typeof codeVerifier !== 'string' || !/^[A-Za-z0-9._~-]{43,128}$/.test(codeVerifier)) {
+      throw new Error('Invalid pending OAuth code verifier')
+    }
+    const extraData = this.config.parseData(data)
+    if ('error' in params) return { error: params.error, extraData }
 
     try {
       const token = await this.apis.exchangeToken({
         client_id: this.config.clientId,
         redirect_uri: this.config.redirectUri,
-        code,
-        code_verifier: pendingAuthorization.codeVerifier
+        code: params.code,
+        code_verifier: codeVerifier
       })
-      return { token, extraData: pendingAuthorization.data }
-    } finally {
-      this.pas.clear()
+      return { token, extraData }
+    } catch {
+      // The code may have been spent. Only the app can recover a saved sign-in result.
+      return { exchangeFailed: true, extraData }
     }
   }
 

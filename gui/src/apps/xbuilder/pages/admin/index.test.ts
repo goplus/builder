@@ -142,7 +142,10 @@ describe('Admin page routing', () => {
     shallowMount(AdminPage)
     await flushPromises()
 
-    expect(mocks.signIn).toHaveBeenCalledWith('/admin/users')
+    expect(mocks.signIn).toHaveBeenCalledExactlyOnceWith({
+      returnTo: mocks.route.fullPath,
+      signal: expect.any(AbortSignal)
+    })
     expect(mocks.replace).not.toHaveBeenCalled()
   })
 

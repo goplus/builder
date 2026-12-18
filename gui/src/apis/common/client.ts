@@ -4,6 +4,7 @@
 
 import * as Sentry from '@sentry/vue'
 import dayjs from 'dayjs'
+import { diagnosticPath } from '@/utils/diagnostics'
 import { getTimeoutSignal, mergeSignals } from '@/utils/disposable'
 import {
   ApiException,
@@ -197,7 +198,7 @@ export class Client {
     if (isOAuthExceptionPayload(payload)) {
       throw new OAuthException(payload.error, payload.error_description ?? null, payload.error_uri ?? null, { req })
     }
-    throw new Error(`status ${resp.status} for api call: ${req.url.slice(0, 200)}`)
+    throw new Error(`status ${resp.status} for api call: ${diagnosticPath(req.url).slice(0, 200)}`)
   }
 
   /** Do a JSON request, parsing response body as JSON */

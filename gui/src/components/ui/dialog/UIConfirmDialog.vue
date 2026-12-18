@@ -44,6 +44,7 @@ export type Props = {
   cancelText?: string
   confirmText?: string
   confirmHandler?: () => unknown
+  confirmErrorHandler?: (error: unknown) => void
   autoConfirm?: boolean
 }
 
@@ -52,6 +53,7 @@ const props = withDefaults(defineProps<Props>(), {
   cancelText: undefined,
   confirmText: undefined,
   confirmHandler: undefined,
+  confirmErrorHandler: undefined,
   autoConfirm: false
 })
 
@@ -79,6 +81,9 @@ async function handleConfirm() {
   try {
     await props.confirmHandler?.()
     emit('resolved')
+  } catch (e) {
+    if (props.confirmErrorHandler == null) throw e
+    props.confirmErrorHandler(e)
   } finally {
     isConfirmLoading.value = false
   }

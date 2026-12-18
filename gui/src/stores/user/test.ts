@@ -76,7 +76,7 @@ export function makeSignedInMock(
 export function mockCompleteSignIn(signedIn: SignedIn, accessToken: string) {
   vi.spyOn(OAuthFlow.prototype, 'completeAuthorization').mockResolvedValueOnce({
     token: { access_token: accessToken, refresh_token: `${accessToken}-refresh`, expires_in: 3600 },
-    extraData: { returnTo: '/' }
+    extraData: { signInId: 'test-sign-in', returnTo: '/', fallbackTo: '/' }
   })
   return signedIn.completeSignIn('?code=test&state=test')
 }
