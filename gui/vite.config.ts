@@ -66,11 +66,6 @@ export default defineConfig(({ mode }) => {
               {
                 key: 'Cache-Control',
                 value: 'public, max-age=300'
-              },
-              {
-                // Allow embedding pages that enable cross-origin isolation to load widgets.
-                key: 'Cross-Origin-Resource-Policy',
-                value: 'cross-origin'
               }
             ]
           },
