@@ -406,6 +406,11 @@ const startingProgress = computed(() => {
 })
 
 defineExpose({
+  state,
+  /** Focus the game so it receives keyboard input. */
+  focus() {
+    runnerIframeRef.value?.focus()
+  },
   async run() {
     const ctrl = getRunCtrl()
     const promise = runInternal(ctrl)

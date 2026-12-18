@@ -21,9 +21,12 @@ export default defineConfig(({ mode }) => {
   const vercelProxiedApiBaseURL =
     env.VITE_VERCEL_PROXIED_API_BASE_URL == null ? null : env.VITE_VERCEL_PROXIED_API_BASE_URL
 
+  // Widget scripts are loaded by other sites with stable URLs, e.g. `/widgets/xbuilder-runner.js`.
+  const widgetScripts = ['xbuilder-runner', 'xgo-code-editor']
   const input: Record<string, string> = {
     main: resolve('index.html'),
-    'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
+    'xbuilder-runner': resolve('src/apps/xbuilder/widgets/xbuilder-runner/index.ts'),
+    'xbuilder-runner-frame': resolve('widgets/xbuilder-runner-frame.html'),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
   if (mode === 'development') {
@@ -109,10 +112,8 @@ export default defineConfig(({ mode }) => {
         input,
         output: {
           entryFileNames: (chunkInfo: { name: string }) => {
-            if (chunkInfo.name === 'main') {
-              return 'assets/[name]-[hash].js'
-            }
-            return 'widgets/[name].js'
+            if (widgetScripts.includes(chunkInfo.name)) return 'widgets/[name].js'
+            return 'assets/[name]-[hash].js'
           }
         }
       }
@@ -153,7 +154,9 @@ export default defineConfig(({ mode }) => {
     server: {
       headers: {
         'Cross-Origin-Embedder-Policy': 'require-corp',
-        'Cross-Origin-Opener-Policy': 'same-origin'
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        // Allow the widget dev page to embed the runner frame from another origin.
+        'Cross-Origin-Resource-Policy': 'cross-origin'
       },
       proxy: (() => {
         const target = env.VITE_DEV_PROXIED_API_BASE_URL
