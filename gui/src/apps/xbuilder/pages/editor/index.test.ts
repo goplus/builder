@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import Sortable from 'sortablejs'
 import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
 import * as aigcApis from '@/apis/aigc'
@@ -13,6 +14,7 @@ import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { Sprite } from '@/models/game/sprite'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
 import { EditMode } from '@/components/editor/game/editor-state'
 import EditorPreview from '@/components/editor/game/preview/EditorPreview.vue'
@@ -30,6 +32,21 @@ describe('editor', () => {
     const previewHeader = wrapper.getComponent(EditorPreview).getComponent(UICardHeader)
     expect(previewHeader.find('[aria-label="Run button"]').exists()).toBe(true)
     expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(false)
+  })
+
+  it('keeps only sprite cards in the sortable list when an empty panel gains sprites', async () => {
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Click + to add sprite'), { timeout: 4000 })
+    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    for (const name of ['Cat', 'Dog', 'Bird']) project.addSprite(new Sprite(name))
+
+    const cards = () => wrapper.findAll('[aria-label^="Sprite item "]')
+    await vi.waitFor(() => expect(cards()).toHaveLength(3))
+    const list = cards()[0].element.parentElement!
+    expect(Array.from(list.children)).toEqual(cards().map((card) => card.element))
+    const sortable = Sortable.get(list)!
+    sortable.option('onEnd')!.call(sortable, { oldDraggableIndex: 2, newDraggableIndex: 0 } as Sortable.SortableEvent)
+    await vi.waitFor(() => expect(cards().map((card) => card.text())).toEqual(['Bird', 'Cat', 'Dog']))
   })
 
   it('opens the existing publish dialog from the navbar for the project owner', async () => {

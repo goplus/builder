@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { UIIcon } from '@/components/ui'
+import { UIIcon, UIScrollArea } from '@/components/ui'
 import { builtInCommandCopilotAsk } from '../code-editor-ui'
 import { useCodeEditorUICtx } from '../CodeEditorUI.vue'
 import APIReferenceListContent from './APIReferenceListContent.vue'
@@ -14,7 +14,8 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
-const listElement = ref<HTMLUListElement | null>(null)
+const listRef = ref<InstanceType<typeof UIScrollArea> | null>(null)
+const listElement = computed(() => listRef.value?.viewport ?? null)
 defineExpose({ listElement })
 
 const completedSearch = computed(() => props.searchState?.data.value ?? null)
@@ -99,16 +100,14 @@ const handleAskCopilot = useMessageHandle(
     </button>
   </div>
   <div v-if="searchState != null" class="flex min-h-0 flex-[1_1_0] flex-col" :aria-busy="searchState.isLoading.value">
-    <ul
-      v-if="completedSearch != null && count > 0"
-      ref="listElement"
-      class="relative flex min-h-0 flex-col overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"
-    >
-      <APIReferenceListContent :data="completedSearch" compact>
-        <template #default="{ item }">
-          <APIReferenceSearchItem :item="item" :disabled="disabled" />
-        </template>
-      </APIReferenceListContent>
-    </ul>
+    <UIScrollArea v-if="completedSearch != null && count > 0" ref="listRef" horizontal class="min-h-0 min-w-0">
+      <ul class="flex flex-col px-3 pb-3">
+        <APIReferenceListContent :data="completedSearch" compact>
+          <template #default="{ item }">
+            <APIReferenceSearchItem :item="item" :disabled="disabled" />
+          </template>
+        </APIReferenceListContent>
+      </ul>
+    </UIScrollArea>
   </div>
 </template>
