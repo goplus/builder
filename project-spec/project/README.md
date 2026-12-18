@@ -23,7 +23,12 @@ the `owner` and `name` used to locate it in the cloud.
 | `aiDescription`     | Text         | No       | Description of the project’s content for use by AI.                                                             |
 | `aiDescriptionHash` | String       | No       | Hash of the content used to produce the AI description.                                                         |
 
-The hash identifies the version of the content described by
+For `displayName`, `description`, `instructions`, `aiDescription` and
+`aiDescriptionHash`, an omitted value and the empty string (`""`) have
+the same meaning. Each can be omitted independently. Saving a project
+does not require writing out missing values.
+
+A nonempty hash identifies the version of the content described by
 `aiDescription`. Updating the hash alone would incorrectly mark an older
 description as current. See [Storage](../storage/README.md) for how each
 format represents these fields.

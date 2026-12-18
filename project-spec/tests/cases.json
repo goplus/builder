@@ -67,6 +67,16 @@
   {
     "schema": "storage/builder-meta",
     "valid": true,
+    "value": { "type": "game" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": { "type": "game", "displayName": "", "description": "", "instructions": "" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
     "value": {
       "type": "game",
       "displayName": "Moon Garden"

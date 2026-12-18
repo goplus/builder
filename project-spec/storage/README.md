@@ -40,6 +40,9 @@ below are reserved. Type-specific content must use distinct paths.
 | Optional hash of the content described by the AI                         | `builder-ai-description.hash`                                         |
 | Type-specific content                                                    | Paths relative to the project root, as defined by the content format. |
 
+For each of `builder-ai-description.md` and `builder-ai-description.hash`,
+a missing file and a zero-byte file have the same meaning.
+
 Each project root may contain at most one thumbnail. Its filename extension
 should match the image format.
 
@@ -64,8 +67,8 @@ project directory.
 ### [builder-meta.json](builder-meta.schema.json)
 
 Each project root must contain `builder-meta.json` with an explicit `type`.
-Include optional properties such as `displayName` when present and omit
-them when absent. Omit cloud record fields such as `owner` and `name`.
+An empty `displayName`, `description` or `instructions` may be omitted or
+stored as `""`. Omit cloud record fields such as `owner` and `name`.
 
 [Example: builder-meta.json](../examples/storage/builder-meta.json)
 
