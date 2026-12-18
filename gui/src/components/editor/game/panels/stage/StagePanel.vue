@@ -1,10 +1,10 @@
 <template>
-  <section class="h-full flex flex-col overflow-hidden">
-    <UICardHeader class="h-11 w-20 justify-center">
+  <section class="h-full w-18 flex flex-col overflow-hidden">
+    <UICardHeader class="h-11 justify-center">
       {{ $t({ en: 'Stage', zh: '舞台' }) }}
     </UICardHeader>
     <main class="flex-[1_1_0] flex flex-col items-center">
-      <div class="flex-none p-3">
+      <div class="flex-none p-2">
         <div
           v-radar="{ name: 'stage-overview', desc: 'Overview of the stage, click to view stage details' }"
           class="relative h-14 w-14 cursor-pointer flex items-center justify-center rounded-md border border-grey-400 transition-colors"
@@ -15,8 +15,8 @@
         </div>
       </div>
       <UIDivider class="w-10" />
-      <div class="scroll-container w-full flex-[1_0_72px] overflow-y-auto">
-        <div class="flex flex-col items-start gap-2">
+      <UIScrollArea class="w-full flex-[1_0_72px]">
+        <div class="flex flex-col items-center gap-2 p-2">
           <button
             v-radar="{
               name: 'backdrops-quick-entry',
@@ -54,14 +54,14 @@
             <span>{{ $t({ en: 'Widgets', zh: '控件' }) }}</span>
           </button>
         </div>
-      </div>
+      </UIScrollArea>
     </main>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIImg, UIDivider, UICardHeader } from '@/components/ui'
+import { UIImg, UIDivider, UICardHeader, UIScrollArea } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import type { SelectedType } from '../../stage/StageEditor.vue'
@@ -90,10 +90,3 @@ const quickEntryClass =
 rounded-md border-none bg-grey-100 p-1 text-2xs text-grey-900 outline-none \
 transition-colors hover:bg-grey-300'
 </script>
-
-<style scoped>
-.scroll-container {
-  padding: 12px 0 12px 12px; /* no right padding to allow optional scrollbar */
-  scrollbar-width: thin;
-}
-</style>

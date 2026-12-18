@@ -7,7 +7,6 @@
 
 declare const self: DedicatedWorkerGlobalScope
 
-import '@/assets/wasm/wasm_exec.js'
 import type {
   Files,
   Message,
@@ -16,7 +15,8 @@ import type {
   ResponseMessage,
   SupportedDirectImports,
   XGoLanguageServer
-} from './spxls'
+} from '@xbuilder/spxls'
+import '@/assets/wasm/wasm_exec.js'
 
 const languageServerWasmUrl = new URL('@/assets/wasm/spxls.wasm', import.meta.url).href
 const packageDataZipUrl = new URL('@/assets/wasm/spxls-pkgdata.zip', import.meta.url).href

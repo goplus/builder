@@ -2,7 +2,7 @@
   <UIDropdownForm
     v-radar="{ name: 'sound-editor-dropdown-form', desc: 'Dropdown form for selecting animation sound' }"
     :title="$t(actionName)"
-    style="width: 408px; max-height: 400px"
+    style="width: 424px; max-height: 400px"
     @cancel="emit('close')"
     @confirm="handleConfirm"
   >

@@ -68,7 +68,7 @@ const stateQueryRet = useQuery({
     await project.loadFiles(files)
     ctx.signal.throwIfAborted()
 
-    const state = new EditorState(i18n, project, isOnline, signedIn, cloudHelpers, noLocalCache)
+    const state = new EditorState(project, isOnline, signedIn, cloudHelpers, noLocalCache)
     state.disposeOnSignal(ctx.signal)
     state.editing.startEditing()
     state.syncWithRouter(inEditorRouter)

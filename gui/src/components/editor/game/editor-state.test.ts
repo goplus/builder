@@ -2,7 +2,6 @@ import type { IScopedRouter } from '@/utils/route'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import { createI18n } from '@/utils/i18n'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
@@ -116,14 +115,7 @@ function makeEditorState(
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
 ): EditorState {
-  return new EditorState(
-    createI18n({ lang: 'en' }),
-    project,
-    isOnline,
-    makeSignedInMock(userQuery),
-    cloudHelpers,
-    localCache
-  )
+  return new EditorState(project, isOnline, makeSignedInMock(userQuery), cloudHelpers, localCache)
 }
 
 describe('EditorState', () => {

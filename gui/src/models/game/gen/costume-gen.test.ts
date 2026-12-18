@@ -8,12 +8,10 @@ import { mockFile, sndConfig, sndFiles } from '@/models/common/test'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { Costume } from '../costume'
-import { createI18n } from '@/utils/i18n'
 import { CostumeGen } from './costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
-const i18n = createI18n({ lang: 'en' })
 // TODO: Consider replacing this spy by pre-filling file.meta.imgSize in test fixtures.
 vi.spyOn(fileHelpers, 'getImageSize').mockReturnValue(Promise.resolve({ width: 100, height: 100 }))
 
@@ -24,7 +22,7 @@ describe('CostumeGen', () => {
   })
 
   it('rejects an unsupported reference without replacing the selection', () => {
-    const gen = new CostumeGen(i18n, Sprite.create('TestSprite', ''), makeGameProject())
+    const gen = new CostumeGen(Sprite.create('TestSprite', ''), makeGameProject())
     gen.setReferenceImageSelection({ type: 'local-image', file: mockFile('reference.png') })
     const selection = gen.referenceImageSelection
     const file = mockFile('reference.svg')
@@ -39,7 +37,7 @@ describe('CostumeGen', () => {
   it('encodes a costume name when using it as a directory', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new CostumeGen(i18n, sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { name: 'a/b' },
       image: mockFile('image.png')
     })
@@ -52,7 +50,7 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     const basePath = 'gen/assets/sprites/TestSprite'
-    let gen = new CostumeGen(i18n, sprite, project, {
+    let gen = new CostumeGen(sprite, project, {
       settings: { name: 'a/b' },
       image: mockFile('image.png')
     })
@@ -63,7 +61,7 @@ describe('CostumeGen', () => {
       expect(Object.keys(files)).toContain(`${basePath}/costumes/a%2Fb/image.png`)
       expect(Object.keys(files)).not.toContain(`${basePath}/costumes/a%252Fb/image.png`)
 
-      gen = CostumeGen.load(i18n, sprite, project, sndConfig(rawConfig), files, basePath)
+      gen = CostumeGen.load(sprite, project, sndConfig(rawConfig), files, basePath)
       expect(gen.name).toBe('a/b')
     }
   })
@@ -74,7 +72,7 @@ describe('CostumeGen', () => {
     project.addSprite(sprite)
 
     // 1. Create CostumeGen with initial settings
-    const gen = new CostumeGen(i18n, sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { description: 'A red cape costume' }
     })
     expect(gen.settings.description).toBe('A red cape costume')
@@ -86,7 +84,7 @@ describe('CostumeGen', () => {
     expect(gen.settings.description).toBe('A blue cape costume')
 
     // 3. Enrich settings
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.status).toBe('finished')
     expect(gen.enrichState.result?.name).toBe('enriched-costume')
     expect(gen.settings.name).toBe('enriched-costume')
@@ -112,16 +110,16 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume' } })
 
     // First enrich attempt fails
     aigcMock.injectErrorOnce('enrichCostumeSettings', new Error('Network error'))
-    const enrichPromise = gen.enrich()
+    const enrichPromise = gen.enrich('en')
     await expect(enrichPromise).rejects.toThrow('Network error')
     expect(gen.enrichState.status).toBe('failed')
 
     // Retry enrich and succeed
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.status).toBe('finished')
 
     // First generate attempt fails
@@ -139,16 +137,16 @@ describe('CostumeGen', () => {
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
 
-    const gen1 = new CostumeGen(i18n, sprite, project, { settings: { description: 'First costume' } })
-    await gen1.enrich()
+    const gen1 = new CostumeGen(sprite, project, { settings: { description: 'First costume' } })
+    await gen1.enrich('en')
     gen1.setSettings({ name: 'costume-1' })
     await gen1.generate()
     const costume1 = await gen1.finish()
     sprite.addCostume(costume1)
 
     // Create another gen with duplicate name should fail
-    const gen2 = new CostumeGen(i18n, sprite, project, { settings: { description: 'Second costume' } })
-    await gen2.enrich()
+    const gen2 = new CostumeGen(sprite, project, { settings: { description: 'Second costume' } })
+    await gen2.enrich('en')
     expect(() => gen2.setName('costume-1')).toThrow()
   })
 
@@ -156,9 +154,9 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume' } })
 
-    await gen.enrich()
+    await gen.enrich('en')
 
     // Try to finish without generating image
     await expect(gen.finish()).rejects.toThrow('Costume not generated yet')
@@ -168,13 +166,13 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'First description' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'First description' } })
 
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.result?.description).toContain('First description')
 
     gen.setSettings({ description: 'Second description' })
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.result?.description).toContain('Second description')
   })
 
@@ -182,11 +180,11 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(createI18n({ lang: 'zh' }), sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { description: 'A test costume' }
     })
 
-    await gen.enrich()
+    await gen.enrich('zh')
     expect(vi.mocked(aigcMock.enrichCostumeSettings).mock.calls.at(-1)?.[4]).toBe('zh')
   })
 
@@ -194,9 +192,9 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume' } })
 
-    await gen.enrich()
+    await gen.enrich('en')
 
     await gen.generate()
     const firstImage = gen.image
@@ -213,12 +211,12 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume' } })
 
     expect(gen.finishState.status).toBe('initial')
     expect(gen.result).toBeUndefined()
 
-    await gen.enrich()
+    await gen.enrich('en')
     await gen.generate()
 
     const costume = await gen.finish()
@@ -235,7 +233,7 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume' } })
     const tasks = aigcMock.tasks
 
     const generatePromise = gen.generate()
@@ -251,14 +249,14 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'Enrich running costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'Enrich running costume' } })
 
-    const enrichPromise = gen.enrich()
+    const enrichPromise = gen.enrich('en')
     expect(gen.enrichState.status).toBe('running')
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = CostumeGen.load(i18n, sprite, project, config, files)
+    const loadedGen = CostumeGen.load(sprite, project, config, files)
 
     // running phase is serialized as initial
     expect(loadedGen.enrichState.status).toBe('initial')
@@ -273,11 +271,11 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { description: 'Enrich finished pre-generate costume' }
     })
 
-    await gen.enrich()
+    await gen.enrich('en')
     expect(gen.enrichState.status).toBe('finished')
     expect(gen.generateState.status).toBe('initial')
     expect(gen.image).toBeNull()
@@ -285,7 +283,7 @@ describe('CostumeGen', () => {
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = CostumeGen.load(i18n, sprite, project, config, files)
+    const loadedGen = CostumeGen.load(sprite, project, config, files)
 
     expect(loadedGen.enrichState.status).toBe('finished')
     expect(loadedGen.enrichState.result).toEqual(gen.enrichState.result)
@@ -298,9 +296,9 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'Generated pre-finish costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'Generated pre-finish costume' } })
 
-    await gen.enrich()
+    await gen.enrich('en')
     await gen.generate()
 
     expect(gen.generateState.status).toBe('finished')
@@ -309,7 +307,7 @@ describe('CostumeGen', () => {
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = CostumeGen.load(i18n, sprite, project, config, files)
+    const loadedGen = CostumeGen.load(sprite, project, config, files)
 
     expect(loadedGen.enrichState.status).toBe('finished')
     expect(loadedGen.generateState.status).toBe('finished')
@@ -323,16 +321,16 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'A test costume export/load' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'A test costume export/load' } })
 
-    await gen.enrich()
+    await gen.enrich('en')
     await gen.generate()
     await gen.finish()
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
 
-    const loadedGen = CostumeGen.load(i18n, sprite, project, config, files)
+    const loadedGen = CostumeGen.load(sprite, project, config, files)
 
     expect(loadedGen.id).toBe(gen.id)
     expect(loadedGen.settings).toEqual(gen.settings)
@@ -354,7 +352,7 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'Running test costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'Running test costume' } })
 
     let resolveTask: (() => void) | null = null
     const taskPaused = new Promise<void>((r) => {
@@ -372,7 +370,7 @@ describe('CostumeGen', () => {
 
     const [rawConfig, rawFiles] = gen.export()
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
-    const loadedGen = CostumeGen.load(i18n, sprite, project, config, files)
+    const loadedGen = CostumeGen.load(sprite, project, config, files)
 
     await flushPromises()
     expect(loadedGen.generateState.status).toBe('running')
@@ -397,7 +395,7 @@ describe('CostumeGen', () => {
       const sprite = Sprite.create('TestSprite', '')
       const costume = new Costume('default', mockFile('default.png'))
       sprite.addCostume(costume)
-      const gen = new CostumeGen(i18n, sprite, makeGameProject())
+      const gen = new CostumeGen(sprite, makeGameProject())
       if (reference === 'local-image')
         gen.setReferenceImageSelection({ type: 'local-image', file: mockFile('reference.png') })
       else gen.setReferenceCostume(costume.id)
@@ -423,7 +421,7 @@ describe('CostumeGen', () => {
   it('loads generated costume when the reference file is missing', async () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new CostumeGen(i18n, sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { name: 'idle' },
       referenceImageSelection: { type: 'local-image', file: mockFile('reference.png') }
     })
@@ -432,7 +430,7 @@ describe('CostumeGen', () => {
     const [config, files] = [sndConfig(rawConfig), sndFiles(rawFiles)]
     if (config.reference?.type !== 'local-image') throw new Error('local reference expected')
     delete files[config.reference.filePath]
-    const loaded = CostumeGen.load(i18n, sprite, project, config, files)
+    const loaded = CostumeGen.load(sprite, project, config, files)
     expect(loaded.referenceImageSelection).toBeNull()
     expect(loaded.image?.meta.universalUrl).toBe(gen.image?.meta.universalUrl)
     expect(loaded.export()[0].generateTaskSerialized).toEqual(config.generateTaskSerialized)
@@ -446,7 +444,7 @@ describe('CostumeGen', () => {
     const defaultCostume = new Costume('default', mockFile('default.png'))
     sprite.addCostume(defaultCostume)
     project.addSprite(sprite)
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { description: 'Local ref costume' } })
+    const gen = new CostumeGen(sprite, project, { settings: { description: 'Local ref costume' } })
 
     const localFile = mockFile('local_character.png')
     gen.setReferenceImageSelection({ type: 'local-image', file: localFile })
@@ -468,7 +466,7 @@ describe('CostumeGen', () => {
     expect(taskRecords[taskRecords.length - 1].params).toMatchObject({ settings: { referenceImageUrl: null } })
 
     const [finalConfig, finalFiles] = gen.export()
-    const loadedGen = CostumeGen.load(i18n, sprite, project, sndConfig(finalConfig), sndFiles(finalFiles))
+    const loadedGen = CostumeGen.load(sprite, project, sndConfig(finalConfig), sndFiles(finalFiles))
     expect(loadedGen.referenceImageSelection).toBeNull()
 
     loadedGen.setReferenceImageSelection({ type: 'local-image', file: localFile })
@@ -479,7 +477,7 @@ describe('CostumeGen', () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
     const file = mockFile('reference.png')
-    const gen = new CostumeGen(i18n, sprite, project, {
+    const gen = new CostumeGen(sprite, project, {
       settings: { name: 'reference-test' },
       referenceImageSelection: { type: 'local-image', file }
     })
@@ -489,7 +487,7 @@ describe('CostumeGen', () => {
     if (config.reference?.type !== 'local-image') throw new Error('local reference expected')
     expect(files[config.reference.filePath]).toBe(file)
 
-    const loaded = CostumeGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+    const loaded = CostumeGen.load(sprite, project, sndConfig(config), sndFiles(files))
     expect(loaded.referenceImageSelection).toMatchObject({ type: 'local-image', file: { name: file.name } })
     const [saved] = loaded.export()
     expect(saved.reference).toEqual(config.reference)
@@ -501,7 +499,7 @@ describe('CostumeGen', () => {
   it('handles a missing restored task and creates a new task on regenerate', async () => {
     const project = makeGameProject()
     const sprite = Sprite.create('TestSprite', '')
-    const gen = new CostumeGen(i18n, sprite, project, { settings: { name: 'idle', description: 'Standing pose' } })
+    const gen = new CostumeGen(sprite, project, { settings: { name: 'idle', description: 'Standing pose' } })
     const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
     const pending = gen.generate().catch(() => {})
     let loaded: CostumeGen | null = null
@@ -513,7 +511,7 @@ describe('CostumeGen', () => {
       gen.dispose()
 
       injectTaskNotFound(aigcMock)
-      loaded = CostumeGen.load(i18n, sprite, project, sndConfig(config), sndFiles(files))
+      loaded = CostumeGen.load(sprite, project, sndConfig(config), sndFiles(files))
       await vi.waitFor(() => expect(loaded!.generateState.status).toBe('failed'))
       expect(loaded.generateState.error?.userMessage?.zh).toBe('生成造型图片中断，请重试。')
 

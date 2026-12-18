@@ -32,7 +32,7 @@ const loading = computed(() => props.loading || fileLoading.value)
       desc: 'Click to select this image as the backdrop'
     }"
     class="justify-center"
-    :class="compact ? 'h-16.5' : 'h-27'"
+    :class="compact ? 'h-16.5 w-22' : 'h-27'"
     :size="compact ? 'medium' : 'large'"
     :interactive="!disabled && !loading"
     :active="active"

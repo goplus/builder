@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import Sortable from 'sortablejs'
 import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeAsset, makeProject } from '@/apps/xbuilder/pages/test'
 import * as aigcApis from '@/apis/aigc'
@@ -9,19 +10,77 @@ import * as assetApis from '@/apis/asset'
 import { Visibility } from '@/apis/project'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
-import { createI18n } from '@/utils/i18n'
 import { cloudHelpers } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
-import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import { Sprite } from '@/models/game/sprite'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { EditMode } from '@/components/editor/game/editor-state'
+import EditorPreview from '@/components/editor/game/preview/EditorPreview.vue'
+import { UICardHeader } from '@/components/ui'
 import { updateProjectMetadata, writeProject } from '@/components/project/write'
 
 vi.mock('@/apis/aigc', { spy: true })
 
 describe('editor', () => {
   setupPageTests()
+
+  it('keeps Run in the preview header and hides Publish for signed-out visitors', async () => {
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(EditorPreview).exists()).toBe(true), { timeout: 4000 })
+    const previewHeader = wrapper.getComponent(EditorPreview).getComponent(UICardHeader)
+    expect(previewHeader.find('[aria-label="Run button"]').exists()).toBe(true)
+    expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(false)
+  })
+
+  it('keeps only sprite cards in the sortable list when an empty panel gains sprites', async () => {
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Click + to add sprite'), { timeout: 4000 })
+    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    for (const name of ['Cat', 'Dog', 'Bird']) project.addSprite(new Sprite(name))
+
+    const cards = () => wrapper.findAll('[aria-label^="Sprite item "]')
+    await vi.waitFor(() => expect(cards()).toHaveLength(3))
+    const list = cards()[0].element.parentElement!
+    expect(Array.from(list.children)).toEqual(cards().map((card) => card.element))
+    const sortable = Sortable.get(list)!
+    sortable.option('onEnd')!.call(sortable, { oldDraggableIndex: 2, newDraggableIndex: 0 } as Sortable.SortableEvent)
+    await vi.waitFor(() => expect(cards().map((card) => card.text())).toEqual(['Bird', 'Cat', 'Dog']))
+  })
+
+  it('opens the existing publish dialog from the navbar for the project owner', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(true))
+    expect(wrapper.get('[aria-label="Editor preview"]').find('[aria-label="Publish button"]').exists()).toBe(false)
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', true)
+    )
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    )
+    await wrapper.get('nav [aria-label="Publish button"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Project publish modal"] [aria-label="Cancel button"]').trigger('click')
+  })
+
+  it('keeps Publish available to the owner in Simple Mode and during a run', async () => {
+    await signIn()
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(true))
+    const state = wrapper.getComponent(EditorContextProvider).props('state')
+    state.selectEditMode(EditMode.Simple)
+    await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(false))
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+    state.runtime.setRunning({ mode: 'debug', initializing: false }, 'test-files-hash')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+  })
 
   it('saves edits made during a rename before loading the new project route', async () => {
     await signIn()
@@ -106,8 +165,8 @@ describe('editor', () => {
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
 
-    editor.genState.addSprite(
-      new SpriteGen(createI18n({ lang: 'en' }), editor.project, {
+    editor.project.addSpriteGen(
+      new SpriteGen(editor.project, {
         settings: { name: 'Hero', description: 'Brave knight' },
         genImagesTask: new Task(TaskType.GenerateCostume, {
           id: 'task-hero-1',
@@ -172,8 +231,8 @@ describe('editor', () => {
     await vi.waitFor(() =>
       expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
     )
-    await vi.waitFor(() => expect(getViewerEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
-    expect(getViewerEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+    await vi.waitFor(() => expect(getViewerEditor().project.spriteGens[0].imagesGenState.status).toBe('failed'))
+    expect(getViewerEditor().project.spriteGens[0].imagesGenState.error?.userMessage?.en).toBe(
       'Could not continue to generate sprite images. Please try again.'
     )
     expect(getViewerEditor().editing.dirty).toBe(false)
@@ -190,8 +249,8 @@ describe('editor', () => {
     const { wrapper: guestWrapper } = await mountPages('/editor/alice/First%20flight')
     const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('state')
     await vi.waitFor(() => expect(guestWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true))
-    await vi.waitFor(() => expect(getGuestEditor().genState.sprites[0].imagesGenState.status).toBe('failed'))
-    expect(getGuestEditor().genState.sprites[0].imagesGenState.error?.userMessage?.en).toBe(
+    await vi.waitFor(() => expect(getGuestEditor().project.spriteGens[0].imagesGenState.status).toBe('failed'))
+    expect(getGuestEditor().project.spriteGens[0].imagesGenState.error?.userMessage?.en).toBe(
       'Could not continue to generate sprite images. Please try again.'
     )
     expect(getGuestEditor().editing.dirty).toBe(false)
@@ -299,10 +358,9 @@ describe('editor', () => {
     await rename.get('[aria-label="Name input"] input').setValue('Landing')
     await rename.get('form').trigger('submit')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
-    const history = wrapper.getComponent(EditorNavbar).findAll('button')
-    await history[0].trigger('click')
+    await wrapper.get('[aria-label="Undo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Grassland']))
-    await history[1].trigger('click')
+    await wrapper.get('[aria-label="Redo button"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
     await wrapper.get('[aria-label="Backdrop mode selector"] [aria-label="Scale"]').trigger('click')
     await vi.waitFor(() => expect(project.stage.mapMode).toBe('fillRatio'))

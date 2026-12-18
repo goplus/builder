@@ -20,7 +20,20 @@
   </div>
 </template>
 
+<script lang="ts">
+import { inject, type InjectionKey, type Ref } from 'vue'
+
+type BlockItemSize = 'medium' | 'large'
+const blockItemSizeKey: InjectionKey<Readonly<Ref<BlockItemSize>>> = Symbol('block-item-size')
+
+export function useBlockItemSize() {
+  return inject(blockItemSizeKey, null)
+}
+</script>
+
 <script setup lang="ts">
+import { provide, toRef } from 'vue'
+
 /**
  * State for UIBlockItem as a droppable target.
  * - `accept`: the item of current dragging is acceptable
@@ -28,10 +41,10 @@
  */
 export type DroppableState = 'accept' | 'over'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     active?: boolean
-    size?: 'medium' | 'large'
+    size?: BlockItemSize
     interactive?: boolean
     buttonLabel?: string | null
     droppable?: DroppableState | false
@@ -43,6 +56,8 @@ withDefaults(
     droppable: false
   }
 )
+
+provide(blockItemSizeKey, toRef(props, 'size'))
 </script>
 
 <style scoped>
@@ -75,7 +90,7 @@ withDefaults(
   }
 
   .ui-block-item.ui-block-item-medium {
-    --block-item-size: 88px;
+    --block-item-size: 72px;
   }
 
   .ui-block-item.ui-block-item-large {

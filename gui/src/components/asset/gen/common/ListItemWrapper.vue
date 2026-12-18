@@ -12,7 +12,7 @@ defineEmits<{
       <slot name="title"></slot>
     </header>
 
-    <div class="w-94 flex flex-row flex-wrap gap-2">
+    <div class="w-78 flex flex-row flex-wrap gap-2">
       <slot></slot>
       <UIBlockItem
         v-radar="{ name: 'add', desc: 'Click to add a new item' }"

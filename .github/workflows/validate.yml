@@ -27,12 +27,12 @@ jobs:
         with:
           node-version: 24.11.1
           cache: pnpm
-          cache-dependency-path: gui/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - name: Run Vue TSC
+      - name: Check GUI and tool types
         run: pnpm run type-check
 
       - name: Run ESLint
@@ -56,6 +56,10 @@ jobs:
 
       - name: Build WASM
         run: ./build-wasm.sh
+
+      - name: Test Host HTTP
+        working-directory: tools/hosthttp
+        run: pnpm test
 
       - name: Run Vitest
         run: pnpm run test:coverage

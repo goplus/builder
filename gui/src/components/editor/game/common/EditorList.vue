@@ -1,13 +1,11 @@
 <template>
   <div class="flex-[1_1_0] flex">
     <div class="flex-none flex flex-col border-r border-dividing-line-2">
-      <div
-        ref="itemsWrapper"
-        v-radar="listRadarInfo"
-        class="items mx-1.5 flex-[1_1_0] flex flex-col gap-2 overflow-y-auto"
-      >
-        <slot></slot>
-      </div>
+      <UIScrollArea class="min-h-0 flex-[1_1_0]">
+        <div ref="itemsWrapper" v-radar="listRadarInfo" class="items min-h-full flex flex-col gap-2">
+          <slot></slot>
+        </div>
+      </UIScrollArea>
       <UIDropdownWithTooltip>
         <template #dropdown-content>
           <slot name="add-options"></slot>
@@ -35,7 +33,7 @@ import { computed, ref } from 'vue'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { RadarNodeMeta } from '@/utils/radar'
 import { humanizeResourceType, type ResourceType } from '@/models/game/common/resource'
-import { UIIcon, UIDropdownWithTooltip } from '@/components/ui'
+import { UIIcon, UIDropdownWithTooltip, UIScrollArea } from '@/components/ui'
 
 const props = withDefaults(
   defineProps<{

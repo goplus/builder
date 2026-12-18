@@ -10,11 +10,6 @@ import EditorPreview from './EditorPreview.vue'
 const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
 vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (msg: { en: string }) => msg.en }) }))
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ user: null, username: null }) }))
-vi.mock('@/utils/network', async () => {
-  const { ref } = await import('vue')
-  return { useNetwork: () => ({ isOnline: ref(true) }) }
-})
 vi.mock('@/utils/exception', async (importOriginal) => {
   const { ref } = await import('vue')
   return {
@@ -27,7 +22,6 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   useConfirmDialog: () => vi.fn()
 }))
-vi.mock('@/components/project/game', () => ({ usePublishProject: () => vi.fn() }))
 vi.mock('../spx-code-editor', () => ({
   useCodeEditor: () => ({ diagnosticWorkspace: async () => ({ items: [] }) }),
   DiagnosticSeverity: { Error: 1 },

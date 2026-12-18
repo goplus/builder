@@ -6,7 +6,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  gui:
     dependencies:
       '@floating-ui/dom':
         specifier: ^1.7.6
@@ -83,6 +85,18 @@ importers:
       '@vue/tsconfig':
         specifier: ^0.8.1
         version: 0.8.1(typescript@5.9.3)(vue@3.5.25(typescript@5.9.3))
+      '@xbuilder/hosthttp':
+        specifier: workspace:*
+        version: link:../tools/hosthttp
+      '@xbuilder/spxls':
+        specifier: workspace:*
+        version: link:../tools/spxls
+      '@xbuilder/tutorial':
+        specifier: workspace:*
+        version: link:../tools/tutorial
+      '@xgo-pkgs/sb2xbp':
+        specifier: 1.0.4
+        version: 1.0.4
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
@@ -164,6 +178,12 @@ importers:
       nanoid:
         specifier: ^5.0.5
         version: 5.1.6
+      overlayscrollbars:
+        specifier: ^2.17.1
+        version: 2.17.1
+      overlayscrollbars-vue:
+        specifier: ^0.5.10
+        version: 0.5.10(overlayscrollbars@2.17.1)(vue@3.5.25(typescript@5.9.3))
       prettier:
         specifier: ^3.2.2
         version: 3.2.4
@@ -221,6 +241,20 @@ importers:
       zod-to-json-schema:
         specifier: ^3.24.1
         version: 3.24.5(zod@3.24.2)
+
+  tools/hosthttp:
+    devDependencies:
+      '@types/node':
+        specifier: ^24.10.1
+        version: 24.10.1
+
+  tools/spxls:
+    dependencies:
+      vscode-languageserver-protocol:
+        specifier: ^3.17.5
+        version: 3.17.5
+
+  tools/tutorial: {}
 
 packages:
 
@@ -1247,6 +1281,9 @@ packages:
     resolution: {integrity: sha512-e89uuTLMh0U5cZ9iDpEI2senqPGfbPRTHM/0AaQkcxnpqjkZqDYP8rpfm7edOz8s+pOCOROEy1PIveSW8+fL5g==}
     peerDependencies:
       vue: ^3.5.0
+
+  '@xgo-pkgs/sb2xbp@1.0.4':
+    resolution: {integrity: sha512-VIHlAhj9SutgmvX7Z9jwSZvOqrlApV7Qu/CnmDVwEUvYSVxV0AY22j3UN1i5/SULGvHbN6RcasniXB6kUErO5Q==}
 
   '@xgo-pkgs/spx@4.0.4':
     resolution: {integrity: sha512-tN2sqUhvw81EF9IrwCqHP+tyrv3u8O//wj4oshdKYNUrISxsAtaArYQwOEiPBcVda0spvYzjICM9iLFym1sHHw==}
@@ -2291,6 +2328,15 @@ packages:
   optionator@0.9.3:
     resolution: {integrity: sha512-JjCoypp+jKn1ttEFExxhetCKeJt9zhAgAve5FXHixTvFDW/5aEktX9bufBKLRRMdU7bNtpLfcGu94B3cdEJgjg==}
     engines: {node: '>= 0.8.0'}
+
+  overlayscrollbars-vue@0.5.10:
+    resolution: {integrity: sha512-vu35CJj/kzGBgkxsQyXCCCRRBz/3AvXhkDckuiRHphRE6CwXjbWATY0PVbn2KRy30NbaZhHqueH5yqPo8ItqTA==}
+    peerDependencies:
+      overlayscrollbars: ^2.0.0
+      vue: ^3.2.25
+
+  overlayscrollbars@2.17.1:
+    resolution: {integrity: sha512-EVBOsCB/BhvdP4WMLvIej8jHikJtGCxrWRBC8qX8xj3QmvSuY+PJgOr02du9Y2ad9dn9T8c7vp4MiMDQNWT9RQ==}
 
   p-limit@3.1.0:
     resolution: {integrity: sha512-TYOanM3wGwNGsZN2cVTYPArw454xnXj5qmWF1bEoAc4+cU/ol7GVh7odevjp1FNHduHc3KZMcFduxU5Xc6uJRQ==}
@@ -4271,6 +4317,8 @@ snapshots:
     dependencies:
       vue: 3.5.25(typescript@5.9.3)
 
+  '@xgo-pkgs/sb2xbp@1.0.4': {}
+
   '@xgo-pkgs/spx@4.0.4': {}
 
   abbrev@2.0.0: {}
@@ -5456,6 +5504,13 @@ snapshots:
       levn: 0.4.1
       prelude-ls: 1.2.1
       type-check: 0.4.0
+
+  overlayscrollbars-vue@0.5.10(overlayscrollbars@2.17.1)(vue@3.5.25(typescript@5.9.3)):
+    dependencies:
+      overlayscrollbars: 2.17.1
+      vue: 3.5.25(typescript@5.9.3)
+
+  overlayscrollbars@2.17.1: {}
 
   p-limit@3.1.0:
     dependencies:

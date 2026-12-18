@@ -99,7 +99,7 @@ async function removeOption(value: T) {
       {{ $t(tooltipText) }}
     </template>
     <template #dropdown-content>
-      <div class="max-w-102 flex flex-col gap-3 p-4">
+      <div class="max-w-86 flex flex-col gap-3 p-4">
         <div>{{ $t(tips) }}</div>
         <ul class="flex flex-row flex-wrap gap-2">
           <ImageOption

@@ -1,17 +1,22 @@
 import { mount } from '@vue/test-utils'
+import type { HostHTTPTransport } from '@xbuilder/hosthttp'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
 
-vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null }) }))
+const ensureAccessToken = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+vi.mock('@/stores/user', () => ({ useSignedIn: () => ({ username: null, ensureAccessToken }) }))
 vi.mock('@/utils/img-rendering', async () => {
   const { ref } = await import('vue')
   return { useRenderableImageUrl: () => [ref(null), ref(false)] }
 })
 vi.mock('@/models/common/hash', () => ({ hashFiles: async () => 'files-hash' }))
-vi.mock('@/apis/common', () => ({ client: { urlFor: (path: string) => new URL(path, 'https://api.test') } }))
+vi.mock('@/apis/common', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/apis/common')>()),
+  client: { urlFor: (path: string) => new URL(path, 'https://api.test') }
+}))
 vi.mock('@/components/ui', () => ({
   UIImg: { name: 'UIImg', render: () => null },
   UIDetailedLoading: { name: 'UIDetailedLoading', render: () => null }
@@ -47,6 +52,95 @@ function spxLogLine(msg: string) {
 }
 
 describe('ProjectRunner', () => {
+  async function startAIRunner() {
+    const fetch = vi.fn<typeof globalThis.fetch>()
+    const project = new GameProject()
+    project.stage.setCode('var player ai.Player')
+    vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A test game')
+    const wrapper = mount(ProjectRunner, {
+      attachTo: document.body,
+      global: { mocks: { $t: (msg: { en: string }) => msg.en } },
+      props: { project }
+    })
+    disposers.push(() => wrapper.unmount())
+    const runnerWindow = wrapper.find('iframe').element.contentWindow as Window & typeof globalThis
+    const setDescription = vi.fn<(description: string | null) => void>()
+    const setTransport = vi.fn<(transport: HostHTTPTransport | null) => void>()
+    Object.assign(runnerWindow, {
+      initEngine: async () => {},
+      initGame: async () => {},
+      xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: setDescription,
+      xbuilder_set_ai_interaction_transport: setTransport,
+      xbuilder_set_project_key: () => {},
+      onGameError: () => {},
+      onGameExit: () => {},
+      onEngineCrash: () => {},
+      startGame: async () => {},
+      stopGame: async () => {}
+    })
+    runnerWindow.dispatchEvent(new Event('runnerReady'))
+    const runner = wrapper.vm as unknown as { run(): Promise<string>; stop(): Promise<void> }
+    await runner.run()
+    const transport = setTransport.mock.calls[0][0]
+    if (transport == null) throw new Error('AI transport expected')
+
+    vi.stubGlobal('fetch', fetch)
+    disposers.push(() => vi.unstubAllGlobals())
+    return { transport, fetch, wrapper, runner, setTransport, setDescription }
+  }
+
+  it('clears the AI description and transport when the next project does not use AI', async () => {
+    const { wrapper, runner, setDescription, setTransport } = await startAIRunner()
+    await runner.stop()
+    await wrapper.setProps({ project: new GameProject() })
+    await runner.run()
+
+    expect(setDescription.mock.calls).toEqual([['A test game'], [null]])
+    expect(setTransport).toHaveBeenNthCalledWith(2, null)
+  })
+
+  it.each([null, ''])('forwards the backend 401 when the access token is %j', async (token) => {
+    ensureAccessToken.mockResolvedValueOnce(token)
+    const body = '{"code":40100,"msg":"Unauthorized"}'
+    const { transport, fetch } = await startAIRunner()
+    fetch.mockResolvedValueOnce(new Response(body, { status: 401 }))
+    const result = await transport.request({ method: 'POST', path: '/turns', body: '{}' }, new AbortController().signal)
+
+    expect(result).toMatchObject({ status: 401, body })
+    expect(fetch.mock.calls[0][0]).toBe('https://api.test/ai-interaction/turns')
+    expect(new Headers(fetch.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
+  })
+
+  it.each(['unmount', 'rerun'])('cancels host requests on %s without a WASM abort', async (action) => {
+    const { transport, fetch, wrapper, runner, setTransport } = await startAIRunner()
+    const signal = new AbortController().signal
+    const request = { method: 'POST', path: '/turns', body: '{}' }
+    fetch.mockImplementationOnce(async (_, init) => {
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+      })
+    })
+    const pending = transport.request(request, signal)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+    if (action === 'unmount') wrapper.unmount()
+    else await runner.stop()
+
+    expect(signal.aborted).toBe(false)
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    await expect(pending).rejects.toThrow('HTTP request canceled')
+    await expect(transport.request(request, signal)).rejects.toThrow('HTTP request canceled')
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    if (action === 'rerun') {
+      await runner.run()
+      const next = setTransport.mock.calls[1][0]
+      if (next == null) throw new Error('AI transport expected')
+      fetch.mockResolvedValueOnce(new Response('{}'))
+      expect((await next.request(request, signal)).status).toBe(200)
+    }
+  })
+
   it('emits start before starting the game, so the logs the game prints while starting come after it', async () => {
     const events: string[] = []
     const wrapper = mount(ProjectRunner, {
@@ -64,6 +158,8 @@ describe('ProjectRunner', () => {
       initEngine: async () => {},
       initGame: async () => {},
       xbuilder_set_username: () => {},
+      xbuilder_set_ai_description: () => {},
+      xbuilder_set_ai_interaction_transport: () => {},
       xbuilder_set_project_key: () => {},
       onGameError: () => {},
       onGameExit: () => {},
@@ -99,6 +195,8 @@ describe('ProjectRunner', () => {
           await nextTick()
         },
         xbuilder_set_username: () => {},
+        xbuilder_set_ai_description: () => {},
+        xbuilder_set_ai_interaction_transport: () => {},
         xbuilder_set_project_key: (key: string) => keys.push(key),
         onGameError: () => {},
         onGameExit: () => {},

@@ -11,9 +11,11 @@
       </div>
     </header>
     <UIDivider />
-    <main class="flex-auto min-h-0 overflow-y-auto px-4 py-3">
-      <slot></slot>
-    </main>
+    <UIScrollArea class="flex-auto min-h-0">
+      <main class="px-4 py-3">
+        <slot></slot>
+      </main>
+    </UIScrollArea>
     <footer class="flex-none flex items-center justify-between gap-3 p-4">
       <div class="min-w-0 flex items-center">
         <slot name="footer-left"></slot>
@@ -39,7 +41,7 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIButton, UIDivider, UIIcon } from '@/components/ui'
+import { UIButton, UIDivider, UIIcon, UIScrollArea } from '@/components/ui'
 import { cn, type ClassValue } from './utils'
 
 const props = defineProps<{

@@ -1,8 +1,7 @@
-import { computed, ref, shallowRef, watch, type WatchSource } from 'vue'
+import { ref, shallowRef, watch, type WatchSource } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
+import type { LocaleMessage } from '@/utils/i18n'
 import type { ResourceModel } from '@/models/game/common/resource'
 import type { GameProject } from '@/models/game/project'
 import { Stage } from '@/models/game/stage'
@@ -12,7 +11,6 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
@@ -40,59 +38,8 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-class GameProjectWithGens implements IProject {
-  constructor(
-    private project: GameProject,
-    private genState: GenState
-  ) {}
-  get type() {
-    return this.project.type
-  }
-  get mutex() {
-    return this.project.mutex
-  }
-  get owner() {
-    return this.project.owner
-  }
-  get name() {
-    return this.project.name
-  }
-  get revision() {
-    return this.project.revision
-  }
-  setMetadata(metadata: PartialMetadata) {
-    return this.project.setMetadata(metadata)
-  }
-  private filesComputed = computed(() => {
-    const files: Files = {}
-    const projectFiles = this.project.exportFiles()
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return files
-  })
-  exportFiles() {
-    return this.filesComputed.value
-  }
-  async loadFiles(files: Files): Promise<void> {
-    await Promise.all([this.project.loadFiles(files), this.genState.load(files)])
-  }
-  async load({ metadata, files }: ProjectSerialized) {
-    await Promise.all([this.project.load({ metadata, files }), this.genState.load(files)])
-  }
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    const files: Files = {}
-    const { metadata, files: projectFiles } = await this.project.export(signal)
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return { metadata, files }
-  }
-}
-
 export class EditorState extends Disposable {
   constructor(
-    i18n: I18n,
     readonly project: GameProject,
     isOnline: WatchSource<boolean>,
     signedIn: Pick<SignedIn, 'username'>,
@@ -107,11 +54,8 @@ export class EditorState extends Disposable {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
     this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState(i18n, project)))
-    const projectWithGens = new GameProjectWithGens(project, this.genState)
-    this.addDisposable(
-      (this.editing = new editing.Editing(projectWithGens, cloudHelpers, localCache, isOnline, signedIn))
-    )
+    this.addDisposable((this.genState = new GenState()))
+    this.addDisposable((this.editing = new editing.Editing(project, cloudHelpers, localCache, isOnline, signedIn)))
     this.addDisposable(
       (this.stageState = new StageEditorState(
         () => project.stage,

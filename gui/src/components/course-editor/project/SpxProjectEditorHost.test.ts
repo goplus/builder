@@ -17,7 +17,6 @@ const { FakeEditorState } = vi.hoisted(() => ({
     }
     dispose = vi.fn()
     constructor(
-      _i18n: unknown,
       public project: unknown,
       ...rest: unknown[]
     ) {

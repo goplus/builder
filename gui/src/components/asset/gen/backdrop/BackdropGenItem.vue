@@ -24,6 +24,6 @@ const highlight = computed(() => props.gen.imagesGenState.status === 'finished')
     :highlight="highlight"
     :placeholder="backdropSVG"
   >
-    <UIBlockItemTitle size="medium" :title="gen.settings.name">{{ gen.settings.name }}</UIBlockItemTitle>
+    <UIBlockItemTitle :title="gen.settings.name">{{ gen.settings.name }}</UIBlockItemTitle>
   </GenItem>
 </template>

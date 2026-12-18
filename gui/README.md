@@ -20,6 +20,16 @@ pnpm install
 pnpm run dev
 ```
 
+### Update local tool packages
+
+The repository's pnpm workspace includes `gui/` and the packages under `tools/*`. Run `pnpm install`
+from the repository root or `gui/` to install dependencies for all members. Vite watches imported TypeScript files
+in these packages directly, so editing them does not require reinstalling dependencies.
+
+The tool packages share [a TypeScript configuration](../tools/tsconfig.json). The
+[Host HTTP tests](../tools/hosthttp/tsconfig.json) extend it for Node.js. From `gui/`, run
+`pnpm run type-check` to check the tools, the Node.js tests, and the GUI.
+
 ## Development Standards
 
 ### Code Styles

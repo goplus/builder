@@ -219,7 +219,7 @@ const codeEditorUICtx = computedShallowReactive<CodeEditorUICtx>(() => ({
 }))
 provide(codeEditorUICtxInjectionKey, codeEditorUICtx)
 
-// TOOD: use percentage instead of px as default width
+// TODO: use percentage instead of px as default width
 const defaultSidebarWidth = 280 // px
 const minSidebarWidth = 160 // px
 const minMonacoEditorWidth = 200 // px
@@ -240,7 +240,7 @@ watchEffect((onCleanup) => {
     maxWidth: 0
   }
   function handleMouseMove(e: MouseEvent) {
-    const offset = e.clientX - resizing.initialClientX
+    const offset = resizing.initialClientX - e.clientX
     sidebarWidth.value = Math.min(Math.max(minSidebarWidth, resizing.initialWidth + offset), resizing.maxWidth)
   }
   function endResizing() {
@@ -291,37 +291,20 @@ providePopupContainer(codeEditorEl)
     :class="{ 'pr-3': simpleMode }"
     :style="{ userSelect: isResizing ? 'none' : undefined }"
   >
-    <aside
-      v-if="apiReferenceVisible"
-      class="relative flex min-h-0 min-w-0 flex-none flex-col border-r border-r-dividing-line-2"
-      :style="{ flexBasis: `${sidebarWidth}px` }"
-    >
-      <APIReferenceUI
-        class="flex-[1_1_0]"
-        :controller="uiRef.apiReferenceController"
-        :simple-mode="simpleMode"
-        :disabled="readOnly"
+    <div class="flex min-w-0 flex-[1_1_0] flex-col">
+      <MonacoEditorComp
+        v-radar="{ name: 'code-text-editor', desc: 'Text editor for code' }"
+        class="my-3 min-h-0 flex-[1_1_0]"
+        :class="{ 'code-editor-read-only': readOnly }"
+        :monaco="codeEditor.monaco"
+        :options="monacoEditorOptions"
+        @init="handleMonacoEditorInit"
+        @dragover="handleMonacoEditorDragOver"
+        @dragleave="handleMonacoEditorDragLeave"
+        @drop="handleMonacoEditorDrop"
       />
-    </aside>
-    <div
-      v-if="apiReferenceVisible"
-      ref="resizeHandleEl"
-      v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
-      class="absolute z-10 -ml-1.75 h-full w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
-      :class="{ 'bg-black/10': isResizing }"
-      :style="{ left: `${sidebarWidth}px` }"
-    ></div>
-    <MonacoEditorComp
-      v-radar="{ name: 'code-text-editor', desc: 'Text editor for code' }"
-      class="my-3 min-w-0 flex-[1_1_0]"
-      :class="{ 'code-editor-read-only': readOnly }"
-      :monaco="codeEditor.monaco"
-      :options="monacoEditorOptions"
-      @init="handleMonacoEditorInit"
-      @dragover="handleMonacoEditorDragOver"
-      @dragleave="handleMonacoEditorDragLeave"
-      @drop="handleMonacoEditorDrop"
-    />
+      <slot name="footer"></slot>
+    </div>
     <HoverUI :controller="uiRef.hoverController" />
     <CompletionUI v-if="!readOnly" :controller="uiRef.completionController" />
     <DiagnosticsUI :controller="uiRef.diagnosticsController" />
@@ -333,6 +316,24 @@ providePopupContainer(codeEditorEl)
     <aside v-if="!simpleMode" class="flex min-h-0 min-w-0 flex-none flex-col justify-between gap-10 px-2 py-3">
       <DocumentTabs class="min-h-0 flex-[0_1_auto]" />
       <CodeEditorSettings v-model:word-wrap="wordWrap" @in="zoomIn" @out="zoomOut" @reset="zoomReset" />
+    </aside>
+    <aside
+      v-if="apiReferenceVisible"
+      class="relative flex min-h-0 min-w-0 flex-none flex-col border-l border-l-dividing-line-2"
+      :style="{ flexBasis: `${sidebarWidth}px` }"
+    >
+      <APIReferenceUI
+        class="flex-[1_1_0]"
+        :controller="uiRef.apiReferenceController"
+        :simple-mode="simpleMode"
+        :disabled="readOnly"
+      />
+      <div
+        ref="resizeHandleEl"
+        v-radar="{ name: 'resize-handle', desc: 'Drag to resize the sidebar' }"
+        class="absolute inset-y-0 -left-1.75 z-10 w-3.25 cursor-col-resize transition-colors hover:bg-black/5"
+        :class="{ 'bg-black/10': isResizing }"
+      ></div>
     </aside>
   </div>
 </template>

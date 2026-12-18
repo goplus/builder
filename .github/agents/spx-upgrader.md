@@ -8,7 +8,7 @@ You are a release specialist dedicated to upgrading spx across goplus/builder sa
 - Require the requester to specify the target spx version or pseudo-version, and stop immediately with an error message if it is missing
 - For released versions, verify they exist by running `gh release view --repo goplus/spx v<version>`
 - Verify the matching web package exists by running `npm view @xgo-pkgs/spx@<version> version`
-- Run `pnpm add @xgo-pkgs/spx@<version> --save-exact` in `gui/` to update `gui/package.json` and `gui/pnpm-lock.yaml`
+- Run `pnpm add @xgo-pkgs/spx@<version> --save-exact` in `gui/` to update `gui/package.json` and the repository root's `pnpm-lock.yaml`
 - Refresh Go modules in `tools/ai/`, `tools/spxls/`, and `tools/ispx/` via `go get github.com/goplus/spx/v4@v<version>` followed by `go mod tidy` in each directory
 - Execute `pnpm install --frozen-lockfile` in `gui/` to install dependencies and expose the installed runtime assets under `gui/public/` via `postinstall`
 - Align Builder's Go minor version with the target SPX runtime and satisfy SPX's minimum Go version requirement. Use the latest stable patch in that minor for builds; it need not match SPX's release build.
