@@ -1,6 +1,6 @@
 <script lang="ts">
 import type { Size } from '@/models/common'
-import type { Animation } from '@/models/game/animation'
+import { Animation } from '@/models/game/animation'
 import { Costume } from '@/models/game/costume'
 
 /** Height of the controls area below an animation preview: 54px controls with a 4px gap. */
@@ -58,7 +58,7 @@ const failedFinish = computed(() =>
 const [image, loadingImage] = useRenderableImage(() => {
   const current = props.gen
   if (current instanceof CostumeGen) return current.image
-  const selection = current.referenceImageSelection
+  const selection = current.currentVersion?.referenceImageSelection ?? current.referenceImageSelection
   if (selection?.type === 'local-image') return selection.file
   return (current.referenceCostume ?? current.sprite?.defaultCostume)?.img ?? null
 })
@@ -191,7 +191,10 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       action,
       () => {
         const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
-        if (reference != null && referenceSize != null) alignPivot(resource, reference, referenceSize)
+        // The reference costume may have been removed while finishing was in flight.
+        const liveReference =
+          reference != null && currentSprite.costumes.some((c) => c.id === reference.id) ? reference : null
+        if (liveReference != null && referenceSize != null) alignPivot(resource, liveReference, referenceSize)
         if (resource instanceof Costume) {
           // Remove the gen before adding the costume so bidirectional name checks do not conflict with itself.
           currentSprite.removeCostumeGen(id)
@@ -208,7 +211,10 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       () => assertGenActive(spriteId, target)
     )
   } catch (err) {
-    if (target.result === resource) target.resetFinishState()
+    if (target.result === resource) {
+      target.resetFinishState()
+      if (resource instanceof Animation) resource.dispose()
+    }
     throw err
   }
 }

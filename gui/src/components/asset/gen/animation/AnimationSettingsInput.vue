@@ -50,10 +50,11 @@ const {
     loopMode: AnimationLoopMode.NonLoopable
   }),
   syncDraft: (gen, d) => {
-    d.description = gen.settings.description
-    d.artStyle = gen.settings.artStyle
-    d.perspective = gen.settings.perspective
-    d.loopMode = gen.settings.loopMode
+    const settings = gen.currentVersion?.settings ?? gen.settings
+    d.description = settings.description
+    d.artStyle = settings.artStyle
+    d.perspective = settings.perspective
+    d.loopMode = settings.loopMode
   },
   enrich: async (gen, sprite, d, signal) => {
     const enriched = await enrichAnimationSettings(

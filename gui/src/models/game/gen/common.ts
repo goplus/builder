@@ -50,7 +50,8 @@ function inferProjectPerspective(project: GameProject): Perspective {
 
 export type StoredGenVersions<SV> = {
   items: SV[]
-  index: number
+  /** Present only in older saves; the viewed version is transient and no longer exported. */
+  index?: number
 }
 
 /** Ordered list of generation snapshots with a selectable current index. */
@@ -91,7 +92,7 @@ export class GenVersions<V> {
     this.index = Math.min(this.index - 1, this.items.length - 1)
   }
 
-  select(index: number): V | null {
+  private select(index: number): V | null {
     const version = this.items[index]
     if (version == null) return null
     this.index = index
@@ -115,16 +116,14 @@ export class GenVersions<V> {
   }
 
   export<SV>(exportItem: (item: V, index: number) => SV): StoredGenVersions<SV> {
-    return {
-      items: this.items.map((item, i) => exportItem(item, i)),
-      index: this.index
-    }
+    return { items: this.items.map((item, i) => exportItem(item, i)) }
   }
 
   static load<V, SV>(stored: StoredGenVersions<SV> | null | undefined, loadItem: (item: SV) => V): GenVersions<V> {
     if (stored == null || !Array.isArray(stored.items)) return new GenVersions()
     const items = stored.items.map((item) => loadItem(item))
-    const index = typeof stored.index === 'number' && Number.isFinite(stored.index) ? stored.index : -1
+    // The viewed version is transient browsing state; honor older saves, otherwise start from the latest.
+    const index = typeof stored.index === 'number' && Number.isFinite(stored.index) ? stored.index : items.length - 1
     return new GenVersions(items, index)
   }
 }
@@ -685,8 +684,10 @@ export class GenTaskStore<T extends TaskType, R> {
     } catch (err) {
       if (handedOff || signal.aborted) return
       entry.phase.fail(err)
-      entry.terminal = true
       entry.controller = null
+      // A probe failure (offline, expired or inaccessible task) is not a terminal task state:
+      // drop the entry so a later acquire re-probes instead of serving a stale failure.
+      this.entries.delete(entry.taskId)
     } finally {
       if (!handedOff) await iterator.return?.(undefined).catch(() => {})
     }
@@ -781,6 +782,15 @@ export class GenTaskTracker<T extends TaskType, R> {
     this.startController = controller
     const signal = mergeSignals(this.ownerSignal, controller.signal)
 
+    // Keep the start handle until the created task is registered, so cancellation and disposal
+    // can still reach it while `commit` (e.g. a history action) is pending.
+    const clearStartHandle = () => {
+      if (this.startRunId === runId) {
+        this.startController = null
+        this.pendingTaskId = null
+      }
+    }
+
     let createdTask!: TaskData<T>
     try {
       await this.startPhase.track(
@@ -793,26 +803,29 @@ export class GenTaskTracker<T extends TaskType, R> {
           }
         })
       )
-    } finally {
-      if (this.startRunId === runId) {
-        this.startController = null
-        this.pendingTaskId = null
-      }
-    }
-    if (signal.aborted) {
-      const cancelled = signal.reason instanceof Cancelled ? signal.reason : new Cancelled('task cancelled')
-      this.startPhase.fail(cancelled)
-      throw cancelled
+    } catch (err) {
+      clearStartHandle()
+      // User-initiated cancellation returns to the initial state instead of surfacing as a failure.
+      if (err instanceof Cancelled && signal.aborted) this.startPhase.reset()
+      throw err
     }
 
     const replaceCurrent = this.isObservedFailed
     try {
       await commit(createdTask.id, replaceCurrent)
     } catch (err) {
+      clearStartHandle()
       await cancelTaskBestEffort(createdTask.id, this.store.apis)
       if (err instanceof Cancelled) this.startPhase.reset()
       else this.startPhase.fail(err)
       throw err
+    }
+    clearStartHandle()
+    if (signal.aborted) {
+      // Cancelled or disposed while `commit` was pending: cancel the created task instead of observing it.
+      await cancelTaskBestEffort(createdTask.id, this.store.apis)
+      if (this.startRunId === runId) this.startPhase.reset()
+      throw signal.reason instanceof Cancelled ? signal.reason : new Cancelled('task cancelled')
     }
     const completion = this.store.register(createdTask)
     this.observe(createdTask.id)

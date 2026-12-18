@@ -49,10 +49,11 @@ const {
     perspective: Perspective.Unspecified
   }),
   syncDraft: (gen, d) => {
-    d.description = gen.settings.description
-    d.facing = gen.settings.facing
-    d.artStyle = gen.settings.artStyle
-    d.perspective = gen.settings.perspective
+    const settings = gen.currentVersion?.settings ?? gen.settings
+    d.description = settings.description
+    d.facing = settings.facing
+    d.artStyle = settings.artStyle
+    d.perspective = settings.perspective
   },
   enrich: async (gen, sprite, d, signal) => {
     const enriched = await enrichCostumeSettings(

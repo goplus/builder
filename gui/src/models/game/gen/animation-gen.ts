@@ -144,6 +144,8 @@ export class AnimationGen extends Disposable {
   private enrichPhase: Phase<AnimationSettings>
   private taskTracker: GenTaskTracker<TaskType.GenerateAnimationVideo, File>
   private presetVideo: File | null = null
+  /** Trim range for a pre-supplied video before any version exists; versioned trims live on the versions. */
+  private draftFramesConfig: FramesConfig | null = null
   private extractFramesTask: Task<TaskType.ExtractVideoFrames> | null
   private finishPhase: Phase<Animation>
 
@@ -169,7 +171,7 @@ export class AnimationGen extends Disposable {
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich animation settings', zh: '丰富动画设置' })
     this.taskTracker = new GenTaskTracker(animationTaskStore, this.getSignal())
     this.presetVideo = inits.video ?? null
-    this.framesConfig = inits.framesConfig ?? null
+    this.draftFramesConfig = inits.framesConfig ?? null
     this.extractFramesTask = inits.extractFramesTask ?? null
     if (this.extractFramesTask != null) this.addDisposable(this.extractFramesTask)
     this.finishPhase =
@@ -218,6 +220,11 @@ export class AnimationGen extends Disposable {
     return this.versionHistory.index
   }
 
+  /** The currently selected version, or `null` when there are no versions. */
+  get currentVersion() {
+    return this.versionHistory.current
+  }
+
   /** Task ID of the currently selected version, or `null` when there is no version. */
   get currentTaskId() {
     return this.versionHistory.current?.taskId ?? null
@@ -234,15 +241,15 @@ export class AnimationGen extends Disposable {
     return this.taskTracker.isStartFailed ? this.versionIndex >= 0 : this.versionIndex > 0
   }
 
-  private applyVersion(version: AnimationGenVersion, withFramesConfig: boolean) {
+  // Version switching only moves the browsing cursor and resets transient state; the viewed
+  // version's settings, reference and frames config are read from the version itself, keeping
+  // version navigation out of the persisted draft fields.
+  private applyVersion() {
     this.taskTracker.resetStart()
     this.enrichPhase.reset()
     this.resetFinishState()
     this.resetExtractFramesTask()
     this.presetVideo = null
-    this.setSettings(version.settings)
-    this.referenceImageSelection = version.referenceImageSelection
-    this.framesConfig = withFramesConfig && version.framesConfig != null ? { ...version.framesConfig } : null
     this.taskTracker.observe(this.currentTaskId)
   }
 
@@ -253,29 +260,24 @@ export class AnimationGen extends Disposable {
       this.taskTracker.resetStart()
       return
     }
-    const version = this.versionHistory.previous()
-    if (version != null) this.applyVersion(version, true)
+    if (this.versionHistory.previous() != null) this.applyVersion()
   }
 
   /** Moves to the next generated version when available. */
   nextVersion() {
     if (this.busy) return
-    const version = this.versionHistory.next()
-    if (version != null) this.applyVersion(version, true)
-  }
-
-  /** Selects an existing version by index. */
-  selectVersion(index: number) {
-    if (this.busy) return
-    const version = this.versionHistory.select(index)
-    if (version != null) this.applyVersion(version, true)
+    if (this.versionHistory.next() != null) this.applyVersion()
   }
 
   /** Discards all generated versions and resets to the initial input of the first version. */
   discard() {
     if (this.busy) return
     const initial = this.versionHistory.discard()
-    if (initial != null) this.applyVersion(initial, false)
+    if (initial == null) return
+    this.setSettings(initial.settings)
+    this.referenceImageSelection = initial.referenceImageSelection
+    this.draftFramesConfig = null
+    this.applyVersion()
   }
 
   get enrichState() {
@@ -362,7 +364,7 @@ export class AnimationGen extends Disposable {
     if (this.finishState.status === 'running') {
       throw new Error('cannot regenerate video while extracting frames')
     }
-    const nextReference = input !== undefined ? input.referenceImageSelection : this.referenceImageSelection
+    const nextReference = input != null ? input.referenceImageSelection : this.referenceImageSelection
     if (nextReference?.type === 'local-image') validateReferenceImage(nextReference.file)
     const nextSettings: AnimationSettings = {
       ...this.settings,
@@ -379,7 +381,6 @@ export class AnimationGen extends Disposable {
           this.resetFinishState()
           this.resetExtractFramesTask()
           this.presetVideo = null
-          this.framesConfig = null
           if (input != null) {
             this.setSettings(input.settings)
             this.referenceImageSelection = nextReference
@@ -415,16 +416,18 @@ export class AnimationGen extends Disposable {
   get video(): File | null {
     return this.generateVideoState.status === 'finished' ? this.generateVideoState.result : null
   }
-  setVideo(video: File | null) {
-    this.presetVideo = video
+  /** Trim range for the currently selected version's video (or the pre-supplied video), or `null` when not trimmed yet. */
+  get framesConfig(): FramesConfig | null {
+    const current = this.versionHistory.current
+    return current != null ? current.framesConfig : this.draftFramesConfig
   }
-
-  framesConfig: FramesConfig | null
   setFramesConfig(config: FramesConfig | null) {
-    this.framesConfig = config
-    if (this.versionHistory.current != null) {
+    const current = this.versionHistory.current
+    if (current != null) {
       this.versionHistory.updateCurrent({ framesConfig: config == null ? null : { ...config } })
       if (this.result != null) this.resetFinishState()
+    } else {
+      this.draftFramesConfig = config
     }
   }
 
@@ -458,7 +461,7 @@ export class AnimationGen extends Disposable {
     this.extractFramesTask?.dispose()
     this.extractFramesTask = null
   }
-  async finish(id?: string, framesConfig: FramesConfig | null = this.framesConfig) {
+  async finish(id?: string | null, framesConfig: FramesConfig | null = this.framesConfig) {
     const video = this.video
     if (video == null) throw new Error('video not ready yet')
     if (framesConfig == null) throw new Error('frames config not set')
@@ -473,7 +476,7 @@ export class AnimationGen extends Disposable {
       const duration = framesConfig.duration > 0 ? Math.max(100, Math.floor(framesConfig.duration / 100) * 100) : 0
       await task.start({ videoUrl, ...framesConfig, duration })
       const { frameUrls } = await task.untilCompleted(reporter)
-      const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id)
+      const animation = await this.createAnimationFromFrames(frameUrls, framesConfig.duration, id ?? undefined)
       if (signal.aborted) {
         animation.dispose()
         signal.throwIfAborted()
@@ -539,7 +542,7 @@ export class AnimationGen extends Disposable {
       boundStates: this.boundStates.length > 0 ? this.boundStates : undefined,
       settings: this.settings,
       reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
-      framesConfig: this.framesConfig ?? undefined,
+      framesConfig: this.versionHistory.current == null ? this.draftFramesConfig ?? undefined : undefined,
       versionsSerialized,
       enrichPhaseSerialized: this.enrichPhase.export(),
       extractFramesTaskSerialized: includeFinishResult ? this.extractFramesTask?.export() : undefined,

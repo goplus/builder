@@ -12,6 +12,7 @@ type DraftGenTarget = {
   versionIndex: number
   currentTaskId: string | null
   versions: readonly unknown[]
+  currentVersion: { referenceImageSelection: ReferenceImageSelection } | null
   referenceImageSelection: ReferenceImageSelection
   enrichState: PhaseState<unknown>
   finishState: PhaseState<unknown>
@@ -50,7 +51,7 @@ export function useGenSettingsDraft<G extends DraftGenTarget, D extends { descri
     abortEnrich()
     const gen = options.gen()
     options.syncDraft(gen, draft)
-    referenceSelection.value = gen.referenceImageSelection
+    referenceSelection.value = gen.currentVersion?.referenceImageSelection ?? gen.referenceImageSelection
   }
 
   // Watch identity + version cursor rather than `gen` reference so unrelated Undo/Redo does not wipe form input.
@@ -61,6 +62,8 @@ export function useGenSettingsDraft<G extends DraftGenTarget, D extends { descri
   const handleEnrich = useMessageHandle(async () => {
     const gen = options.gen()
     await ensureSignedIn()
+    // The active generation may have changed while the sign-in dialog was open.
+    if (options.gen() !== gen) return
     const sprite = gen.sprite
     if (sprite == null) throw new Error('parent sprite expected')
     abortEnrich()
@@ -83,6 +86,8 @@ export function useGenSettingsDraft<G extends DraftGenTarget, D extends { descri
   const handleGenerate = useMessageHandle(async () => {
     const gen = options.gen()
     await ensureSignedIn()
+    // The active generation may have changed while the sign-in dialog was open.
+    if (options.gen() !== gen) return
     const input = {
       settings: { ...draft },
       referenceImageSelection: referenceSelection.value

@@ -112,7 +112,7 @@ describe('generation task persistence', () => {
         if (kind === 'costume' || kind === 'animation') {
           const savedAfterStart = saved
           expect(await toConfig(savedAfterStart)).toMatchObject({
-            versionsSerialized: { index: 0, items: [{ taskId }] }
+            versionsSerialized: { items: [{ taskId }] }
           })
           // Completing the task in the background must not mutate exported files or re-trigger saves.
           finishTask()

@@ -177,6 +177,11 @@ export class CostumeGen extends Disposable {
     return this.versionHistory.index
   }
 
+  /** The currently selected version, or `null` when there are no versions. */
+  get currentVersion() {
+    return this.versionHistory.current
+  }
+
   /** Task ID of the currently selected version, or `null` when there is no version. */
   get currentTaskId() {
     return this.versionHistory.current?.taskId ?? null
@@ -193,13 +198,14 @@ export class CostumeGen extends Disposable {
     return this.taskTracker.isStartFailed ? this.versionIndex >= 0 : this.versionIndex > 0
   }
 
-  private applyVersion(version: CostumeGenVersion) {
+  // Version switching only moves the browsing cursor and resets transient state; the viewed
+  // version's settings and reference are read from the version itself, keeping version
+  // navigation out of the persisted draft fields.
+  private applyVersion() {
     this.taskTracker.resetStart()
     this.enrichPhase.reset()
     this.resetFinishState()
     this.presetImage = null
-    this.setSettings(version.settings)
-    this.referenceImageSelection = version.referenceImageSelection
     this.taskTracker.observe(this.currentTaskId)
   }
 
@@ -210,29 +216,23 @@ export class CostumeGen extends Disposable {
       this.taskTracker.resetStart()
       return
     }
-    const version = this.versionHistory.previous()
-    if (version != null) this.applyVersion(version)
+    if (this.versionHistory.previous() != null) this.applyVersion()
   }
 
   /** Moves to the next generated version when available. */
   nextVersion() {
     if (this.busy) return
-    const version = this.versionHistory.next()
-    if (version != null) this.applyVersion(version)
-  }
-
-  /** Selects an existing version by index. */
-  selectVersion(index: number) {
-    if (this.busy) return
-    const version = this.versionHistory.select(index)
-    if (version != null) this.applyVersion(version)
+    if (this.versionHistory.next() != null) this.applyVersion()
   }
 
   /** Discards all generated versions and resets to the initial input of the first version. */
   discard() {
     if (this.busy) return
     const initial = this.versionHistory.discard()
-    if (initial != null) this.applyVersion(initial)
+    if (initial == null) return
+    this.setSettings(initial.settings)
+    this.referenceImageSelection = initial.referenceImageSelection
+    this.applyVersion()
   }
 
   get enrichState() {
@@ -314,7 +314,7 @@ export class CostumeGen extends Disposable {
     if (this.finishState.status === 'running') {
       throw new Error('cannot regenerate costume while saving')
     }
-    const nextReference = input !== undefined ? input.referenceImageSelection : this.referenceImageSelection
+    const nextReference = input != null ? input.referenceImageSelection : this.referenceImageSelection
     if (nextReference?.type === 'local-image') validateReferenceImage(nextReference.file)
     const nextSettings: CostumeSettings = {
       ...this.settings,
