@@ -1,16 +1,18 @@
 <template>
-  <UIError v-if="request == null" class="min-h-screen bg-grey-100">
-    {{ $t({ en: 'Unable to start sign-in', zh: '无法登录' }) }}
-    <template #sub-message>
-      {{
-        $t({
-          en: 'Missing OAuth request. Please restart sign-in from the app.',
-          zh: '缺少 OAuth 请求信息，请从应用内重新发起登录。'
-        })
-      }}
-    </template>
-  </UIError>
-  <SignIn v-else :request="request" />
+  <AccountLayout v-if="request == null" step="error">
+    <UIError class="min-h-50">
+      {{ $t({ en: 'Unable to start sign-in', zh: '无法登录' }) }}
+      <template #sub-message>
+        {{
+          $t({
+            en: 'Return to the app and sign in again.',
+            zh: '请回到应用重新登录。'
+          })
+        }}
+      </template>
+    </UIError>
+  </AccountLayout>
+  <SignIn v-else :key="JSON.stringify(request)" :request="request" />
 </template>
 
 <script setup lang="ts">
@@ -20,7 +22,8 @@ import { useRoute } from 'vue-router'
 import { normalizeLang, useI18n } from '@/utils/i18n'
 import { usePageTitle } from '@/utils/utils'
 import type { OAuthRequest } from '@/apis/account'
-import SignIn from '@/components/account/sign-in/SignIn.vue'
+import AccountLayout from '@/components/account/sign-in/AccountLayout.vue'
+import SignIn from '@/components/account/sign-in/SignInForm.vue'
 import { UIError } from '@/components/ui'
 
 const route = useRoute()

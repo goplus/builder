@@ -40,7 +40,7 @@ describe('PasswordSection', () => {
 
     await vi.advanceTimersByTimeAsync(60_000)
     expect(submitButton.attributes('disabled')).toBeUndefined()
-    expect(submitButton.text()).toBe('Sign In')
+    expect(submitButton.text()).toBe('Sign in')
 
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -71,6 +71,30 @@ describe('PasswordSection', () => {
     await flushPromises()
     expect(wrapper.emitted('submit')).toEqual([[{ username: 'alice', password: 'password' }]])
 
+    wrapper.unmount()
+  })
+
+  it('asks for just the password when verifying a known account', async () => {
+    const i18n = createI18n({ lang: 'zh' })
+    const wrapper = mount(PasswordSection, {
+      props: { verify: true, targetUsername: 'alice', isSubmitting: false, retryAfter: null },
+      global: { plugins: [i18n] }
+    })
+    expect(wrapper.findAll('input')).toHaveLength(1)
+    expect(wrapper.text()).toContain('@alice')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('submit')).toBeUndefined()
+    expect(wrapper.text()).toContain('请输入密码')
+    i18n.setLang('en')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Enter your password')
+    await wrapper.get('input').setValue('password')
+    await wrapper.get('button[aria-label="Show password"]').trigger('click')
+    expect(wrapper.get('input').attributes('type')).toBe('text')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.emitted('submit')).toEqual([[{ username: 'alice', password: 'password' }]])
     wrapper.unmount()
   })
 })

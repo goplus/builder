@@ -2,25 +2,25 @@
 import { computed, ref, watch } from 'vue'
 
 import type { PasswordSignInPayload } from '@/apis/account'
-import { UIForm, UIFormItem, UIFullWidthButton, UIIconTextInput, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormItem, UITextInput, useForm } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useInterval } from '@/utils/utils'
 
 import eyeIconUrl from './eye.svg'
 import eyeOffIconUrl from './eye-off.svg'
-import lockIconUrl from './lock.svg'
-import userIconUrl from './user.svg'
 
 const props = defineProps<{
   isSubmitting: boolean
   retryAfter: number | null
+  verify?: boolean
+  targetUsername?: string | null
 }>()
 
 const emit = defineEmits<{
   submit: [payload: PasswordSignInPayload]
 }>()
 
-const { t } = useI18n()
+const { lang, t } = useI18n()
 const showPassword = ref(false)
 const retrySecondsRemaining = ref(0)
 
@@ -44,20 +44,27 @@ const submitText = computed(() => {
       zh: `${countdown} 后重试`
     })
   }
+  if (props.verify) return t({ en: 'Verify', zh: '验证账号' })
   if (props.isSubmitting) return t({ en: 'Signing in…', zh: '登录中…' })
-  return t({ en: 'Sign In', zh: '立即登录' })
+  return t({ en: 'Sign in', zh: '登录' })
 })
 
 const form = useForm({
-  username: ['', validateUsername],
+  username: [props.targetUsername ?? '', validateUsername],
   password: ['', validatePassword]
+})
+
+watch(lang, () => {
+  for (const field of ['username', 'password'] as const) {
+    if (form.validated[field]?.hasError) form.validateWithPath(field)
+  }
 })
 
 function validateUsername(value: string) {
   const trimmedValue = value.trim()
   if (trimmedValue === '')
     return t({
-      en: 'Please enter username',
+      en: 'Enter your username',
       zh: '请输入用户名'
     })
   if (/\s/.test(value))
@@ -71,7 +78,7 @@ function validateUsername(value: string) {
 function validatePassword(value: string) {
   if (value === '')
     return t({
-      en: 'Please enter password',
+      en: 'Enter your password',
       zh: '请输入密码'
     })
   return ''
@@ -88,28 +95,47 @@ function handleSubmit() {
 </script>
 
 <template>
-  <UIForm :form="form" class="self-stretch flex flex-col items-center" @submit="handleSubmit">
-    <UIFormItem path="username" class="w-full [&+&]:mt-4">
-      <UIIconTextInput
-        v-model="form.value.username"
-        :placeholder="$t({ en: 'Username', zh: '用户名' })"
-        :icon-url="userIconUrl"
-      />
+  <div class="text-center">
+    <h1 class="m-0 text-2xl">
+      {{
+        verify
+          ? $t({ en: 'Verify with a password', zh: '使用密码验证' })
+          : $t({ en: 'Sign in with a password', zh: '使用密码登录' })
+      }}
+    </h1>
+    <p v-if="targetUsername" class="mt-2 text-text">@{{ targetUsername }}</p>
+  </div>
+  <UIForm :form="form" class="flex flex-col gap-4" @submit="handleSubmit">
+    <UIFormItem v-if="!targetUsername" path="username" :label="$t({ en: 'Username', zh: '用户名' })">
+      <UITextInput v-model:value="form.value.username" size="large" />
     </UIFormItem>
-
-    <UIFormItem path="password" class="w-full [&+&]:mt-4">
-      <UIIconTextInput
-        v-model="form.value.password"
-        :type="showPassword ? 'text' : 'password'"
-        :placeholder="$t({ en: 'Password', zh: '密码' })"
-        :icon-url="lockIconUrl"
-        :right-icon-url="showPassword ? eyeOffIconUrl : eyeIconUrl"
-        @right-icon-click="toggleShowPassword"
-      />
+    <UIFormItem path="password" class="mt-0!" :label="$t({ en: 'Password', zh: '密码' })">
+      <UITextInput v-model:value="form.value.password" size="large" :type="showPassword ? 'text' : 'password'">
+        <template #suffix>
+          <button
+            type="button"
+            data-ui-input-ignore-focus
+            class="grid size-8 cursor-pointer place-items-center border-none bg-transparent p-0"
+            :aria-label="
+              showPassword ? $t({ en: 'Hide password', zh: '隐藏密码' }) : $t({ en: 'Show password', zh: '显示密码' })
+            "
+            @mousedown.prevent
+            @click="toggleShowPassword"
+          >
+            <img :src="showPassword ? eyeOffIconUrl : eyeIconUrl" class="size-5" alt="" />
+          </button>
+        </template>
+      </UITextInput>
     </UIFormItem>
-
-    <UIFullWidthButton primary html-type="submit" class="mt-6" :disabled="isSubmitDisabled">
+    <UIButton
+      type="primary"
+      size="large"
+      html-type="submit"
+      class="mt-1 w-full px-2"
+      :disabled="isSubmitDisabled"
+      :loading="isSubmitting"
+    >
       {{ submitText }}
-    </UIFullWidthButton>
+    </UIButton>
   </UIForm>
 </template>
