@@ -26,6 +26,9 @@ export default defineConfig(({ mode }) => {
     'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
+  if (process.env.VERCEL_ENV === 'preview') {
+    input['account-preview'] = resolve('account-preview.html')
+  }
   if (mode === 'development') {
     // Open http://localhost:5173/src/apps/xbuilder/widgets/dev.html to test widgets during development.
     input['widget-dev'] = resolve('src/apps/xbuilder/widgets/dev.html')
@@ -109,7 +112,7 @@ export default defineConfig(({ mode }) => {
         input,
         output: {
           entryFileNames: (chunkInfo: { name: string }) => {
-            if (chunkInfo.name === 'main') {
+            if (chunkInfo.name === 'main' || chunkInfo.name === 'account-preview') {
               return 'assets/[name]-[hash].js'
             }
             return 'widgets/[name].js'

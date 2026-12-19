@@ -17,7 +17,7 @@ function clearPendingAuthorization(request: OAuthRequest) {
 </script>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import {
   buildIdentityProviderAuthorizeUrl,
@@ -34,19 +34,17 @@ import { useMessageHandle } from '@/utils/exception'
 import { composeQuery, useQuery } from '@/utils/query'
 
 import CurrentAccount from './CurrentAccount.vue'
-import logoUrl from './logo.svg'
+import AccountLayout from './AccountLayout.vue'
 import PasswordSection from './password-section/PasswordSection.vue'
-import ProviderButton from './provider-button/ProviderButton.vue'
+import SignInMethods from './SignInMethods.vue'
 
 const props = defineProps<{
   request: OAuthRequest
 }>()
 
 const showPasswordForm = ref(false)
-
-function handleSignInWithPassword() {
-  showPasswordForm.value = true
-}
+const secondary = ref(false)
+const domestic = import.meta.env.MODE === 'production-cn'
 
 const isRedirectingToApp = ref(false)
 
@@ -67,8 +65,8 @@ const sessionQuery = useQuery({
 const idpsQuery = useQuery({
   queryFn: () => getIdentityProviders(props.request),
   failureSummaryMessage: {
-    en: 'Failed to get identity providers',
-    zh: '获取身份提供商列表失败'
+    en: 'Couldn’t load sign-in methods',
+    zh: '无法加载登录方式'
   }
 })
 const {
@@ -78,8 +76,8 @@ const {
 } = useQuery({
   queryFn: (ctx) => Promise.all([composeQuery(ctx, sessionQuery), composeQuery(ctx, idpsQuery)]),
   failureSummaryMessage: {
-    en: 'Failed to initialize sign-in form',
-    zh: '初始化登录表单失败'
+    en: 'Couldn’t load sign-in',
+    zh: '无法加载登录页'
   }
 })
 
@@ -92,6 +90,7 @@ watch(sessionQuery.data, (session) => {
 const { fn: handleSwitchAccount, isLoading: isSwitchingAccount } = useMessageHandle(
   async () => {
     await revokeSession()
+    secondary.value = false
     showPasswordForm.value = false
     sessionQuery.refetch()
   },
@@ -121,73 +120,63 @@ const { fn: handleSignInWithPasswordSubmit, isLoading: isSubmittingSignInWithPas
   },
   { en: 'Failed to sign in', zh: '登录失败' }
 )
+
+const step = computed(() => {
+  if (isRedirectingToProvider.value || isRedirectingToApp.value) return 'redirect'
+  if (isInitializing.value) return 'loading'
+  if (initializationError.value != null) return 'error'
+  if (sessionQuery.data.value != null) return 'current'
+  if (showPasswordForm.value) return 'password'
+  return secondary.value ? 'other' : 'login'
+})
+
+function goBack() {
+  if (showPasswordForm.value) showPasswordForm.value = false
+  else secondary.value = false
+}
 </script>
 
 <template>
-  <div class="self-stretch">
+  <AccountLayout
+    :step="step"
+    :back="step === 'other' || step === 'password'"
+    :back-disabled="isSubmittingSignInWithPassword"
+    @back="goBack"
+  >
     <div
-      v-if="isInitializing || isRedirectingToProvider || isRedirectingToApp"
-      class="min-h-45 self-stretch flex flex-col items-center justify-center gap-6"
+      v-if="step === 'loading' || step === 'redirect'"
+      class="flex min-h-45 flex-col items-center justify-center gap-6"
+      role="status"
     >
       <UILoading />
-      <p class="m-0 text-grey-800">
-        <template v-if="isRedirectingToProvider || isRedirectingToApp">
-          {{ $t({ en: 'Redirecting…', zh: '正在跳转…' }) }}
-        </template>
-      </p>
+      <p v-if="step === 'redirect'" class="m-0 text-text">{{ $t({ en: 'Redirecting…', zh: '正在跳转…' }) }}</p>
     </div>
-
-    <UIError v-else-if="initializationError != null" class="mb-2 min-h-50 rounded-lg px-6" :retry="reinitialize">
+    <UIError v-else-if="initializationError != null" class="min-h-50" :retry="reinitialize">
       {{ $t(initializationError.userMessage) }}
     </UIError>
-
-    <template v-else>
-      <div class="mb-16 flex flex-col items-center">
-        <img :src="logoUrl" alt="XBuilder" class="w-18 mb-3" />
-        <h2 class="m-0 text-title text-[24px]/7 font-semibold">XBuilder</h2>
-      </div>
-
-      <CurrentAccount
-        v-if="sessionQuery.data.value != null"
-        :session="sessionQuery.data.value"
-        :switching="isSwitchingAccount"
-        @continue="completeSignInWithCurrentAccount"
-        @switch-account="handleSwitchAccount"
-      />
-
-      <div v-else-if="!showPasswordForm" class="self-stretch flex flex-col items-center gap-5">
-        <ProviderButton
-          v-for="(provider, index) in idpsQuery.data.value ?? []"
-          :key="provider.name"
-          :provider="provider"
-          :primary="index === 0"
-          :disabled="isSwitchingAccount || isSubmittingSignInWithPassword"
-          @click="handleSignInWithProvider(provider)"
-        />
-        <a
-          class="mt-2 inline-flex items-center gap-1 text-lg/6 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
-          href="#"
-          @click.prevent="handleSignInWithPassword"
-        >
-          {{ $t({ en: 'Sign in with username and password', zh: '用户名密码登录' }) }}
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path
-              d="M6.33325 4L10.3333 8L6.33325 12"
-              stroke="currentColor"
-              stroke-width="1.07"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </a>
-      </div>
-
-      <PasswordSection
-        v-else
-        :is-submitting="isSubmittingSignInWithPassword"
-        :retry-after="passwordSignInRetryAfter"
-        @submit="handleSignInWithPasswordSubmit"
-      />
-    </template>
-  </div>
+    <CurrentAccount
+      v-else-if="sessionQuery.data.value != null"
+      :user="sessionQuery.data.value.user"
+      :switching="isSwitchingAccount"
+      sign-out-on-switch
+      @continue="completeSignInWithCurrentAccount"
+      @switch-account="handleSwitchAccount"
+    />
+    <PasswordSection
+      v-else-if="showPasswordForm"
+      :is-submitting="isSubmittingSignInWithPassword"
+      :retry-after="passwordSignInRetryAfter"
+      @submit="handleSignInWithPasswordSubmit"
+    />
+    <SignInMethods
+      v-else
+      :secondary="secondary"
+      :providers="idpsQuery.data.value ?? []"
+      :domestic="domestic"
+      :disabled="isSwitchingAccount"
+      @more="secondary = true"
+      @provider="handleSignInWithProvider"
+      @password="showPasswordForm = true"
+    />
+  </AccountLayout>
 </template>
