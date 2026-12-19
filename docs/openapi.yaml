@@ -9173,8 +9173,8 @@ components:
           type: string
           enum:
             - game
-            - guided-course
-            - playground-course
+            - guided-lesson
+            - playground-lesson
           examples:
             - game
         displayName:
@@ -9668,7 +9668,7 @@ components:
         kind:
           description: |
             The course kind is immutable. Every lesson must have the matching project type.
-            `guided` requires `guided-course` and `playground` requires `playground-course`.
+            `guided` requires `guided-lesson` and `playground` requires `playground-lesson`.
           $ref: "#/components/schemas/CourseKind"
         title:
           description: Title of the tutorial course.

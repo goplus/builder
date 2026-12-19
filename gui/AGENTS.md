@@ -50,6 +50,10 @@ Keep import statements in order:
 2. Internal libraries: from base to specific, e.g., from `utils` to `models` to `components`
 3. Local files: relative paths starting with `./` or `../`
 
+### Component Initialization
+
+For asynchronous component state and cross-component readiness, see [Initializing GUI components with queries](../docs/develop/gui-component-initialization.md).
+
 ### Progress Reporting
 
 * Use `src/utils/progress.ts` to construct, pass, and consume progress.
@@ -124,7 +128,7 @@ When working with backend unique string identifiers such as `username`, project 
 
 * Use `describe` to group related tests.
 * Check `src/utils/test.ts` for general utility functions.
-* Check `src/models/project/index.test.ts` for examples of constructing mock `Project` instances.
+* Use `MockProject` from `src/models/common/test.ts` for project models and `makeProject` from `src/apis/project-test.ts` for project API data.
 * If test cases fail due to minor issues, fix them in the source code.
 * If test cases fail due to complex reasons, leave the test case unchanged and add a comment explaining the issue.
 * When running test cases, use the `--run` option to disable watch mode and get notified when tests finish. For example: `pnpm run test -- --run src/components/editor/common/editing.test.ts` or `pnpm exec vitest --run src/components/editor/common/editing.test.ts` runs tests in `editing.test.ts` in non-watch mode.

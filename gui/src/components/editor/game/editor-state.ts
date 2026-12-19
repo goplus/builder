@@ -1,4 +1,5 @@
-import { ref, shallowRef, watch, type WatchSource } from 'vue'
+import { isEqual } from 'lodash'
+import { ref, shallowRef, watch } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
@@ -11,11 +12,10 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import * as editing from '../common/editing'
+import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
 import { History } from '../common/history'
 import { GenState } from './gen'
 
@@ -41,21 +41,13 @@ export enum EditMode {
 export class EditorState extends Disposable {
   constructor(
     readonly project: GameProject,
-    isOnline: WatchSource<boolean>,
-    signedIn: Pick<SignedIn, 'username'>,
-    cloudHelpers: editing.CloudHelpers,
-    localCache: editing.ILocalCache,
-    /**
-     * Where edits are recorded for undo and redo; a history of `project` alone by default. Pass one when the project
-     * is part of something larger, so that its edits and those of the rest are undone in one order.
-     */
-    history?: History
+    readonly editing: Editing,
+    /** Records the game itself or the whole course when the game is embedded in a course editor. */
+    readonly history: History
   ) {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
-    this.history = history ?? new History(project)
     this.addDisposable((this.genState = new GenState()))
-    this.addDisposable((this.editing = new editing.Editing(project, cloudHelpers, localCache, isOnline, signedIn)))
     this.addDisposable(
       (this.stageState = new StageEditorState(
         () => project.stage,
@@ -79,16 +71,7 @@ export class EditorState extends Disposable {
   }
 
   runtime: Runtime
-  /**
-   * NOTE: This is a history of `project` alone, with one exception: the Course Editor passes the course's history,
-   * so that edits of the embedded project and of the rest of the course are undone in one order. There it records
-   * and restores the whole course, not just `project`.
-   * TODO: Make the history (or the editor state) independent of spx, see
-   * https://github.com/goplus/builder/pull/3494#discussion_r4237184023
-   */
-  history: History
-  genState: GenState
-  editing: editing.Editing
+  readonly genState: GenState
   stageState: StageEditorState
   spriteState: SpriteEditorState | null = null
 
@@ -348,8 +331,9 @@ export class EditorState extends Disposable {
       watch(
         () => [this.selected, this.selectedEditMode],
         (_, __, onCleanup) => {
-          // If `selected` or `selectedEditMode` changes, push new route
-          router.push(this.getRoute())
+          // Avoid cancelling a pending navigation when the selection already matches the current path.
+          const path = this.getRoute()
+          if (!isEqual(path, router.currentPath.value)) void router.push(path)
           onCleanup(
             watch(
               () => this.getRoute(),
@@ -361,5 +345,15 @@ export class EditorState extends Disposable {
         { immediate: true }
       )
     )
+  }
+}
+
+export function useCreateGameEditorState(localCache?: ILocalCache) {
+  const createEditing = useCreateEditing(localCache)
+  return (project: GameProject, history = new History(project)) => {
+    const editing = createEditing(project)
+    const state = new EditorState(project, editing, history)
+    state.addDisposable(editing)
+    return state
   }
 }

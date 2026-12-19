@@ -1,18 +1,25 @@
 <script lang="ts" setup>
-import type { Course } from '@/apis/course'
+import { computed } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { useAsyncComputed } from '@/utils/utils'
+import { Visibility, type ProjectData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { UIImg } from '@/components/ui'
+import { UIIcon, UIImg } from '@/components/ui'
 import { courseItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  course: Course
+  course: ProjectData
 }>()
 
+const { t } = useI18n()
+const isPublic = computed(() => props.course.visibility === Visibility.Public)
+const visibilityLabel = computed(() => t(isPublic.value ? { en: 'Public', zh: '公开' } : { en: 'Private', zh: '私有' }))
+
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
-  if (props.course.thumbnail == null) return null
-  const file = await createFileWithUniversalUrl(props.course.thumbnail)
+  const thumbnail = props.course.thumbnail
+  if (thumbnail == null || thumbnail === '') return null
+  const file = createFileWithUniversalUrl(thumbnail)
   return file.url(onCleanup)
 })
 </script>
@@ -24,13 +31,21 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
   >
     <UIImg class="flex-auto w-full" :src="thumbnailUrl" size="cover" />
     <div class="relative h-14 w-full flex-none">
-      <div class="absolute bottom-0 w-full bg-grey-100 p-4 text-lg text-title">
+      <div class="absolute bottom-0 flex w-full items-center gap-1 bg-grey-100 p-4 text-lg text-title">
         <div
-          class="overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
-          :title="course.title"
+          class="min-w-0 overflow-hidden whitespace-nowrap text-ellipsis group-hover:whitespace-normal group-hover:line-clamp-2"
+          :title="course.displayName"
         >
-          {{ course.title }}
+          {{ course.displayName }}
         </div>
+        <UIIcon
+          :type="isPublic ? 'statePublic' : 'statePrivate'"
+          class="shrink-0 rounded-full p-0.5 text-white"
+          :class="isPublic ? 'bg-blue-main' : 'bg-yellow-main'"
+          role="img"
+          :aria-label="visibilityLabel"
+          :title="visibilityLabel"
+        />
       </div>
     </div>
     <div class="action-section absolute top-2 right-2">

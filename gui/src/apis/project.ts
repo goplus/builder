@@ -16,13 +16,13 @@ export enum ProjectType {
   /** 2D game project based on spx. */
   Game = 'game',
   /** Copilot guides learners step by step through tasks in the XBuilder UI. */
-  GuidedCourse = 'guided-course',
+  GuidedLesson = 'guided-lesson',
   /** Course code sets goals that learners work toward by editing the course project. */
-  PlaygroundCourse = 'playground-course'
+  PlaygroundLesson = 'playground-lesson'
 }
 
 export function isSupportedProjectType(type: string | null | undefined): boolean {
-  return type === ProjectType.Game || type === ProjectType.GuidedCourse || type === ProjectType.PlaygroundCourse
+  return type === ProjectType.Game || type === ProjectType.GuidedLesson || type === ProjectType.PlaygroundLesson
 }
 
 /** Source of extra settings of the project. */
@@ -98,7 +98,8 @@ export type AddProjectByRemixParams = Prettify<
 >
 
 export type AddProjectParams = Prettify<
-  Pick<ProjectData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> & Partial<Pick<ProjectData, 'displayName'>>
+  Pick<ProjectData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> &
+    Partial<Pick<ProjectData, 'displayName' | 'description' | 'instructions' | 'extraSettings'>>
 >
 
 export function addProject(params: AddProjectParams | AddProjectByRemixParams, signal?: AbortSignal) {

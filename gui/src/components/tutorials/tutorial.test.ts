@@ -1,61 +1,18 @@
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { GuidedCourse, PlaygroundCourse } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
 import { Cancelled } from '@/utils/exception'
 
-import type { CurrentCourse as GuidedCurrentCourse } from './guided/guided-tutorial'
-import { Tutorial } from './tutorial'
+import { CourseState, Tutorial, type CourseIdentifier } from './tutorial'
 
-function makeSeries(courseIDs = ['course-1']): CourseSeries {
-  return {
-    id: 'series-1',
-    owner: 'owner',
-    kind: 'guided',
-    title: 'Series',
-    thumbnail: '',
-    description: '',
-    courseIDs,
-    units: [],
-    order: 1,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z'
-  }
-}
-
-function makeGuidedCourse(): GuidedCourse {
-  return {
-    id: 'course-1',
-    owner: 'owner',
-    kind: 'guided',
-    title: 'Guided',
-    thumbnail: '',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-    content: { entrypoint: '/tutorials', prompt: 'Learn Builder' }
-  }
-}
-
-function makePlaygroundCourse(): PlaygroundCourse {
-  return {
-    id: 'course-1',
-    owner: 'owner',
-    kind: 'playground',
-    title: 'Playground',
-    thumbnail: '',
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-01T00:00:00Z',
-    content: {}
-  }
-}
+const course = { owner: 'owner', name: 'lesson', seriesID: 'series-1' }
 
 function makeControllers() {
   return {
     guided: {
-      currentCourse: null as GuidedCurrentCourse | null,
-      enterCourse: vi.fn().mockResolvedValue(undefined),
+      currentCourse: null as CourseIdentifier | null,
       endCurrentCourse: vi.fn(),
+      enterCourse: vi.fn(),
       isCurrentCourseInInitialState: vi.fn().mockReturnValue(true)
     },
     router: { push: vi.fn().mockResolvedValue(undefined), replace: vi.fn().mockResolvedValue(undefined) }
@@ -64,70 +21,36 @@ function makeControllers() {
 
 describe('Tutorial', () => {
   it('opens the Start page without entering the course', async () => {
-    const course = makeGuidedCourse()
-    const series = makeSeries()
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
 
-    await tutorial.startCourse(series.id, course.id)
+    await tutorial.startCourse(course)
 
-    expect(router.push).toHaveBeenCalledWith('/course/series-1/course-1/start')
-    expect(guided.enterCourse).not.toHaveBeenCalled()
+    expect(router.push).toHaveBeenCalledWith('/project/owner/lesson/start?series=series-1')
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
   })
 
   it('replaces the Start route when restarting the current course', async () => {
-    const course = makePlaygroundCourse()
-    const series = makeSeries()
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted(course.id, series.id)
+    tutorial.notifyPlaygroundCourseStarted(course)
 
-    await tutorial.startCourse(series.id, course.id)
+    await tutorial.startCourse(course)
 
-    expect(router.replace).toHaveBeenCalledWith('/course/series-1/course-1/start')
+    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?series=series-1')
     expect(router.push).not.toHaveBeenCalled()
-    expect(tutorial.currentCourse?.id).toBe(course.id)
+    expect(tutorial.currentCourse).toEqual({ ...course, kind: 'playground', state: 'in-progress' })
   })
 
   it('replaces the Start route when restarting a Guided Course', async () => {
-    const course = makeGuidedCourse()
-    const series = makeSeries()
     const { guided, router } = makeControllers()
-    guided.currentCourse = { id: course.id, seriesID: series.id }
+    guided.currentCourse = course
     const tutorial = new Tutorial(guided, router)
 
-    await tutorial.startCourse(series.id, course.id)
+    await tutorial.startCourse(course)
 
-    expect(router.replace).toHaveBeenCalledWith('/course/series-1/course-1/start')
+    expect(router.replace).toHaveBeenCalledWith('/project/owner/lesson/start?series=series-1')
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
-  })
-
-  it('enters a Guided Course from the Start page', async () => {
-    const course = makeGuidedCourse()
-    const series = makeSeries()
-    const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
-
-    await tutorial.enterCourse(course, series)
-
-    expect(guided.enterCourse).toHaveBeenCalledWith(course, series)
-    expect(guided.endCurrentCourse).toHaveBeenCalledOnce()
-    expect(guided.endCurrentCourse.mock.invocationCallOrder[0]).toBeLessThan(
-      guided.enterCourse.mock.invocationCallOrder[0]
-    )
-  })
-
-  it('enters a Playground Course and replaces the Start page', async () => {
-    const course = makePlaygroundCourse()
-    const series = makeSeries()
-    const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
-
-    await tutorial.enterCourse(course, series)
-
-    expect(router.replace).toHaveBeenCalledWith('/course/series-1/course-1/playground')
-    expect(guided.enterCourse).not.toHaveBeenCalled()
   })
 
   it('reports a cancelled navigation without ending the current course', async () => {
@@ -135,7 +58,7 @@ describe('Tutorial', () => {
       history: createMemoryHistory(),
       routes: [
         { path: '/', component: {} },
-        { path: '/course/:series/:course/start', component: {} }
+        { path: '/project/:owner/:name/start', component: {} }
       ]
     })
     await router.push('/')
@@ -143,33 +66,33 @@ describe('Tutorial', () => {
     const { guided } = makeControllers()
     const tutorial = new Tutorial(guided, router)
 
-    await expect(tutorial.startCourse('series-1', 'course-1')).rejects.toBeInstanceOf(Cancelled)
+    await expect(tutorial.startCourse(course)).rejects.toBeInstanceOf(Cancelled)
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
   })
 
   it('exits an active Playground Course to its Course Series', async () => {
-    const series = makeSeries()
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted(makePlaygroundCourse().id, series.id)
+    tutorial.notifyPlaygroundCourseStarted(course)
 
     await tutorial.endCurrentCourse()
 
     expect(guided.endCurrentCourse).not.toHaveBeenCalled()
-    expect(router.push).toHaveBeenCalledWith('/course-series/series-1#course-course-1')
+    expect(router.push).toHaveBeenCalledWith('/course-series/series-1#course-owner/lesson')
   })
 
-  it('rejects a Course outside the requested Series', async () => {
-    const course = makeGuidedCourse()
-    const series = makeSeries(['another-course'])
+  it('replaces Guided learning with a Playground and preserves its series routes', async () => {
     const { guided, router } = makeControllers()
+    guided.currentCourse = course
     const tutorial = new Tutorial(guided, router)
-
-    await expect(tutorial.enterCourse(course, series)).rejects.toThrow(
-      `course ${course.id} is not in series ${series.id}`
-    )
-    expect(guided.enterCourse).not.toHaveBeenCalled()
-    expect(router.replace).not.toHaveBeenCalled()
+    const project = { owner: 'alice', name: 'lesson', seriesID: 'series-2' }
+    tutorial.notifyPlaygroundCourseStarted(project)
+    expect(guided.endCurrentCourse).toHaveBeenCalledOnce()
+    expect(tutorial.currentCourse).toMatchObject({ ...project, kind: 'playground' })
+    await tutorial.startCourse(project)
+    expect(router.replace).toHaveBeenCalledWith('/project/alice/lesson/start?series=series-2')
+    await tutorial.endCurrentCourse()
+    expect(router.push).toHaveBeenCalledWith('/course-series/series-2#course-alice/lesson')
   })
 })
 
@@ -179,7 +102,7 @@ describe('Tutorial initial state', () => {
     const tutorial = new Tutorial(guided, router)
     expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
 
-    guided.currentCourse = { id: 'course-1', seriesID: 'series-1' }
+    guided.currentCourse = course
     guided.isCurrentCourseInInitialState.mockReturnValue(false)
     expect(tutorial.isCurrentCourseInInitialState()).toBe(false)
     guided.isCurrentCourseInInitialState.mockReturnValue(true)
@@ -189,19 +112,26 @@ describe('Tutorial initial state', () => {
   it('has progress once the current Playground Course reports it, until the course starts again', () => {
     const { guided, router } = makeControllers()
     const tutorial = new Tutorial(guided, router)
-    tutorial.notifyPlaygroundCourseStarted('course-1', 'series-1')
+    tutorial.notifyPlaygroundCourseStarted(course)
     expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
 
-    tutorial.notifyPlaygroundCourseProgressed('course-2')
+    tutorial.notifyPlaygroundCourseProgressed({ ...course, owner: 'other-owner' })
+    tutorial.notifyPlaygroundCourseCompleted({ ...course, name: 'other-lesson' })
+    tutorial.notifyPlaygroundCourseEnded({ ...course, name: 'other-lesson' })
+    expect(tutorial.currentCourse).toMatchObject({ ...course, state: CourseState.InProgress })
     expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
-    tutorial.notifyPlaygroundCourseProgressed('course-1')
+
+    const sameProject = { ...course, seriesID: 'other-series' }
+    tutorial.notifyPlaygroundCourseProgressed(sameProject)
     expect(tutorial.isCurrentCourseInInitialState()).toBe(false)
-    tutorial.notifyPlaygroundCourseCompleted('course-1')
+    tutorial.notifyPlaygroundCourseCompleted(sameProject)
+    expect(tutorial.currentCourse).toMatchObject({ ...course, state: CourseState.Completed })
     expect(tutorial.isCurrentCourseInInitialState()).toBe(false)
     expect(guided.isCurrentCourseInInitialState).not.toHaveBeenCalled()
 
-    tutorial.notifyPlaygroundCourseEnded('course-1')
-    tutorial.notifyPlaygroundCourseStarted('course-1', 'series-1')
+    tutorial.notifyPlaygroundCourseEnded(sameProject)
+    expect(tutorial.currentCourse).toBeNull()
+    tutorial.notifyPlaygroundCourseStarted(course)
     expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
   })
 })

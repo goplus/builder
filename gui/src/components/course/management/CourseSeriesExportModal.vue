@@ -28,8 +28,8 @@ const failure = shallowRef<LocaleMessage | null>(null)
 const ctrl = new AbortController()
 
 const stepLabels: Array<{ step: CourseSeriesFileStep; label: LocaleMessage }> = [
-  { step: 'read', label: { en: 'Read the courses', zh: '读取课程' } },
-  { step: 'download', label: { en: 'Download the course files', zh: '下载课程文件' } },
+  { step: 'read', label: { en: 'Read the series', zh: '读取课程系列' } },
+  { step: 'download', label: { en: 'Prepare the project files', zh: '准备项目文件' } },
   { step: 'pack', label: { en: 'Pack the file', zh: '打包文件' } }
 ]
 

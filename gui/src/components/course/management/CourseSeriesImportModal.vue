@@ -7,24 +7,17 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, DefaultException, Exception } from '@/utils/exception'
-import type { CourseSeries } from '@/apis/course-series'
-import { useDeleteCourse } from '@/stores/course'
-import { useUpdateCourseSeries } from '@/stores/course-series'
+import { getCourseSeries, listAllCourseSeriesCourses, type CourseSeries } from '@/apis/course-series'
+import { useCourseChangesInSeries, type SeriesWithCourses } from '@/stores/course-series'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UIModal } from '@/components/ui'
+import { UIButton, UICheckbox, UIModal } from '@/components/ui'
 import CourseSeriesFileSteps, { type StepStatus } from './CourseSeriesFileSteps.vue'
 import {
-  CourseSeriesFileProblems,
-  CourseSeriesImportNotUndone,
-  importCourseSeriesFileContent,
-  inspectCourseSeriesFileContent,
+  importCourseSeriesFile,
   readCourseSeriesFile,
-  type CourseSeriesFileContent,
-  type CourseSeriesFileImportInspection,
-  type CourseSeriesFileProblem,
   type CourseSeriesFileProgress,
   type CourseSeriesFileStep,
-  type CourseSeriesImportResult
+  type SeriesArchive
 } from './course-series-file'
 import { courseKindNames } from './kind'
 
@@ -39,23 +32,26 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [result: CourseSeriesImportResult]
+  resolved: [result: CourseSeries]
 }>()
 
 const i18n = useI18n()
 const signedIn = useSignedIn()
-const updateCourseSeries = useUpdateCourseSeries()
-const deleteCourse = useDeleteCourse()
+const { invalidateCourses } = useCourseChangesInSeries()
 
 type Phase = 'reading' | 'confirming' | 'importing' | 'done' | 'cancelled' | 'failed'
 const phase = ref<Phase>('reading')
-const progress = shallowRef<CourseSeriesFileProgress | null>(null)
-const inspection = shallowRef<CourseSeriesFileImportInspection | null>(null)
-const result = shallowRef<CourseSeriesImportResult | null>(null)
-const failure = shallowRef<{ message: LocaleMessage; problems: CourseSeriesFileProblem[] } | null>(null)
+const progress = shallowRef<CourseSeriesFileProgress>({ step: 'read', done: 0, total: 0, files: null })
+const prepared = shallowRef<{
+  archive: SeriesArchive
+  target: SeriesWithCourses | null
+} | null>(null)
+const archive = computed(() => prepared.value?.archive ?? null)
+const target = computed(() => prepared.value?.target ?? null)
+const result = shallowRef<CourseSeries | null>(null)
+const message = shallowRef<LocaleMessage | null>(null)
 const cancelling = ref(false)
-const importStarted = ref(false)
-let content: CourseSeriesFileContent | null = null
+const createReleases = ref(false)
 const ctrl = new AbortController()
 
 const running = computed(() => phase.value === 'reading' || phase.value === 'importing')
@@ -63,14 +59,13 @@ const running = computed(() => phase.value === 'reading' || phase.value === 'imp
 const canCancel = computed(
   () =>
     !cancelling.value &&
-    (phase.value === 'reading' ||
-      (phase.value === 'importing' && (progress.value?.step === 'upload' || progress.value?.step == null)))
+    (phase.value === 'reading' || (phase.value === 'importing' && progress.value.step === 'upload'))
 )
 
 const stepLabels: Record<CourseSeriesFileStep, LocaleMessage> = {
   read: { en: 'Read the file', zh: '读取文件' },
   check: { en: 'Check the courses', zh: '检查课程' },
-  upload: { en: 'Upload and create the courses', zh: '上传并创建课程' },
+  upload: { en: 'Upload and create the projects', zh: '上传并创建项目' },
   commit: { en: 'Update the course series', zh: '更新课程系列' },
   cleanup: { en: 'Delete the old courses', zh: '删除原有课程' },
   undo: { en: 'Undo what was written', zh: '撤销已写入的内容' },
@@ -80,23 +75,21 @@ const stepLabels: Record<CourseSeriesFileStep, LocaleMessage> = {
 
 /** The step under way when the import failed or was cancelled, before any undoing. */
 const interrupted = ref<CourseSeriesFileStep | null>(null)
-/** Whether undoing left something it could not undo. */
-const notUndone = ref(false)
 
 const steps = computed(() => {
   const keys: CourseSeriesFileStep[] = ['read', 'check']
-  if (importStarted.value) {
+  if (archive.value != null && phase.value !== 'confirming') {
     keys.push('upload')
-    if (progress.value?.step === 'undo' || (cancelling.value && phase.value === 'importing')) {
+    if (progress.value.step === 'undo' || (cancelling.value && phase.value === 'importing')) {
       // A commit found not to have taken is undone too, and stays listed as the step that failed.
       if (interrupted.value === 'commit') keys.push('commit')
       keys.push('undo')
     } else {
       keys.push('commit')
-      if (props.courseSeries != null && props.courseSeries.courseIDs.length > 0) keys.push('cleanup')
+      if (target.value != null && target.value.courses.length > 0) keys.push('cleanup')
     }
   }
-  const current = interrupted.value ?? progress.value?.step ?? 'read'
+  const current = interrupted.value ?? progress.value.step
   const currentIndex = keys.indexOf(current)
   return keys.map((step, index) => ({ step, label: stepLabels[step], status: statusOf(step, index, currentIndex) }))
 })
@@ -104,59 +97,55 @@ const steps = computed(() => {
 function statusOf(step: CourseSeriesFileStep, index: number, currentIndex: number): StepStatus {
   if (phase.value === 'done' || phase.value === 'confirming') return 'done'
   if (step === 'undo') {
-    if (phase.value === 'importing') return 'running'
-    return notUndone.value ? 'failed' : 'done'
+    if (progress.value.step === 'undo' && progress.value.done === 1) return 'done'
+    return phase.value === 'failed' ? 'failed' : 'running'
   }
   if (index < currentIndex) return 'done'
   if (index > currentIndex) return 'pending'
-  if (interrupted.value == null) return 'running'
-  return cancelling.value ? 'stopped' : 'failed'
+  if (cancelling.value) return 'stopped'
+  return phase.value === 'failed' || interrupted.value != null ? 'failed' : 'running'
 }
 
 function handleProgress(p: CourseSeriesFileProgress) {
-  if (p.step === 'undo' && interrupted.value == null) interrupted.value = progress.value?.step ?? 'upload'
+  if (p.step === 'undo' && interrupted.value == null) interrupted.value = progress.value.step
   progress.value = p
 }
 
-function getSignedInUsername() {
-  const username = signedIn.username
-  if (username == null) throw new DefaultException({ en: 'Please sign in first', zh: '请先登录' })
-  return username
-}
-
 function fail(e: unknown) {
-  interrupted.value ??= progress.value?.step ?? 'read'
-  if (e instanceof CourseSeriesImportNotUndone) notUndone.value = true
-  if (e instanceof Cancelled) {
-    phase.value = 'cancelled'
-    return
-  }
-  if (e instanceof CourseSeriesFileProblems) {
-    failure.value = { message: e.userMessage, problems: e.problems }
-  } else if (e instanceof Exception && e.userMessage != null) {
-    failure.value = { message: e.userMessage, problems: [] }
+  if (e instanceof Exception && e.userMessage != null) {
+    message.value = e.userMessage
   } else {
     capture(e, 'failed to import course series file')
-    failure.value = {
-      message: { en: 'Failed to import the course series file', zh: '导入课程系列文件失败' },
-      problems: []
-    }
+    message.value = { en: 'Failed to import the course series file', zh: '导入课程系列文件失败' }
   }
   phase.value = 'failed'
 }
 
 onMounted(async () => {
   try {
-    content = await readCourseSeriesFile(props.file, props.courseSeries, {
-      signal: ctrl.signal,
-      onProgress: handleProgress
-    })
-    inspection.value = await inspectCourseSeriesFileContent(
-      content,
-      props.courseSeries,
-      getSignedInUsername(),
-      ctrl.signal
-    )
+    const { signal } = ctrl
+    const content = await readCourseSeriesFile(props.file, { signal, onProgress: handleProgress })
+    signal.throwIfAborted()
+    const courseSeries = props.courseSeries
+    if (courseSeries != null) {
+      handleProgress({ step: 'check', done: 0, total: 0, files: null })
+      const [series, courses] = await Promise.all([
+        getCourseSeries(courseSeries.id, signal),
+        listAllCourseSeriesCourses(courseSeries.id, signal)
+      ])
+      signal.throwIfAborted()
+      if (series.kind !== content.series.kind) {
+        const from = courseKindNames[content.series.kind]
+        const to = courseKindNames[series.kind]
+        throw new DefaultException({
+          en: `A ${from.en} series file cannot replace a ${to.en} series.`,
+          zh: `${from.zh}课程系列文件无法替换${to.zh}课程系列。`
+        })
+      }
+      prepared.value = { archive: content, target: { series, courses } }
+    } else {
+      prepared.value = { archive: content, target: null }
+    }
     phase.value = 'confirming'
   } catch (e) {
     if (e instanceof Cancelled) return // Closed by the author
@@ -165,27 +154,44 @@ onMounted(async () => {
 })
 
 async function handleImport() {
-  if (content == null) return
-  importStarted.value = true
+  const data = prepared.value
+  if (phase.value !== 'confirming' || data == null) return
+  const owner = signedIn.username
+  if (owner == null) {
+    fail(new DefaultException({ en: 'Please sign in first', zh: '请先登录' }))
+    return
+  }
   phase.value = 'importing'
-  progress.value = null
-  const target =
-    props.courseSeries == null
-      ? { newSeriesOrder: props.newSeriesOrder }
-      : { courseSeries: props.courseSeries, writes: { updateCourseSeries, deleteCourse } }
+  progress.value = { step: 'upload', done: 0, total: 0, files: null }
   try {
-    result.value = await importCourseSeriesFileContent(content, target, getSignedInUsername(), {
+    const { series, retainedProjects } = await importCourseSeriesFile(data.archive, {
+      owner,
+      target: data.target,
+      newSeriesOrder: props.newSeriesOrder,
+      createReleases: createReleases.value,
       signal: ctrl.signal,
       onProgress: handleProgress
     })
+    result.value = series
+    if (retainedProjects.length > 0) {
+      message.value = {
+        en: `These old projects could not be removed: ${retainedProjects.join(', ')}.`,
+        zh: `以下旧项目未能删除：${retainedProjects.join('、')}。`
+      }
+    }
     phase.value = 'done'
   } catch (e) {
-    fail(e)
+    if (ctrl.signal.aborted && e === ctrl.signal.reason) {
+      phase.value = 'cancelled'
+    } else fail(e)
+  } finally {
+    if (data.target != null) invalidateCourses(data.target.series.id)
   }
 }
 
 function handleCancel() {
   if (phase.value === 'importing') {
+    if (!canCancel.value) return
     // The import stops and undoes what it wrote; the dialog stays to tell how that went.
     cancelling.value = true
     ctrl.abort(new Cancelled('import cancelled'))
@@ -210,62 +216,51 @@ onUnmounted(() => {
   if (running.value) ctrl.abort(new Cancelled('import dialog closed'))
 })
 
-const title = computed(() =>
-  props.courseSeries == null
+const title = computed(() => {
+  const courseSeries = target.value?.series ?? props.courseSeries
+  return courseSeries == null
     ? i18n.t({ en: 'Import as a new course series', zh: '导入为新的课程系列' })
-    : i18n.t({ en: `Import into "${props.courseSeries.title}"`, zh: `导入到“${props.courseSeries.title}”` })
-)
-
-function formatNames(names: string[]): LocaleMessage {
-  const shown = names.slice(0, 8).map((name) => `"${name}"`)
-  const more = names.length - shown.length
-  return {
-    en: shown.join(', ') + (more > 0 ? ` and ${more} more` : ''),
-    zh: shown.join('、') + (more > 0 ? ` 等 ${names.length} 个` : '')
-  }
-}
+    : i18n.t({ en: `Import into "${courseSeries.title}"`, zh: `导入到“${courseSeries.title}”` })
+})
 
 /** What confirming the import would change, sentence by sentence. */
 const changes = computed<LocaleMessage[]>(() => {
-  const found = inspection.value
-  if (found == null || content == null) return []
-  const fileTitle = content.manifest.courseSeries.title
-  const courseCount = content.manifest.courses.length
-  const sentences: LocaleMessage[] = []
-  if (props.courseSeries == null) {
-    const kind = courseKindNames[found.kind]
+  const content = archive.value
+  if (content == null) return []
+  const fileTitle = content.series.title
+  const courseCount = content.courses.length
+  const unitCount = content.units.length
+  const kind = courseKindNames[content.series.kind]
+  const sentences: LocaleMessage[] = [
+    {
+      en: `“${fileTitle}” · ${kind.en} · ${courseCount} ${courseCount === 1 ? 'course' : 'courses'} · ${unitCount} ${unitCount === 1 ? 'unit' : 'units'}`,
+      zh: `“${fileTitle}” · ${kind.zh} · ${courseCount} 门课程 · ${unitCount} 个单元`
+    }
+  ]
+  if (target.value == null) {
     sentences.push({
-      en: `A new ${kind.en} course series "${fileTitle}" will be created with ${courseCount} courses.`,
-      zh: `将新建${kind.zh}课程系列“${fileTitle}”，其中有 ${courseCount} 门课程。`
+      en: 'A new series and its course projects will be created in your account.',
+      zh: '将在你的账号下创建新系列及其中的课程项目。'
     })
   } else {
-    sentences.push({
-      en: `The courses of "${props.courseSeries.title}" will be replaced with the ${courseCount} courses of the file, and the series will take its title, description and thumbnail.`,
-      zh: `“${props.courseSeries.title}”的课程会换成文件里的 ${courseCount} 门课程，系列的标题、描述和缩略图也换成文件里的。`
-    })
-    if (found.deletedCourses.length > 0) {
-      const names = formatNames(found.deletedCourses)
-      sentences.push({ en: `Courses to be deleted: ${names.en}.`, zh: `会删除的课程：${names.zh}。` })
-    }
+    sentences.push(
+      {
+        en: `The file will replace the title, description, cover, units, and courses of “${target.value.series.title}”. The series will keep its current position.`,
+        zh: `文件中的标题、简介、封面、单元和课程将替换“${target.value.series.title}”的对应内容。该系列在列表中的位置保留。`
+      },
+      { en: 'This cannot be undone.', zh: '此操作不可撤销。' }
+    )
   }
-  if (found.kind === 'guided' && found.overwrittenProjects.length > 0) {
-    const names = formatNames(found.overwrittenProjects)
-    sentences.push({
-      en: `Projects to be overwritten and published: ${names.en}.`,
-      zh: `会覆盖并发布的项目：${names.zh}。`
-    })
-  }
-  if (props.courseSeries != null) sentences.push({ en: 'This cannot be undone.', zh: '此操作不可撤销。' })
   return sentences
 })
 
 const summary = computed<LocaleMessage | null>(() => {
   const imported = result.value
   if (imported == null) return null
-  const count = imported.courseSeries.courseIDs.length
+  const count = imported.courses.length
   return {
-    en: `Imported "${imported.courseSeries.title}" with ${count} courses.`,
-    zh: `已导入“${imported.courseSeries.title}”，共 ${count} 门课程。`
+    en: `Imported "${imported.title}" with ${count} ${count === 1 ? 'course' : 'courses'}.`,
+    zh: `已导入“${imported.title}”，共 ${count} 门课程。`
   }
 })
 </script>
@@ -281,11 +276,57 @@ const summary = computed<LocaleMessage | null>(() => {
       <header class="flex h-14 items-center px-6">
         <h2 class="m-0 flex-1 truncate text-xl font-normal text-title">{{ title }}</h2>
       </header>
-      <div class="flex flex-col gap-5 border-t border-dividing-line-2 px-6 py-5">
+      <div class="flex max-h-[60vh] flex-col gap-5 overflow-y-auto border-t border-dividing-line-2 px-6 py-5">
         <CourseSeriesFileSteps :steps="steps" :progress="progress" />
 
-        <div v-if="phase === 'confirming'" class="flex flex-col gap-2 rounded-md bg-grey-300 p-4 text-grey-900">
+        <div
+          v-if="phase === 'confirming' && archive != null"
+          class="flex flex-col gap-2 rounded-md bg-grey-300 p-4 text-grey-900"
+        >
           <p v-for="(sentence, i) in changes" :key="i" class="m-0">{{ $t(sentence) }}</p>
+          <div v-if="target != null && target.courses.length > 0" class="rounded-md bg-danger-100 p-3 text-danger-main">
+            <p>
+              {{
+                $t({
+                  en: 'Importing this file will delete the following course projects.',
+                  zh: `以下 ${target.courses.length} 个现有课程项目将被删除：`
+                })
+              }}
+            </p>
+            <ul class="mt-2 list-disc pl-5">
+              <li v-for="course in target.courses" :key="course.id">
+                {{ course.displayName }} ({{ course.owner }}/{{ course.name }})
+              </li>
+            </ul>
+          </div>
+          <p v-if="archive.projects.length > 0">
+            {{
+              $t({
+                en: 'Sample games will be copied into your account and published so learners can use them. The courses will link to those copies.',
+                zh: `包内的 ${archive.projects.length} 个示例项目将复制到你的账号并发布，供学员使用。课程中的链接将指向这些副本。`
+              })
+            }}
+          </p>
+          <div v-if="archive.courses.length > 0" class="flex flex-col gap-1">
+            <UICheckbox
+              v-model:checked="createReleases"
+              v-radar="{ name: 'create-releases-checkbox', desc: 'Publish the imported courses' }"
+            >
+              {{
+                $t({
+                  en: 'Create an initial release for every imported course',
+                  zh: '为本次导入的每门课程创建首次发布'
+                })
+              }}
+            </UICheckbox>
+            <p class="text-sm text-grey-700">
+              {{
+                createReleases
+                  ? $t({ en: 'Every imported course will be public.', zh: '本次导入的所有课程都将公开。' })
+                  : $t({ en: 'The imported courses will be private drafts.', zh: '本次导入的课程将保存为私有草稿。' })
+              }}
+            </p>
+          </div>
         </div>
 
         <p v-if="phase === 'importing' && cancelling" class="m-0 text-grey-700">
@@ -294,14 +335,7 @@ const summary = computed<LocaleMessage | null>(() => {
 
         <div v-if="phase === 'done'" class="flex flex-col gap-2 rounded-md bg-green-100 p-4 text-grey-900">
           <p class="m-0">{{ summary != null ? $t(summary) : '' }}</p>
-          <p v-if="result != null && result.undeletedCourseIDs.length > 0" class="m-0 text-yellow-700">
-            {{
-              $t({
-                en: `${result.undeletedCourseIDs.length} of the old courses could not be deleted (IDs: ${result.undeletedCourseIDs.join(', ')}).`,
-                zh: `有 ${result.undeletedCourseIDs.length} 门原有课程没能删除（课程 ID：${result.undeletedCourseIDs.join(', ')}）。`
-              })
-            }}
-          </p>
+          <p v-if="message != null" class="m-0 text-yellow-700">{{ $t(message) }}</p>
         </div>
 
         <p v-if="phase === 'cancelled'" class="m-0 rounded-md bg-grey-300 p-4 text-grey-900">
@@ -313,19 +347,8 @@ const summary = computed<LocaleMessage | null>(() => {
           }}
         </p>
 
-        <div v-if="phase === 'failed' && failure != null" class="flex flex-col gap-2 rounded-md bg-danger-100 p-4">
-          <p class="m-0 text-danger-main">
-            {{
-              failure.problems.length > 0
-                ? $t({ en: 'The course series file cannot be imported:', zh: '课程系列文件无法导入：' })
-                : $t(failure.message)
-            }}
-          </p>
-          <ul v-if="failure.problems.length > 0" class="m-0 max-h-60 overflow-y-auto pl-5 text-grey-900">
-            <li v-for="(problem, i) in failure.problems" :key="i">
-              {{ $t({ en: `"${problem.course}": `, zh: `课程“${problem.course}”：` }) }}{{ $t(problem.problem) }}
-            </li>
-          </ul>
+        <div v-if="phase === 'failed' && message != null" class="flex flex-col gap-2 rounded-md bg-danger-100 p-4">
+          <p class="m-0 text-danger-main">{{ $t(message) }}</p>
         </div>
       </div>
       <footer class="flex justify-end gap-3 border-t border-dividing-line-2 px-6 py-4">
@@ -356,7 +379,7 @@ const summary = computed<LocaleMessage | null>(() => {
         </UIButton>
       </footer>
       <p
-        v-if="phase === 'importing' && !canCancel && !cancelling && progress?.step !== 'undo'"
+        v-if="phase === 'importing' && !canCancel && !cancelling && progress.step !== 'undo'"
         class="m-0 px-6 pb-4 text-right text-sm text-grey-700"
       >
         {{

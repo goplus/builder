@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { shallowRef, watch } from 'vue'
+import { nextTick, shallowRef } from 'vue'
+import { composeQuery, useQueryV2 } from '@/utils/query'
+import { untilNotNull } from '@/utils/utils'
 import { useCopilot } from '@/components/copilot/context'
 import { type Monaco, CodeEditor, DocumentBase, XGoLSPClient, useProvideCodeEditor } from '@/components/xgo-code-editor'
 import { useEditorCtx } from '../EditorContextProvider.vue'
@@ -13,19 +15,22 @@ const props = defineProps<{
   monaco: Monaco
 }>()
 
-const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
-
 const copilot = useCopilot()
 const editorCtx = useEditorCtx()
-const codeEditorRef = shallowRef<CodeEditor | null>(null)
 
-watch(
-  () => [props.monaco, editorCtx.state] as const,
-  ([monaco, editorState], _, onCleanup) => {
-    const { project: spxProject, history } = editorState
+const codeEditorQuery = useQueryV2({
+  queryFn: async ({ signal }) => {
+    const monaco = props.monaco
+    const state = editorCtx.state
+    // Defer construction until after the query has tracked its inputs.
+    await nextTick()
+    signal.throwIfAborted()
 
+    initializedEditor.value = null
+    const { project: spxProject, history } = state
     const project = new SpxCodeEditorProject(spxProject, history)
     const lspClient = new XGoLSPClient(project)
+    lspClient.disposeOnSignal(signal)
     lspClient.onPropertyRenamed(({ target, oldName, newName }) => {
       for (const widget of spxProject.stage.widgets) {
         if (widget.type === 'monitor' && widget.target === target && widget.variableName === oldName) {
@@ -36,7 +41,7 @@ watch(
     lspClient.init()
 
     const documentBase = new DocumentBase([...Object.values(spxDefinitionsByName), ...spxKeyDefinitions])
-    const codeEditor = new CodeEditor({
+    const editor = new CodeEditor({
       project,
       history,
       copilot,
@@ -45,20 +50,25 @@ watch(
       documentBase,
       presetPackages: { spx: project.classFramework.pkgPaths[0] }
     })
-    codeEditorRef.value = codeEditor
-    onCleanup(() => {
-      if (codeEditorRef.value === codeEditor) codeEditorRef.value = null
-      codeEditor.dispose()
-      lspClient.dispose()
-    })
+    editor.disposeOnSignal(signal)
+    return editor
   },
-  { immediate: true }
-)
+  failureSummaryMessage: { en: 'Failed to initialize code editor', zh: '初始化代码编辑器失败' }
+})
+const codeEditor = codeEditorQuery.data
+useProvideCodeEditor(codeEditor)
 
-useProvideCodeEditor(codeEditorRef)
+const initializedEditor = shallowRef<CodeEditor | null>(null)
+const initQuery = useQueryV2({
+  queryFn: async (ctx) => {
+    const editor = await composeQuery(ctx, codeEditorQuery)
+    return untilNotNull(() => (initializedEditor.value === editor ? editor : null), ctx.signal)
+  }
+})
+defineExpose({ initQuery })
 </script>
 
 <template>
-  <CodeEditorInitializer v-if="codeEditorRef != null" :code-editor="codeEditorRef" @ready="emit('ready', $event)" />
-  <slot></slot>
+  <CodeEditorInitializer v-if="codeEditor != null" :code-editor="codeEditor" @ready="initializedEditor = $event" />
+  <slot v-if="codeEditor != null"></slot>
 </template>
