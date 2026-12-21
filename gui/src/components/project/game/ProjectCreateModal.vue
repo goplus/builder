@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'create-project-modal', desc: 'Modal for creating a new project' }"
     class="project-create-modal"
     :title="$t(title)"
@@ -35,7 +35,7 @@
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 
 <script setup lang="ts">
@@ -44,7 +44,7 @@ import {
   UIButton,
   UIForm,
   UIFormItem,
-  UIFormModal,
+  UIFormDialog,
   UITextInput,
   useForm,
   type FormValidationResult

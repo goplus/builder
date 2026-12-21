@@ -39,7 +39,7 @@ export function useRootContainer() {
 
 const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
 
-/** Provide container for all popup content (Dropdown, Tooltip, etc.) */
+/** Popups use the global overlay container unless a modal or drawer provides a local target. */
 export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(popupContainerInjectionKey, containerRef)
 }
@@ -72,18 +72,18 @@ export function usePopupReady(): Readonly<Ref<boolean>> {
   return inject(popupReadyInjectionKey, defaultPopupReady)
 }
 
-const modalContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('modal-container')
+const overlayContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('overlay-container')
 
-/** Provide container for all modal content (Modal, Drawer, etc.) */
-export function provideModalContainer(containerRef: Ref<HTMLElement | undefined>) {
-  provide(modalContainerInjectionKey, containerRef)
+/** Provide container for global overlays (modals, drawers and messages) */
+export function provideOverlayContainer(containerRef: Ref<HTMLElement | undefined>) {
+  provide(overlayContainerInjectionKey, containerRef)
 }
 
-/** Get container for all modal content (Modal, Drawer, etc.) */
-export function useModalContainer() {
-  const modalContainer = inject(modalContainerInjectionKey)
-  if (modalContainer == null) throw new Error('Modal container not provided')
-  return modalContainer
+/** Get container for global overlays (modals, drawers and messages) */
+export function useOverlayContainer() {
+  const overlayContainer = inject(overlayContainerInjectionKey)
+  if (overlayContainer == null) throw new Error('Overlay container not provided')
+  return overlayContainer
 }
 
 /** If given target in any popup/modal content */

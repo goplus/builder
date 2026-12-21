@@ -1,5 +1,12 @@
 # UI Library for XBuilder
 
+### Overlays
+
+- `UIConfigProvider` supplies the shared overlay container for dialogs, drawers and messages. Popups use the same target by default. Inside a modal, they mount within its surface.
+- `UIModalProvider` manages programmatic calls through `useModal()` for both dialogs and drawers. `UIMessageProvider` manages transient messages.
+- Use `UIModalDialog` for a centered dialog and `UIModalDrawer` for a side panel. Both share modal overlay behavior.
+- `UIFormDialog` provides a title bar and padded body. `UISearchableDialog` provides a header slot for search. `UIMessageDialog` pairs a status icon with a title and content. `UIConfirmDialog` adds confirmation actions.
+
 ### Development
 
 - Name component with prefix `UI`, e.g. `UIButton`
@@ -26,7 +33,7 @@
 
   - Current cases mainly fall into two buckets: DOM-root components with merged utilities and single-root semantic wrappers that rely on inherited classes
   - If the root is a normal DOM element and the component already owns root utility classes, prefer an explicit `class?: ClassValue` prop and merge it with `cn(..., props.class)` so external root classes participate in `tailwind-merge`
-  - Current modal wrapper `UIModal` follow this DOM-root pattern: external `class/style/data-*` land on the surface element, while backdrop behavior stays internal
+  - `UIModalDialog` and `UIModalDrawer` forward external `class/style/data-*` to the surface element and handle backdrop interactions internally
   - If the component is a single-root wrapper whose styling still depends on semantic hook classes in `@layer components`, prefer Vue's default root attr/class/style inheritance unless explicit root attr control is needed
   - For all UI components, an external `class` can still be passed, but prefer explicit component props or a dedicated API extension for styling-critical behavior
 

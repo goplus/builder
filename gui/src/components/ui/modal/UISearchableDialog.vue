@@ -1,27 +1,27 @@
 <!--
-  Modal which is searchable (with search input in header)
+  Dialog with a search input slot in the header
 -->
 
 <template>
-  <UIModal :radar="radar" :visible="visible" :auto-focus="false" mask-closable @update:visible="handleUpdateShow">
+  <UIModalDialog :radar="radar" :visible="visible" :auto-focus="false" mask-closable @update:visible="handleUpdateShow">
     <div class="flex flex-col">
       <div class="h-16 flex items-center py-4 px-6">
         <h4 class="flex-1 flex text-xl text-title">
           {{ title }}
         </h4>
         <slot name="input"></slot>
-        <UIModalClose class="ml-2 -mr-1" @click="handleCloseButton" />
+        <UIModalOverlayClose class="ml-2 -mr-1" @click="handleCloseButton" />
       </div>
       <UIDivider />
       <slot></slot>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
 <script setup lang="ts">
 import type { RadarNodeMeta } from '@/utils/radar'
 import { UIDivider } from '@/components/ui'
-import UIModal from './UIModal.vue'
-import UIModalClose from './UIModalClose.vue'
+import UIModalDialog from './UIModalDialog.vue'
+import UIModalOverlayClose from './UIModalOverlayClose.vue'
 
 defineProps<{
   title: string

@@ -4,13 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   UI_LAYER_ROOT_ATTR,
   provideLayerStack,
-  provideModalContainer,
+  provideOverlayContainer,
   usePopupContainer,
   useProvideLastClickEvent
 } from '../utils'
-import UIDrawer from './UIDrawer.vue'
-import UIModal from './UIModal.vue'
-import UIModalClose from './UIModalClose.vue'
+import UIModalDrawer from './UIModalDrawer.vue'
+import UIModalDialog from './UIModalDialog.vue'
+import UIModalOverlayClose from './UIModalOverlayClose.vue'
 
 async function flushDrawer() {
   await nextTick()
@@ -29,11 +29,11 @@ const mountedWrappers: VueWrapper[] = []
 
 const DrawerTestProvider = defineComponent({
   setup(_, { slots }) {
-    const modalContainer = ref<HTMLElement>()
-    provideModalContainer(modalContainer)
+    const overlayContainer = ref<HTMLElement>()
+    provideOverlayContainer(overlayContainer)
     provideLayerStack()
     useProvideLastClickEvent()
-    return () => h('div', { ref: modalContainer }, slots.default?.())
+    return () => h('div', { ref: overlayContainer }, slots.default?.())
   }
 })
 
@@ -65,7 +65,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('UIDrawer', () => {
+describe('UIModalDrawer', () => {
   it('renders a teleported dialog surface with its title, body and size', async () => {
     let popupContainerRef: Ref<HTMLElement | undefined> | null = null
     const PopupContainerConsumer = defineComponent({
@@ -77,14 +77,14 @@ describe('UIDrawer', () => {
 
     mountInProvider(() =>
       h(
-        UIDrawer,
+        UIModalDrawer,
         { visible: true, title: 'Edit course', size: 'large' },
         { default: () => [h(PopupContainerConsumer), h('p', { 'data-test-id': 'body' }, 'Body')] }
       )
     )
     await flushDrawer()
 
-    const surface = getLatestElement('.ui-drawer-surface') as HTMLElement
+    const surface = getLatestElement('.ui-modal-drawer-surface') as HTMLElement
     expect(getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`)).toBe(surface)
     expect(surface.getAttribute('role')).toBe('dialog')
     expect(surface.getAttribute('aria-modal')).toBe('true')
@@ -96,11 +96,11 @@ describe('UIDrawer', () => {
 
   it('renders the footer only when one is given', async () => {
     mountInProvider(() =>
-      h(UIDrawer, { visible: true, title: 'Without footer', 'data-test-id': 'plain' }, { default: () => 'Body' })
+      h(UIModalDrawer, { visible: true, title: 'Without footer', 'data-test-id': 'plain' }, { default: () => 'Body' })
     )
     mountInProvider(() =>
       h(
-        UIDrawer,
+        UIModalDrawer,
         { visible: true, title: 'With footer', 'data-test-id': 'with-footer' },
         { default: () => 'Body', footer: () => h('button', { 'data-test-id': 'save' }, 'Save') }
       )
@@ -116,35 +116,41 @@ describe('UIDrawer', () => {
   })
 
   it('closes from its close button and backdrop, but not from a click inside', async () => {
-    const wrapper = mountInProvider(() => h(UIDrawer, { visible: true, title: 'Drawer' }, { default: () => 'Body' }))
+    const wrapper = mountInProvider(() =>
+      h(UIModalDrawer, { visible: true, title: 'Drawer' }, { default: () => 'Body' })
+    )
     await flushDrawer()
-    const drawer = wrapper.findComponent(UIDrawer)
+    const drawer = wrapper.findComponent(UIModalDrawer)
 
-    await new DOMWrapper(getLatestElement('.ui-drawer-surface')!).trigger('click')
+    await new DOMWrapper(getLatestElement('.ui-modal-drawer-surface')!).trigger('click')
     expect(drawer.emitted('update:visible')).toBeUndefined()
 
     for (const type of ['pointerdown', 'pointerup', 'click']) {
       await new DOMWrapper(getLatestElement('.bg-overlay-modal')!).trigger(type)
     }
-    await drawer.findComponent(UIModalClose).trigger('click')
+    await drawer.findComponent(UIModalOverlayClose).trigger('click')
     expect(drawer.emitted('update:visible')).toEqual([[false], [false]])
   })
 
   it('stays open on a backdrop click when the mask is not closable', async () => {
     const wrapper = mountInProvider(() =>
-      h(UIDrawer, { visible: true, title: 'Drawer', maskClosable: false }, { default: () => 'Body' })
+      h(UIModalDrawer, { visible: true, title: 'Drawer', maskClosable: false }, { default: () => 'Body' })
     )
     await flushDrawer()
 
     for (const type of ['pointerdown', 'pointerup', 'click']) {
       await new DOMWrapper(getLatestElement('.bg-overlay-modal')!).trigger(type)
     }
-    expect(wrapper.findComponent(UIDrawer).emitted('update:visible')).toBeUndefined()
+    expect(wrapper.findComponent(UIModalDrawer).emitted('update:visible')).toBeUndefined()
   })
 
   it('focuses the first focusable element inside when opened', async () => {
     mountInProvider(() =>
-      h(UIDrawer, { visible: true, title: 'Drawer' }, { default: () => h('input', { 'data-test-id': 'first-input' }) })
+      h(
+        UIModalDrawer,
+        { visible: true, title: 'Drawer' },
+        { default: () => h('input', { 'data-test-id': 'first-input' }) }
+      )
     )
     await flushDrawer()
 
@@ -155,9 +161,13 @@ describe('UIDrawer', () => {
     // As a confirm dialog does, the modal opens over a drawer that is already open.
     const modalVisible = ref(false)
     const wrapper = mountInProvider(() => [
-      h(UIDrawer, { visible: true, title: 'Drawer' }, { default: () => h('button', { 'data-test-id': 'in-drawer' }) }),
       h(
-        UIModal,
+        UIModalDrawer,
+        { visible: true, title: 'Drawer' },
+        { default: () => h('button', { 'data-test-id': 'in-drawer' }) }
+      ),
+      h(
+        UIModalDialog,
         { visible: modalVisible.value, 'onUpdate:visible': (v: boolean) => (modalVisible.value = v) },
         { default: () => h('button', { 'data-test-id': 'in-modal' }) }
       )
@@ -165,7 +175,7 @@ describe('UIDrawer', () => {
     await flushDrawer()
     modalVisible.value = true
     await flushDrawer()
-    const drawer = wrapper.findComponent(UIDrawer)
+    const drawer = wrapper.findComponent(UIModalDrawer)
 
     pressEscapeOn(document.body)
     await flushDrawer()

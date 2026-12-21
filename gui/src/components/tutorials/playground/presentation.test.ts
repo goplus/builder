@@ -13,8 +13,8 @@ const globalOptions = {
   mocks: { $t: (message: { en: string }) => message.en },
   directives: { radar: () => {} },
   stubs: {
-    UIModal: {
-      name: 'UIModal',
+    UIModalDialog: {
+      name: 'UIModalDialog',
       props: ['visible', 'maskClosable', 'closeOnEsc'],
       template: '<div v-if="visible"><slot /></div>'
     },
@@ -81,7 +81,7 @@ describe('Lesson presentation', () => {
       global: globalOptions
     })
     wrappers.push(wrapper)
-    const modal = wrapper.findComponent({ name: 'UIModal' })
+    const modal = wrapper.findComponent({ name: 'UIModalDialog' })
     const surface = wrapper.element
     expect(modal.props()).toMatchObject({ closeOnEsc: false, maskClosable: false })
     expect(wrapper.find('button').text()).toBe('Next')
@@ -102,7 +102,10 @@ describe('Lesson presentation', () => {
     const { wrapper } = mountVideo()
     await wrapper.setProps({ buttonText: 'Start' })
     await flushPromises()
-    expect(wrapper.findComponent({ name: 'UIModal' }).props()).toMatchObject({ closeOnEsc: false, maskClosable: false })
+    expect(wrapper.findComponent({ name: 'UIModalDialog' }).props()).toMatchObject({
+      closeOnEsc: false,
+      maskClosable: false
+    })
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
     expect(wrapper.findAll('button').at(-1)!.text()).toBe('Start')

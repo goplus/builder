@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="attachTo != null" :to="attachTo">
-    <Transition name="ui-modal" @before-enter="entering = true" @after-enter="entering = false">
-      <UIDialogMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
+    <Transition name="ui-modal-dialog" @before-enter="entering = true" @after-enter="entering = false">
+      <UIModalOverlayMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
         <div
           class="h-full w-full overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
@@ -13,24 +13,24 @@
               role="dialog"
               aria-modal="true"
               tabindex="-1"
-              class="ui-modal-surface"
+              class="ui-modal-dialog-surface"
               :class="surfaceClass"
-              :style="{ transformOrigin: 'var(--ui-modal-transform-origin, center)' }"
+              :style="{ transformOrigin: 'var(--ui-modal-dialog-transform-origin, center)' }"
               @click.stop
             >
               <slot></slot>
             </div>
           </div>
         </div>
-      </UIDialogMask>
+      </UIModalOverlayMask>
     </Transition>
   </Teleport>
 </template>
 
 <script lang="ts">
-export type ModalSize = 'small' | 'medium' | 'large' | 'full'
+export type ModalDialogSize = 'small' | 'medium' | 'large' | 'full'
 
-export type ModalTransformOrigin = {
+export type ModalDialogTransformOrigin = {
   x: number
   y: number
 }
@@ -46,10 +46,10 @@ import {
   providePopupReady,
   useLastClickEvent,
   useLayerRegistration,
-  useModalContainer
+  useOverlayContainer
 } from '../utils'
-import UIDialogMask from './UIDialogMask.vue'
-import { useDialogAutoFocus, useDialogEscape } from './dialog'
+import UIModalOverlayMask from './UIModalOverlayMask.vue'
+import { useModalOverlayAutoFocus, useModalOverlayEscape } from './modal-overlay'
 
 defineOptions({
   // The teleported backdrop is an implementation detail. Keep fallthrough attrs on the
@@ -59,7 +59,7 @@ defineOptions({
 
 const props = withDefaults(
   defineProps<{
-    size?: ModalSize
+    size?: ModalDialogSize
     visible?: boolean
     /** Whether to focus the first focusable element inside modal. */
     autoFocus?: boolean
@@ -97,7 +97,7 @@ function handleMaskClick() {
   handleUpdateShow(false)
 }
 
-const attachTo = useModalContainer()
+const attachTo = useOverlayContainer()
 const containerRef = ref<HTMLElement | undefined>(undefined)
 providePopupContainer(containerRef)
 
@@ -124,14 +124,14 @@ const surfaceClass = computed(() =>
   )
 )
 
-useDialogAutoFocus(containerRef, popupReady, () => props.autoFocus)
-useDialogEscape(containerRef, modalRegistration.isTopmost, () => {
+useModalOverlayAutoFocus(containerRef, popupReady, () => props.autoFocus)
+useModalOverlayEscape(containerRef, modalRegistration.isTopmost, () => {
   if (props.closeOnEsc) emit('update:visible', false)
 })
 
-const transformOrigin = ref<ModalTransformOrigin | null>(null)
+const transformOrigin = ref<ModalDialogTransformOrigin | null>(null)
 
-function setTransformOrigin(origin: ModalTransformOrigin | null) {
+function setTransformOrigin(origin: ModalDialogTransformOrigin | null) {
   transformOrigin.value = origin
 }
 
@@ -158,11 +158,11 @@ watch(
   ([contentEl, origin]) => {
     if (contentEl == null || !contentEl.isConnected) return
     if (origin == null) {
-      contentEl.style.removeProperty('--ui-modal-transform-origin')
+      contentEl.style.removeProperty('--ui-modal-dialog-transform-origin')
       return
     }
     contentEl.style.setProperty(
-      '--ui-modal-transform-origin',
+      '--ui-modal-dialog-transform-origin',
       // Use layout offsets here instead of getBoundingClientRect(): the modal surface is
       // scaled during enter/leave transitions, while offsetLeft/offsetTop stay anchored to
       // the untransformed layout position we want for this approximate transform origin.
@@ -179,29 +179,29 @@ defineExpose({
 
 <style scoped>
 @layer components {
-  .ui-modal-enter-active {
+  .ui-modal-dialog-enter-active {
     transition: opacity 0.25s cubic-bezier(0, 0, 0.2, 1);
   }
 
-  .ui-modal-leave-active {
+  .ui-modal-dialog-leave-active {
     transition: opacity 0.25s cubic-bezier(0.4, 0, 1, 1);
   }
 
-  .ui-modal-enter-from,
-  .ui-modal-leave-to {
+  .ui-modal-dialog-enter-from,
+  .ui-modal-dialog-leave-to {
     opacity: 0;
   }
 
-  .ui-modal-enter-active .ui-modal-surface {
+  .ui-modal-dialog-enter-active .ui-modal-dialog-surface {
     transition: transform 0.25s cubic-bezier(0, 0, 0.2, 1);
   }
 
-  .ui-modal-leave-active .ui-modal-surface {
+  .ui-modal-dialog-leave-active .ui-modal-dialog-surface {
     transition: transform 0.25s cubic-bezier(0.4, 0, 1, 1);
   }
 
-  .ui-modal-enter-from .ui-modal-surface,
-  .ui-modal-leave-to .ui-modal-surface {
+  .ui-modal-dialog-enter-from .ui-modal-dialog-surface,
+  .ui-modal-dialog-leave-to .ui-modal-dialog-surface {
     transform: scale(0.5);
   }
 }

@@ -45,7 +45,7 @@ export {
   isInPopupOrModal,
   provideRootContainer,
   providePopupContainer,
-  provideModalContainer,
+  provideOverlayContainer,
   useRootContainer,
   useLastClickEvent,
   type ClassValue

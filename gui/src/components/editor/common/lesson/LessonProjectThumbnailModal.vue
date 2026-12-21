@@ -3,7 +3,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { saveFile } from '@/models/common/cloud'
 import type { File } from '@/models/common/file'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
-import { UIButton, UIForm, UIFormItem, UIFormModal, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormItem, UIFormDialog, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -28,7 +28,7 @@ function cancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'lesson-cover-modal', desc: 'Change the lesson cover' }"
     :title="$t({ en: 'Change cover', zh: '更换封面' })"
     :visible="visible"
@@ -52,5 +52,5 @@ function cancel() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

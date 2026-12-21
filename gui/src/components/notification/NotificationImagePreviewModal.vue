@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UICardHeader, UIModal, UIModalClose } from '@/components/ui'
+import { UICardHeader, UIModalDialog, UIModalOverlayClose } from '@/components/ui'
 
 defineProps<{
   visible: boolean
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="large"
     class="w-[min(1040px,calc(100vw-2rem))]"
@@ -26,7 +26,7 @@ const emit = defineEmits<{
     <div class="flex max-h-[calc(100vh-2rem)] min-h-[360px] flex-col">
       <UICardHeader class="h-auto min-h-10 justify-between gap-3 px-6 py-2 text-sm">
         <h2 class="min-w-0 truncate text-sm font-normal leading-[22px] text-title" :title="name">{{ name }}</h2>
-        <UIModalClose class="h-8 w-8 shrink-0" @click="emit('cancelled')" />
+        <UIModalOverlayClose class="h-8 w-8 shrink-0" @click="emit('cancelled')" />
       </UICardHeader>
       <div class="min-h-0 flex flex-1 items-center justify-center overflow-y-auto bg-grey-100 p-6">
         <img
@@ -37,5 +37,5 @@ const emit = defineEmits<{
         />
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

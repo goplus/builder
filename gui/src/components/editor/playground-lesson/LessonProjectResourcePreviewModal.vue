@@ -8,7 +8,7 @@ import { useFileMediaUrl } from '@/utils/media'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { Image } from '@/models/playground-lesson/image'
 import { Video } from '@/models/playground-lesson/video'
-import { UIModal, UIModalClose } from '@/components/ui'
+import { UIModalDialog, UIModalOverlayClose } from '@/components/ui'
 import CodeView from '@/components/common/CodeView.vue'
 import CopyButton from '@/components/common/CopyButton.vue'
 
@@ -35,7 +35,7 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'resource-preview-modal', desc: 'Modal showing a video or a picture of the lesson at full size' }"
     size="large"
     :style="isVideo ? { width: 'fit-content', maxWidth: 'min(960px, 100%)' } : null"
@@ -45,7 +45,7 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
     <div class="flex flex-col gap-3 px-5 pt-4 pb-5">
       <header class="flex items-center justify-between gap-3">
         <h2 class="m-0 truncate text-lg font-semibold">{{ resource.name }}</h2>
-        <UIModalClose @click="emit('cancelled')" />
+        <UIModalOverlayClose @click="emit('cancelled')" />
       </header>
       <div v-if="isVideo" class="flex items-center gap-2 text-sm text-grey-700">
         {{ $t({ en: 'The lesson program plays it with', zh: '程序这样播放它：' }) }}
@@ -76,5 +76,5 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
         :alt="resource.name"
       />
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

@@ -18,7 +18,7 @@ const props = withDefaults(
     /**
      * Custom directives are not passed to the target component via $attrs.
      * When applied to UITooltip, it causes a Vue exception due to the lack of a DOM element.
-     * The current approach follows UIModal by passing it through props.
+     * The current approach follows UIModalDialog by passing it through props.
      * This is not the final solution; the goal is to eventually support direct usage via v-radar.
      */
     radar: RadarNodeMeta

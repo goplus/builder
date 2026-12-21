@@ -148,7 +148,7 @@ async function mountPreview(
           },
           CopilotChat: true,
           CopilotTrigger: { template: '<button />' },
-          UIModal: { template: '<div><slot /></div>' },
+          UIModalDialog: { template: '<div><slot /></div>' },
           UIButton: { template: '<button><slot /></button>' }
         }
       }

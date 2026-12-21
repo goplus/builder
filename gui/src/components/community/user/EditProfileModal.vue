@@ -8,7 +8,7 @@ import {
   UIButton,
   UIForm,
   UIFormItem,
-  UIFormModal,
+  UIFormDialog,
   UIIcon,
   UIImg,
   UITextInput,
@@ -115,7 +115,7 @@ const handleSubmit = useMessageHandle(async () => {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'edit-profile-modal', desc: 'Modal for editing user profile' }"
     :title="$t({ en: 'Edit profile', zh: '编辑个人信息' })"
     :style="{ width: '560px' }"
@@ -183,5 +183,5 @@ const handleSubmit = useMessageHandle(async () => {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

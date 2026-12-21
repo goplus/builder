@@ -45,8 +45,8 @@ import {
   UIChipRadioGroup,
   UIChipRadio,
   UIIcon,
-  UIModal,
-  UIModalClose,
+  UIModalDialog,
+  UIModalOverlayClose,
   useConfirmDialog
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
@@ -293,7 +293,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -313,7 +313,7 @@ const title = computed(() => {
         <h2 class="text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
-      <UIModalClose @click="handleModalClose" />
+      <UIModalOverlayClose @click="handleModalClose" />
     </header>
 
     <template v-if="isGenerating && GenComp != null">
@@ -452,5 +452,5 @@ const title = computed(() => {
         </footer>
       </div>
     </template>
-  </UIModal>
+  </UIModalDialog>
 </template>

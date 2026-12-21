@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UIDropdownWithTooltip from './UIDropdownWithTooltip.vue'
 import UIConfigProvider from './UIConfigProvider.vue'
-import UIModal from './modal/UIModal.vue'
+import UIModalDialog from './modal/UIModalDialog.vue'
 import { UI_LAYER_ROOT_ATTR, provideLayerStack, providePopupContainer } from './utils'
 
 const floatingMocks = vi.hoisted(() => {
@@ -104,7 +104,7 @@ describe('UIDropdownWithTooltip', () => {
     expect((dropdownRoot as HTMLElement).style.visibility).toBe('visible')
   })
 
-  it('shows the tooltip and dropdown when used inside UIModal', async () => {
+  it('shows the tooltip and dropdown when used inside UIModalDialog', async () => {
     mount(
       defineComponent({
         setup() {
@@ -112,7 +112,7 @@ describe('UIDropdownWithTooltip', () => {
             h(UIConfigProvider, null, {
               default: () =>
                 h(
-                  UIModal,
+                  UIModalDialog,
                   {
                     visible: true,
                     autoFocus: false,

@@ -8,7 +8,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { getProject } from '@/apis/project'
 import { useCourse } from '@/stores/course'
 
-import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
+import { UIButton, UIError, UIImg, UILoading, UIModalDialog, UIModalOverlayClose } from '@/components/ui'
 import { getNextLesson } from '../lesson-navigation'
 
 import type { LessonIdentifier } from '../tutorial'
@@ -73,7 +73,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     v-radar="{
       name: 'lesson-success-modal',
       desc: 'Modal shown when a lesson is completed'
@@ -85,7 +85,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
   >
     <div class="px-5 pt-4 pb-6">
       <div class="flex justify-end">
-        <UIModalClose class="close" @click="handleCancel" />
+        <UIModalOverlayClose class="close" @click="handleCancel" />
       </div>
 
       <UILoading v-if="lessonTitleQuery.isLoading.value || courseQuery.isLoading.value" class="h-40" />
@@ -121,5 +121,5 @@ const { fn: handleStartNextLesson } = useMessageHandle(
         </div>
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

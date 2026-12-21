@@ -74,7 +74,7 @@ async function open(target: CourseWithLessons | null) {
       mocks: { $t: (message: { en: string }) => message.en },
       directives: { radar: {} },
       stubs: {
-        UIModal: { name: 'UIModal', emits: ['update:visible'], template: '<div><slot /></div>' },
+        UIModalDialog: { name: 'UIModalDialog', emits: ['update:visible'], template: '<div><slot /></div>' },
         UIButton: { template: '<button><slot /></button>' },
         UICheckbox: {
           props: ['checked'],
@@ -206,7 +206,7 @@ describe('course import confirmation', () => {
     await submit.trigger('click')
     expect(wrapper.text()).toContain('the import can no longer be cancelled')
     expect(wrapper.get('button').element.disabled).toBe(true)
-    wrapper.getComponent({ name: 'UIModal' }).vm.$emit('update:visible', false)
+    wrapper.getComponent({ name: 'UIModalDialog' }).vm.$emit('update:visible', false)
     expect(vi.mocked(importCourseFile).mock.calls[0][1].signal!.aborted).toBe(false)
     expect(wrapper.emitted('cancelled')).toBeUndefined()
     finish({ course: makeTarget().course, retainedProjects: [] })

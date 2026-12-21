@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { courseUnitTitleMaxLength } from '@/apis/course'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormItem, UIFormDialog, UITextInput, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -40,7 +40,7 @@ function handleSubmit() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'unit-title-modal', desc: 'Modal for entering the title of a unit' }"
     style="width: 512px"
     :title="$t(action)"
@@ -68,5 +68,5 @@ function handleSubmit() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
