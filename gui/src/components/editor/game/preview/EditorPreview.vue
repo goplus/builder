@@ -48,7 +48,7 @@
             shape="square"
             icon="enterFullScreen"
             :disabled="handleStop.isLoading.value"
-            @click="projectRunnerSurfaceRef?.enterFullscreen($event)"
+            @click="projectRunnerSurfaceRef?.enterFullscreen()"
           ></UIButton>
         </template>
         {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}

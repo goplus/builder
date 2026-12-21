@@ -6,6 +6,7 @@ import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import { GameProject } from '@/models/game/project'
 import { UIError } from '@/components/ui'
+import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 
 describe('community project', () => {
@@ -102,7 +103,6 @@ describe('community project', () => {
       await enter.trigger('click', { detail: 0 })
       await flushPromises()
       expect(request).toHaveBeenCalledExactlyOnceWith({ navigationUI: 'hide' })
-      expect(document.activeElement).toBe(button('Run').element)
       expect(run).not.toHaveBeenCalled()
       await button('Run button').trigger('click')
       await flushPromises()
@@ -117,11 +117,31 @@ describe('community project', () => {
       await button('Run').trigger('click')
       await flushPromises()
       expect(run).toHaveBeenCalledTimes(2)
+      const focusOpener = vi.spyOn(enter.element as HTMLButtonElement, 'focus')
       change(false)
       await flushPromises()
       expect(surface.props('runnerState')).toBe('running')
       expect(surface.get('iframe').element).toBe(iframe)
-      expect(document.activeElement).toBe(enter.element)
+      expect(focusOpener).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['keyboard', 0],
+      ['pointer', 1]
+    ] as const)('only focuses a running game on %s entry', async (_, detail) => {
+      const { surface, enter, button, change } = await mountPreview()
+      const runner = surface.getComponent(ProjectRunner).vm.$.exposed!
+      const focus = vi.spyOn(runner, 'focus')
+      await enter.trigger('click', { detail })
+      await flushPromises()
+      expect(focus).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(button('Run').element)
+      change(false)
+      await flushPromises()
+      runner.state.value = { type: 'running' }
+      await enter.trigger('click', { detail })
+      await flushPromises()
+      expect(focus).toHaveBeenCalledOnce()
     })
 
     it('renders toolbar tooltips inside the fullscreen preview', async () => {
@@ -143,7 +163,6 @@ describe('community project', () => {
       await flushPromises()
       expect(exit).toHaveBeenCalledOnce()
       expect(surface.props('runnerState')).toBe('initial')
-      expect(document.activeElement).toBe(enter.element)
     })
 
     it('shows errors in the current preview when entering or exiting is denied', async () => {

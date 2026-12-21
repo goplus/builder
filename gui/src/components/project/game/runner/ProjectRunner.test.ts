@@ -80,7 +80,7 @@ describe('ProjectRunner', () => {
       stopGame: async () => {}
     })
     runnerWindow.dispatchEvent(new Event('runnerReady'))
-    const runner = wrapper.vm as unknown as { run(): Promise<string>; stop(): Promise<void> }
+    const runner = wrapper.vm as InstanceType<typeof ProjectRunner>
     await runner.run()
     const transport = setTransport.mock.calls[0][0]
     if (transport == null) throw new Error('AI transport expected')
@@ -89,6 +89,23 @@ describe('ProjectRunner', () => {
     disposers.push(() => vi.unstubAllGlobals())
     return { transport, fetch, wrapper, runner, setTransport, setDescription }
   }
+
+  it('focuses the running game canvas and skips the covered iframe during Tab navigation', async () => {
+    const { wrapper, runner } = await startAIRunner()
+    const frame = wrapper.get('iframe').element
+    const doc = frame.contentDocument!
+    const canvas = doc.createElement('canvas')
+    canvas.id = 'game-canvas'
+    canvas.tabIndex = 2
+    doc.body.append(canvas)
+
+    expect(frame.hasAttribute('tabindex')).toBe(false)
+    runner.focus()
+    expect(doc.activeElement).toBe(canvas)
+
+    await runner.stop()
+    expect(frame.tabIndex).toBe(-1)
+  })
 
   it('clears the AI description and transport when the next project does not use AI', async () => {
     const { wrapper, runner, setDescription, setTransport } = await startAIRunner()
@@ -148,9 +165,12 @@ describe('ProjectRunner', () => {
       props: { project: new GameProject() }
     })
     disposers.push(() => wrapper.unmount())
-    const runner = wrapper.vm as unknown as { state: { type: string }; run(): Promise<string>; stop(): Promise<void> }
+    const runner = wrapper.vm as InstanceType<typeof ProjectRunner>
+    const focus = vi.spyOn(wrapper.get('iframe').element, 'focus')
     const run = runner.run().catch((err) => err)
     expect(runner.state.type).toBe('starting')
+    runner.focus()
+    expect(focus).toHaveBeenCalledOnce()
     await runner.stop()
     expect(await run).toMatchObject({ name: 'Cancelled' })
     expect(runner.state.type).toBe('initial')

@@ -307,7 +307,7 @@ const remixesRet = useQuery({
         {{ $t(error.userMessage) }}
       </UIError>
       <div class="left flex-[1_1_744px]">
-        <div class="project-wrapper">
+        <div class="project-wrapper rounded-md">
           <template v-if="project != null">
             <ProjectRunnerSurface
               ref="projectRunnerRef"
@@ -325,7 +325,7 @@ const remixesRet = useQuery({
                 <Transition name="runner-mask-fade" appear>
                   <div
                     v-if="runnerState === 'initial'"
-                    class="absolute inset-0 z-2 flex items-center justify-center rounded-md bg-overlay-loading"
+                    class="absolute inset-0 z-2 flex items-center justify-center bg-overlay-loading"
                   >
                     <template v-if="runnerState === 'initial'">
                       <div v-if="needsSignInToRun" class="h-full w-full flex items-center justify-center p-6">
@@ -404,7 +404,7 @@ const remixesRet = useQuery({
                 shape="square"
                 icon="enterFullScreen"
                 :disabled="projectRunnerRef == null || handleStop.isLoading.value"
-                @click="projectRunnerRef?.enterFullscreen($event)"
+                @click="projectRunnerRef?.enterFullscreen()"
               ></UIButton>
             </template>
             {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
