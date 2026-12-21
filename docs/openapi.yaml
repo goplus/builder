@@ -4938,6 +4938,8 @@ paths:
         | `generateBackdrop` | Generate backdrop image |
         | `generateSound` | Generate sound effects or background music |
         | `generateSpeech` | Generate character voiceover or speech audio |
+        | `editCostume` | Interactively edit an existing costume image |
+        | `editBackdrop` | Interactively edit an existing backdrop image |
 
         Each task consumes quota from the authenticated user's AIGC allowance based on the task type.
       requestBody:
@@ -5142,6 +5144,30 @@ paths:
                       properties:
                         settings:
                           $ref: "#/components/schemas/AIGCSpeechSettings"
+                - title: editCostume
+                  type: object
+                  required:
+                    - type
+                    - parameters
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - editCostume
+                    parameters:
+                      $ref: "#/components/schemas/AIGCImageEditParams"
+                - title: editBackdrop
+                  type: object
+                  required:
+                    - type
+                    - parameters
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - editBackdrop
+                    parameters:
+                      $ref: "#/components/schemas/AIGCImageEditParams"
       responses:
         "202":
           description: Task accepted and queued for processing.
@@ -10533,6 +10559,8 @@ components:
             - generateBackdrop
             - generateSound
             - generateSpeech
+            - editCostume
+            - editBackdrop
           examples:
             - removeBackground
         status:
@@ -10619,6 +10647,24 @@ components:
               properties:
                 audioUrl:
                   description: Universal URL of the generated speech audio file (e.g. kodo://bucket/key).
+                  type: string
+                  format: uri
+            - title: editCostume
+              type: object
+              required:
+                - imageUrl
+              properties:
+                imageUrl:
+                  description: Universal URL of the edited costume image (e.g. kodo://bucket/key).
+                  type: string
+                  format: uri
+            - title: editBackdrop
+              type: object
+              required:
+                - imageUrl
+              properties:
+                imageUrl:
+                  description: Universal URL of the edited backdrop image (e.g. kodo://bucket/key).
                   type: string
                   format: uri
         error:
@@ -10828,6 +10874,62 @@ components:
               enum:
                 - loopable
                 - non-loopable
+
+    AIGCImageEditPoint:
+      description: Localized image edit anchored to a point on a 0–999 scale with (0, 0) at top-left.
+      type: object
+      required:
+        - x
+        - y
+        - instruction
+      properties:
+        x:
+          description: Horizontal coordinate on a 0–999 scale.
+          type: integer
+          minimum: 0
+          maximum: 999
+          examples:
+            - 500
+        y:
+          description: Vertical coordinate on a 0–999 scale.
+          type: integer
+          minimum: 0
+          maximum: 999
+          examples:
+            - 250
+        instruction:
+          description: Localized edit instruction for the target point.
+          type: string
+          minLength: 1
+          maxLength: 500
+          examples:
+            - Change the hat to blue
+
+    AIGCImageEditParams:
+      description: Parameters for interactive image editing. At least one of `instruction` or `points` must be provided.
+      type: object
+      required:
+        - imageUrl
+      properties:
+        imageUrl:
+          description: Universal URL of the source image to edit, such as kodo://bucket/key.
+          type: string
+          format: uri
+          minLength: 1
+          examples:
+            - kodo://bucket/costume.png
+        instruction:
+          description: Overall edit instruction applied to the image.
+          type: string
+          maxLength: 2000
+          examples:
+            - Give the character a red cape
+        points:
+          description: Localized point-anchored edit instructions.
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/AIGCImageEditPoint"
 
     AIGCBackdropSettings:
       description: Settings for generating a backdrop asset.

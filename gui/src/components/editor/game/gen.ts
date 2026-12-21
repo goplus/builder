@@ -3,10 +3,8 @@ import { Disposable, mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
 import { AssetType } from '@/apis/asset'
-import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import {
   createTask,
-  Facing,
   isTerminalTaskStatus,
   subscribeTaskEvents,
   TaskEventType,
@@ -34,12 +32,7 @@ import {
   type AnimationGenSubmitInput,
   type FramesConfig
 } from '@/models/game/gen/animation-gen'
-import {
-  composeImageEditInstruction,
-  ImageEdit,
-  type ImageEditComment,
-  type ImageEditKind
-} from '@/models/game/gen/image-edit'
+import { ImageEdit, toImageEditPoints, type ImageEditComment, type ImageEditKind } from '@/models/game/gen/image-edit'
 import {
   applyTaskEvent,
   cancelTaskBestEffort,
@@ -262,12 +255,14 @@ type ActiveProjectGens = {
   activeGenIds: Set<string>
   costumeTaskIds: Set<string>
   animationTaskIds: Set<string>
-  backdropTaskIds: Set<string>
+  costumeEditTaskIds: Set<string>
+  backdropEditTaskIds: Set<string>
 }
 
 const generateCostumeActionName = { en: 'generate costume image', zh: '生成造型图片' }
 const generateVideoActionName = { en: 'generate animation video', zh: '生成动画视频' }
-const generateBackdropActionName = { en: 'generate backdrop image', zh: '生成背景图片' }
+const editCostumeActionName = { en: 'edit costume image', zh: '编辑造型图片' }
+const editBackdropActionName = { en: 'edit backdrop image', zh: '编辑背景图片' }
 
 async function uploadCostumeReferenceImage(
   sprite: Sprite | null,
@@ -320,10 +315,12 @@ export class GenState extends Disposable {
   private animationTasks = new GenTaskStore(TaskType.GenerateAnimationVideo, generateVideoActionName, ({ videoUrl }) =>
     createFileWithUniversalUrl(videoUrl)
   )
-  private backdropTasks = new GenTaskStore(TaskType.GenerateBackdrop, generateBackdropActionName, ({ imageUrls }) => {
-    if (imageUrls.length < 1) throw new Error('no backdrop image generated')
-    return createFileWithUniversalUrl(imageUrls[0])
-  })
+  private costumeEditTasks = new GenTaskStore(TaskType.EditCostume, editCostumeActionName, ({ imageUrl }) =>
+    createFileWithUniversalUrl(imageUrl)
+  )
+  private backdropEditTasks = new GenTaskStore(TaskType.EditBackdrop, editBackdropActionName, ({ imageUrl }) =>
+    createFileWithUniversalUrl(imageUrl)
+  )
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
 
@@ -362,7 +359,8 @@ export class GenState extends Disposable {
     const activeGenIds = new Set<string>()
     const costumeTaskIds = new Set<string>()
     const animationTaskIds = new Set<string>()
-    const backdropTaskIds = new Set<string>()
+    const costumeEditTaskIds = new Set<string>()
+    const backdropEditTaskIds = new Set<string>()
 
     const recordCostume = (gen: CostumeGen) => {
       activeGenIds.add(gen.id)
@@ -378,7 +376,7 @@ export class GenState extends Disposable {
       for (const gen of sprite.animationGens) recordAnimation(gen)
       for (const costume of sprite.costumes) activeGenIds.add(editStartKey('costume', costume.id))
       for (const edit of sprite.costumeEdits) {
-        if (edit.currentTaskId != null) costumeTaskIds.add(edit.currentTaskId)
+        if (edit.currentTaskId != null) costumeEditTaskIds.add(edit.currentTaskId)
       }
     }
     for (const spriteGen of this.project.spriteGens) {
@@ -389,13 +387,19 @@ export class GenState extends Disposable {
       activeGenIds.add(editStartKey('backdrop', backdrop.id))
     }
     for (const edit of this.project.stage.backdropEdits) {
-      if (edit.currentTaskId != null) backdropTaskIds.add(edit.currentTaskId)
+      if (edit.currentTaskId != null) backdropEditTaskIds.add(edit.currentTaskId)
     }
 
-    return { activeGenIds, costumeTaskIds, animationTaskIds, backdropTaskIds }
+    return { activeGenIds, costumeTaskIds, animationTaskIds, costumeEditTaskIds, backdropEditTaskIds }
   }
 
-  private syncActiveGens({ activeGenIds, costumeTaskIds, animationTaskIds, backdropTaskIds }: ActiveProjectGens) {
+  private syncActiveGens({
+    activeGenIds,
+    costumeTaskIds,
+    animationTaskIds,
+    costumeEditTaskIds,
+    backdropEditTaskIds
+  }: ActiveProjectGens) {
     const pendingTaskIds = new Set<string>()
     for (const [genId, entry] of this.startingMap) {
       if (!activeGenIds.has(genId)) {
@@ -423,10 +427,15 @@ export class GenState extends Disposable {
     }
     this.animationTasks.retainOnly(animationTaskIds)
 
-    for (const taskId of backdropTaskIds) {
-      if (!pendingTaskIds.has(taskId)) this.backdropTasks.ensure(taskId)
+    for (const taskId of costumeEditTaskIds) {
+      if (!pendingTaskIds.has(taskId)) this.costumeEditTasks.ensure(taskId)
     }
-    this.backdropTasks.retainOnly(backdropTaskIds)
+    this.costumeEditTasks.retainOnly(costumeEditTaskIds)
+
+    for (const taskId of backdropEditTaskIds) {
+      if (!pendingTaskIds.has(taskId)) this.backdropEditTasks.ensure(taskId)
+    }
+    this.backdropEditTasks.retainOnly(backdropEditTaskIds)
   }
 
   private resetRuntimeState() {
@@ -441,7 +450,8 @@ export class GenState extends Disposable {
     this.finishingMap.clear()
     this.costumeTasks.clear()
     this.animationTasks.clear()
-    this.backdropTasks.clear()
+    this.costumeEditTasks.clear()
+    this.backdropEditTasks.clear()
   }
 
   private getTaskState(gen: CostumeGen | AnimationGen): PhaseState<File> {
@@ -529,7 +539,7 @@ export class GenState extends Disposable {
   }
 
   private async runStartTask<
-    T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.GenerateBackdrop
+    T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.EditCostume | TaskType.EditBackdrop
   >(
     key: string,
     currentTaskId: string | null,
@@ -822,7 +832,7 @@ export class GenState extends Disposable {
   }
 
   private getEditStore(kind: ImageEditKind) {
-    return kind === 'costume' ? this.costumeTasks : this.backdropTasks
+    return kind === 'costume' ? this.costumeEditTasks : this.backdropEditTasks
   }
 
   private getEditModel(kind: ImageEditKind, targetId: string): ImageEdit | null {
@@ -917,17 +927,18 @@ export class GenState extends Disposable {
     }
   }
 
-  private async startImageEdit<T extends TaskType.GenerateCostume | TaskType.GenerateBackdrop>(
+  private async startImageEdit<T extends TaskType.EditCostume | TaskType.EditBackdrop>(
     kind: ImageEditKind,
+    taskType: T,
     targetId: string,
     originalImg: File,
     input: ImageEditSubmitInput,
     store: GenTaskStore<T, File>,
-    create: (referenceImageUrl: string, description: string, signal: AbortSignal) => Promise<TaskData<T>>,
     getOrCreateEdit: () => ImageEdit,
     runCommit: GenCommitRunner
   ) {
-    const description = composeImageEditInstruction(input.instruction, input.comments)
+    const trimmedInstruction = input.instruction.trim()
+    const points = toImageEditPoints(input.comments)
     const baseImg = this.getEditBaseImage(kind, targetId, originalImg)
     const { completion } = await this.runStartTask(
       editStartKey(kind, targetId),
@@ -937,9 +948,17 @@ export class GenState extends Disposable {
       async (signal) => {
         const prepared = await prepareReferenceImageForAigc(baseImg, signal)
         signal.throwIfAborted()
-        const referenceImageUrl = await saveFile(prepared, { signal })
+        const imageUrl = await saveFile(prepared, { signal })
         signal.throwIfAborted()
-        return create(referenceImageUrl, description, signal)
+        return createTask(
+          taskType,
+          {
+            imageUrl,
+            ...(trimmedInstruction !== '' ? { instruction: trimmedInstruction } : {}),
+            ...(points.length > 0 ? { points } : {})
+          },
+          signal
+        )
       },
       (taskId, replaceCurrent) =>
         runCommit(() => {
@@ -958,26 +977,11 @@ export class GenState extends Disposable {
   ) {
     return this.startImageEdit(
       'costume',
+      TaskType.EditCostume,
       costume.id,
       costume.img,
       input,
-      this.costumeTasks,
-      (referenceImageUrl, description, signal) =>
-        createTask(
-          TaskType.GenerateCostume,
-          {
-            settings: {
-              name: costume.name,
-              description,
-              facing: Facing.Unspecified,
-              artStyle: ArtStyle.Unspecified,
-              perspective: Perspective.Unspecified,
-              referenceImageUrl
-            },
-            n: 1
-          },
-          signal
-        ),
+      this.costumeEditTasks,
       () => {
         let edit = sprite.getCostumeEdit(costume.id)
         if (edit == null) {
@@ -998,26 +1002,11 @@ export class GenState extends Disposable {
     const stage = this.project.stage
     return this.startImageEdit(
       'backdrop',
+      TaskType.EditBackdrop,
       backdrop.id,
       backdrop.img,
       input,
-      this.backdropTasks,
-      (referenceImageUrl, description, signal) =>
-        createTask(
-          TaskType.GenerateBackdrop,
-          {
-            settings: {
-              name: backdrop.name,
-              category: BackdropCategory.Unspecified,
-              description,
-              artStyle: ArtStyle.Unspecified,
-              perspective: Perspective.Unspecified,
-              referenceImageUrl
-            },
-            n: 1
-          },
-          signal
-        ),
+      this.backdropEditTasks,
       () => {
         let edit = stage.getBackdropEdit(backdrop.id)
         if (edit == null) {

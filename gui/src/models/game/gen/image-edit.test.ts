@@ -4,39 +4,23 @@ import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { Sprite } from '@/models/game/sprite'
 import { Stage } from '@/models/game/stage'
-import { composeImageEditInstruction, ImageEdit, type ImageEditComment } from './image-edit'
+import { ImageEdit, toImageEditPoints, type ImageEditComment } from './image-edit'
 
 function makeImg(name: string) {
   return fromText(name, '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>')
 }
 
-describe('composeImageEditInstruction', () => {
-  it('returns the trimmed instruction when there are no local comments', () => {
-    expect(composeImageEditInstruction('  Make the hat blue  ', [])).toBe('Make the hat blue')
-    expect(composeImageEditInstruction('   ', [])).toBe('')
-  })
-
-  it('appends 0-999 point coordinates when local comments are provided', () => {
+describe('toImageEditPoints', () => {
+  it('maps normalized 0–1 comments to clamped 0–999 integer edit points', () => {
     const comments: ImageEditComment[] = [
-      { id: 'c1', x: 0, y: 1, content: 'Add a bow' },
-      { id: 'c2', x: 0.5, y: 0.25, content: 'Change to gold' }
+      { id: 'c1', x: -0.1, y: 1.2, content: '  Add a bow  ' },
+      { id: 'c2', x: 0.5, y: 0.25, content: 'Change to gold' },
+      { id: 'c3', x: 0.3, y: 0.3, content: '   ' }
     ]
-    const result = composeImageEditInstruction('  Keep art style  ', comments)
-    expect(result).toBe(
-      [
-        'Keep art style',
-        'Apply the following local edits to the reference image. Coordinates use a 0–999 scale: origin at the top-left, x increases rightward, y increases downward.',
-        '<point>0 999</point>: Add a bow',
-        '<point>500 250</point>: Change to gold',
-        'Each coordinate identifies only the part containing that point. Preserve everything else. Do not draw markers, labels, or coordinates.'
-      ].join('\n')
-    )
-  })
-
-  it('omits empty main instruction when only local comments are provided', () => {
-    const result = composeImageEditInstruction('   ', [{ id: 'c1', x: 0.2, y: 0.4, content: 'Remove shadow' }])
-    expect(result.startsWith('Apply the following local edits')).toBe(true)
-    expect(result).toContain('<point>200 400</point>: Remove shadow')
+    expect(toImageEditPoints(comments)).toEqual([
+      { x: 0, y: 999, instruction: 'Add a bow' },
+      { x: 500, y: 250, instruction: 'Change to gold' }
+    ])
   })
 })
 

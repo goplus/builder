@@ -6,8 +6,8 @@ import {
   TaskErrorReason,
   TaskEventType,
   TaskType,
-  type TaskParamsGenerateBackdrop,
-  type TaskParamsGenerateCostume
+  type TaskParamsEditBackdrop,
+  type TaskParamsEditCostume
 } from '@/apis/aigc'
 import * as imgUtils from '@/utils/img'
 import * as cloud from '@/models/common/cloud'
@@ -65,7 +65,7 @@ describe('GenState image edit lifecycle', () => {
     vi.restoreAllMocks()
   })
 
-  it('edits a costume with local comments via GenerateCostume and supports iterative edits & version navigation', async () => {
+  it('edits a costume with local comments via EditCostume and supports iterative edits & version navigation', async () => {
     const { project, sprite, costume } = makeProject()
     genState = new GenState(project)
 
@@ -90,12 +90,11 @@ describe('GenState image edit lifecycle', () => {
     expect(edit!.versionIndex).toBe(0)
 
     const createCall = vi.mocked(api.createTask).mock.calls[0]
-    expect(createCall[0]).toBe(TaskType.GenerateCostume)
-    const params = createCall[1] as TaskParamsGenerateCostume
-    expect(params.n).toBe(1)
-    expect(params.settings.referenceImageUrl).toBeTruthy()
-    expect(params.settings.description).toContain('Add a wizard hat')
-    expect(params.settings.description).toContain('<point>500 100</point>: Pointy blue hat')
+    expect(createCall[0]).toBe(TaskType.EditCostume)
+    const params = createCall[1] as TaskParamsEditCostume
+    expect(params.imageUrl).toBeTruthy()
+    expect(params.instruction).toBe('Add a wizard hat')
+    expect(params.points).toEqual([{ x: 500, y: 100, instruction: 'Pointy blue hat' }])
 
     await vi.waitFor(() => expect(genState!.getEditState('costume', costume.id).status).toBe('finished'))
     const v1Media = genState.getEditMedia('costume', costume.id)
@@ -127,18 +126,18 @@ describe('GenState image edit lifecycle', () => {
     expect(edit!.versionIndex).toBe(0)
   })
 
-  it('edits a backdrop via GenerateBackdrop', async () => {
+  it('edits a backdrop via EditBackdrop', async () => {
     const { project, backdrop } = makeProject()
     genState = new GenState(project)
 
     await genState.startBackdropEdit(backdrop, { instruction: 'Turn into snowy night', comments: [] })
 
     const createCall = vi.mocked(api.createTask).mock.calls[0]
-    expect(createCall[0]).toBe(TaskType.GenerateBackdrop)
-    const params = createCall[1] as TaskParamsGenerateBackdrop
-    expect(params.n).toBe(1)
-    expect(params.settings.referenceImageUrl).toBeTruthy()
-    expect(params.settings.description).toBe('Turn into snowy night')
+    expect(createCall[0]).toBe(TaskType.EditBackdrop)
+    const params = createCall[1] as TaskParamsEditBackdrop
+    expect(params.imageUrl).toBeTruthy()
+    expect(params.instruction).toBe('Turn into snowy night')
+    expect(params.points).toBeUndefined()
 
     await vi.waitFor(() => expect(genState!.getEditState('backdrop', backdrop.id).status).toBe('finished'))
     expect(genState.getEditMedia('backdrop', backdrop.id)).not.toBeNull()
@@ -173,7 +172,7 @@ describe('GenState image edit lifecycle', () => {
 
     // Make Version 2 fail asynchronously
     let failOnce = true
-    api.registerTaskHandler(TaskType.GenerateCostume, async function* (_task, _params, defaultHandler) {
+    api.registerTaskHandler(TaskType.EditCostume, async function* (_task, _params, defaultHandler) {
       if (failOnce) {
         failOnce = false
         yield {
@@ -200,7 +199,7 @@ describe('GenState image edit lifecycle', () => {
     const { project, sprite, costume } = makeProject()
     genState = new GenState(project)
 
-    const release = blockFirstTask(api, TaskType.GenerateCostume)
+    const release = blockFirstTask(api, TaskType.EditCostume)
     await genState.startCostumeEdit(sprite, costume, { instruction: 'slow edit', comments: [] })
     expect(genState.isEditBusy('costume', costume.id)).toBe(true)
 
@@ -212,27 +211,13 @@ describe('GenState image edit lifecycle', () => {
 
   it('probes persisted edits on cold load and resets runtime state when signed-in user changes', async () => {
     const { project, sprite, costume, backdrop } = makeProject()
-    const costumeTask = await api.createTask(TaskType.GenerateCostume, {
-      settings: {
-        name: 'idle',
-        description: 'v1',
-        facing: 'unspecified' as never,
-        artStyle: 'unspecified' as never,
-        perspective: 'unspecified' as never,
-        referenceImageUrl: null
-      },
-      n: 1
+    const costumeTask = await api.createTask(TaskType.EditCostume, {
+      imageUrl: 'kodo://mock-bucket/idle.png',
+      instruction: 'v1'
     })
-    const backdropTask = await api.createTask(TaskType.GenerateBackdrop, {
-      settings: {
-        name: 'forest',
-        category: 'unspecified' as never,
-        description: 'v1',
-        artStyle: 'unspecified' as never,
-        perspective: 'unspecified' as never,
-        referenceImageUrl: null
-      },
-      n: 1
+    const backdropTask = await api.createTask(TaskType.EditBackdrop, {
+      imageUrl: 'kodo://mock-bucket/forest.png',
+      instruction: 'v1'
     })
     // Wait for mock tasks to complete
     await flushPromises()

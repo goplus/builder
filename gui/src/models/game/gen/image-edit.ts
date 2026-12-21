@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { nanoid } from 'nanoid'
 import { filename } from '@/utils/path'
+import type { ImageEditPoint } from '@/apis/aigc'
 import { fromConfig, toConfig, type Files } from '../../common/file'
 
 export type ImageEditComment = {
@@ -38,20 +39,19 @@ function cloneVersion(version: ImageEditVersion): ImageEditVersion {
   }
 }
 
-/** Composes the final prompt sent to image editing from the main instruction and optional local edit points. */
-export function composeImageEditInstruction(instruction: string, comments: readonly ImageEditComment[]): string {
-  const trimmed = instruction.trim()
-  if (comments.length === 0) return trimmed
-  return [
-    trimmed,
-    'Apply the following local edits to the reference image. Coordinates use a 0–999 scale: origin at the top-left, x increases rightward, y increases downward.',
-    ...comments.map(
-      (comment) => `<point>${Math.round(comment.x * 999)} ${Math.round(comment.y * 999)}</point>: ${comment.content}`
-    ),
-    'Each coordinate identifies only the part containing that point. Preserve everything else. Do not draw markers, labels, or coordinates.'
-  ]
-    .filter((line) => line !== '')
-    .join('\n')
+function clampPointCoord(normalized: number): number {
+  return Math.min(999, Math.max(0, Math.round(normalized * 999)))
+}
+
+/** Converts normalized (0–1) UI comments into structured 0–999 edit points for the backend image edit API. */
+export function toImageEditPoints(comments: readonly ImageEditComment[]): ImageEditPoint[] {
+  return comments
+    .map((comment) => ({
+      x: clampPointCoord(comment.x),
+      y: clampPointCoord(comment.y),
+      instruction: comment.content.trim()
+    }))
+    .filter((point) => point.instruction !== '')
 }
 
 /**

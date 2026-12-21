@@ -150,7 +150,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     project.addSprite(sprite)
     state.selectCostume(sprite.id, costume.id)
 
-    api.registerTaskHandler(TaskType.GenerateCostume, async function* () {
+    api.registerTaskHandler(TaskType.EditCostume, async function* () {
       yield {
         type: TaskEventType.Failed,
         data: { error: { reason: TaskErrorReason.GenerationFailed, message: 'generation error' } }
