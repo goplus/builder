@@ -1,14 +1,10 @@
-<script lang="ts">
-const PROGRESS_RADIUS = 10.5
-const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS
-</script>
-
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
-import { useMessageHandle } from '@/utils/exception'
 import type { SpeechVoice } from '@/apis/aigc'
 import { UIDropdown, UIIcon } from '@/components/ui'
+import SoundPlayer from '@/components/editor/game/stage/sound/SoundPlayer.vue'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
+import { getVoicePreviewUrl } from './audio'
 import {
   SPEECH_VOICE_CATEGORIES,
   SPEECH_VOICES_BY_CATEGORY,
@@ -21,21 +17,15 @@ const props = withDefaults(
     category: SpeechVoiceCategory
     voice: SpeechVoice
     disabled?: boolean
-    playingVoice?: SpeechVoice | null
-    playingProgress?: number
-    playVoice: (voiceId: SpeechVoice) => Promise<void>
   }>(),
   {
-    disabled: false,
-    playingVoice: null,
-    playingProgress: 0
+    disabled: false
   }
 )
 
 const emit = defineEmits<{
   'update:category': [SpeechVoiceCategory]
   'update:voice': [SpeechVoice]
-  stopPreview: []
 }>()
 
 const settingsInputCtx = inject(settingsInputCtxKey, null)
@@ -44,17 +34,8 @@ const effectiveDisabled = computed(
 )
 
 const dropdownVisible = ref(false)
-const previewLoadingVoice = ref<SpeechVoice | null>(null)
-
-function stopPreview() {
-  previewLoadingVoice.value = null
-  emit('stopPreview')
-}
-
 watch(effectiveDisabled, (disabled) => {
-  if (!disabled) return
-  if (dropdownVisible.value) stopPreview()
-  dropdownVisible.value = false
+  if (disabled) dropdownVisible.value = false
 })
 
 const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
@@ -66,67 +47,34 @@ const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
 watch(
   [() => props.category, () => props.voice],
   ([cat, v]) => {
-    if (SPEECH_VOICES_BY_CATEGORY[cat].some((item) => item.value === v)) {
-      lastVoiceByCategory[cat] = v
-    }
+    if (SPEECH_VOICES_BY_CATEGORY[cat].some((item) => item.value === v)) lastVoiceByCategory[cat] = v
   },
   { immediate: true }
 )
 
 const activeVoices = computed(() => SPEECH_VOICES_BY_CATEGORY[props.category])
 const selectedVoiceLabel = computed(() => findSpeechVoiceActor(props.voice).label)
-const progressDashOffset = computed(
-  () => PROGRESS_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, props.playingProgress)))
-)
-
-function handleDropdownVisibleChange(visible: boolean) {
-  dropdownVisible.value = visible
-  if (!visible) stopPreview()
-}
 
 function handleSelectCategory(nextCategory: SpeechVoiceCategory) {
   if (props.category === nextCategory) return
-  stopPreview()
   emit('update:category', nextCategory)
   emit('update:voice', lastVoiceByCategory[nextCategory])
 }
 
 function handleSelectVoice(voiceId: SpeechVoice) {
-  stopPreview()
   lastVoiceByCategory[props.category] = voiceId
   emit('update:voice', voiceId)
   dropdownVisible.value = false
-}
-
-const runPlayVoice = useMessageHandle(
-  async (voiceId: SpeechVoice) => {
-    previewLoadingVoice.value = voiceId
-    try {
-      await props.playVoice(voiceId)
-    } finally {
-      if (previewLoadingVoice.value === voiceId) previewLoadingVoice.value = null
-    }
-  },
-  { zh: '试听音色失败', en: 'Failed to preview voice' }
-).fn
-
-function handleTogglePreview(voiceId: SpeechVoice) {
-  if (props.playingVoice === voiceId || previewLoadingVoice.value === voiceId) {
-    stopPreview()
-    return
-  }
-  runPlayVoice(voiceId)
 }
 </script>
 
 <template>
   <UIDropdown
+    v-model:visible="dropdownVisible"
     class="rounded-lg"
     trigger="click"
     placement="bottom-start"
     :disabled="effectiveDisabled"
-    :visible="dropdownVisible"
-    @update:visible="handleDropdownVisibleChange"
   >
     <template #trigger>
       <button
@@ -188,49 +136,9 @@ function handleTogglePreview(voiceId: SpeechVoice) {
                   : 'bg-transparent text-grey-900 hover:bg-grey-200'
               "
             >
-              <button
-                v-radar="{
-                  name: 'voice-preview-button',
-                  desc: `Preview voice '${$t(item.label)}'`,
-                  attrs: { value: item.value }
-                }"
-                type="button"
-                data-test="play-control"
-                class="relative flex h-6 w-6 flex-none items-center justify-center rounded-full border-none p-0 cursor-pointer transition-transform hover:scale-110"
-                :class="
-                  playingVoice === item.value || previewLoadingVoice === item.value
-                    ? 'bg-transparent text-primary-main'
-                    : 'bg-primary-main text-grey-100 hover:bg-primary-400 active:bg-primary-600'
-                "
-                @click.stop="handleTogglePreview(item.value)"
-              >
-                <svg
-                  v-if="playingVoice === item.value || previewLoadingVoice === item.value"
-                  class="h-6 w-6 -rotate-90"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <circle cx="12" cy="12" :r="PROGRESS_RADIUS" stroke="var(--ui-color-primary-300)" stroke-width="2" />
-                  <circle
-                    cx="12"
-                    cy="12"
-                    :r="PROGRESS_RADIUS"
-                    stroke="var(--ui-color-primary-main)"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    :stroke-dasharray="PROGRESS_CIRCUMFERENCE"
-                    :stroke-dashoffset="
-                      previewLoadingVoice === item.value ? PROGRESS_CIRCUMFERENCE * 0.72 : progressDashOffset
-                    "
-                  />
-                </svg>
-                <span
-                  v-if="playingVoice === item.value || previewLoadingVoice === item.value"
-                  class="absolute h-2 w-2 rounded-[1.5px] bg-primary-main"
-                ></span>
-                <UIIcon v-else type="play" class="h-3 w-3 translate-x-[0.5px]" />
-              </button>
+              <div class="flex h-6 w-6 flex-none items-center justify-center">
+                <SoundPlayer :src="getVoicePreviewUrl(item.value)" size="medium" class="scale-67" />
+              </div>
 
               <button
                 v-radar="{

@@ -28,13 +28,13 @@ const MODE_TABS: Array<{
 </script>
 
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { enrichSoundSettings, type SpeechVoice } from '@/apis/aigc'
 import { AssetType } from '@/apis/asset'
 import { SoundCategory } from '@/apis/common'
-import { fromBlob } from '@/models/common/file'
+import type { File } from '@/models/common/file'
 import { asset2Sound, type AssetMetadata } from '@/models/game/common/asset'
 import { ensureValidSoundName } from '@/models/game/common/asset-name'
 import { getProjectSettings } from '@/models/game/gen/common'
@@ -49,14 +49,7 @@ import SettingsInput from '../common/SettingsInput.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import leftBottomBgUrl from '../common/phase-settings-left-bottom-bg.png'
 import rightTopBgUrl from '../common/phase-settings-right-top-bg.png'
-import {
-  derivePromptBaseName,
-  generateSoundSamples,
-  generateSpeechSample,
-  getVoicePreview,
-  useSoundPreviewPlayer,
-  type SoundSample
-} from './audio'
+import { derivePromptBaseName, generateSoundFiles, generateSpeechFile } from './audio'
 import {
   DEFAULT_SOUND_TYPE,
   DEFAULT_SPEECH_SPEED,
@@ -75,7 +68,6 @@ import {
 } from './options'
 import SoundOptionSelector from './SoundOptionSelector.vue'
 import SoundTakeCard from './SoundTakeCard.vue'
-import SpeechResultCard from './SpeechResultCard.vue'
 import SpeechVoiceSelector from './SpeechVoiceSelector.vue'
 
 const props = withDefaults(
@@ -112,7 +104,7 @@ const soundEnriched = ref(false)
 const soundEnriching = ref(false)
 const soundGenerating = ref(false)
 const hasGeneratedSound = ref(false)
-const soundResults = ref<Array<SoundSample | null>>([])
+const soundResults = shallowRef<Array<File | null>>([])
 const soundSelected = ref<number | null>(null)
 const soundSnapshot = ref({ baseName: '', description: '', type: DEFAULT_SOUND_TYPE as SoundTypeValue })
 
@@ -124,7 +116,7 @@ const speechTone = ref<SpeechToneValue>(DEFAULT_SPEECH_TONE)
 const speed = ref<number>(DEFAULT_SPEECH_SPEED)
 const speechGenerating = ref(false)
 const hasGeneratedSpeech = ref(false)
-const speechResult = ref<SoundSample | null>(null)
+const speechResult = shallowRef<File | null>(null)
 const speechSnapshot = ref({ prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID as SpeechVoice })
 
 type WorkKind = 'enrich' | 'sound' | 'speech'
@@ -134,7 +126,6 @@ const workLoadingRefs: Record<WorkKind, typeof soundEnriching> = {
   sound: soundGenerating,
   speech: speechGenerating
 }
-let voicePreviewSeq = 0
 let switchingMode = false
 let closing = false
 
@@ -177,7 +168,7 @@ const {
   toggle: toggleSelectedLibraryAsset
 } = useAssetSuggestions(AssetType.Sound, soundDescription, isLibrarySearchEnabled)
 
-const selectedSample = computed(() =>
+const selectedFile = computed(() =>
   isSpeechMode.value
     ? speechResult.value
     : soundSelected.value == null
@@ -205,26 +196,6 @@ const inputPlaceholder = computed(() =>
       })
 )
 
-type PlayingKey =
-  | { kind: 'sound'; index: number }
-  | { kind: 'speech' }
-  | { kind: 'voice-preview'; voiceId: SpeechVoice }
-
-const { playing, playingProgress, startPlayback, seekPlayback, stopPlayback } = useSoundPreviewPlayer<PlayingKey>()
-const playingVoiceId = computed(() => (playing.value?.kind === 'voice-preview' ? playing.value.voiceId : null))
-const isSpeechPlaying = computed(() => playing.value?.kind === 'speech')
-const speechPlayhead = ref(0)
-const speechProgress = computed(() => (isSpeechPlaying.value ? playingProgress.value : speechPlayhead.value))
-
-watch(isSpeechPlaying, (nextPlaying, prevPlaying) => {
-  if (prevPlaying && !nextPlaying) speechPlayhead.value = 0
-})
-
-function stopAudio() {
-  voicePreviewSeq += 1
-  stopPlayback()
-}
-
 function focusTextarea() {
   const textarea = bodyRef.value?.querySelector('textarea')
   if (textarea instanceof HTMLTextAreaElement) textarea.focus({ preventScroll: true })
@@ -242,7 +213,6 @@ function clearSpeechOutputs() {
   abortWork('speech')
   hasGeneratedSpeech.value = false
   speechResult.value = null
-  speechPlayhead.value = 0
   speechSnapshot.value = { prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID }
 }
 
@@ -279,7 +249,6 @@ const handleSelectMode = useMessageHandle(
       if (isBusyAdopting.value || mode.value === nextMode) return
     }
 
-    stopAudio()
     if (leavingSpeech) clearSpeechOutputs()
     else clearSoundOutputs()
     mode.value = nextMode
@@ -345,46 +314,9 @@ function buildAdoptAssetMetadata(): AssetMetadata {
   }
 }
 
-function isSoundTakePlaying(index: number) {
-  return playing.value?.kind === 'sound' && playing.value.index === index
-}
-
-async function playSoundTake(index: number) {
-  const sample = soundResults.value[index]
-  if (sample == null) return
-  voicePreviewSeq += 1
-  await startPlayback(sample.blob, sample.seconds, { kind: 'sound', index })
-}
-
 function selectSoundTake(index: number) {
   if (soundResults.value[index] == null || isBusyAdopting.value) return
   soundSelected.value = index
-}
-
-async function playVoicePreview(id: SpeechVoice) {
-  const requestSeq = ++voicePreviewSeq
-  const preview = await getVoicePreview(id)
-  if (requestSeq !== voicePreviewSeq) return
-  await startPlayback(preview.blob, preview.seconds, { kind: 'voice-preview', voiceId: id })
-}
-
-async function playSpeechTrack() {
-  const sample = speechResult.value
-  if (sample == null) return
-  voicePreviewSeq += 1
-  await startPlayback(
-    sample.blob,
-    sample.seconds,
-    { kind: 'speech' },
-    speechPlayhead.value >= 0.99 ? 0 : speechPlayhead.value
-  )
-}
-
-function seekSpeechTrack(ratio: number) {
-  if (speechResult.value == null || isBusyAdopting.value) return
-  const clamped = Math.max(0, Math.min(1, ratio))
-  speechPlayhead.value = clamped
-  if (isSpeechPlaying.value) seekPlayback(clamped)
 }
 
 const handleEnrich = useMessageHandle(
@@ -425,7 +357,6 @@ const generateSound = useMessageHandle(
     const trimmed = soundDescription.value.trim()
     if (trimmed === '' || isBusyAdopting.value || soundEnriching.value) return
 
-    stopAudio()
     const controller = beginWork('sound')
     soundSelected.value = null
     soundResults.value = Array.from({ length: CANDIDATE_COUNT }, () => null)
@@ -438,7 +369,7 @@ const generateSound = useMessageHandle(
     }
 
     try {
-      const samples = await generateSoundSamples(
+      const files = await generateSoundFiles(
         {
           ...(enrichedName !== '' ? { name: enrichedName } : {}),
           category: soundType.value === 'auto' ? 'unspecified' : soundType.value,
@@ -447,12 +378,15 @@ const generateSound = useMessageHandle(
         },
         CANDIDATE_COUNT,
         controller.signal,
-        (index, sample) => {
-          if (!controller.signal.aborted) soundResults.value[index] = markRaw(sample)
+        (index, file) => {
+          if (controller.signal.aborted) return
+          const next = soundResults.value.slice()
+          next[index] = file
+          soundResults.value = next
         }
       )
       if (!controller.signal.aborted) {
-        soundResults.value = samples.map((sample) => markRaw(sample))
+        soundResults.value = files
         hasGeneratedSound.value = true
       }
     } catch (error) {
@@ -473,14 +407,12 @@ const generateSpeech = useMessageHandle(
     const trimmed = speechPrompt.value.trim()
     if (trimmed === '' || isBusyAdopting.value) return
 
-    stopAudio()
     const controller = beginWork('speech')
     speechResult.value = null
-    speechPlayhead.value = 0
     speechSnapshot.value = { prompt: trimmed, voiceId: voiceId.value }
 
     try {
-      const sample = await generateSpeechSample(
+      const file = await generateSpeechFile(
         {
           category: 'speech',
           text: trimmed,
@@ -491,7 +423,7 @@ const generateSpeech = useMessageHandle(
         controller.signal
       )
       if (!controller.signal.aborted) {
-        speechResult.value = markRaw(sample)
+        speechResult.value = file
         hasGeneratedSpeech.value = true
       }
     } catch (error) {
@@ -520,16 +452,11 @@ function handleInputKeydown(event: KeyboardEvent) {
 
 const { fn: adopt, isLoading: adopting } = useMessageHandle(
   async () => {
-    const sample = selectedSample.value
-    if (sample == null || (!isSpeechMode.value && soundSelected.value == null)) return
+    const file = selectedFile.value
+    if (file == null || (!isSpeechMode.value && soundSelected.value == null)) return
 
-    stopAudio()
     const name = ensureValidSoundName(adoptSoundName(), props.project)
-    const ext = sample.blob.type === 'audio/mpeg' || sample.blob.type === 'audio/mp3' ? 'mp3' : 'wav'
-    const sound = await Sound.create(name, fromBlob(`${name}.${ext}`, sample.blob), {
-      assetMetadata: buildAdoptAssetMetadata()
-    })
-
+    const sound = await Sound.create(name, file, { assetMetadata: buildAdoptAssetMetadata() })
     abortWork('enrich', 'sound', 'speech')
     emit('resolved', sound)
   },
@@ -541,7 +468,6 @@ const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHan
     const asset = selectedLibraryAsset.value
     if (asset == null) throw new Error('no asset selected')
 
-    stopAudio()
     const sound = await asset2Sound(asset)
     abortWork('enrich', 'sound', 'speech')
     emit('resolved', sound)
@@ -552,7 +478,6 @@ const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHan
 const close = useMessageHandle(
   async (visible = false) => {
     if (visible || isBusyAdopting.value || closing) return
-    stopAudio()
 
     const hasUnsavedWork =
       soundEnriching.value ||
@@ -698,10 +623,6 @@ const backdropStyle = {
                   v-model:category="voiceCategory"
                   v-model:voice="voiceId"
                   :disabled="activeInputDisabled"
-                  :playing-voice="playingVoiceId"
-                  :playing-progress="playingVoiceId != null ? playingProgress : 0"
-                  :play-voice="playVoicePreview"
-                  @stop-preview="stopAudio"
                 />
                 <SoundOptionSelector
                   v-model:value="speechTone"
@@ -767,15 +688,12 @@ const backdropStyle = {
             v-radar="{ name: 'speech-result', desc: 'Synthesized voiceover audio track' }"
             class="flex flex-col items-center gap-3"
           >
-            <SpeechResultCard
+            <SoundTakeCard
               :name="speechResultTitle"
-              :sample="speechResult"
-              :playing="isSpeechPlaying"
-              :progress="speechProgress"
+              :file="speechResult"
+              :selectable="false"
+              :active="speechResult != null"
               :disabled="isBusyAdopting"
-              :play="playSpeechTrack"
-              @stop="stopAudio"
-              @seek="seekSpeechTrack"
             />
             <p class="text-center text-xs text-hint-2">
               <span v-if="speechGenerating" role="status">
@@ -797,17 +715,13 @@ const backdropStyle = {
             class="flex flex-col items-center gap-3"
           >
             <ul class="m-0 flex list-none flex-nowrap items-center content-center justify-center gap-2 p-0">
-              <li v-for="(sample, index) in soundResults" :key="`sound-${index}`">
+              <li v-for="(file, index) in soundResults" :key="`sound-${index}`">
                 <SoundTakeCard
                   :name="soundTakeCardName(index)"
-                  :sample="sample"
+                  :file="file"
                   :active="soundSelected === index"
-                  :playing="isSoundTakePlaying(index)"
-                  :progress="isSoundTakePlaying(index) ? playingProgress : 0"
                   :disabled="isBusyAdopting"
-                  :play="() => playSoundTake(index)"
                   @select="selectSoundTake(index)"
-                  @stop="stopAudio"
                 />
               </li>
             </ul>
@@ -845,7 +759,7 @@ const backdropStyle = {
           type="primary"
           size="large"
           :loading="adopting"
-          :disabled="selectedSample == null"
+          :disabled="selectedFile == null"
           @click="adopt"
         >
           {{ $t({ zh: '采用', en: 'Use' }) }}

@@ -1,141 +1,73 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TaskType } from '@/apis/aigc'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cloudHelpers } from '@/models/common/cloud'
 import { Task } from '@/models/game/gen/common'
-import { derivePromptBaseName, generateSoundSamples, generateSpeechSample } from './audio'
+import { derivePromptBaseName, generateSoundFiles, generateSpeechFile, getVoicePreviewUrl } from './audio'
 
-vi.mock('@/models/common/cloud', () => ({
-  cloudHelpers: {
-    universalUrlToWebUrl: vi.fn((url: string) => Promise.resolve(`https://cdn.example.com/${url}`))
-  }
-}))
-
-describe('sound audio helpers', () => {
-  beforeEach(() => {
+describe('sound generation audio helpers', () => {
+  afterEach(() => {
     vi.restoreAllMocks()
-    vi.mocked(cloudHelpers.universalUrlToWebUrl).mockImplementation((url: string) =>
-      Promise.resolve(`https://cdn.example.com/${url}`)
+    vi.unstubAllGlobals()
+  })
+
+  it('derives clean short base names from prompts', () => {
+    expect(derivePromptBaseName('清脆的魔法跳跃声，带有星光回响', '声音')).toBe('清脆的魔法跳跃声')
+    expect(derivePromptBaseName('   /\\:*?   ', 'sound')).toBe('sound')
+    expect(derivePromptBaseName('a very long description that exceeds eighteen chars', 'sound')).toBe(
+      'a very long descri'
     )
+  })
+
+  it('normalizes generic audio MIME types and resolves generated sound files', async () => {
+    vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
+    vi.spyOn(Task.prototype, 'untilCompleted').mockResolvedValue({
+      audioUrls: ['kodo://bucket/take-1.mp3', 'kodo://bucket/take-2.wav']
+    })
+    vi.spyOn(cloudHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) => `https://cdn.test/${url}`)
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
+      vi.fn(async (url: string) => ({
         ok: true,
-        blob: () => Promise.resolve(new Blob(['mp3-data'], { type: 'audio/mpeg' }))
-      })
+        blob: async () =>
+          new Blob(['audio'], { type: url.endsWith('.wav') ? 'audio/x-wav' : 'application/octet-stream' })
+      }))
     )
-  })
 
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
-  })
-
-  it('derives a clean base name from the first prompt clause', () => {
-    expect(derivePromptBaseName('   ', 'sound')).toBe('sound')
-    expect(derivePromptBaseName('清脆的魔法跳跃声，带有轻快尾音', 'sound')).toBe('清脆的魔法跳跃声')
-    expect(derivePromptBaseName('hero/sword:slash!', 'sound')).toBe('heroswordslash')
-    expect(derivePromptBaseName('a very long prompt exceeding eighteen chars', 'sound')).toBe('a very long prompt')
-  })
-
-  it('runs GenerateSound task with millisecond duration and streams ready samples', async () => {
-    const startSpy = vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
-    const untilSpy = vi.spyOn(Task.prototype, 'untilCompleted').mockResolvedValue({
-      audioUrls: ['kodo://a/1.mp3', 'kodo://a/2.mp3']
-    })
-
-    const readyIndices: number[] = []
-    const controller = new AbortController()
-    const samples = await generateSoundSamples(
-      { category: 'effect', description: 'coin pickup', duration: 5000 },
+    const ready: number[] = []
+    const files = await generateSoundFiles(
+      { description: 'jump', category: 'effect', duration: 2000 },
       2,
-      controller.signal,
-      (idx) => readyIndices.push(idx)
+      new AbortController().signal,
+      (i) => ready.push(i)
     )
 
-    expect(startSpy).toHaveBeenCalledWith({
-      settings: { category: 'effect', description: 'coin pickup', duration: 5000 },
-      n: 2
-    })
-    expect(untilSpy).toHaveBeenCalledTimes(1)
-    expect(samples).toHaveLength(2)
-    expect(samples[0].seconds).toBe(5)
-    expect(readyIndices.sort()).toEqual([0, 1])
+    expect(files).toHaveLength(2)
+    expect(files[0].name).toBe('sound.mp3')
+    expect(files[0].type).toBe('audio/mpeg')
+    expect(files[1].name).toBe('sound.wav')
+    expect(files[1].type).toBe('audio/wav')
+    expect(ready).toEqual([0, 1])
   })
 
-  it('runs GenerateSpeech task with required speech category and singular audioUrl result', async () => {
-    const startSpy = vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
-    const untilSpy = vi.spyOn(Task.prototype, 'untilCompleted').mockResolvedValue({
-      audioUrl: 'kodo://a/speech.mp3'
-    })
-
+  it('cancels backend task when aborted mid-flight', async () => {
     const controller = new AbortController()
-    const sample = await generateSpeechSample(
-      { category: 'speech', text: 'Let us go!', voice: 'gentle-female', speed: 1, tone: 'happy' },
-      controller.signal
-    )
-
-    expect(startSpy).toHaveBeenCalledWith({
-      settings: { category: 'speech', text: 'Let us go!', voice: 'gentle-female', speed: 1, tone: 'happy' }
-    })
-    expect(untilSpy).toHaveBeenCalledTimes(1)
-    expect(sample.blob.type).toBe('audio/mpeg')
-    expect(sample.seconds).toBe(3)
-  })
-
-  it('cancels the underlying AIGC task when the caller aborts', async () => {
-    const cancelSpy = vi.spyOn(Task.prototype, 'tryCancel').mockResolvedValue(undefined)
     vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
-    vi.spyOn(Task.prototype, 'untilCompleted').mockImplementation(() => new Promise(() => undefined))
-
-    const controller = new AbortController()
-    const pending = generateSpeechSample(
-      { category: 'speech', text: 'Cancel me', voice: 'gentle-female', speed: 1 },
-      controller.signal
+    const cancelSpy = vi.spyOn(Task.prototype, 'tryCancel').mockResolvedValue(undefined)
+    vi.spyOn(Task.prototype, 'untilCompleted').mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          controller.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        })
     )
+
+    const promise = generateSpeechFile({ category: 'speech', text: 'hello' }, controller.signal)
     await Promise.resolve()
     controller.abort()
 
+    await expect(promise).rejects.toThrow()
     expect(cancelSpy).toHaveBeenCalledTimes(1)
-    expect(TaskType.GenerateSpeech).toBe('generateSpeech')
-    void pending
   })
 
-  it('normalizes generic MP3 MIME types and only extracts waveform peaks for speech', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        blob: () => Promise.resolve(new Blob(['mp3-data'], { type: 'application/octet-stream' }))
-      })
-    )
-    const decodeAudioData = vi.fn().mockResolvedValue({
-      duration: 2.5,
-      getChannelData: () => new Float32Array([0.1, 0.5, -0.8, 0.2])
-    })
-    vi.stubGlobal(
-      'OfflineAudioContext',
-      class {
-        decodeAudioData = decodeAudioData
-      }
-    )
-
-    vi.spyOn(Task.prototype, 'start').mockResolvedValue(undefined)
-    const untilSpy = vi
-      .spyOn(Task.prototype, 'untilCompleted')
-      .mockResolvedValueOnce({ audioUrls: ['kodo://a/1.mp3'] })
-      .mockResolvedValueOnce({ audioUrl: 'kodo://a/speech.mp3' })
-
-    const controller = new AbortController()
-    const [soundSample] = await generateSoundSamples({ description: 'jump' }, 1, controller.signal)
-    const speechSample = await generateSpeechSample({ category: 'speech', text: 'hello' }, controller.signal)
-
-    expect(untilSpy).toHaveBeenCalledTimes(2)
-    expect(soundSample.blob.type).toBe('audio/mpeg')
-    expect(soundSample.seconds).toBe(2.5)
-    expect(soundSample.peaks).toBeUndefined()
-
-    expect(speechSample.blob.type).toBe('audio/mpeg')
-    expect(speechSample.seconds).toBe(2.5)
-    expect(speechSample.peaks).toHaveLength(80)
+  it('builds static voice preview URLs for bundled samples', () => {
+    expect(getVoicePreviewUrl('gentle-female')).toContain('voice-gentle-female.mp3')
   })
 })

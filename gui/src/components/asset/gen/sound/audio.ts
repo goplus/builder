@@ -1,30 +1,8 @@
-import { onBeforeUnmount, ref, shallowRef, type Ref, type ShallowRef } from 'vue'
-import { registerPlayer } from '@/utils/player-registry'
 import { TaskType, type SoundGenSettings, type SpeechSettings, type SpeechVoice } from '@/apis/aigc'
 import type { UniversalUrl } from '@/apis/common'
 import { cloudHelpers } from '@/models/common/cloud'
+import { fromBlob, type File } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
-
-export type SoundSample = {
-  blob: Blob
-  seconds: number
-  /** Normalized amplitude peaks in range `[0, 1]` for waveform visualization. */
-  peaks?: number[]
-}
-
-export type SoundPreviewPlayer<TKey> = {
-  playing: ShallowRef<TKey | null>
-  playingProgress: Ref<number>
-  startPlayback: (blob: Blob, seconds: number, key: TKey, startRatio?: number) => Promise<void>
-  seekPlayback: (ratio: number) => boolean
-  stopPlayback: () => void
-}
-
-const PREVIEW_SAMPLE_RATE = 24000
-const WAVEFORM_POINT_COUNT = 80
-const DEFAULT_FALLBACK_SECONDS = 3
-
-const voicePreviewCache = new Map<SpeechVoice, Promise<SoundSample>>()
 
 export function derivePromptBaseName(prompt: string, defaultBaseName: string): string {
   const firstClause = prompt
@@ -47,62 +25,15 @@ function normalizeAudioBlob(rawBlob: Blob): Blob {
   return target != null && rawBlob.type !== target ? new Blob([rawBlob], { type: target }) : rawBlob
 }
 
-function extractWaveformPeaks(audioBuffer: AudioBuffer, pointCount = WAVEFORM_POINT_COUNT): number[] {
-  const channel = audioBuffer.getChannelData(0)
-  if (channel.length === 0 || pointCount <= 0) return []
-  const samplesPerPoint = Math.max(1, Math.floor(channel.length / pointCount))
-  const raw = new Array<number>(pointCount)
-  let maxVal = 0
-  for (let i = 0; i < pointCount; i++) {
-    const start = i * samplesPerPoint
-    const end = i === pointCount - 1 ? channel.length : Math.min(channel.length, start + samplesPerPoint)
-    let sumSq = 0
-    for (let j = start; j < end; j++) sumSq += channel[j] * channel[j]
-    const rms = Math.sqrt(sumSq / Math.max(1, end - start))
-    raw[i] = rms
-    if (rms > maxVal) maxVal = rms
-  }
-  if (maxVal <= 1e-6) return raw.map(() => 0.06)
-  return raw.map((v) => Math.max(0.04, Math.min(1, Math.pow(v / maxVal, 0.7))))
-}
-
-async function measureAudioInfo(
-  blob: Blob,
-  fallbackSeconds: number,
-  extractPeaks = false
-): Promise<{ seconds: number; peaks?: number[] }> {
-  if (typeof OfflineAudioContext !== 'undefined') {
-    try {
-      const decoder = new OfflineAudioContext(1, 1, PREVIEW_SAMPLE_RATE)
-      const audioBuffer = await decoder.decodeAudioData(await blob.arrayBuffer())
-      if (Number.isFinite(audioBuffer.duration) && audioBuffer.duration > 0) {
-        return {
-          seconds: audioBuffer.duration,
-          ...(extractPeaks ? { peaks: extractWaveformPeaks(audioBuffer) } : {})
-        }
-      }
-    } catch {
-      // Fall back to caller duration when browser audio decoding fails.
-    }
-  }
-  return { seconds: fallbackSeconds }
-}
-
-async function fetchAudioSample(
-  universalUrl: UniversalUrl,
-  fallbackSeconds: number,
-  signal: AbortSignal,
-  extractPeaks = false
-): Promise<SoundSample> {
+async function fetchAudioFile(universalUrl: UniversalUrl, signal: AbortSignal): Promise<File> {
   const webUrl = await cloudHelpers.universalUrlToWebUrl(universalUrl)
   signal.throwIfAborted()
   const response = await fetch(webUrl, { signal })
   if (!response.ok) throw new Error(`Failed to fetch generated sound (${response.status})`)
   const blob = normalizeAudioBlob(await response.blob())
   signal.throwIfAborted()
-  const { seconds, peaks } = await measureAudioInfo(blob, fallbackSeconds, extractPeaks)
-  signal.throwIfAborted()
-  return { blob, seconds, ...(peaks != null ? { peaks } : {}) }
+  const ext = blob.type === 'audio/mpeg' ? 'mp3' : 'wav'
+  return fromBlob(`sound.${ext}`, blob)
 }
 
 async function withAbortableTask<T extends TaskType.GenerateSound | TaskType.GenerateSpeech, R>(
@@ -125,13 +56,12 @@ async function withAbortableTask<T extends TaskType.GenerateSound | TaskType.Gen
   }
 }
 
-export function generateSoundSamples(
+export function generateSoundFiles(
   settings: SoundGenSettings,
   count: number,
   signal: AbortSignal,
-  onSampleReady?: (index: number, sample: SoundSample) => void
-): Promise<SoundSample[]> {
-  const fallbackSeconds = settings.duration != null ? settings.duration / 1000 : DEFAULT_FALLBACK_SECONDS
+  onFileReady?: (index: number, file: File) => void
+): Promise<File[]> {
   return withAbortableTask(TaskType.GenerateSound, signal, async (task) => {
     await task.start({ settings, n: count })
     signal.throwIfAborted()
@@ -139,140 +69,24 @@ export function generateSoundSamples(
     signal.throwIfAborted()
     return Promise.all(
       result.audioUrls.map(async (universalUrl, index) => {
-        const sample = await fetchAudioSample(universalUrl, fallbackSeconds, signal)
-        onSampleReady?.(index, sample)
-        return sample
+        const file = await fetchAudioFile(universalUrl, signal)
+        onFileReady?.(index, file)
+        return file
       })
     )
   })
 }
 
-export function generateSpeechSample(settings: SpeechSettings, signal: AbortSignal): Promise<SoundSample> {
+export function generateSpeechFile(settings: SpeechSettings, signal: AbortSignal): Promise<File> {
   return withAbortableTask(TaskType.GenerateSpeech, signal, async (task) => {
     await task.start({ settings })
     signal.throwIfAborted()
     const result = await task.untilCompleted()
     signal.throwIfAborted()
-    return fetchAudioSample(result.audioUrl, DEFAULT_FALLBACK_SECONDS, signal, true)
+    return fetchAudioFile(result.audioUrl, signal)
   })
 }
 
-export function getVoicePreview(voiceId: SpeechVoice): Promise<SoundSample> {
-  const cached = voicePreviewCache.get(voiceId)
-  if (cached != null) return cached
-
-  const pending = (async () => {
-    const url = new URL(`./samples/voice-${voiceId}.mp3`, import.meta.url).href
-    const response = await fetch(url)
-    if (!response.ok) throw new Error(`Could not load voice preview ${voiceId}: ${response.status}`)
-    const blob = normalizeAudioBlob(await response.blob())
-    const { seconds } = await measureAudioInfo(blob, DEFAULT_FALLBACK_SECONDS)
-    return { blob, seconds }
-  })().catch((error) => {
-    voicePreviewCache.delete(voiceId)
-    throw error
-  })
-
-  voicePreviewCache.set(voiceId, pending)
-  return pending
-}
-
-function resolveDuration(audio: HTMLAudioElement, fallbackSeconds: number): number {
-  return Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : fallbackSeconds
-}
-
-export function useSoundPreviewPlayer<TKey>(): SoundPreviewPlayer<TKey> {
-  const playing = shallowRef<TKey | null>(null)
-  const playingProgress = ref(0)
-
-  let playbackAudio: HTMLAudioElement | null = null
-  let playbackSeconds = 0
-  let playbackObjectUrl: string | null = null
-  let playbackRafId: number | null = null
-  const player = registerPlayer(stopPlayback)
-
-  function stopRaf() {
-    if (playbackRafId == null) return
-    cancelAnimationFrame(playbackRafId)
-    playbackRafId = null
-  }
-
-  function startRaf(audio: HTMLAudioElement, fallbackSeconds: number) {
-    stopRaf()
-    const tick = () => {
-      if (playbackAudio !== audio || audio.paused || audio.ended) return
-      const duration = resolveDuration(audio, fallbackSeconds) || 1
-      playingProgress.value = Math.max(0, Math.min(1, audio.currentTime / duration))
-      playbackRafId = requestAnimationFrame(tick)
-    }
-    playbackRafId = requestAnimationFrame(tick)
-  }
-
-  function stopPlayback() {
-    stopRaf()
-    if (playbackAudio != null) {
-      playbackAudio.pause()
-      playbackAudio.onended = null
-      playbackAudio.onerror = null
-      playbackAudio = null
-    }
-    playbackSeconds = 0
-    if (playbackObjectUrl != null) {
-      URL.revokeObjectURL(playbackObjectUrl)
-      playbackObjectUrl = null
-    }
-    playing.value = null
-    playingProgress.value = 0
-    player.onStopped()
-  }
-
-  async function startPlayback(blob: Blob, seconds: number, key: TKey, startRatio = 0) {
-    const clampedRatio = Math.max(0, Math.min(1, startRatio))
-    stopPlayback()
-    player.onStart()
-
-    const objectUrl = URL.createObjectURL(blob)
-    const audio = new Audio(objectUrl)
-    playbackAudio = audio
-    playbackSeconds = seconds
-    playbackObjectUrl = objectUrl
-    playing.value = key
-    playingProgress.value = clampedRatio
-
-    const stopIfCurrent = () => {
-      if (playbackAudio === audio) stopPlayback()
-    }
-    audio.onended = stopIfCurrent
-    audio.onerror = stopIfCurrent
-
-    try {
-      if (clampedRatio > 0 && seconds > 0) audio.currentTime = clampedRatio * seconds
-      await audio.play()
-      if (playbackAudio !== audio) return
-      if (clampedRatio > 0) {
-        const target = clampedRatio * resolveDuration(audio, seconds)
-        if (Number.isFinite(target) && Math.abs(audio.currentTime - target) > 0.1) {
-          audio.currentTime = target
-        }
-      }
-      startRaf(audio, seconds)
-    } catch (error) {
-      if (playbackAudio !== audio) return
-      stopPlayback()
-      throw error
-    }
-  }
-
-  function seekPlayback(ratio: number): boolean {
-    if (playbackAudio == null || playing.value == null) return false
-    const clampedRatio = Math.max(0, Math.min(1, ratio))
-    const duration = resolveDuration(playbackAudio, playbackSeconds)
-    if (duration > 0) playbackAudio.currentTime = clampedRatio * duration
-    playingProgress.value = clampedRatio
-    return true
-  }
-
-  onBeforeUnmount(stopPlayback)
-
-  return { playing, playingProgress, startPlayback, seekPlayback, stopPlayback }
+export function getVoicePreviewUrl(voiceId: SpeechVoice): string {
+  return new URL(`./samples/voice-${voiceId}.mp3`, import.meta.url).href
 }
