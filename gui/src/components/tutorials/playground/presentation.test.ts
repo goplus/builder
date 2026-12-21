@@ -19,13 +19,7 @@ const globalOptions = {
       template: '<div v-if="visible"><slot /></div>'
     },
     UIButton: { template: '<button><slot /></button>' },
-    UITooltip: {
-      name: 'UITooltip',
-      props: ['visible'],
-      emits: ['update:visible'],
-      template:
-        '<div @mouseleave="$emit(\'update:visible\', false)"><slot name="trigger" /><slot v-if="visible" /></div>'
-    },
+    UITooltip: { name: 'UITooltip', template: '<div><slot name="trigger" /><slot /></div>' },
     UIError: { props: ['retry'], template: '<div><slot /><button @click="retry">Retry</button></div>' },
     UILoading: true,
     UIIcon: true
@@ -41,15 +35,12 @@ beforeEach(() => {
 afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount())
   vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-  document.body.innerHTML = ''
 })
 
 function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
   vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
   const wrapper = mount(CoursePlaygroundVideoModal, {
-    attachTo: document.body,
     props: { visible, buttonText: null, video: new Video('lesson', file) },
     global: {
       ...globalOptions,
@@ -115,22 +106,22 @@ describe('Course presentation', () => {
     expect(wrapper.findComponent({ name: 'UIModal' }).props()).toMatchObject({ closeOnEsc: false, maskClosable: false })
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    expect(wrapper.findAll('button').at(-1)!.text()).toBe('Start')
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    expect(wrapper.get('button[aria-label="Course continue"]').text()).toBe('Start')
+    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
   it('keeps an ended video open for replay and resolves only on Continue', async () => {
     const { wrapper } = mountVideo()
     await flushPromises()
-    expect(wrapper.findAll('button').at(-1)!.text()).toBe('Continue')
+    expect(wrapper.get('button[aria-label="Course continue"]').text()).toBe('Continue')
     await wrapper.find('video').trigger('playing')
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
     await wrapper.find('button[aria-label="Play video"]').trigger('click')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
   })
@@ -215,120 +206,22 @@ describe('Course presentation', () => {
   it.each([
     { lang: 'en', on: 'Sound is on', off: 'Sound is off' },
     { lang: 'zh', on: '声音已开启', off: '声音已关闭' }
-  ] as const)('describes the $lang sound state on focus and hover without interrupting playback', async (labels) => {
+  ] as const)('keeps the $lang footer action before the sound toggle without interrupting playback', async (labels) => {
     const { wrapper } = mountVideo(true, labels.lang)
     await flushPromises()
+    const action = wrapper.get('button[aria-label="Course continue"]')
     const sound = wrapper.get('button[aria-pressed]')
-    const tooltip = wrapper.getComponent({ name: 'UITooltip' })
+    expect(action.element.compareDocumentPosition(sound.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sound.text()).toBe('')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.on)
     await wrapper.get('video').trigger('loadeddata')
     await wrapper.get('video').trigger('playing')
-    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
-    expect(sound.text()).toBe('')
-    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
-    // Opening the modal can focus this button without any keyboard navigation.
-    await sound.trigger('focus')
-    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
-    await sound.trigger('blur')
-    await wrapper.getComponent({ name: 'UIModal' }).trigger('keydown', { key: 'Tab' })
-    await sound.trigger('focus')
-    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.on)
-    expect(sound.attributes('aria-describedby')).toBe(wrapper.get('[role="tooltip"]').attributes('id'))
     await sound.trigger('click')
     expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
     expect(wrapper.get('video').element.muted).toBe(true)
-    await sound.trigger('mouseenter')
-    await sound.trigger('blur')
-    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
-    await sound.trigger('keydown', { key: 'Escape' })
-    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
-    expect(sound.attributes('aria-describedby')).toBeUndefined()
-    await tooltip.trigger('mouseleave')
-    await sound.trigger('mouseenter')
-    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
-    await tooltip.trigger('mouseleave')
-    expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
     expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled()
     expect(wrapper.emitted('resolved')).toBeUndefined()
-  })
-
-  it.each([false, true])('keeps the tooltip open after pointer exit only for keyboard focus: %s', async (keyboard) => {
-    const { wrapper } = mountVideo()
-    await flushPromises()
-    const sound = wrapper.get('button[aria-pressed]')
-    const tooltip = wrapper.getComponent({ name: 'UITooltip' })
-    await sound.trigger('mouseenter')
-    if (keyboard) await wrapper.getComponent({ name: 'UIModal' }).trigger('keydown', { key: 'Tab' })
-    else await sound.trigger('pointerdown')
-    await sound.trigger('focus')
-    await sound.trigger('click')
-    await sound.trigger('mouseleave')
-    await tooltip.trigger('mouseleave')
-    expect(wrapper.find('[role="tooltip"]').exists()).toBe(keyboard)
-    expect(wrapper.get('video').element.muted).toBe(true)
-  })
-
-  it('reserves footer space when controls or the dialog cannot fit, and restores the row on resize', async () => {
-    const observers: TestResizeObserver[] = []
-    class TestResizeObserver {
-      targets = new Set<Element>()
-      constructor(public callback: ResizeObserverCallback) {
-        observers.push(this)
-      }
-      observe(target: Element) {
-        this.targets.add(target)
-      }
-      disconnect() {
-        this.targets.clear()
-      }
-    }
-    vi.stubGlobal('ResizeObserver', TestResizeObserver)
-    vi.stubGlobal('innerHeight', 900)
-    const { wrapper } = mountVideo()
-    await flushPromises()
-    const content = wrapper.get('.course-video-content')
-    const action = wrapper.get('button[aria-label="Course continue"]')
-    const sound = wrapper.get('button[aria-pressed]')
-    const observer = observers.at(-1)!
-    expect(observer.targets).toEqual(new Set([content.element, action.element, sound.element]))
-    expect(observers.slice(0, -1).every((previous) => previous.targets.size === 0)).toBe(true)
-
-    async function resize(width: number, height: number, actionWidth: number, soundWidth = 40) {
-      const entries = [
-        { target: content.element, contentRect: { width, height } },
-        { target: action.element, borderBoxSize: [{ inlineSize: actionWidth }] },
-        { target: sound.element, borderBoxSize: [{ inlineSize: soundWidth }] }
-      ] as unknown as ResizeObserverEntry[]
-      observer.callback(entries, observer as unknown as ResizeObserver)
-      await flushPromises()
-    }
-
-    await resize(320, 240, 80)
-    expect(content.classes()).not.toContain('separate-sound-row')
-    await resize(160, 240, 80)
-    expect(content.classes()).toContain('separate-sound-row')
-    await resize(320, 240, 80)
-    expect(content.classes()).not.toContain('separate-sound-row')
-    await resize(320, 240, 240)
-    expect(content.classes()).toContain('separate-sound-row')
-    await resize(320, 240, 80, 120)
-    expect(content.classes()).toContain('separate-sound-row')
-    await resize(320, 240, 80)
-    expect(content.classes()).not.toContain('separate-sound-row')
-
-    vi.stubGlobal('innerHeight', 400)
-    window.dispatchEvent(new Event('resize'))
-    await resize(320, 320, 80)
-    expect(content.classes()).not.toContain('separate-sound-row')
-    await resize(320, 321, 80)
-    expect(content.classes()).toContain('separate-sound-row')
-    vi.stubGlobal('innerHeight', 600)
-    window.dispatchEvent(new Event('resize'))
-    await flushPromises()
-    expect(content.classes()).not.toContain('separate-sound-row')
-    wrapper.unmount()
-    wrappers.splice(wrappers.indexOf(wrapper), 1)
-    expect(observer.targets.size).toBe(0)
   })
 
   it('shows a media error while allowing the learner to close the video', async () => {
@@ -336,7 +229,7 @@ describe('Course presentation', () => {
     await flushPromises()
     await wrapper.find('video').trigger('error')
     expect(wrapper.text()).toContain('Failed to play the Course video')
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
