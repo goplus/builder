@@ -10,6 +10,10 @@ const routes: Array<RouteRecordRaw> = [
     component: () => import('./pages/sign-in.vue')
   },
   {
+    path: '/prototype',
+    component: () => import('./pages/prototype.vue')
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/'
   }

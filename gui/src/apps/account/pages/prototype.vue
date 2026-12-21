@@ -1,0 +1,399 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+
+import { useI18n } from '@/utils/i18n'
+import type { PasswordSignInPayload } from '@/apis/account'
+import {
+  UIButton,
+  UIButtonGroup,
+  UIButtonGroupItem,
+  UIDropdown,
+  UIForm,
+  UIFormItem,
+  UIFullWidthButton,
+  UIRadio,
+  UIRadioGroup,
+  UISelect,
+  UISelectOption,
+  UITextInput,
+  useForm
+} from '@/components/ui'
+import PasswordSection from '@/components/account/sign-in/password-section/PasswordSection.vue'
+import logoUrl from '@/components/account/sign-in/logo.svg'
+import pcBackgroundUrl from '@/components/account/sign-in/bg.svg'
+import pcIllustrationUrl from '@/components/account/sign-in/illustration.svg'
+
+import PrototypeMethods, { type ProviderName } from './prototype/PrototypeMethods.vue'
+import PrototypeIdentity from './prototype/PrototypeIdentity.vue'
+import PrototypePermissions from './prototype/PrototypePermissions.vue'
+import PrototypeDestination from './prototype/PrototypeDestination.vue'
+
+useI18n().setLang('zh')
+
+type Screen = 'login' | 'choose' | 'profile' | 'verify' | 'link' | 'consent'
+type Account = 'jia' | 'rowan'
+type AuthenticationResult = 'bound' | 'unbound'
+
+const screens: { value: Screen; label: string }[] = [
+  { value: 'login', label: '01 · 登录入口' },
+  { value: 'choose', label: '10 · 创建或绑定账号' },
+  { value: 'profile', label: '11 · 创建账号资料' },
+  { value: 'verify', label: '21 · 验证已有账号' },
+  { value: 'link', label: '26 · 确认绑定' },
+  { value: 'consent', label: '50 · 确认授权' }
+]
+const providerNames: Record<ProviderName, string> = {
+  wechat: '微信',
+  qq: 'QQ',
+  github: 'GitHub',
+  google: 'Google',
+  apple: 'Apple',
+  x: 'X'
+}
+const screen = ref<Screen>('login')
+const currentAccount = ref<Account | null>(null)
+const authenticationResult = ref<AuthenticationResult>('bound')
+const pendingProvider = ref<ProviderName>('github')
+const passwordMode = ref(false)
+const settingsVisible = ref(false)
+const avatarChoice = ref<string | null>('provider')
+const profileCustomizationVisible = ref(false)
+const returnOutcome = ref<'allowed' | 'denied' | null>(null)
+const permissions = ['查看你的账号资料', '修改你的账号资料'] as const
+type NavigationEntry = { screen: Screen; passwordMode: boolean }
+const navigationHistory = ref<NavigationEntry[]>([])
+const creationForm = useForm({
+  username: ['rowan', (value) => (value.trim() === '' ? '请输入账号。' : '')],
+  displayName: ['Rowan', (value) => (value.trim() === '' ? '请输入名字。' : '')]
+})
+const accountName = computed(() =>
+  currentAccount.value === 'rowan' ? creationForm.value.displayName.trim() : 'Jia Lin'
+)
+const username = computed(() => (currentAccount.value === 'rowan' ? creationForm.value.username.trim() : 'lin_jia'))
+const avatarInitial = computed(() => accountName.value.charAt(0).toUpperCase())
+const showSignInBrand = computed(() => screen.value === 'login')
+const showBack = computed(() => screen.value !== 'login' || passwordMode.value)
+
+function navigate(next: Screen, password = false) {
+  navigationHistory.value.push({ screen: screen.value, passwordMode: passwordMode.value })
+  screen.value = next
+  passwordMode.value = password
+  if (next === 'profile') profileCustomizationVisible.value = false
+}
+
+function goBack() {
+  const previous = navigationHistory.value.pop()
+  screen.value = previous?.screen ?? 'login'
+  passwordMode.value = previous?.passwordMode ?? false
+}
+
+function openPassword() {
+  navigate(screen.value, true)
+}
+
+function enterConsent() {
+  // Completed account operations stay committed when returning from consent.
+  navigationHistory.value = [{ screen: 'login', passwordMode: false }]
+  screen.value = 'consent'
+  passwordMode.value = false
+}
+
+function showScreen(value: string | null) {
+  const next = screens.find((item) => item.value === value)
+  if (next == null) return
+  screen.value = next.value
+  passwordMode.value = false
+  const parents: Record<Screen, Screen[]> = {
+    login: [],
+    choose: ['login'],
+    profile: ['login', 'choose'],
+    verify: ['login', 'choose'],
+    link: ['login', 'choose', 'verify'],
+    consent: ['login']
+  }
+  navigationHistory.value = parents[next.value].map((parent) => ({ screen: parent, passwordMode: false }))
+  if (next.value === 'profile') profileCustomizationVisible.value = false
+  if (next.value === 'consent') currentAccount.value ??= 'jia'
+}
+
+function authenticate(provider: ProviderName) {
+  if (screen.value === 'verify') {
+    navigate('link')
+    return
+  }
+
+  pendingProvider.value = provider
+  if (authenticationResult.value === 'unbound') {
+    navigate('choose')
+  } else {
+    currentAccount.value = 'jia'
+    enterConsent()
+  }
+}
+
+function signOutAndChoose() {
+  currentAccount.value = null
+  passwordMode.value = false
+  navigationHistory.value = []
+}
+
+function submitPassword(payload: PasswordSignInPayload) {
+  if (screen.value === 'verify') {
+    navigate('link')
+  } else {
+    currentAccount.value = payload.username.trim().toLowerCase() === 'rowan' ? 'rowan' : 'jia'
+    enterConsent()
+  }
+  passwordMode.value = false
+}
+
+function createAccount() {
+  creationForm.value.username = creationForm.value.username.trim()
+  creationForm.value.displayName = creationForm.value.displayName.trim()
+  currentAccount.value = 'rowan'
+  enterConsent()
+}
+
+function confirmLink() {
+  currentAccount.value = 'jia'
+  enterConsent()
+}
+
+function finishAuthorization(allowed: boolean) {
+  returnOutcome.value = allowed ? 'allowed' : 'denied'
+  settingsVisible.value = false
+}
+
+function resetDemo() {
+  screen.value = 'login'
+  currentAccount.value = null
+  authenticationResult.value = 'bound'
+  pendingProvider.value = 'github'
+  passwordMode.value = false
+  returnOutcome.value = null
+  navigationHistory.value = []
+  creationForm.value.username = 'rowan'
+  creationForm.value.displayName = 'Rowan'
+  avatarChoice.value = 'provider'
+  profileCustomizationVisible.value = false
+  settingsVisible.value = false
+}
+</script>
+
+<template>
+  <PrototypeDestination
+    v-if="returnOutcome != null"
+    :allowed="returnOutcome === 'allowed'"
+    :display-name="accountName"
+    :username="username"
+    @restart="resetDemo"
+  />
+  <main
+    v-else
+    class="prototype-page relative flex min-h-screen w-full flex-col items-center justify-center bg-[#eff3fd] bg-center bg-cover bg-no-repeat p-4 tablet:p-0"
+    :style="{ backgroundImage: 'url(' + pcBackgroundUrl + ')' }"
+  >
+    <div class="absolute top-3 right-3 z-10">
+      <UIDropdown v-model:visible="settingsVisible" trigger="click" placement="bottom-end">
+        <template #trigger><UIButton type="white" size="small" icon="setting">Demo 设置</UIButton></template>
+        <div class="flex w-76 flex-col gap-4 p-4">
+          <div>
+            <h2 class="m-0 text-xl font-medium text-title">仅供评审的模拟条件</h2>
+            <p class="m-0 mt-1 text-xs text-hint-1">以下设置不属于正式用户流程，不会登录真实账号。</p>
+          </div>
+          <label class="flex flex-col gap-1 text-hint-1">
+            预览正式页面
+            <UISelect :value="screen" @update:value="showScreen">
+              <UISelectOption v-for="item in screens" :key="item.value" :value="item.value">{{
+                item.label
+              }}</UISelectOption>
+            </UISelect>
+          </label>
+          <div class="flex flex-col gap-1">
+            <span class="text-hint-1">模拟账号中心登录状态</span>
+            <UIButtonGroup
+              type="text"
+              variant="secondary"
+              :value="currentAccount ?? 'none'"
+              @update:value="(value) => (currentAccount = value === 'none' ? null : 'jia')"
+            >
+              <UIButtonGroupItem value="none">未登录</UIButtonGroupItem>
+              <UIButtonGroupItem value="jia">已登录 Jia</UIButtonGroupItem>
+            </UIButtonGroup>
+          </div>
+          <label class="flex flex-col gap-1 text-hint-1">
+            模拟第三方认证结果
+            <UISelect
+              :value="authenticationResult"
+              @update:value="(value) => (authenticationResult = value === 'unbound' ? 'unbound' : 'bound')"
+            >
+              <UISelectOption value="bound">已有账号 · Jia</UISelectOption>
+              <UISelectOption value="unbound">未绑定的身份 · Rowan</UISelectOption>
+            </UISelect>
+          </label>
+          <p class="m-0 text-xs text-hint-1">
+            允许或拒绝访问后，正式流程会直接返回产品；本 Demo 用单独标注的产品示意承接。
+          </p>
+          <UIButton type="white" @click="resetDemo">重置预览</UIButton>
+        </div>
+      </UIDropdown>
+    </div>
+    <section
+      class="account-layout relative flex w-full max-w-250 flex-col items-stretch justify-center rounded-[16px] bg-white/80 py-16 tablet:h-150 tablet:flex-row tablet:py-18"
+      style="box-shadow: 0 16px 32px -12px rgba(64, 186, 196, 0.18)"
+    >
+      <h1 class="absolute left-6 top-6 m-0 text-[26px]/9 text-title tablet:left-15 tablet:top-8">登录</h1>
+      <div
+        class="illustration hidden flex-1 border-r border-[#e0e7ef] bg-center bg-[length:472px] bg-no-repeat tablet:block"
+        :style="{ backgroundImage: 'url(' + pcIllustrationUrl + ')' }"
+      ></div>
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
+        <div
+          class="account-form w-full max-w-125 px-6 tablet:px-[85px]"
+          :class="screen !== 'login' ? 'tablet:max-h-full tablet:overflow-y-auto' : null"
+        >
+          <div v-if="showSignInBrand" class="mb-12 flex flex-col items-center">
+            <img :src="logoUrl" alt="XBuilder" class="mb-3 w-18" />
+            <h2 class="m-0 text-[24px]/7 font-semibold text-title">XBuilder</h2>
+          </div>
+          <div v-if="showBack" class="mb-2">
+            <a
+              href="#"
+              class="inline-flex items-center gap-1 text-lg/6 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
+              @click.prevent="goBack"
+            >
+              <svg
+                class="rotate-180"
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6.33325 4L10.3333 8L6.33325 12"
+                  stroke="currentColor"
+                  stroke-width="1.07"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              返回
+            </a>
+          </div>
+          <template v-if="screen === 'login'">
+            <div v-if="currentAccount != null" class="flex flex-col gap-5">
+              <PrototypeIdentity :name="accountName" :username="username" :initial="avatarInitial" />
+              <UIFullWidthButton primary @click="enterConsent">继续使用当前账号</UIFullWidthButton>
+              <UIFullWidthButton @click="signOutAndChoose">切换其它账号登录</UIFullWidthButton>
+            </div>
+            <PasswordSection
+              v-else-if="passwordMode"
+              :is-submitting="false"
+              :retry-after="null"
+              @submit="submitPassword"
+            />
+            <PrototypeMethods v-else @select="authenticate" @password="openPassword" />
+          </template>
+
+          <div v-else-if="screen === 'choose'" class="flex flex-col gap-4">
+            <h2 class="m-0 text-2xl font-semibold text-title">创建或绑定账号</h2>
+            <PrototypeIdentity
+              heading="未绑定的身份"
+              :platform="providerNames[pendingProvider]"
+              name="Rowan"
+              initial="R"
+              tone="purple"
+            />
+            <UIFullWidthButton primary @click="navigate('profile')">创建新账号</UIFullWidthButton>
+            <UIFullWidthButton @click="navigate('verify')">绑定到已有账号</UIFullWidthButton>
+          </div>
+
+          <UIForm v-else-if="screen === 'profile'" :form="creationForm" @submit="createAccount">
+            <h2 class="m-0 mb-3 text-2xl font-semibold text-title">创建新账号</h2>
+            <PrototypeIdentity
+              heading="未绑定的身份"
+              :platform="providerNames[pendingProvider]"
+              name="Rowan"
+              initial="R"
+              tone="purple"
+            />
+            <a
+              href="#"
+              class="mt-2 inline-flex w-fit text-xs text-hint-2 no-underline hover:text-primary-600"
+              @click.prevent="profileCustomizationVisible = !profileCustomizationVisible"
+            >
+              {{ profileCustomizationVisible ? '收起自定义设置' : '自定义账号、名字和头像' }}
+            </a>
+            <div v-if="profileCustomizationVisible" class="mt-2">
+              <UIFormItem label="账号" path="username"
+                ><UITextInput v-model:value="creationForm.value.username" color="white" size="large"
+              /></UIFormItem>
+              <UIFormItem label="名字" path="displayName" class="[&+&]:mt-4"
+                ><UITextInput v-model:value="creationForm.value.displayName" color="white" size="large"
+              /></UIFormItem>
+              <div class="my-3">
+                <div class="mb-2 text-hint-1">头像</div>
+                <UIRadioGroup v-model:value="avatarChoice" class="flex flex-wrap gap-4">
+                  <UIRadio value="provider"
+                    ><span class="inline-flex items-center gap-2"
+                      ><span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-600"
+                        >R</span
+                      >{{ providerNames[pendingProvider] }}头像</span
+                    ></UIRadio
+                  >
+                  <UIRadio value="default"
+                    ><span class="inline-flex items-center gap-2"
+                      ><span
+                        class="flex h-8 w-8 items-center justify-center rounded-full bg-grey-300 text-lg text-grey-800"
+                        >?</span
+                      >默认头像</span
+                    ></UIRadio
+                  >
+                </UIRadioGroup>
+              </div>
+            </div>
+            <UIFullWidthButton class="mt-4" primary html-type="submit">创建账号并继续</UIFullWidthButton>
+          </UIForm>
+
+          <div v-else-if="screen === 'verify'" class="flex flex-col gap-5">
+            <h2 class="m-0 text-2xl font-semibold text-title">验证已有账号</h2>
+            <PrototypeIdentity
+              heading="待绑定身份"
+              :platform="providerNames[pendingProvider]"
+              name="Rowan"
+              initial="R"
+              tone="purple"
+            />
+            <PasswordSection v-if="passwordMode" :is-submitting="false" :retry-after="null" @submit="submitPassword" />
+            <PrototypeMethods v-else verify @select="authenticate" @password="openPassword" />
+          </div>
+
+          <div v-else-if="screen === 'link'" class="flex flex-col gap-4">
+            <h2 class="m-0 text-2xl font-semibold text-title">要绑定此登录方式吗？</h2>
+            <PrototypeIdentity
+              heading="待绑定身份"
+              :platform="providerNames[pendingProvider]"
+              name="Rowan"
+              initial="R"
+              tone="purple"
+            />
+            <PrototypeIdentity heading="要绑定的账号" name="Jia Lin" username="lin_jia" initial="J" />
+            <UIFullWidthButton primary @click="confirmLink">绑定并登录</UIFullWidthButton>
+          </div>
+
+          <div v-else-if="screen === 'consent'" class="flex flex-col gap-3">
+            <section class="rounded-md bg-grey-300 px-4 py-3">
+              <h2 class="m-0 mb-2 text-xl font-semibold text-title">XBuilder 请求以下权限：</h2>
+              <PrototypePermissions :permissions="permissions" />
+            </section>
+            <PrototypeIdentity :name="accountName" :username="username" :initial="avatarInitial" />
+            <UIFullWidthButton primary @click="finishAuthorization(true)">允许访问</UIFullWidthButton>
+            <UIFullWidthButton @click="finishAuthorization(false)">拒绝访问</UIFullWidthButton>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</template>
