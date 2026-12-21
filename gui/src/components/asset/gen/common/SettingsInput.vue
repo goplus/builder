@@ -71,11 +71,23 @@ const onInput = (e: InputEvent) => {
 const adopted = ref(false)
 function onFocus() {
   focus.value = true
-  if (!adopted.value && props.description === '') {
-    emit('update:description', props.descriptionPlaceholder ?? '')
+  if (
+    !adopted.value &&
+    props.description === '' &&
+    props.descriptionPlaceholder != null &&
+    props.descriptionPlaceholder.length > 0
+  ) {
+    emit('update:description', props.descriptionPlaceholder)
     adopted.value = true
   }
 }
+
+const textareaRef = ref<HTMLTextAreaElement | null>(null)
+defineExpose({
+  focus() {
+    textareaRef.value?.focus({ preventScroll: true })
+  }
+})
 
 const ctx = shallowReactive({
   iconOnly: false,
@@ -133,6 +145,7 @@ provide(settingsInputCtxKey, ctx)
         </div>
       </div>
       <textarea
+        ref="textareaRef"
         v-radar="{ name: 'description', desc: 'Description input field for generation' }"
         class="description"
         :placeholder="

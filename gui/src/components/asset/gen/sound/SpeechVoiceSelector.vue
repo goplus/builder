@@ -4,17 +4,17 @@ import type { SpeechVoice } from '@/apis/aigc'
 import { UIDropdown, UIIcon } from '@/components/ui'
 import SoundPlayer from '@/components/editor/game/stage/sound/SoundPlayer.vue'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
-import { getVoicePreviewUrl } from './audio'
 import {
   SPEECH_VOICE_CATEGORIES,
   SPEECH_VOICES_BY_CATEGORY,
   findSpeechVoiceActor,
+  findSpeechVoiceCategory,
+  getVoicePreviewUrl,
   type SpeechVoiceCategory
 } from './options'
 
 const props = withDefaults(
   defineProps<{
-    category: SpeechVoiceCategory
     voice: SpeechVoice
     disabled?: boolean
   }>(),
@@ -24,7 +24,6 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{
-  'update:category': [SpeechVoiceCategory]
   'update:voice': [SpeechVoice]
 }>()
 
@@ -32,11 +31,14 @@ const settingsInputCtx = inject(settingsInputCtxKey, null)
 const effectiveDisabled = computed(
   () => props.disabled || (settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
 )
+const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
 
 const dropdownVisible = ref(false)
 watch(effectiveDisabled, (disabled) => {
   if (disabled) dropdownVisible.value = false
 })
+
+const category = ref<SpeechVoiceCategory>(findSpeechVoiceCategory(props.voice))
 
 const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
   male: SPEECH_VOICES_BY_CATEGORY.male[0].value,
@@ -45,24 +47,26 @@ const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
 }
 
 watch(
-  [() => props.category, () => props.voice],
-  ([cat, v]) => {
-    if (SPEECH_VOICES_BY_CATEGORY[cat].some((item) => item.value === v)) lastVoiceByCategory[cat] = v
+  () => props.voice,
+  (v) => {
+    const cat = findSpeechVoiceCategory(v)
+    category.value = cat
+    lastVoiceByCategory[cat] = v
   },
   { immediate: true }
 )
 
-const activeVoices = computed(() => SPEECH_VOICES_BY_CATEGORY[props.category])
+const activeVoices = computed(() => SPEECH_VOICES_BY_CATEGORY[category.value])
 const selectedVoiceLabel = computed(() => findSpeechVoiceActor(props.voice).label)
 
 function handleSelectCategory(nextCategory: SpeechVoiceCategory) {
-  if (props.category === nextCategory) return
-  emit('update:category', nextCategory)
+  if (category.value === nextCategory) return
+  category.value = nextCategory
   emit('update:voice', lastVoiceByCategory[nextCategory])
 }
 
 function handleSelectVoice(voiceId: SpeechVoice) {
-  lastVoiceByCategory[props.category] = voiceId
+  lastVoiceByCategory[category.value] = voiceId
   emit('update:voice', voiceId)
   dropdownVisible.value = false
 }
@@ -87,7 +91,9 @@ function handleSelectVoice(voiceId: SpeechVoice) {
         :disabled="effectiveDisabled"
       >
         <span class="inline-flex items-center whitespace-nowrap">
-          <span class="text-grey-700 group-disabled:text-grey-600">{{ $t({ zh: '音色：', en: 'Voice:\u00a0' }) }}</span>
+          <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{
+            $t({ zh: '音色：', en: 'Voice:\u00a0' })
+          }}</span>
           <span>{{ $t(selectedVoiceLabel) }}</span>
         </span>
       </button>
@@ -136,9 +142,7 @@ function handleSelectVoice(voiceId: SpeechVoice) {
                   : 'bg-transparent text-grey-900 hover:bg-grey-200'
               "
             >
-              <div class="flex h-6 w-6 flex-none items-center justify-center">
-                <SoundPlayer :src="getVoicePreviewUrl(item.value)" size="medium" class="scale-67" />
-              </div>
+              <SoundPlayer :src="getVoicePreviewUrl(item.value)" size="small" class="flex-none" />
 
               <button
                 v-radar="{

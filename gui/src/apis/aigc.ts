@@ -64,37 +64,60 @@ export type BackdropSettings = {
   referenceImageUrl: UniversalUrl | null
 }
 
-export type SoundGenCategory = 'effect' | 'music' | 'unspecified'
+/**
+ * Category for AIGC sound generation.
+ * Distinct from `SoundCategory` in `@/apis/common` because sound generation targets
+ * effects, music, or automatic detection (`Unspecified`).
+ */
+export const enum SoundGenCategory {
+  Effect = 'effect',
+  Music = 'music',
+  Unspecified = 'unspecified'
+}
 
 export type SoundGenSettings = {
+  /** Suggested or user-provided name for the sound. */
   name?: string
+  /** Prompt describing the sound effect or background music to generate. */
   description: string
+  /** Target sound category; defaults to automatic detection when omitted or unspecified. */
   category?: SoundGenCategory
   /** Target duration in milliseconds (effect: 1000-10000, music: 5000-30000, unspecified: 1000-30000). */
   duration?: number
 }
 
-export type SpeechVoice =
-  | 'deep-male'
-  | 'sunny-youth'
-  | 'crisp-youth'
-  | 'steady-uncle'
-  | 'gentle-female'
-  | 'lively-female'
-  | 'warm-female'
-  | 'sweet-girl'
-  | 'playful-boy'
-  | 'sweet-child'
-  | 'sunny-boy'
-  | 'lively-kid'
+export const enum SpeechVoice {
+  DeepMale = 'deep-male',
+  SunnyYouth = 'sunny-youth',
+  CrispYouth = 'crisp-youth',
+  SteadyUncle = 'steady-uncle',
+  GentleFemale = 'gentle-female',
+  LivelyFemale = 'lively-female',
+  WarmFemale = 'warm-female',
+  SweetGirl = 'sweet-girl',
+  PlayfulBoy = 'playful-boy',
+  SweetChild = 'sweet-child',
+  SunnyBoy = 'sunny-boy',
+  LivelyKid = 'lively-kid'
+}
 
-export type SpeechTone = 'happy' | 'angry' | 'sad' | 'calm'
+export const enum SpeechTone {
+  Happy = 'happy',
+  Angry = 'angry',
+  Sad = 'sad',
+  Calm = 'calm'
+}
 
 export type SpeechSettings = {
+  /** Fixed category discriminator required by the speech generation endpoint. */
   category: 'speech'
+  /** Dialogue lines to synthesize into character voiceover. */
   text: string
+  /** Voice actor identifier. */
   voice?: SpeechVoice
+  /** Playback speed multiplier (e.g. 0.8, 1, 1.25). */
   speed?: number
+  /** Optional emotional tone for the synthesized speech. */
   tone?: SpeechTone
 }
 

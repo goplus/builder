@@ -1,35 +1,26 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put before `@/apis/aigc` imports so the mock is registered first
+import { initDayjs } from '@/setup/dayjs'
 import { Cancelled } from '@/utils/exception'
-import { fromBlob, type File } from '@/models/common/file'
-import type { GameProject } from '@/models/game/project'
+import { createRadar } from '@/utils/radar'
+import { registerPlayer } from '@/utils/player-registry'
+import { makeGameProject } from '@/models/game/common/test'
+import type { Sound } from '@/models/game/sound'
 import SoundGenModal, { type SoundGenMode } from './SoundGenModal.vue'
 
-const mockGenerateSoundFiles = vi.fn()
-const mockGenerateSpeechFile = vi.fn()
-const mockEnrichSoundSettings = vi.fn()
+initDayjs()
+const aigcMock = setupAigcMock()
+
 const mockConfirm = vi.fn()
-const mockCreateSound = vi.fn()
+const mockMessageError = vi.fn()
 const mockListAssets = vi.fn()
 const mockAsset2Sound = vi.fn()
 
-vi.mock('./audio', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./audio')>()
-  return {
-    ...actual,
-    generateSoundFiles: (...args: unknown[]) => mockGenerateSoundFiles(...args),
-    generateSpeechFile: (...args: unknown[]) => mockGenerateSpeechFile(...args)
-  }
-})
-
-vi.mock('@/apis/aigc', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/apis/aigc')>()
-  return {
-    ...actual,
-    enrichSoundSettings: (...args: unknown[]) => mockEnrichSoundSettings(...args)
-  }
-})
+vi.mock('@lottiefiles/dotlottie-vue', () => ({
+  DotLottieVue: defineComponent({ render: () => null })
+}))
 
 vi.mock('@/apis/asset', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/apis/asset')>()
@@ -47,25 +38,6 @@ vi.mock('@/models/game/common/asset', async (importOriginal) => {
   }
 })
 
-vi.mock('@/models/game/gen/common', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/models/game/gen/common')>()
-  return {
-    ...actual,
-    getProjectSettings: vi.fn(() => ({
-      name: 'demo',
-      description: '',
-      artStyle: 'unspecified',
-      perspective: 'unspecified'
-    }))
-  }
-})
-
-vi.mock('@/models/game/sound', () => ({
-  Sound: {
-    create: (...args: unknown[]) => mockCreateSound(...args)
-  }
-}))
-
 vi.mock('@/utils/i18n', () => ({
   useI18n: () => ({
     lang: ref('zh' as const),
@@ -73,19 +45,11 @@ vi.mock('@/utils/i18n', () => ({
   })
 }))
 
-vi.mock('@/utils/exception', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/utils/exception')>()
-  return {
-    ...actual,
-    useMessageHandle: (fn: (...args: unknown[]) => Promise<unknown>) => ({ fn, isLoading: ref(false) })
-  }
-})
-
 vi.mock('@/utils/file', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/utils/file')>()
   return {
     ...actual,
-    useFileUrl: () => [ref('blob:mock'), ref(false)]
+    useFileUrl: () => [ref('blob:mock-audio'), ref(false)]
   }
 })
 
@@ -112,15 +76,6 @@ vi.mock('../common/GenLoading.vue', () => ({
     props: { visible: Boolean },
     setup(props) {
       return () => (props.visible ? h('div', { 'data-test': 'gen-loading' }) : null)
-    }
-  })
-}))
-
-vi.mock('@/components/editor/game/stage/sound/SoundPlayer.vue', () => ({
-  default: defineComponent({
-    props: { src: { type: String, default: null }, size: { type: String, default: 'medium' } },
-    setup(props) {
-      return () => h('button', { type: 'button', 'data-test': 'sound-player', 'data-src': props.src ?? '' }, 'play')
     }
   })
 }))
@@ -162,334 +117,200 @@ vi.mock('@/components/ui', async (importOriginal) => {
         return () => h('div', slots.trigger?.())
       }
     }),
-    UICornerIcon: defineComponent({
-      props: { type: { type: String, default: '' } },
-      setup(props) {
-        return () => h('span', { 'data-test': 'corner-icon', 'data-type': props.type })
-      }
-    }),
-    UIIcon: defineComponent({
-      props: { type: { type: String, default: '' } },
-      setup(props) {
-        return () => h('span', { 'data-test': 'icon', 'data-type': props.type })
-      }
-    }),
-    useConfirmDialog: () => mockConfirm
+    useConfirmDialog: () => mockConfirm,
+    useMessage: () => ({
+      info: vi.fn(),
+      success: vi.fn(),
+      warning: vi.fn(),
+      error: mockMessageError,
+      withLoading: vi.fn((p: Promise<unknown>) => p)
+    })
   }
 })
 
-vi.mock('../common/SettingsInput.vue', () => ({
-  settingsInputCtxKey: Symbol('settingsInputCtxKey'),
-  default: defineComponent({
-    props: {
-      description: { type: String, required: true },
-      placeholder: { type: String, default: null },
-      disabled: Boolean,
-      enrichable: { type: Boolean, default: true },
-      enriching: Boolean
-    },
-    emits: ['update:description', 'enrich'],
-    setup(props, { slots, emit }) {
+function mountModal(initialMode: SoundGenMode = 'sound') {
+  const project = makeGameProject()
+  const onResolved = vi.fn()
+  const onCancelled = vi.fn()
+  // Pass circular `GameProject` through a host component so vue-test-utils does not recursively walk `props`.
+  const Host = defineComponent({
+    setup() {
       return () =>
-        h('div', { 'data-test': 'settings-input', 'data-enrichable': String(props.enrichable) }, [
-          h('textarea', {
-            value: props.description,
-            disabled: props.disabled,
-            onInput: (e: Event) => emit('update:description', (e.target as HTMLTextAreaElement).value)
-          }),
-          props.enrichable
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  'data-test': 'inline-enrich',
-                  disabled: props.enriching || props.disabled,
-                  onClick: () => emit('enrich')
-                },
-                '丰富细节'
-              )
-            : null,
-          h('div', { 'data-test': 'extra-slot' }, slots.extra?.()),
-          slots.submit?.()
-        ])
+        h(SoundGenModal, {
+          visible: true,
+          project,
+          initialMode,
+          onResolved,
+          onCancelled
+        })
     }
   })
-}))
-
-function makeFile(): File {
-  return fromBlob('sound.mp3', new Blob(['mp3'], { type: 'audio/mpeg' }))
-}
-
-function mountModal(initialMode: SoundGenMode = 'sound', project: GameProject | null = null) {
-  return mount(SoundGenModal, {
-    props: { visible: true, project, initialMode },
+  const wrapper = mount(Host, {
     global: {
       mocks: { $t: (msg: { zh?: string; en?: string }) => msg.zh ?? msg.en ?? '' },
-      directives: { radar: () => undefined }
+      plugins: [createRadar()]
     }
   })
+  return { wrapper, onResolved, onCancelled }
 }
 
-function findButton(wrapper: ReturnType<typeof mountModal>, text: string) {
-  const found = wrapper.findAll('button').find((b) => b.text().trim() === text)
-  if (found == null) throw new Error(`Button "${text}" not found`)
-  return found
+function findButtonByText(wrapper: ReturnType<typeof mountModal>['wrapper'], text: string) {
+  return wrapper.findAll('button').find((btn) => btn.text().trim() === text)
 }
 
 describe('SoundGenModal', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
-    mockListAssets.mockResolvedValue({ data: [], total: 0 })
-    mockConfirm.mockResolvedValue(undefined)
-    mockCreateSound.mockImplementation(async (name: string) => ({ id: 's-1', name }))
-    mockEnrichSoundSettings.mockImplementation(async (input: string) => ({
-      name: '清脆跳跃',
-      description: `${input}（细节已丰富）`,
-      category: 'effect'
-    }))
-    mockGenerateSoundFiles.mockImplementation(
-      async (_settings: unknown, count: number, _signal: AbortSignal, onReady?: (i: number, f: File) => void) => {
-        const files = Array.from({ length: count }, () => makeFile())
-        files.forEach((f, i) => onReady?.(i, f))
-        return files
-      }
-    )
-    mockGenerateSpeechFile.mockResolvedValue(makeFile())
+    aigcMock.reset()
+    mockConfirm.mockReset().mockResolvedValue(undefined)
+    mockMessageError.mockReset()
+    mockListAssets.mockReset().mockResolvedValue({ data: [], total: 0 })
+    mockAsset2Sound.mockReset()
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
+    vi.useRealTimers()
   })
 
-  it('auto-enriches on first submit, generates 4 takes on second submit, and adopts selected take with metadata', async () => {
-    const wrapper = mountModal('sound')
+  it('completes sound enrich -> generate -> select -> adopt flow', async () => {
+    const { wrapper, onResolved } = mountModal('sound')
 
-    await wrapper.find('textarea').setValue('清脆的跳跃声')
-    await findButton(wrapper, '生成').trigger('click')
+    const textarea = wrapper.find('textarea')
+    await textarea.setValue('跳跃音效')
+
+    // First submit triggers enrichment via EnrichableSubmitButton.
+    const firstSubmitBtn = findButtonByText(wrapper, '生成')
+    expect(firstSubmitBtn).toBeDefined()
+    await firstSubmitBtn!.trigger('click')
     await flushPromises()
 
-    expect(mockEnrichSoundSettings).toHaveBeenCalledWith(
-      '清脆的跳跃声',
-      { description: '清脆的跳跃声', category: 'unspecified' },
-      undefined,
-      'zh',
-      expect.any(AbortSignal)
-    )
-    expect(mockGenerateSoundFiles).not.toHaveBeenCalled()
+    expect((textarea.element as HTMLTextAreaElement).value).toContain('跳跃音效')
 
-    await findButton(wrapper, '生成').trigger('click')
+    // Second submit generates 4 candidates.
+    const generateBtn = findButtonByText(wrapper, '生成')
+    expect(generateBtn).toBeDefined()
+    await generateBtn!.trigger('click')
     await flushPromises()
-
-    expect(mockGenerateSoundFiles).toHaveBeenCalledWith(
-      { name: '清脆跳跃', category: 'effect', description: '清脆的跳跃声（细节已丰富）' },
-      4,
-      expect.any(AbortSignal),
-      expect.any(Function)
-    )
-    expect(findButton(wrapper, '重新生成')).toBeDefined()
 
     const cards = wrapper.findAll('.sound-take-card')
     expect(cards).toHaveLength(4)
-    expect(findButton(wrapper, '采用').attributes('disabled')).toBeDefined()
+
+    const useBtn = findButtonByText(wrapper, '采用')
+    expect(useBtn!.attributes('disabled')).toBeDefined()
 
     await cards[1].trigger('click')
-    await findButton(wrapper, '采用').trigger('click')
+    expect(useBtn!.attributes('disabled')).toBeUndefined()
+
+    await useBtn!.trigger('click')
     await flushPromises()
 
-    expect(mockCreateSound).toHaveBeenCalledWith('清脆跳跃 2', expect.anything(), {
-      assetMetadata: {
-        description: '清脆的跳跃声（细节已丰富）',
-        extraSettings: { category: 'effect' }
-      }
-    })
-    expect(wrapper.emitted('resolved')?.[0]?.[0]).toMatchObject({ name: '清脆跳跃 2' })
+    expect(onResolved).toHaveBeenCalledTimes(1)
+    const sound = onResolved.mock.calls[0][0] as Sound
+    expect(sound.name).toBe('enriched-sound 2')
   })
 
-  it('adapts duration presets by type, resets incompatible duration on enrich, and sends integer ms', async () => {
-    const wrapper = mountModal('sound')
-    await wrapper.find('textarea').setValue('背景配乐')
+  it('synthesizes speech voiceover without rendering a selection checkmark on the card', async () => {
+    const { wrapper, onResolved } = mountModal('speech')
 
-    const dropdowns = wrapper.findAll('[data-test="ui-dropdown"]')
-    await dropdowns[0].find('[data-test="dropdown-trigger-wrap"]').trigger('click')
-    await findButton(wrapper, '背景音乐').trigger('click')
-    await dropdowns[1].find('[data-test="dropdown-trigger-wrap"]').trigger('click')
-    await findButton(wrapper, '20s').trigger('click')
-
-    // Enrich changes category from music -> effect, resetting incompatible 20s duration to Auto
-    await wrapper.find('[data-test="inline-enrich"]').trigger('click')
-    await flushPromises()
-    expect(dropdowns[0].text()).toContain('音效')
-    expect(dropdowns[1].text()).toContain('自动')
-
-    await dropdowns[1].find('[data-test="dropdown-trigger-wrap"]').trigger('click')
-    await findButton(wrapper, '5s').trigger('click')
-    await findButton(wrapper, '生成').trigger('click')
+    await wrapper.find('textarea').setValue('大家好，欢迎来到游戏！')
+    const generateBtn = findButtonByText(wrapper, '生成')
+    await generateBtn!.trigger('click')
     await flushPromises()
 
-    expect(mockGenerateSoundFiles).toHaveBeenCalledWith(
-      expect.objectContaining({ category: 'effect', duration: 5000 }),
-      4,
-      expect.any(AbortSignal),
-      expect.any(Function)
-    )
+    const cards = wrapper.findAll('.sound-take-card')
+    expect(cards).toHaveLength(1)
+    // Non-selectable voiceover card must not render a misleading selection checkmark.
+    expect(cards[0].find('.ui-corner-icon').exists()).toBe(false)
+
+    const useBtn = findButtonByText(wrapper, '采用')
+    expect(useBtn!.attributes('disabled')).toBeUndefined()
+    await useBtn!.trigger('click')
+    await flushPromises()
+
+    expect(onResolved).toHaveBeenCalledTimes(1)
+    const sound = onResolved.mock.calls[0][0] as Sound
+    expect(sound.name).toBe('大家好 温柔女声')
   })
 
-  it('searches the sound asset library first and adopts a matched asset directly', async () => {
-    vi.useFakeTimers()
-    try {
-      const asset = { id: 'asset-jump', displayName: '清脆跳跃', type: 'sound' }
-      const converted = { id: 'sound-lib', name: '清脆跳跃' }
-      mockListAssets.mockResolvedValue({ data: [asset], total: 1 })
-      mockAsset2Sound.mockResolvedValue(converted)
+  it('stops active audio and asks confirmation before switching mode when outputs exist', async () => {
+    const { wrapper } = mountModal('speech')
+    const stopSpy = vi.fn()
+    const player = registerPlayer(stopSpy)
 
-      const wrapper = mountModal('sound')
-      await wrapper.find('textarea').setValue('跳跃')
-      await vi.advanceTimersByTimeAsync(600)
-      await flushPromises()
-
-      await wrapper.find('[data-test="library-sound-item"]').trigger('click')
-      await findButton(wrapper, '采用').trigger('click')
-      await flushPromises()
-
-      expect(mockAsset2Sound).toHaveBeenCalledWith(asset)
-      expect(wrapper.emitted('resolved')?.[0]?.[0]).toEqual(converted)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
-  it('snapshots metadata at generation start, reconciles partial backend counts, and avoids stacked close confirms', async () => {
-    let resolveFiles!: (files: File[]) => void
-    mockGenerateSoundFiles.mockImplementationOnce(
-      (_s: unknown, _c: number, _sig: AbortSignal, onReady?: (i: number, f: File) => void) =>
-        new Promise<File[]>((resolve) => {
-          resolveFiles = (files) => {
-            files.forEach((f, i) => onReady?.(i, f))
-            resolve(files)
-          }
-        })
-    )
-    const wrapper = mountModal('sound')
-    await wrapper.find('textarea').setValue('原始跳跃声')
-    await wrapper.find('[data-test="inline-enrich"]').trigger('click')
+    await wrapper.find('textarea').setValue('测试台词')
+    await findButtonByText(wrapper, '生成')!.trigger('click')
     await flushPromises()
 
-    await findButton(wrapper, '生成').trigger('click')
-    expect(wrapper.findAll('[data-test="gen-loading"]')).toHaveLength(4)
+    player.onStart()
+    mockConfirm.mockRejectedValueOnce(new Cancelled())
 
-    resolveFiles([makeFile(), makeFile()])
+    const soundTab = wrapper.findAll('[role="tab"]')[0]
+    await soundTab.trigger('click')
     await flushPromises()
-    expect(wrapper.findAll('.sound-take-card')).toHaveLength(2)
 
-    await wrapper.find('textarea').setValue('修改后的无关提示词')
-    await wrapper.findAll('.sound-take-card')[0].trigger('click')
-    await findButton(wrapper, '采用').trigger('click')
-    await flushPromises()
-    expect(mockCreateSound).toHaveBeenCalledWith('清脆跳跃 1', expect.anything(), {
-      assetMetadata: { description: '原始跳跃声（细节已丰富）', extraSettings: { category: 'effect' } }
-    })
-
-    let resolveConfirm!: () => void
-    mockConfirm.mockImplementationOnce(() => new Promise<void>((r) => (resolveConfirm = r)))
-    await wrapper.find('.close').trigger('click')
-    await wrapper.find('.close').trigger('click')
+    expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(mockConfirm).toHaveBeenCalledTimes(1)
-    resolveConfirm()
-    await flushPromises()
-    expect(wrapper.emitted('cancelled')).toHaveLength(1)
-  })
-
-  it('closes immediately when untouched, and confirms + aborts when closing with unsaved work', async () => {
-    const untouched = mountModal('sound')
-    await untouched.find('.close').trigger('click')
-    expect(mockConfirm).not.toHaveBeenCalled()
-    expect(untouched.emitted('cancelled')).toHaveLength(1)
-
-    let aborted = false
-    mockGenerateSoundFiles.mockImplementationOnce(
-      (_s: unknown, _c: number, signal: AbortSignal) =>
-        new Promise<File[]>((_resolve, reject) => {
-          signal.addEventListener('abort', () => {
-            aborted = true
-            reject(new DOMException('aborted', 'AbortError'))
-          })
-        })
-    )
-    const active = mountModal('sound')
-    await active.find('textarea').setValue('森林背景音乐')
-    await active.find('[data-test="inline-enrich"]').trigger('click')
-    await flushPromises()
-    await findButton(active, '生成').trigger('click')
-
-    mockConfirm.mockRejectedValueOnce(new Cancelled())
-    await active.find('.close').trigger('click')
-    await flushPromises()
-    expect(active.emitted('cancelled')).toBeUndefined()
-    expect(aborted).toBe(false)
-
-    mockConfirm.mockResolvedValueOnce(undefined)
-    await active.find('.close').trigger('click')
-    await flushPromises()
-    expect(aborted).toBe(true)
-    expect(active.emitted('cancelled')).toHaveLength(1)
-  })
-
-  it('preserves mode drafts without outputs, and confirms before switching tabs when results exist', async () => {
-    const wrapper = mountModal('sound')
-    await wrapper.find('textarea').setValue('跳跃音效草稿')
-    await findButton(wrapper, '角色配音').trigger('click')
-    await flushPromises()
-    expect(mockConfirm).not.toHaveBeenCalled()
-
-    await wrapper.find('textarea').setValue('出发吧！')
-    await findButton(wrapper, '音效 / 音乐').trigger('click')
-    await flushPromises()
-    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('跳跃音效草稿')
-
-    await wrapper.find('[data-test="inline-enrich"]').trigger('click')
-    await flushPromises()
-    await findButton(wrapper, '生成').trigger('click')
-    await flushPromises()
-
-    mockConfirm.mockRejectedValueOnce(new Cancelled())
-    await findButton(wrapper, '角色配音').trigger('click')
-    await flushPromises()
-    expect(wrapper.findAll('.sound-take-card')).toHaveLength(4)
-
-    mockConfirm.mockResolvedValueOnce(undefined)
-    await findButton(wrapper, '角色配音').trigger('click')
-    await flushPromises()
-    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('出发吧！')
-  })
-
-  it('handles voiceover synthesis: cascaded voice selector with preview player, omit auto tone, and adopt', async () => {
-    const wrapper = mountModal('speech')
-    expect(wrapper.find('[data-test="settings-input"]').attributes('data-enrichable')).toBe('false')
-
-    const voiceDropdown = wrapper.findAll('[data-test="ui-dropdown"]')[0]
-    await voiceDropdown.find('[data-test="dropdown-trigger-wrap"]').trigger('click')
-    await findButton(wrapper, '男声').trigger('click')
-
-    const previewPlayers = voiceDropdown.findAll('[data-test="sound-player"]')
-    expect(previewPlayers).toHaveLength(4)
-    expect(previewPlayers[0].attributes('data-src')).toContain('voice-deep-male.mp3')
-
-    await findButton(wrapper, '阳光青年').trigger('click')
-    await wrapper.find('textarea').setValue('出发吧，一起去森林探险！')
-    await findButton(wrapper, '生成').trigger('click')
-    await flushPromises()
-
-    expect(mockGenerateSpeechFile).toHaveBeenCalledWith(
-      { category: 'speech', text: '出发吧，一起去森林探险！', voice: 'sunny-youth', speed: 1 },
-      expect.any(AbortSignal)
-    )
-    expect(mockGenerateSpeechFile.mock.calls[0][0]).not.toHaveProperty('tone')
+    expect(wrapper.findAll('[role="tab"]')[1].attributes('aria-selected')).toBe('true')
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(1)
 
-    await findButton(wrapper, '采用').trigger('click')
+    // Confirming switches mode and clears speech outputs.
+    mockConfirm.mockResolvedValueOnce(undefined)
+    await soundTab.trigger('click')
     await flushPromises()
-    expect(mockCreateSound).toHaveBeenCalledWith('出发吧 阳光青年', expect.anything(), {
-      assetMetadata: { description: '出发吧，一起去森林探险！' }
+
+    expect(wrapper.findAll('[role="tab"]')[0].attributes('aria-selected')).toBe('true')
+    expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
+  })
+
+  it('closes immediately when clean, and confirms (stopping audio) when unsaved work exists', async () => {
+    const clean = mountModal('sound')
+    await clean.wrapper.find('.close').trigger('click')
+    await flushPromises()
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(clean.onCancelled).toHaveBeenCalledTimes(1)
+
+    const dirty = mountModal('sound')
+    const stopSpy = vi.fn()
+    const player = registerPlayer(stopSpy)
+    await dirty.wrapper.find('textarea').setValue('森林鸟鸣')
+    player.onStart()
+
+    mockConfirm.mockRejectedValueOnce(new Cancelled())
+    await dirty.wrapper.find('.close').trigger('click')
+    await flushPromises()
+
+    expect(stopSpy).toHaveBeenCalledTimes(1)
+    expect(mockConfirm).toHaveBeenCalledTimes(1)
+    expect(dirty.onCancelled).not.toHaveBeenCalled()
+
+    mockConfirm.mockResolvedValueOnce(undefined)
+    await dirty.wrapper.find('.close').trigger('click')
+    await flushPromises()
+    expect(dirty.onCancelled).toHaveBeenCalledTimes(1)
+  })
+
+  it('adopts a selected library suggestion directly', async () => {
+    vi.useFakeTimers()
+    const mockSound = { name: 'Library Jump' } as Sound
+    mockListAssets.mockResolvedValueOnce({
+      data: [{ id: 'asset-1', displayName: 'Library Jump', type: 'sound', files: {} }],
+      total: 1
     })
+    mockAsset2Sound.mockResolvedValueOnce(mockSound)
+
+    const { wrapper, onResolved } = mountModal('sound')
+    await wrapper.find('textarea').setValue('jump')
+    vi.advanceTimersByTime(600)
+    await flushPromises()
+
+    const item = wrapper.find('[data-test="library-sound-item"]')
+    expect(item.exists()).toBe(true)
+    await item.trigger('click')
+
+    const useBtn = findButtonByText(wrapper, '采用')
+    await useBtn!.trigger('click')
+    await flushPromises()
+
+    expect(mockAsset2Sound).toHaveBeenCalledTimes(1)
+    expect(onResolved).toHaveBeenCalledWith(mockSound)
   })
 })

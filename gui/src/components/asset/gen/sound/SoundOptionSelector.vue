@@ -28,6 +28,7 @@ const settingsInputCtx = inject(settingsInputCtxKey, null)
 const effectiveDisabled = computed(
   () => props.disabled || (settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
 )
+const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
 
 const dropdownVisible = ref(false)
 
@@ -66,7 +67,7 @@ function optionKey(value: T): string {
         :disabled="effectiveDisabled"
       >
         <span class="inline-flex items-center whitespace-nowrap">
-          <span class="text-grey-700 group-disabled:text-grey-600">{{
+          <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{
             $t({ zh: `${label.zh}：`, en: `${label.en}:\u00a0` })
           }}</span>
           <span>{{ $t(selectedOption.label) }}</span>

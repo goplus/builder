@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import {
   AIGCAssetType,
   Facing,
+  SoundGenCategory,
   TaskEventType,
   TaskErrorReason,
   TaskStatus,
@@ -10,6 +11,7 @@ import {
   type BackdropSettings,
   type CostumeSettings,
   type ProjectSettings,
+  type SoundGenSettings,
   type SpriteContentSettings,
   type SpriteSettings,
   type Task,
@@ -43,6 +45,7 @@ type MockableMethod =
   | 'enrichCostumeSettings'
   | 'enrichAnimationSettings'
   | 'enrichSpriteSettings'
+  | 'enrichSoundSettings'
   | 'generateSpriteContentSettings'
   | 'createTask'
   | 'getTask'
@@ -92,6 +95,8 @@ export class MockAigcApis {
     vi.mocked(aigcApis.enrichAnimationSettings).mockImplementation(this.enrichAnimationSettings)
     this.enrichSpriteSettings = vi.fn(this.enrichSpriteSettings.bind(this))
     vi.mocked(aigcApis.enrichSpriteSettings).mockImplementation(this.enrichSpriteSettings)
+    this.enrichSoundSettings = vi.fn(this.enrichSoundSettings.bind(this))
+    vi.mocked(aigcApis.enrichSoundSettings).mockImplementation(this.enrichSoundSettings)
     this.generateSpriteContentSettings = vi.fn(this.generateSpriteContentSettings.bind(this))
     vi.mocked(aigcApis.generateSpriteContentSettings).mockImplementation(this.generateSpriteContentSettings)
     // `as` preserve the generic method signature because vi.fn widens it to Task<TaskType>.
@@ -179,6 +184,24 @@ export class MockAigcApis {
   ): Promise<SpriteSettings> {
     this.checkAndThrowError('enrichSpriteSettings')
     return this.enrichAssetSettings(AIGCAssetType.Sprite, input, settings) as SpriteSettings
+  }
+
+  async enrichSoundSettings(
+    input: string,
+    settings?: SoundGenSettings,
+    _projectSettings?: ProjectSettings,
+    _lang?: aigcApis.Lang
+  ): Promise<SoundGenSettings> {
+    this.checkAndThrowError('enrichSoundSettings')
+    return {
+      name: settings?.name == null || settings.name.trim() === '' ? 'enriched-sound' : settings.name,
+      description: input.trim() !== '' ? `Enriched description for ${input}` : settings?.description ?? '',
+      category:
+        settings?.category == null || settings.category === SoundGenCategory.Unspecified
+          ? SoundGenCategory.Effect
+          : settings.category,
+      ...(settings?.duration != null ? { duration: settings.duration } : {})
+    }
   }
 
   async generateSpriteContentSettings(settings: SpriteSettings, _lang?: aigcApis.Lang): Promise<SpriteContentSettings> {
@@ -467,6 +490,21 @@ export class MockAigcApis {
         const name = this.sanitize(p.settings.name)
         return {
           imageUrls: this.range(p.n).map((i) => this.url(`backdrop-${name}-${i + 1}.webp`))
+        } as TaskResult<T>
+      }
+      case TaskType.GenerateSound: {
+        const p = params as TaskParams<TaskType.GenerateSound>
+        const name = this.sanitize(p.settings.name || 'sound')
+        const count = p.n ?? 1
+        return {
+          audioUrls: this.range(count).map((i) => this.url(`sound-${name}-${i + 1}.mp3`))
+        } as TaskResult<T>
+      }
+      case TaskType.GenerateSpeech: {
+        const p = params as TaskParams<TaskType.GenerateSpeech>
+        const voice = this.sanitize(p.settings.voice || 'speech')
+        return {
+          audioUrl: this.url(`speech-${voice}.mp3`)
         } as TaskResult<T>
       }
       default:

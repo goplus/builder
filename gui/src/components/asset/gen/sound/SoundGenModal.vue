@@ -1,84 +1,28 @@
 <script lang="ts">
-import type { LocaleMessage } from '@/utils/i18n'
-import type { Type as IconType } from '@/components/ui/icons/UIIcon.vue'
-
-export type SoundGenMode = 'sound' | 'speech'
-
-const CANDIDATE_COUNT = 4
-
-const MODE_TABS: Array<{
-  value: SoundGenMode
-  icon: IconType
-  label: LocaleMessage
-  radar: { name: string; desc: string }
-}> = [
-  {
-    value: 'sound',
-    icon: 'sound',
-    label: { zh: '音效 / 音乐', en: 'Sound & Music' },
-    radar: { name: 'mode-sound', desc: 'Generate sound effects or background music' }
-  },
-  {
-    value: 'speech',
-    icon: 'microphone',
-    label: { zh: '角色配音', en: 'Voiceover' },
-    radar: { name: 'mode-speech', desc: 'Synthesize character voiceover from lines' }
-  }
-]
+export type { SoundGenMode } from '@/models/game/gen/sound-gen'
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { ref } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { enrichSoundSettings, type SpeechVoice } from '@/apis/aigc'
-import { AssetType } from '@/apis/asset'
-import { SoundCategory } from '@/apis/common'
-import type { File } from '@/models/common/file'
-import { asset2Sound, type AssetMetadata } from '@/models/game/common/asset'
-import { ensureValidSoundName } from '@/models/game/common/asset-name'
-import { getProjectSettings } from '@/models/game/gen/common'
+import { stopCurrentPlayer } from '@/utils/player-registry'
+import { useWatchResult } from '@/utils/utils'
+import type { SoundGenMode } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
-import { Sound } from '@/models/game/sound'
-import { UIButton, UIIcon, UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
-import SoundItem from '@/components/asset/library/SoundItem.vue'
-import AssetSuggestions from '../common/AssetSuggestions.vue'
-import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
-import LayoutWithPreview from '../common/LayoutWithPreview.vue'
-import SettingsInput from '../common/SettingsInput.vue'
-import { useAssetSuggestions } from '../common/use-asset-suggestions'
-import leftBottomBgUrl from '../common/phase-settings-left-bottom-bg.png'
-import rightTopBgUrl from '../common/phase-settings-right-top-bg.png'
-import { derivePromptBaseName, generateSoundFiles, generateSpeechFile } from './audio'
-import {
-  DEFAULT_SOUND_TYPE,
-  DEFAULT_SPEECH_SPEED,
-  DEFAULT_SPEECH_TONE,
-  DEFAULT_SPEECH_VOICE_CATEGORY,
-  DEFAULT_SPEECH_VOICE_ID,
-  SOUND_TYPE_OPTIONS,
-  SPEECH_SPEED_OPTIONS,
-  SPEECH_TONE_OPTIONS,
-  findSpeechVoiceActor,
-  getSoundDurationOptions,
-  type SoundDurationValue,
-  type SoundTypeValue,
-  type SpeechToneValue,
-  type SpeechVoiceCategory
-} from './options'
-import SoundOptionSelector from './SoundOptionSelector.vue'
-import SoundTakeCard from './SoundTakeCard.vue'
-import SpeechVoiceSelector from './SpeechVoiceSelector.vue'
+import type { Sound } from '@/models/game/sound'
+import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { initSoundGen } from '../modal'
+import SoundGenComp from './SoundGen.vue'
 
 const props = withDefaults(
   defineProps<{
     visible: boolean
-    project?: GameProject | null
+    project: GameProject
     initialMode?: SoundGenMode
     librarySearchEnabled?: boolean
   }>(),
   {
-    project: null,
     initialMode: 'sound',
     librarySearchEnabled: true
   }
@@ -90,447 +34,33 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
-const { t } = i18n
 const confirm = useConfirmDialog()
+const soundGenRef = ref<InstanceType<typeof SoundGenComp> | null>(null)
 
-const mode = ref<SoundGenMode>(props.initialMode)
-
-// Sound & Music mode state
-const soundDescription = ref('')
-const soundType = ref<SoundTypeValue>(DEFAULT_SOUND_TYPE)
-const soundDuration = ref<SoundDurationValue>(null)
-const soundEnrichedName = ref('')
-const soundEnriched = ref(false)
-const soundEnriching = ref(false)
-const soundGenerating = ref(false)
-const hasGeneratedSound = ref(false)
-const soundResults = shallowRef<Array<File | null>>([])
-const soundSelected = ref<number | null>(null)
-const soundSnapshot = ref({ baseName: '', description: '', type: DEFAULT_SOUND_TYPE as SoundTypeValue })
-
-// Character Voiceover mode state
-const speechPrompt = ref('')
-const voiceCategory = ref<SpeechVoiceCategory>(DEFAULT_SPEECH_VOICE_CATEGORY)
-const voiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
-const speechTone = ref<SpeechToneValue>(DEFAULT_SPEECH_TONE)
-const speed = ref<number>(DEFAULT_SPEECH_SPEED)
-const speechGenerating = ref(false)
-const hasGeneratedSpeech = ref(false)
-const speechResult = shallowRef<File | null>(null)
-const speechSnapshot = ref({ prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID as SpeechVoice })
-
-type WorkKind = 'enrich' | 'sound' | 'speech'
-const workControllers: Partial<Record<WorkKind, AbortController>> = {}
-const workLoadingRefs: Record<WorkKind, typeof soundEnriching> = {
-  enrich: soundEnriching,
-  sound: soundGenerating,
-  speech: speechGenerating
-}
-let switchingMode = false
-let closing = false
-
-function beginWork(kind: WorkKind): AbortController {
-  workControllers[kind]?.abort()
-  const controller = new AbortController()
-  workControllers[kind] = controller
-  workLoadingRefs[kind].value = true
-  return controller
-}
-
-function finishWork(kind: WorkKind, controller: AbortController) {
-  if (workControllers[kind] !== controller) return
-  delete workControllers[kind]
-  workLoadingRefs[kind].value = false
-}
-
-function abortWork(...kinds: WorkKind[]) {
-  for (const kind of kinds) {
-    workControllers[kind]?.abort()
-    delete workControllers[kind]
-    workLoadingRefs[kind].value = false
-  }
-}
-
-const isSpeechMode = computed(() => mode.value === 'speech')
-const activeDescription = computed(() => (isSpeechMode.value ? speechPrompt.value : soundDescription.value))
-const activeGenerating = computed(() => (isSpeechMode.value ? speechGenerating.value : soundGenerating.value))
-const durationOptions = computed(() => getSoundDurationOptions(soundType.value))
-
-const isLibrarySearchEnabled = computed(
-  () => props.librarySearchEnabled && !isSpeechMode.value && !soundGenerating.value && soundResults.value.length === 0
+const gen = useWatchResult(
+  () => props.project,
+  (_, onCleanup) => initSoundGen(onCleanup, props.initialMode)
 )
 
-const {
-  keyword: suggestionKeyword,
-  suggestions: librarySuggestions,
-  isLoading: isSuggestionsLoading,
-  selected: selectedLibraryAsset,
-  toggle: toggleSelectedLibraryAsset
-} = useAssetSuggestions(AssetType.Sound, soundDescription, isLibrarySearchEnabled)
-
-const selectedFile = computed(() =>
-  isSpeechMode.value
-    ? speechResult.value
-    : soundSelected.value == null
-      ? null
-      : soundResults.value[soundSelected.value] ?? null
-)
-const isBusyAdopting = computed(() => adopting.value || adoptingLibraryAsset.value)
-const activeInputDisabled = computed(() => activeGenerating.value || isBusyAdopting.value)
-const soundSubmitDisabled = computed(
-  () => soundGenerating.value || isBusyAdopting.value || soundEnriching.value || soundDescription.value.trim() === ''
-)
-const speechSubmitDisabled = computed(
-  () => speechGenerating.value || isBusyAdopting.value || speechPrompt.value.trim() === ''
-)
-
-const inputPlaceholder = computed(() =>
-  isSpeechMode.value
-    ? t({
-        zh: '输入角色要说的话，例如：出发吧，一起去森林探险！',
-        en: 'Enter lines for the character to say, e.g. Let’s go explore the forest!'
-      })
-    : t({
-        zh: '描述你想生成的音效或配乐，例如：清脆的魔法跳跃声、欢快的森林背景乐',
-        en: 'Describe the sound effect or music, e.g. crisp magic jump sound, upbeat forest BGM'
-      })
-)
-
-function focusTextarea() {
-  const textarea = bodyRef.value?.querySelector('textarea')
-  if (textarea instanceof HTMLTextAreaElement) textarea.focus({ preventScroll: true })
-}
-
-function clearSoundOutputs() {
-  abortWork('enrich', 'sound')
-  hasGeneratedSound.value = false
-  soundResults.value = []
-  soundSelected.value = null
-  soundSnapshot.value = { baseName: '', description: '', type: DEFAULT_SOUND_TYPE }
-}
-
-function clearSpeechOutputs() {
-  abortWork('speech')
-  hasGeneratedSpeech.value = false
-  speechResult.value = null
-  speechSnapshot.value = { prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID }
-}
-
-const handleSelectMode = useMessageHandle(
-  async (nextMode: SoundGenMode) => {
-    if (isBusyAdopting.value || switchingMode || mode.value === nextMode) return
-
-    const leavingSpeech = isSpeechMode.value
-    const isGenerating = leavingSpeech ? speechGenerating.value : soundGenerating.value
-    const hasOutputs = leavingSpeech ? speechResult.value != null : soundResults.value.length > 0
-
-    if (isGenerating || hasOutputs) {
-      switchingMode = true
-      try {
-        await confirm({
-          title: t({ zh: '切换模式？', en: 'Switch mode?' }),
-          content: isGenerating
-            ? t({
-                zh: '切换后将中止当前生成，并清空本页的声音结果。',
-                en: 'Switching modes will cancel the current generation and clear results on this tab.'
-              })
-            : t({
-                zh: '切换后将清空当前已生成的声音。',
-                en: 'Switching modes will clear the sounds generated on this tab.'
-              }),
-          confirmText: t({ zh: '切换', en: 'Switch' })
-        })
-      } catch (error) {
-        if (error instanceof Cancelled) return
-        throw error
-      } finally {
-        switchingMode = false
-      }
-      if (isBusyAdopting.value || mode.value === nextMode) return
-    }
-
-    if (leavingSpeech) clearSpeechOutputs()
-    else clearSoundOutputs()
-    mode.value = nextMode
-    // Wait for the switched mode's SettingsInput textarea to mount before moving focus.
-    await nextTick()
-    focusTextarea()
-  },
-  { zh: '切换模式失败', en: 'Failed to switch mode' }
-).fn
-
-function handleUpdateSoundType(nextType: SoundTypeValue) {
-  soundType.value = nextType
-  if (
-    soundDuration.value != null &&
-    !getSoundDurationOptions(nextType).some((opt) => opt.value === soundDuration.value)
-  ) {
-    soundDuration.value = null
-  }
-}
-
-function handleUpdateDescription(nextValue: string) {
-  if (isSpeechMode.value) {
-    speechPrompt.value = nextValue
-    return
-  }
-  soundDescription.value = nextValue
-  if (nextValue.trim() === '') {
-    soundEnriched.value = false
-    soundEnrichedName.value = ''
-  }
-}
-
-function soundTakeCardName(index: number) {
-  const base =
-    soundSnapshot.value.baseName !== ''
-      ? soundSnapshot.value.baseName
-      : derivePromptBaseName(soundDescription.value, t({ zh: '声音', en: 'sound' }))
-  return `${base} ${index + 1}`
-}
-
-const speechResultTitle = computed(() =>
-  derivePromptBaseName(speechSnapshot.value.prompt || speechPrompt.value, t({ zh: '角色配音', en: 'voiceover' }))
-)
-
-function adoptSoundName() {
-  if (isSpeechMode.value) {
-    return `${speechResultTitle.value} ${t(findSpeechVoiceActor(speechSnapshot.value.voiceId).label)}`
-  }
-  return soundTakeCardName(soundSelected.value ?? 0)
-}
-
-function buildAdoptAssetMetadata(): AssetMetadata {
-  if (isSpeechMode.value) return { description: speechSnapshot.value.prompt }
-  const category =
-    soundSnapshot.value.type === 'effect'
-      ? SoundCategory.Effect
-      : soundSnapshot.value.type === 'music'
-        ? SoundCategory.Music
-        : undefined
-  return {
-    description: soundSnapshot.value.description,
-    ...(category != null ? { extraSettings: { category } } : {})
-  }
-}
-
-function selectSoundTake(index: number) {
-  if (soundResults.value[index] == null || isBusyAdopting.value) return
-  soundSelected.value = index
-}
-
-const handleEnrich = useMessageHandle(
-  async () => {
-    const trimmed = soundDescription.value.trim()
-    if (trimmed === '' || soundGenerating.value || isBusyAdopting.value || soundEnriching.value) return
-
-    const controller = beginWork('enrich')
-    try {
-      const enriched = await enrichSoundSettings(
-        trimmed,
-        {
-          ...(soundEnrichedName.value.trim() !== '' ? { name: soundEnrichedName.value.trim() } : {}),
-          description: trimmed,
-          category: soundType.value === 'auto' ? 'unspecified' : soundType.value,
-          ...(soundDuration.value != null ? { duration: soundDuration.value } : {})
-        },
-        props.project != null ? getProjectSettings(props.project) : undefined,
-        i18n.lang.value,
-        controller.signal
-      )
-      if (controller.signal.aborted) return
-      soundDescription.value = enriched.description
-      soundEnrichedName.value = enriched.name ?? ''
-      if (enriched.category === 'effect' || enriched.category === 'music') {
-        handleUpdateSoundType(enriched.category)
-      }
-      soundEnriched.value = true
-    } finally {
-      finishWork('enrich', controller)
-    }
-  },
-  { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
-).fn
-
-const generateSound = useMessageHandle(
-  async () => {
-    const trimmed = soundDescription.value.trim()
-    if (trimmed === '' || isBusyAdopting.value || soundEnriching.value) return
-
-    const controller = beginWork('sound')
-    soundSelected.value = null
-    soundResults.value = Array.from({ length: CANDIDATE_COUNT }, () => null)
-
-    const enrichedName = soundEnrichedName.value.trim()
-    soundSnapshot.value = {
-      baseName: enrichedName !== '' ? enrichedName : derivePromptBaseName(trimmed, t({ zh: '声音', en: 'sound' })),
-      description: trimmed,
-      type: soundType.value
-    }
-
-    try {
-      const files = await generateSoundFiles(
-        {
-          ...(enrichedName !== '' ? { name: enrichedName } : {}),
-          category: soundType.value === 'auto' ? 'unspecified' : soundType.value,
-          description: trimmed,
-          ...(soundDuration.value != null ? { duration: soundDuration.value } : {})
-        },
-        CANDIDATE_COUNT,
-        controller.signal,
-        (index, file) => {
-          if (controller.signal.aborted) return
-          const next = soundResults.value.slice()
-          next[index] = file
-          soundResults.value = next
-        }
-      )
-      if (!controller.signal.aborted) {
-        soundResults.value = files
-        hasGeneratedSound.value = true
-      }
-    } catch (error) {
-      if (controller.signal.aborted) return
-      hasGeneratedSound.value = false
-      soundResults.value = []
-      soundSelected.value = null
-      throw error
-    } finally {
-      finishWork('sound', controller)
-    }
-  },
-  { zh: '生成声音失败', en: 'Failed to generate sounds' }
-).fn
-
-const generateSpeech = useMessageHandle(
-  async () => {
-    const trimmed = speechPrompt.value.trim()
-    if (trimmed === '' || isBusyAdopting.value) return
-
-    const controller = beginWork('speech')
-    speechResult.value = null
-    speechSnapshot.value = { prompt: trimmed, voiceId: voiceId.value }
-
-    try {
-      const file = await generateSpeechFile(
-        {
-          category: 'speech',
-          text: trimmed,
-          voice: voiceId.value,
-          speed: speed.value,
-          ...(speechTone.value !== 'auto' ? { tone: speechTone.value } : {})
-        },
-        controller.signal
-      )
-      if (!controller.signal.aborted) {
-        speechResult.value = file
-        hasGeneratedSpeech.value = true
-      }
-    } catch (error) {
-      if (controller.signal.aborted) return
-      hasGeneratedSpeech.value = false
-      speechResult.value = null
-      throw error
-    } finally {
-      finishWork('speech', controller)
-    }
-  },
-  { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
-).fn
-
-function handleInputKeydown(event: KeyboardEvent) {
-  if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
-  event.preventDefault()
-  if (isSpeechMode.value) {
-    if (!speechSubmitDisabled.value) generateSpeech()
-    return
-  }
-  if (soundSubmitDisabled.value) return
-  if (soundEnriched.value) generateSound()
-  else handleEnrich()
-}
-
-const { fn: adopt, isLoading: adopting } = useMessageHandle(
-  async () => {
-    const file = selectedFile.value
-    if (file == null || (!isSpeechMode.value && soundSelected.value == null)) return
-
-    const name = ensureValidSoundName(adoptSoundName(), props.project)
-    const sound = await Sound.create(name, file, { assetMetadata: buildAdoptAssetMetadata() })
-    abortWork('enrich', 'sound', 'speech')
-    emit('resolved', sound)
-  },
-  { zh: '创建声音失败', en: 'Failed to create sound' }
-)
-
-const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHandle(
-  async () => {
-    const asset = selectedLibraryAsset.value
-    if (asset == null) throw new Error('no asset selected')
-
-    const sound = await asset2Sound(asset)
-    abortWork('enrich', 'sound', 'speech')
-    emit('resolved', sound)
-  },
-  { zh: '使用素材失败', en: 'Failed to use asset' }
-)
-
-const close = useMessageHandle(
+const handleModalClose = useMessageHandle(
   async (visible = false) => {
-    if (visible || isBusyAdopting.value || closing) return
-
-    const hasUnsavedWork =
-      soundEnriching.value ||
-      soundGenerating.value ||
-      speechGenerating.value ||
-      soundResults.value.length > 0 ||
-      speechResult.value != null ||
-      soundDescription.value.trim() !== '' ||
-      speechPrompt.value.trim() !== ''
-    if (hasUnsavedWork) {
-      closing = true
-      try {
-        await confirm({
-          title: t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
-          content: t({
-            zh: '退出后，这次输入的内容和已生成的声音都不会保存。',
-            en: "If you exit, your input and any sounds generated here won't be saved."
-          }),
-          confirmText: t({ zh: '退出', en: 'Exit' })
-        })
-      } catch (error) {
-        if (error instanceof Cancelled) return
-        throw error
-      } finally {
-        closing = false
-      }
-      if (isBusyAdopting.value) return
+    if (visible || soundGenRef.value?.isAdopting) return
+    stopCurrentPlayer()
+    if (gen.value?.hasUnsavedWork) {
+      await confirm({
+        title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
+        content: i18n.t({
+          zh: '退出后，这次输入的内容和已生成的声音都不会保存。',
+          en: "If you exit, your input and any sounds generated here won't be saved."
+        }),
+        confirmText: i18n.t({ zh: '退出', en: 'Exit' })
+      })
+      if (soundGenRef.value?.isAdopting) return
     }
-
-    abortWork('enrich', 'sound', 'speech')
     emit('cancelled')
   },
-  { zh: '关闭窗口失败', en: 'Failed to close the window' }
-).fn
-
-onBeforeUnmount(() => abortWork('enrich', 'sound', 'speech'))
-
-const bodyRef = ref<HTMLElement | null>(null)
-
-watch(
-  () => props.visible,
-  async (visible) => {
-    if (!visible) return
-    // Wait for UIModal content to render into the DOM before focusing the prompt textarea.
-    await nextTick()
-    focusTextarea()
-  },
-  { immediate: true, flush: 'post' }
+  { zh: '退出失败', en: 'Failed to exit modal' }
 )
-
-const backdropStyle = {
-  backgroundImage: `url(${leftBottomBgUrl}), url(${rightTopBgUrl})`
-}
 </script>
 
 <template>
@@ -538,245 +68,24 @@ const backdropStyle = {
     style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     :radar="{ name: 'sound-generation-modal', desc: 'Modal for generating sounds and character voiceovers' }"
-    aria-labelledby="sound-generation-title"
     mask-closable
-    @update:visible="close"
+    @update:visible="handleModalClose.fn"
   >
     <header class="flex-none h-14 flex items-center justify-between border-b border-grey-400 px-6">
-      <h2 id="sound-generation-title" class="text-xl text-title">
+      <h2 class="text-xl text-title">
         {{ $t({ zh: '生成声音', en: 'Sound Generator' }) }}
       </h2>
-      <UIModalClose class="close" @click="close(false)" />
+      <UIModalClose class="close" @click="handleModalClose.fn(false)" />
     </header>
 
-    <main
-      ref="bodyRef"
-      v-radar="{ name: 'sound-generation', desc: 'Interface for generating and selecting sounds or voiceovers' }"
-      class="sound-gen-body flex-[1_1_0] min-h-0 flex flex-col items-stretch"
-      :style="backdropStyle"
-      @keydown="handleInputKeydown"
-    >
-      <LayoutWithPreview :has-preview="false">
-        <div class="flex flex-col items-center gap-3">
-          <div
-            v-radar="{ name: 'sound-gen-mode', desc: 'Switch between Sound & Music and Voiceover generation modes' }"
-            role="tablist"
-            class="inline-flex items-center gap-1 rounded-lg bg-grey-300 p-1 select-none"
-          >
-            <button
-              v-for="tab in MODE_TABS"
-              :key="tab.value"
-              v-radar="tab.radar"
-              type="button"
-              role="tab"
-              :aria-selected="mode === tab.value"
-              :disabled="isBusyAdopting"
-              class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors"
-              :class="
-                mode === tab.value
-                  ? 'bg-grey-100 text-grey-1000 shadow-control cursor-default'
-                  : 'bg-transparent text-grey-800 hover:text-grey-1000 cursor-pointer'
-              "
-              @click="handleSelectMode(tab.value)"
-            >
-              <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
-              <span>{{ $t(tab.label) }}</span>
-            </button>
-          </div>
-
-          <SettingsInput
-            v-radar="{
-              name: isSpeechMode ? 'speech-synthesis-settings' : 'sound-generation-settings',
-              desc: isSpeechMode
-                ? 'Enter character lines and choose voice, tone, and speed to synthesize voiceover'
-                : 'Enter a sound description, or enrich details to generate sounds'
-            }"
-            :description="activeDescription"
-            :placeholder="inputPlaceholder"
-            :enrichable="!isSpeechMode"
-            :enriching="!isSpeechMode && soundEnriching"
-            :disabled="activeInputDisabled"
-            @update:description="handleUpdateDescription"
-            @enrich="handleEnrich"
-          >
-            <template #extra>
-              <template v-if="!isSpeechMode">
-                <SoundOptionSelector
-                  :value="soundType"
-                  :options="SOUND_TYPE_OPTIONS"
-                  :label="{ zh: '类型', en: 'Type' }"
-                  :menu-title="{ zh: '声音类型', en: 'Sound type' }"
-                  radar-prefix="sound-type"
-                  :disabled="activeInputDisabled || soundEnriching"
-                  @update:value="handleUpdateSoundType"
-                />
-                <SoundOptionSelector
-                  v-model:value="soundDuration"
-                  :options="durationOptions"
-                  :label="{ zh: '时长', en: 'Duration' }"
-                  radar-prefix="sound-duration"
-                  :disabled="activeInputDisabled || soundEnriching"
-                />
-              </template>
-              <template v-else>
-                <SpeechVoiceSelector
-                  v-model:category="voiceCategory"
-                  v-model:voice="voiceId"
-                  :disabled="activeInputDisabled"
-                />
-                <SoundOptionSelector
-                  v-model:value="speechTone"
-                  :options="SPEECH_TONE_OPTIONS"
-                  :label="{ zh: '语气', en: 'Tone' }"
-                  radar-prefix="tone"
-                  :disabled="activeInputDisabled"
-                />
-                <SoundOptionSelector
-                  v-model:value="speed"
-                  :options="SPEECH_SPEED_OPTIONS"
-                  :label="{ zh: '语速', en: 'Speed' }"
-                  radar-prefix="speed"
-                  :disabled="activeInputDisabled"
-                />
-              </template>
-            </template>
-
-            <template #submit>
-              <EnrichableSubmitButton
-                v-if="!isSpeechMode"
-                :radar="{ name: 'submit', desc: 'Click to generate sounds' }"
-                :enriched="soundEnriched"
-                :enriching="soundEnriching"
-                :disabled="soundSubmitDisabled"
-                :loading="soundGenerating"
-                @enrich="handleEnrich"
-                @submit="generateSound"
-              >
-                {{ hasGeneratedSound ? $t({ zh: '重新生成', en: 'Regenerate' }) : $t({ zh: '生成', en: 'Generate' }) }}
-              </EnrichableSubmitButton>
-
-              <UIButton
-                v-else
-                v-radar="{ name: 'submit', desc: 'Click to synthesize voiceover' }"
-                type="primary"
-                :disabled="speechSubmitDisabled"
-                :loading="speechGenerating"
-                @click="generateSpeech"
-              >
-                {{ hasGeneratedSpeech ? $t({ zh: '重新生成', en: 'Regenerate' }) : $t({ zh: '生成', en: 'Generate' }) }}
-              </UIButton>
-            </template>
-          </SettingsInput>
-        </div>
-
-        <div class="min-h-42.5">
-          <AssetSuggestions
-            v-if="isLibrarySearchEnabled"
-            :type="AssetType.Sound"
-            :loading="isSuggestionsLoading"
-            :keyword="suggestionKeyword"
-            :suggestions="librarySuggestions"
-            :selected="selectedLibraryAsset"
-            @toggle="toggleSelectedLibraryAsset"
-          >
-            <template #item="{ asset, selected, onClick }">
-              <SoundItem :asset="asset" :selected="selected" @click="onClick" />
-            </template>
-          </AssetSuggestions>
-          <section
-            v-else-if="isSpeechMode && (speechGenerating || speechResult != null)"
-            v-radar="{ name: 'speech-result', desc: 'Synthesized voiceover audio track' }"
-            class="flex flex-col items-center gap-3"
-          >
-            <SoundTakeCard
-              :name="speechResultTitle"
-              :file="speechResult"
-              :selectable="false"
-              :active="speechResult != null"
-              :disabled="isBusyAdopting"
-            />
-            <p class="text-center text-xs text-hint-2">
-              <span v-if="speechGenerating" role="status">
-                {{ $t({ zh: '正在合成角色配音...', en: 'Synthesizing voiceover...' }) }}
-              </span>
-              <template v-else>
-                {{
-                  $t({
-                    zh: '试听这段配音，或者调整参数重新生成。',
-                    en: 'Preview the voiceover, or adjust settings to regenerate.'
-                  })
-                }}
-              </template>
-            </p>
-          </section>
-          <section
-            v-else-if="!isSpeechMode && soundResults.length > 0"
-            v-radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
-            class="flex flex-col items-center gap-3"
-          >
-            <ul class="m-0 flex list-none flex-nowrap items-center content-center justify-center gap-2 p-0">
-              <li v-for="(file, index) in soundResults" :key="`sound-${index}`">
-                <SoundTakeCard
-                  :name="soundTakeCardName(index)"
-                  :file="file"
-                  :active="soundSelected === index"
-                  :disabled="isBusyAdopting"
-                  @select="selectSoundTake(index)"
-                />
-              </li>
-            </ul>
-            <p class="text-center text-xs text-hint-2">
-              <span v-if="soundGenerating" role="status">
-                {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
-              </span>
-              <template v-else>
-                {{
-                  $t({
-                    zh: '选择你最喜欢的一个声音，或者重新生成。',
-                    en: 'Select the sound you like the most, or generate new ones.'
-                  })
-                }}
-              </template>
-            </p>
-          </section>
-        </div>
-      </LayoutWithPreview>
-
-      <footer class="w-full flex-none flex items-center justify-end gap-4 px-6 py-5">
-        <UIButton
-          v-if="!isSpeechMode && selectedLibraryAsset != null"
-          v-radar="{ name: 'use', desc: 'Click to use the selected library asset' }"
-          type="primary"
-          size="large"
-          :loading="adoptingLibraryAsset"
-          @click="adoptLibraryAsset"
-        >
-          {{ $t({ zh: '采用', en: 'Use' }) }}
-        </UIButton>
-        <UIButton
-          v-else
-          v-radar="{ name: 'use', desc: 'Use the selected sound in the project' }"
-          type="primary"
-          size="large"
-          :loading="adopting"
-          :disabled="selectedFile == null"
-          @click="adopt"
-        >
-          {{ $t({ zh: '采用', en: 'Use' }) }}
-        </UIButton>
-      </footer>
-    </main>
+    <SoundGenComp
+      v-if="gen != null"
+      ref="soundGenRef"
+      class="flex-[1_1_0] min-h-0"
+      :gen="gen"
+      :project="project"
+      :library-search-enabled="librarySearchEnabled"
+      @resolved="emit('resolved', $event)"
+    />
   </UIModal>
 </template>
-
-<style scoped>
-.sound-gen-body {
-  background-position:
-    left bottom,
-    right -50px;
-  background-repeat: no-repeat, no-repeat;
-  background-size:
-    520px auto,
-    180px auto;
-}
-</style>
