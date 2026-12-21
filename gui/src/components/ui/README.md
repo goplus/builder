@@ -23,9 +23,11 @@ An **overlay** displays content above the surrounding UI. Choose a component by 
 
 | Concern           | How it works                                                                                                                                                                                                                                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mounting          | Dialogs, drawers and transient messages use `useOverlayContainer()`. Popups use `usePopupContainer()`, which defaults to the same target. A dialog or drawer provides its own surface as the popup target so nested popups stay inside it.                                                                  |
+| Mounting          | `provideOverlayContainer()` sets the target for all overlays. `providePopupContainer()` overrides only popups. For popups, the nearest provider of either kind wins.                                                                                                                                        |
 | Interaction order | Popup and modal surfaces call `useOverlayRegistration()` once. Wrappers such as `UIFormDialog` reuse the underlying surface’s registration. Among open entries, the most recently registered one is topmost. Use `isTopmost` to coordinate interactions such as Escape. The stack does not set CSS z-index. |
 | Event targets     | Bind the registration’s `rootAttrs` to the content surface. `isInOverlay(event.target)` checks for the nearest `data-ui-overlay-root` marker, including on the target itself. Triggers and backdrops do not receive the content marker.                                                                     |
+
+Dialogs, drawers and messages use `useOverlayContainer()`. Popups use `usePopupContainer()`. For example, a dialog provides its own surface as the popup target. If a nested component provides a new overlay container, popups in that subtree mount there.
 
 A transient message shares the overlay mounting target but has no stack entry or marker. Showing a message over a dialog leaves the dialog in control of Escape. `isInOverlay()` returns `false` for the message.
 

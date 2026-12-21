@@ -52,7 +52,8 @@ import UIModalMask from './UIModalMask.vue'
 import { useModalAutoFocus, useModalEscape } from './modal'
 
 defineOptions({
-  // Apply fallthrough attributes to the dialog surface, keeping the backdrop internal.
+  // Keep fallthrough attributes on the dialog surface so existing class and style
+  // overrides continue to apply there even though the backdrop is teleported.
   inheritAttrs: false
 })
 
@@ -105,7 +106,8 @@ const popupReady = providePopupReady(computed(() => props.visible && !entering.v
 
 const modalRegistration = useOverlayRegistration(computed(() => props.visible))
 
-// Mark only the content surface so isInOverlay() excludes clicks on the backdrop.
+// Keep the overlay marker and caller-provided attributes (including data-*) on the
+// same surface so isInOverlay() recognizes the dialog content and excludes the backdrop.
 const surfaceAttrs = computed(() => mergeProps(modalRegistration.rootAttrs, attrs))
 const surfaceClass = computed(() =>
   cn(

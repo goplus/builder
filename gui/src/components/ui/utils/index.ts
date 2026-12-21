@@ -25,12 +25,12 @@ export {
 
 const rootContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('root-container')
 
-/** Provide root container for UI components (basically the root container for the app) */
+/** Provide the UI root element to descendant components. */
 export function provideRootContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(rootContainerInjectionKey, containerRef)
 }
 
-/** Get root container for UI components (basically the root container for the app) */
+/** Get a ref to the nearest UI root element. */
 export function useRootContainer() {
   const container = inject(rootContainerInjectionKey)
   if (container == null) throw new Error('Root container not provided')
@@ -39,12 +39,12 @@ export function useRootContainer() {
 
 const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
 
-/** Popups default to the shared overlay container. Dialogs and drawers provide local targets. */
+/** Override the mounting target for popups such as dropdowns and tooltips in descendant components. */
 export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(popupContainerInjectionKey, containerRef)
 }
 
-/** Get container for all popup content (Dropdown, Tooltip, etc.) */
+/** Get the popup container ref set by the nearest `providePopupContainer()` or `provideOverlayContainer()`. */
 export function usePopupContainer() {
   const popupContainer = inject(popupContainerInjectionKey)
   if (popupContainer == null) throw new Error('Popup container not provided')
@@ -74,19 +74,26 @@ export function usePopupReady(): Readonly<Ref<boolean>> {
 
 const overlayContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('overlay-container')
 
-/** Provide the shared mounting target for dialogs, drawers and messages. */
+/** Set where descendant components mount all overlays, including popups, modals and messages. */
 export function provideOverlayContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(overlayContainerInjectionKey, containerRef)
+  providePopupContainer(containerRef)
 }
 
-/** Get the shared mounting target for dialogs, drawers and messages. */
+/**
+ * Get a ref to the container for overlays such as dialogs, drawers and messages.
+ * For popups, use `usePopupContainer()`.
+ */
 export function useOverlayContainer() {
   const overlayContainer = inject(overlayContainerInjectionKey)
   if (overlayContainer == null) throw new Error('Overlay container not provided')
   return overlayContainer
 }
 
-/** Whether the target is inside a registered popup or modal. Messages are excluded. */
+/**
+ * Check whether the target is within the content of an overlay, such as a popup or modal.
+ * Transient messages are currently excluded.
+ */
 export function isInOverlay(target: EventTarget | null) {
   return findOverlayRoot(target) != null
 }

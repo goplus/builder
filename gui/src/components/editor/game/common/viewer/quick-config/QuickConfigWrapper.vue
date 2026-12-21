@@ -71,7 +71,9 @@ function handleInteractionEnd() {
 
 function handleMouseLeave(e: MouseEvent) {
   const relatedTarget = e.relatedTarget
-  // TODO: Track which overlays belong to ConfigPanel. The DOM marker also matches unrelated overlays.
+  // TODO: Temporary. We need a more reliable solution to keep ConfigPanel active.
+  // When the pointer leaves ConfigPanel for a target that isInOverlay() doesn't recognize,
+  // the panel can incorrectly return to `default`.
   if (relatedTarget != null && isInOverlay(relatedTarget)) {
     relatedTarget.addEventListener('mouseleave', handleInteractionEnd, { once: true })
     return

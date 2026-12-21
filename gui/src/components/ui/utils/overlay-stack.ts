@@ -2,11 +2,13 @@ import { computed, inject, onScopeDispose, provide, shallowReactive, type Inject
 
 export const UI_OVERLAY_ROOT_ATTR = 'data-ui-overlay-root'
 
+/** A registered overlay keeps the same identity as it opens and closes. */
 export type OverlayStackEntry = {
   id: number
   open: Readonly<Ref<boolean>>
 }
 
+/** Bind rootAttrs to the content surface so document-level handlers can identify overlay events. */
 export type OverlayRegistration = OverlayStackEntry & {
   readonly rootAttrs: Record<string, string>
   readonly isTopmost: Ref<boolean>
@@ -20,7 +22,10 @@ export type OverlayStack = {
   getTopmostOpenEntry(): OverlayStackEntry | null
 }
 
-/** Tracks interaction order for popups and modals. Transient messages stay outside the stack. */
+/**
+ * Track popups and modals in registration order. The last registered open entry is topmost.
+ * Transient messages stay outside the stack.
+ */
 export function createOverlayStack(): OverlayStack {
   const entries = shallowReactive<OverlayStackEntry[]>([])
   let nextId = 1

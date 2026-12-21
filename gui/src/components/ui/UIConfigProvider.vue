@@ -9,13 +9,7 @@ import { inject, type InjectionKey } from 'vue'
 import { computedShallowReactive } from '@/utils/utils'
 import * as uiVariables from './tokens'
 import { getCssVars } from './tokens/utils'
-import {
-  provideOverlayStack,
-  providePopupContainer,
-  provideOverlayContainer,
-  provideRootContainer,
-  useProvideLastClickEvent
-} from './utils'
+import { provideOverlayStack, provideOverlayContainer, provideRootContainer, useProvideLastClickEvent } from './utils'
 
 const uiVariablesKey: InjectionKey<typeof uiVariables> = Symbol('theme-variables')
 
@@ -64,7 +58,6 @@ provide(
 
 const rootEl = ref<HTMLElement>()
 provideRootContainer(rootEl)
-providePopupContainer(rootEl)
 provideOverlayContainer(rootEl)
 provideOverlayStack()
 
