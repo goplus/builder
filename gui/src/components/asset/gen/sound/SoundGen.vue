@@ -249,7 +249,8 @@ defineExpose({
           type="text"
           :value="gen.mode"
           :inert="activeInputDisabled"
-          :class="['h-10 items-center p-1 select-none', activeInputDisabled && 'opacity-60']"
+          class="h-10 items-center p-1 select-none"
+          :class="{ 'opacity-60': activeInputDisabled }"
           @update:value="handleSelectMode"
         >
           <UIButtonGroupItem

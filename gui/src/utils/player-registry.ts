@@ -34,7 +34,9 @@ class PlayerRegistry {
   }
 
   stop() {
-    this.playing?.stopHandler()
+    const current = this.playing
+    this.playing = null
+    current?.stopHandler()
   }
 }
 

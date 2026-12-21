@@ -5,9 +5,10 @@ import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put before `@/api
 import { initDayjs } from '@/setup/dayjs'
 import { Cancelled } from '@/utils/exception'
 import { createRadar } from '@/utils/radar'
-import { registerPlayer } from '@/utils/player-registry'
+import { registerPlayer, stopCurrentPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
+import { UICornerIcon } from '@/components/ui'
 import { dropdownCtrlKey } from '@/components/ui/UIDropdown.vue'
 import SoundGenModal from './SoundGenModal.vue'
 import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
@@ -163,6 +164,8 @@ vi.mock('@/components/ui', async (importOriginal) => {
   }
 })
 
+const mountedWrappers: Array<ReturnType<typeof mount>> = []
+
 function mountModal() {
   const project = makeGameProject()
   const onResolved = vi.fn()
@@ -185,6 +188,7 @@ function mountModal() {
       plugins: [createRadar()]
     }
   })
+  mountedWrappers.push(wrapper)
   return { wrapper, onResolved, onCancelled }
 }
 
@@ -211,6 +215,10 @@ describe('SoundGenModal', () => {
   })
 
   afterEach(() => {
+    for (const wrapper of mountedWrappers.splice(0)) {
+      wrapper.unmount()
+    }
+    stopCurrentPlayer()
     vi.useRealTimers()
   })
 
@@ -241,6 +249,7 @@ describe('SoundGenModal', () => {
     expect(useBtn!.attributes('disabled')).toBeDefined()
 
     await cards[1].trigger('click')
+    expect(cards[1].findComponent(UICornerIcon).exists()).toBe(true)
     expect(useBtn!.attributes('disabled')).toBeUndefined()
 
     await useBtn!.trigger('click')
@@ -284,7 +293,7 @@ describe('SoundGenModal', () => {
     const cards = wrapper.findAll('.sound-take-card')
     expect(cards).toHaveLength(1)
     // Non-selectable voiceover card must not render a misleading selection checkmark.
-    expect(cards[0].find('.ui-corner-icon').exists()).toBe(false)
+    expect(cards[0].findComponent(UICornerIcon).exists()).toBe(false)
 
     const useBtn = findButtonByText(wrapper, '采用')
     expect(useBtn!.attributes('disabled')).toBeUndefined()
@@ -384,13 +393,15 @@ describe('SoundGenModal', () => {
     await dirty.wrapper.find('.close').trigger('click')
     await flushPromises()
 
-    expect(stopSpy).toHaveBeenCalledTimes(1)
+    // Cancelling the exit confirmation must not interrupt active preview playback.
+    expect(stopSpy).not.toHaveBeenCalled()
     expect(mockConfirm).toHaveBeenCalledTimes(1)
     expect(dirty.onCancelled).not.toHaveBeenCalled()
 
     mockConfirm.mockResolvedValueOnce(undefined)
     await dirty.wrapper.find('.close').trigger('click')
     await flushPromises()
+    expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(dirty.onCancelled).toHaveBeenCalledTimes(1)
   })
 

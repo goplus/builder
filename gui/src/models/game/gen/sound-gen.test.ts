@@ -57,6 +57,39 @@ describe('SoundGen', () => {
     gen.dispose()
   })
 
+  it('snaps in-range enriched durations to the nearest category preset and ignores out-of-range values', async () => {
+    const project = makeGameProject()
+    const gen = new SoundGen({ soundSettings: { description: '魔法跳跃' } })
+
+    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce({
+      name: '魔法跳跃',
+      description: '清脆的魔法跳跃声',
+      category: SoundGenCategory.Effect,
+      duration: 3000
+    })
+    await gen.enrichSound(project, 'zh')
+    expect(gen.soundSettings.duration).toBe(2000)
+
+    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce({
+      name: '森林配乐',
+      description: '欢快的森林背景乐',
+      category: SoundGenCategory.Music,
+      duration: 26000
+    })
+    await gen.enrichSound(project, 'zh')
+    expect(gen.soundSettings.duration).toBe(30000)
+
+    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce({
+      name: '异常时长',
+      description: '超范围测试',
+      category: SoundGenCategory.Effect,
+      duration: 60000
+    })
+    await gen.enrichSound(project, 'zh')
+    expect(gen.soundSettings.duration).toBeNull()
+    gen.dispose()
+  })
+
   it('resets unsupported duration when switching category', () => {
     const gen = new SoundGen({
       soundSettings: { category: SoundGenCategory.Music, duration: 20000 }

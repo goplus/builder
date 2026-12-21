@@ -39,7 +39,7 @@ export type SoundSettingsState = {
   description: string
   /** Sound generation category (`Unspecified` means automatic detection). */
   category: SoundGenCategory
-  /** Target duration in milliseconds, or `null` for automatic duration. */
+  /** Target duration preset in milliseconds (see `soundDurationPresetsByCategory`), or `null` for automatic duration. */
   duration: number | null
 }
 
@@ -82,8 +82,21 @@ export function derivePromptBaseName(prompt: string, defaultBaseName: string): s
   return unicodeSafeSlice(sanitized, 0, 18).trim() || defaultBaseName
 }
 
+const soundDurationRangeByCategory: Record<SoundGenCategory, [min: number, max: number]> = {
+  [SoundGenCategory.Unspecified]: [1000, 30000],
+  [SoundGenCategory.Effect]: [1000, 10000],
+  [SoundGenCategory.Music]: [5000, 30000]
+}
+
 function isSupportedDuration(category: SoundGenCategory, duration: number): boolean {
   return soundDurationPresetsByCategory[category].includes(duration)
+}
+
+function snapEnrichedDuration(category: SoundGenCategory, duration: number): number | null {
+  const [min, max] = soundDurationRangeByCategory[category]
+  if (!Number.isFinite(duration) || duration < min || duration > max) return null
+  const presets = soundDurationPresetsByCategory[category]
+  return presets.reduce((best, preset) => (Math.abs(preset - duration) < Math.abs(best - duration) ? preset : best))
 }
 
 export class SoundGen extends Disposable {
@@ -234,8 +247,9 @@ export class SoundGen extends Disposable {
         description: enriched.description,
         category: nextCategory
       }
-      if (enriched.duration != null && isSupportedDuration(nextCategory, enriched.duration)) {
-        updates.duration = enriched.duration
+      if (enriched.duration != null) {
+        const snapped = snapEnrichedDuration(nextCategory, enriched.duration)
+        if (snapped != null) updates.duration = snapped
       }
       this.setSoundSettings(updates)
       return enriched

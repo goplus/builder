@@ -76,10 +76,10 @@ export const SPEECH_VOICES_BY_CATEGORY: Record<SpeechVoiceCategory, SpeechVoiceA
     { value: SpeechVoice.SweetGirl, label: { zh: '甜美少女', en: 'Sweet Girl' } }
   ],
   child: [
-    { value: SpeechVoice.PlayfulBoy, label: { zh: '天真男童', en: 'Playful Boy' } },
+    { value: SpeechVoice.PlayfulBoy, label: { zh: '顽皮男童', en: 'Playful Boy' } },
     { value: SpeechVoice.SweetChild, label: { zh: '软糯女童', en: 'Sweet Child' } },
     { value: SpeechVoice.SunnyBoy, label: { zh: '阳光男童', en: 'Sunny Boy' } },
-    { value: SpeechVoice.LivelyKid, label: { zh: '顽皮少年', en: 'Lively Kid' } }
+    { value: SpeechVoice.LivelyKid, label: { zh: '活泼童声', en: 'Lively Kid' } }
   ]
 }
 
