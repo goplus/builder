@@ -2,8 +2,8 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  UI_LAYER_ROOT_ATTR,
-  provideLayerStack,
+  UI_OVERLAY_ROOT_ATTR,
+  provideOverlayStack,
   provideOverlayContainer,
   usePopupContainer,
   useProvideLastClickEvent
@@ -31,7 +31,7 @@ const DrawerTestProvider = defineComponent({
   setup(_, { slots }) {
     const overlayContainer = ref<HTMLElement>()
     provideOverlayContainer(overlayContainer)
-    provideLayerStack()
+    provideOverlayStack()
     useProvideLastClickEvent()
     return () => h('div', { ref: overlayContainer }, slots.default?.())
   }
@@ -85,7 +85,7 @@ describe('UIModalDrawer', () => {
     await flushDrawer()
 
     const surface = getLatestElement('.ui-modal-drawer-surface') as HTMLElement
-    expect(getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`)).toBe(surface)
+    expect(getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`)).toBe(surface)
     expect(surface.getAttribute('role')).toBe('dialog')
     expect(surface.getAttribute('aria-modal')).toBe('true')
     expect(surface.className).toContain('w-[720px]')

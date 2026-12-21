@@ -45,7 +45,7 @@ import {
   type ClassValue,
   providePopupContainer,
   providePopupReady,
-  useLayerRegistration,
+  useOverlayRegistration,
   useOverlayContainer
 } from '../utils'
 import UIDivider from '../UIDivider.vue'
@@ -105,7 +105,7 @@ providePopupContainer(containerRef)
 const entering = ref(false)
 const popupReady = providePopupReady(computed(() => props.visible && !entering.value))
 
-const drawerRegistration = useLayerRegistration(computed(() => props.visible))
+const drawerRegistration = useOverlayRegistration(computed(() => props.visible))
 
 const surfaceAttrs = computed(() => mergeProps(drawerRegistration.rootAttrs, attrs))
 const surfaceClass = computed(() =>

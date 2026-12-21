@@ -10,7 +10,7 @@ import { computedShallowReactive } from '@/utils/utils'
 import * as uiVariables from './tokens'
 import { getCssVars } from './tokens/utils'
 import {
-  provideLayerStack,
+  provideOverlayStack,
   providePopupContainer,
   provideOverlayContainer,
   provideRootContainer,
@@ -66,7 +66,7 @@ const rootEl = ref<HTMLElement>()
 provideRootContainer(rootEl)
 providePopupContainer(rootEl)
 provideOverlayContainer(rootEl)
-provideLayerStack()
+provideOverlayStack()
 
 useProvideLastClickEvent()
 

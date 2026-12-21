@@ -45,7 +45,7 @@ import {
   providePopupContainer,
   providePopupReady,
   useLastClickEvent,
-  useLayerRegistration,
+  useOverlayRegistration,
   useOverlayContainer
 } from '../utils'
 import UIModalOverlayMask from './UIModalOverlayMask.vue'
@@ -104,7 +104,7 @@ providePopupContainer(containerRef)
 const entering = ref(false)
 const popupReady = providePopupReady(computed(() => props.visible && !entering.value))
 
-const modalRegistration = useLayerRegistration(computed(() => props.visible))
+const modalRegistration = useOverlayRegistration(computed(() => props.visible))
 
 // Modal stack attrs and fallthrough attrs should both live on the surface element:
 // - surfaceRootAttrs marks the actual modal root for stack/popup lookup

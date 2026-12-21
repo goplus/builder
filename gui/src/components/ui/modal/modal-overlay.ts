@@ -43,7 +43,7 @@ export function useModalOverlayAutoFocus(
   )
 }
 
-/** Call `close` on Escape while the modal overlay is the topmost layer. */
+/** Call `close` on Escape while this modal overlay is on top. */
 export function useModalOverlayEscape(
   surfaceRef: Ref<HTMLElement | undefined>,
   isTopmost: Ref<boolean>,

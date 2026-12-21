@@ -1,6 +1,6 @@
 import { type InjectionKey, provide, type Ref, computed, inject, readonly, ref, watchEffect } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
-import { findLayerRoot } from './layer-stack'
+import { findOverlayRoot } from './overlay-stack'
 export { cn, type ClassDictionary, type ClassValue } from './cn'
 export {
   createRecipe,
@@ -12,16 +12,16 @@ export {
   type RecipeResult
 } from './create-recipe'
 export {
-  UI_LAYER_ROOT_ATTR,
-  createLayerStack,
-  findLayerRoot,
-  provideLayerStack,
-  useLayerRegistration,
-  useLayerStack,
-  type LayerEntry,
-  type LayerRegistration,
-  type LayerStack
-} from './layer-stack'
+  UI_OVERLAY_ROOT_ATTR,
+  createOverlayStack,
+  findOverlayRoot,
+  provideOverlayStack,
+  useOverlayRegistration,
+  useOverlayStack,
+  type OverlayStackEntry,
+  type OverlayRegistration,
+  type OverlayStack
+} from './overlay-stack'
 
 const rootContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('root-container')
 
@@ -86,9 +86,9 @@ export function useOverlayContainer() {
   return overlayContainer
 }
 
-/** If given target in any popup/modal content */
-export function isInPopupOrModal(target: HTMLElement | null) {
-  return findLayerRoot(target) != null
+/** Whether the target is inside a registered popup or modal overlay. Messages are excluded. */
+export function isInOverlay(target: EventTarget | null) {
+  return findOverlayRoot(target) != null
 }
 
 const lastClickEventKey: InjectionKey<Ref<MouseEvent | null>> = Symbol('last-click-event')

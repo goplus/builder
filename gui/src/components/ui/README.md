@@ -3,6 +3,7 @@
 ### Overlays
 
 - `UIConfigProvider` supplies the shared overlay container for dialogs, drawers and messages. Popups use the same target by default. Inside a modal, they mount within its surface.
+- The overlay stack tracks interaction order for popups, dialogs and drawers. `isInOverlay()` recognizes their marked surfaces. Transient messages share the mounting target but stay outside the stack and this check.
 - `UIModalProvider` manages programmatic calls through `useModal()` for both dialogs and drawers. `UIMessageProvider` manages transient messages.
 - Use `UIModalDialog` for a centered dialog and `UIModalDrawer` for a side panel. Both share modal overlay behavior.
 - `UIFormDialog` provides a title bar and padded body. `UISearchableDialog` provides a header slot for search. `UIMessageDialog` pairs a status icon with a title and content. `UIConfirmDialog` adds confirmation actions.

@@ -4,7 +4,7 @@ import { afterEach, expect, it } from 'vitest'
 import UIConfigProvider from './UIConfigProvider.vue'
 import { UIMessageProvider, useMessage } from './message'
 import { UIModalDialog, UIModalDrawer, UIModalProvider } from './modal'
-import { provideOverlayContainer } from './utils'
+import { isInOverlay, provideOverlayContainer } from './utils'
 
 enableAutoUnmount(afterEach)
 
@@ -31,6 +31,10 @@ it('keeps messages and modal overlays in the provided container', async () => {
   })
   await nextTick()
   await nextTick()
-  expect(target.value?.textContent).toContain('Saved')
-  expect(target.value?.querySelectorAll('[role="dialog"]')).toHaveLength(2)
+  const surfaces = target.value!.querySelectorAll('[role="dialog"]')
+  expect(surfaces).toHaveLength(2)
+  for (const surface of surfaces) expect(isInOverlay(surface)).toBe(true)
+  const message = target.value!.querySelector('[aria-live="polite"] > div')
+  expect(message?.textContent).toContain('Saved')
+  expect(isInOverlay(message)).toBe(false)
 })

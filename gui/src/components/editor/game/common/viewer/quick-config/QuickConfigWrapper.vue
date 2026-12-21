@@ -20,7 +20,7 @@ export function useQuickConfigContext() {
 <script lang="ts" setup>
 import { provide, ref, type InjectionKey, type Ref, onBeforeUnmount } from 'vue'
 
-import { isInPopupOrModal } from '@/components/ui'
+import { isInOverlay } from '@/components/ui'
 
 const configTypeRef = ref<ConfigType>('default')
 
@@ -74,7 +74,7 @@ function handleMouseLeave(e: MouseEvent) {
   // TODO: Temporary. We need a more reliable solution to keep ConfigPanel active.
   // Current issue: If the mouse leaves ConfigPanel and enters something other than a Popup,
   // the logic below fails, causing ConfigPanel back to `default`.
-  if (relatedTarget instanceof HTMLElement && isInPopupOrModal(relatedTarget)) {
+  if (relatedTarget != null && isInOverlay(relatedTarget)) {
     relatedTarget.addEventListener('mouseleave', handleInteractionEnd, { once: true })
     return
   }

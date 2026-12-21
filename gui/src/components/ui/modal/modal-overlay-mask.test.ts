@@ -1,7 +1,7 @@
 import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
-import { provideLayerStack, provideOverlayContainer, useProvideLastClickEvent } from '../utils'
+import { provideOverlayStack, provideOverlayContainer, useProvideLastClickEvent } from '../utils'
 import UIModalDialog from './UIModalDialog.vue'
 import UIModalDrawer from './UIModalDrawer.vue'
 
@@ -17,7 +17,7 @@ async function mountModalOverlay(component: Component, maskClosable = true) {
     setup() {
       const container = ref<HTMLElement>()
       provideOverlayContainer(container)
-      provideLayerStack()
+      provideOverlayStack()
       useProvideLastClickEvent()
       return () =>
         h('div', { ref: container }, [

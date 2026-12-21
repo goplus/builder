@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises, mount, shallowMount } from '@vue/test
 import { defineComponent, h, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
-import { provideLayerStack } from '@/components/ui/utils'
+import { provideOverlayStack } from '@/components/ui/utils'
 import type { CodeEditor } from '../../code-editor'
 import type { Action, CommandInfo } from '../../common'
 import { CodeEditorUIController, builtInCommandApplyCodeAction } from '../code-editor-ui'
@@ -45,7 +45,7 @@ function mountCard(availableActions = actions) {
   return mount(
     defineComponent({
       setup() {
-        provideLayerStack()
+        provideOverlayStack()
         return () => h(HoverCard, { actions: availableActions })
       }
     }),

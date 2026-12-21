@@ -2,8 +2,8 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  UI_LAYER_ROOT_ATTR,
-  provideLayerStack,
+  UI_OVERLAY_ROOT_ATTR,
+  provideOverlayStack,
   provideOverlayContainer,
   usePopupContainer,
   useProvideLastClickEvent
@@ -52,7 +52,7 @@ const ModalTestProvider = defineComponent({
   setup(_, { slots }) {
     const overlayContainer = ref<HTMLElement>()
     provideOverlayContainer(overlayContainer)
-    provideLayerStack()
+    provideOverlayStack()
     useProvideLastClickEvent()
     return () => h('div', { ref: overlayContainer, 'data-test-id': 'overlay-container' }, slots.default?.())
   }
@@ -114,7 +114,7 @@ describe('UIModalDialog', () => {
 
       await flushModal()
 
-      const modalRoot = getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`) as HTMLElement
+      const modalRoot = getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`) as HTMLElement
       const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
       expect(modalRoot).toBeTruthy()
       expect(surface).toBeTruthy()
@@ -154,7 +154,7 @@ describe('UIModalDialog', () => {
       await flushModal()
 
       const modalSurface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
-      const modalRoot = getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`) as HTMLElement
+      const modalRoot = getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`) as HTMLElement
 
       expect(modalSurface.dataset.testId).toBe('external-modal-root')
       expect(modalSurface.className).toContain('external-modal-class')
@@ -188,17 +188,17 @@ describe('UIModalDialog', () => {
       const modal = wrapper.findComponent(UIModalDialog)
       const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
       const backdrop = getLatestElement('.bg-overlay-modal') as HTMLElement | null
-      const rootVNode = findVNodeByAttr((modal.vm as { $?: { subTree?: unknown } }).$?.subTree, UI_LAYER_ROOT_ATTR)
+      const rootVNode = findVNodeByAttr((modal.vm as { $?: { subTree?: unknown } }).$?.subTree, UI_OVERLAY_ROOT_ATTR)
 
       expect(backdrop).toBeTruthy()
 
       await new DOMWrapper(surface).trigger('click')
       await flushModal()
       expect(modal.emitted('update:visible')).toBeUndefined()
-      expect(getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`)).toBe(surface)
+      expect(getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`)).toBe(surface)
 
       expect(rootVNode?.props).toMatchObject({
-        [UI_LAYER_ROOT_ATTR]: '',
+        [UI_OVERLAY_ROOT_ATTR]: '',
         class: expect.stringContaining('ui-modal-dialog-surface')
       })
       for (const type of ['pointerdown', 'pointerup', 'click']) {
