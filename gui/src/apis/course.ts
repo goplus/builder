@@ -1,138 +1,107 @@
-import { client, type ByPage, type FileCollection, type PaginationParams } from './common'
+import { client, type ByPage, type PaginationParams } from './common'
+import type { ProjectData } from './project'
 
-export const courseTitleMaxLength = 200
-/**
- * A prompt carries the lesson text together with its scaffold code, reference answer and
- * completion rules, so exercise and multi-sprite courses run several times longer than a plain
- * lesson. Kept in step with the API contract in `docs/openapi.yaml`.
- */
-export const coursePromptMaxLength = 12000
-
-/** The way a Course is delivered to the learner. */
 export type CourseKind = 'guided' | 'playground'
 
-export type CourseBase = {
+export const courseTitleMaxLength = 200
+export const courseDescriptionMaxLength = 400
+export const courseUnitTitleMaxLength = 100
+
+/** A unit of a tutorial course: a titled group of its lessons. */
+export type CourseUnit = {
+  /** Identifier of the unit within its course, chosen by the client that creates the unit */
+  id: string
+  /** Title of the unit */
+  title: string
+  /** Lesson project full names in unit order */
+  lessons: string[]
+}
+
+export type Course = {
   /** Unique identifier */
   id: string
-  /** Username of the course's owner */
+  /** Username of the tutorial course's owner */
   owner: string
-  /** Selects the Course content shape and learning flow. */
+  /** Selects the required project type for lessons in this course. */
   kind: CourseKind
-  /** Title of the course */
+  /** Title of the tutorial course */
   title: string
-  /** Universal URL of the course's thumbnail image */
+  /** Universal URL of the tutorial course's thumbnail image */
   thumbnail: string
+  /** Description of the tutorial course */
+  description: string
+  /** Lesson project full names in lesson order, filtered by project visibility on read */
+  lessons: string[]
+  /**
+   * Units the course is divided into, empty if it is not. Their lesson project full names, joined in unit order, are `lessons`.
+   * A divided course takes lesson order and units together on update.
+   */
+  units: CourseUnit[]
+  /** Order/priority of the tutorial course for sorting */
+  order: number
   createdAt: string
   updatedAt: string
 }
 
-export type GuidedCourse = CourseBase & {
-  kind: 'guided'
-  content: {
-    /** Starting URL of the guided course */
-    entrypoint: string
-    /** Prompt for the Tutorial Copilot */
-    prompt: string
-  }
-}
-
-export type PlaygroundCourse = CourseBase & {
-  kind: 'playground'
-  /** Authored Tutorial-project files loaded into a session-local project for the learner. */
-  content: FileCollection
-}
-
-export type Course = GuidedCourse | PlaygroundCourse
-
-export function isGuidedCourse(course: Course): course is GuidedCourse {
-  return course.kind === 'guided'
-}
-
-export function isPlaygroundCourse(course: Course): course is PlaygroundCourse {
-  return course.kind === 'playground'
-}
-
-/** Get a course by ID */
+/** Get a tutorial course by ID */
 export function getCourse(id: string, signal?: AbortSignal) {
-  return client.get(`/courses/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<Course>
+  return client.get(`/tutorials/courses/${encodeURIComponent(id)}`, undefined, { signal }) as Promise<Course>
 }
 
-export type AddCourseParams =
-  | Pick<GuidedCourse, 'kind' | 'title' | 'thumbnail' | 'content'>
-  | Pick<PlaygroundCourse, 'kind' | 'title' | 'thumbnail' | 'content'>
+export type AddCourseParams = Pick<Course, 'kind' | 'title' | 'thumbnail' | 'description' | 'lessons' | 'order'> & {
+  units?: CourseUnit[]
+}
 /**
- * Fields to update; omitted fields keep their stored values. The union ties the shape of `content` to the course
- * kind, which itself cannot be changed.
+ * Omitted fields keep their stored values. Send `lessons` whenever updating `units`.
+ * If the course already has units, updating `lessons` also requires `units`.
+ * When `units` is nonempty, concatenating the units' lesson lists in order must yield `lessons`.
  */
-export type UpdateCourseParams =
-  | Partial<Pick<GuidedCourse, 'title' | 'thumbnail' | 'content'>>
-  | Partial<Pick<PlaygroundCourse, 'title' | 'thumbnail' | 'content'>>
+export type UpdateCourseParams = Partial<Pick<Course, 'title' | 'thumbnail' | 'description' | 'order'>> &
+  ({ units?: never; lessons?: string[] } | Pick<Course, 'units' | 'lessons'>)
 
-/** Current unsaved Playground Course content used to generate its Copilot context. */
-export type GeneratePlaygroundCourseCopilotContextParams = Pick<PlaygroundCourse, 'title' | 'thumbnail' | 'content'>
-
-export type GeneratePlaygroundCourseCopilotContextResult = {
-  copilotContext: string
-}
-
-/** Generates an editable Copilot context for an unsaved Playground Course. */
-// The response waits for the model, which the server bounds at two minutes. A little longer here, so that a slow
-// generation ends with the server's answer rather than a client timeout.
-const copilotContextTimeout = 150 * 1000
-
-export function generatePlaygroundCourseCopilotContext(
-  params: GeneratePlaygroundCourseCopilotContextParams,
-  signal?: AbortSignal
-) {
-  return client.post('/user/courses/playground/copilot-context', params, {
-    signal,
-    timeout: copilotContextTimeout
-  }) as Promise<GeneratePlaygroundCourseCopilotContextResult>
-}
-
-/** Add a new course */
+/** Add a new tutorial course */
 export function addCourse(params: AddCourseParams, signal?: AbortSignal) {
-  return client.post('/user/courses', params, { signal }) as Promise<Course>
+  return client.post('/tutorials/user/courses', params, { signal }) as Promise<Course>
 }
 
-/** Update an existing course */
+/** Update an existing tutorial course */
 export function updateCourse(id: string, params: UpdateCourseParams, signal?: AbortSignal) {
-  return client.patch(`/courses/${encodeURIComponent(id)}`, params, { signal }) as Promise<Course>
+  return client.patch(`/tutorials/courses/${encodeURIComponent(id)}`, params, { signal }) as Promise<Course>
 }
 
-/** Delete a course */
+/** Delete a tutorial course */
 export function deleteCourse(id: string) {
-  return client.delete(`/courses/${encodeURIComponent(id)}`) as Promise<void>
+  return client.delete(`/tutorials/courses/${encodeURIComponent(id)}`) as Promise<void>
 }
 
 export type ListCoursesParams = PaginationParams & {
-  /** Filter courses by kind */
   kind?: CourseKind
-  /** Filter courses by the course series ID */
-  courseSeriesID?: string
   /** Field by which to order the results */
-  orderBy?: 'createdAt' | 'updatedAt' | 'sequenceInCourseSeries'
+  orderBy?: 'createdAt' | 'updatedAt' | 'order'
   /** Order in which to sort the results */
   sortOrder?: 'asc' | 'desc'
 }
 
 export function listCourses(params?: ListCoursesParams, signal?: AbortSignal) {
-  return client.get('/courses', params, { signal }) as Promise<ByPage<Course>>
-}
-
-/** All courses of a course series, in their order in it, listed a page at a time. */
-export async function listAllSeriesCourses(courseSeriesID: string, signal?: AbortSignal) {
-  const all: Course[] = []
-  for (let pageIndex = 1; ; pageIndex++) {
-    const { data, total } = await listCourses(
-      { courseSeriesID, pageIndex, pageSize: 100, orderBy: 'sequenceInCourseSeries' },
-      signal
-    )
-    all.push(...data)
-    if (data.length === 0 || all.length >= total) return all
-  }
+  return client.get('/tutorials/courses', params, { signal }) as Promise<ByPage<Course>>
 }
 
 export function listSignedInUserCourses(params?: ListCoursesParams, signal?: AbortSignal) {
-  return client.get('/user/courses', params, { signal }) as Promise<ByPage<Course>>
+  return client.get('/tutorials/user/courses', params, { signal }) as Promise<ByPage<Course>>
+}
+
+/** List the visible lesson projects in course order. */
+export function listCourseLessons(id: string, params?: PaginationParams, signal?: AbortSignal) {
+  return client.get(`/tutorials/courses/${encodeURIComponent(id)}/lessons`, params, { signal }) as Promise<
+    ByPage<ProjectData>
+  >
+}
+
+export async function listAllCourseLessons(id: string, signal?: AbortSignal) {
+  const lessons: ProjectData[] = []
+  for (let pageIndex = 1; ; pageIndex++) {
+    const { data, total } = await listCourseLessons(id, { pageIndex, pageSize: 100 }, signal)
+    lessons.push(...data)
+    if (data.length === 0 || lessons.length >= total) return lessons
+  }
 }

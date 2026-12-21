@@ -50,6 +50,10 @@ Keep import statements in order:
 2. Internal libraries: from base to specific, e.g., from `utils` to `models` to `components`
 3. Local files: relative paths starting with `./` or `../`
 
+### Component Initialization
+
+For asynchronous component state and cross-component readiness, see [Initializing GUI components with queries](../docs/develop/gui-component-initialization.md).
+
 ### Progress Reporting
 
 * Use `src/utils/progress.ts` to construct, pass, and consume progress.
@@ -124,10 +128,10 @@ When working with backend unique string identifiers such as `username`, project 
 
 * Use `describe` to group related tests.
 * Check `src/utils/test.ts` for general utility functions.
-* Check `src/models/project/index.test.ts` for examples of constructing mock `Project` instances.
+* Use `MockProject` from `src/models/common/test.ts` for project models and `makeProject` from `src/apis/project-test.ts` for project API data.
 * If test cases fail due to minor issues, fix them in the source code.
 * If test cases fail due to complex reasons, leave the test case unchanged and add a comment explaining the issue.
-* When running test cases, use the `--run` option to disable watch mode and get notified when tests finish. For example: `pnpm run test -- --run src/components/editor/editing.test.ts` or `pnpm exec vitest --run src/components/editor/editing.test.ts` runs tests in `editing.test.ts` in non-watch mode.
+* When running test cases, use the `--run` option to disable watch mode and get notified when tests finish. For example: `pnpm run test -- --run src/components/editor/common/editing.test.ts` or `pnpm exec vitest --run src/components/editor/common/editing.test.ts` runs tests in `editing.test.ts` in non-watch mode.
 * It's OK to use type assertions like `as any` or `as unknown` to bypass type errors if you are sure of the types, but try to avoid them if possible.
 * Avoid data sharing among test cases. Each test case should be independent and not rely on the state set by another test case.
 
@@ -141,6 +145,7 @@ When working with backend unique string identifiers such as `username`, project 
 
 ## Vue Component Development
 
+* Add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
 * Generate accessibility info for interactive elements using `v-radar` directive. It sets `aria-label` from `name`, so do not add a separate `aria-label` to the same element.
 * Before adding Radar metadata, read `src/utils/radar/README.md` for its naming and accessibility conventions.
 * Keep Vue SFC sections in this logical order when applicable: optional `<script>`, `<script setup>`, `<template>`, then optional `<style>`.
@@ -151,6 +156,7 @@ When working with backend unique string identifiers such as `username`, project 
 ### Defaults
 
 * Use Tailwind as the default for local layout and surface styling.
+* Use native scrollbars by default. In compact areas such as sidebars and popovers, consider `UIScrollArea` when the space taken by a native scrollbar would disrupt the layout (for example, by forcing cards onto another row).
 * Keep styles local to the page/feature/component. Do not move local styles into `src/app.css`.
 * Prefer readable template utilities and remove redundant local style blocks when they no longer improve clarity.
 * Prefer direct template utilities over local `@apply` blocks when the styles are only used by one or two template nodes.
@@ -195,26 +201,16 @@ When working with backend unique string identifiers such as `username`, project 
 * Do not use native CSS nesting in plain `<style>` / `<style scoped>` blocks; use flat selectors to avoid browser compatibility issues.
 * Keep single-use values local; only add setup variables when reused/computed or clearly improving readability.
 
-### Menu Item Text Guidelines
+### XBuilder UI Writing Guidelines
 
-When creating or modifying menu items, follow these UI guidelines for ellipses:
+Read the [Shared Writing Principles](../docs/writing/principles.md) and [XBuilder UI Writing Guidelines](../docs/writing/ui-writing-guidelines.md) before writing or reviewing interface copy.
 
-**Use ellipsis (...)** when the action requires additional user input before completing (opens dialog/modal for input):
-- "New project..." - Opens dialog for project details
-- "Open project..." - Opens dialog to select project
-- "Import project file..." - Opens file picker
-- "Publish project..." - Opens dialog for settings
-- "Remove project..." - Opens confirmation dialog
-
-**No ellipsis** when the action executes immediately or only displays information:
-- "Export project file" - Exports directly
-- "Open project page" - Navigates directly
-- "Profile", "Projects", "Sign out" - Direct actions
-- "Language", "Manage sprites/sounds/backdrops" - Settings/info windows
-
-Use `$t()` for i18n: `{{ $t({ en: 'New project...', zh: '新建项目...' }) }}`
-
-Refs: [MS UX](https://learn.microsoft.com/en-us/windows/win32/uxguide/cmd-menus#using-ellipses), [Apple HIG](https://developer.apple.com/design/human-interface-guidelines/menus#Labels)
+* Review new or changed interface copy against both guides and the implementation, including when implementing a feature.
+* When handing off copy drafts or itemized review findings, use a table with one row per UI string and display condition. Keep Chinese and English together. This is a handoff format, not a prerequisite for implementing a feature.
+  * Draft: UI location | Display condition | Chinese copy | English copy | Open questions
+  * Review: UI location | Display condition | Current Chinese and English copy | Recommendation and rationale (keep or change) | Status
+* Put unverified behavior in Open questions or Recommendation and rationale, not in user-facing copy. Use Not reviewed (未审核) by default; mark Accepted (审核采纳) only after the requester confirms.
+* For copy-only drafts or reviews, leave product files unchanged unless the requester asks you to apply the copy.
 
 ## Browser Compatibility
 

@@ -1,9 +1,9 @@
 <template>
-  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
+  <UIDropdownWithTooltip v-if="currentLesson != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
-          name: 'tutorial-course-entry',
+          name: 'tutorials-entry',
           desc: 'Shows the course in progress; click to open the tutorial control panel'
         }"
         type="button"
@@ -26,14 +26,14 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${course?.title ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${course?.title ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${lessonTitle ?? 'Lesson'}${currentLesson.state === LessonState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${lessonTitle ?? '这节课'}${currentLesson.state === LessonState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
   </UIDropdownWithTooltip>
 
-  <UITooltip v-else placement="bottom">
+  <UITooltip v-else-if="showTutorialsEntry" placement="bottom">
     <template #trigger>
       <router-link
         v-radar="{ name: 'navbar-tutorials-link', desc: 'Click to open the tutorials page' }"
@@ -50,12 +50,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { useCourse } from '@/stores/course'
+import { useQuery } from '@/utils/query'
+import { getProject } from '@/apis/project'
 import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
-import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
+import { useCommunityConfig } from '@/components/community/config'
+import { LessonState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
+const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
-const currentCourse = computed(() => tutorial.currentCourse)
-const { data: course } = useCourse(() => currentCourse.value?.id ?? null)
+const currentLesson = computed(() => tutorial.currentLesson)
+const { data: lessonTitle } = useQuery({
+  queryKey: () => [currentLesson.value?.owner, currentLesson.value?.name],
+  queryFn: async ({ signal }) => {
+    const lesson = currentLesson.value
+    return lesson == null ? null : (await getProject(lesson.owner, lesson.name, signal)).displayName
+  },
+  failureSummaryMessage: { en: 'Failed to load lesson', zh: '加载这节课失败' }
+})
 </script>

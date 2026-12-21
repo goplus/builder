@@ -14,16 +14,16 @@ var (
 	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
 )
 
-// deriveSchema derives a JSON Schema from the value a Course passed to
+// deriveSchema derives a JSON Schema from the value a Lesson passed to
 // GenerateJSON.
 //
 // What makes this work, confirmed by a dedicated experiment: XGo compiles
-// Course code into an ordinary package main, so a struct the author defines is
+// Lesson code into an ordinary package main, so a struct the author defines is
 // an ordinary type of that main package and reflect behaves exactly as it does
 // on native types — enumerating fields, reading tags and the settability
 // encoding/json needs to fill values back in all work normally.
 //
-// The schema produced here is deliberately only good enough: Course judging
+// The schema produced here is deliberately only good enough: Lesson judging
 // needs the LLM to emit JSON of a fixed shape, not a complete implementation
 // of the JSON Schema specification.
 func deriveSchema(result any) (map[string]any, error) {
@@ -32,7 +32,7 @@ func deriveSchema(result any) (map[string]any, error) {
 	}
 	value := reflect.ValueOf(result)
 	// A pointer is required: otherwise decoding fills in a copy and the
-	// Course still reads the zero value.
+	// Lesson still reads the zero value.
 	if value.Kind() != reflect.Pointer {
 		return nil, fmt.Errorf("generateJSON: result must be a pointer to a struct, got %s", value.Type())
 	}
@@ -47,7 +47,7 @@ func deriveSchema(result any) (map[string]any, error) {
 }
 
 // schemaOfStruct describes a struct as an object schema. Every field goes
-// into required: Course judging usually reads all of them, and every field the
+// into required: Lesson judging usually reads all of them, and every field the
 // LLM might otherwise omit is one problem less.
 //
 // visiting records the struct types on the current expansion path. Expressing
@@ -103,7 +103,7 @@ func schemaOfStruct(t reflect.Type, visiting map[reflect.Type]bool) (map[string]
 		// Not one usable field. The most common cause is an author following
 		// XGo habits and writing the field names in lower case; the only
 		// exported fields being excluded by json:"-" does it too. Either way
-		// the generated value could never be filled in, leaving the Course
+		// the generated value could never be filled in, leaving the Lesson
 		// reading an all-zero value with no hint as to why, so this has to be
 		// an error rather than an empty schema that fails quietly.
 		return nil, fmt.Errorf("generateJSON: %s has no serializable exported fields to fill", t)
@@ -116,7 +116,7 @@ func schemaOfStruct(t reflect.Type, visiting map[reflect.Type]bool) (map[string]
 }
 
 // schemaOfType maps one field type onto a schema fragment. What it supports
-// covers the shapes Course judging uses: scalars, slices and arrays, nested
+// covers the shapes Lesson judging uses: scalars, slices and arrays, nested
 // structs, and pointers, which pass through to the element type. Everything
 // else — maps, interfaces, channels — is an error, which beats generating a
 // schema the LLM has no way to satisfy.

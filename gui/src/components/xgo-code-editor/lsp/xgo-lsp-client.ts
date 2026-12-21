@@ -1,6 +1,22 @@
 import { shallowRef, watchEffect } from 'vue'
 import * as lsp from 'vscode-languageserver-protocol'
 import * as Sentry from '@sentry/vue'
+import {
+  ResponseError,
+  XGoLanguageClient,
+  isDocumentLinkForResourceReference,
+  xgoGetInputSlots,
+  xgoGetProperties,
+  xgoPropertyRenamedNotification,
+  xgoRenameResources,
+  type Files as SpxlsFiles,
+  type IConnection,
+  type MessageID,
+  type NotificationMessage,
+  type RequestMessage,
+  type ResponseMessage,
+  type TelemetryEventParams
+} from '@xbuilder/spxls'
 import { Cancelled } from '@/utils/exception'
 import { getClassFileExtension, serializeGoxMod } from '@/utils/xgo/gox-mod'
 import { Disposable, getCleanupSignal, type Disposer } from '@/utils/disposable'
@@ -16,19 +32,30 @@ import {
   type InputSlot,
   type Property
 } from '../common'
-import type { DefinitionIdentifier } from '../definition-id'
+import { parseDefinitionId, type DefinitionIdentifier } from '../definition-id'
 import type { IXGoProject } from '../project'
-import type { ILSPClient, RequestContext, LSPClientEvents, PropertyRenamedEvent } from './types'
-import { XGoLanguageClient, type IConnection, ResponseError } from './spxls/client'
-import type { Files as SpxlsFiles, MessageID, RequestMessage, ResponseMessage, NotificationMessage } from './spxls'
-import { xgoGetInputSlots, xgoGetProperties, xgoRenameResources } from './spxls/commands'
-import { xgoPropertyRenamedNotification } from './spxls/notifications'
-import { isDocumentLinkForResourceReference, parseDocumentLinkForDefinition } from './spxls/methods'
-import type { WorkerHandler } from './worker'
+import type {
+  GetPropertiesOptions,
+  ILSPClient,
+  LSPCompletionList,
+  RequestContext,
+  LSPClientEvents,
+  PropertyRenamedEvent
+} from './types'
+import type { InitializeMessage, WorkerHandler } from './worker'
 
 interface IConnectionWithFiles extends IConnection {
   sendFiles(files: SpxlsFiles): void
   dispose(): void
+}
+
+function parseDocumentLinkForDefinition(link: lsp.DocumentLink): DefinitionIdentifier | null {
+  if (link.target == null) return null
+  try {
+    return parseDefinitionId(link.target)
+  } catch {
+    return null
+  }
 }
 
 function isServerNotInitializedError(error: unknown): error is ResponseError {
@@ -38,9 +65,9 @@ function isServerNotInitializedError(error: unknown): error is ResponseError {
 /** Connection between LS client and server when the server runs in a Web Worker. */
 class WorkerConnection implements IConnectionWithFiles {
   private worker: WorkerHandler
-  constructor(classFrameworkConfig: string) {
+  constructor(options: Omit<InitializeMessage, 'type'>) {
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-    this.worker.postMessage({ type: 'initialize', classFrameworkConfig })
+    this.worker.postMessage({ type: 'initialize', ...options })
   }
   sendMessage(message: RequestMessage | NotificationMessage) {
     this.worker.postMessage({ type: 'lsp', message })
@@ -94,22 +121,11 @@ async function tracedRequest<T>(
     })
 }
 
-type TelemetryEventBaseParams = {
-  initTimestamp: number
-  startTimestamp: number
-  endTimestamp: number
-  success: boolean
+type RequestSession = {
+  lc: XGoLanguageClient
+  initializePromise: Promise<lsp.ServerCapabilities>
+  capabilities: lsp.ServerCapabilities
 }
-
-type TelemetryEventParamsForCall = TelemetryEventBaseParams & {
-  call: RequestMessage
-}
-
-type TelemetryEventParamsForNotification = TelemetryEventBaseParams & {
-  notification: NotificationMessage
-}
-
-type TelemetryEventParams = TelemetryEventParamsForCall | TelemetryEventParamsForNotification
 
 export class XGoLSPClient extends Disposable implements ILSPClient {
   private emitter = new Emitter<LSPClientEvents>()
@@ -163,10 +179,10 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   }
 
   private lcRef = shallowRef<XGoLanguageClient | null>(null)
-  private initializePromise: Promise<void> | null = null
+  private initializePromise: Promise<lsp.ServerCapabilities> | null = null
   private activeSpans = new Map<MessageID, Sentry.Span>()
 
-  private async prepareRequest() {
+  private async prepareRequest(): Promise<RequestSession> {
     const lc = await untilNotNull(this.lcRef)
     const initializePromise = this.initializePromise ?? this.startInitialize(lc)
     // Typically requests are triggered earlier than file-loading:
@@ -175,19 +191,20 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
     // Here we add `timeout(0)` to ensure that file-loading triggered before request really starts.
     await timeout(0)
     await until(() => !this.isFilesStale.value)
-    await initializePromise
-    return { lc, initializePromise }
+    const capabilities = await initializePromise
+    return { lc, initializePromise, capabilities }
   }
 
   init() {
-    this.connection = new WorkerConnection(
-      serializeGoxMod({
+    this.connection = new WorkerConnection({
+      classFrameworkConfig: serializeGoxMod({
         // Omit the xgo version directive because the bundled WASM determines the running XGo version.
         xgoVersion: null,
         // Each editor project uses one class framework. Only its registration is sent to the server.
         projects: [this.project.classFramework]
-      })
-    )
+      }),
+      supportedDirectImports: this.project.supportedDirectImports
+    })
     this.addDisposer(
       watchEffect(async (cleanUp) => {
         const signal = getCleanupSignal(cleanUp)
@@ -243,11 +260,17 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
           completion: {
             completionItem: {
               snippetSupport: true,
-              documentationFormat: [lsp.MarkupKind.Markdown]
+              documentationFormat: [lsp.MarkupKind.Markdown],
+              resolveSupport: { properties: ['documentation'] }
             }
           },
           hover: {
             contentFormat: [lsp.MarkupKind.Markdown]
+          },
+          codeAction: {
+            codeActionLiteralSupport: {
+              codeActionKind: { valueSet: [lsp.CodeActionKind.QuickFix] }
+            }
           },
           rename: {
             prepareSupport: true
@@ -262,8 +285,14 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
 
   /** Performs the LSP initialize handshake for a server instance. */
   private async initialize(lc: XGoLanguageClient) {
-    await this.sendRequest<lsp.InitializeResult>(lc, {}, lsp.InitializeRequest.method, this.createInitializeParams())
+    const result = await this.sendRequest<lsp.InitializeResult>(
+      lc,
+      {},
+      lsp.InitializeRequest.method,
+      this.createInitializeParams()
+    )
     lc.notify(lsp.InitializedNotification.method, {})
+    return result.capabilities
   }
 
   /** Starts an initialize attempt and clears it on rejection only while it remains current. */
@@ -279,7 +308,7 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   }
 
   /** Reuses a newer initialize attempt or replaces the stale attempt after a server restart. */
-  private reinitialize(lc: XGoLanguageClient, staleInitializePromise: Promise<void>) {
+  private reinitialize(lc: XGoLanguageClient, staleInitializePromise: Promise<lsp.ServerCapabilities>) {
     const currentInitializePromise = this.initializePromise
     if (currentInitializePromise != null && currentInitializePromise !== staleInitializePromise) {
       return currentInitializePromise
@@ -336,17 +365,20 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
     )
   }
 
-  /** Do LSP request, with cancellation and tracing. */
-  private async request<T>(ctx: RequestContext, method: string, params: any): Promise<T> {
-    const { lc, initializePromise } = await this.prepareRequest()
+  private async requestWithSession<T>(run: (session: RequestSession) => Promise<T>): Promise<T> {
+    const session = await this.prepareRequest()
     try {
-      return await this.sendRequest<T>(lc, ctx, method, params)
+      return await run(session)
     } catch (e) {
       if (!isServerNotInitializedError(e)) throw e
-      await this.reinitialize(lc, initializePromise)
-      const { lc: reinitializedLC } = await this.prepareRequest()
-      return this.sendRequest<T>(reinitializedLC, ctx, method, params)
+      await this.reinitialize(session.lc, session.initializePromise)
+      return run(await this.prepareRequest())
     }
+  }
+
+  /** Do LSP request, with cancellation and tracing. */
+  private request<T>(ctx: RequestContext, method: string, params: any): Promise<T> {
+    return this.requestWithSession(({ lc }) => this.sendRequest<T>(lc, ctx, method, params))
   }
 
   private async cancelRequest(id: MessageID) {
@@ -421,13 +453,6 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
     return this.request<lsp.Hover | null>(ctx, lsp.HoverRequest.method, params)
   }
 
-  async textDocumentCompletion(
-    ctx: RequestContext,
-    params: lsp.CompletionParams
-  ): Promise<lsp.CompletionList | lsp.CompletionItem[] | null> {
-    return this.request<lsp.CompletionList | lsp.CompletionItem[] | null>(ctx, lsp.CompletionRequest.method, params)
-  }
-
   async textDocumentDefinition(ctx: RequestContext, params: lsp.DefinitionParams): Promise<lsp.Definition | null> {
     return this.request<lsp.Definition | null>(ctx, lsp.DefinitionRequest.method, params)
   }
@@ -448,6 +473,13 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
 
   async textDocumentRename(ctx: RequestContext, params: lsp.RenameParams): Promise<lsp.WorkspaceEdit | null> {
     return this.request<lsp.WorkspaceEdit | null>(ctx, lsp.RenameRequest.method, params)
+  }
+
+  async textDocumentCodeAction(
+    ctx: RequestContext,
+    params: lsp.CodeActionParams
+  ): Promise<(lsp.CodeAction | lsp.Command)[] | null> {
+    return this.request<(lsp.CodeAction | lsp.Command)[] | null>(ctx, lsp.CodeActionRequest.method, params)
   }
 
   async textDocumentFormatting(
@@ -549,11 +581,42 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
     return null
   }
 
-  async getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<lsp.CompletionList> {
-    const completionResult = await this.textDocumentCompletion(ctx, params)
-    if (completionResult == null) return { items: [], isIncomplete: false }
-    if (Array.isArray(completionResult)) return { items: completionResult, isIncomplete: false }
-    return completionResult
+  async getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<LSPCompletionList> {
+    return this.requestWithSession<LSPCompletionList>(async (session) => {
+      const result = await this.sendRequest<lsp.CompletionList | lsp.CompletionItem[] | null>(
+        session.lc,
+        ctx,
+        lsp.CompletionRequest.method,
+        params
+      )
+      if (result == null) return { items: [], isIncomplete: false, documentationResolver: null }
+      const list = Array.isArray(result) ? { items: result, isIncomplete: false } : result
+      return {
+        ...list,
+        documentationResolver:
+          session.capabilities.completionProvider?.resolveProvider === true
+            ? (ctx, item) => this.resolveCompletionDocumentation(session, ctx, item)
+            : null
+      }
+    })
+  }
+
+  /** Resolve the original item against the server session that returned it. */
+  private async resolveCompletionDocumentation(
+    { lc, initializePromise }: RequestSession,
+    ctx: RequestContext,
+    item: lsp.CompletionItem
+  ): Promise<string | lsp.MarkupContent | null> {
+    if (this.isDisposed || this.initializePromise !== initializePromise) return null
+    ctx.signal?.throwIfAborted()
+    try {
+      const result = await this.sendRequest<lsp.CompletionItem>(lc, ctx, lsp.CompletionResolveRequest.method, item)
+      return result.documentation ?? null
+    } catch (e) {
+      if (!isServerNotInitializedError(e)) throw e
+      if (this.initializePromise === initializePromise) this.initializePromise = null
+      return null
+    }
   }
 
   async getInputSlots(ctx: RequestContext, textDocument: TextDocumentIdentifier): Promise<InputSlot[]> {
@@ -566,7 +629,10 @@ export class XGoLSPClient extends Disposable implements ILSPClient {
   }
 
   /** Get properties of a named type; an empty target denotes the default project class. */
-  async getProperties(ctx: RequestContext, target: string): Promise<Property[]> {
-    return this.workspaceExecuteCommandXGoGetProperties(ctx, { target: target === '' ? this.projectClassName : target })
+  async getProperties(ctx: RequestContext, target: string, options?: GetPropertiesOptions): Promise<Property[]> {
+    return this.workspaceExecuteCommandXGoGetProperties(ctx, {
+      ...options,
+      target: target === '' ? this.projectClassName : target
+    })
   }
 }

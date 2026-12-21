@@ -1,0 +1,8 @@
+packages:
+  - gui
+  - 'tools/*'
+allowBuilds:
+  vue-demi: true
+minimumReleaseAgeExclude:
+  - '@xgo-pkgs/spx'
+  - '@xgo-pkgs/sb2xbp'

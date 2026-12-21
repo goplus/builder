@@ -66,6 +66,10 @@ type ContextMessageOptions = {
   extraContext?: string
 }
 
+const oneShotRequestContext = `# Automated request
+
+The message after this context is a one-off automated request, not written by the user. The current topic may say who sends such requests. Do what it asks, in the form it asks for. Your answer goes back to the sender, not to the user.`
+
 function getToolExecutionText(execution: ToolExecution): string {
   switch (execution.state) {
     case 'executing':
@@ -297,7 +301,7 @@ export class Round {
     }
 
     this.errorRef.value = new ActionException(err, {
-      en: 'Failed to get copilot response',
+      en: 'Failed to get a Copilot response',
       zh: '获取 Copilot 响应失败'
     }).userMessage
     this.setState(RoundState.Failed)
@@ -397,11 +401,24 @@ export type SessionExported = {
   rounds: RoundExported[]
 }
 
+function isUserInteraction(message: UserMessage, earlierRounds: Round[]) {
+  return message.type === 'text' || earlierRounds.some((round) => round.state === RoundState.Completed)
+}
+
 export class Session {
   topic: Topic
   rounds: Round[] = shallowReactive([])
 
   private maxRounds = 10
+  private userInteractedRef = ref(false)
+
+  /**
+   * Whether the user has interacted in this session: sent a text message, or sent any message after a round
+   * completed. It stays set when earlier rounds are dropped.
+   */
+  get userInteracted() {
+    return this.userInteractedRef.value
+  }
 
   constructor(
     topic: Topic,
@@ -420,6 +437,9 @@ export class Session {
   static load(exported: SessionExported, copilot: Copilot): Session {
     const session = new Session(exported.topic, copilot)
     session.rounds.push(...exported.rounds.map((round) => Round.load(round, copilot, session)))
+    session.userInteractedRef.value = session.rounds.some((round, i) =>
+      isUserInteraction(round.userMessage, session.rounds.slice(0, i))
+    )
     return session
   }
 
@@ -446,6 +466,7 @@ export class Session {
 
   addUserMessage(m: UserMessage) {
     this.abortCurrentRound() // TODO: or should we wait for the current round to finish? Then there may be a user message queue
+    if (isUserInteraction(m, this.rounds)) this.userInteractedRef.value = true
     const round = new Round(m, this.copilot, this)
     this.rounds.push(round)
     this.limitRounds()
@@ -911,7 +932,7 @@ ${parts.filter((p) => p.trim() !== '').join('\n\n')}
     const messages: Message[] = [
       await this.getContextMessage({
         toolsCustomElementsEnabled: false,
-        extraContext: this.getUserConversationContext()
+        extraContext: [oneShotRequestContext, this.getUserConversationContext()].filter((s) => s !== '').join('\n\n')
       }),
       { type: 'text', role: 'user', content: message }
     ]

@@ -123,10 +123,10 @@ func TestGenerateJSONFillsTheResult(t *testing.T) {
 	}
 	var filled answer
 
-	runCourse(t, host, func(course *testCourse) {
-		course.OnStart(func() {
-			course.Copilot.GenerateJSON("judge this", &filled)
-			course.Complete()
+	runLesson(t, host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			lesson.Copilot.GenerateJSON("judge this", &filled)
+			lesson.Complete()
 		})
 	})
 

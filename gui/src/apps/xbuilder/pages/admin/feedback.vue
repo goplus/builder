@@ -5,7 +5,9 @@ import type { LocaleMessage } from '@/utils/i18n'
 import type { FeedbackSource } from '@/components/feedback/context'
 
 const feedbackSourceLabels: Record<FeedbackSource, LocaleMessage> = {
-  profileMenu: { en: 'Profile menu', zh: '用户菜单' }
+  profileMenu: { en: 'Profile menu', zh: '用户菜单' },
+  copilotReply: { en: 'Copilot reply', zh: 'Copilot 回复' },
+  copilotQuotaExceeded: { en: 'Copilot quota exceeded', zh: 'Copilot 配额超限' }
 }
 
 function formatOutputTime(value: string) {
@@ -29,8 +31,8 @@ import { useSignedIn } from '@/stores/user'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { FeedbackStatus } from '@/apis/feedback'
 import { UIButton, UIError, UIForm, UIFormItem, UIIcon, UILoading, UITextInput, useForm } from '@/components/ui'
-import { RuntimeOutputKind } from '@/components/editor/runtime'
-import { DiagnosticSeverity } from '@/components/editor/spx-code-editor'
+import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { DiagnosticSeverity } from '@/components/editor/game/spx-code-editor'
 import { feedbackContextSchema } from '@/components/feedback/context'
 import NotificationMarkdown from '@/components/notification/NotificationMarkdown.vue'
 import * as feedbackAdminApis from '@/apis/admin/feedback'

@@ -7,12 +7,13 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { capture, useMessageHandle } from '@/utils/exception'
-import type { Sprite } from '@/models/spx/sprite'
-import type { SpriteGen } from '@/models/spx/gen/sprite-gen'
-import type { CostumeGen } from '@/models/spx/gen/costume-gen'
-import type { AnimationGen } from '@/models/spx/gen/animation-gen'
+import { useMessageHandle } from '@/utils/exception'
+import type { GameProject } from '@/models/game/project'
+import type { SpriteGen } from '@/models/game/gen/sprite-gen'
+import type { CostumeGen } from '@/models/game/gen/costume-gen'
+import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIButton, UITooltip, useConfirmDialog, type ConfirmOptions } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { useRenameAnimationGen, useRenameCostumeGen } from '../..'
 import CostumeSettingInput from '../costume/CostumeSettingsInput.vue'
 import AnimationSettingInput from '../animation/AnimationSettingsInput.vue'
@@ -25,11 +26,12 @@ import { humanizeListWithLimit } from '@/utils/utils'
 
 const props = defineProps<{
   gen: SpriteGen
+  project: GameProject
 }>()
 
 const emit = defineEmits<{
   collapse: []
-  resolved: [Sprite]
+  resolved: [SpriteGen]
 }>()
 
 const selected = computed(() => {
@@ -73,13 +75,21 @@ const handleRenameCostume = useMessageHandle(renameCostume, {
   zh: '重命名造型失败'
 }).fn
 
-const handleRemoveCostume = useMessageHandle((costumeGen: CostumeGen) => props.gen.removeCostume(costumeGen.id), {
-  en: 'Failed to remove costume',
-  zh: '删除造型失败'
-}).fn
+const editorCtx = useEditorCtx()
+
+const handleRemoveCostume = useMessageHandle(
+  (costumeGen: CostumeGen) => {
+    void editorCtx.state.genState.cancel(costumeGen)
+    props.gen.removeCostume(costumeGen.id)
+  },
+  {
+    en: 'Failed to remove costume',
+    zh: '删除造型失败'
+  }
+).fn
 
 function handleAddCostume() {
-  const costumeGen = props.gen.addCostume()
+  const costumeGen = props.gen.addCostume(i18n.lang.value)
   select('costume', costumeGen.id)
 }
 
@@ -90,7 +100,10 @@ const handleRenameAnimation = useMessageHandle(renameAnimation, {
 }).fn
 
 const handleRemoveAnimation = useMessageHandle(
-  (animationGen: AnimationGen) => props.gen.removeAnimation(animationGen.id),
+  (animationGen: AnimationGen) => {
+    void editorCtx.state.genState.cancel(animationGen)
+    props.gen.removeAnimation(animationGen.id)
+  },
   {
     en: 'Failed to remove animation',
     zh: '删除动画失败'
@@ -98,18 +111,15 @@ const handleRemoveAnimation = useMessageHandle(
 ).fn
 
 function handleAddAnimation() {
-  const animationGen = props.gen.addAnimation()
+  const animationGen = props.gen.addAnimation(i18n.lang.value)
   select('animation', animationGen.id)
 }
 
 const i18n = useI18n()
 const confirm = useConfirmDialog()
 
-function isCostumeGenProcessing(costumeGen: CostumeGen) {
-  return costumeGen.generateState.status !== 'initial' && costumeGen.result == null
-}
-function isAnimationGenProcessing(animationGen: AnimationGen) {
-  return animationGen.generateVideoState.status !== 'initial' && animationGen.result == null
+function isGenProcessing(gen: CostumeGen | AnimationGen) {
+  return editorCtx.state.genState.getGenerateState(gen).status !== 'initial' && gen.result == null
 }
 function toCapitalize(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1)
@@ -118,8 +128,8 @@ async function beforeSubmit() {
   const { costumes, animations } = props.gen
   const finishedCostumes = costumes.filter((c) => c.result != null)
   const finishedAnimations = animations.filter((a) => a.result != null)
-  const unfinishedCostumes = costumes.filter(isCostumeGenProcessing)
-  const unfinishedAnimations = animations.filter(isAnimationGenProcessing)
+  const unfinishedCostumes = costumes.filter(isGenProcessing)
+  const unfinishedAnimations = animations.filter(isGenProcessing)
 
   let options: Omit<ConfirmOptions, 'title'> | null = null
   if (unfinishedCostumes.length > 0 || unfinishedAnimations.length > 0) {
@@ -172,20 +182,10 @@ async function beforeSubmit() {
   }
 }
 
-const handleSubmit = useMessageHandle(
-  async () => {
-    await beforeSubmit()
-    const sprite = await props.gen.finish()
-    props.gen.recordAdoption().catch((err) => {
-      capture(err, 'failed to record sprite asset adoption')
-    })
-    emit('resolved', sprite)
-  },
-  {
-    en: 'Failed to create sprite',
-    zh: '创建精灵失败'
-  }
-)
+const handleSubmit = useMessageHandle(async () => {
+  await beforeSubmit()
+  emit('resolved', props.gen)
+})
 </script>
 
 <template>
@@ -194,7 +194,7 @@ const handleSubmit = useMessageHandle(
     class="h-full flex flex-col items-stretch"
   >
     <div class="flex-[1_1_0] flex flex-row items-stretch">
-      <aside class="w-102 flex-none bg-grey-100 pt-4 border-r border-grey-400 flex flex-col justify-between">
+      <aside class="w-min flex-none bg-grey-100 pt-4 border-r border-grey-400 flex flex-col justify-between">
         <div class="flex-[1_1_0] overflow-y-auto px-4 flex flex-col gap-6">
           <ListItemWrapper v-radar="{ name: 'costume-list', desc: 'List of costumes' }" @add="handleAddCostume">
             <template #title>{{ $t({ zh: '造型', en: 'Costume' }) }}</template>
@@ -225,9 +225,9 @@ const handleSubmit = useMessageHandle(
           </ListItemWrapper>
         </div>
 
-        <div class="px-4 py-5 mt-0">
-          <CostumeSettingInput v-if="selectedCostume != null" :gen="selectedCostume" />
-          <AnimationSettingInput v-if="selectedAnimation != null" :gen="selectedAnimation" />
+        <div class="px-4 py-5 mt-0 [contain:inline-size]">
+          <CostumeSettingInput v-if="selectedCostume != null" :gen="selectedCostume" :project="project" />
+          <AnimationSettingInput v-if="selectedAnimation != null" :gen="selectedAnimation" :project="project" />
         </div>
       </aside>
       <div class="relative flex-[1_1_0] overflow-hidden flex">

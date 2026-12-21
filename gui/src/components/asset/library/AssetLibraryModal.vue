@@ -19,7 +19,25 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive, shallowRef, watch, type Component, h } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, h } from 'vue'
+import { debounce } from 'lodash'
+import { useI18n, type LocaleMessage } from '@/utils/i18n'
+import { useMessageHandle } from '@/utils/exception'
+import { useWatchResult } from '@/utils/utils'
+import { useQuery } from '@/utils/query'
+import { useEnsureSignedIn } from '@/utils/user'
+import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
+import { type GameProject } from '@/models/game/project'
+import {
+  asset2Backdrop,
+  asset2Sound,
+  asset2Sprite,
+  humanizeAssetType,
+  type AssetModel
+} from '@/models/game/common/asset'
+import type { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
+import { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import {
   UITextInput,
   UIPagination,
@@ -31,31 +49,17 @@ import {
   UIModalClose,
   useConfirmDialog
 } from '@/components/ui'
-import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
-import { debounce } from 'lodash'
-import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { useMessageHandle } from '@/utils/exception'
-import { useWatchResult } from '@/utils/utils'
-import { useQuery } from '@/utils/query'
-import { type SpxProject } from '@/models/spx/project'
-import {
-  asset2Backdrop,
-  asset2Sound,
-  asset2Sprite,
-  humanizeAssetType,
-  type AssetModel
-} from '@/models/spx/common/asset'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
+import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
+import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
+import SpriteGenPhaseSettings from '../gen/sprite/SpriteGenPhaseSettings.vue'
+import BackdropGenComp from '../gen/backdrop/BackdropGen.vue'
+import { initBackdropGen, initSpriteGen } from '../gen/modal'
+import { getAssetListEmptyMessage } from './empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
-import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
-import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
-import { SpriteGen } from '@/models/spx/gen/sprite-gen'
-import { BackdropGen } from '@/models/spx/gen/backdrop-gen'
-import SpriteGenComp from '../gen/sprite/SpriteGen.vue'
-import BackdropGenComp from '../gen/backdrop/BackdropGen.vue'
-import { initBackdropGen, initSpriteGen, type GenHelpers } from '../gen/modal'
+import { assetListLoadError } from './messages'
 
 import genAssetIcon from './gen-asset.svg?raw'
 import spriteBanner from './asset-library-sprite-banner.png'
@@ -65,13 +69,12 @@ import soundBanner from './asset-library-sound-banner.png'
 const props = defineProps<{
   type: AssetType
   visible: boolean
-  project: SpxProject
-  genHelpers: GenHelpers
+  project: GameProject
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: [AssetModel[]]
+  resolved: [result: { models: AssetModel[]; generated: boolean }]
 }>()
 
 const i18n = useI18n()
@@ -92,25 +95,16 @@ const ItemComponent = computed(
       [AssetType.Backdrop]: BackdropItem
     })[props.type]
 )
-const SettingsInput = computed<Component<{ gen: SpriteGen | BackdropGen }> | null>(
-  () =>
-    ({
-      [AssetType.Sound]: null,
-      [AssetType.Sprite]: SpriteSettingsInput,
-      [AssetType.Backdrop]: BackdropSettingsInput
-    })[props.type]
-)
-
 const genVersion = ref(0)
 function resetGen() {
   genVersion.value++
 }
 
 const gen = useWatchResult(
-  () => [props.type, props.project, props.genHelpers, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
-  ([type, project, genHelpers], onCleanup) => {
-    if (type === AssetType.Sprite) return initSpriteGen(i18n, project, genHelpers, onCleanup)
-    if (type === AssetType.Backdrop) return initBackdropGen(i18n, project, onCleanup)
+  () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
+  ([type, project], onCleanup) => {
+    if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
+    if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
     if (type === AssetType.Sound) return null
     throw new Error(`Unsupported asset type: ${type}`)
   }
@@ -120,11 +114,6 @@ const gen = useWatchResult(
 // Reset gen on keyword change to avoid stale state if the user searches again without entering gen phase.
 // TODO: Recreating gen on every keyword change might be too frequent. Consider constructing it only when needed.
 watch(keyword, resetGen)
-
-const allowBackFromGen = computed(() => {
-  if (gen.value instanceof SpriteGen) return gen.value.isPreparePhase
-  return true
-})
 
 const headerStyle = computed(() => {
   const banner = {
@@ -164,10 +153,7 @@ const queryRet = useQuery({
     if (librarySource.value === 'personal') return listSignedInUserAssets(params)
     return listAssets({ ...params, visibility: Visibility.Public })
   },
-  failureSummaryMessage: {
-    en: 'Failed to list',
-    zh: '获取列表失败'
-  }
+  failureSummaryMessage: assetListLoadError
 })
 
 const resultTooFew = computed(() => {
@@ -180,18 +166,6 @@ const isLastPage = computed(() => {
 })
 const shouldShowGenSuggestion = computed(() => {
   return (resultTooFew.value || isLastPage.value) && gen.value != null && librarySource.value === 'public'
-})
-const genSuggestionMessage = computed(() => {
-  if (resultTooFew.value) {
-    return {
-      en: 'Too few related assets. Why not let AI generate one for you?',
-      zh: '相关的素材太少，不如让 AI 帮你生成一个？'
-    }
-  }
-  return {
-    en: "Reached the end. Still haven't found the right asset? Why not let AI generate one for you?",
-    zh: '已经到底了，还没找到合适的素材？不如让 AI 帮你生成一个？'
-  }
 })
 
 const selected = shallowReactive<AssetData[]>([])
@@ -206,7 +180,7 @@ const handleConfirm = useMessageHandle(
         throw new Error(`Unsupported asset type: ${data.type}`)
       })
     )
-    emit('resolved', assetModels)
+    emit('resolved', { models: assetModels, generated: false })
   },
   { en: 'Failed to parse asset', zh: '素材解析失败' }
 )
@@ -224,9 +198,18 @@ async function handleAssetClick(asset: AssetData) {
 /** If the user is generating an asset. */
 const isGenerating = ref(false)
 
-function handleGenStart() {
-  isGenerating.value = true
-}
+const ensureSignedIn = useEnsureSignedIn()
+
+const handleGenStart = useMessageHandle(
+  async () => {
+    await ensureSignedIn()
+    isGenerating.value = true
+  },
+  {
+    en: 'Failed to start generation',
+    zh: '进入素材生成失败'
+  }
+).fn
 
 // Handle returning from generation to asset library:
 // reset search criteria and recreate gen to prevent unexpected intermediate states.
@@ -252,36 +235,27 @@ const handleBackFromGen = useMessageHandle(
   }
 ).fn
 
-const modalRef = ref<InstanceType<typeof UIModal> | null>()
-async function collapseGen() {
-  if (gen.value == null) throw new Error('asset gen expected')
-  const genPos = await props.genHelpers.getPos(gen.value)
-  if (modalRef.value != null && genPos != null) {
-    modalRef.value.setTransformOrigin(genPos)
-  }
-  emit('cancelled')
-}
-
 function handleGenResolved(model: AssetModel) {
-  emit('resolved', [model])
+  emit('resolved', { models: [model], generated: false })
 }
 
 const GenComp = computed(() => {
   const g = gen.value
   if (g instanceof SpriteGen) {
     return (attrs: Record<string, unknown>) =>
-      h(SpriteGenComp, {
+      h(SpriteGenPhaseSettings, {
         ...attrs,
         gen: g,
         descriptionPlaceholder: keyword.value.trim(),
-        onCollapse: collapseGen,
-        onResolved: handleGenResolved
+        onResolved: ({ sprite, generated }: { sprite: Sprite; generated: boolean }) =>
+          emit('resolved', { models: [sprite], generated })
       })
   } else if (g instanceof BackdropGen) {
     return (attrs: Record<string, unknown>) =>
       h(BackdropGenComp, {
         ...attrs,
         gen: g,
+        project: props.project,
         descriptionPlaceholder: keyword.value.trim(),
         onResolved: handleGenResolved
       })
@@ -297,23 +271,16 @@ const handleModalClose = useMessageHandle(
       emit('cancelled')
       return
     }
-    if (!props.genHelpers.isPersisted(gen.value)) {
-      // If the gen is not persisted, closing the modal means dropping the current gen,
-      // which may cause data loss, so we should confirm with the user.
-      const em = entityMessage.value
-      await confirm({
-        title: i18n.t({ zh: `退出${em.zh}生成？`, en: `Exit ${em.en} generation?` }),
-        content: i18n.t({
-          zh: '当前内容不会被保存，确定要退出吗？',
-          en: 'Current progress will not be saved. Are you sure to exit?'
-        }),
-        confirmText: i18n.t({ en: 'Exit', zh: '退出' })
-      })
-      emit('cancelled')
-    } else {
-      // If the gen is already persisted, we can simply collapse the modal without worrying about data loss.
-      return collapseGen()
-    }
+    const em = entityMessage.value
+    await confirm({
+      title: i18n.t({ zh: `退出${em.zh}生成？`, en: `Exit ${em.en} generation?` }),
+      content: i18n.t({
+        zh: '当前内容不会被保存，确定要退出吗？',
+        en: 'Current progress will not be saved. Are you sure to exit?'
+      }),
+      confirmText: i18n.t({ en: 'Exit', zh: '退出' })
+    })
+    emit('cancelled')
   },
   { en: 'Failed to exit modal', zh: '退出失败' }
 ).fn
@@ -321,13 +288,12 @@ const handleModalClose = useMessageHandle(
 const title = computed(() => {
   const em = entityMessage.value
   if (isGenerating.value) return { en: `Generate ${em.en}`, zh: `生成${em.zh}` }
-  return { en: `Choose a ${em.en}`, zh: `选择${em.zh}` }
+  return { en: `Choose ${em.en}s`, zh: `选择${em.zh}` }
 })
 </script>
 
 <template>
   <UIModal
-    ref="modalRef"
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -337,7 +303,7 @@ const title = computed(() => {
     <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
       <div class="flex items-center gap-xl">
         <UIButton
-          v-if="isGenerating && allowBackFromGen"
+          v-if="isGenerating"
           class="-rotate-90"
           type="white"
           shape="square"
@@ -393,24 +359,29 @@ const title = computed(() => {
                   <UIChipRadio value="personal">{{ $t({ zh: '我的素材库', en: 'My library' }) }}</UIChipRadio>
                 </UIChipRadioGroup>
               </div>
-              <ListResultWrapper :query-ret="queryRet" :height="436">
-                <template v-if="SettingsInput != null && gen != null && librarySource === 'public'" #empty>
+              <ListResultWrapper :query-ret="queryRet" :height="436" :empty-message="getAssetListEmptyMessage(keyword)">
+                <template v-if="gen != null && librarySource === 'public'" #empty>
                   <div class="mx-auto h-109 flex flex-col items-center gap-6 pt-10">
                     <div class="text-grey-700">
-                      <span>{{ $t({ zh: `没找到`, en: `No assets found for ` }) }}</span>
-                      <span class="text-grey-1000">{{ $t({ zh: `“${keyword}”`, en: `"${keyword}"` }) }}</span>
-                      <span>
-                        {{
-                          $t({
-                            zh: '相关的素材，不如让 AI 帮你生成一个？',
-                            en: '. Why not let AI generate one for you?'
-                          })
-                        }}
-                      </span>
+                      {{
+                        $t({
+                          en: 'No assets found. You can generate one with AI.',
+                          zh: '没找到素材。可以用 AI 生成一个。'
+                        })
+                      }}
                     </div>
-                    <SettingsInput
+                    <SpriteSettingsInput
+                      v-if="gen instanceof SpriteGen"
                       class="w-146!"
                       :gen="gen"
+                      :description-placeholder="keyword"
+                      @submit="handleGenStart"
+                    />
+                    <BackdropSettingsInput
+                      v-else-if="gen instanceof BackdropGen"
+                      class="w-146!"
+                      :gen="gen"
+                      :project="project"
                       :description-placeholder="keyword"
                       @submit="handleGenStart"
                     />
@@ -435,7 +406,12 @@ const title = computed(() => {
                     />
                     <div v-if="shouldShowGenSuggestion" class="flex flex-col items-center gap-5 py-11">
                       <div class="text-xl text-grey-700">
-                        {{ $t(genSuggestionMessage) }}
+                        {{
+                          $t({
+                            en: 'Can’t find the right asset? Try generating one with AI.',
+                            zh: '还没找到合适的素材？可以试试 AI 生成。'
+                          })
+                        }}
                       </div>
                       <UIButton size="large" @click="handleGenStart">
                         <template #icon>
@@ -461,13 +437,17 @@ const title = computed(() => {
             }}
           </span>
           <UIButton
-            v-radar="{ name: 'confirm-button', desc: 'Click to confirm asset selection' }"
+            v-radar="{
+              name: 'confirm-button',
+              label: $t({ en: 'Add', zh: '添加' }),
+              desc: 'Add the selected assets to the project'
+            }"
             size="large"
             :disabled="selected.length === 0"
             :loading="handleConfirm.isLoading.value"
             @click="handleConfirm.fn"
           >
-            {{ $t({ en: 'Confirm', zh: '确认' }) }}
+            {{ $t({ en: 'Add', zh: '添加' }) }}
           </UIButton>
         </footer>
       </div>

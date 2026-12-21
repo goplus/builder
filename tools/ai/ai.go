@@ -109,9 +109,9 @@ func PlayerOnCmd_(p *Player, cmd any, handler any) {
 // Think sends a message to the AI and processes its response. The optional
 // context provides extra context for this specific interaction.
 //
-// Think implements an iterative loop, continuing interaction with the AI based
-// on command execution results until the AI signals completion (no command) or
-// a [Break] is encountered, or a critical error occurs.
+// The first turn and each turn after a failed command require one command.
+// If the handler returns nil, the AI may request another command or stop.
+// Returning [Break] ends the interaction successfully.
 func (p *Player) Think__0(msg string, context map[string]any) {
 	spx.ExecuteNative(func(ctx stdContext.Context, owner any) {
 		p.think(ctx, owner, msg, context)
@@ -217,6 +217,8 @@ func (p *Player) think(ctx stdContext.Context, owner any, msg string, context ma
 		if resp.CommandName == "" {
 			if i == 0 {
 				p.handleError(owner, errors.New("ai did not provide a command for the initial turn"))
+			} else if !currentHistory[len(currentHistory)-1].ExecutedCommandResult.Success {
+				p.handleError(owner, errors.New("ai did not provide a corrective command"))
 			}
 			return
 		}

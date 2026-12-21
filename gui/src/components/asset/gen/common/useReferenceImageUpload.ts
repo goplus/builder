@@ -1,7 +1,7 @@
 import { useMessageHandle } from '@/utils/exception'
 import { selectFileWithUploadLimit } from '@/models/common/cloud'
 import { fromNativeFile, type File } from '@/models/common/file'
-import { referenceImageExts } from '@/models/spx/gen/reference-image'
+import { referenceImageExts } from '@/models/game/gen/reference-image'
 
 const failureMessage = {
   en: 'Failed to select image',

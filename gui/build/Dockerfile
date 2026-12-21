@@ -6,9 +6,14 @@ ARG NGINX_BASE_IMAGE=nginx:1.27
 
 ################################################################################
 
+FROM ${NODE_BASE_IMAGE} AS node-base
+
 FROM ${GO_BASE_IMAGE} AS go-builder
 
 ARG GOPROXY
+
+# The WASM build runs Node.js to generate the import manifests.
+COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 COPY tools ./tools
@@ -20,11 +25,15 @@ RUN ./build-wasm.sh
 
 ################################################################################
 
-FROM ${NODE_BASE_IMAGE} AS frontend-builder
+FROM node-base AS frontend-builder
 
 WORKDIR /app/gui
 
-COPY gui/package.json gui/pnpm-lock.yaml gui/pnpm-workspace.yaml .
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ../
+COPY gui/package.json .
+COPY tools/hosthttp/package.json ../tools/hosthttp/
+COPY tools/spxls/package.json ../tools/spxls/
+COPY tools/tutorial/package.json ../tools/tutorial/
 COPY gui/public ./public
 COPY gui/link-spx.sh .
 COPY gui/build-tutorial-books.sh .
@@ -34,8 +43,10 @@ ENV npm_config_registry=${NPM_CONFIG_REGISTRY}
 RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY gui .
+COPY tools/hosthttp/host.ts ../tools/hosthttp/
+COPY tools/spxls ../tools/spxls
+COPY tools/tutorial ../tools/tutorial
 COPY docs ../docs
-COPY tools ../tools
 COPY tutorial ../tutorial
 # Copy assets (with wasm)
 COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets

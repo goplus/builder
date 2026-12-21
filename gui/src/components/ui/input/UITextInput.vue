@@ -123,6 +123,8 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   'update:value': [string]
+  /** Notifies listeners that the clear button was activated after `update:value` emitted the empty string. */
+  clear: []
   // Forward non-bubbling focus/blur so component listeners keep the input-like behavior.
   focus: [NativeTextControlFocusEvent]
   blur: [NativeTextControlFocusEvent]
@@ -165,6 +167,7 @@ function handleBlur(event: FocusEvent) {
 function handleClear() {
   if (props.disabled || props.readonly) return
   emitValue('')
+  emit('clear')
   onInput()
   // Match the previous UX: clear the value first, then restore focus back to the text control.
   void nextTick(() => {

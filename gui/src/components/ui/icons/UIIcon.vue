@@ -9,6 +9,7 @@ import { computed } from 'vue'
 import { cn, type ClassValue } from '../utils'
 import file from './file.svg?raw'
 import folder from './folder.svg?raw'
+import list from './list.svg?raw'
 import arrowDown from './arrow-down.svg?raw'
 import arrowUp from './arrow-up.svg?raw'
 import play from './play.svg?raw'
@@ -29,6 +30,7 @@ import eyeOff from './eye-off.svg?raw'
 import more from './more.svg?raw'
 import exchange from './exchange.svg?raw'
 import search from './search.svg?raw'
+import filter from './filter.svg?raw'
 import close from './close.svg?raw'
 import closeCircle from './close-circle.svg?raw'
 import rotate from './rotate.svg?raw'
@@ -94,10 +96,15 @@ import backdropScale from './backdrop-scale.svg?raw'
 import backdropOriginal from './backdrop-original.svg?raw'
 import angleLeft from './angle-left.svg?raw'
 import notification from './notification.svg?raw'
+import colliderAuto from './collider-auto.svg?raw'
+import colliderRect from './collider-rect.svg?raw'
+import colliderCircle from './collider-circle.svg?raw'
+import colliderCapsule from './collider-capsule.svg?raw'
 
 const typeIconMap = {
   file,
   folder,
+  list,
   arrowDown,
   arrowUp,
   play,
@@ -118,6 +125,7 @@ const typeIconMap = {
   more,
   exchange,
   search,
+  filter,
   close,
   closeCircle,
   rotate,
@@ -182,7 +190,11 @@ const typeIconMap = {
   picture,
   code,
   angleLeft,
-  notification
+  notification,
+  colliderAuto,
+  colliderRect,
+  colliderCircle,
+  colliderCapsule
 }
 
 export type Type = keyof typeof typeIconMap

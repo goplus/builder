@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useAsyncComputedLegacy } from '@/utils/utils'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AssetData } from '@/apis/asset'
-import { asset2Backdrop } from '@/models/spx/common/asset'
+import { asset2Backdrop } from '@/models/game/common/asset'
 import { UIBackdropItem } from '@/components/ui'
 
 const props = defineProps<{

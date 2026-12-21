@@ -6,8 +6,8 @@
 import { useAsyncComputedLegacy } from '@/utils/utils'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AssetData } from '@/apis/asset'
-import { asset2Sprite } from '@/models/spx/common/asset'
-import { Sprite } from '@/models/spx/sprite'
+import { asset2Sprite } from '@/models/game/common/asset'
+import { Sprite } from '@/models/game/sprite'
 import { UIImg } from '@/components/ui'
 
 const props = defineProps<{

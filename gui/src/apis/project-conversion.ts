@@ -1,28 +1,27 @@
-import { DefaultException } from '@/utils/exception'
-import { client } from './common'
+import * as sb2xbp from '@xgo-pkgs/sb2xbp'
+import { capture, DefaultException } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
+import { client } from './common'
 
-const maxFileSize = 128 * 1024 * 1024 // 128MB
-const convertTimeout = 60 * 1000 // 60s
+// Match the archive limit enforced by sb2xbp's WASM reader (scratch.MaxExpanded).
+const maxArchiveSize = 1024 ** 3
 
-/**
- * Convert Scratch project (.sb2/.sb3) to XBuilder project (.xbp) via backend `/project-conversions` endpoint.
- * The backend is expected to return the converted xbp as binary response (200).
- *
- * Uses shared `client` so token and Sentry headers are consistent with other APIs.
- * A custom timeout is applied because Scratch conversion is significantly slower than typical API calls.
- */
+export function convertWithManifest(form: FormData, signal?: AbortSignal) {
+  return client.postBinary('/project-conversions/with-manifest', form, { signal, timeout: 60_000 })
+}
+
+export function prefetchScratchConverter() {
+  return sb2xbp.preload().catch(capture)
+}
+
 export async function convertScratchProject(file: File, signal?: AbortSignal) {
-  if (file.size > maxFileSize) {
-    const maxFileSizeHumanized = humanizeFileSize(maxFileSize)
+  signal?.throwIfAborted()
+  if (file.size > maxArchiveSize) {
+    const limit = humanizeFileSize(maxArchiveSize)
     throw new DefaultException({
-      en: `File size exceeds limit (max ${maxFileSizeHumanized.en})`,
-      zh: `文件尺寸超限（最大 ${maxFileSizeHumanized.zh})`
+      en: `file size exceeds the ${limit.en} limit`,
+      zh: `文件大小超过 ${limit.zh} 上限`
     })
   }
-  const form = new FormData()
-  form.append('file', file, file.name)
-
-  const blob = await client.postBinary('/project-conversions', form, { signal, timeout: convertTimeout })
-  return blob as Blob
+  return sb2xbp.convert(file, signal)
 }

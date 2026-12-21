@@ -1,33 +1,89 @@
 <script lang="ts" setup>
-import { computed } from 'vue'
-import { useMessageHandle } from '@/utils/exception'
-import type { AnimationGen } from '@/models/spx/gen/animation-gen'
-import { validateAnimationReferenceImage } from '@/models/spx/gen/reference-image'
+import { useI18n } from '@/utils/i18n'
+import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
+import { enrichAnimationSettings } from '@/apis/aigc'
+import type { GameProject } from '@/models/game/project'
+import { getProjectSettings, getSpriteSettings } from '@/models/game/gen/common'
+import type { AnimationGen, AnimationGenSubmitInput } from '@/models/game/gen/animation-gen'
+import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SettingsInput from '../common/SettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
+import { useGenSettingsDraft } from '../common/use-gen-settings-draft'
 import AnimationLoopModeInput from './AnimationLoopModeInput.vue'
 
-const props = defineProps<{
-  gen: AnimationGen
-}>()
-
-const readonly = computed(() => props.gen.result != null)
-const isGenerating = computed(() => props.gen.generateVideoState.status === 'running')
-const isFinishing = computed(() => props.gen.finishState.status === 'running')
-const disabled = computed(() => isGenerating.value || isFinishing.value)
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
-  en: 'Failed to enrich animation details',
-  zh: '丰富动画细节失败'
-}).fn
-const submitDisabled = computed(
-  () => props.gen.enrichState.status === 'running' || isFinishing.value || props.gen.settings.description === ''
+const props = withDefaults(
+  defineProps<{
+    gen: AnimationGen
+    project: GameProject
+    submitType?: 'primary' | 'secondary'
+    generate?: ((input: AnimationGenSubmitInput) => Promise<void>) | null
+  }>(),
+  {
+    submitType: 'primary',
+    generate: null
+  }
 )
-const submitText = computed(() => {
-  if (props.gen.generateVideoState.status === 'initial') return { en: 'Generate', zh: '生成' }
-  return { en: 'Regenerate', zh: '重新生成' }
+
+const i18n = useI18n()
+const editorCtx = useEditorCtx()
+
+const {
+  draft,
+  referenceSelection,
+  readonly,
+  isGenerating,
+  isEnriching,
+  disabled,
+  submitDisabled,
+  submitText,
+  handleEnrich,
+  handleGenerate
+} = useGenSettingsDraft({
+  gen: () => props.gen,
+  generateState: (gen) => editorCtx.state.genState.getGenerateState(gen),
+  finishState: (gen) => editorCtx.state.genState.getFinishState(gen),
+  initialDraft: () => ({
+    description: '',
+    artStyle: ArtStyle.Unspecified,
+    perspective: Perspective.Unspecified,
+    loopMode: AnimationLoopMode.NonLoopable
+  }),
+  syncDraft: (gen, d) => {
+    const settings = gen.currentVersion?.settings ?? gen.settings
+    d.description = settings.description
+    d.artStyle = settings.artStyle
+    d.perspective = settings.perspective
+    d.loopMode = settings.loopMode
+  },
+  enrich: async (gen, sprite, d, signal) => {
+    const enriched = await enrichAnimationSettings(
+      d.description,
+      { ...gen.settings, ...d },
+      getSpriteSettings(sprite),
+      getProjectSettings(props.project),
+      i18n.lang.value,
+      signal
+    )
+    if (signal.aborted) return
+    d.description = enriched.description
+    d.artStyle = enriched.artStyle
+    d.perspective = enriched.perspective
+    d.loopMode = enriched.loopMode
+  },
+  enrichErrorMessage: {
+    en: 'Failed to enrich animation details',
+    zh: '丰富动画细节失败'
+  },
+  generate: (gen, input) =>
+    props.generate != null ? props.generate(input) : editorCtx.state.genState.startGenerate(gen, input),
+  generateErrorMessage: {
+    en: 'Failed to generate animation',
+    zh: '生成动画失败'
+  }
 })
 </script>
 
@@ -37,33 +93,34 @@ const submitText = computed(() => {
       name: 'animation-generation-settings',
       desc: 'Enter an animation description, or enrich details to generate an animation'
     }"
-    :description="gen.settings.description"
-    :enriching="gen.enrichState.status === 'running'"
+    :description="draft.description"
+    :enriching="isEnriching"
     :readonly="readonly"
     :disabled="disabled"
-    @update:description="gen.setSettings({ description: $event })"
+    @update:description="draft.description = $event"
     @enrich="handleEnrich"
   >
     <template #extra>
       <ReferenceImageInput
         :key="gen.id"
-        :costumes="gen.sprite.costumes"
-        :selection="gen.referenceImageSelection"
-        :fallback-costume-id="gen.sprite.defaultCostume?.id ?? null"
+        :costumes="gen.sprite?.costumes ?? []"
+        :selection="referenceSelection"
+        :fallback-costume-id="gen.sprite?.defaultCostume?.id ?? null"
         :clearable="false"
         :validate="validateAnimationReferenceImage"
-        @update:selection="gen.setReferenceImageSelection($event)"
+        @update:selection="referenceSelection = $event"
       />
-      <ArtStyleInput :value="gen.settings.artStyle" @update:value="gen.setSettings({ artStyle: $event })" />
-      <PerspectiveInput :value="gen.settings.perspective" @update:value="gen.setSettings({ perspective: $event })" />
-      <AnimationLoopModeInput :value="gen.settings.loopMode" @update:value="gen.setSettings({ loopMode: $event })" />
+      <ArtStyleInput :value="draft.artStyle" @update:value="draft.artStyle = $event" />
+      <PerspectiveInput :value="draft.perspective" @update:value="draft.perspective = $event" />
+      <AnimationLoopModeInput :value="draft.loopMode" @update:value="draft.loopMode = $event" />
     </template>
     <template #submit>
       <UIButton
         v-radar="{ name: 'submit', desc: 'Click to generate an animation' }"
+        :type="submitType"
         :disabled="submitDisabled"
         :loading="isGenerating"
-        @click="gen.generateVideo()"
+        @click="handleGenerate"
       >
         {{ $t(submitText) }}
       </UIButton>

@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
-import { Sprite } from '../spx/sprite'
-import { Animation } from '../spx/animation'
-import { Sound } from '../spx/sound'
-import { Costume } from '../spx/costume'
+import { Sprite } from '../game/sprite'
+import { Animation } from '../game/animation'
+import { Sound } from '../game/sound'
+import { Costume } from '../game/costume'
 import { fromText, toText } from './file'
-import { SpxProject } from '../spx/project'
-import { ProjectType } from '@/apis/project'
+import { GameProject } from '../game/project'
+import { ProjectExtraSettingsSource, ProjectType, Visibility } from '@/apis/project'
 import { load, save } from './xbp'
 import { unzip, zip } from '@/utils/zip'
 
@@ -20,7 +20,7 @@ function mockFile(name = 'mocked', type = 'text/plain') {
 }
 
 function makeProject(name?: string, screenshotTaker = async () => mockFile()) {
-  const project = new SpxProject(undefined, name)
+  const project = new GameProject(undefined, name)
   const sound = new Sound('sound', mockFile())
   project.addSound(sound)
 
@@ -51,6 +51,14 @@ async function rewriteBuilderMetadata(
 }
 
 describe('save', () => {
+  it.each([
+    [ProjectType.GuidedLesson, 'guided-lesson'],
+    [ProjectType.PlaygroundLesson, 'playground-lesson']
+  ] as const)('round-trips the %s project type', async (type, expected) => {
+    const file = await save({ type }, {})
+    expect((await load(file)).metadata.type).toBe(expected)
+  })
+
   it('should get xbp file correctly', async () => {
     const project = makeProject('test')
     const { metadata, files } = await project.export()
@@ -65,7 +73,7 @@ describe('save & load', () => {
     const { metadata, files } = await project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new SpxProject(undefined, 'test2')
+    const project2 = new GameProject(undefined, 'test2')
     await project2.load(loaded)
     expect(project2.name).toBe('test2')
     expect(project2.sprites.length).toBe(1)
@@ -80,13 +88,56 @@ describe('save & load', () => {
     const { metadata, files } = await project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new SpxProject(undefined, 'test2')
+    const project2 = new GameProject(undefined, 'test2')
     await project2.load(loaded)
     expect(project2.name).toBe('test2')
     expect(project2.type).toBe(ProjectType.Game)
     expect(project2.displayName).toBe('Test Project')
     expect(project2.description).toBe('test description')
     expect(project2.instructions).toBe('test instructions')
+  })
+
+  it('imports portable metadata without replacing the destination identity', async () => {
+    const file = await save({ type: ProjectType.Game, displayName: 'Imported' }, {})
+    const archive = await rewriteBuilderMetadata(file, (metadata) => ({
+      ...metadata,
+      owner: 'someone-else',
+      name: 'other-project',
+      id: 'other-id',
+      revision: 100,
+      visibility: 'public',
+      releaseCount: 10
+    }))
+    const project = new GameProject('alice', 'destination')
+    project.setMetadata({
+      id: 'destination-id',
+      revision: 2,
+      visibility: Visibility.Private,
+      releaseCount: 1,
+      description: 'Old description',
+      instructions: 'Old instructions',
+      extraSettings: { source: ProjectExtraSettingsSource.Manual },
+      thumbnail: mockFile('old-cover.png', 'image/png')
+    })
+    try {
+      await project.load(await load(archive))
+      expect(project.metadata).toMatchObject({
+        owner: 'alice',
+        name: 'destination',
+        id: 'destination-id',
+        revision: 2,
+        visibility: Visibility.Private,
+        releaseCount: 1,
+        displayName: 'Imported',
+        description: '',
+        instructions: '',
+        extraSettings: {},
+        thumbnail: null
+      })
+      expect(project.extraSettings).toEqual({})
+    } finally {
+      project.dispose()
+    }
   })
 
   it('should default missing metadata type to game when loading', async () => {
@@ -99,7 +150,7 @@ describe('save & load', () => {
     })
 
     const loaded = await load(legacyProjectFile)
-    const project2 = new SpxProject(undefined, 'test2')
+    const project2 = new GameProject(undefined, 'test2')
     await project2.load(loaded)
 
     expect(project2.type).toBe(ProjectType.Game)
@@ -130,7 +181,7 @@ describe('save & load', () => {
     const { metadata, files } = await project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new SpxProject(undefined, 'test2')
+    const project2 = new GameProject(undefined, 'test2')
     await project2.load(loaded)
 
     expect(await toText(project2.thumbnail!)).toBe(await toText(thumbnail))

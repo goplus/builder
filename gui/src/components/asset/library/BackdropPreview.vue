@@ -6,8 +6,8 @@
 import { useAsyncComputedLegacy } from '@/utils/utils'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AssetData } from '@/apis/asset'
-import { asset2Backdrop } from '@/models/spx/common/asset'
-import { Backdrop } from '@/models/spx/backdrop'
+import { asset2Backdrop } from '@/models/game/common/asset'
+import { Backdrop } from '@/models/game/backdrop'
 import { UIImg } from '@/components/ui'
 
 const props = defineProps<{

@@ -13,7 +13,7 @@
 import { UIBackdropItem, UICornerIcon } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AssetData } from '@/apis/asset'
-import { asset2Backdrop } from '@/models/spx/common/asset'
+import { asset2Backdrop } from '@/models/game/common/asset'
 import { useAsyncComputedLegacy } from '@/utils/utils'
 
 const props = defineProps<{

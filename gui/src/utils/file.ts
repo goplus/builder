@@ -22,7 +22,7 @@ const ext2mime: Record<string, string | undefined> = {
   otf: 'font/otf',
   json: 'application/json',
   spx: 'text/plain',
-  // `.gox` is text so course programs (e.g. `main_course.gox`) inline as data URLs instead of being uploaded.
+  // `.gox` is text so lesson programs (e.g. `main_lesson.gox`) inline as data URLs instead of being uploaded.
   gox: 'text/plain',
   gmx: 'text/plain',
   md: 'text/plain',

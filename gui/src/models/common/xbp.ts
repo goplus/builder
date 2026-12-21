@@ -18,6 +18,16 @@ import { createAIDescriptionFiles, extractAIDescription } from './'
 const metadataFileName = 'builder-meta.json'
 const thumbnailFileName = 'builder-thumbnail'
 
+// The type identifies how to load the content, and its display fields and settings travel with it.
+// Cloud identity, revision, visibility, and release state belong to the destination project.
+function pickXbpMetadata({ type, displayName, description, instructions, extraSettings }: PartialMetadata) {
+  const portable = { type, displayName, description, instructions, extraSettings }
+  for (const field of Object.keys(portable) as Array<keyof typeof portable>) {
+    if (portable[field] === undefined) delete portable[field]
+  }
+  return portable
+}
+
 /** Helpers for loading project from or saving project to xbp files. */
 export class XbpHelpers {
   load(file: globalThis.File): Promise<ProjectSerialized> {
@@ -40,15 +50,8 @@ export async function load(xbpFile: File) {
       const uint8Array = unzipped[path]
       const file = new LazyFile(filename(path), () => Promise.resolve(uint8Array.buffer))
       if (path === metadataFileName) {
-        const m = (await toConfig(file)) as PartialMetadata
-        if (m.type == null) m.type = ProjectType.Game // Default to Game type for backward compatibility
-        if (!isSupportedProjectType(m.type)) {
-          throw new DefaultException({
-            en: `The project type "${m.type}" is not supported.`,
-            zh: `该项目类型暂不支持：${m.type}。`
-          })
-        }
-        Object.assign(metadata, m)
+        const m = (await toConfig(file)) as PartialMetadata | null
+        if (m != null) Object.assign(metadata, pickXbpMetadata(m))
         return
       }
       if (stripExt(path) === thumbnailFileName) {
@@ -59,23 +62,30 @@ export async function load(xbpFile: File) {
     })
   )
 
-  const { aiDescription, aiDescriptionHash } = await extractAIDescription(files)
-  metadata.aiDescription = aiDescription
-  metadata.aiDescriptionHash = aiDescriptionHash
-
-  return { metadata, files }
+  if (metadata.type == null) metadata.type = ProjectType.Game // Default to Game type for backward compatibility
+  if (!isSupportedProjectType(metadata.type)) {
+    throw new DefaultException({
+      en: `The project type "${metadata.type}" is not supported.`,
+      zh: `该项目类型暂不支持：${metadata.type}。`
+    })
+  }
+  return {
+    metadata: {
+      ...metadata,
+      description: metadata.description ?? '',
+      instructions: metadata.instructions ?? '',
+      extraSettings: metadata.extraSettings ?? {},
+      thumbnail: metadata.thumbnail ?? null,
+      ...(await extractAIDescription(files))
+    },
+    files
+  }
 }
 
 export async function save(metadata: PartialMetadata, files: LazyFiles, signal?: AbortSignal) {
   const zippable: Zippable = {}
 
-  const metadataJson = JSON.stringify({
-    type: metadata.type,
-    displayName: metadata.displayName,
-    description: metadata.description,
-    instructions: metadata.instructions,
-    extraSettings: metadata.extraSettings
-  } satisfies PartialMetadata)
+  const metadataJson = JSON.stringify(pickXbpMetadata(metadata))
   zippable[metadataFileName] = new TextEncoder().encode(metadataJson)
 
   if (metadata.thumbnail != null) {

@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createUploadSession } from '@/apis/file'
 import { cloudHelpers } from '@/models/common/cloud'
-import { SpxProject } from '@/models/spx/project'
-import { Sprite } from '@/models/spx/sprite'
+import { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
 import { loadProjectSnapshot, saveProjectSnapshot } from './project-snapshot'
 
 vi.mock('qiniu-js', () => ({
@@ -61,7 +61,7 @@ describe('project snapshot', () => {
 
   it('saves the files to Kodo and loads them back', async () => {
     const objects = mockKodo()
-    const project = new SpxProject()
+    const project = new GameProject()
     const sprite = new Sprite('Rocket')
     sprite.setCode('onStart => { say "hi" }')
     project.addSprite(sprite)
@@ -70,7 +70,7 @@ describe('project snapshot', () => {
 
     expect(url).toBe('kodo://test/files/project-snapshot.json')
     expect([...objects.keys()]).toEqual(['files/project-snapshot.json'])
-    const loaded = new SpxProject()
+    const loaded = new GameProject()
     await loaded.loadFiles(await loadProjectSnapshot(url))
     expect(loaded.sprites.map((sprite) => sprite.name)).toEqual(['Rocket'])
     expect(loaded.sprites[0].code).toBe('onStart => { say "hi" }')

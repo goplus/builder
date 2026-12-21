@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { UIImg } from '@/components/ui'
-import CheckerboardBackground from '@/components/editor/sprite/CheckerboardBackground.vue'
+import CheckerboardBackground from '@/components/editor/game/sprite/CheckerboardBackground.vue'
 import type { File } from '@/models/common/file'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 

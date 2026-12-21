@@ -178,8 +178,8 @@ export function fromConfig(name: string, config: unknown, options?: Options) {
   return fromText(name, JSON.stringify(config), options)
 }
 
-export async function toConfig(file: File) {
-  const text = await toText(file)
+export async function toConfig(file: File, signal?: AbortSignal) {
+  const text = await toText(file, signal)
   return JSON.parse(text) as unknown
 }
 

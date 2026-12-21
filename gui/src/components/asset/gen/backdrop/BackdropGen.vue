@@ -1,29 +1,30 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { UIButton } from '@/components/ui'
+import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
-import type { Backdrop } from '@/models/spx/backdrop'
-import { asset2Backdrop } from '@/models/spx/common/asset'
-import type { BackdropGen } from '@/models/spx/gen/backdrop-gen'
-import { capture, useMessageHandle } from '@/utils/exception'
-import { humanizeTimeLeft } from '../common/time-left'
-import BackdropSettingInput from './BackdropSettingsInput.vue'
+import type { GameProject } from '@/models/game/project'
+import type { Backdrop } from '@/models/game/backdrop'
+import { asset2Backdrop } from '@/models/game/common/asset'
+import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { UIButton } from '@/components/ui'
+import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
 import ImageSelector from '../common/ImageSelector.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
+import BackdropSettingInput from './BackdropSettingsInput.vue'
 import BackdropImageItem from './BackdropImageItem.vue'
-import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    descriptionPlaceholder?: string
+    project: GameProject
+    descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
   }>(),
   {
-    descriptionPlaceholder: undefined,
+    descriptionPlaceholder: null,
     librarySearchEnabled: false
   }
 )
@@ -36,9 +37,6 @@ const canSubmit = computed(() => props.gen.image != null)
 const handleSubmit = useMessageHandle(
   async () => {
     const backdrop = await props.gen.finish()
-    props.gen.recordAdoption().catch((err) => {
-      capture(err, 'failed to record backdrop asset adoption')
-    })
     emit('resolved', backdrop)
   },
   {
@@ -90,6 +88,7 @@ const handleUseAsset = useMessageHandle(
       <BackdropSettingInput
         :class="{ 'h-75': hasPreview }"
         :gen="gen"
+        :project="project"
         :disabled="handleSubmit.isLoading.value"
         :description-placeholder="descriptionPlaceholder"
       />
@@ -122,8 +121,7 @@ const handleUseAsset = useMessageHandle(
           </template>
           <template #tip>
             <template v-if="gen.imagesGenState.status === 'running'">
-              {{ $t({ en: `Generating backdrops... `, zh: `正在生成背景...` }) }}
-              {{ gen.imagesGenState.timeLeft != null ? $t(humanizeTimeLeft(gen.imagesGenState.timeLeft)) : '' }}
+              {{ $t({ en: 'Generating a backdrop...', zh: '正在生成背景...' }) }}
             </template>
             <template v-else-if="gen.imagesGenState.status === 'finished'">
               {{

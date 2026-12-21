@@ -20,7 +20,7 @@ async function mountPage(initial: string) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
-      { path: '/series/:id', component: Page },
+      { path: '/course/:id', component: Page },
       { path: '/elsewhere', component: defineComponent(() => () => h('div')) }
     ]
   })
@@ -32,15 +32,15 @@ async function mountPage(initial: string) {
 
 describe('usePageModals', () => {
   it('keeps the page while a dialog it opened is open', async () => {
-    const { router, wrapper, keepPageFor } = await mountPage('/series/1')
+    const { router, wrapper, keepPageFor } = await mountPage('/course/1')
     const dialog = deferred<string>()
     const kept = keepPageFor(dialog.promise)
 
     expect(isNavigationFailure(await router.push('/elsewhere'))).toBe(true)
-    expect(isNavigationFailure(await router.push('/series/2'))).toBe(true)
-    expect(router.currentRoute.value.fullPath).toBe('/series/1')
+    expect(isNavigationFailure(await router.push('/course/2'))).toBe(true)
+    expect(router.currentRoute.value.fullPath).toBe('/course/1')
     // The page's own query, such as its search, still changes.
-    expect(isNavigationFailure(await router.replace('/series/1?q=lita'))).toBe(false)
+    expect(isNavigationFailure(await router.replace('/course/1?q=lita'))).toBe(false)
 
     dialog.resolve('done')
     expect(await kept).toBe('done')
@@ -49,7 +49,7 @@ describe('usePageModals', () => {
   })
 
   it('ends a dialog that outlives its page in Cancelled', async () => {
-    const { wrapper, keepPageFor } = await mountPage('/series/1')
+    const { wrapper, keepPageFor } = await mountPage('/course/1')
     const dialog = deferred<string>()
     const kept = keepPageFor(dialog.promise)
 

@@ -31,6 +31,7 @@ import { createAIDescriptionFiles, extractAIDescription } from './'
 import {
   getUniversalUrlFilename,
   getUniversalUrlScheme,
+  parseUniversalUrl,
   stringifyDataUrl,
   stringifyKodoUrl,
   UniversalUrlScheme
@@ -126,7 +127,7 @@ export function getPublishedContent(project: ProjectData) {
 }
 
 async function save(metadata: PartialMetadata, files: Files, signal?: AbortSignal) {
-  const { owner, name, displayName, id, type } = metadata
+  const { owner, name, displayName, id, type, revision } = metadata
   if (owner == null) throw new Error('owner expected')
   if (!name) throw new DefaultException({ en: 'project name not specified', zh: '未指定项目名' })
   if (!displayName) throw new DefaultException({ en: 'project display name not specified', zh: '未指定项目显示名' })
@@ -148,15 +149,19 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
     ...savedMetadata
   } = await (id != null
     ? (() => {
+        if (revision == null) throw new Error('project revision expected')
         const updateParams: UpdateProjectParams = {
           visibility,
           files: fileCollection,
           displayName,
           description: metadata.description,
           instructions: metadata.instructions,
-          thumbnail: thumbnailUniversalUrl
+          extraSettings: metadata.extraSettings,
+          thumbnail: thumbnailUniversalUrl,
+          expectedRevision: revision
         }
-        return updateProject(owner, name, updateParams, signal)
+        // Once sent, the update may commit even if this save is superseded.
+        return updateProject(owner, name, updateParams)
       })()
     : addProject(
         {
@@ -169,7 +174,6 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
         },
         signal
       ))
-  signal?.throwIfAborted()
 
   const savedProjectMetadata = {
     ...savedMetadata,
@@ -242,11 +246,20 @@ function getUniversalUrl(file: File): UniversalUrl | null {
 }
 
 export function createFileWithUniversalUrl(url: UniversalUrl, name = getUniversalUrlFilename(url)) {
-  const file = new File(name, async (signal) => {
-    const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
-    signal?.throwIfAborted()
-    return fetchFile(webUrl, signal)
-  })
+  const parsed = parseUniversalUrl(url)
+  const type =
+    parsed.scheme === UniversalUrlScheme.Data && parsed.mimeType !== 'application/octet-stream'
+      ? parsed.mimeType
+      : undefined
+  const file = new File(
+    name,
+    async (signal) => {
+      const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
+      signal?.throwIfAborted()
+      return fetchFile(webUrl, signal)
+    },
+    { type }
+  )
   setUniversalUrl(file, url)
   return file
 }
@@ -407,8 +420,8 @@ const saveToKodo = (file: File, signal?: AbortSignal) =>
     signal?.throwIfAborted()
     if (ab.byteLength > maxSize)
       throw new DefaultException({
-        en: `Single file size must not exceed ${humanizeFileSize(maxSize).en}`,
-        zh: `单个文件尺寸不得超过 ${humanizeFileSize(maxSize).zh}`
+        en: `File size exceeds the ${humanizeFileSize(maxSize).en} limit`,
+        zh: `文件大小超过 ${humanizeFileSize(maxSize).zh} 上限`
       })
     const task = createDirectUploadTask(
       {
@@ -474,8 +487,8 @@ async function validateFileSizeForUpload(files: globalThis.File[]) {
   if (oversizedFileNames.length > 0) {
     const maxSizeText = humanizeFileSize(uploadSession.maxSize)
     throw new DefaultException({
-      en: `File ${oversizedFileNames.join(', ')} size exceeds limit (max ${maxSizeText.en})`,
-      zh: `文件 ${oversizedFileNames.join('、')} 尺寸超限（最大 ${maxSizeText.zh}）`
+      en: `Each file must be ${maxSizeText.en} or smaller. Files over the limit: ${oversizedFileNames.join(', ')}.`,
+      zh: `单个文件不能超过 ${maxSizeText.zh}。超限文件：${oversizedFileNames.join('、')}。`
     })
   }
 }

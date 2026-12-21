@@ -10,7 +10,7 @@ import { useRouter } from 'vue-router'
 import { getOwnProjectEditorRoute } from '@/apps/xbuilder/router'
 import { UIMenuItem } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useCreateProject } from '@/components/project'
+import { useCreateProject } from '@/components/project/game'
 import newSvg from './icons/new.svg'
 import { useEnsureSignedIn } from '@/utils/user'
 

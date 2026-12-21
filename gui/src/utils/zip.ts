@@ -2,8 +2,8 @@
  * @desc Zip-related utilities based on fflate
  */
 
-import { unzip as fflateUnzip, zip as fflateZip } from '@ethanlita/fflate'
-import type * as fflate from '@ethanlita/fflate'
+import { unzip as fflateUnzip, zip as fflateZip } from 'fflate'
+import type * as fflate from 'fflate'
 
 export type Zippable = fflate.AsyncZippable
 export type ZipOptions = fflate.AsyncZipOptions & {
@@ -51,7 +51,7 @@ export function unzip(data: Uint8Array, { signal, ...options }: UnzipOptions = {
         // For now popular zip tools use UTF-8 by default
         // and some of them (e.g. macOS Archive Utility) **do not** set general purpose bit 11.
         // So we just always decode as UTF-8 to provide maximum compatibility.
-        decodeFilename: (bytes) => utf8Decoder.decode(bytes),
+        filenameDecoder: (bytes) => utf8Decoder.decode(bytes),
         ...options
       },
       (err, unzipped) => {

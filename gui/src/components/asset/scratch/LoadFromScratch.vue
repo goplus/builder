@@ -62,27 +62,27 @@
 
 <script setup lang="ts">
 import { shallowReactive, watch } from 'vue'
-import { Sound } from '@/models/spx/sound'
-import { Sprite } from '@/models/spx/sprite'
+import { Sound } from '@/models/game/sound'
+import { Sprite } from '@/models/game/sprite'
 import { type ExportedScratchAssets, type ExportedScratchFile } from '@/utils/scratch'
-import { Backdrop } from '@/models/spx/backdrop'
-import { Costume } from '@/models/spx/costume'
+import { Backdrop } from '@/models/game/backdrop'
+import { Costume } from '@/models/game/costume'
 import { fromBlob } from '@/models/common/file'
 import { useMessageHandle } from '@/utils/exception'
 import { isSvgMimeType } from '@/utils/file'
 import { getSVGViewBoxRect } from '@/utils/img'
 import type { ExportedScratchCostume, ExportedScratchSound, ExportedScratchSprite } from '@/utils/scratch'
-import { type SpxProject } from '@/models/spx/project'
-import type { AssetModel } from '@/models/spx/common/asset'
+import { type GameProject } from '@/models/game/project'
+import type { AssetModel } from '@/models/game/common/asset'
 import { UIButton } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/EditorContextProvider.vue'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
 
 const props = defineProps<{
   scratchAssets: ExportedScratchAssets
-  project: SpxProject
+  project: GameProject
 }>()
 
 const emit = defineEmits<{

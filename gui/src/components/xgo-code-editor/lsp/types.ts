@@ -4,6 +4,7 @@
  */
 
 import type * as lsp from 'vscode-languageserver-protocol'
+import type { GetPropertiesOptions, xgoRenameResources } from '@xbuilder/spxls'
 import type { Disposer } from '@/utils/disposable'
 import type { TextDocumentIdentifier, Position, ResourceReference, InputSlot, Property } from '../common'
 import type { DefinitionIdentifier } from '../definition-id'
@@ -15,7 +16,18 @@ export type RequestContext = {
   traceOptions?: { command?: string }
 }
 
-export type { DefinitionIdentifier }
+export type LSPCompletionList = lsp.CompletionList & {
+  /**
+   * Resolves documentation using the session that supplied this list.
+   * Pass the original completion item to preserve its `data`.
+   * Returns `null` if documentation is unavailable or the original session is no longer usable.
+   */
+  documentationResolver:
+    | ((ctx: RequestContext, item: lsp.CompletionItem) => Promise<string | lsp.MarkupContent | null>)
+    | null
+}
+
+export type { GetPropertiesOptions }
 
 export type PropertyRenamedEvent = {
   /** The target that owns the property. */
@@ -43,21 +55,21 @@ export interface ILSPClient {
     params: lsp.PrepareRenameParams
   ): Promise<lsp.PrepareRenameResult | null>
   textDocumentRename(ctx: RequestContext, params: lsp.RenameParams): Promise<lsp.WorkspaceEdit | null>
+  textDocumentCodeAction(
+    ctx: RequestContext,
+    params: lsp.CodeActionParams
+  ): Promise<(lsp.CodeAction | lsp.Command)[] | null>
   textDocumentFormatting(ctx: RequestContext, params: lsp.DocumentFormattingParams): Promise<lsp.TextEdit[] | null>
   textDocumentInlayHint(ctx: RequestContext, params: lsp.InlayHintParams): Promise<lsp.InlayHint[] | null>
   textDocumentDocumentLink(ctx: RequestContext, params: lsp.DocumentLinkParams): Promise<lsp.DocumentLink[] | null>
-  textDocumentCompletion(
-    ctx: RequestContext,
-    params: lsp.CompletionParams
-  ): Promise<lsp.CompletionList | lsp.CompletionItem[] | null>
   workspaceDiagnostic(
     ctx: RequestContext,
     params: lsp.WorkspaceDiagnosticParams
   ): Promise<lsp.WorkspaceDiagnosticReport>
   workspaceExecuteCommandXGoRenameResources(
     ctx: RequestContext,
-    ...params: Array<{ resource: { uri: string }; newName: string }>
-  ): Promise<lsp.WorkspaceEdit | null>
+    ...params: xgoRenameResources.Arguments
+  ): Promise<xgoRenameResources.Result>
 
   // -- Higher-level methods (wrapping document link + custom commands) --
   getDefinition(
@@ -66,8 +78,8 @@ export interface ILSPClient {
     position: Position
   ): Promise<DefinitionIdentifier | null>
   getResourceReferences(ctx: RequestContext, textDocument: TextDocumentIdentifier): Promise<ResourceReference[]>
-  getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<lsp.CompletionList>
+  getCompletionList(ctx: RequestContext, params: lsp.CompletionParams): Promise<LSPCompletionList>
   getInputSlots(ctx: RequestContext, textDocument: TextDocumentIdentifier): Promise<InputSlot[]>
-  getProperties(ctx: RequestContext, target: string): Promise<Property[]>
+  getProperties(ctx: RequestContext, target: string, options?: GetPropertiesOptions): Promise<Property[]>
   onPropertyRenamed(handler: (event: PropertyRenamedEvent) => void): Disposer
 }

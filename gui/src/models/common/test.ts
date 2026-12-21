@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import { shallowRef } from 'vue'
+import { ProjectType } from '@/apis/project'
 import Mutex from '@/utils/mutex'
 import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import { File, fromText, type Files } from '../common/file'
@@ -10,7 +11,9 @@ export function mockFile(name = 'mocked') {
 }
 
 export class MockProject implements IProject {
+  readonly type = ProjectType.Game
   mutex = new Mutex()
+  revision?: number
 
   private filesRef = shallowRef<Files>({})
   setFile(path: string, file: File): void {
@@ -24,10 +27,11 @@ export class MockProject implements IProject {
   ) {
     this.filesRef.value = files
   }
-  private getMetadata(): PartialMetadata {
+  get metadata(): Readonly<PartialMetadata> {
     return {
       owner: this.owner,
-      name: this.name
+      name: this.name,
+      revision: this.revision
     }
   }
   setMetadata = vi.fn((metadata: PartialMetadata): void => {
@@ -43,7 +47,7 @@ export class MockProject implements IProject {
   export = vi.fn(async (_signal?: AbortSignal): Promise<ProjectSerialized> => {
     void _signal
     return this.mutex.runExclusive(async () => {
-      return { metadata: this.getMetadata(), files: this.filesRef.value }
+      return { metadata: this.metadata, files: this.filesRef.value }
     })
   })
   load = vi.fn(async ({ metadata, files }: ProjectSerialized, _signal?: AbortSignal): Promise<void> => {

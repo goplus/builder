@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
 import * as userApis from '@/apis/user'
 import * as projectApis from '@/apis/project'
-import ProjectItem from '@/components/project/ProjectItem.vue'
+import ProjectItem from '@/components/project/game/ProjectItem.vue'
 
 describe('user profile', () => {
   setupPageTests()
@@ -39,10 +39,13 @@ describe('user profile', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Edit profile modal"]').exists()).toBe(false))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Alice the pilot'))
     expect(wrapper.text()).toContain('I make space games')
-    expect(userApis.updateSignedInUser).toHaveBeenCalledWith({
-      displayName: 'Alice the pilot',
-      description: 'I make space games'
-    })
+    expect(userApis.updateSignedInUser).toHaveBeenCalledWith(
+      {
+        displayName: 'Alice the pilot',
+        description: 'I make space games'
+      },
+      expect.any(AbortSignal)
+    )
   })
 
   it('follows a user, browses their paginated followers and unfollows them', async () => {

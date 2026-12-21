@@ -1,15 +1,27 @@
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { onTestFinished, vi } from 'vitest'
+import type * as lsp from 'vscode-languageserver-protocol'
+import {
+  XGoLanguageClient,
+  xgoPropertyRenamedNotification,
+  type Files,
+  type SupportedDirectImports
+} from '@xbuilder/spxls'
 import { serializeGoxMod, type ClassFramework } from '@/utils/xgo/gox-mod'
-import { XGoLanguageClient } from './spxls/client'
-import type { Files } from './spxls'
-import { xgoPropertyRenamedNotification } from './spxls/notifications'
 import type { MainMessage, WorkerMessage } from './worker'
 
 export async function startWorker(
   initialSources: Record<string, string>,
-  classFramework: ClassFramework | null = null
+  {
+    classFramework = null,
+    supportedDirectImports,
+    completionItemCapabilities = {}
+  }: {
+    classFramework?: ClassFramework | null
+    supportedDirectImports?: SupportedDirectImports
+    completionItemCapabilities?: lsp.CompletionClientCapabilities['completionItem']
+  } = {}
 ) {
   const incoming = new EventTarget()
   const outgoing = new EventTarget()
@@ -60,6 +72,7 @@ export async function startWorker(
   )
   send({
     type: 'initialize',
+    supportedDirectImports,
     classFrameworkConfig: serializeGoxMod({
       xgoVersion: null,
       projects: classFramework == null ? [] : [classFramework]
@@ -78,13 +91,16 @@ export async function startWorker(
   setFiles(initialSources)
 
   const request = <T>(method: string, params: object) => client.request<T>(method, params).response()
-  await request('initialize', {
+  const { capabilities } = await request<lsp.InitializeResult>('initialize', {
     processId: null,
     rootUri: 'file:///',
     capabilities: {
       textDocument: {
-        completion: { completionItem: { snippetSupport: true, documentationFormat: ['markdown'] } },
-        hover: { contentFormat: ['markdown'] }
+        completion: {
+          completionItem: { snippetSupport: true, documentationFormat: ['markdown'], ...completionItemCapabilities }
+        },
+        hover: { contentFormat: ['markdown'] },
+        codeAction: { codeActionLiteralSupport: { codeActionKind: { valueSet: ['quickfix'] } } }
       }
     }
   })
@@ -92,5 +108,5 @@ export async function startWorker(
   const command = <T>(command: string, params: object) =>
     request<T>('workspace/executeCommand', { command, arguments: [params] })
 
-  return { request, command, setFiles, propertyRenames }
+  return { request, command, setFiles, propertyRenames, capabilities }
 }

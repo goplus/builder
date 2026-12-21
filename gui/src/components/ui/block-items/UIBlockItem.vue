@@ -3,11 +3,18 @@
     :class="[
       'ui-block-item',
       active && 'ui-block-item-active',
+      loading && 'ui-block-item-loading',
       interactive && 'ui-block-item-interactive',
       droppable && `ui-block-item-droppable-${droppable}`,
       `ui-block-item-${size}`
     ]"
   >
+    <span
+      v-if="loading"
+      class="ui-block-item-loading-border"
+      role="status"
+      :aria-label="$t({ en: 'Loading', zh: '加载中' })"
+    ></span>
     <button
       v-if="interactive && buttonLabel != null"
       type="button"
@@ -20,7 +27,20 @@
   </div>
 </template>
 
+<script lang="ts">
+import { inject, type InjectionKey, type Ref } from 'vue'
+
+type BlockItemSize = 'medium' | 'large'
+const blockItemSizeKey: InjectionKey<Readonly<Ref<BlockItemSize>>> = Symbol('block-item-size')
+
+export function useBlockItemSize() {
+  return inject(blockItemSizeKey, null)
+}
+</script>
+
 <script setup lang="ts">
+import { provide, toRef } from 'vue'
+
 /**
  * State for UIBlockItem as a droppable target.
  * - `accept`: the item of current dragging is acceptable
@@ -28,24 +48,34 @@
  */
 export type DroppableState = 'accept' | 'over'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     active?: boolean
-    size?: 'medium' | 'large'
+    loading?: boolean
+    size?: BlockItemSize
     interactive?: boolean
     buttonLabel?: string | null
     droppable?: DroppableState | false
   }>(),
   {
+    loading: false,
     size: 'medium',
     interactive: true,
     buttonLabel: null,
     droppable: false
   }
 )
+
+provide(blockItemSizeKey, toRef(props, 'size'))
 </script>
 
 <style scoped>
+@property --ui-block-item-loading-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
 @layer components {
   .ui-block-item {
     box-sizing: border-box;
@@ -74,8 +104,28 @@ withDefaults(
     pointer-events: none;
   }
 
+  .ui-block-item-loading-border {
+    position: absolute;
+    inset: 0;
+    padding: 2px;
+    border-radius: inherit;
+    mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    pointer-events: none;
+    background: conic-gradient(
+      from var(--ui-block-item-loading-angle, 0deg) at 50% 50%,
+      var(--ui-color-primary-200) 100deg,
+      var(--ui-color-primary-main) 288deg,
+      var(--ui-color-primary-100) 324deg,
+      var(--ui-color-primary-200) 360deg
+    );
+    animation: ui-block-item-loading-progress 3s linear infinite;
+  }
+
   .ui-block-item.ui-block-item-medium {
-    --block-item-size: 88px;
+    --block-item-size: 72px;
   }
 
   .ui-block-item.ui-block-item-large {
@@ -113,14 +163,34 @@ withDefaults(
     border-color: var(--ui-color-grey-400);
   }
 
+  /* Loading ring replaces default/active/droppable-accept borders; droppable-over still wins on hover. */
+  .ui-block-item.ui-block-item-loading::before {
+    border: none;
+  }
+
   .ui-block-item.ui-block-item-droppable-over {
     animation: droppable-shaking 0.2s ease-in-out 2;
     background-color: var(--ui-color-primary-200);
   }
 
   .ui-block-item.ui-block-item-droppable-over::before {
-    border-width: 2px;
-    border-color: var(--ui-color-primary-main);
+    border: 2px solid var(--ui-color-primary-main);
+  }
+
+  .ui-block-item.ui-block-item-droppable-over .ui-block-item-loading-border {
+    display: none;
+  }
+}
+
+@keyframes ui-block-item-loading-progress {
+  to {
+    --ui-block-item-loading-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-block-item-loading-border {
+    animation: none;
   }
 }
 

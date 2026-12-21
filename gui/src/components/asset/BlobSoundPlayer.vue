@@ -6,7 +6,7 @@
 
 <script setup lang="ts">
 import { ref, watchEffect } from 'vue'
-import SoundPlayer from '../editor/stage/sound/SoundPlayer.vue'
+import SoundPlayer from '../editor/game/stage/sound/SoundPlayer.vue'
 
 const props = defineProps<{
   blob: Blob

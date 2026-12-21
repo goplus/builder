@@ -29,7 +29,7 @@ describe('updateProject', () => {
         name: 'demo'
       })
 
-    const saved = await updateProject('John', 'Demo', { displayName: 'Demo' })
+    const saved = await updateProject('John', 'Demo', { displayName: 'Demo', expectedRevision: 3 })
 
     expect(saved).toMatchObject({
       owner: 'john',
@@ -38,13 +38,14 @@ describe('updateProject', () => {
     expect(mockedPatch).toHaveBeenCalledTimes(2)
     expect(mockedPatch.mock.calls[0]![0]).toBe('/projects/John/Demo')
     expect(mockedPatch.mock.calls[1]![0]).toBe('/projects/john/demo')
+    expect(mockedPatch.mock.calls[1]![1]).toEqual({ displayName: 'Demo', expectedRevision: 3 })
   })
 
   it('should surface moved errors without canonical project route fields', async () => {
     const movedError = makeMovedException({ path: '/projects/john/demo' })
     mockedPatch.mockRejectedValueOnce(movedError)
 
-    await expect(updateProject('John', 'Demo', { displayName: 'Demo' })).rejects.toBe(movedError)
+    await expect(updateProject('John', 'Demo', { displayName: 'Demo', expectedRevision: 3 })).rejects.toBe(movedError)
 
     expect(mockedPatch).toHaveBeenCalledTimes(1)
   })
@@ -53,7 +54,7 @@ describe('updateProject', () => {
     const movedError = makeMovedException({ path: '/projects/john/demo', owner: '', name: 'demo' })
     mockedPatch.mockRejectedValueOnce(movedError)
 
-    await expect(updateProject('John', 'Demo', { displayName: 'Demo' })).rejects.toBe(movedError)
+    await expect(updateProject('John', 'Demo', { displayName: 'Demo', expectedRevision: 3 })).rejects.toBe(movedError)
 
     expect(mockedPatch).toHaveBeenCalledTimes(1)
   })
