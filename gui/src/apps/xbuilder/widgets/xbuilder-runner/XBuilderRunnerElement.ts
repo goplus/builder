@@ -22,7 +22,7 @@ export class XBuilderRunnerCommandError extends Error {
 
 function getDefaultFrameUrl() {
   // The frame page is served from the same origin as the widget script.
-  return new URL('/widgets/xbuilder-runner-frame.html', import.meta.url)
+  return new URL(/* @vite-ignore */ '/widgets/xbuilder-runner-frame.html', import.meta.url)
 }
 
 type Pending = {

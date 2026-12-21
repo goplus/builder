@@ -123,9 +123,17 @@ async function run() {
   await promise
 }
 
+/** Whether a stop is in progress. Stopping makes the game exit, which should not be reported as `exited`. */
+let stopping = false
+
 async function stop() {
   const r = await ensureRunner()
-  await r.stop()
+  stopping = true
+  try {
+    await r.stop()
+  } finally {
+    stopping = false
+  }
   exited.value = false
 }
 
@@ -151,7 +159,7 @@ function handleStop() {
 }
 
 function handleExit() {
-  exited.value = true
+  if (!stopping) exited.value = true
 }
 
 const bridge =

@@ -9,6 +9,7 @@ import browserslistToEsbuild from 'browserslist-to-esbuild'
 
 import { createAppHtmlEntryPlugin } from './build/vite-plugins/app-html-entry-plugin.js'
 import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plugin.js'
+import { createHtmlPublicPathPlugin } from './build/vite-plugins/html-public-path-plugin.js'
 import { getDefaultLang } from './build/lang.js'
 import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 
@@ -23,10 +24,14 @@ export default defineConfig(({ mode }) => {
 
   // Widget scripts are loaded by other sites with stable URLs, e.g. `/widgets/xbuilder-runner.js`.
   const widgetScripts = ['xbuilder-runner', 'xgo-code-editor']
+  // Widget pages are embedded by widget scripts, which locate them by public paths.
+  const widgetPages = {
+    'widgets/xbuilder-runner-frame.html': 'src/apps/xbuilder/widgets/xbuilder-runner/frame.html'
+  }
   const input: Record<string, string> = {
     main: resolve('index.html'),
     'xbuilder-runner': resolve('src/apps/xbuilder/widgets/xbuilder-runner/index.ts'),
-    'xbuilder-runner-frame': resolve('widgets/xbuilder-runner-frame.html'),
+    'xbuilder-runner-frame': resolve(widgetPages['widgets/xbuilder-runner-frame.html']),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
   if (mode === 'development') {
@@ -38,6 +43,7 @@ export default defineConfig(({ mode }) => {
     envDir: xbuilderEnvDir,
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
+      createHtmlPublicPathPlugin(widgetPages),
       vue(),
       tailwindcss(),
       ViteEjsPlugin({ defaultLang, pageMeta: pageMeta[defaultLang] }),
