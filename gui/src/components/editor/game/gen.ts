@@ -3,8 +3,10 @@ import { Disposable, mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
 import { AssetType } from '@/apis/asset'
+import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import {
   createTask,
+  Facing,
   isTerminalTaskStatus,
   subscribeTaskEvents,
   TaskEventType,
@@ -18,6 +20,7 @@ import {
 import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
 import type { File } from '@/models/common/file'
 import type { AssetGenModel } from '@/models/game/common/asset'
+import type { Backdrop } from '@/models/game/backdrop'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { Costume } from '@/models/game/costume'
@@ -31,6 +34,12 @@ import {
   type AnimationGenSubmitInput,
   type FramesConfig
 } from '@/models/game/gen/animation-gen'
+import {
+  composeImageEditInstruction,
+  ImageEdit,
+  type ImageEditComment,
+  type ImageEditKind
+} from '@/models/game/gen/image-edit'
 import {
   applyTaskEvent,
   cancelTaskBestEffort,
@@ -56,7 +65,15 @@ import type { SignedIn } from '@/stores/user'
 
 export type GenPos = { x: number; y: number }
 export type GenPosProvider<T extends AssetType> = (gen: AssetGenModel<T>) => Promise<GenPos | null>
+export type ImageEditSubmitInput = {
+  instruction: string
+  comments: ImageEditComment[]
+}
 type GenCommitRunner = (commit: () => void) => void | Promise<void>
+
+function editStartKey(kind: ImageEditKind, targetId: string) {
+  return `${kind}-edit:${targetId}`
+}
 
 function abortController(target: { controller: AbortController | null }, reason: Cancelled) {
   target.controller?.abort(reason)
@@ -245,10 +262,12 @@ type ActiveProjectGens = {
   activeGenIds: Set<string>
   costumeTaskIds: Set<string>
   animationTaskIds: Set<string>
+  backdropTaskIds: Set<string>
 }
 
 const generateCostumeActionName = { en: 'generate costume image', zh: '生成造型图片' }
 const generateVideoActionName = { en: 'generate animation video', zh: '生成动画视频' }
+const generateBackdropActionName = { en: 'generate backdrop image', zh: '生成背景图片' }
 
 async function uploadCostumeReferenceImage(
   sprite: Sprite | null,
@@ -301,6 +320,10 @@ export class GenState extends Disposable {
   private animationTasks = new GenTaskStore(TaskType.GenerateAnimationVideo, generateVideoActionName, ({ videoUrl }) =>
     createFileWithUniversalUrl(videoUrl)
   )
+  private backdropTasks = new GenTaskStore(TaskType.GenerateBackdrop, generateBackdropActionName, ({ imageUrls }) => {
+    if (imageUrls.length < 1) throw new Error('no backdrop image generated')
+    return createFileWithUniversalUrl(imageUrls[0])
+  })
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
 
@@ -339,6 +362,7 @@ export class GenState extends Disposable {
     const activeGenIds = new Set<string>()
     const costumeTaskIds = new Set<string>()
     const animationTaskIds = new Set<string>()
+    const backdropTaskIds = new Set<string>()
 
     const recordCostume = (gen: CostumeGen) => {
       activeGenIds.add(gen.id)
@@ -352,16 +376,26 @@ export class GenState extends Disposable {
     for (const sprite of this.project.sprites) {
       for (const gen of sprite.costumeGens) recordCostume(gen)
       for (const gen of sprite.animationGens) recordAnimation(gen)
+      for (const costume of sprite.costumes) activeGenIds.add(editStartKey('costume', costume.id))
+      for (const edit of sprite.costumeEdits) {
+        if (edit.currentTaskId != null) costumeTaskIds.add(edit.currentTaskId)
+      }
     }
     for (const spriteGen of this.project.spriteGens) {
       for (const gen of spriteGen.costumes) recordCostume(gen)
       for (const gen of spriteGen.animations) recordAnimation(gen)
     }
+    for (const backdrop of this.project.stage.backdrops) {
+      activeGenIds.add(editStartKey('backdrop', backdrop.id))
+    }
+    for (const edit of this.project.stage.backdropEdits) {
+      if (edit.currentTaskId != null) backdropTaskIds.add(edit.currentTaskId)
+    }
 
-    return { activeGenIds, costumeTaskIds, animationTaskIds }
+    return { activeGenIds, costumeTaskIds, animationTaskIds, backdropTaskIds }
   }
 
-  private syncActiveGens({ activeGenIds, costumeTaskIds, animationTaskIds }: ActiveProjectGens) {
+  private syncActiveGens({ activeGenIds, costumeTaskIds, animationTaskIds, backdropTaskIds }: ActiveProjectGens) {
     const pendingTaskIds = new Set<string>()
     for (const [genId, entry] of this.startingMap) {
       if (!activeGenIds.has(genId)) {
@@ -388,6 +422,11 @@ export class GenState extends Disposable {
       if (!pendingTaskIds.has(taskId)) this.animationTasks.ensure(taskId)
     }
     this.animationTasks.retainOnly(animationTaskIds)
+
+    for (const taskId of backdropTaskIds) {
+      if (!pendingTaskIds.has(taskId)) this.backdropTasks.ensure(taskId)
+    }
+    this.backdropTasks.retainOnly(backdropTaskIds)
   }
 
   private resetRuntimeState() {
@@ -402,6 +441,7 @@ export class GenState extends Disposable {
     this.finishingMap.clear()
     this.costumeTasks.clear()
     this.animationTasks.clear()
+    this.backdropTasks.clear()
   }
 
   private getTaskState(gen: CostumeGen | AnimationGen): PhaseState<File> {
@@ -488,24 +528,28 @@ export class GenState extends Disposable {
     gen.setResult(null)
   }
 
-  private async runStartGenerate<T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo>(
-    gen: CostumeGen | AnimationGen,
+  private async runStartTask<
+    T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.GenerateBackdrop
+  >(
+    key: string,
+    currentTaskId: string | null,
+    isCurrentFailed: () => boolean,
     store: GenTaskStore<T, File>,
     create: (signal: AbortSignal) => Promise<TaskData<T>>,
     commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
   ): Promise<{ completion: Promise<File> }> {
-    const prevStart = this.startingMap.get(gen.id)
+    const prevStart = this.startingMap.get(key)
     if (prevStart != null) {
       abortController(prevStart, new Cancelled('task replaced'))
-      this.startingMap.delete(gen.id)
+      this.startingMap.delete(key)
     }
-    const prevFinish = this.finishingMap.get(gen.id)
+    const prevFinish = this.finishingMap.get(key)
     if (prevFinish != null && prevFinish.phase.state.status !== 'running') {
       prevFinish.extractTask?.dispose()
-      this.finishingMap.delete(gen.id)
+      this.finishingMap.delete(key)
     }
-    if (gen.currentTaskId != null && store.getState(gen.currentTaskId).status === 'running') {
-      void store.cancel(gen.currentTaskId)
+    if (currentTaskId != null && store.getState(currentTaskId).status === 'running') {
+      void store.cancel(currentTaskId)
     }
 
     const controller = new AbortController()
@@ -514,9 +558,9 @@ export class GenState extends Disposable {
       controller,
       pendingTaskId: null
     }
-    this.startingMap.set(gen.id, entry)
+    this.startingMap.set(key, entry)
     const signal = mergeSignals(this.getSignal(), controller.signal)
-    const isCurrent = () => this.startingMap.get(gen.id) === entry
+    const isCurrent = () => this.startingMap.get(key) === entry
     const clearHandle = () => {
       if (isCurrent()) {
         entry.controller = null
@@ -538,14 +582,14 @@ export class GenState extends Disposable {
           return task
         })
       )) as TaskData<T>
-      const replaceCurrent = this.getTaskState(gen).status === 'failed'
+      const replaceCurrent = isCurrentFailed()
       await commit(createdTask.id, replaceCurrent)
       signal.throwIfAborted()
     } catch (err) {
       clearHandle()
       if (createdTask != null) await cancelTaskBestEffort(createdTask.id)
       if (isCurrent()) {
-        if (err instanceof Cancelled || signal.aborted) this.startingMap.delete(gen.id)
+        if (err instanceof Cancelled || signal.aborted) this.startingMap.delete(key)
         else if (entry.phase.state.status !== 'failed') entry.phase.fail(err)
       }
       if (err instanceof Cancelled) throw err
@@ -557,8 +601,24 @@ export class GenState extends Disposable {
 
     clearHandle()
     const completion = store.register(createdTask)
-    if (isCurrent()) this.startingMap.delete(gen.id)
+    if (isCurrent()) this.startingMap.delete(key)
     return { completion }
+  }
+
+  private runStartGenerate<T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo>(
+    gen: CostumeGen | AnimationGen,
+    store: GenTaskStore<T, File>,
+    create: (signal: AbortSignal) => Promise<TaskData<T>>,
+    commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
+  ): Promise<{ completion: Promise<File> }> {
+    return this.runStartTask(
+      gen.id,
+      gen.currentTaskId,
+      () => this.getTaskState(gen).status === 'failed',
+      store,
+      create,
+      commit
+    )
   }
 
   private startGenerateTask(
@@ -761,10 +821,234 @@ export class GenState extends Disposable {
     await Promise.all([mediaCancel, extractTask?.tryCancel()])
   }
 
+  private getEditStore(kind: ImageEditKind) {
+    return kind === 'costume' ? this.costumeTasks : this.backdropTasks
+  }
+
+  private getEditModel(kind: ImageEditKind, targetId: string): ImageEdit | null {
+    if (kind === 'backdrop') return this.project.stage.getBackdropEdit(targetId)
+    for (const sprite of this.project.sprites) {
+      const edit = sprite.getCostumeEdit(targetId)
+      if (edit != null) return edit
+    }
+    return null
+  }
+
+  private getEditTaskState(kind: ImageEditKind, targetId: string): PhaseState<File> {
+    const taskId = this.getEditModel(kind, targetId)?.currentTaskId ?? null
+    if (taskId == null) return initialPhaseState
+    return this.getEditStore(kind).getState(taskId)
+  }
+
+  private isEditStartFailed(kind: ImageEditKind, targetId: string) {
+    const state = this.startingMap.get(editStartKey(kind, targetId))?.phase.state
+    return state?.status === 'failed' && !(state.error instanceof Cancelled)
+  }
+
+  private getEditBaseImage(kind: ImageEditKind, targetId: string, originalImg: File): File {
+    const edit = this.getEditModel(kind, targetId)
+    if (edit == null || edit.versionIndex < 0) return originalImg
+    const store = this.getEditStore(kind)
+    const currentState = edit.currentTaskId != null ? store.getState(edit.currentTaskId) : initialPhaseState
+    if (currentState.status === 'finished') return currentState.result
+    // When retrying a failed version, base the retry on the last finished predecessor (or original).
+    if (currentState.status === 'failed') {
+      for (let i = edit.versionIndex - 1; i >= 0; i -= 1) {
+        const prevState = store.getState(edit.versions[i].taskId)
+        if (prevState.status === 'finished') return prevState.result
+      }
+    }
+    return originalImg
+  }
+
+  getEditState(kind: ImageEditKind, targetId: string): PhaseState<File> {
+    const startState = this.startingMap.get(editStartKey(kind, targetId))?.phase.state
+    if (startState != null) {
+      if (startState.status === 'running') return startState
+      if (startState.status === 'failed' && !(startState.error instanceof Cancelled)) return startState
+    }
+    return normalizePhaseState(this.getEditTaskState(kind, targetId))
+  }
+
+  getEditMedia(kind: ImageEditKind, targetId: string): File | null {
+    const state = this.getEditState(kind, targetId)
+    return state.status === 'finished' ? state.result : null
+  }
+
+  isEditBusy(kind: ImageEditKind, targetId: string): boolean {
+    return this.getEditState(kind, targetId).status === 'running'
+  }
+
+  canGoPreviousEditVersion(kind: ImageEditKind, targetId: string): boolean {
+    if (this.isEditBusy(kind, targetId)) return false
+    if (this.isEditStartFailed(kind, targetId)) return true
+    return this.getEditModel(kind, targetId)?.canGoPrevious ?? false
+  }
+
+  canGoNextEditVersion(kind: ImageEditKind, targetId: string): boolean {
+    if (this.isEditBusy(kind, targetId) || this.isEditStartFailed(kind, targetId)) return false
+    return this.getEditModel(kind, targetId)?.canGoNext ?? false
+  }
+
+  private clearEditStartState(kind: ImageEditKind, targetId: string) {
+    const key = editStartKey(kind, targetId)
+    const start = this.startingMap.get(key)
+    if (start != null) {
+      abortController(start, new Cancelled('task cancelled'))
+      this.startingMap.delete(key)
+    }
+  }
+
+  previousEditVersion(kind: ImageEditKind, targetId: string) {
+    if (!this.canGoPreviousEditVersion(kind, targetId)) return
+    if (this.isEditStartFailed(kind, targetId)) {
+      this.startingMap.delete(editStartKey(kind, targetId))
+      return
+    }
+    if (this.getEditModel(kind, targetId)?.previousVersion()) {
+      this.clearEditStartState(kind, targetId)
+    }
+  }
+
+  nextEditVersion(kind: ImageEditKind, targetId: string) {
+    if (!this.canGoNextEditVersion(kind, targetId)) return
+    if (this.getEditModel(kind, targetId)?.nextVersion()) {
+      this.clearEditStartState(kind, targetId)
+    }
+  }
+
+  private async startImageEdit<T extends TaskType.GenerateCostume | TaskType.GenerateBackdrop>(
+    kind: ImageEditKind,
+    targetId: string,
+    originalImg: File,
+    input: ImageEditSubmitInput,
+    store: GenTaskStore<T, File>,
+    create: (referenceImageUrl: string, description: string, signal: AbortSignal) => Promise<TaskData<T>>,
+    getOrCreateEdit: () => ImageEdit,
+    runCommit: GenCommitRunner
+  ) {
+    const description = composeImageEditInstruction(input.instruction, input.comments)
+    const baseImg = this.getEditBaseImage(kind, targetId, originalImg)
+    const { completion } = await this.runStartTask(
+      editStartKey(kind, targetId),
+      this.getEditModel(kind, targetId)?.currentTaskId ?? null,
+      () => this.getEditTaskState(kind, targetId).status === 'failed',
+      store,
+      async (signal) => {
+        const prepared = await prepareReferenceImageForAigc(baseImg, signal)
+        signal.throwIfAborted()
+        const referenceImageUrl = await saveFile(prepared, { signal })
+        signal.throwIfAborted()
+        return create(referenceImageUrl, description, signal)
+      },
+      (taskId, replaceCurrent) =>
+        runCommit(() => {
+          const edit = getOrCreateEdit()
+          edit.pushVersion({ taskId, instruction: input.instruction, comments: input.comments }, replaceCurrent)
+        })
+    )
+    completion.catch(() => {})
+  }
+
+  startCostumeEdit(
+    sprite: Sprite,
+    costume: Costume,
+    input: ImageEditSubmitInput,
+    runCommit: GenCommitRunner = (commit) => commit()
+  ) {
+    return this.startImageEdit(
+      'costume',
+      costume.id,
+      costume.img,
+      input,
+      this.costumeTasks,
+      (referenceImageUrl, description, signal) =>
+        createTask(
+          TaskType.GenerateCostume,
+          {
+            settings: {
+              name: costume.name,
+              description,
+              facing: Facing.Unspecified,
+              artStyle: ArtStyle.Unspecified,
+              perspective: Perspective.Unspecified,
+              referenceImageUrl
+            },
+            n: 1
+          },
+          signal
+        ),
+      () => {
+        let edit = sprite.getCostumeEdit(costume.id)
+        if (edit == null) {
+          edit = new ImageEdit(costume.id)
+          sprite.setCostumeEdit(edit)
+        }
+        return edit
+      },
+      runCommit
+    )
+  }
+
+  startBackdropEdit(
+    backdrop: Backdrop,
+    input: ImageEditSubmitInput,
+    runCommit: GenCommitRunner = (commit) => commit()
+  ) {
+    const stage = this.project.stage
+    return this.startImageEdit(
+      'backdrop',
+      backdrop.id,
+      backdrop.img,
+      input,
+      this.backdropTasks,
+      (referenceImageUrl, description, signal) =>
+        createTask(
+          TaskType.GenerateBackdrop,
+          {
+            settings: {
+              name: backdrop.name,
+              category: BackdropCategory.Unspecified,
+              description,
+              artStyle: ArtStyle.Unspecified,
+              perspective: Perspective.Unspecified,
+              referenceImageUrl
+            },
+            n: 1
+          },
+          signal
+        ),
+      () => {
+        let edit = stage.getBackdropEdit(backdrop.id)
+        if (edit == null) {
+          edit = new ImageEdit(backdrop.id)
+          stage.setBackdropEdit(edit)
+        }
+        return edit
+      },
+      runCommit
+    )
+  }
+
+  async cancelEdit(kind: ImageEditKind, targetId: string) {
+    const key = editStartKey(kind, targetId)
+    const start = this.startingMap.get(key)
+    const pendingTaskId = start?.pendingTaskId ?? null
+    if (start != null) {
+      this.startingMap.delete(key)
+      abortController(start, new Cancelled('task cancelled'))
+      start.pendingTaskId = null
+    }
+    const taskId = this.getEditModel(kind, targetId)?.currentTaskId ?? null
+    if (pendingTaskId != null) await cancelTaskBestEffort(pendingTaskId)
+    else if (taskId != null) await this.getEditStore(kind).cancel(taskId)
+  }
+
   async cancelSprite(sprite: Sprite) {
     await Promise.all([
       ...sprite.costumeGens.map((g) => this.cancel(g)),
-      ...sprite.animationGens.map((g) => this.cancel(g))
+      ...sprite.animationGens.map((g) => this.cancel(g)),
+      ...sprite.costumes.map((c) => this.cancelEdit('costume', c.id))
     ])
   }
 
