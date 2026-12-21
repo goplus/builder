@@ -18,7 +18,7 @@ withDefaults(
     <div class="flex min-w-0 items-center gap-3">
       <div
         class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl"
-        :class="tone === 'purple' ? 'bg-purple-200 text-purple-600' : 'bg-turquoise-200 text-turquoise-600'"
+        :class="tone === 'purple' ? 'bg-purple-300 text-purple-700' : 'bg-turquoise-300 text-turquoise-700'"
       >
         {{ initial }}
       </div>

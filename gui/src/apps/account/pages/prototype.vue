@@ -62,6 +62,7 @@ const profileCustomizationVisible = ref(false)
 const returnOutcome = ref<'allowed' | 'denied' | null>(null)
 const providerDialogVisible = ref(false)
 const providerDialogProvider = ref<ProviderName>('wechat')
+const simulatedAccountUsername = 'qq-04a48db3648af7a1'
 const permissions = ['查看你的账号资料', '修改你的账号资料'] as const
 type NavigationEntry = { screen: Screen; passwordMode: boolean }
 const navigationHistory = ref<NavigationEntry[]>([])
@@ -72,7 +73,9 @@ const creationForm = useForm({
 const accountName = computed(() =>
   currentAccount.value === 'rowan' ? creationForm.value.displayName.trim() : 'Jia Lin'
 )
-const username = computed(() => (currentAccount.value === 'rowan' ? creationForm.value.username.trim() : 'lin_jia'))
+const username = computed(() =>
+  currentAccount.value === 'rowan' ? creationForm.value.username.trim() : simulatedAccountUsername
+)
 const avatarInitial = computed(() => accountName.value.charAt(0).toUpperCase())
 const showSignInBrand = computed(() => screen.value === 'login')
 const showBack = computed(() => screen.value !== 'login' || passwordMode.value)
@@ -328,13 +331,15 @@ function resetDemo() {
           <UIForm v-else-if="screen === 'profile'" :form="creationForm" @submit="createAccount">
             <h2 class="m-0 mb-3 text-2xl font-semibold text-title">创建新账号</h2>
             <PrototypeIdentity
-              heading="未绑定的身份"
+              v-if="!profileCustomizationVisible"
+              heading="申请使用你的头像和昵称信息"
               :platform="providerNames[pendingProvider]"
               name="Rowan"
               initial="R"
               tone="purple"
             />
             <a
+              v-if="!profileCustomizationVisible"
               href="#"
               class="mt-2 inline-flex w-fit text-xs text-hint-2 no-underline hover:text-primary-600"
               @click.prevent="profileCustomizationVisible = !profileCustomizationVisible"
@@ -394,7 +399,7 @@ function resetDemo() {
               initial="R"
               tone="purple"
             />
-            <PrototypeIdentity heading="要绑定的账号" name="Jia Lin" username="lin_jia" initial="J" />
+            <PrototypeIdentity heading="要绑定的账号" name="Jia Lin" :username="simulatedAccountUsername" initial="J" />
             <UIFullWidthButton primary @click="confirmLink">绑定并登录</UIFullWidthButton>
           </div>
 

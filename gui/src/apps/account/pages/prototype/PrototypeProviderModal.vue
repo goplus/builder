@@ -84,7 +84,7 @@ watch(
                 J
               </span>
               <span>Jia Lin</span>
-              <span class="text-grey-800">@lin_jia</span>
+              <span class="text-grey-800">@qq-04a48db3648af7a1</span>
             </div>
           </div>
         </button>
