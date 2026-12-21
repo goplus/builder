@@ -79,6 +79,9 @@ describe('SoundGen', () => {
     await gen.enrichSound(project, 'zh')
     expect(gen.soundSettings.duration).toBe(30000)
 
+    // With an existing preset duration, an out-of-range enriched duration for the same
+    // category is ignored instead of snapping or clearing, keeping the preset intact.
+    gen.setSoundSettings({ category: SoundGenCategory.Effect, duration: 2000 })
     vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce({
       name: '异常时长',
       description: '超范围测试',
@@ -86,7 +89,7 @@ describe('SoundGen', () => {
       duration: 60000
     })
     await gen.enrichSound(project, 'zh')
-    expect(gen.soundSettings.duration).toBeNull()
+    expect(gen.soundSettings.duration).toBe(2000)
     gen.dispose()
   })
 

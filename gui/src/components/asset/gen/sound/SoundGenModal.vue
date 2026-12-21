@@ -30,8 +30,8 @@ const gen = useWatchResult(
 )
 
 const handleModalClose = useMessageHandle(
-  async (visible = false) => {
-    if (visible || soundGenRef.value?.isAdopting) return
+  async () => {
+    if (soundGenRef.value?.isAdopting) return
     if (gen.value?.hasUnsavedWork) {
       await confirm({
         title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
@@ -43,6 +43,7 @@ const handleModalClose = useMessageHandle(
       })
       if (soundGenRef.value?.isAdopting) return
     }
+    gen.value?.cancel()
     stopCurrentPlayer()
     emit('cancelled')
   },
@@ -62,7 +63,7 @@ const handleModalClose = useMessageHandle(
       <h2 class="text-xl text-title">
         {{ $t({ zh: '生成声音', en: 'Sound Generator' }) }}
       </h2>
-      <UIModalClose class="close" @click="handleModalClose.fn(false)" />
+      <UIModalClose class="close" @click="handleModalClose.fn()" />
     </header>
 
     <SoundGenComp

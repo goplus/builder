@@ -33,7 +33,7 @@ export const defaultSpeechVoice = SpeechVoice.GentleFemale
 export const defaultSpeechSpeed = 1
 
 export type SoundSettingsState = {
-  /** Suggested name produced by enrichment, or empty when not enriched. */
+  /** Suggested name produced by enrichment. Stays empty when not enriched, and is cleared when the user later edits `description`. */
   name: string
   /** Prompt describing the sound effect or background music. */
   description: string
@@ -55,7 +55,7 @@ export type SpeechSettingsState = {
 }
 
 export type SoundResultSnapshot = {
-  /** Enriched name captured at generation time, or empty if unenriched. */
+  /** Enriched name captured at generation time, or empty if unenriched or cleared by a later description edit. */
   name: string
   description: string
   category: SoundGenCategory

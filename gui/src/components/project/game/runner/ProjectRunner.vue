@@ -283,18 +283,6 @@ async function prepareAIInteraction(project: GameProject, reporter: ProgressRepo
   return description
 }
 
-const audioPlayerRegistered = registerPlayer(() => {
-  // For now we don't need to implement stop handler here because there's no chance for
-  // the user to activate another audio player when `ProjectRunner` visible.
-  // If you see this warning in console, you need to think what the proper behavior is.
-  console.warn('unexpected call')
-})
-
-watch(state, ({ type }) => {
-  if (type === 'running') audioPlayerRegistered.onStart()
-  else audioPlayerRegistered.onStopped()
-})
-
 let runPromise: Promise<unknown> | null = null
 let runCtrl: AbortController | null = null
 function getRunCtrl() {
@@ -306,6 +294,28 @@ function getRunCtrl() {
 
 onUnmounted(() => {
   runCtrl?.abort(new Cancelled('unmounted'))
+})
+
+async function stop() {
+  const promise = runPromise
+  runCtrl?.abort(new Cancelled('stop'))
+  if (promise != null) await promise.catch(() => {})
+
+  const iframeWindow = runnerIframeWindowRef.value
+  if (iframeWindow == null) return
+  await iframeWindow.stopGame()
+  state.value = { type: 'initial' }
+}
+
+const audioPlayerRegistered = registerPlayer(() => {
+  // `SoundGenModal` can be opened while the project is running inline (e.g. in `EditorPreview`),
+  // so another player may take over while the game is playing; stop the game then.
+  stop().catch((err) => capture(err, 'ProjectRunner stop on player takeover'))
+})
+
+watch(state, ({ type }) => {
+  if (type === 'running') audioPlayerRegistered.onStart()
+  else audioPlayerRegistered.onStopped()
 })
 
 async function runInternal(ctrl: AbortController) {
@@ -414,16 +424,7 @@ defineExpose({
       if (runPromise === promise) runPromise = null
     })
   },
-  async stop() {
-    const promise = runPromise
-    runCtrl?.abort(new Cancelled('stop'))
-    if (promise != null) await promise.catch(() => {})
-
-    const iframeWindow = runnerIframeWindowRef.value
-    if (iframeWindow == null) return
-    await iframeWindow.stopGame()
-    state.value = { type: 'initial' }
-  },
+  stop,
   async rerun() {
     await this.stop()
     return this.run()
