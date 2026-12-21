@@ -1,7 +1,7 @@
 # Model conventions
 
 Callers read model properties directly and edit model state through explicit methods.
-For example, read `project.courseCode` and call `project.setCourseCode(code)` to update it.
+For example, read `project.lessonCode` and call `project.setLessonCode(code)` to update it.
 Follow this convention in tests as well.
 
 - Document the role of public model APIs with concise JSDoc, especially fields with domain-specific meaning. Put the comment directly above the declaration and explain who uses the value, what it represents, or any behavior a caller needs to know. Keep internal storage details with the code that loads or exports the model. A field comment can also cover its straightforward setter.

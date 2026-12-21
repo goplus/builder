@@ -18,8 +18,8 @@ import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import type { UserCapabilities } from '@/apis/user'
-import * as courseSeriesApis from '@/apis/course-series'
-import type { CourseSeries as CourseSeriesData } from '@/apis/course-series'
+import * as courseApis from '@/apis/course'
+import type { Course } from '@/apis/course'
 import { cloudHelpers } from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import { initSignedIn } from '@/stores/user'
@@ -36,11 +36,11 @@ import Home from './community/home.vue'
 import Explore from './community/explore.vue'
 import Search from './community/search.vue'
 import Tutorials from './tutorials/index.vue'
-import CourseSeries from './tutorials/course-series.vue'
+import CoursePage from './tutorials/course.vue'
 import ProjectStart from './project/start.vue'
 import ProjectPlayground from './project/playground.vue'
 import CourseManagement from './course-management/index.vue'
-import CourseManagementSeries from './course-management/series.vue'
+import CourseManagementCourse from './course-management/course.vue'
 import User from './community/user/index.vue'
 import UserOverview from './community/user/overview.vue'
 import UserProjects from './community/user/projects.vue'
@@ -70,7 +70,7 @@ vi.mock('@/apis/asset', { spy: true })
 vi.mock('@/apis/project', { spy: true })
 vi.mock('@/apis/user', { spy: true })
 vi.mock('@/apis/project-release', { spy: true })
-vi.mock('@/apis/course-series', { spy: true })
+vi.mock('@/apis/course', { spy: true })
 vi.mock('@/apis/copilot', { spy: true })
 vi.mock('@/apis/admin/account', { spy: true })
 vi.mock('@/apis/admin/audit', { spy: true })
@@ -185,14 +185,14 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
     {
       path: '/course-management',
       component: CourseManagement,
-      children: [{ path: ':courseSeriesIdInput', component: CourseManagementSeries, props: true }]
+      children: [{ path: ':courseIdInput', component: CourseManagementCourse, props: true }]
     },
     {
       path: '/admin/feedback/:feedbackID/project-snapshot/:inEditorPath*',
       component: AdminFeedbackProjectSnapshot,
       props: true
     },
-    { path: '/course-series/:courseSeriesIdInput', component: CourseSeries, props: true },
+    { path: '/tutorials/courses/:courseIdInput', component: CoursePage, props: true },
     { path: '/project/:ownerInput/:nameInput/start', component: ProjectStart, props: true },
     {
       path: '/project/:ownerInput/:nameInput/playground/:inPlaygroundPath*',
@@ -349,22 +349,22 @@ export function setupPageTests() {
     vi.mocked(projectApis.listUserPublicProjects).mockResolvedValue({ data: [makeProject('First flight')], total: 1 })
     vi.mocked(projectApis.listUserLikedProjects).mockResolvedValue({ data: [makeProject('Moon landing')], total: 1 })
     vi.mocked(projectApis.listProjects).mockResolvedValue({ data: [makeProject('Space game')], total: 1 })
-    const series: CourseSeriesData = {
+    const course: Course = {
       id: 'space',
       owner: 'alice',
       kind: 'guided',
       title: 'Space adventures',
       description: 'Build your first space game',
       thumbnail: '',
-      courses: ['alice/project-first-flight', 'alice/project-landing'],
+      lessons: ['alice/project-first-flight', 'alice/project-landing'],
       units: [],
       order: 1,
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z'
     }
-    vi.mocked(courseSeriesApis.listCourseSeries).mockResolvedValue({ total: 1, data: [series] })
-    vi.mocked(courseSeriesApis.getCourseSeries).mockResolvedValue(series)
-    vi.mocked(courseSeriesApis.listAllCourseSeriesCourses).mockResolvedValue([
+    vi.mocked(courseApis.listCourses).mockResolvedValue({ total: 1, data: [course] })
+    vi.mocked(courseApis.getCourse).mockResolvedValue(course)
+    vi.mocked(courseApis.listAllCourseLessons).mockResolvedValue([
       {
         ...makeProject('project-first-flight'),
         id: 'first-flight',

@@ -1,40 +1,40 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import type { CourseSeries } from '@/apis/course-series'
+import type { Course } from '@/apis/course'
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 
 /**
- * A unit of a course series as learners see it. A series not divided into units is seen as one unit without a title,
+ * A unit of a course as learners see it. A course not divided into units is seen as one unit without a title,
  * for which no tab or heading is shown.
  */
-export type SeriesUnit = {
+export type VisibleCourseUnit = {
   id: string | null
   title: string | null
-  courses: string[]
+  lessons: string[]
 }
 
-/** The units learners see, in order: those without courses are left out. */
-export function getSeriesUnits(series: CourseSeries): SeriesUnit[] {
-  if (series.units.length === 0) return [{ id: null, title: null, courses: series.courses }]
-  return series.units.filter((unit) => unit.courses.length > 0)
+/** The units learners see, in order: those without lessons are left out. */
+export function getCourseUnits(course: Course): VisibleCourseUnit[] {
+  if (course.units.length === 0) return [{ id: null, title: null, lessons: course.lessons }]
+  return course.units.filter((unit) => unit.lessons.length > 0)
 }
 
-/** Resolves unit members to accessible projects, retaining their sequence in the series project list. */
-export function resolveSeriesUnits(series: CourseSeries, courses: ProjectData[]) {
-  const coursesByFullName = new Map(
-    courses.map((course, index) => {
-      const fullName = stringifyProjectFullName(course.owner, course.name)
-      return [fullName, { course, fullName, sequence: index + 1 }]
+/** Resolves unit members to accessible projects, retaining their sequence in the course project list. */
+export function resolveCourseUnits(course: Course, lessons: ProjectData[]) {
+  const lessonsByFullName = new Map(
+    lessons.map((lesson, index) => {
+      const fullName = stringifyProjectFullName(lesson.owner, lesson.name)
+      return [fullName, { lesson, fullName, sequence: index + 1 }]
     })
   )
-  return getSeriesUnits(series).map((unit) => ({
+  return getCourseUnits(course).map((unit) => ({
     ...unit,
-    courses: unit.courses.flatMap((name) => coursesByFullName.get(name) ?? [])
+    lessons: unit.lessons.flatMap((name) => lessonsByFullName.get(name) ?? [])
   }))
 }
 
-/** The index of the unit holding the course, or -1 if none does. */
-export function findUnitIndexOfCourse(units: SeriesUnit[], courseFullName: string) {
-  return units.findIndex((unit) => unit.courses.includes(courseFullName))
+/** The index of the unit holding the lesson, or -1 if none does. */
+export function findUnitIndexOfLesson(units: VisibleCourseUnit[], lessonFullName: string) {
+  return units.findIndex((unit) => unit.lessons.includes(lessonFullName))
 }
 
 const chineseDigits = '零一二三四五六七八九'

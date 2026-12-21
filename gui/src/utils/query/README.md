@@ -28,7 +28,7 @@ Ordinary and cached queries support these `QueryMode` values:
 - `BlockingRefresh`: clear data/error and enter loading while awaiting a new result, including paused cached requests. Failure ends loading with null data and an error.
 - `Snapshot`: retain the first valid success, including null/falsy data, until explicit refetch. Refetch clears the result and error and starts loading again. Snapshots also reset when their key changes. Ordinary snapshots without a key do not distinguish input identity changes; use a new instance or explicit refetch.
 
-Ordinary queries also accept an optional `queryKey` array or reactive source, for example `{ queryKey: () => [seriesID.value], mode: QueryMode.Snapshot }`. Keys are compared by value using the same hash as cached queries. A changed key cancels the previous read, clears data/error and enters loading in every mode. With a key, ordinary reactive reads in `queryFn` are not collected; the key supplies its explicit inputs. This identifies the result only; ordinary queries still do not cache or share requests. Omitting the key preserves dependency-driven behavior, including identity-agnostic snapshots.
+Ordinary queries also accept an optional `queryKey` array or reactive source, for example `{ queryKey: () => [courseID.value], mode: QueryMode.Snapshot }`. Keys are compared by value using the same hash as cached queries. A changed key cancels the previous read, clears data/error and enters loading in every mode. With a key, ordinary reactive reads in `queryFn` are not collected; the key supplies its explicit inputs. This identifies the result only; ordinary queries still do not cache or share requests. Omitting the key preserves dependency-driven behavior, including identity-agnostic snapshots.
 
 `composeQuery` can combine blocking child queries under a background or snapshot parent. The parent publishes a result only after all required children complete. Related cache entries must be invalidated together by store writes; this provides a coherent client result, not a server transaction snapshot.
 
@@ -63,7 +63,7 @@ Changing the key starts a new read. Explicit `refetch()` in snapshot mode immedi
 
 Use `backgroundRefresh` for continuous displays and mutation-driven state, and snapshot for initialization that must remain stable until the key changes or the consumer explicitly rereads. Background refresh keeps the current result available while a new result is fetched. All modes return reactive query state.
 
-Business store hooks accept an options object, for example `useSeries(seriesID, { mode: QueryMode.Snapshot })`. Omitting the options or mode uses `backgroundRefresh` behavior.
+Business store hooks accept an options object, for example `useCourse(courseID, { mode: QueryMode.Snapshot })`. Omitting the options or mode uses `backgroundRefresh` behavior.
 
 ## Paged queries
 

@@ -5,7 +5,7 @@ import * as copilotApis from '@/apis/copilot'
 import * as projectApis from '@/apis/project'
 import { ProjectType } from '@/apis/project'
 
-describe('course start', () => {
+describe('lesson start', () => {
   setupPageTests()
 
   it('starts Guided at the released entrypoint and supplies the released prompt to Copilot', async () => {
@@ -39,7 +39,7 @@ describe('course start', () => {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
 
-    const { router, wrapper } = await mountPages('/project/alice/project-first-flight/start?series=space')
+    const { router, wrapper } = await mountPages('/project/alice/project-first-flight/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/editor/alice/sample/sprites'))
     await vi.waitFor(() => expect(wrapper.text()).toContain('Welcome to the stage.'), { timeout: 4000 })
     expect(copilotApis.generateCopilotMessage).toHaveBeenCalledWith(
@@ -52,7 +52,7 @@ describe('course start', () => {
     )
   })
 
-  it('starts Guided Copilot on the current page when the course has no entrypoint', async () => {
+  it('starts Guided Copilot on the current page when the lesson has no entrypoint', async () => {
     await signIn()
     const project = { ...makeProject('project-first-flight'), type: ProjectType.GuidedLesson }
     vi.mocked(projectApis.getProject).mockResolvedValue({
@@ -65,15 +65,15 @@ describe('course start', () => {
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
-    const start = '/project/alice/project-first-flight/start?series=space'
+    const start = '/project/alice/project-first-flight/start?course=space'
     const { router } = await mountPages(start)
     await vi.waitFor(() => expect(copilotApis.generateCopilotMessage).toHaveBeenCalled())
     expect(router.currentRoute.value.fullPath).toBe(start)
   })
 
-  it('stores the current Guided project address and series when starting from an old link', async () => {
+  it('stores the current Guided project address and course when starting from an old link', async () => {
     await signIn()
-    const course = {
+    const lesson = {
       ...makeProject('project-first-flight'),
       id: 'first-flight',
       type: ProjectType.GuidedLesson,
@@ -82,30 +82,30 @@ describe('course start', () => {
         'prompt.md': 'data:text/plain,Try%20Builder'
       }
     }
-    vi.mocked(projectApis.getProject).mockResolvedValue(course)
+    vi.mocked(projectApis.getProject).mockResolvedValue(lesson)
     vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
       yield { type: 'done', data: { finishReason: 'stop' } }
     })
-    const { router } = await mountPages('/project/alice/old-name/start?series=space')
+    const { router } = await mountPages('/project/alice/old-name/start?course=space')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/explore'))
-    const stored = JSON.parse(sessionStorage.getItem('builder-guided-course-project')!)
-    expect(stored.__value__).toEqual({ owner: 'alice', name: course.name, seriesID: 'space' })
+    const stored = JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!)
+    expect(stored.__value__).toEqual({ owner: 'alice', name: lesson.name, courseID: 'space' })
   })
 
-  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a resolved project outside the series: %s', async (name) => {
+  it.each(['other', 'PROJECT-FIRST-FLIGHT'])('rejects a resolved project outside the course: %s', async (name) => {
     await signIn()
-    const path = `/project/alice/${name}/start?series=space`
+    const path = `/project/alice/${name}/start?course=space`
     const { router, wrapper } = await mountPages(path)
-    await vi.waitFor(() => expect(wrapper.text()).toContain('This course does not belong to the selected series.'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('This lesson does not belong to the selected course.'))
     expect(router.currentRoute.value.fullPath).toBe(path)
     expect(copilotApis.generateCopilotMessage).not.toHaveBeenCalled()
   })
 
-  it('requires a series before loading the project', async () => {
+  it('requires a course before loading the project', async () => {
     await signIn()
     const path = '/project/alice/project-first-flight/start'
     const { router, wrapper } = await mountPages(path)
-    await vi.waitFor(() => expect(wrapper.text()).toContain('open this course from its course series'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('open this lesson from its course'))
     expect(router.currentRoute.value.fullPath).toBe(path)
     expect(projectApis.getProject).not.toHaveBeenCalled()
   })

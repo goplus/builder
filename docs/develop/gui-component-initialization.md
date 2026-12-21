@@ -29,4 +29,4 @@ Bind the child's state prop to the state query. Mount the child while the combin
 
 Keep domain events for actions such as completing or restarting a course. A learning session can finish initialization and still fail later during script execution. Its restart action can have a different meaning from retrying a failed editor dependency.
 
-See the [query API](../../gui/src/utils/query/README.md) and the [embedded Game editor host](../../gui/src/components/editor/playground-course/project/SpxProjectEditorHost.vue).
+See the [query API](../../gui/src/utils/query/README.md) and the [embedded Game editor host](../../gui/src/components/editor/playground-lesson/project/SpxProjectEditorHost.vue).

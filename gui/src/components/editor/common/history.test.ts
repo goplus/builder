@@ -40,13 +40,13 @@ function makeProject() {
 }
 
 describe('History', () => {
-  it.each([GuidedLessonProject, PlaygroundLessonProject])('restores course edits with %s', async (Model) => {
+  it.each([GuidedLessonProject, PlaygroundLessonProject])('restores lesson edits with %s', async (Model) => {
     const project = new Model()
     const history = new History(project)
-    const read = () => (project instanceof GuidedLessonProject ? project.prompt : project.courseCode)
+    const read = () => (project instanceof GuidedLessonProject ? project.prompt : project.lessonCode)
     await history.doAction(actionUpdateCode, () => {
       if (project instanceof GuidedLessonProject) project.setPrompt('updated')
-      else project.setCourseCode('updated')
+      else project.setLessonCode('updated')
     })
     await history.undo()
     expect(read()).toBe('')

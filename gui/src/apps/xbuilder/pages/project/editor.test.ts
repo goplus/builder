@@ -585,7 +585,7 @@ describe('editor', () => {
     await vi.waitFor(() => expect(project.sounds.map((sound) => sound.name)).toEqual(['Beep']))
   })
 
-  it('respects simple mode and read-only debugging in a Playground course’s embedded SPX editor', async () => {
+  it('respects simple mode and read-only debugging in a Playground lesson’s embedded SPX editor', async () => {
     await signIn()
     const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '', copilotContext: '' }
     vi.mocked(getProject).mockResolvedValue({
@@ -593,7 +593,7 @@ describe('editor', () => {
       type: ProjectType.PlaygroundLesson,
       files: {
         'index.json': 'data:application/json,' + encodeURIComponent(JSON.stringify(config)),
-        'main_course.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
+        'main_lesson.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
         'practice/assets/index.json': 'data:application/json,%7B%7D'
       }
     })

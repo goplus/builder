@@ -149,7 +149,7 @@ describe('Editing', () => {
     vi.useRealTimers()
   })
 
-  it.each([GuidedLessonProject, PlaygroundLessonProject])('autosaves course model %s', async (Model) => {
+  it.each([GuidedLessonProject, PlaygroundLessonProject])('autosaves lesson model %s', async (Model) => {
     const project = new Model()
     project.setMetadata({ owner: 'teacher', name: 'lesson' })
     const localCacheHelper = makeLocalCache()
@@ -157,7 +157,7 @@ describe('Editing', () => {
     const editing = makeEditing({ project, localCacheHelper, cloudHelpers })
     editing.startEditing()
     if (project.type === ProjectType.GuidedLesson) project.setPrompt('Updated prompt')
-    else project.setCourseCode('onStart => {}')
+    else project.setLessonCode('onStart => {}')
     await flushPromises()
     expect(editing.dirty).toBe(true)
     await vi.advanceTimersByTimeAsync(autoSaveToCloudDelay)

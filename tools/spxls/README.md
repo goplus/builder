@@ -5,7 +5,7 @@ The directory and artifact names are historical: the same WASM server serves SPX
 workspaces. Classfile registration is supplied per server instance by the caller.
 
 The application-specific part is the package-data archive: it bundles the SPX SDK and engine, the AI and run state
-extensions, and the Tutorial SDK. The archive is shared by every workspace, so course programs also see the run state
+extensions, and the Tutorial SDK. The archive is shared by every workspace, so lesson programs also see the run state
 extension, though only the game runtime (`../ispx`) can run it. Standard language features for another class framework
 require its package data and classfile registration. Framework-specific semantics may require an upstream adapter. The
 upstream server includes an SPX semantic adapter, activated only when the workspace registers the SPX framework.
@@ -40,5 +40,5 @@ pnpm install --frozen-lockfile
 ./build-wasm.sh
 pnpm run type-check
 pnpm exec vitest --run src/components/xgo-code-editor/lsp/worker.test.ts \
-  src/components/editor/game/spx-code-editor/lsp/worker.test.ts src/components/editor/playground-course/lsp.test.ts
+  src/components/editor/game/spx-code-editor/lsp/worker.test.ts src/components/editor/playground-lesson/lsp.test.ts
 ```

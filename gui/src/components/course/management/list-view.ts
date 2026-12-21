@@ -1,5 +1,5 @@
 /**
- * Finding things in long lists of course series or courses: matching a search, sorting, and dividing a sorted list
+ * Finding things in long lists of course or courses: matching a search, sorting, and dividing a sorted list
  * into the sections a side index jumps between.
  */
 

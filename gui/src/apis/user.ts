@@ -39,7 +39,7 @@ export type UserCapabilities = {
   canManageAuthorization: boolean
   /** Whether user can manage asset library */
   canManageAssets: boolean
-  /** Whether user can manage courses and course series */
+  /** Whether user can manage courses */
   canManageCourses: boolean
   /** Whether user can manage feedback */
   canManageFeedback: boolean

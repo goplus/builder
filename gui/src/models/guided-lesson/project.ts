@@ -10,12 +10,12 @@ const configFilePath = 'index.json'
 const promptFilePath = 'prompt.md'
 
 const rawGuidedLessonConfigSchema = z.object({
-  /** XBuilder route opened when the learner starts the course. */
+  /** XBuilder route opened when the learner starts the lesson. */
   entrypoint: z.string()
 })
 type RawGuidedLessonConfig = z.infer<typeof rawGuidedLessonConfigSchema>
 
-/** A course in which Copilot guides the learner from an author-selected starting page. */
+/** A lesson in which Copilot guides the learner from an author-selected starting page. */
 export class GuidedLessonProject extends Disposable implements IProject {
   readonly type = ProjectType.GuidedLesson
   readonly mutex = new Mutex()
@@ -42,13 +42,13 @@ export class GuidedLessonProject extends Disposable implements IProject {
     Object.assign(this.metadata, metadata)
   }
 
-  /** XBuilder route opened when the learner starts the course. */
+  /** XBuilder route opened when the learner starts the lesson. */
   entrypoint = ''
   setEntrypoint(entrypoint: string) {
     this.entrypoint = entrypoint
   }
 
-  /** Author-written Markdown instructions for the Copilot guiding this course. */
+  /** Author-written Markdown instructions for the Copilot guiding this lesson. */
   prompt = ''
   setPrompt(prompt: string) {
     this.prompt = prompt
@@ -71,7 +71,7 @@ export class GuidedLessonProject extends Disposable implements IProject {
     const index = files[configFilePath]
     const promptFile = files[promptFilePath]
     if (index == null || promptFile == null)
-      throw new Error(`Guided course requires ${configFilePath} and ${promptFilePath}`)
+      throw new Error(`Guided lesson requires ${configFilePath} and ${promptFilePath}`)
     const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
     const { entrypoint } = rawGuidedLessonConfigSchema.parse(config)
     signal?.throwIfAborted()

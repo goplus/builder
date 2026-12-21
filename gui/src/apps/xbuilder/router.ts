@@ -2,7 +2,7 @@ import type { App } from 'vue'
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import { stringifyProjectFullName, type ExploreOrder } from '@/apis/project'
-import type { CourseIdentifier } from '@/components/tutorials/tutorial'
+import type { LessonIdentifier } from '@/components/tutorials/tutorial'
 import { searchKeywordQueryParamName } from './pages/community/search.vue'
 
 export function getProjectEditorRoute(ownerName: string, projectName: string, publish = false) {
@@ -40,30 +40,30 @@ export function getExploreRoute(order?: ExploreOrder) {
   return order == null ? '/explore' : `/explore?o=${encodeURIComponent(order)}`
 }
 
-export function getCoursePlaygroundRoute({ owner, name, seriesID }: CourseIdentifier) {
+export function getLessonPlaygroundRoute({ owner, name, courseID }: LessonIdentifier) {
   const route = `${getProjectPageRoute(owner, name)}/playground`
-  return `${route}?series=${encodeURIComponent(seriesID)}`
+  return `${route}?course=${encodeURIComponent(courseID)}`
 }
 
-export function getCourseStartRoute({ owner, name, seriesID }: CourseIdentifier) {
+export function getLessonStartRoute({ owner, name, courseID }: LessonIdentifier) {
   const route = `${getProjectPageRoute(owner, name)}/start`
-  return `${route}?series=${encodeURIComponent(seriesID)}`
+  return `${route}?course=${encodeURIComponent(courseID)}`
 }
 
-export function getCourseEditorRoute({ owner, name, seriesID }: ProjectIdentifier & { seriesID?: string }) {
-  return { path: getProjectEditorRoute(owner, name), query: seriesID == null ? {} : { series: seriesID } }
+export function getLessonEditorRoute({ owner, name, courseID }: ProjectIdentifier & { courseID?: string }) {
+  return { path: getProjectEditorRoute(owner, name), query: courseID == null ? {} : { course: courseID } }
 }
 
-/** Optionally locate a course within the series page after its data loads. */
-export function getCourseSeriesPageRoute(seriesID: string, course: ProjectIdentifier | null = null) {
-  const route = `/course-series/${encodeURIComponent(seriesID)}`
-  return course == null ? route : `${route}#course-${stringifyProjectFullName(course.owner, course.name)}`
+/** Optionally locate a lesson on its course page after its data loads. */
+export function getCoursePageRoute(courseID: string, lesson: ProjectIdentifier | null = null) {
+  const route = `/tutorials/courses/${encodeURIComponent(courseID)}`
+  return lesson == null ? route : `${route}#lesson-${stringifyProjectFullName(lesson.owner, lesson.name)}`
 }
 
-/** Course management, at the series of `courseSeriesID` or at the list of series when it is omitted. */
-export function getCourseManagementRoute(courseSeriesID?: string) {
-  if (courseSeriesID == null) return '/course-management'
-  return `/course-management/${encodeURIComponent(courseSeriesID)}`
+/** Course management, at the given course or the course list when no ID is given. */
+export function getCourseManagementRoute(courseID?: string) {
+  if (courseID == null) return '/course-management'
+  return `/course-management/${encodeURIComponent(courseID)}`
 }
 
 export const homePageName = 'home'
@@ -153,11 +153,11 @@ const routes: Array<RouteRecordRaw> = [
     children: [
       {
         path: '',
-        component: () => import('./pages/course-management/series-list.vue')
+        component: () => import('./pages/course-management/course-list.vue')
       },
       {
-        path: ':courseSeriesIdInput',
-        component: () => import('./pages/course-management/series.vue'),
+        path: ':courseIdInput',
+        component: () => import('./pages/course-management/course.vue'),
         props: true
       }
     ]
@@ -173,8 +173,8 @@ const routes: Array<RouteRecordRaw> = [
     props: true
   },
   {
-    path: '/course-series/:courseSeriesIdInput',
-    component: () => import('./pages/tutorials/course-series.vue'),
+    path: '/tutorials/courses/:courseIdInput',
+    component: () => import('./pages/tutorials/course.vue'),
     props: true
   },
   {

@@ -7,16 +7,12 @@ import { path2PathSegments, useRouteQueryParamStr, useScopedRouterWithPathParam 
 import { usePageTitle } from '@/utils/utils'
 import { cloudHelpers } from '@/models/common/cloud'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
-import { useSeries } from '@/stores/course-series'
+import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
-import {
-  assertCourseInSeries,
-  getNextSeriesCourse,
-  requireCourseSeries
-} from '@/components/tutorials/series-navigation'
-import CoursePlayground from '@/components/tutorials/playground/CoursePlayground.vue'
-import CoursePlaygroundCompletionModal from '@/components/tutorials/playground/CoursePlaygroundCompletionModal.vue'
-import type { PlaygroundCourseCompletion } from '@/components/tutorials/playground/program'
+import { assertLessonInCourse, getNextLesson, requireCourse } from '@/components/tutorials/lesson-navigation'
+import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
+import LessonPlaygroundCompletionModal from '@/components/tutorials/playground/LessonPlaygroundCompletionModal.vue'
+import type { PlaygroundLessonCompletion } from '@/components/tutorials/playground/program'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import { useModal } from '@/components/ui'
 
@@ -27,10 +23,10 @@ const props = defineProps<{
 }>()
 
 const tutorial = useTutorial()
-const seriesID = useRouteQueryParamStr('series', '')
+const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
-const seriesQuery = useSeries(() => seriesID.value || null, { mode: QueryMode.Snapshot })
-const openCompletion = useModal(CoursePlaygroundCompletionModal)
+const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
+const openCompletion = useModal(LessonPlaygroundCompletionModal)
 const inPlaygroundRouter = useScopedRouterWithPathParam('inPlaygroundPath', () => props.inPlaygroundPath)
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
@@ -39,12 +35,12 @@ const sessionQuery = useQueryV2({
       await signedIn.signIn()
       throw new Cancelled('redirected to sign in')
     }
-    const courseInput = { owner: props.ownerInput, name: props.nameInput }
-    const series = requireCourseSeries(await composeQuery(ctx, seriesQuery))
+    const lessonInput = { owner: props.ownerInput, name: props.nameInput }
+    const course = requireCourse(await composeQuery(ctx, courseQuery))
     reporter.startAutoReport(1000, { signal })
-    const serialized = await cloudHelpers.load(courseInput.owner, courseInput.name, true, signal)
+    const serialized = await cloudHelpers.load(lessonInput.owner, lessonInput.name, true, signal)
     signal.throwIfAborted()
-    assertCourseInSeries(series, serialized.metadata)
+    assertLessonInCourse(course, serialized.metadata)
 
     const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
@@ -56,66 +52,66 @@ const sessionQuery = useQueryV2({
     }
 
     signal.throwIfAborted()
-    const course = serialized.metadata
-    const identity = { owner: course.owner, name: course.name, seriesID: series.id }
-    tutorial.notifyPlaygroundCourseStarted(identity)
-    signal.addEventListener('abort', () => tutorial.notifyPlaygroundCourseEnded(identity), { once: true })
+    const lesson = serialized.metadata
+    const identity = { owner: lesson.owner, name: lesson.name, courseID: course.id }
+    tutorial.notifyPlaygroundLessonStarted(identity)
+    signal.addEventListener('abort', () => tutorial.notifyPlaygroundLessonEnded(identity), { once: true })
     reporter.report(1)
-    return { course, identity, project, series }
+    return { lesson, identity, project, course }
   },
-  failureSummaryMessage: { en: 'Failed to start course', zh: '启动课程失败' }
+  failureSummaryMessage: { en: 'Failed to start lesson', zh: '无法开始这节课' }
 })
 
 const session = sessionQuery.data
 const projectQueryRet = { ...sessionQuery, data: computed(() => session.value?.project ?? null) }
 usePageTitle(() => {
-  const title = session.value?.course.displayName
-  const page = { en: 'Course', zh: '课程' }
+  const title = session.value?.lesson.displayName
+  const page = { en: 'Lesson', zh: '学习' }
   return title == null ? page : [{ en: title, zh: title }, page]
 })
 
 function handleProgressed() {
-  if (session.value != null) tutorial.notifyPlaygroundCourseProgressed(session.value.identity)
+  if (session.value != null) tutorial.notifyPlaygroundLessonProgressed(session.value.identity)
 }
 
 const { fn: handleRestart } = useMessageHandle(
   async () => {
     const current = session.value
-    if (current != null) await tutorial.startCourse(current.identity)
+    if (current != null) await tutorial.startLesson(current.identity)
   },
-  { en: 'Failed to restart course', zh: '重新开始课程失败' }
+  { en: 'Failed to restart lesson', zh: '重新开始这节课失败' }
 )
 
 const { fn: handleCompleted } = useMessageHandle(
-  async ({ feedback }: PlaygroundCourseCompletion) => {
+  async ({ feedback }: PlaygroundLessonCompletion) => {
     const completed = session.value
     if (completed == null) return
-    tutorial.notifyPlaygroundCourseCompleted(completed.identity)
-    const nextCourse = getNextSeriesCourse(completed.series, completed.course)
+    tutorial.notifyPlaygroundLessonCompleted(completed.identity)
+    const nextLesson = getNextLesson(completed.course, completed.lesson)
     const action = await openCompletion(
       {
-        course: completed.project,
-        hasNextCourse: nextCourse != null,
+        lesson: completed.project,
+        hasNextLesson: nextLesson != null,
         feedback,
-        exitLabel: { en: 'Back to course series', zh: '返回系列课程' }
+        exitLabel: { en: 'Back to course', zh: '返回课程' }
       },
       { signal: completed.project.getSignal() }
     )
     if (completed.project.isDisposed) return
-    if (action === 'retry') await tutorial.startCourse(completed.identity)
-    if (action === 'next' && nextCourse != null) await tutorial.startCourse(nextCourse)
-    if (action === 'exit') await tutorial.endCurrentCourse()
+    if (action === 'retry') await tutorial.startLesson(completed.identity)
+    if (action === 'next' && nextLesson != null) await tutorial.startLesson(nextLesson)
+    if (action === 'exit') await tutorial.endCurrentLesson()
   },
-  { en: 'Failed to handle course completion', zh: '处理课程完成失败' }
+  { en: 'Failed to handle lesson completion', zh: '处理这节课完成失败' }
 )
 </script>
 
 <template>
-  <CoursePlayground
+  <LessonPlayground
     :project-query-ret="projectQueryRet"
     :router="inPlaygroundRouter"
-    @course-progressed="handleProgressed"
-    @course-completed="handleCompleted"
-    @course-restart="handleRestart"
+    @lesson-progressed="handleProgressed"
+    @lesson-completed="handleCompleted"
+    @lesson-restart="handleRestart"
   />
 </template>

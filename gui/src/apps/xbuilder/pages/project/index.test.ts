@@ -16,9 +16,9 @@ describe('community project', () => {
     let finishComponent!: () => void
     const componentReady = new Promise<void>((resolve) => (finishComponent = resolve))
     const loadingComponent = vi.fn(() => componentReady)
-    vi.doMock('@/components/project/guided-course/GuidedCourseDetails.vue', async (importOriginal) => {
+    vi.doMock('@/components/project/guided-lesson/GuidedLessonProjectDetails.vue', async (importOriginal) => {
       await loadingComponent()
-      return importOriginal<typeof import('@/components/project/guided-course/GuidedCourseDetails.vue')>()
+      return importOriginal<typeof import('@/components/project/guided-lesson/GuidedLessonProjectDetails.vue')>()
     })
 
     try {
@@ -37,7 +37,7 @@ describe('community project', () => {
       expect(wrapper.find(loading).exists()).toBe(false)
     } finally {
       finishComponent()
-      vi.doUnmock('@/components/project/guided-course/GuidedCourseDetails.vue')
+      vi.doUnmock('@/components/project/guided-lesson/GuidedLessonProjectDetails.vue')
     }
   })
 

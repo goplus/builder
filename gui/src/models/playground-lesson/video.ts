@@ -36,13 +36,13 @@ export class Video {
   /** Editor identity preserved when the resource is renamed. */
   id: string
 
-  /** Owning course, or null while the resource is detached. */
+  /** Owning lesson, or null while the resource is detached. */
   _project: PlaygroundLessonProject | null = null
   setProject(project: PlaygroundLessonProject | null) {
     this._project = project
   }
 
-  /** Unique name for this video within the course’s video collection. */
+  /** Unique name for this video within the lesson’s video collection. */
   name: string
   setName(name: string) {
     const error = validateVideoName(name, this._project)

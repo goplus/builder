@@ -1,33 +1,33 @@
 import { describe, expect, it } from 'vitest'
 
-import type { CourseSeries } from '@/apis/course-series'
-import { findUnitIndexOfCourse, getSeriesUnits, getUnitHeading, getUnitLabel, toChineseNumeral } from './units'
+import type { Course } from '@/apis/course'
+import { findUnitIndexOfLesson, getCourseUnits, getUnitHeading, getUnitLabel, toChineseNumeral } from './units'
 
-function makeSeries(courses: string[], units: CourseSeries['units'] = []) {
-  return { id: '39', courses, units } as CourseSeries
+function makeCourse(lessons: string[], units: Course['units'] = []) {
+  return { id: '39', lessons, units } as Course
 }
 
-describe('series units as learners see them', () => {
-  it('sees a series not divided into units as one untitled unit', () => {
-    expect(getSeriesUnits(makeSeries(['curator/a', 'curator/b']))).toEqual([
-      { id: null, title: null, courses: ['curator/a', 'curator/b'] }
+describe('course units as learners see them', () => {
+  it('sees a course not divided into units as one untitled unit', () => {
+    expect(getCourseUnits(makeCourse(['curator/a', 'curator/b']))).toEqual([
+      { id: null, title: null, lessons: ['curator/a', 'curator/b'] }
     ])
   })
 
-  it('leaves out units without courses', () => {
-    const series = makeSeries(
+  it('leaves out units without lessons', () => {
+    const course = makeCourse(
       ['curator/a', 'curator/b'],
       [
-        { id: 'u1', title: 'Unit 1', courses: ['curator/a'] },
-        { id: 'u2', title: 'Unit 2', courses: [] },
-        { id: 'u3', title: 'Unit 3', courses: ['curator/b'] }
+        { id: 'u1', title: 'Unit 1', lessons: ['curator/a'] },
+        { id: 'u2', title: 'Unit 2', lessons: [] },
+        { id: 'u3', title: 'Unit 3', lessons: ['curator/b'] }
       ]
     )
-    const units = getSeriesUnits(series)
+    const units = getCourseUnits(course)
     expect(units.map((unit) => unit.id)).toEqual(['u1', 'u3'])
     expect(units.map((unit) => unit.title)).toEqual(['Unit 1', 'Unit 3'])
-    expect(findUnitIndexOfCourse(units, 'curator/b')).toBe(1)
-    expect(findUnitIndexOfCourse(units, 'curator/x')).toBe(-1)
+    expect(findUnitIndexOfLesson(units, 'curator/b')).toBe(1)
+    expect(findUnitIndexOfLesson(units, 'curator/x')).toBe(-1)
   })
 
   it('numbers units in Chinese', () => {

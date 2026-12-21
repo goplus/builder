@@ -10,17 +10,17 @@ import (
 
 // pendingEventLimit is the capacity of the dispatch queue. Callbacks release
 // the execution token while waiting on a waiting capability, so the dispatcher
-// keeps draining the queue and a healthy Course stays far below this limit.
-// Hitting it means the Course program really is out of control — a run looping
+// keeps draining the queue and a healthy Lesson stays far below this limit.
+// Hitting it means the Lesson program really is out of control — a run looping
 // forever without yielding, leaving the dispatcher waiting for its yielded
 // signal. That must be reported to the host rather than dropped silently: what
-// gets dropped may be the very judging signal the Course waits for, which is
+// gets dropped may be the very judging signal the Lesson waits for, which is
 // the hardest kind of failure to diagnose.
 const pendingEventLimit = 1024
 
 // eventDeliverer decodes one raw payload and starts the runs for it, on the
 // dispatcher goroutine.
-type eventDeliverer func(p *courseProgram, payload json.RawMessage) error
+type eventDeliverer func(p *lessonProgram, payload json.RawMessage) error
 
 // eventDeliverers holds the decoding and starting logic for every event in
 // the contract. Its key set is exactly the set of event names the framework
@@ -28,23 +28,23 @@ type eventDeliverer func(p *courseProgram, payload json.RawMessage) error
 // against the contract.
 //
 // Registering all of them is a hard requirement: the host does not know what
-// the Course subscribed to, and should not need to. An event the Course did
+// the Lesson subscribed to, and should not need to. An event the Lesson did
 // not subscribe to has no callback to start and is simply abandoned, which
 // matches the author's intuition.
 var eventDeliverers = map[string]eventDeliverer{
-	"editor.runtime.start": decodeThen("editor.runtime.start", func(p *courseProgram, _ struct{}) error {
+	"editor.runtime.start": decodeThen("editor.runtime.start", func(p *lessonProgram, _ struct{}) error {
 		startRuns(p, p.handlerSnapshot().runtimeStart, struct{}{})
 		return nil
 	}),
-	"editor.runtime.exit": decodeThen("editor.runtime.exit", func(p *courseProgram, event runtimeExitEvent) error {
+	"editor.runtime.exit": decodeThen("editor.runtime.exit", func(p *lessonProgram, event runtimeExitEvent) error {
 		startRuns(p, p.handlerSnapshot().runtimeExit, event.Code)
 		return nil
 	}),
-	"editor.runtime.log": decodeThen("editor.runtime.log", func(p *courseProgram, event runtimeLogEvent) error {
+	"editor.runtime.log": decodeThen("editor.runtime.log", func(p *lessonProgram, event runtimeLogEvent) error {
 		startRuns(p, p.handlerSnapshot().runtimeLog, event.Log)
 		return nil
 	}),
-	"copilot.roundComplete": decodeThen("copilot.roundComplete", func(p *courseProgram, round CopilotRound) error {
+	"copilot.roundComplete": decodeThen("copilot.roundComplete", func(p *lessonProgram, round CopilotRound) error {
 		startRuns(p, p.handlerSnapshot().copilotRound, round)
 		return nil
 	}),
@@ -59,7 +59,7 @@ type runtimeExitEvent struct {
 // runtimeLogEvent is the {log} payload of editor.runtime.log in the contract.
 // The contract restricts this channel to kind=log output; error output does
 // not enter the judging channel. The Tutorial module filters before
-// dispatching, and the framework hands the Course whatever it receives.
+// dispatching, and the framework hands the Lesson whatever it receives.
 type runtimeLogEvent struct {
 	Log string `json:"log"`
 }
@@ -67,8 +67,8 @@ type runtimeLogEvent struct {
 // decodeThen lets the four events share one decoding path, with T as each
 // one's payload type. An empty payload, or "null" as editor.runtime.start
 // sends, skips decoding and uses the zero value.
-func decodeThen[T any](name string, deliver func(*courseProgram, T) error) eventDeliverer {
-	return func(p *courseProgram, payload json.RawMessage) error {
+func decodeThen[T any](name string, deliver func(*lessonProgram, T) error) eventDeliverer {
+	return func(p *lessonProgram, payload json.RawMessage) error {
 		var event T
 		if len(payload) > 0 {
 			if err := json.Unmarshal(payload, &event); err != nil {
@@ -83,17 +83,17 @@ func decodeThen[T any](name string, deliver func(*courseProgram, T) error) event
 //
 // The handlers are registered with the executor during package
 // initialization: this package is compiled natively into xgoexec.wasm, so init
-// runs before any Course program is built or run. Once the host's run()
+// runs before any Lesson program is built or run. Once the host's run()
 // resolves, something is therefore always there to receive a dispatch — and
 // the executor's run() resolves the moment the interpreter goroutine starts,
-// well before the Course program registers any callback. Dispatches landing in
+// well before the Lesson program registers any callback. Dispatches landing in
 // that window must be neither lost nor reordered: they sit in the same queue
 // as later ones and the dispatcher goroutine handles them in arrival order
-// once the Course program is ready.
+// once the Lesson program is ready.
 //
 // The executor's own registry is process-level (that is the executor's bridge,
-// not our state): each Course runs in its own Worker/WASM instance and an
-// instance runs a single Course; several programs in one process only happen
+// not our state): each Lesson runs in its own Worker/WASM instance and an
+// instance runs a single Lesson; several programs in one process only happen
 // in tests.
 var events = &eventRegistry{}
 
@@ -105,7 +105,7 @@ func init() {
 	}
 }
 
-// eventRegistry records the current Course program and owns the single
+// eventRegistry records the current Lesson program and owns the single
 // dispatch queue.
 //
 // A dispatch from the host only enqueues, so the host goroutine returns
@@ -119,7 +119,7 @@ func init() {
 // scheduling_invariants_test.go enforces that with a call allowlist.
 type eventRegistry struct {
 	registryMu sync.Mutex
-	program    *courseProgram
+	program    *lessonProgram
 	pending    []pendingEvent
 	// wake signals "there is new work" to the current program's dispatcher.
 	// It is cap-1 and sent to without blocking: it only means "take a look at
@@ -135,7 +135,7 @@ type pendingEvent struct {
 	payload json.RawMessage
 }
 
-// attach makes p the current program. Only XGot_Course_Main calls it, before
+// attach makes p the current program. Only XGot_Lesson_Main calls it, before
 // MainEntry.
 //
 // With no program in the process yet, the queue holds events buffered before
@@ -143,7 +143,7 @@ type pendingEvent struct {
 // programs in one process, which only happens in tests — the queue holds
 // events the previous program never got to, which belong to it rather than to
 // p, so they are dropped.
-func (r *eventRegistry) attach(p *courseProgram) {
+func (r *eventRegistry) attach(p *lessonProgram) {
 	r.registryMu.Lock()
 	defer r.registryMu.Unlock()
 	if r.program != nil {
@@ -176,7 +176,7 @@ func (r *eventRegistry) dispatch(name string, deliver eventDeliverer, payload js
 	return nil
 }
 
-func (r *eventRegistry) current() *courseProgram {
+func (r *eventRegistry) current() *lessonProgram {
 	r.registryMu.Lock()
 	defer r.registryMu.Unlock()
 	return r.program
@@ -188,7 +188,7 @@ func (r *eventRegistry) enqueue(name string, deliver eventDeliverer, payload jso
 	r.registryMu.Lock()
 	defer r.registryMu.Unlock()
 	if len(r.pending) >= pendingEventLimit {
-		return nil, fmt.Errorf("course event queue is full: the course program is not consuming events")
+		return nil, fmt.Errorf("lesson event queue is full: the lesson program is not consuming events")
 	}
 	// The payload comes from the executor's bridge; copy it rather than
 	// assuming it stays valid after this call returns.
@@ -197,15 +197,15 @@ func (r *eventRegistry) enqueue(name string, deliver eventDeliverer, payload jso
 }
 
 // goLive starts p's dispatcher goroutine: handle the queued events in arrival
-// order until the Course reaches its terminal state or p is replaced by
+// order until the Lesson reaches its terminal state or p is replaced by
 // another program, which only happens in tests running several programs in one
-// process. Only Course.Start calls it, after starting the course-start runs,
+// process. Only Lesson.Start calls it, after starting the lesson-start runs,
 // so those always precede the runs of any host event.
 //
 // A failed delivery — a payload that will not decode — is recorded as fatal:
-// that is a host bug, and swallowing it would just make the Course look
+// that is a host bug, and swallowing it would just make the Lesson look
 // unresponsive.
-func (r *eventRegistry) goLive(p *courseProgram) {
+func (r *eventRegistry) goLive(p *lessonProgram) {
 	if !p.admitRun() {
 		return
 	}
@@ -233,7 +233,7 @@ func (r *eventRegistry) goLive(p *courseProgram) {
 
 // takePending takes the whole queue under the lock, along with p's wake
 // channel; ok is false once p has been replaced by another program.
-func (r *eventRegistry) takePending(p *courseProgram) (batch []pendingEvent, wake chan struct{}, ok bool) {
+func (r *eventRegistry) takePending(p *lessonProgram) (batch []pendingEvent, wake chan struct{}, ok bool) {
 	r.registryMu.Lock()
 	defer r.registryMu.Unlock()
 	if r.program != p {

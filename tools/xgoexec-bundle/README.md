@@ -1,7 +1,7 @@
 # XGo Executor bundle
 
 Run `./build.sh` to generate the Tutorial framework exports, build
-`xgoexec.wasm`, and generate `xgoexec-imports.json` for the Course Editor.
+`xgoexec.wasm`, and generate `xgoexec-imports.json` for the Lesson Editor.
 This step uses Node.js through Go's WASM runner.
 
 To inspect the import paths in an existing build, run:

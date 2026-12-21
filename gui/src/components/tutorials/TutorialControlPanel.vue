@@ -7,22 +7,22 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
-import { useSeriesWithCourses } from '@/stores/course-series'
+import { useCourseWithLessons } from '@/stores/course'
 import { EditingMode } from '@/components/editor/common/editing'
 import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
-import { getCourseEditorRoute, getCourseManagementRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
-import { useTutorial, type CourseIdentifier } from './tutorial'
-import TutorialStatusCourseRow from './TutorialStatusCourseRow.vue'
-import { getUnitHeading, resolveSeriesUnits } from './units'
+import { getLessonEditorRoute, getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
+import { useTutorial, type LessonIdentifier } from './tutorial'
+import TutorialStatusLessonRow from './TutorialStatusLessonRow.vue'
+import { getUnitHeading, resolveCourseUnits } from './units'
 
 const props = withDefaults(
   defineProps<{
-    /** The course the author is editing; when omitted, use the current learning session. */
-    editingCourse?: (CourseIdentifier & { canManageSeries?: boolean }) | null
+    /** The lesson the author is editing; when omitted, use the current learning session. */
+    editingLesson?: (LessonIdentifier & { canManageCourse?: boolean }) | null
   }>(),
-  { editingCourse: null }
+  { editingLesson: null }
 )
 
 const router = useRouter()
@@ -31,45 +31,45 @@ const dropdown = useDropdown()
 const editorCtxRef = useEditorCtxRef()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
-const activeCourse = computed(() => props.editingCourse ?? tutorial.currentCourse)
-const activeCourseFullName = computed(() =>
-  activeCourse.value == null ? null : stringifyProjectFullName(activeCourse.value.owner, activeCourse.value.name)
+const activeLesson = computed(() => props.editingLesson ?? tutorial.currentLesson)
+const activeLessonFullName = computed(() =>
+  activeLesson.value == null ? null : stringifyProjectFullName(activeLesson.value.owner, activeLesson.value.name)
 )
-const activeCourseState = computed(() => (props.editingCourse != null ? null : tutorial.currentCourse?.state ?? null))
-const seriesWithCoursesQuery = useSeriesWithCourses(() => activeCourse.value?.seriesID ?? null)
-const courseSeries = computed(() => seriesWithCoursesQuery.data.value?.series ?? null)
-const heading = computed(() => courseSeries.value?.title)
+const activeLessonState = computed(() => (props.editingLesson != null ? null : tutorial.currentLesson?.state ?? null))
+const courseWithLessonsQuery = useCourseWithLessons(() => activeLesson.value?.courseID ?? null)
+const course = computed(() => courseWithLessonsQuery.data.value?.course ?? null)
+const heading = computed(() => course.value?.title)
 const courseGroups = computed(() => {
-  const data = seriesWithCoursesQuery.data.value
-  return data?.series == null ? [] : resolveSeriesUnits(data.series, data.courses)
+  const data = courseWithLessonsQuery.data.value
+  return data?.course == null ? [] : resolveCourseUnits(data.course, data.lessons)
 })
-const courseRows = useTemplateRef<InstanceType<typeof TutorialStatusCourseRow>[]>('courseRows')
+const lessonRows = useTemplateRef<InstanceType<typeof TutorialStatusLessonRow>[]>('lessonRows')
 const signal = getCleanupSignal(onBeforeUnmount)
 
-// The dropdown remounts the panel on each opening; wait for the course rows to render.
+// The dropdown remounts the panel on each opening; wait for the lesson rows to render.
 onMounted(async () => {
   try {
-    const fullName = activeCourseFullName.value
+    const fullName = activeLessonFullName.value
     if (fullName == null) return
-    const row = await untilNotNull(() => courseRows.value?.find((row) => row.courseFullName === fullName), signal)
+    const row = await untilNotNull(() => lessonRows.value?.find((row) => row.lessonFullName === fullName), signal)
     if (!signal.aborted) row.scrollIntoView()
   } catch (error) {
     if (!(error instanceof Cancelled)) throw error
   }
 })
 
-async function confirmCourseAction(
+async function confirmLessonAction(
   action: LocaleMessage,
   {
     content = {
-      en: 'The current course learning state will be discarded. Continue?',
-      zh: '当前课程的学习状态将被丢弃，确认继续吗？'
+      en: 'The current lesson learning state will be discarded. Continue?',
+      zh: '这节课的学习状态将被丢弃，确认继续吗？'
     },
     leavingPage = false
   }: { content?: LocaleMessage; leavingPage?: boolean } = {}
 ) {
   // Without this confirmation, the editor still asks before leaving its effect-free edits.
-  if (tutorial.isCurrentCourseInInitialState()) return true
+  if (tutorial.isCurrentLessonInInitialState()) return true
   const confirmed = await confirm({
     title: t(action),
     content: t(content)
@@ -79,95 +79,90 @@ async function confirmCourseAction(
 }
 
 function resetEditorDirtyBeforeLeaving() {
-  if (tutorial.currentCourse?.kind !== 'guided') return
+  if (tutorial.currentLesson?.kind !== 'guided') return
   const editing = editorCtxRef.value?.state.editing
-  // Edits to an effect-free project opened for a Guided Course are part of its learning state.
+  // Edits to an effect-free project opened for a Guided lesson are part of its learning state.
   // Once the learner confirms discarding that state, reset dirty to skip the editor's route-leave confirmation.
   if (editing?.mode === EditingMode.EffectFree) editing.resetDirty()
 }
 
-const { fn: handleExitCourse } = useMessageHandle(
+const { fn: handleExitLesson } = useMessageHandle(
   async () => {
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
-    if (!(await confirmCourseAction({ en: 'Exit course', zh: '退出课程' }))) return
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
+    if (!(await confirmLessonAction({ en: 'Exit lesson', zh: '退出这节课' }))) return
     dropdown?.setVisible(false)
-    await tutorial.endCurrentCourse()
+    await tutorial.endCurrentLesson()
   },
-  { en: 'Failed to exit course', zh: '退出课程失败' }
+  { en: 'Failed to exit lesson', zh: '退出这节课失败' }
 )
 
-const { fn: handleReturnSeries } = useMessageHandle(
+const { fn: handleReturnToCourse } = useMessageHandle(
   async () => {
-    if (props.editingCourse != null) {
+    if (props.editingLesson != null) {
       dropdown?.setVisible(false)
-      const { seriesID, canManageSeries } = props.editingCourse
-      await router.push(
-        canManageSeries === false ? getCourseSeriesPageRoute(seriesID) : getCourseManagementRoute(seriesID)
-      )
+      const { courseID, canManageCourse } = props.editingLesson
+      await router.push(canManageCourse === false ? getCoursePageRoute(courseID) : getCourseManagementRoute(courseID))
       return
     }
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
-    const confirmed = await confirmCourseAction(
-      { en: 'Back to series courses', zh: '返回系列课程' },
-      { leavingPage: true }
-    )
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
+    const confirmed = await confirmLessonAction({ en: 'Back to course', zh: '返回课程' }, { leavingPage: true })
     if (!confirmed) return
-    const seriesRoute = getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse)
+    const courseRoute = getCoursePageRoute(currentLesson.courseID, currentLesson)
     dropdown?.setVisible(false)
-    if (router.currentRoute.value.fullPath !== seriesRoute) {
-      const failure = await router.push(seriesRoute)
+    if (router.currentRoute.value.fullPath !== courseRoute) {
+      const failure = await router.push(courseRoute)
       if (isNavigationFailure(failure)) return
     }
-    await tutorial.endCurrentCourse()
+    await tutorial.endCurrentLesson()
   },
-  { en: 'Failed to return to series courses', zh: '返回系列课程失败' }
+  { en: 'Failed to return to the course', zh: '返回课程失败' }
 )
 
-const { fn: handleSelectCourse } = useMessageHandle(
-  async (course: ProjectData) => {
-    if (stringifyProjectFullName(course.owner, course.name) === activeCourseFullName.value) return
-    if (props.editingCourse != null) {
+const { fn: handleSelectLesson } = useMessageHandle(
+  async (lesson: ProjectData) => {
+    if (stringifyProjectFullName(lesson.owner, lesson.name) === activeLessonFullName.value) return
+    if (props.editingLesson != null) {
       dropdown?.setVisible(false)
-      // The Course Editor route guard handles unsaved work before changing the editing session.
+      // The Lesson Editor route guard handles unsaved work before changing the editing session.
       await router.push(
-        getCourseEditorRoute({ owner: course.owner, name: course.name, seriesID: props.editingCourse.seriesID })
+        getLessonEditorRoute({ owner: lesson.owner, name: lesson.name, courseID: props.editingLesson.courseID })
       )
       return
     }
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
-    const confirmed = await confirmCourseAction(
-      { en: `Start course ${course.displayName}`, zh: `开始课程 ${course.displayName}` },
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
+    const confirmed = await confirmLessonAction(
+      { en: `Start lesson ${lesson.displayName}`, zh: `开始上课 ${lesson.displayName}` },
       { leavingPage: true }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse({ owner: course.owner, name: course.name, seriesID: currentCourse.seriesID })
+    await tutorial.startLesson({ owner: lesson.owner, name: lesson.name, courseID: currentLesson.courseID })
   },
-  { en: 'Failed to open course', zh: '打开课程失败' }
+  { en: 'Failed to open lesson', zh: '打开这节课失败' }
 )
 
-const { fn: handleRestartCourse } = useMessageHandle(
+const { fn: handleRestartLesson } = useMessageHandle(
   async () => {
-    const currentCourse = tutorial.currentCourse
-    if (currentCourse == null) return
-    const confirmed = await confirmCourseAction(
-      { en: 'Restart course', zh: '重新开始课程' },
+    const currentLesson = tutorial.currentLesson
+    if (currentLesson == null) return
+    const confirmed = await confirmLessonAction(
+      { en: 'Restart lesson', zh: '重新开始这节课' },
       {
         content: {
-          en: 'The current course learning state will be reset. Continue?',
-          zh: '当前课程的学习状态将被重置，确认继续吗？'
+          en: 'The current lesson learning state will be reset. Continue?',
+          zh: '这节课的学习状态将被重置，确认继续吗？'
         },
         leavingPage: true
       }
     )
     if (!confirmed) return
     dropdown?.setVisible(false)
-    await tutorial.startCourse(currentCourse)
+    await tutorial.startLesson(currentLesson)
   },
-  { en: 'Failed to restart course', zh: '重新开始课程失败' }
+  { en: 'Failed to restart lesson', zh: '重新开始这节课失败' }
 )
 </script>
 
@@ -176,46 +171,46 @@ const { fn: handleRestartCourse } = useMessageHandle(
     <header class="flex flex-none items-center justify-between py-1 pl-2 pr-1">
       <span
         class="min-w-0 truncate pr-2 text-base font-medium text-text"
-        :class="{ 'max-w-60': editingCourse != null }"
+        :class="{ 'max-w-60': editingLesson != null }"
         :title="heading"
       >
         {{ heading }}
       </span>
       <UIButton
-        v-if="editingCourse == null"
-        v-radar="{ name: 'exit-course-button', desc: 'Click to exit the current course' }"
+        v-if="editingLesson == null"
+        v-radar="{ name: 'exit-lesson-button', desc: 'Click to exit the current lesson' }"
         class="flex-none"
         type="secondary"
         size="small"
-        @click="handleExitCourse"
+        @click="handleExitLesson"
       >
-        {{ $t({ en: 'Exit course', zh: '退出课程' }) }}
+        {{ $t({ en: 'Exit lesson', zh: '退出这节课' }) }}
       </UIButton>
     </header>
 
     <div class="mx-2 my-1 h-px flex-none bg-dividing-line-2"></div>
 
     <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-1">
-      <UILoading v-if="seriesWithCoursesQuery.isLoading.value" class="h-24" />
-      <UIError v-else-if="seriesWithCoursesQuery.error.value != null" :retry="seriesWithCoursesQuery.refetch">
-        {{ $t(seriesWithCoursesQuery.error.value.userMessage) }}
+      <UILoading v-if="courseWithLessonsQuery.isLoading.value" class="h-24" />
+      <UIError v-else-if="courseWithLessonsQuery.error.value != null" :retry="courseWithLessonsQuery.refetch">
+        {{ $t(courseWithLessonsQuery.error.value.userMessage) }}
       </UIError>
       <template v-for="(group, index) in courseGroups" v-else :key="index">
         <h3 v-if="group.title != null" class="m-0 flex-none truncate px-1 py-2 text-base font-medium text-text">
           {{ $t(getUnitHeading(index, group.title)) }}
         </h3>
         <ul class="flex flex-none flex-col gap-2">
-          <TutorialStatusCourseRow
-            v-for="{ course, fullName, sequence } in group.courses"
+          <TutorialStatusLessonRow
+            v-for="{ lesson, fullName, sequence } in group.lessons"
             :key="fullName"
-            ref="courseRows"
-            :course="course"
+            ref="lessonRows"
+            :lesson="lesson"
             :sequence="sequence"
-            :active="fullName === activeCourseFullName"
-            :state="fullName === activeCourseFullName ? activeCourseState : null"
-            :editing="editingCourse != null"
-            @select="handleSelectCourse(course)"
-            @restart="handleRestartCourse"
+            :active="fullName === activeLessonFullName"
+            :state="fullName === activeLessonFullName ? activeLessonState : null"
+            :editing="editingLesson != null"
+            @select="handleSelectLesson(lesson)"
+            @restart="handleRestartLesson"
           />
         </ul>
       </template>
@@ -224,17 +219,17 @@ const { fn: handleRestartCourse } = useMessageHandle(
     <footer class="flex-none p-2">
       <button
         v-radar="{
-          name: 'back-to-series-courses-button',
+          name: 'back-to-course-button',
           desc:
-            editingCourse != null && editingCourse.canManageSeries !== false
-              ? 'Click to return to the series in course management'
-              : 'Click to leave the course and open its series page'
+            editingLesson != null && editingLesson.canManageCourse !== false
+              ? 'Return to this lesson in course management'
+              : 'Leave the lesson and open its course page'
         }"
         type="button"
         class="h-[34px] w-full cursor-pointer rounded-md border border-dividing-line-2 bg-grey-100 text-base text-text transition-colors hover:bg-grey-200"
-        @click="handleReturnSeries"
+        @click="handleReturnToCourse"
       >
-        {{ $t({ en: 'Back to series courses', zh: '返回系列课程' }) }}
+        {{ $t({ en: 'Back to course', zh: '返回课程' }) }}
       </button>
     </footer>
   </div>

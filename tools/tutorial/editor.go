@@ -23,18 +23,18 @@ type Editor struct {
 	Ruler      Ruler
 }
 
-// init points the four namespaces at the Course's run state; Course.initCourse
+// init points the four namespaces at the Lesson's run state; Lesson.initLesson
 // calls it.
-func (p *Editor) init(program *courseProgram) {
-	p.Project.courseProgram = program
-	p.Runtime.courseProgram = program
-	p.CodeEditor.courseProgram = program
-	p.Ruler.courseProgram = program
+func (p *Editor) init(program *lessonProgram) {
+	p.Project.lessonProgram = program
+	p.Runtime.lessonProgram = program
+	p.CodeEditor.lessonProgram = program
+	p.Ruler.lessonProgram = program
 }
 
 // Project reads the session project the learner is editing.
 type Project struct {
-	courseProgram *courseProgram
+	lessonProgram *lessonProgram
 }
 
 // GetCode returns the given sprite's current code in the session project.
@@ -43,11 +43,11 @@ type Project struct {
 // SpxProject's existing interfaces: the author need not know the spx
 // convention that "Lita" lives in Lita.spx. A sprite that does not exist fails
 // the capability and therefore panics, so a misspelled name blows up during
-// Preview instead of silently yielding an empty string the Course carries on
+// Preview instead of silently yielding an empty string the Lesson carries on
 // with.
 func (p *Project) GetCode(sprite string) string {
 	var code string
-	p.courseProgram.mustCallCapability("editor_project_getCode", struct {
+	p.lessonProgram.mustCallCapability("editor_project_getCode", struct {
 		Sprite string `json:"sprite"`
 	}{Sprite: sprite}, &code)
 	return code
@@ -55,62 +55,62 @@ func (p *Project) GetCode(sprite string) string {
 
 // ListSprites lists the sprite names in the session project.
 //
-// It exists for one concrete kind of Course: when the goal is for the learner
+// It exists for one concrete kind of Lesson: when the goal is for the learner
 // to create a sprite themselves, the author cannot know the name they will
 // choose and has to ask the project at run time.
 func (p *Project) ListSprites() []string {
 	var sprites []string
-	p.courseProgram.mustCallCapability("editor_project_listSprites", struct{}{}, &sprites)
+	p.lessonProgram.mustCallCapability("editor_project_listSprites", struct{}{}, &sprites)
 	return sprites
 }
 
 // Runtime observes the learner's project as it runs.
 //
-// These OnXxx only record the callback in the Course's run state; the actual
+// These OnXxx only record the callback in the Lesson's run state; the actual
 // event registration happens once, during package initialization (see
-// events.go). Whether the Course subscribed to an event therefore makes no
-// difference to the host, which need not know what the Course subscribed to.
+// events.go). Whether the Lesson subscribed to an event therefore makes no
+// difference to the host, which need not know what the Lesson subscribed to.
 type Runtime struct {
-	courseProgram *courseProgram
+	lessonProgram *lessonProgram
 }
 
 // OnStart registers a callback for the learner's project starting to run. The
 // start of a run comes before all of its logs and its exit. Several may be
 // registered.
 func (p *Runtime) OnStart(handler func()) {
-	register(p.courseProgram, func(struct{}) { handler() },
+	register(p.lessonProgram, func(struct{}) { handler() },
 		func(h *handlers, r *registration[struct{}]) { h.runtimeStart = append(h.runtimeStart, r) })
 }
 
 // OnExit registers a callback for the learner's project exiting, where code
 // is the exit code. Several may be registered.
 func (p *Runtime) OnExit(handler func(code int)) {
-	register(p.courseProgram, handler,
+	register(p.lessonProgram, handler,
 		func(h *handlers, r *registration[int]) { h.runtimeExit = append(h.runtimeExit, r) })
 }
 
 // OnLog registers a callback for the learner's project appending a log entry:
 // each entry starts one run.
 //
-// This is the main judging channel: the Course project's scene code prints an
+// This is the main judging channel: the Lesson project's scene code prints an
 // agreed string when something important happens (say "reached-target"), and
-// Course code waiting for that signal here learns what the learner achieved.
+// Lesson code waiting for that signal here learns what the learner achieved.
 // Only kind=log output arrives; runtime errors take another path, so they
 // cannot pollute judging. A log is the entry as printed: print gives the bare
 // text, while println ends it with a line break.
 //
-// Several callbacks may be registered: with two judging clues in one Course,
+// Several callbacks may be registered: with two judging clues in one Lesson,
 // writing two handlers reads better than cramming both into one if-else.
 // Runs of one callback may overlap, one per entry, beginning in append order;
 // a run group (see RunPolicy) relates the runs that must not overlap.
 func (p *Runtime) OnLog(handler func(log string)) {
-	register(p.courseProgram, handler,
+	register(p.lessonProgram, handler,
 		func(h *handlers, r *registration[string]) { h.runtimeLog = append(h.runtimeLog, r) })
 }
 
 // CodeEditor controls the editor the learner writes code in.
 type CodeEditor struct {
-	courseProgram *courseProgram
+	lessonProgram *lessonProgram
 }
 
 // FilterAPIs limits the APIs offered by editor assistance. Use definition IDs
@@ -119,7 +119,7 @@ type CodeEditor struct {
 // independent of its default curated list. Selection and identifier semantics are
 // defined in docs/develop/tutorial-v2/tutorial-class-framework.go.
 func (p *CodeEditor) FilterAPIs(apis []string) {
-	p.courseProgram.mustCallCapability("editor_codeEditor_filterAPIs", struct {
+	p.lessonProgram.mustCallCapability("editor_codeEditor_filterAPIs", struct {
 		APIs []string `json:"apis"`
 	}{APIs: apis}, nil)
 }
@@ -127,21 +127,21 @@ func (p *CodeEditor) FilterAPIs(apis []string) {
 // FormatWorkspace formats the learner's code and returns once formatting is
 // done.
 func (p *CodeEditor) FormatWorkspace() {
-	p.courseProgram.mustCallCapability("editor_codeEditor_formatWorkspace", struct{}{}, nil)
+	p.lessonProgram.mustCallCapability("editor_codeEditor_formatWorkspace", struct{}{}, nil)
 }
 
 // Ruler is the ruler on the stage, a teaching aid that builds the learner's
 // intuition for coordinates and distances.
 type Ruler struct {
-	courseProgram *courseProgram
+	lessonProgram *lessonProgram
 }
 
 // Enable turns on the ruler over the stage.
 func (p *Ruler) Enable() {
-	p.courseProgram.mustCallCapability("editor_ruler_enable", struct{}{}, nil)
+	p.lessonProgram.mustCallCapability("editor_ruler_enable", struct{}{}, nil)
 }
 
 // Disable turns off the ruler over the stage.
 func (p *Ruler) Disable() {
-	p.courseProgram.mustCallCapability("editor_ruler_disable", struct{}{}, nil)
+	p.lessonProgram.mustCallCapability("editor_ruler_disable", struct{}{}, nil)
 }

@@ -48,7 +48,7 @@ describe.each([
     'Playground Course',
     () => {
       const project = new PlaygroundLessonProject()
-      project.setCourseCode('onStart => {}')
+      project.setLessonCode('onStart => {}')
       return project
     }
   ]

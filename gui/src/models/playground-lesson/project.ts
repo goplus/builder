@@ -11,7 +11,7 @@ import { Image } from './image'
 import { Video } from './video'
 
 export const configFilePath = 'index.json'
-export const mainCourseFilePath = 'main_course.gox'
+export const mainLessonFilePath = 'main_lesson.gox'
 
 const playgroundLessonProjectConfigSchema = z.object({
   /** The embedded learner project. */
@@ -23,12 +23,12 @@ const playgroundLessonProjectConfigSchema = z.object({
   }),
   /** The route initially displayed in the editor. */
   inEditorPath: z.string(),
-  /** Copilot instructions supplied by the course author. */
+  /** Copilot instructions supplied by the lesson author. */
   copilotContext: z.string()
 })
 export type PlaygroundLessonProjectConfig = z.infer<typeof playgroundLessonProjectConfigSchema>
 
-/** A course that runs an author-written tutorial program alongside the learner’s embedded game. */
+/** A lesson that runs an author-written tutorial program alongside the learner’s embedded game. */
 export class PlaygroundLessonProject extends Disposable implements IProject {
   readonly type = ProjectType.PlaygroundLesson
   readonly mutex = new Mutex()
@@ -59,15 +59,15 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
   }
 
   /** XGo source for the author-written program that drives the lesson. */
-  courseCode = ''
-  setCourseCode(code: string) {
-    this.courseCode = code
+  lessonCode = ''
+  setLessonCode(code: string) {
+    this.lessonCode = code
   }
 
   /** The embedded SPX game that the learner edits and runs. */
   project = new GameProject(undefined, undefined, this.mutex)
 
-  /** Course settings, including the learner’s starting view and Copilot context. */
+  /** Lesson settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundLessonProjectConfig = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '',
@@ -77,9 +77,9 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     this.config = { ...this.config, ...config }
   }
 
-  /** Course-local videos the tutorial program can play by name. */
+  /** Lesson-local videos the tutorial program can play by name. */
   readonly videos: Video[] = []
-  /** Attaches the video to this course, choosing an available video name if needed. */
+  /** Attaches the video to this lesson, choosing an available video name if needed. */
   addVideo(video: Video) {
     const name = ensureValidVideoName(video.name, this.videos)
     video.setName(name)
@@ -94,9 +94,9 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     video.setProject(null)
   }
 
-  /** Course-local images packaged with the lesson, separate from the game’s assets. */
+  /** Lesson-local images packaged with the lesson, separate from the game’s assets. */
   readonly images: Image[] = []
-  /** Attaches the image to this course, choosing an available image name if needed. */
+  /** Attaches the image to this lesson, choosing an available image name if needed. */
   addImage(image: Image) {
     const name = ensureValidImageName(image.name, this.images)
     image.setName(name)
@@ -120,13 +120,13 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
 
   constructor() {
     super()
-    const course = reactive(this) as this
-    this.files = computed(() => course.exportFilesWithoutMemo())
+    const lesson = reactive(this) as this
+    this.files = computed(() => lesson.exportFilesWithoutMemo())
     this.addDisposer(() => {
-      course.project.dispose()
-      course.clearMedia()
+      lesson.project.dispose()
+      lesson.clearMedia()
     })
-    return course
+    return lesson
   }
 
   async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
@@ -139,11 +139,11 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     signal?.throwIfAborted()
     const index = files[configFilePath]
     if (index == null) throw new Error(`file ${configFilePath} not found`)
-    const courseFile = files[mainCourseFilePath]
-    if (courseFile == null) throw new Error(`file ${mainCourseFilePath} not found`)
-    const [rawConfig, courseCode, loadedVideos, loadedImages] = await Promise.all([
+    const lessonFile = files[mainLessonFilePath]
+    if (lessonFile == null) throw new Error(`file ${mainLessonFilePath} not found`)
+    const [rawConfig, lessonCode, loadedVideos, loadedImages] = await Promise.all([
       toConfig(index, signal),
-      toText(courseFile, signal),
+      toText(lessonFile, signal),
       Video.loadAll(files, signal),
       Image.loadAll(files, signal)
     ])
@@ -162,12 +162,12 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     // Keep the practice project instance so restoring a snapshot during undo or redo
     // does not recreate its editor state.
     // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
-    // practice project out of sync with the rest of the course.
+    // practice project out of sync with the rest of the lesson.
     await this.project.loadFiles(unprefixFiles(files, config.project.root))
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
     this.config = config
-    this.setCourseCode(courseCode)
+    this.setLessonCode(lessonCode)
     this.clearMedia()
     for (const video of videos) {
       video.setProject(this)
@@ -182,7 +182,7 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
   private exportFilesWithoutMemo(): Files {
     const files: Files = {
       [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainCourseFilePath]: fromText(mainCourseFilePath, this.courseCode),
+      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode),
       ...prefixFiles(this.project.exportFiles(), this.config.project.root)
     }
     for (const video of this.videos) Object.assign(files, video.export())

@@ -6,8 +6,8 @@ import { File } from '@/models/common/file'
 import { cloudHelpers } from '@/models/common/cloud'
 import { Video } from '@/models/playground-lesson/video'
 
-import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
-import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
+import LessonPlaygroundMessageModal from './LessonPlaygroundMessageModal.vue'
+import LessonPlaygroundVideoModal from './LessonPlaygroundVideoModal.vue'
 
 const globalOptions = {
   mocks: { $t: (message: { en: string }) => message.en },
@@ -39,7 +39,7 @@ afterEach(() => {
 function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
   vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
-  const wrapper = mount(CoursePlaygroundVideoModal, {
+  const wrapper = mount(LessonPlaygroundVideoModal, {
     props: { visible, buttonText: null, video: new Video('lesson', file) },
     global: {
       ...globalOptions,
@@ -52,14 +52,14 @@ function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   return { wrapper }
 }
 
-describe('Course presentation', () => {
+describe('Lesson presentation', () => {
   it.each([
     { kind: 'prelude', lang: 'en', label: 'Start' },
     { kind: 'prelude', lang: 'zh', label: '开始' },
     { kind: 'message', lang: 'en', label: 'Continue' },
     { kind: 'message', lang: 'zh', label: '继续' }
   ] as const)('renders $kind Markdown and waits for $label confirmation', async ({ kind, lang, label }) => {
-    const wrapper = mount(CoursePlaygroundMessageModal, {
+    const wrapper = mount(LessonPlaygroundMessageModal, {
       props: { visible: true, kind, buttonText: null, contents: ['**Goal**: use `stepTo`'] },
       global: { ...globalOptions, mocks: { $t: (message: { en: string; zh: string }) => message[lang] } }
     })
@@ -76,7 +76,7 @@ describe('Course presentation', () => {
     { buttonText: null, label: 'Start' },
     { buttonText: 'Begin lesson', label: 'Begin lesson' }
   ])('keeps prelude pages in one modal with $label on the last page', async ({ buttonText, label }) => {
-    const wrapper = mount(CoursePlaygroundMessageModal, {
+    const wrapper = mount(LessonPlaygroundMessageModal, {
       props: { visible: true, kind: 'prelude', contents: ['First', 'Second'], buttonText },
       global: globalOptions
     })
@@ -206,7 +206,7 @@ describe('Course presentation', () => {
     const { wrapper } = mountVideo()
     await flushPromises()
     await wrapper.find('video').trigger('error')
-    expect(wrapper.text()).toContain('Failed to play the Course video')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
     await wrapper.findAll('button').at(-1)!.trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
@@ -232,13 +232,13 @@ describe('Course presentation', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce('https://example.com/retried.mp4')
     const file = new File('lesson.mp4', async () => new ArrayBuffer(0))
-    const wrapper = mount(CoursePlaygroundVideoModal, {
+    const wrapper = mount(LessonPlaygroundVideoModal, {
       props: { visible: true, buttonText: null, video: new Video('lesson', file) },
       global: globalOptions
     })
     wrappers.push(wrapper)
     await flushPromises()
-    expect(wrapper.text()).toContain('Failed to play the Course video')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('video').attributes('src')).toBe('https://example.com/retried.mp4')

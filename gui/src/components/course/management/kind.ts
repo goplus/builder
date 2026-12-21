@@ -1,8 +1,8 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import type { CourseKind } from '@/apis/course-series'
+import type { CourseKind } from '@/apis/course'
 import { ProjectType } from '@/apis/project'
 
-export const courseProjectTypes = {
+export const lessonProjectTypes = {
   guided: ProjectType.GuidedLesson,
   playground: ProjectType.PlaygroundLesson
 } as const satisfies Record<CourseKind, ProjectType>

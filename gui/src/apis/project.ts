@@ -17,7 +17,7 @@ export enum ProjectType {
   Game = 'game',
   /** Copilot guides learners step by step through tasks in the XBuilder UI. */
   GuidedLesson = 'guided-lesson',
-  /** Course code sets goals that learners work toward by editing the course project. */
+  /** The lesson program sets goals for learners to reach by editing the embedded game. */
   PlaygroundLesson = 'playground-lesson'
 }
 

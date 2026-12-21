@@ -1,9 +1,9 @@
 <template>
-  <UIDropdownWithTooltip v-if="currentCourse != null" placement="bottom">
+  <UIDropdownWithTooltip v-if="currentLesson != null" placement="bottom">
     <template #trigger="{ dropdownVisible }">
       <button
         v-radar="{
-          name: 'tutorial-course-entry',
+          name: 'tutorials-entry',
           desc: 'Shows the course in progress; click to open the tutorial control panel'
         }"
         type="button"
@@ -26,8 +26,8 @@
     <template #tooltip-content>
       {{
         $t({
-          en: `${courseTitle ?? 'Course'}${currentCourse.state === CourseState.Completed ? ' completed' : ' in progress'}`,
-          zh: `${courseTitle ?? '课程'}${currentCourse.state === CourseState.Completed ? '已完成' : '学习中'}`
+          en: `${lessonTitle ?? 'Lesson'}${currentLesson.state === LessonState.Completed ? ' completed' : ' in progress'}`,
+          zh: `${lessonTitle ?? '这节课'}${currentLesson.state === LessonState.Completed ? '已完成' : '学习中'}`
         })
       }}
     </template>
@@ -54,18 +54,18 @@ import { useQuery } from '@/utils/query'
 import { getProject } from '@/apis/project'
 import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
 import { useCommunityConfig } from '@/components/community/config'
-import { CourseState, useTutorial } from '@/components/tutorials/tutorial'
+import { LessonState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
 
 const { showTutorialsEntry } = useCommunityConfig()
 const tutorial = useTutorial()
-const currentCourse = computed(() => tutorial.currentCourse)
-const { data: courseTitle } = useQuery({
-  queryKey: () => [currentCourse.value?.owner, currentCourse.value?.name],
+const currentLesson = computed(() => tutorial.currentLesson)
+const { data: lessonTitle } = useQuery({
+  queryKey: () => [currentLesson.value?.owner, currentLesson.value?.name],
   queryFn: async ({ signal }) => {
-    const course = currentCourse.value
-    return course == null ? null : (await getProject(course.owner, course.name, signal)).displayName
+    const lesson = currentLesson.value
+    return lesson == null ? null : (await getProject(lesson.owner, lesson.name, signal)).displayName
   },
-  failureSummaryMessage: { en: 'Failed to load course', zh: '加载课程失败' }
+  failureSummaryMessage: { en: 'Failed to load lesson', zh: '加载这节课失败' }
 })
 </script>

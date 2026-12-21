@@ -42,7 +42,7 @@ export class EditorState extends Disposable {
   constructor(
     readonly project: GameProject,
     readonly editing: Editing,
-    /** Records the game itself or the whole course when the game is embedded in a course editor. */
+    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
     readonly history: History,
     /**
      * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
@@ -86,7 +86,7 @@ export class EditorState extends Disposable {
   spriteState: SpriteEditorState | null = null
 
   private apiWhitelistRef = shallowRef<string[] | null>(null)
-  /** API filter set by the course program. `null` applies no course filter, and `[]` allows no APIs. */
+  /** API filter set by the lesson program. `null` applies no lesson filter, and `[]` allows no APIs. */
   get apiWhitelist() {
     return this.apiWhitelistRef.value
   }
@@ -95,7 +95,7 @@ export class EditorState extends Disposable {
   }
 
   private rulerEnabledRef = ref(false)
-  /** Whether the course program allows learners to use the ruler in the preview. */
+  /** Whether the lesson program allows learners to use the ruler in the preview. */
   get rulerEnabled() {
     return this.rulerEnabledRef.value
   }
