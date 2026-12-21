@@ -34,7 +34,7 @@ import { asset2Sound } from '@/models/game/common/asset'
 import { soundCandidateCount, type SoundGen } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
-import { UIButton, UIIcon, useConfirmDialog } from '@/components/ui'
+import { UIButton, UIIcon } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
@@ -61,7 +61,7 @@ const props = withDefaults(
     librarySearchEnabled?: boolean
   }>(),
   {
-    librarySearchEnabled: true
+    librarySearchEnabled: false
   }
 )
 
@@ -71,7 +71,6 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const { t } = i18n
-const confirm = useConfirmDialog()
 
 const settingsInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
 
@@ -107,15 +106,16 @@ const {
   toggle: toggleSelectedLibraryAsset
 } = useAssetSuggestions(AssetType.Sound, () => props.gen.soundSettings.description, isLibrarySearchEnabled)
 
+const defaultSoundName = computed(() => t({ zh: '声音', en: 'sound' }))
+const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
+
 const { fn: adopt, isLoading: adopting } = useMessageHandle(
   async () => {
     stopCurrentPlayer()
-    const voiceId = props.gen.speechSnapshot?.voice ?? props.gen.speechSettings.voice
-    const sound = await props.gen.finish({
-      defaultSoundName: t({ zh: '声音', en: 'sound' }),
-      defaultSpeechName: t({ zh: '角色配音', en: 'voiceover' }),
-      voiceLabel: t(findSpeechVoiceActor(voiceId).label)
-    })
+    const nameBase = isSpeechMode.value
+      ? `${speechResultTitle.value} ${t(findSpeechVoiceActor(props.gen.speechResultVoice).label)}`
+      : props.gen.getSoundTakeName(props.gen.soundIndex ?? 0, defaultSoundName.value)
+    const sound = await props.gen.finish(nameBase)
     props.gen.cancel()
     emit('resolved', sound)
   },
@@ -159,38 +159,14 @@ const inputPlaceholder = computed(() =>
       })
 )
 
-const handleSelectMode = useMessageHandle(
-  async (nextMode: SoundGenMode) => {
-    if (isBusyAdopting.value || props.gen.mode === nextMode) return
-
-    const leavingSpeech = isSpeechMode.value
-    if (props.gen.hasActiveOutputs) {
-      stopCurrentPlayer()
-      await confirm({
-        title: t({ zh: '切换模式？', en: 'Switch mode?' }),
-        content: activeGenerating.value
-          ? t({
-              zh: '切换后将中止当前生成，并清空本页的声音结果。',
-              en: 'Switching modes will cancel the current generation and clear results on this tab.'
-            })
-          : t({
-              zh: '切换后将清空当前已生成的声音。',
-              en: 'Switching modes will clear the sounds generated on this tab.'
-            }),
-        confirmText: t({ zh: '切换', en: 'Switch' })
-      })
-      if (isBusyAdopting.value || props.gen.mode === nextMode) return
-    }
-
-    if (leavingSpeech) props.gen.clearSpeechOutputs()
-    else props.gen.clearSoundOutputs()
-    props.gen.setMode(nextMode)
-    // Wait for the switched mode's controls to update before restoring focus to the textarea.
-    await nextTick()
-    focusInput()
-  },
-  { zh: '切换模式失败', en: 'Failed to switch mode' }
-)
+async function handleSelectMode(nextMode: SoundGenMode) {
+  if (isBusyAdopting.value || activeGenerating.value || props.gen.mode === nextMode) return
+  stopCurrentPlayer()
+  props.gen.setMode(nextMode)
+  // Wait for the switched mode's controls to update before restoring focus to the textarea.
+  await nextTick()
+  focusInput()
+}
 
 function handleUpdateDescription(nextValue: string) {
   if (isSpeechMode.value) {
@@ -213,7 +189,7 @@ const generateSound = useMessageHandle(
     if (soundSubmitDisabled.value) return
     stopCurrentPlayer()
     try {
-      await props.gen.genSounds(t({ zh: '声音', en: 'sound' }))
+      await props.gen.genSounds()
     } catch (err) {
       // Inline failure state is already rendered by `soundGenState` on first generation.
       if (err instanceof Cancelled || props.gen.soundGenState.status === 'failed') return
@@ -238,21 +214,6 @@ const generateSpeech = useMessageHandle(
   { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
 ).fn
 
-function handleInputKeydown(event: KeyboardEvent) {
-  if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
-  event.preventDefault()
-  if (isSpeechMode.value) {
-    if (!speechSubmitDisabled.value) generateSpeech()
-    return
-  }
-  if (soundSubmitDisabled.value) return
-  if (soundEnriched.value) generateSound()
-  else handleEnrich()
-}
-
-const defaultSoundName = computed(() => t({ zh: '声音', en: 'sound' }))
-const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
-
 const soundSubmitText = computed(() =>
   props.gen.soundGenState.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
 )
@@ -270,7 +231,6 @@ defineExpose({
   <main
     v-radar="{ name: 'sound-generation', desc: 'Interface for generating and selecting sounds or voiceovers' }"
     class="sound-gen h-full flex flex-col items-stretch"
-    @keydown="handleInputKeydown"
   >
     <LayoutWithPreview :has-preview="false">
       <div class="flex flex-col items-center gap-3">
@@ -286,14 +246,14 @@ defineExpose({
             type="button"
             role="tab"
             :aria-selected="gen.mode === tab.value"
-            :disabled="isBusyAdopting || handleSelectMode.isLoading.value"
-            class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors"
+            :disabled="isBusyAdopting || activeGenerating"
+            class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
             :class="
               gen.mode === tab.value
                 ? 'bg-grey-100 text-grey-1000 shadow-control cursor-default'
                 : 'bg-transparent text-grey-800 hover:text-grey-1000 cursor-pointer'
             "
-            @click="handleSelectMode.fn(tab.value)"
+            @click="handleSelectMode(tab.value)"
           >
             <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
             <span>{{ $t(tab.label) }}</span>

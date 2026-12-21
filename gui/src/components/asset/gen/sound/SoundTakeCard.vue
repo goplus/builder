@@ -50,7 +50,9 @@ const canSelect = computed(() => !isLoading.value && props.selectable && !props.
     @click="canSelect && emit('select')"
   >
     <template v-if="!isLoading" #player>
-      <SoundPlayer :src="audioSrc" size="large" :class="{ 'pointer-events-none opacity-60': disabled }" />
+      <span :inert="disabled" :class="{ 'opacity-60': disabled }">
+        <SoundPlayer :src="audioSrc" size="large" />
+      </span>
     </template>
     <UICornerIcon v-if="canSelect && active" type="check" />
     <GenLoading :visible="isLoading" cover compact />

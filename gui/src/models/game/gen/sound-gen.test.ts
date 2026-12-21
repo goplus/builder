@@ -28,7 +28,7 @@ describe('SoundGen', () => {
     aigcMock.reset()
   })
 
-  it('enriches sound settings and invalidates stale enrichment when description is edited', async () => {
+  it('enriches sound settings and clears stale name on manual edit without re-locking generation', async () => {
     const project = makeGameProject()
     const gen = new SoundGen({ soundSettings: { description: '跳跃音效' } })
 
@@ -49,9 +49,10 @@ describe('SoundGen', () => {
       duration: 2000
     })
 
-    // Replacing the description directly must clear stale enrichment name and status.
+    // Editing the description clears stale enriched name, while keeping enriched status
+    // finished so the user can submit their edited prompt without hitting an enrich loop.
     gen.setSoundSettings({ description: '雷暴闪电声' })
-    expect(gen.soundEnrichState.status).toBe('initial')
+    expect(gen.soundEnrichState.status).toBe('finished')
     expect(gen.soundSettings.name).toBe('')
     gen.dispose()
   })
@@ -75,7 +76,7 @@ describe('SoundGen', () => {
       }
     })
 
-    const files = await gen.genSounds('声音')
+    const files = await gen.genSounds()
     expect(files).toHaveLength(soundCandidateCount)
     expect(gen.soundGenState.status).toBe('finished')
     expect(gen.soundFiles).toHaveLength(soundCandidateCount)
@@ -95,11 +96,7 @@ describe('SoundGen', () => {
     gen.setSoundIndex(1)
     expect(gen.selectedFile).toBe(gen.soundFiles[1])
 
-    const sound = await gen.finish({
-      defaultSoundName: '声音',
-      defaultSpeechName: '角色配音',
-      voiceLabel: '温柔女声'
-    })
+    const sound = await gen.finish(gen.getSoundTakeName(1, '声音'))
     expect(sound.name).toBe('清脆金币音效 2')
     expect(sound.file).toBe(gen.soundFiles[1])
     expect(sound.assetMetadata).toEqual({
@@ -115,13 +112,13 @@ describe('SoundGen', () => {
     aigcMock.registerTaskHandler(TaskType.GenerateSound, async function* () {
       throw new Error('upstream timeout')
     })
-    await expect(gen.genSounds('声音')).rejects.toThrow()
+    await expect(gen.genSounds()).rejects.toThrow()
     expect(gen.soundGenState.status).toBe('failed')
     expect(gen.soundFiles).toEqual([])
 
     // Clear failing handler and generate valid candidates.
     aigcMock.reset()
-    await gen.genSounds('声音')
+    await gen.genSounds()
     const firstFiles = gen.soundFiles
     gen.setSoundIndex(2)
     expect(gen.soundSnapshot?.description).toBe('魔法跳跃')
@@ -131,7 +128,7 @@ describe('SoundGen', () => {
     aigcMock.registerTaskHandler(TaskType.GenerateSound, async function* () {
       throw new Error('transient network failure')
     })
-    await expect(gen.genSounds('声音')).rejects.toThrow()
+    await expect(gen.genSounds()).rejects.toThrow()
     expect(gen.soundGenState.status).toBe('finished')
     expect(gen.soundFiles).toBe(firstFiles)
     expect(gen.soundIndex).toBe(2)
@@ -175,11 +172,8 @@ describe('SoundGen', () => {
     expect(gen.speechGenState.status).toBe('finished')
     expect(gen.speechFile).toBe(file)
 
-    const sound = await gen.finish({
-      defaultSoundName: '声音',
-      defaultSpeechName: '角色配音',
-      voiceLabel: '磁性男声'
-    })
+    expect(gen.speechResultVoice).toBe(SpeechVoice.DeepMale)
+    const sound = await gen.finish(`${gen.getSpeechTitle('角色配音')} 磁性男声`)
     expect(sound.name).toBe('出发吧 磁性男声')
     expect(sound.file).toBe(file)
     expect(sound.assetMetadata).toEqual({ description: '出发吧，去探险！' })
@@ -190,7 +184,7 @@ describe('SoundGen', () => {
     const gen = new SoundGen({ soundSettings: { description: '海浪声' } })
     const unblock = blockFirstTask(aigcMock, TaskType.GenerateSound)
 
-    const pending = gen.genSounds('声音').catch((err) => err)
+    const pending = gen.genSounds().catch((err) => err)
     await aigcMock.waitForTaskCount(1)
     await flushPromises()
 

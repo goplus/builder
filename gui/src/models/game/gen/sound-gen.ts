@@ -55,7 +55,8 @@ export type SpeechSettingsState = {
 }
 
 export type SoundResultSnapshot = {
-  baseName: string
+  /** Enriched name captured at generation time, or empty if unenriched. */
+  name: string
   description: string
   category: SoundGenCategory
 }
@@ -69,12 +70,6 @@ export type SoundGenInits = {
   mode?: SoundGenMode
   soundSettings?: Partial<SoundSettingsState>
   speechSettings?: Partial<SpeechSettingsState>
-}
-
-export type FinishSoundOptions = {
-  defaultSoundName: string
-  defaultSpeechName: string
-  voiceLabel: string
 }
 
 export function derivePromptBaseName(prompt: string, defaultBaseName: string): string {
@@ -137,12 +132,18 @@ export class SoundGen extends Disposable {
     this.mode = mode
   }
 
-  /** Updates sound settings. Editing `description` directly clears stale enrichment metadata. */
+  /**
+   * Updates sound settings. Editing `description` clears stale enriched `name`
+   * without resetting an already-finished enrich phase, so users can tweak an
+   * enriched prompt and submit directly without re-entering an enrich loop.
+   */
   setSoundSettings(updates: Partial<SoundSettingsState>) {
     const descriptionChanged = updates.description != null && updates.description !== this.soundSettings.description
     if (descriptionChanged && updates.name == null) {
       this.abortSoundEnrich()
-      this.soundEnrichPhase.reset()
+      if (this.soundEnrichPhase.state.status !== 'finished') {
+        this.soundEnrichPhase.reset()
+      }
       updates = { ...updates, name: '' }
     }
     const nextCategory = updates.category ?? this.soundSettings.category
@@ -182,15 +183,13 @@ export class SoundGen extends Disposable {
     return this.speechGeneratePhase.state.status === 'finished' ? this.speechGeneratePhase.state.result : null
   }
 
-  get selectedFile(): File | null {
-    return this.mode === 'speech' ? this.speechFile : this.selectedSoundFile
+  /** Voice actor associated with the current synthesized speech track, falling back to the selected voice. */
+  get speechResultVoice(): SpeechVoice {
+    return this.speechSnapshot?.voice ?? this.speechSettings.voice
   }
 
-  get hasActiveOutputs(): boolean {
-    if (this.mode === 'speech') {
-      return this.speechGeneratePhase.state.status === 'running' || this.speechFile != null
-    }
-    return this.soundGeneratePhase.state.status === 'running' || this.soundFiles.length > 0
+  get selectedFile(): File | null {
+    return this.mode === 'speech' ? this.speechFile : this.selectedSoundFile
   }
 
   get hasUnsavedWork(): boolean {
@@ -245,7 +244,7 @@ export class SoundGen extends Disposable {
     }
   }
 
-  async genSounds(defaultBaseName: string, count = soundCandidateCount) {
+  async genSounds(count = soundCandidateCount) {
     const trimmed = this.soundSettings.description.trim()
     if (trimmed === '') return
 
@@ -254,11 +253,8 @@ export class SoundGen extends Disposable {
     const prevSnapshot = this.soundSnapshot
 
     this.soundIndex = null
-    this.soundGenerateTask?.tryCancel()
-    this.soundGenerateTask?.dispose()
-    const task = new Task(TaskType.GenerateSound)
+    const task = this.replaceTask(this.soundGenerateTask, TaskType.GenerateSound)
     this.soundGenerateTask = task
-    this.addDisposable(task)
 
     const enrichedName = this.soundSettings.name.trim()
     const category = this.soundSettings.category
@@ -270,7 +266,7 @@ export class SoundGen extends Disposable {
     if (this.soundSettings.duration != null) settings.duration = this.soundSettings.duration
 
     const nextSnapshot: SoundResultSnapshot = {
-      baseName: enrichedName !== '' ? enrichedName : derivePromptBaseName(trimmed, defaultBaseName),
+      name: enrichedName,
       description: trimmed,
       category
     }
@@ -303,11 +299,8 @@ export class SoundGen extends Disposable {
     const prevFile = this.speechGeneratePhase.state.status === 'finished' ? this.speechGeneratePhase.state.result : null
     const prevSnapshot = this.speechSnapshot
 
-    this.speechGenerateTask?.tryCancel()
-    this.speechGenerateTask?.dispose()
-    const task = new Task(TaskType.GenerateSpeech)
+    const task = this.replaceTask(this.speechGenerateTask, TaskType.GenerateSpeech)
     this.speechGenerateTask = task
-    this.addDisposable(task)
 
     const voice = this.speechSettings.voice
     const settings = {
@@ -340,10 +333,11 @@ export class SoundGen extends Disposable {
   }
 
   getSoundTakeName(index: number, defaultBaseName: string): string {
+    const snapshot = this.soundSnapshot
     const base =
-      this.soundSnapshot != null && this.soundSnapshot.baseName !== ''
-        ? this.soundSnapshot.baseName
-        : derivePromptBaseName(this.soundSettings.description, defaultBaseName)
+      snapshot != null && snapshot.name !== ''
+        ? snapshot.name
+        : derivePromptBaseName(snapshot?.description ?? this.soundSettings.description, defaultBaseName)
     return `${base} ${index + 1}`
   }
 
@@ -352,32 +346,10 @@ export class SoundGen extends Disposable {
     return derivePromptBaseName(source, defaultBaseName)
   }
 
-  async finish({ defaultSoundName, defaultSpeechName, voiceLabel }: FinishSoundOptions): Promise<Sound> {
+  async finish(nameBase: string): Promise<Sound> {
     const file = this.selectedFile
     if (file == null) throw new Error('sound file expected')
-
-    const nameBase =
-      this.mode === 'speech'
-        ? `${this.getSpeechTitle(defaultSpeechName)} ${voiceLabel}`
-        : this.getSoundTakeName(this.soundIndex ?? 0, defaultSoundName)
-
-    const assetMetadata = this.buildAssetMetadata()
-    return Sound.create(nameBase, file, { assetMetadata })
-  }
-
-  clearSoundOutputs() {
-    this.abortSoundEnrich()
-    this.soundEnrichPhase.reset()
-    this.cancelSoundTask()
-    this.soundGeneratePhase.reset()
-    this.soundIndex = null
-    this.soundSnapshot = null
-  }
-
-  clearSpeechOutputs() {
-    this.cancelSpeechTask()
-    this.speechGeneratePhase.reset()
-    this.speechSnapshot = null
+    return Sound.create(nameBase, file, { assetMetadata: this.buildAssetMetadata() })
   }
 
   /**
@@ -386,29 +358,30 @@ export class SoundGen extends Disposable {
    */
   cancel() {
     this.abortSoundEnrich()
-    const soundCancel = this.cancelSoundTask()
-    const speechCancel = this.cancelSpeechTask()
-    return Promise.all([soundCancel, speechCancel])
+    const soundTask = this.soundGenerateTask
+    if (this.soundGeneratePhase.state.status === 'running') this.soundGenerateTask = null
+    const speechTask = this.speechGenerateTask
+    if (this.speechGeneratePhase.state.status === 'running') this.speechGenerateTask = null
+    return Promise.all([this.cancelTask(soundTask), this.cancelTask(speechTask)])
+  }
+
+  private replaceTask<T extends TaskType.GenerateSound | TaskType.GenerateSpeech>(prev: Task<T> | null, type: T) {
+    prev?.tryCancel()
+    prev?.dispose()
+    const task = new Task(type)
+    this.addDisposable(task)
+    return task
+  }
+
+  private cancelTask<T extends TaskType>(task: Task<T> | null) {
+    task?.dispose()
+    return task?.tryCancel()
   }
 
   private abortSoundEnrich() {
     if (this.soundEnrichController == null) return
     this.soundEnrichController.abort(new Cancelled())
     this.soundEnrichController = null
-  }
-
-  private cancelSoundTask() {
-    const task = this.soundGenerateTask
-    if (this.soundGeneratePhase.state.status === 'running') this.soundGenerateTask = null
-    task?.dispose()
-    return task?.tryCancel()
-  }
-
-  private cancelSpeechTask() {
-    const task = this.speechGenerateTask
-    if (this.speechGeneratePhase.state.status === 'running') this.speechGenerateTask = null
-    task?.dispose()
-    return task?.tryCancel()
   }
 
   private buildAssetMetadata(): AssetMetadata {

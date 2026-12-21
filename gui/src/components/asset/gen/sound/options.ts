@@ -1,6 +1,6 @@
 import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { SoundGenCategory, SpeechTone, SpeechVoice } from '@/apis/aigc'
-import { defaultSpeechSpeed, defaultSpeechVoice, soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
+import { soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
 
 export type SoundSelectOption<T> = {
   value: T
@@ -44,8 +44,6 @@ export const SPEECH_TONE_OPTIONS: SoundSelectOption<SpeechToneValue>[] = [
   { value: SpeechTone.Calm, label: { zh: '平静', en: 'Calm' } }
 ]
 
-export const DEFAULT_SPEECH_SPEED = defaultSpeechSpeed
-
 export const SPEECH_SPEED_OPTIONS: SoundSelectOption<number>[] = [
   { value: 0.8, label: { zh: '0.8x 慢速', en: '0.8x Slow' } },
   { value: 1, label: { zh: '1.0x 正常', en: '1.0x Normal' } },
@@ -84,8 +82,6 @@ export const SPEECH_VOICES_BY_CATEGORY: Record<SpeechVoiceCategory, SpeechVoiceA
     { value: SpeechVoice.LivelyKid, label: { zh: '顽皮少年', en: 'Lively Kid' } }
   ]
 }
-
-export const DEFAULT_SPEECH_VOICE_ID: SpeechVoice = defaultSpeechVoice
 
 export function findSpeechVoiceActor(voiceId: SpeechVoice): SpeechVoiceActor {
   for (const cat of SPEECH_VOICE_CATEGORIES) {

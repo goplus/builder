@@ -8,7 +8,7 @@ import { createRadar } from '@/utils/radar'
 import { registerPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
-import SoundGenModal, { type SoundGenMode } from './SoundGenModal.vue'
+import SoundGenModal from './SoundGenModal.vue'
 import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
 
 initDayjs()
@@ -129,7 +129,7 @@ vi.mock('@/components/ui', async (importOriginal) => {
   }
 })
 
-function mountModal(initialMode: SoundGenMode = 'sound') {
+function mountModal() {
   const project = makeGameProject()
   const onResolved = vi.fn()
   const onCancelled = vi.fn()
@@ -140,7 +140,6 @@ function mountModal(initialMode: SoundGenMode = 'sound') {
         h(SoundGenModal, {
           visible: true,
           project,
-          initialMode,
           onResolved,
           onCancelled
         })
@@ -173,7 +172,7 @@ describe('SoundGenModal', () => {
   })
 
   it('completes sound enrich -> generate -> select -> adopt flow', async () => {
-    const { wrapper, onResolved } = mountModal('sound')
+    const { wrapper, onResolved } = mountModal()
 
     const textarea = wrapper.find('textarea')
     await textarea.setValue('跳跃音效')
@@ -209,8 +208,29 @@ describe('SoundGenModal', () => {
     expect(sound.name).toBe('enriched-sound 2')
   })
 
+  it('allows manual prompt edits after enrichment without triggering another enrich loop', async () => {
+    const { wrapper } = mountModal()
+    const textarea = wrapper.find('textarea')
+
+    await textarea.setValue('跳跃音效')
+    await findButtonByText(wrapper, '生成')!.trigger('click')
+    await flushPromises()
+    expect(aigcMock.enrichSoundSettings).toHaveBeenCalledTimes(1)
+
+    // Tweak the enriched description manually, then submit — must generate directly.
+    await textarea.setValue('清脆的跳跃音效')
+    await findButtonByText(wrapper, '生成')!.trigger('click')
+    await flushPromises()
+
+    expect(aigcMock.enrichSoundSettings).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAll('.sound-take-card')).toHaveLength(4)
+  })
+
   it('synthesizes speech voiceover without rendering a selection checkmark on the card', async () => {
-    const { wrapper, onResolved } = mountModal('speech')
+    const { wrapper, onResolved } = mountModal()
+
+    await wrapper.findAll('[role="tab"]')[1].trigger('click')
+    await flushPromises()
 
     await wrapper.find('textarea').setValue('大家好，欢迎来到游戏！')
     const generateBtn = findButtonByText(wrapper, '生成')
@@ -232,44 +252,43 @@ describe('SoundGenModal', () => {
     expect(sound.name).toBe('大家好 温柔女声')
   })
 
-  it('stops active audio and asks confirmation before switching mode when outputs exist', async () => {
-    const { wrapper } = mountModal('speech')
+  it('stops active audio on tab switch without confirmation and preserves completed outputs', async () => {
+    const { wrapper } = mountModal()
     const stopSpy = vi.fn()
     const player = registerPlayer(stopSpy)
+
+    const [soundTab, speechTab] = wrapper.findAll('[role="tab"]')
+    await speechTab.trigger('click')
+    await flushPromises()
 
     await wrapper.find('textarea').setValue('测试台词')
     await findButtonByText(wrapper, '生成')!.trigger('click')
     await flushPromises()
 
     player.onStart()
-    mockConfirm.mockRejectedValueOnce(new Cancelled())
-
-    const soundTab = wrapper.findAll('[role="tab"]')[0]
     await soundTab.trigger('click')
     await flushPromises()
 
     expect(stopSpy).toHaveBeenCalledTimes(1)
-    expect(mockConfirm).toHaveBeenCalledTimes(1)
-    expect(wrapper.findAll('[role="tab"]')[1].attributes('aria-selected')).toBe('true')
-    expect(wrapper.findAll('.sound-take-card')).toHaveLength(1)
-
-    // Confirming switches mode and clears speech outputs.
-    mockConfirm.mockResolvedValueOnce(undefined)
-    await soundTab.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.findAll('[role="tab"]')[0].attributes('aria-selected')).toBe('true')
+    expect(mockConfirm).not.toHaveBeenCalled()
+    expect(soundTab.attributes('aria-selected')).toBe('true')
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
+
+    // Returning to speech tab keeps the previously generated voiceover intact.
+    await speechTab.trigger('click')
+    await flushPromises()
+    expect(speechTab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.findAll('.sound-take-card')).toHaveLength(1)
   })
 
   it('closes immediately when clean, and confirms (stopping audio) when unsaved work exists', async () => {
-    const clean = mountModal('sound')
+    const clean = mountModal()
     await clean.wrapper.find('.close').trigger('click')
     await flushPromises()
     expect(mockConfirm).not.toHaveBeenCalled()
     expect(clean.onCancelled).toHaveBeenCalledTimes(1)
 
-    const dirty = mountModal('sound')
+    const dirty = mountModal()
     const stopSpy = vi.fn()
     const player = registerPlayer(stopSpy)
     await dirty.wrapper.find('textarea').setValue('森林鸟鸣')
@@ -298,7 +317,7 @@ describe('SoundGenModal', () => {
     })
     mockAsset2Sound.mockResolvedValueOnce(mockSound)
 
-    const { wrapper, onResolved } = mountModal('sound')
+    const { wrapper, onResolved } = mountModal()
     await wrapper.find('textarea').setValue('jump')
     vi.advanceTimersByTime(600)
     await flushPromises()

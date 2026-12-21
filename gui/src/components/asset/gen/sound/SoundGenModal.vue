@@ -1,32 +1,19 @@
-<script lang="ts">
-export type { SoundGenMode } from '@/models/game/gen/sound-gen'
-</script>
-
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { stopCurrentPlayer } from '@/utils/player-registry'
 import { useWatchResult } from '@/utils/utils'
-import type { SoundGenMode } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { initSoundGen } from '../modal'
 import SoundGenComp from './SoundGen.vue'
 
-const props = withDefaults(
-  defineProps<{
-    visible: boolean
-    project: GameProject
-    initialMode?: SoundGenMode
-    librarySearchEnabled?: boolean
-  }>(),
-  {
-    initialMode: 'sound',
-    librarySearchEnabled: true
-  }
-)
+const props = defineProps<{
+  visible: boolean
+  project: GameProject
+}>()
 
 const emit = defineEmits<{
   resolved: [Sound]
@@ -39,7 +26,7 @@ const soundGenRef = ref<InstanceType<typeof SoundGenComp> | null>(null)
 
 const gen = useWatchResult(
   () => props.project,
-  (_, onCleanup) => initSoundGen(onCleanup, props.initialMode)
+  (_, onCleanup) => initSoundGen(onCleanup)
 )
 
 const handleModalClose = useMessageHandle(
@@ -50,8 +37,8 @@ const handleModalClose = useMessageHandle(
       await confirm({
         title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
         content: i18n.t({
-          zh: '退出后，这次输入的内容和已生成的声音都不会保存。',
-          en: "If you exit, your input and any sounds generated here won't be saved."
+          zh: '当前内容不会被保存，确定要退出吗？',
+          en: 'Current progress will not be saved. Are you sure to exit?'
         }),
         confirmText: i18n.t({ zh: '退出', en: 'Exit' })
       })
@@ -84,7 +71,7 @@ const handleModalClose = useMessageHandle(
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       :project="project"
-      :library-search-enabled="librarySearchEnabled"
+      library-search-enabled
       @resolved="emit('resolved', $event)"
     />
   </UIModal>
