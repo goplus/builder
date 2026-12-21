@@ -185,6 +185,15 @@ function handleRootClick(event: MouseEvent) {
   .ui-input.textarea .wrapper {
     min-height: inherit;
     align-items: stretch;
+    /* Keep the native scrollbar inside the inset border. */
+    margin: 1px;
+    border-radius: calc(var(--ui-border-radius-md) - 1px);
+    padding: 0 0 0 11px;
+  }
+
+  .ui-input.textarea .suffix,
+  .ui-input.textarea .content:last-child > :deep(textarea) {
+    padding-right: 11px;
   }
 
   .prefix,
@@ -256,15 +265,13 @@ function handleRootClick(event: MouseEvent) {
   .ui-input.textarea .content > :deep(textarea) {
     min-height: inherit;
     height: auto;
-    padding-top: 5px;
-    padding-bottom: 5px;
+    padding-block: 4px;
     resize: none;
     line-height: 22px;
   }
 
   .ui-input.size-large.textarea .content > :deep(textarea) {
-    padding-top: 8px;
-    padding-bottom: 8px;
+    padding-block: 7px;
   }
 
   .ui-input[data-invalid='true'] .content > :deep(input),

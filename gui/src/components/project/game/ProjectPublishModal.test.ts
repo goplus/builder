@@ -46,7 +46,8 @@ vi.mock('@/utils/img-rendering', () => ({
   useRenderableImageUrl: () => ['', false]
 }))
 
-vi.mock('@/utils/project', () => ({
+vi.mock('@/models/game/project', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/game/project')>()),
   isProjectUsingAIInteraction: mocks.usesAI
 }))
 
@@ -117,15 +118,15 @@ function makeProject() {
 function mountModal(project: GameProject, inEditor = true) {
   const editing = inEditor
     ? new Editing(
-        Object.assign(Object.create(project), { export: vi.fn().mockResolvedValue({ metadata: {}, files: {} }) }),
+        project,
         { load: vi.fn(), save: vi.fn() },
         { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
         () => true,
-        { username: 'alice' }
+        { username: 'alice' },
+        { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
       )
     : undefined
   const writeToCloud = editing == null ? null : vi.spyOn(editing, 'writeToCloud')
-  const exportProject = editing == null ? null : vi.mocked(editing.project.export)
   const wrapper = mount(ProjectPublishModal, {
     props: {
       project,
@@ -141,7 +142,7 @@ function mountModal(project: GameProject, inEditor = true) {
       }
     }
   })
-  return { wrapper, writeToCloud, exportProject }
+  return { wrapper, writeToCloud }
 }
 
 describe('ProjectPublishModal', () => {
@@ -174,25 +175,14 @@ describe('ProjectPublishModal', () => {
     const project = makeProject()
     const serialized = {
       metadata: { revision: 6, visibility: Visibility.Private, aiDescription: 'Updated AI description' },
-      files: {}
-    }
-    const editorSerialized = {
-      ...serialized,
       files: { 'assets/sprite-gens/Hero/index.json': {} as any }
     }
-    const { wrapper, writeToCloud, exportProject } = mountModal(project, inEditor)
+    const { wrapper, writeToCloud } = mountModal(project, inEditor)
     const [releaseDescription, projectDescription] = wrapper.findAll('textarea')
-    if (exportProject != null) {
-      exportProject.mockImplementation(async () => {
-        await projectDescription.setValue('Unsubmitted description')
-        return editorSerialized
-      })
-    } else {
-      vi.mocked(project.export).mockImplementation(async () => {
-        await projectDescription.setValue('Unsubmitted description')
-        return serialized
-      })
-    }
+    vi.mocked(project.export).mockImplementation(async () => {
+      await projectDescription.setValue('Unsubmitted description')
+      return serialized
+    })
 
     await releaseDescription.setValue('Release notes')
     await wrapper.get('form').trigger('submit')
@@ -204,12 +194,9 @@ describe('ProjectPublishModal', () => {
       expect(writeToCloud).toHaveBeenCalledTimes(1)
       expect(project.ensureAIDescription).toHaveBeenCalledBefore(writeToCloud)
       expect(writeToCloud).toHaveBeenCalledBefore(mocks.save)
-      expect(exportProject).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
-      expect(project.export).not.toHaveBeenCalled()
-    } else {
-      expect(project.export).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
     }
-    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(inEditor ? editorSerialized : serialized)
+    expect(project.export).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal))
+    expect(mocks.save).toHaveBeenCalledExactlyOnceWith(serialized)
     expect(mocks.save).toHaveBeenCalledBefore(mocks.updateProject)
     expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'project', {
       visibility: Visibility.Public,

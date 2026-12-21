@@ -1,68 +1,62 @@
 import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
-import { encodePathSegment, extname } from '@/utils/path'
+import { encodePathSegment } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n } from '@/utils/i18n'
 import { ArtStyle, Perspective } from '@/apis/common'
-import { enrichCostumeSettings, Facing, isTerminalTaskStatus, TaskType, type CostumeSettings } from '@/apis/aigc'
-import type { File, Files } from '../../common/file'
+import { Facing, type CostumeSettings } from '@/apis/aigc'
+import type { Files } from '../../common/file'
 import { ensureValidCostumeName, validateCostumeName } from '../common/asset-name'
-import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
-import type { GameProject } from '../project'
 import { Sprite } from '../sprite'
 import { Costume, type RawCostumeConfig } from '../costume'
+import type { SpriteGen } from './sprite-gen'
+import { GenVersions, type StoredGenVersions } from './versions'
 import {
-  getProjectSettings,
-  getSpriteSettings,
-  mapPhaseResult,
-  Phase,
-  Task,
-  type PhaseSerialized,
-  type TaskSerialized
-} from './common'
-import {
+  exportReferenceImageSelection,
   loadReferenceImageSelection,
   resolveInitialReferenceImageSelection,
-  saveReferenceImageFile,
+  resolveReferenceCostume,
   type ReferenceImageSelection,
   type StoredReferenceImageSelection,
   validateReferenceImage
 } from './reference-image'
-import { SpriteGen } from './sprite-gen'
+
+export type CostumeGenVersion = {
+  taskId: string
+  settings: Omit<CostumeSettings, 'name'>
+  referenceImageSelection: ReferenceImageSelection
+}
+
+type StoredCostumeGenVersion = {
+  taskId: string
+  settings: Omit<CostumeSettings, 'name'>
+  reference: StoredReferenceImageSelection
+}
+
+export type CostumeGenSubmitInput = {
+  settings: Partial<Omit<CostumeSettings, 'name' | 'referenceImageUrl'>>
+  referenceImageSelection: ReferenceImageSelection
+}
 
 export type CostumeGenInits = {
   id?: string
+  suggested?: boolean
   settings?: Partial<Omit<CostumeSettings, 'referenceImageUrl'>>
   referenceCostumeId?: string
   referenceImageSelection?: ReferenceImageSelection
-  image?: File
-  enrichPhase?: Phase<CostumeSettings>
-  generateTask?: Task<TaskType.GenerateCostume>
-  generatePhase?: Phase<File>
-  finishPhase?: Phase<Costume>
+  versions?: GenVersions<CostumeGenVersion>
+  result?: Costume | null
 }
 
 export type RawCostumeGenConfig = Prettify<
-  Omit<
-    CostumeGenInits,
-    | 'result'
-    | 'enrichPhase'
-    | 'generateTask'
-    | 'generatePhase'
-    | 'finishPhase'
-    | 'image'
-    | 'referenceCostumeId'
-    | 'referenceImageSelection'
-  > & {
-    imagePath?: string
+  Omit<CostumeGenInits, 'versions' | 'result' | 'referenceCostumeId' | 'referenceImageSelection'> & {
     reference?: StoredReferenceImageSelection
     /** Read only for migration; new saves use reference. */
     referenceCostumeId?: string
-    enrichPhaseSerialized?: PhaseSerialized<CostumeSettings>
-    generateTaskSerialized?: TaskSerialized<TaskType.GenerateCostume>
-    generatePhaseSerialized?: PhaseSerialized<string>
-    finishPhaseSerialized?: PhaseSerialized<RawCostumeConfig>
+    versionsSerialized?: StoredGenVersions<StoredCostumeGenVersion>
+    result?: RawCostumeConfig
+    /** Read only for migration from older saves. */
+    finishPhaseSerialized?: { state?: { status?: string; result?: RawCostumeConfig | null } }
   }
 >
 
@@ -70,32 +64,27 @@ function assetsPathFor(basePath: string, name: string) {
   return `${basePath}/costumes/${encodePathSegment(name)}`
 }
 
-/** `CostumeGen` tracks the generation process of a costume. */
+/** `CostumeGen` holds persisted data for a costume generation. */
 export class CostumeGen extends Disposable {
   id: string
-  private i18n: I18n
-  parent: Sprite | SpriteGen
-  get sprite(): Sprite {
-    if (this.parent instanceof Sprite) return this.parent
-    return this.parent.previewSprite
+  /** Whether this generation was auto-suggested after sprite creation. */
+  suggested: boolean
+  parent: Sprite | SpriteGen | null = null
+  setParent(parent: Sprite | SpriteGen | null) {
+    this.parent = parent
   }
-  private project: GameProject
-  private enrichPhase: Phase<CostumeSettings>
-  private generateTask: Task<TaskType.GenerateCostume> | null
-  private generatePhase: Phase<File>
-  private finishPhase: Phase<Costume>
+  get sprite(): Sprite | null {
+    if (this.parent == null) return null
+    return this.parent instanceof Sprite ? this.parent : this.parent.previewSprite
+  }
 
-  constructor(i18n: I18n, parent: Sprite | SpriteGen, project: GameProject, inits: CostumeGenInits = {}) {
+  private versionHistory: GenVersions<CostumeGenVersion>
+
+  constructor(inits: CostumeGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
-    this.i18n = i18n
-    this.parent = parent
-    this.project = project
-    this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich costume settings', zh: '丰富造型设置' })
-    this.generateTask = inits.generateTask ?? null
-    if (this.generateTask != null) this.addDisposable(this.generateTask)
-    this.generatePhase = inits.generatePhase ?? new Phase({ en: 'generate costume image', zh: '生成造型图片' })
-    this.finishPhase = inits.finishPhase ?? new Phase({ en: 'save costume', zh: '保存造型' })
+    this.suggested = inits.suggested ?? false
+    this.versionHistory = inits.versions ?? new GenVersions()
     this.settings = {
       name: '',
       description: '',
@@ -109,34 +98,23 @@ export class CostumeGen extends Disposable {
       inits.referenceImageSelection,
       inits.referenceCostumeId
     )
-    this.image = inits.image ?? null
-    return reactive(this) as this
+    this.result = inits.result ?? null
+    const reactiveThis = reactive(this) as this
+    this.addDisposer(() => {
+      reactiveThis.setParent(null)
+    })
+    return reactiveThis
   }
 
   get name() {
     return this.settings.name
   }
   setName(name: string) {
+    if (name === this.name) return
     const err = validateCostumeName(name, this.parent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
     this.result?.setName(name)
-  }
-
-  get enrichState() {
-    return this.enrichPhase.state
-  }
-  async enrich() {
-    const enriched = await this.enrichPhase.track(
-      enrichCostumeSettings(
-        this.settings.description,
-        this.settings,
-        getSpriteSettings(this.sprite),
-        getProjectSettings(this.project),
-        this.i18n.lang.value
-      )
-    )
-    this.setSettings(enriched)
   }
 
   settings: CostumeSettings
@@ -154,182 +132,137 @@ export class CostumeGen extends Disposable {
 
   referenceImageSelection: ReferenceImageSelection
   get referenceCostume() {
-    const selection = this.referenceImageSelection
-    if (selection?.type !== 'costume') return null
-    return this.sprite.costumes.find((costume) => costume.id === selection.costumeId) ?? null
+    return resolveReferenceCostume(this.sprite, this.referenceImageSelection)
   }
   setReferenceCostume(costumeId: string | null) {
     this.setReferenceImageSelection(costumeId == null ? null : { type: 'costume', costumeId })
   }
-
   setReferenceImageSelection(selection: ReferenceImageSelection) {
     if (selection?.type === 'local-image') validateReferenceImage(selection.file)
     this.referenceImageSelection = selection
   }
 
-  image: File | null = null
-  setImage(file: File | null) {
-    this.image = file
+  /** Generation snapshots available for version switching, ordered oldest to newest. */
+  get versions(): readonly CostumeGenVersion[] {
+    return this.versionHistory.items
   }
 
-  get generateState() {
-    return this.generatePhase.state
-  }
-  async generate() {
-    this.setImage(null)
-    this.generateTask?.tryCancel()
-    this.generateTask?.dispose()
-    this.generateTask = new Task(TaskType.GenerateCostume)
-    const task = this.generateTask
-    this.addDisposable(task)
-    const signal = task.getSignal()
-    const image = await this.generatePhase.run(async (reporter) => {
-      let referenceImageUrl: string | null = null
-      if (this.referenceImageSelection?.type === 'local-image') {
-        referenceImageUrl = await saveFile(this.referenceImageSelection.file, { signal })
-      } else if (this.referenceCostume != null) {
-        referenceImageUrl = await saveFile(this.referenceCostume.img, { signal })
-      }
-      signal.throwIfAborted()
-      await task.start({ settings: { ...this.settings, referenceImageUrl }, n: 1 })
-      const { imageUrls } = await task.untilCompleted(reporter)
-      if (imageUrls.length < 1) throw new Error('no costume image generated')
-      return createFileWithUniversalUrl(imageUrls[0])
-    })
-    this.setImage(image)
-  }
-  restoreGenerateTask() {
-    const task = this.generateTask
-    if (task?.data == null || isTerminalTaskStatus(task.data?.status)) return
-    this.generatePhase
-      .run(async (reporter) => {
-        const { imageUrls } = await task.untilCompleted(reporter)
-        if (imageUrls.length < 1) throw new Error('no costume image generated')
-        const image = createFileWithUniversalUrl(imageUrls[0])
-        this.setImage(image)
-        return image
-      })
-      // Errors are already handled by `Phase`; suppress unhandled rejection in background recovery.
-      .catch(() => {})
+  /** Index of the currently selected version in `versions`, or `-1` when there are no versions. */
+  get versionIndex() {
+    return this.versionHistory.index
   }
 
-  get finishState() {
-    return this.finishPhase.state
-  }
-  get result() {
-    return this.finishPhase.state.result
-  }
-  resetFinishState() {
-    this.finishPhase.reset()
+  /** The currently selected version, or `null` when there are no versions. */
+  get currentVersion() {
+    return this.versionHistory.current
   }
 
-  async finish() {
-    const image = this.image
-    if (image == null) throw new Error('Costume not generated yet')
-    return this.finishPhase.run(async () => {
-      const costume = await Costume.create(this.settings.name, image)
-      await costume.autoFit()
-      return costume
-    })
+  /** Task ID of the currently selected version, or `null` when there is no version. */
+  get currentTaskId() {
+    return this.versionHistory.current?.taskId ?? null
   }
 
-  /**
-   * Cancel the ongoing generation if any.
-   * Note:
-   * - The cancellation requests will not be aborted even if this gen instance is disposed.
-   * - No exception will be thrown even if the cancellation requests fail.
-   */
-  cancel() {
-    const task = this.generateTask
-    if (this.generateState.status === 'running') this.generateTask = null
-    task?.dispose()
-    return task?.tryCancel()
+  /** Reference costume recorded on the currently selected version, used for pivot alignment when finishing. */
+  get versionReferenceCostume() {
+    return resolveReferenceCostume(this.sprite, this.versionHistory.current?.referenceImageSelection)
   }
 
-  export(basePath = 'gen/assets'): [RawCostumeGenConfig, Files] {
+  pushVersion(version: CostumeGenVersion, replaceCurrent = false) {
+    this.result = null
+    this.versionHistory.push(version, replaceCurrent)
+  }
+
+  previousVersion(): CostumeGenVersion | null {
+    const version = this.versionHistory.previous()
+    if (version != null) this.result = null
+    return version
+  }
+
+  nextVersion(): CostumeGenVersion | null {
+    const version = this.versionHistory.next()
+    if (version != null) this.result = null
+    return version
+  }
+
+  /** Discards all generated versions and restores the initial input of the first version. */
+  discard(): CostumeGenVersion | null {
+    const initial = this.versionHistory.discard()
+    if (initial == null) return null
+    this.setSettings(initial.settings)
+    this.referenceImageSelection = initial.referenceImageSelection
+    this.result = null
+    return initial
+  }
+
+  /** Finished costume produced by `GenState.finish()`, cleared on version changes or discard. */
+  result: Costume | null
+  setResult(result: Costume | null) {
+    this.result = result
+  }
+
+  export(basePath = 'gen/assets', options?: { includeFinishResult?: boolean }): [RawCostumeGenConfig, Files] {
     const files: Files = {}
     const assetsPath = assetsPathFor(basePath, this.name)
-    const image = this.image
-    const imagePath = image != null ? `${assetsPath}/image${extname(image.name)}` : null
-    if (image != null && imagePath != null) {
-      files[imagePath] = image
+    let resultConfig: RawCostumeConfig | undefined
+    if (options?.includeFinishResult !== false && this.result != null) {
+      const [rc, rf] = this.result.export({ basePath: `${assetsPath}/result` })
+      Object.assign(files, rf)
+      resultConfig = rc
     }
-    const finishPhaseSerialized = mapPhaseResult(this.finishPhase.export(), (result) => {
-      const [resultConfig, resultFiles] = result.export({ basePath: `${assetsPath}/result` })
-      Object.assign(files, resultFiles)
-      return resultConfig
-    })
-    const selection = this.referenceImageSelection
+    const versionsSerialized =
+      this.versions.length > 0
+        ? this.versionHistory.export((version, i) => {
+            const versionBasePath = `${assetsPath}/versions/${i}`
+            return {
+              taskId: version.taskId,
+              settings: version.settings,
+              reference: exportReferenceImageSelection(version.referenceImageSelection, files, versionBasePath)
+            }
+          })
+        : undefined
     const config: RawCostumeGenConfig = {
       id: this.id,
+      suggested: this.suggested || undefined,
       settings: this.settings,
-      reference:
-        selection?.type === 'local-image'
-          ? { type: 'local-image', filePath: saveReferenceImageFile(files, assetsPath, selection.file) }
-          : selection,
-      enrichPhaseSerialized: this.enrichPhase.export(),
-      generateTaskSerialized: this.generateTask?.export(),
-      generatePhaseSerialized: mapPhaseResult(this.generatePhase.export(), (result) => {
-        const filePath = `${assetsPath}/generated${extname(result.name)}`
-        files[filePath] = result
-        return filePath
-      }),
-      finishPhaseSerialized
+      reference: exportReferenceImageSelection(this.referenceImageSelection, files, assetsPath),
+      versionsSerialized,
+      result: resultConfig
     }
-    if (imagePath != null) config.imagePath = imagePath
     return [config, files]
   }
 
-  static load(
-    i18n: I18n,
-    parent: Sprite | SpriteGen,
-    project: GameProject,
-    config: RawCostumeGenConfig,
-    files: Files,
-    basePath = 'gen/assets'
-  ) {
+  static load(config: RawCostumeGenConfig, files: Files, basePath = 'gen/assets') {
     const {
       id,
+      suggested,
       settings,
-      imagePath,
       reference,
-      enrichPhaseSerialized,
-      generateTaskSerialized,
-      generatePhaseSerialized,
+      versionsSerialized,
+      result,
       finishPhaseSerialized,
       referenceCostumeId
     } = config
     const genId = id ?? nanoid()
     if (settings?.name == null) throw new Error('settings name expected in costume gen config')
     const assetsPath = assetsPathFor(basePath, settings.name)
-    const inits: CostumeGenInits = { id: genId }
-    if (settings != null) inits.settings = settings
-    inits.referenceImageSelection = loadReferenceImageSelection(reference, referenceCostumeId, files)
-    if (enrichPhaseSerialized != null) inits.enrichPhase = Phase.load(enrichPhaseSerialized)
-    if (generateTaskSerialized != null) inits.generateTask = Task.load(generateTaskSerialized)
-    if (generatePhaseSerialized != null) {
-      inits.generatePhase = Phase.load(
-        mapPhaseResult(generatePhaseSerialized, (filePath) => {
-          const file = files[filePath]
-          if (file == null) throw new Error(`file ${filePath} not found for costume gen ${genId}`)
-          return file
-        })
-      )
+    const inits: CostumeGenInits = {
+      id: genId,
+      suggested: Boolean(suggested),
+      settings,
+      referenceImageSelection: loadReferenceImageSelection(reference, referenceCostumeId, files)
     }
-    if (imagePath != null) {
-      const image = files[imagePath]
-      if (image == null) throw new Error(`file ${imagePath} not found for costume gen ${genId}`)
-      inits.image = image
+    if (versionsSerialized != null) {
+      inits.versions = GenVersions.load(versionsSerialized, (stored) => ({
+        taskId: stored.taskId,
+        settings: stored.settings,
+        referenceImageSelection: loadReferenceImageSelection(stored.reference, null, files)
+      }))
     }
-    if (finishPhaseSerialized != null) {
-      inits.finishPhase = Phase.load(
-        mapPhaseResult(finishPhaseSerialized, (costumeConfig) => {
-          return Costume.load(costumeConfig, files, { basePath: `${assetsPath}/result`, includeId: true })
-        })
-      )
+    const resultConfig =
+      result ?? (finishPhaseSerialized?.state?.status === 'finished' ? finishPhaseSerialized.state.result : null)
+    if (resultConfig != null) {
+      inits.result = Costume.load(resultConfig, files, { basePath: `${assetsPath}/result`, includeId: true })
     }
-    const gen = new CostumeGen(i18n, parent, project, inits)
-    gen.restoreGenerateTask()
-    return gen
+    return new CostumeGen(inits)
   }
 }

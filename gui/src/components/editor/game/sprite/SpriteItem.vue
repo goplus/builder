@@ -9,15 +9,15 @@ import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
 import { UIImg, UIEditorSpriteItem, UIMenuItem } from '@/components/ui'
 import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useRenameSprite } from '@/components/asset'
 import {
   SaveAssetToLibraryMenuItem,
   RenameMenuItem,
   RemoveMenuItem,
   DuplicateMenuItem
 } from '@/components/editor/game/common/'
+import { useEditorCtx } from '../EditorContextProvider.vue'
 import CornerMenu from '../common/CornerMenu.vue'
-import { useRenameSprite } from '@/components/asset'
 
 const props = withDefaults(
   defineProps<{
@@ -28,12 +28,14 @@ const props = withDefaults(
     autoplay?: boolean
     /** If droppable for dragging items like costumes and animations, etc. */
     droppable?: boolean
+    loading?: boolean
   }>(),
   {
     selectable: false,
     operable: false,
     autoplay: false,
-    droppable: false
+    droppable: false,
+    loading: false
   }
 )
 
@@ -84,7 +86,10 @@ const handleRemove = useMessageHandle(
     const spriteId = props.sprite.id
     const spriteName = props.sprite.name
     const action = { name: { en: `Remove sprite ${spriteName}`, zh: `删除精灵 ${spriteName}` } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.removeSprite(spriteId))
+    await editorCtx.state.history.doAction(action, () => {
+      void editorCtx.state.genState.cancelSprite(props.sprite)
+      editorCtx.project.removeSprite(spriteId)
+    })
   },
   {
     en: 'Failed to remove sprite',
@@ -156,6 +161,7 @@ useDragDroppable(() => (props.droppable ? wrapperRef.value?.$el : null), {
     :name="sprite.name"
     :selectable="selectable"
     :visible="sprite.visible"
+    :loading="loading"
   >
     <template #img="{ style }">
       <CostumesAutoPlayer

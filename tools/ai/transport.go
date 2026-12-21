@@ -58,7 +58,8 @@ type Request struct {
 
 // Response encapsulates the response received from the AI via the [Transport].
 type Response struct {
-	// CommandName is the name of the command the AI wants to execute.
+	// CommandName is the name of the command the AI wants to execute. It may
+	// be empty only to end a sequence after a successful command.
 	CommandName string `json:"commandName,omitempty"`
 
 	// CommandArgs holds the arguments for the command to be executed.

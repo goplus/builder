@@ -5,12 +5,13 @@
 
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
-import { toText, type Files, fromText } from '../common/file'
-import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
-import type { Size } from '../common'
-import { Backdrop, type RawBackdropConfig } from './backdrop'
-import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
 import { Disposable } from '@/utils/disposable'
+import { toText, type Files, fromText } from '../common/file'
+import type { Size } from '../common'
+import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
+import { Backdrop, type RawBackdropConfig } from './backdrop'
+import { BackdropGen } from './gen/backdrop-gen'
+import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
 
 export type StageInits = {
   backdropIndex: number
@@ -167,6 +168,37 @@ export class Stage extends Disposable {
     if (defaultBackdropId != null) this.setDefaultBackdrop(defaultBackdropId)
   }
 
+  /** Ongoing backdrop generations in this stage. */
+  backdropGens: BackdropGen[]
+  hasBackdropName(name: string) {
+    return this.backdrops.some((b) => b.name === name) || this.backdropGens.some((g) => g.name === name)
+  }
+  private prepareAddBackdropGen(gen: BackdropGen, preserve: boolean) {
+    if (!preserve) {
+      const newName = ensureValidBackdropName(gen.settings.name, this)
+      gen.setSettings({ name: newName })
+    }
+    gen.setParent(this)
+  }
+  /** Add given backdrop generation to stage. */
+  addBackdropGen(
+    gen: BackdropGen,
+    /**
+     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
+     * Used when loading or cloning existing data.
+     */
+    preserve = false
+  ) {
+    this.prepareAddBackdropGen(gen, preserve)
+    this.backdropGens.push(gen)
+  }
+  removeBackdropGen(id: string) {
+    const idx = this.backdropGens.findIndex((g) => g.id === id)
+    if (idx === -1) throw new Error(`backdrop gen ${id} not found`)
+    const [gen] = this.backdropGens.splice(idx, 1)
+    gen.dispose()
+  }
+
   widgets: Widget[]
   /** Zorder for widgets, will be merged with sprites in model `Project` */
   widgetsZorder: string[]
@@ -301,9 +333,11 @@ export class Stage extends Disposable {
     this.code = code
     this.backdrops = []
     this.backdropIndex = inits?.backdropIndex ?? 0
+    this.backdropGens = []
     this.widgets = []
     this.widgetsZorder = []
     this.addDisposer(() => {
+      this.backdropGens.splice(0).forEach((g) => g.dispose())
       this.widgets.splice(0).forEach((w) => w.dispose())
       this.widgetsZorder = []
     })
@@ -353,6 +387,10 @@ export class Stage extends Disposable {
     for (const backdrop of backdrops) {
       stage.addBackdrop(backdrop, true)
     }
+    const backdropGens = await BackdropGen.loadAll(files)
+    for (const gen of backdropGens) {
+      stage.addBackdropGen(gen, true)
+    }
     const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
     for (const widget of widgets) {
       stage.addWidget(widget, true)
@@ -366,7 +404,7 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export(): [RawStageConfig, Files] {
+  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
     const files: Files = {}
     const backdropConfigs: RawBackdropConfig[] = []
     files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
@@ -393,6 +431,11 @@ export class Stage extends Disposable {
       layerSortMode: this.layerSortMode,
       autoSetCollisionLayer: !this.physics.enabled,
       ...this.extraConfig
+    }
+    if (includeGens) {
+      for (const gen of this.backdropGens) {
+        Object.assign(files, gen.export())
+      }
     }
     return [config, files]
   }

@@ -32,10 +32,10 @@ import (
 //     goLive; cancel only by runGroup.Run, the run group gate; markYielded only by
 //     runFrame and yieldWhile.
 //  5. Events have a single entry: handlers are registered with the executor
-//     only in init; events.attach is called only by XGot_Course_Main and
+//     only in init; events.attach is called only by XGot_Lesson_Main and
 //     events.goLive only by Start.
-//  6. Every exported method of a type holding the course program (the API
-//     Course code calls, run groups included) refuses a caller outside a run
+//  6. Every exported method of a type holding the lesson program (the API
+//     Lesson code calls, run groups included) refuses a caller outside a run
 //     before doing anything else: its first call is requireRun, a guard
 //     delegate (tryCallCapability, mustCallCapability or register, whose own
 //     first call must be requireRun or another guard delegate), or another
@@ -63,9 +63,9 @@ func TestSchedulingInvariants(t *testing.T) {
 		parsedFiles = append(parsedFiles, parsed)
 	}
 
-	courseFacing := courseFacingTypes(parsedFiles)
-	if len(courseFacing) == 0 {
-		t.Fatal("found no type holding the course program: rule 6 checks nothing")
+	lessonFacing := lessonFacingTypes(parsedFiles)
+	if len(lessonFacing) == 0 {
+		t.Fatal("found no type holding the lesson program: rule 6 checks nothing")
 	}
 	delegatesSeen := map[string]bool{}
 	for _, parsed := range parsedFiles {
@@ -75,7 +75,7 @@ func TestSchedulingInvariants(t *testing.T) {
 				continue
 			}
 			checkFunction(t, fset, fn)
-			checkGuardedEntry(t, fset, fn, courseFacing)
+			checkGuardedEntry(t, fset, fn, lessonFacing)
 			if checkGuardDelegate(t, fset, fn) {
 				delegatesSeen[fn.Name.Name] = true
 			}
@@ -88,10 +88,10 @@ func TestSchedulingInvariants(t *testing.T) {
 	}
 }
 
-// courseFacingTypes returns the types holding the course program, by value or
-// by pointer, in a field named courseProgram: Course, its namespaces and the
+// lessonFacingTypes returns the types holding the lesson program, by value or
+// by pointer, in a field named lessonProgram: Lesson, its namespaces and the
 // run group.
-func courseFacingTypes(files []*ast.File) map[string]bool {
+func lessonFacingTypes(files []*ast.File) map[string]bool {
 	types := map[string]bool{}
 	for _, file := range files {
 		ast.Inspect(file, func(node ast.Node) bool {
@@ -102,7 +102,7 @@ func courseFacingTypes(files []*ast.File) map[string]bool {
 			if st, ok := spec.Type.(*ast.StructType); ok {
 				for _, field := range st.Fields.List {
 					for _, name := range field.Names {
-						if name.Name == "courseProgram" {
+						if name.Name == "lessonProgram" {
 							types[spec.Name.Name] = true
 						}
 					}
@@ -135,7 +135,7 @@ func firstCall(fn *ast.FuncDecl) *ast.CallExpr {
 }
 
 // calleeName returns the last segment of a rendered callee, so that
-// "p.courseProgram.requireRun" and "requireRun" both give "requireRun".
+// "p.lessonProgram.requireRun" and "requireRun" both give "requireRun".
 func calleeName(callee string) string {
 	return callee[strings.LastIndex(callee, ".")+1:]
 }
@@ -157,9 +157,9 @@ func checkGuardDelegate(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) boo
 	return true
 }
 
-// checkGuardedEntry checks rule 6. Course.Start is exempt: it is the program
+// checkGuardedEntry checks rule 6. Lesson.Start is exempt: it is the program
 // entry the generated Main calls on the main goroutine, not an ability.
-func checkGuardedEntry(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl, courseFacing map[string]bool) {
+func checkGuardedEntry(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl, lessonFacing map[string]bool) {
 	if fn.Recv == nil || !fn.Name.IsExported() {
 		return
 	}
@@ -168,7 +168,7 @@ func checkGuardedEntry(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl, cour
 		recvType = star.X
 	}
 	ident, ok := recvType.(*ast.Ident)
-	if !ok || !courseFacing[ident.Name] || (ident.Name == "Course" && fn.Name.Name == "Start") {
+	if !ok || !lessonFacing[ident.Name] || (ident.Name == "Lesson" && fn.Name.Name == "Start") {
 		return
 	}
 
@@ -228,12 +228,12 @@ func checkFunction(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) {
 					report(n.Pos(), "%s yields the token: only tryCallCapability, pause and runGroup.Run may wait", name)
 				}
 			case strings.HasSuffix(callee, ".callCapability"):
-				if name != blockingWaitHome && qualified != "Course.Start" {
-					report(n.Pos(), "%s calls the capability bridge directly: bridge waits must go through %s or Course.Start", name, blockingWaitHome)
+				if name != blockingWaitHome && qualified != "Lesson.Start" {
+					report(n.Pos(), "%s calls the capability bridge directly: bridge waits must go through %s or Lesson.Start", name, blockingWaitHome)
 				}
 			case callee == "startRuns":
-				if qualified != "Course.Start" {
-					report(n.Pos(), "%s starts runs: only Course.Start and the event deliverers may", name)
+				if qualified != "Lesson.Start" {
+					report(n.Pos(), "%s starts runs: only Lesson.Start and the event deliverers may", name)
 				}
 			case strings.HasSuffix(callee, ".startRun"):
 				if !runStarters[name] {
@@ -260,12 +260,12 @@ func checkFunction(t *testing.T, fset *token.FileSet, fn *ast.FuncDecl) {
 					report(n.Pos(), "%s registers an event handler: handlers are registered once, in init", name)
 				}
 			case callee == "events.attach":
-				if name != "XGot_Course_Main" {
+				if name != "XGot_Lesson_Main" {
 					report(n.Pos(), "%s attaches a program to the event registry: only the classfile entry may", name)
 				}
 			case callee == "events.goLive":
 				if name != "Start" {
-					report(n.Pos(), "%s switches the event registry live: only Course.Start may", name)
+					report(n.Pos(), "%s switches the event registry live: only Lesson.Start may", name)
 				}
 			}
 		case *ast.Ident:

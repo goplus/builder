@@ -1,3 +1,3 @@
 xgo 1.7.5
 
-project _course.gox Course github.com/goplus/builder/tools/tutorial
+project _lesson.gox Lesson github.com/goplus/builder/tools/tutorial

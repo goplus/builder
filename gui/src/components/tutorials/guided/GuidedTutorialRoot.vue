@@ -6,9 +6,9 @@ import { useI18n } from '@/utils/i18n'
 import { useCopilot } from '@/components/copilot/context'
 
 import { isGuidedTutorialTopic, provideGuidedTutorial, type GuidedTutorial } from './guided-tutorial'
-import * as tutorialCourseSuccess from './TutorialCourseSuccess.vue'
-import * as tutorialCourseExitLink from './TutorialCourseExitLink'
-import { tutorialCourseAbandonPrediction, tutorialCourseAbandonDismissal } from './tutorial-course-abandon'
+import * as tutorialLessonSuccess from './TutorialLessonSuccess.vue'
+import * as tutorialLessonExitLink from './TutorialLessonExitLink'
+import { tutorialLessonAbandonPrediction, tutorialLessonAbandonDismissal } from './tutorial-lesson-abandon'
 
 const props = defineProps<{
   guidedTutorial: GuidedTutorial
@@ -18,34 +18,34 @@ const i18n = useI18n()
 const copilot = useCopilot()
 
 // TODO: ensure `RegExp.escape` available & use `RegExp.escape` instead
-const tutorialCourseSuccessPattern = new RegExp(`<${tutorialCourseSuccess.tagName.replace('-', '\\-')}\\b`)
+const tutorialLessonSuccessPattern = new RegExp(`<${tutorialLessonSuccess.tagName.replace('-', '\\-')}\\b`)
 
 watch(
-  () => props.guidedTutorial.currentCourse,
-  (currentCourse, _, onCleanup) => {
-    if (currentCourse == null) return
+  () => props.guidedTutorial.currentLesson,
+  (currentLesson, _, onCleanup) => {
+    if (currentLesson == null) return
 
     const disposers = [
       copilot.registerCustomElement({
-        tagName: tutorialCourseSuccess.tagName,
-        description: tutorialCourseSuccess.detailedDescription,
-        attributes: tutorialCourseSuccess.attributes,
-        isRaw: tutorialCourseSuccess.isRaw,
-        component: tutorialCourseSuccess.default
+        tagName: tutorialLessonSuccess.tagName,
+        description: tutorialLessonSuccess.detailedDescription,
+        attributes: tutorialLessonSuccess.attributes,
+        isRaw: tutorialLessonSuccess.isRaw,
+        component: tutorialLessonSuccess.default
       }),
       copilot.registerCustomElement({
-        tagName: tutorialCourseExitLink.tagName,
-        description: tutorialCourseExitLink.description,
-        attributes: tutorialCourseExitLink.attributes,
-        isRaw: tutorialCourseExitLink.isRaw,
-        component: tutorialCourseExitLink.default
+        tagName: tutorialLessonExitLink.tagName,
+        description: tutorialLessonExitLink.description,
+        attributes: tutorialLessonExitLink.attributes,
+        isRaw: tutorialLessonExitLink.isRaw,
+        component: tutorialLessonExitLink.default
       }),
-      copilot.registerCustomElement(tutorialCourseAbandonPrediction),
-      copilot.registerCustomElement(tutorialCourseAbandonDismissal),
+      copilot.registerCustomElement(tutorialLessonAbandonPrediction),
+      copilot.registerCustomElement(tutorialLessonAbandonDismissal),
       copilot.registerQuickInputProvider({
         provideQuickInput(lastCopilotMessage, topic) {
           if (topic == null || !isGuidedTutorialTopic(topic)) return []
-          if (lastCopilotMessage?.content != null && tutorialCourseSuccessPattern.test(lastCopilotMessage.content)) {
+          if (lastCopilotMessage?.content != null && tutorialLessonSuccessPattern.test(lastCopilotMessage.content)) {
             return []
           }
           return [

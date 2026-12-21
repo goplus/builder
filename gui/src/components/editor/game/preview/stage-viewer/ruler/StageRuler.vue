@@ -46,6 +46,7 @@ import type { LayerConfig } from 'konva/lib/Layer'
 import type { RectConfig } from 'konva/lib/shapes/Rect'
 import type { LineConfig } from 'konva/lib/shapes/Line'
 import type { ArcConfig } from 'konva/lib/shapes/Arc'
+import { useReducedMotion } from '@/utils/dom'
 
 const props = withDefaults(
   defineProps<{
@@ -74,14 +75,9 @@ let suppressClick = false
 const pointerPos = ref<Pos | null>(null)
 let pointerUpdateFrame: number | null = null
 const markerPos = ref<Pos | null>(null)
-const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-const reducedMotion = ref(motionPreference.matches)
+const reducedMotion = useReducedMotion()
 let markerAnimationFrame: number | null = null
-function updateMotionPreference() {
-  reducedMotion.value = motionPreference.matches
-}
 onMounted(() => {
-  motionPreference.addEventListener('change', updateMotionPreference)
   window.addEventListener('blur', handleWindowBlur)
 })
 
@@ -237,7 +233,6 @@ watch(
 )
 
 onUnmounted(() => {
-  motionPreference.removeEventListener('change', updateMotionPreference)
   window.removeEventListener('blur', handleWindowBlur)
   labelMeasureNode?.destroy()
   stopMeasuring()

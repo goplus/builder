@@ -50,6 +50,26 @@ async function isNativeClick(link: Pick<DOMWrapper<Element>, 'trigger'>, options
 describe('notifications', () => {
   setupPageTests()
 
+  it.each([
+    { path: '/', actions: ['Search input'], hasDivider: false },
+    { path: '/editor/alice/First%20flight', actions: ['Editor mode menu', 'Publish button'], hasDivider: true },
+    { path: '/editor/bob/First%20flight', actions: ['Editor mode menu'], hasDivider: true }
+  ])('lays out the right navbar controls on $path', async ({ path, actions, hasDivider }) => {
+    await signIn()
+    const { wrapper } = await mountPages(path)
+    const controls = [...actions, 'Notifications button', 'Profile menu']
+    const selector = controls.map((label) => `nav [aria-label="${label}"]`).join(', ')
+    await vi.waitFor(() =>
+      expect(wrapper.findAll(selector).map((node) => node.attributes('aria-label'))).toEqual(controls)
+    )
+    const bell = wrapper.get('nav [aria-label="Notifications button"]').element
+    const profile = wrapper.get('nav [aria-label="Profile menu"]').element
+    expect(bell.nextElementSibling).toBe(profile)
+    const hasPublishButton = actions.includes('Publish button')
+    expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(hasPublishButton)
+    expect(bell.previousElementSibling?.matches('span[aria-hidden="true"]')).toBe(hasDivider)
+  })
+
   it('shows a feedback reply and previews its image', async () => {
     await signIn()
     mockNotifications([reply])

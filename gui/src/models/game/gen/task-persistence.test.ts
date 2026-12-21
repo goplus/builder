@@ -3,9 +3,9 @@ import { computed, watch } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { setupAigcMock } from './aigc-mock' // Set up API mocks before importing the generation models.
 import { TaskType } from '@/apis/aigc'
-import { createI18n } from '@/utils/i18n'
 import { fromConfig, toConfig } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
+import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { AnimationGen } from './animation-gen'
@@ -42,39 +42,42 @@ describe('generation task persistence', () => {
         yield* defaultHandler()
       })
 
-      const i18n = createI18n({ lang: 'en' })
       const project = makeGameProject()
       const sprite = Sprite.create('TestSprite', '')
+      project.addSprite(sprite)
+      const genState = new GenState(project)
       const inits = { settings: { name: 'reference-test' } }
       const { gen, generate, exportConfig, taskKey } = (() => {
         if (kind === 'animation') {
-          const gen = new AnimationGen(i18n, sprite, project, inits)
+          const gen = new AnimationGen(inits)
+          sprite.addAnimationGen(gen)
           return {
             gen,
-            generate: () => gen.generateVideo(),
+            generate: () => genState.generate(gen),
             exportConfig: () => fromConfig('index.json', gen.export()[0]),
             taskKey: 'generateVideoTaskSerialized'
           }
         }
         if (kind === 'costume') {
-          const gen = new CostumeGen(i18n, sprite, project, inits)
+          const gen = new CostumeGen(inits)
+          sprite.addCostumeGen(gen)
           return {
             gen,
-            generate: () => gen.generate(),
+            generate: () => genState.generate(gen),
             exportConfig: () => fromConfig('index.json', gen.export()[0]),
             taskKey: 'generateTaskSerialized'
           }
         }
         if (kind === 'sprite') {
-          const gen = new SpriteGen(i18n, project, inits)
+          const gen = new SpriteGen(project, inits)
           return {
             gen,
-            generate: () => gen.genImages(),
+            generate: () => gen.genImages('en'),
             exportConfig: () => gen.export()['assets/sprite-gens/reference-test/index.json']!,
             taskKey: 'genImagesTaskSerialized'
           }
         }
-        const gen = new BackdropGen(i18n, project, inits)
+        const gen = new BackdropGen(inits)
         return {
           gen,
           generate: () => gen.genImages(),
@@ -99,18 +102,35 @@ describe('generation task persistence', () => {
       const generating = generate()
       try {
         await flushPromises()
-        expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: null } })
+        if (kind === 'costume' || kind === 'animation') {
+          expect(await toConfig(saved)).not.toHaveProperty('versionsSerialized')
+        } else {
+          expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: null } })
+        }
 
         finishUpload('kodo://mock-bucket/reference.png')
         await flushPromises()
         expect(aigcMock.tasks.size).toBe(1)
         const [taskId] = aigcMock.tasks.keys()
-        expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: { id: taskId } } })
+        if (kind === 'costume' || kind === 'animation') {
+          const savedAfterStart = saved
+          expect(await toConfig(savedAfterStart)).toMatchObject({
+            versionsSerialized: { items: [{ taskId }] }
+          })
+          // Completing the task in the background must not mutate exported files or re-trigger saves.
+          finishTask()
+          await generating
+          await flushPromises()
+          expect(saved).toBe(savedAfterStart)
+        } else {
+          expect(await toConfig(saved)).toMatchObject({ [taskKey]: { data: { id: taskId } } })
+        }
       } finally {
         unwatch()
         finishUpload('kodo://mock-bucket/reference.png')
         finishTask()
         await generating
+        genState.dispose()
         gen.dispose()
         project.dispose()
       }

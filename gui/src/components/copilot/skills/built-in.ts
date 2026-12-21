@@ -1,5 +1,5 @@
 import { getSpxProjectSkillFiles, spxProjectSkillName } from '@/utils/spx'
-import { getTutorialCourseSkillFiles, tutorialCourseSkillName } from '@/utils/tutorial'
+import { getTutorialLessonSkillFiles, tutorialLessonSkillName } from '@/utils/tutorial'
 import { getXGoLanguageSkillFiles, xgoLanguageSkillName } from '@/utils/xgo'
 import { fromText, type Files } from '@/models/common/file'
 import { InMemorySkillRegistry } from './registry'
@@ -7,9 +7,9 @@ import type { SkillBundle, SkillRegistry } from './types'
 
 export const skillSpxProject = spxProjectSkillName
 export const skillXgoLanguage = xgoLanguageSkillName
-export const skillTutorialCourse = tutorialCourseSkillName
+export const skillTutorialLesson = tutorialLessonSkillName
 
-const builtInSkillFileGetters = [getSpxProjectSkillFiles, getXGoLanguageSkillFiles, getTutorialCourseSkillFiles]
+const builtInSkillFileGetters = [getSpxProjectSkillFiles, getXGoLanguageSkillFiles, getTutorialLessonSkillFiles]
 
 function createBuiltInSkillBundle(skillFiles: Record<string, string>): SkillBundle {
   const files: Files = {}

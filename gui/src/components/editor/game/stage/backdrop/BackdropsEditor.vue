@@ -83,7 +83,7 @@ import { capture, useMessageHandle } from '@/utils/exception'
 import { shiftPath, type PathSegments } from '@/utils/route'
 import type { Stage } from '@/models/game/stage'
 import { Backdrop } from '@/models/game/backdrop'
-import { useAddAssetFromLibrary, useAddBackdropFromLocalFile, useBackdropGenModal } from '@/components/asset'
+import { useAddAssetFromLibrary, useAddBackdropByGen, useAddBackdropFromLocalFile } from '@/components/asset'
 import { AssetType } from '@/apis/asset'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
 import EditorList from '../../common/EditorList.vue'
@@ -119,7 +119,7 @@ const addAssetFromLibrary = useAddAssetFromLibrary()
 
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const backdrops = await addAssetFromLibrary(editorCtx.project, AssetType.Backdrop)
+    const { models: backdrops } = await addAssetFromLibrary(editorCtx.project, AssetType.Backdrop)
     props.state.select(backdrops[0].id)
   },
   {
@@ -128,13 +128,10 @@ const handleAddFromAssetLibrary = useMessageHandle(
   }
 ).fn
 
-const invokeBackdropGenModal = useBackdropGenModal()
+const addBackdropByGen = useAddBackdropByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const backdrop = await invokeBackdropGenModal(editorCtx.project)
-    await editorCtx.state.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
-      editorCtx.project.stage.addBackdrop(backdrop)
-    })
+    const backdrop = await addBackdropByGen(editorCtx.project)
     props.state.select(backdrop.id)
   },
   {

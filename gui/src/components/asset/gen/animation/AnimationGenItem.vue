@@ -1,25 +1,15 @@
-<script lang="ts">
-export function isAnimationLoading(gen: AnimationGen) {
-  return [gen.enrichState.status, gen.generateVideoState.status, gen.finishState.status].includes('running')
-}
-
-export function isAnimationsLoading(gens: AnimationGen[]) {
-  return gens.some((gen) => isAnimationLoading(gen))
-}
-</script>
-
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
-
-import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import { useHovered } from '@/utils/dom'
+import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
 import GenItem from '../common/GenItem.vue'
-import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useHovered } from '@/utils/dom'
-import { useRenderableImageUrl } from '@/utils/img-rendering'
 import animationSVG from '../common/animation.svg?raw'
 
 const props = defineProps<{
@@ -35,11 +25,12 @@ const emit = defineEmits<{
 
 const wrapperRef = ref<InstanceType<typeof GenItem>>()
 
+const editorCtx = useEditorCtx()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.result?.costumes[0].img)
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 
-const isLoading = computed(() => isAnimationLoading(props.gen) || imgLoading.value)
-const highlight = computed(() => props.gen.generateVideoState.status === 'finished')
+const isLoading = computed(() => editorCtx.state.genState.isBusy(props.gen) || imgLoading.value)
+const highlight = computed(() => editorCtx.state.genState.getGenerateState(props.gen).status === 'finished')
 </script>
 
 <template>
@@ -66,7 +57,7 @@ const highlight = computed(() => props.gen.generateVideoState.status === 'finish
       />
       <UIImg v-else class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
     </template>
-    <UIBlockItemTitle size="medium" :title="gen.name">{{ gen.name }}</UIBlockItemTitle>
+    <UIBlockItemTitle :title="gen.name">{{ gen.name }}</UIBlockItemTitle>
     <CornerMenu v-if="active">
       <RenameMenuItem v-radar="{ name: 'rename', desc: 'Click to rename the animation' }" @click="emit('rename')" />
       <RemoveMenuItem v-radar="{ name: 'remove', desc: 'Click to remove the animation' }" @click="emit('remove')" />

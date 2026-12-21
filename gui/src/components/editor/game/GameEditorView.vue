@@ -1,5 +1,8 @@
 <template>
   <template v-if="mode === EditMode.Simple">
+    <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
+      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
+    </div>
     <UICard
       v-if="selectedSprite != null"
       v-radar="{ name: 'simple-code-editor', desc: 'Focused code editor for the selected course sprite' }"
@@ -10,17 +13,25 @@
         :read-only="editorCtx.state.codeReadOnly"
         :read-only-message="editorCtx.state.codeReadOnlyReason"
         simple-mode
-      />
-      <div class="absolute right-3 bottom-4 z-10 flex items-center gap-4">
-        <div ref="simpleControlsAnchor"></div>
-        <DockedCopilotUI />
-      </div>
+      >
+        <template #footer>
+          <div class="z-10 flex flex-none items-center justify-end gap-4 pr-3 pb-4">
+            <div ref="simpleControlsAnchor"></div>
+            <DockedCopilotUI />
+          </div>
+        </template>
+      </CodeEditorUI>
     </UICard>
     <EditorPlaceholder v-else />
-    <div class="min-w-[660px] flex-[3_1_0] flex flex-col">
-      <EditorPreview simple-mode :controls-anchor="simpleControlsAnchor" />
-    </div>
   </template>
+  <div
+    v-if="mode !== EditMode.Simple"
+    v-show="mode === EditMode.Default"
+    class="min-w-0 flex-[0_0_496px] flex flex-col gap-xl"
+  >
+    <EditorPreview />
+    <EditorPanels />
+  </div>
   <!-- Using v-show preserves some page states, e.g. code editor scroll pos -->
   <!-- Using overflow-visible class to avoid cutting dropdown menu of CodeTextEditor (monaco) -->
   <UICard
@@ -48,14 +59,6 @@
     <StageEditor v-else-if="selected.type === 'stage'" :stage="project.stage" :state="editorCtx.state.stageState" />
     <EditorPlaceholder v-else />
   </UICard>
-  <div
-    v-if="mode !== EditMode.Simple"
-    v-show="mode === EditMode.Default"
-    class="min-w-0 flex-[0_0_496px] flex flex-col gap-xl"
-  >
-    <EditorPreview />
-    <EditorPanels />
-  </div>
   <MapEditor
     v-if="mode === EditMode.Map"
     :project="editorCtx.project"

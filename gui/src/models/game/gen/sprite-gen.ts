@@ -3,18 +3,25 @@ import { reactive, watch } from 'vue'
 import type { Prettify } from '@/utils/types'
 import { encodePathSegment, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
+import { Cancelled, capture } from '@/utils/exception'
+import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { getContentBoundingRect } from '@/utils/img'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
 import {
   enrichSpriteSettings,
   type SpriteSettings,
   generateSpriteContentSettings,
+  type SpriteContentSettings,
   type CostumeSettings,
   Facing,
   TaskType,
   isTerminalTaskStatus
 } from '@/apis/aigc'
+import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
+import type { File, Files } from '../../common/file'
+import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
+import { ensureValidSpriteName, getAnimationName, getCostumeName, validateSpriteName } from '../common/asset-name'
+import { resourceAnimationName, resourceCostumeName } from '../common/resource'
 import { GameProject } from '../project'
 import { RotationStyle, Sprite, State } from '../sprite'
 import { Costume, type Pivot as CostumePivot } from '../costume'
@@ -23,17 +30,6 @@ import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, 
 import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
-import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
-import type { File, Files } from '../../common/file'
-import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
-import {
-  ensureValidSpriteName,
-  getAnimationName,
-  getCostumeName,
-  validateSpriteName,
-  type SpriteLikeParent
-} from '../common/asset-name'
-import { resourceAnimationName, resourceCostumeName } from '../common/resource'
 
 /** User selected item in sprite gen */
 type SpriteGenSelected = {
@@ -86,20 +82,23 @@ export type RawSpriteGenConfig = Prettify<
 
 export class SpriteGen extends Disposable {
   id: string
-  private i18n: I18n
   private project: GameProject
   private enrichPhase: Phase<SpriteSettings>
   private genImagesTask: Task<TaskType.GenerateCostume> | null
   private genImagesPhase: Phase<File[]>
   private prepareContentPhase: Phase<void>
   private animationGenIdBindings: Partial<Record<State, string>> = {}
+  private contentSettingsPrefetch: {
+    key: string
+    abortController: AbortController
+    promise: Promise<SpriteContentSettings>
+  } | null = null
 
-  constructor(i18n: I18n, project: GameProject, inits: SpriteGenInits | string = {}) {
+  constructor(project: GameProject, inits: SpriteGenInits | string = {}) {
     super()
     const initialDescription = typeof inits === 'string' ? inits : ''
     if (typeof inits === 'string') inits = {}
     this.id = inits.id ?? nanoid()
-    this.i18n = i18n
     this.project = project
     this.enrichPhase = inits.enrichPhase ?? new Phase({ en: 'enrich sprite settings', zh: '丰富角色设置' })
     this.genImagesTask = inits.genImagesTask ?? null
@@ -127,11 +126,16 @@ export class SpriteGen extends Disposable {
     this.previewProject.addSprite(this.previewSprite)
     this.result = null
     this.addDisposer(() => {
+      this.abortContentSettingsPrefetch()
+      this.setParent(null)
       this.previewProject.dispose()
       this.costumes.forEach((c) => c.dispose())
       this.animations.forEach((a) => a.dispose())
     })
-    return reactive(this) as this
+    const reactiveThis = reactive(this) as this
+    reactiveThis.costumes.forEach((c) => c.setParent(reactiveThis))
+    reactiveThis.animations.forEach((a) => a.setParent(reactiveThis))
+    return reactiveThis
   }
 
   /** Create a sprite instance based on current settings. */
@@ -142,8 +146,8 @@ export class SpriteGen extends Disposable {
     })
   }
 
-  private parent: SpriteLikeParent | null = null
-  setParent(parent: SpriteLikeParent | null) {
+  private parent: GameProject | null = null
+  setParent(parent: GameProject | null) {
     this.parent = parent
   }
 
@@ -151,22 +155,26 @@ export class SpriteGen extends Disposable {
     return this.settings.name
   }
   setName(name: string) {
+    if (name === this.name) return
     const err = validateSpriteName(name, this.parent)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
     this.settings.name = name
   }
 
+  hasCostumeName(name: string) {
+    return this.costumes.some((c) => c.name === name)
+  }
+
+  hasAnimationName(name: string) {
+    return this.animations.some((a) => a.name === name)
+  }
+
   get enrichState() {
     return this.enrichPhase.state
   }
-  async enrich() {
+  async enrich(lang: Lang) {
     const draft = await this.enrichPhase.track(
-      enrichSpriteSettings(
-        this.settings.description,
-        this.settings,
-        getProjectSettings(this.project),
-        this.i18n.lang.value
-      )
+      enrichSpriteSettings(this.settings.description, this.settings, getProjectSettings(this.project), lang)
     )
     this.setSettings(draft)
   }
@@ -184,14 +192,38 @@ export class SpriteGen extends Disposable {
     Object.assign(this.settings, updates)
   }
 
+  private getContentSettingsPrefetchKey(lang: Lang) {
+    return JSON.stringify([this.settings, lang])
+  }
+
+  private abortContentSettingsPrefetch() {
+    this.contentSettingsPrefetch?.abortController.abort(new Cancelled('content settings prefetch aborted'))
+    this.contentSettingsPrefetch = null
+  }
+
+  private prefetchContentSettings(lang: Lang) {
+    const key = this.getContentSettingsPrefetchKey(lang)
+    if (this.contentSettingsPrefetch?.key === key) return this.contentSettingsPrefetch.promise
+    this.abortContentSettingsPrefetch()
+    const abortController = new AbortController()
+    const promise = generateSpriteContentSettings({ ...this.settings }, lang, abortController.signal)
+    const entry = { key, abortController, promise }
+    // Suppress unhandled rejection when prefetched in the background, and evict failed entries so retries can re-fetch.
+    promise.catch(() => {
+      if (this.contentSettingsPrefetch === entry) this.contentSettingsPrefetch = null
+    })
+    this.contentSettingsPrefetch = entry
+    return promise
+  }
+
   get imagesGenState() {
     return this.genImagesPhase.state
   }
-  private getDefaultCostumeSettings(): CostumeSettings {
+  private getDefaultCostumeSettings(lang: Lang): CostumeSettings {
     const settings = this.settings
-    const name = this.i18n.t({ en: 'default', zh: '默认' })
+    const name = defaultCostumeName[lang]
     // Append extra description for default costume
-    const extraDescription = this.i18n.t(defaultCostumeExtraDescriptions[settings.category])
+    const extraDescription = defaultCostumeExtraDescriptions[settings.category][lang]
     const description = [settings.description, extraDescription].filter((s) => s.trim() !== '').join('\n')
     // Determine facing based on sprite category
     let facing = Facing.Front
@@ -209,7 +241,7 @@ export class SpriteGen extends Disposable {
       referenceImageUrl: null
     }
   }
-  async genImages() {
+  async genImages(lang: Lang) {
     this.setImageIndex(null)
     this.genImagesTask?.tryCancel()
     this.genImagesTask?.dispose()
@@ -217,8 +249,9 @@ export class SpriteGen extends Disposable {
     const task = this.genImagesTask
     this.addDisposable(task)
     const signal = task.getSignal()
+    this.prefetchContentSettings(lang)
     return this.genImagesPhase.run(async (reporter) => {
-      const settings = this.getDefaultCostumeSettings()
+      const settings = this.getDefaultCostumeSettings(lang)
       if (this.referenceImage != null) {
         settings.referenceImageUrl = await saveFile(this.referenceImage, { signal })
       }
@@ -323,12 +356,10 @@ export class SpriteGen extends Disposable {
   get contentPreparingState() {
     return this.prepareContentPhase.state
   }
-  async prepareContent() {
+  async prepareContent(lang: Lang) {
     const image = this.image
     if (image == null) throw new Error('image expected')
     await this.prepareContentPhase.run(async () => {
-      const project = this.project
-
       // Clear existing costumes & animations
       this.costumes.splice(0).forEach((c) => c.dispose())
       this.animations.splice(0).forEach((a) => a.dispose())
@@ -337,36 +368,74 @@ export class SpriteGen extends Disposable {
       this.preparePreviewSprite()
 
       // Generate default costume
-      const defaultCostumeGen = new CostumeGen(this.i18n, this, project, { settings: this.getDefaultCostumeSettings() })
-      defaultCostumeGen.setImage(image)
-      const defaultCostume = await defaultCostumeGen.finish()
+      const defaultCostumeSettings = this.getDefaultCostumeSettings(lang)
+      const defaultCostume = await Costume.create(defaultCostumeSettings.name, image)
+      await defaultCostume.autoFit()
+      const defaultCostumeGen = new CostumeGen({ settings: defaultCostumeSettings, result: defaultCostume })
+      defaultCostumeGen.setParent(this)
       this.costumes.push(defaultCostumeGen)
 
       // Generate additional costumes & animations
-      const settings = await generateSpriteContentSettings(this.settings, this.i18n.lang.value)
-      this.costumes.push(
-        ...settings.costumes.map(
-          (s) => new CostumeGen(this.i18n, this, project, { settings: s, referenceCostumeId: defaultCostume.id })
-        )
-      )
-      this.animations = settings.animations.map(
-        (s) => new AnimationGen(this.i18n, this, project, { settings: s, referenceCostumeId: defaultCostume.id })
-      )
+      const settings = await this.prefetchContentSettings(lang)
+      for (const s of settings.costumes) {
+        const gen = new CostumeGen({ settings: s, referenceCostumeId: defaultCostume.id })
+        gen.setParent(this)
+        this.costumes.push(gen)
+      }
+      this.animations = settings.animations.map((s) => {
+        const gen = new AnimationGen({ settings: s, referenceCostumeId: defaultCostume.id })
+        gen.setParent(this)
+        return gen
+      })
       // Store recommended animation bindings. Replace animation names with animation-gen IDs in case of name changes.
-      const recommendedBindings = settings.animationBindings || {}
-      const animationNameToGenIdMap = new Map(this.animations.map((gen) => [gen.name, gen.id]))
-      // Only support Default, Step, and Die states (turn and glide are not supported for now)
-      const supportedStates = [State.Default, State.Step, State.Die] as const
-      this.animationGenIdBindings = Object.fromEntries(
-        supportedStates
-          .map((state) => {
-            const animationName = recommendedBindings[state]
-            const genId = animationName ? animationNameToGenIdMap.get(animationName) : null
-            return [state, genId]
-          })
-          .filter(([, genId]) => genId != null)
-      )
+      this.animationGenIdBindings = {}
+      for (const gen of this.animations) {
+        for (const state of getBoundAnimationStates(gen.name, settings.animationBindings)) {
+          this.animationGenIdBindings[state] = gen.id
+        }
+      }
     })
+  }
+
+  /**
+   * Finishes the sprite using the selected image as its default costume.
+   * Suggested costume and animation generations are attached best-effort so failures do not block adopting the sprite.
+   */
+  async finishWithDefaultCostume(lang: Lang) {
+    const image = this.image
+    if (image == null) throw new Error('image expected')
+    const defaultCostume = await Costume.create(this.getDefaultCostumeSettings(lang).name, image)
+    await defaultCostume.autoFit()
+    const sprite = this.createSprite()
+    sprite.addCostume(defaultCostume)
+    await this.applyFinalSpriteMetadata(sprite)
+    try {
+      const contentSettings = await this.prefetchContentSettings(lang)
+      for (const s of contentSettings.costumes) {
+        sprite.addCostumeGen(
+          new CostumeGen({
+            suggested: true,
+            settings: s,
+            referenceCostumeId: defaultCostume.id
+          })
+        )
+      }
+      for (const s of contentSettings.animations) {
+        sprite.addAnimationGen(
+          new AnimationGen({
+            suggested: true,
+            boundStates: getBoundAnimationStates(s.name, contentSettings.animationBindings),
+            settings: s,
+            referenceCostumeId: defaultCostume.id
+          })
+        )
+      }
+    } catch (err) {
+      // Suggested content settings are best-effort and must not block adopting the generated sprite.
+      capture(err, 'failed to prepare suggested sprite content settings')
+    }
+    this.result = sprite
+    return sprite
   }
 
   /** Costumes gen */
@@ -375,11 +444,11 @@ export class SpriteGen extends Disposable {
     if (this.costumes.length === 0) return null
     return this.costumes[0]
   }
-  addCostume() {
-    const name = getCostumeName(this, this.i18n.t(resourceCostumeName) + '1')
+  addCostume(lang: Lang) {
+    const name = getCostumeName(this, resourceCostumeName[lang] + '1')
     const defaultCostumeGen = this.defaultCostume
     if (defaultCostumeGen == null) throw new Error('default costume expected')
-    const costumeGen = new CostumeGen(this.i18n, this, this.project, {
+    const costumeGen = new CostumeGen({
       settings: {
         name,
         artStyle: this.settings.artStyle,
@@ -388,6 +457,7 @@ export class SpriteGen extends Disposable {
       },
       referenceCostumeId: defaultCostumeGen.result?.id
     })
+    costumeGen.setParent(this)
     this.costumes.push(costumeGen)
     return costumeGen
   }
@@ -396,7 +466,6 @@ export class SpriteGen extends Disposable {
     if (index === -1) throw new Error(`Costume with id ${id} not found`)
     if (id === this.defaultCostume?.id) throw new Error('Cannot remove default costume')
     const [c] = this.costumes.splice(index, 1)
-    c.cancel()
     c.dispose()
     if (this.selectedItem?.type === 'costume' && this.selectedItem.id === id) {
       this.selectedItem = null
@@ -408,11 +477,11 @@ export class SpriteGen extends Disposable {
 
   /** Animations gen */
   animations: AnimationGen[]
-  addAnimation() {
-    const name = getAnimationName(this, this.i18n.t(resourceAnimationName) + '1')
+  addAnimation(lang: Lang) {
+    const name = getAnimationName(this, resourceAnimationName[lang] + '1')
     const defaultCostumeGen = this.defaultCostume
     if (defaultCostumeGen == null) throw new Error('default costume expected')
-    const animationGen = new AnimationGen(this.i18n, this, this.project, {
+    const animationGen = new AnimationGen({
       settings: {
         name,
         artStyle: this.settings.artStyle,
@@ -420,6 +489,7 @@ export class SpriteGen extends Disposable {
       },
       referenceCostumeId: defaultCostumeGen.result?.id
     })
+    animationGen.setParent(this)
     this.animations.push(animationGen)
     return animationGen
   }
@@ -427,7 +497,6 @@ export class SpriteGen extends Disposable {
     const index = this.animations.findIndex((a) => a.id === id)
     if (index === -1) throw new Error(`Animation with id ${id} not found`)
     const [a] = this.animations.splice(index, 1)
-    a.cancel()
     a.dispose()
     if (this.selectedItem?.type === 'animation' && this.selectedItem.id === id) {
       this.selectedItem = null
@@ -462,6 +531,12 @@ export class SpriteGen extends Disposable {
       sprite.addAnimation(animation)
       sprite.setAnimationBoundStates(animation.id, boundStates)
     }
+    await this.applyFinalSpriteMetadata(sprite)
+    this.result = sprite
+    return sprite
+  }
+
+  private async applyFinalSpriteMetadata(sprite: Sprite) {
     if (shouldUseFeetPivot(this.settings.category, this.settings.perspective) && sprite.defaultCostume != null) {
       const inferredPivotDelta = await getFeetPivotDelta(sprite.defaultCostume)
       if (inferredPivotDelta != null) {
@@ -478,33 +553,29 @@ export class SpriteGen extends Disposable {
         perspective: this.settings.perspective
       }
     })
-    this.result = sprite
-    return sprite
   }
 
   /**
-   * Cancel the ongoing generations if any.
+   * Cancel ongoing image generation and content-settings prefetch if any.
+   * Child costume and animation generations are cancelled via `GenState.cancelSpriteGen()`.
    * Note:
    * - The cancellation requests will not be aborted even if this gen instance is disposed.
    * - No exception will be thrown even if the cancellation requests fail.
    */
   cancel() {
+    this.abortContentSettingsPrefetch()
     const task = this.genImagesTask
     if (this.genImagesPhase.state.status === 'running') this.genImagesTask = null
     task?.dispose()
-    return Promise.all([
-      task?.tryCancel(),
-      ...this.costumes.map((c) => c.cancel()),
-      ...this.animations.map((a) => a.cancel())
-    ])
+    return Promise.all([task?.tryCancel()])
   }
 
-  static async loadAll(i18n: I18n, project: GameProject, files: Files) {
+  static async loadAll(project: GameProject, files: Files) {
     const names = listDirs(files, spriteGenAssetPath)
-    return Promise.all(names.map((name) => SpriteGen.load(name, i18n, project, files)))
+    return Promise.all(names.map((name) => SpriteGen.load(name, project, files)))
   }
 
-  static async load(name: string, i18n: I18n, project: GameProject, files: Files) {
+  static async load(name: string, project: GameProject, files: Files) {
     const configFile = files[`${spriteGenAssetPath}/${name}/${spriteGenConfigFileName}`]
     if (configFile == null) throw new Error(`config file not found for sprite gen ${name}`)
     const config = (await toConfig(configFile)) as RawSpriteGenConfig
@@ -550,13 +621,21 @@ export class SpriteGen extends Disposable {
     }
     if (prepareContentPhaseSerialized != null) inits.prepareContentPhase = Phase.load(prepareContentPhaseSerialized)
 
-    const gen = new SpriteGen(i18n, project, inits)
+    const gen = new SpriteGen(project, inits)
 
     if (costumeConfigs != null) {
-      gen.costumes = costumeConfigs.map((cc) => CostumeGen.load(i18n, gen, project, cc, files, basePath))
+      gen.costumes = costumeConfigs.map((cc) => {
+        const costumeGen = CostumeGen.load(cc, files, basePath)
+        costumeGen.setParent(gen)
+        return costumeGen
+      })
     }
     if (animationConfigs != null) {
-      gen.animations = animationConfigs.map((ac) => AnimationGen.load(i18n, gen, project, ac, files, basePath))
+      gen.animations = animationConfigs.map((ac) => {
+        const animationGen = AnimationGen.load(ac, files, basePath)
+        animationGen.setParent(gen)
+        return animationGen
+      })
     }
     if (gen.contentPreparingState.status === 'finished') {
       gen.preparePreviewSprite()
@@ -611,6 +690,8 @@ export class SpriteGen extends Disposable {
   }
 }
 
+const defaultCostumeName: LocaleMessage = { en: 'default', zh: '默认' }
+
 // TODO: consider moving such logic to AIGC backend to colocate all AIGC generation prompts
 const defaultCostumeExtraDescriptions: Record<SpriteCategory, LocaleMessage> = {
   [SpriteCategory.Character]: {
@@ -633,6 +714,12 @@ const defaultCostumeExtraDescriptions: Record<SpriteCategory, LocaleMessage> = {
     en: '',
     zh: ''
   }
+}
+
+function getBoundAnimationStates(animationName: string, bindings?: Partial<Record<State, string>> | null): State[] {
+  if (bindings == null || animationName === '') return []
+  // Only Default, Step, and Die states are supported for automatic animation binding (turn and glide are not supported for now).
+  return [State.Default, State.Step, State.Die].filter((state) => bindings[state] === animationName)
 }
 
 function rotationStyleForPerspective(perspective: Perspective): RotationStyle {

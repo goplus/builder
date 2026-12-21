@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createRadar } from '@/utils/radar'
 import { File } from '@/models/common/file'
 import { cloudHelpers } from '@/models/common/cloud'
-import { Video } from '@/models/tutorial/video'
+import { Video } from '@/models/playground-lesson/video'
 
-import CoursePlaygroundMessageModal from './CoursePlaygroundMessageModal.vue'
-import CoursePlaygroundVideoModal from './CoursePlaygroundVideoModal.vue'
+import LessonPlaygroundMessageModal from './LessonPlaygroundMessageModal.vue'
+import LessonPlaygroundVideoModal from './LessonPlaygroundVideoModal.vue'
 
 const globalOptions = {
   mocks: { $t: (message: { en: string }) => message.en },
@@ -40,7 +40,7 @@ afterEach(() => {
 function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
   vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
-  const wrapper = mount(CoursePlaygroundVideoModal, {
+  const wrapper = mount(LessonPlaygroundVideoModal, {
     props: { visible, buttonText: null, video: new Video('lesson', file) },
     global: {
       ...globalOptions,
@@ -53,14 +53,14 @@ function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   return { wrapper }
 }
 
-describe('Course presentation', () => {
+describe('Lesson presentation', () => {
   it.each([
     { kind: 'prelude', lang: 'en', label: 'Start' },
     { kind: 'prelude', lang: 'zh', label: '开始' },
     { kind: 'message', lang: 'en', label: 'Continue' },
     { kind: 'message', lang: 'zh', label: '继续' }
   ] as const)('renders $kind Markdown and waits for $label confirmation', async ({ kind, lang, label }) => {
-    const wrapper = mount(CoursePlaygroundMessageModal, {
+    const wrapper = mount(LessonPlaygroundMessageModal, {
       props: { visible: true, kind, buttonText: null, contents: ['**Goal**: use `stepTo`'] },
       global: { ...globalOptions, mocks: { $t: (message: { en: string; zh: string }) => message[lang] } }
     })
@@ -77,7 +77,7 @@ describe('Course presentation', () => {
     { buttonText: null, label: 'Start' },
     { buttonText: 'Begin lesson', label: 'Begin lesson' }
   ])('keeps prelude pages in one modal with $label on the last page', async ({ buttonText, label }) => {
-    const wrapper = mount(CoursePlaygroundMessageModal, {
+    const wrapper = mount(LessonPlaygroundMessageModal, {
       props: { visible: true, kind: 'prelude', contents: ['First', 'Second'], buttonText },
       global: globalOptions
     })
@@ -106,22 +106,22 @@ describe('Course presentation', () => {
     expect(wrapper.findComponent({ name: 'UIModal' }).props()).toMatchObject({ closeOnEsc: false, maskClosable: false })
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    expect(wrapper.get('button[aria-label="Course continue"]').text()).toBe('Start')
-    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
+    expect(wrapper.get('button[aria-label="Lesson continue"]').text()).toBe('Start')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
   it('keeps an ended video open for replay and resolves only on Continue', async () => {
     const { wrapper } = mountVideo()
     await flushPromises()
-    expect(wrapper.get('button[aria-label="Course continue"]').text()).toBe('Continue')
+    expect(wrapper.get('button[aria-label="Lesson continue"]').text()).toBe('Continue')
     await wrapper.find('video').trigger('playing')
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
     await wrapper.find('button[aria-label="Play video"]').trigger('click')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
   })
@@ -209,7 +209,7 @@ describe('Course presentation', () => {
   ] as const)('keeps the $lang footer action before the sound toggle without interrupting playback', async (labels) => {
     const { wrapper } = mountVideo(true, labels.lang)
     await flushPromises()
-    const action = wrapper.get('button[aria-label="Course continue"]')
+    const action = wrapper.get('button[aria-label="Lesson continue"]')
     const sound = wrapper.get('button[aria-pressed]')
     expect(action.element.compareDocumentPosition(sound.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(sound.text()).toBe('')
@@ -228,8 +228,8 @@ describe('Course presentation', () => {
     const { wrapper } = mountVideo()
     await flushPromises()
     await wrapper.find('video').trigger('error')
-    expect(wrapper.text()).toContain('Failed to play the Course video')
-    await wrapper.get('button[aria-label="Course continue"]').trigger('click')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
@@ -254,13 +254,13 @@ describe('Course presentation', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce('https://example.com/retried.mp4')
     const file = new File('lesson.mp4', async () => new ArrayBuffer(0))
-    const wrapper = mount(CoursePlaygroundVideoModal, {
+    const wrapper = mount(LessonPlaygroundVideoModal, {
       props: { visible: true, buttonText: null, video: new Video('lesson', file) },
       global: globalOptions
     })
     wrappers.push(wrapper)
     await flushPromises()
-    expect(wrapper.text()).toContain('Failed to play the Course video')
+    expect(wrapper.text()).toContain('Failed to play the Lesson video')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('video').attributes('src')).toBe('https://example.com/retried.mp4')

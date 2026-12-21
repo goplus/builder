@@ -51,8 +51,8 @@ func TestClientCoversAllWireNames(t *testing.T) {
 // classification must still be a conscious decision: a new capability goes
 // either into capabilityKinds or here.
 var fastCapabilities = map[string]bool{
-	"course_complete":                   true,
-	"course_completeWith":               true,
+	"lesson_complete":                   true,
+	"lesson_completeWith":               true,
 	"editor_codeEditor_filterAPIs":      true,
 	"editor_codeEditor_formatWorkspace": true,
 	"editor_project_getCode":            true,
@@ -68,7 +68,7 @@ var fastCapabilities = map[string]bool{
 func TestEveryCapabilityIsClassified(t *testing.T) {
 	for _, name := range collectGoWireNames(t) {
 		if name == "lifecycle_waitForHostReady" || name == "lifecycle_started" {
-			continue // Main-goroutine handshakes, not Course-run capabilities.
+			continue // Main-goroutine handshakes, not Lesson-run capabilities.
 		}
 		_, waiting := capabilityKinds[name]
 		fast := fastCapabilities[name]
@@ -129,7 +129,7 @@ func collectContractEventNames(t *testing.T) []string {
 }
 
 // collectGoWireNames collects the first string argument of every
-// Course capability or internal lifecycle call across this package's Go sources.
+// Lesson capability or internal lifecycle call across this package's Go sources.
 func collectGoWireNames(t *testing.T) []string {
 	t.Helper()
 	pattern := regexp.MustCompile(`(?:mustCallCapability|tryCallCapability|callCapability)\("([A-Za-z_]+)"`)

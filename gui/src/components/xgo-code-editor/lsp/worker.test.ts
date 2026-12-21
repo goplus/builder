@@ -2,8 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as lsp from 'vscode-languageserver-protocol'
-import type { XGoLanguageServer } from './spxls'
-import type { xgoGetProperties } from './spxls/commands'
+import type { XGoLanguageServer, xgoGetProperties } from '@xbuilder/spxls'
 import { startWorker } from './test'
 
 describe('XGo language server Worker', () => {
@@ -32,8 +31,7 @@ func Pick(value int) int { return value }
 var fn func(int) int = Pick
 `
       },
-      null,
-      { resolveSupport: { properties: ['documentation'] } }
+      { completionItemCapabilities: { resolveSupport: { properties: ['documentation'] } } }
     )
     expect(capabilities.completionProvider?.resolveProvider).toBe(true)
 
@@ -51,6 +49,16 @@ var fn func(int) int = Pick
       ...item,
       documentation: { kind: 'markdown', value: expect.stringContaining('returns the given value') }
     })
+  })
+
+  it('offers the standard library imports when no restrictions are configured', async () => {
+    const { request } = await startWorker({ 'main.xgo': 'import "f\n' })
+    const result = await request<lsp.CompletionList | lsp.CompletionItem[]>('textDocument/completion', {
+      textDocument: { uri: 'file:///main.xgo' },
+      position: { line: 0, character: 9 }
+    })
+    const items = Array.isArray(result) ? result : result.items
+    expect(items.map((item) => item.label)).toEqual(expect.arrayContaining(['net/http', 'syscall/js']))
   })
 
   it('analyzes ordinary XGo without a class framework registration', async () => {

@@ -816,10 +816,10 @@
           <div :class="[surfaceCardClass, 'col-span-full']">
             <div class="flex flex-wrap gap-4">
               <GenItem :placeholder="spriteSvg">
-                <UIBlockItemTitle size="medium" title="Default">Default</UIBlockItemTitle>
+                <UIBlockItemTitle title="Default">Default</UIBlockItemTitle>
               </GenItem>
               <GenItem highlight :placeholder="spriteSvg">
-                <UIBlockItemTitle size="medium" title="Highlight">Highlight</UIBlockItemTitle>
+                <UIBlockItemTitle title="Highlight">Highlight</UIBlockItemTitle>
               </GenItem>
               <GenItem loading :placeholder="spriteSvg">
                 <template #preview>
@@ -829,7 +829,7 @@
                     <div class="absolute inset-1.75 rounded-[12px] border-2 border-[rgba(255,255,255,0.72)]"></div>
                   </div>
                 </template>
-                <UIBlockItemTitle size="medium" title="Loading">Loading</UIBlockItemTitle>
+                <UIBlockItemTitle title="Loading">Loading</UIBlockItemTitle>
               </GenItem>
               <GenItem active :placeholder="spriteSvg">
                 <template #preview>
@@ -839,7 +839,7 @@
                     <div class="absolute inset-1.75 rounded-[12px] border-2 border-[rgba(255,255,255,0.72)]"></div>
                   </div>
                 </template>
-                <UIBlockItemTitle size="medium" title="Active">Active</UIBlockItemTitle>
+                <UIBlockItemTitle title="Active">Active</UIBlockItemTitle>
               </GenItem>
               <GenItem active loading :placeholder="spriteSvg">
                 <template #preview>
@@ -849,7 +849,7 @@
                     <div class="absolute inset-1.75 rounded-[12px] border-2 border-[rgba(255,255,255,0.72)]"></div>
                   </div>
                 </template>
-                <UIBlockItemTitle size="medium" title="Active Loading">Active Loading</UIBlockItemTitle>
+                <UIBlockItemTitle title="Active Loading">Active Loading</UIBlockItemTitle>
               </GenItem>
             </div>
           </div>
@@ -1020,7 +1020,7 @@
                 <div :class="groupLabelClass">Compact Without Text</div>
                 <div class="flex justify-center rounded-md bg-grey-100 p-4">
                   <div class="relative h-28 w-28 overflow-hidden rounded-md">
-                    <GenLoading cover :visible="loadingDemoVisible" animation-style="width: 60px; height: 60px;" />
+                    <GenLoading cover :visible="loadingDemoVisible" compact />
                   </div>
                 </div>
               </div>

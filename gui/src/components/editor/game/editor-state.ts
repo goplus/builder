@@ -1,8 +1,8 @@
-import { computed, ref, shallowRef, watch, type WatchSource } from 'vue'
+import { isEqual } from 'lodash'
+import { ref, shallowRef, watch } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
-import type { I18n, LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
+import type { LocaleMessage } from '@/utils/i18n'
 import type { ResourceModel } from '@/models/game/common/resource'
 import type { GameProject } from '@/models/game/project'
 import { Stage } from '@/models/game/stage'
@@ -12,12 +12,10 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
-import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import * as editing from '../common/editing'
+import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
 import { History } from '../common/history'
 import { GenState } from './gen'
 
@@ -40,78 +38,26 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-class GameProjectWithGens implements IProject {
-  constructor(
-    private project: GameProject,
-    private genState: GenState
-  ) {}
-  get type() {
-    return this.project.type
-  }
-  get mutex() {
-    return this.project.mutex
-  }
-  get owner() {
-    return this.project.owner
-  }
-  get name() {
-    return this.project.name
-  }
-  get revision() {
-    return this.project.revision
-  }
-  setMetadata(metadata: PartialMetadata) {
-    return this.project.setMetadata(metadata)
-  }
-  private filesComputed = computed(() => {
-    const files: Files = {}
-    const projectFiles = this.project.exportFiles()
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return files
-  })
-  exportFiles() {
-    return this.filesComputed.value
-  }
-  async loadFiles(files: Files): Promise<void> {
-    await Promise.all([this.project.loadFiles(files), this.genState.load(files)])
-  }
-  async load({ metadata, files }: ProjectSerialized) {
-    await Promise.all([this.project.load({ metadata, files }), this.genState.load(files)])
-  }
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    const files: Files = {}
-    const { metadata, files: projectFiles } = await this.project.export(signal)
-    Object.assign(files, projectFiles)
-    const genFiles = this.genState.export()
-    Object.assign(files, genFiles)
-    return { metadata, files }
-  }
-}
-
 export class EditorState extends Disposable {
   constructor(
-    i18n: I18n,
     readonly project: GameProject,
-    isOnline: WatchSource<boolean>,
-    signedIn: Pick<SignedIn, 'username'>,
-    cloudHelpers: editing.CloudHelpers,
-    localCache: editing.ILocalCache,
+    readonly editing: Editing,
+    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
+    readonly history: History,
     /**
-     * Where edits are recorded for undo and redo; a history of `project` alone by default. Pass one when the project
-     * is part of something larger, so that its edits and those of the rest are undone in one order.
+     * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
+     * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
      */
-    history?: History
+    genState?: GenState
   ) {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
-    this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState(i18n, project)))
-    const projectWithGens = new GameProjectWithGens(project, this.genState)
-    this.addDisposable(
-      (this.editing = new editing.Editing(projectWithGens, cloudHelpers, localCache, isOnline, signedIn))
-    )
+    if (genState != null) {
+      this.genState = genState
+    } else {
+      this.genState = new GenState(project, editing.signedIn)
+      this.addDisposable(this.genState)
+    }
     this.addDisposable(
       (this.stageState = new StageEditorState(
         () => project.stage,
@@ -135,21 +81,12 @@ export class EditorState extends Disposable {
   }
 
   runtime: Runtime
-  /**
-   * NOTE: This is a history of `project` alone, with one exception: the Course Editor passes the course's history,
-   * so that edits of the embedded project and of the rest of the course are undone in one order. There it records
-   * and restores the whole course, not just `project`.
-   * TODO: Make the history (or the editor state) independent of spx, see
-   * https://github.com/goplus/builder/pull/3494#discussion_r4237184023
-   */
-  history: History
-  genState: GenState
-  editing: editing.Editing
+  readonly genState: GenState
   stageState: StageEditorState
   spriteState: SpriteEditorState | null = null
 
   private apiWhitelistRef = shallowRef<string[] | null>(null)
-  /** API filter set by the course program. `null` applies no course filter, and `[]` allows no APIs. */
+  /** API filter set by the lesson program. `null` applies no lesson filter, and `[]` allows no APIs. */
   get apiWhitelist() {
     return this.apiWhitelistRef.value
   }
@@ -158,7 +95,7 @@ export class EditorState extends Disposable {
   }
 
   private rulerEnabledRef = ref(false)
-  /** Whether the course program allows learners to use the ruler in the preview. */
+  /** Whether the lesson program allows learners to use the ruler in the preview. */
   get rulerEnabled() {
     return this.rulerEnabledRef.value
   }
@@ -404,8 +341,9 @@ export class EditorState extends Disposable {
       watch(
         () => [this.selected, this.selectedEditMode],
         (_, __, onCleanup) => {
-          // If `selected` or `selectedEditMode` changes, push new route
-          router.push(this.getRoute())
+          // Avoid cancelling a pending navigation when the selection already matches the current path.
+          const path = this.getRoute()
+          if (!isEqual(path, router.currentPath.value)) void router.push(path)
           onCleanup(
             watch(
               () => this.getRoute(),
@@ -417,5 +355,18 @@ export class EditorState extends Disposable {
         { immediate: true }
       )
     )
+  }
+}
+
+export function useCreateGameEditorState(localCache?: ILocalCache) {
+  const createEditing = useCreateEditing(localCache)
+  return (
+    project: GameProject,
+    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
+  ) => {
+    const editing = createEditing(project)
+    const state = new EditorState(project, editing, history, genState)
+    state.addDisposable(editing)
+    return state
   }
 }

@@ -1,8 +1,10 @@
 import type { App as VueApp } from 'vue'
 import type { Router } from 'vue-router'
+import * as sb2xbp from '@xgo-pkgs/sb2xbp'
 
 import { client } from '@/apis/common'
 import { accountOAuthClientForXBuilder } from '@/apis/account/oauth'
+import { convertWithManifest } from '@/apis/project-conversion'
 import { cloudHelpers } from '@/models/common/cloud'
 import { initSignedIn } from '@/stores/user'
 import { configureApp, setup } from '@/setup'
@@ -19,6 +21,7 @@ export function setupXBuilder() {
     baseUrl: env.usercontentBaseUrl,
     bucket: env.usercontentBucket
   })
+  sb2xbp.setup({ convertWithManifest })
   setup()
 }
 

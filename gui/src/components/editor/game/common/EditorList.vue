@@ -1,13 +1,16 @@
 <template>
   <div class="flex-[1_1_0] flex">
     <div class="flex-none flex flex-col border-r border-dividing-line-2">
-      <div
-        ref="itemsWrapper"
-        v-radar="listRadarInfo"
-        class="items mx-1.5 flex-[1_1_0] flex flex-col gap-2 overflow-y-auto"
-      >
-        <slot></slot>
-      </div>
+      <UIScrollArea class="min-h-0 flex-[1_1_0]">
+        <div v-radar="listRadarInfo" class="items min-h-full flex flex-col gap-2">
+          <div ref="itemsWrapper" class="flex flex-col gap-2 empty:hidden">
+            <slot></slot>
+          </div>
+          <div v-if="$slots.gens != null" class="flex flex-col gap-2">
+            <slot name="gens"></slot>
+          </div>
+        </div>
+      </UIScrollArea>
       <UIDropdownWithTooltip>
         <template #dropdown-content>
           <slot name="add-options"></slot>
@@ -35,7 +38,7 @@ import { computed, ref } from 'vue'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { RadarNodeMeta } from '@/utils/radar'
 import { humanizeResourceType, type ResourceType } from '@/models/game/common/resource'
-import { UIIcon, UIDropdownWithTooltip } from '@/components/ui'
+import { UIIcon, UIDropdownWithTooltip, UIScrollArea } from '@/components/ui'
 
 const props = withDefaults(
   defineProps<{
@@ -84,10 +87,9 @@ useDragSortable(sortableList, itemsWrapper, {
 
 <style scoped>
 .items {
-  /* Here we keep the horizontal padding no more than `10px`, */
-  /* as SortableJS uses `10` as `spacer` when deciding whether to put dragging item to the end of the list. */
-  /* Padding no more than `10px` disables the `_ghostIsLast` check. */
-  /* See details in https://github.com/SortableJS/Sortable/blob/ddd059717333d07b5b1125b7e1dc89514734bcf0/src/Sortable.js#L1822 */
+  box-sizing: content-box;
+  min-width: 88px;
+  /* SortableJS measures the inner wrapper to detect drops after its last item. Keep the gutter outside that wrapper. */
   padding: 12px 10px;
 }
 

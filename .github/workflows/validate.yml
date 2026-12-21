@@ -27,12 +27,12 @@ jobs:
         with:
           node-version: 24.11.1
           cache: pnpm
-          cache-dependency-path: gui/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - name: Run Vue TSC
+      - name: Check GUI and tool types
         run: pnpm run type-check
 
       - name: Run ESLint
@@ -56,6 +56,10 @@ jobs:
 
       - name: Build WASM
         run: ./build-wasm.sh
+
+      - name: Test Host HTTP
+        working-directory: tools/hosthttp
+        run: pnpm test
 
       - name: Run Vitest
         run: pnpm run test:coverage
@@ -102,6 +106,30 @@ jobs:
           flags: tools-ai
           disable_search: true
           fail_ci_if_error: true
+
+  tools-runstate-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          cache: true
+          cache-dependency-path: tools/ispx/go.sum
+
+      # The go:generate directives are in a js/wasm file. The tags select it
+      # while qexp still builds and runs on the host.
+      - name: Check qexp exports are up to date
+        working-directory: tools/ispx
+        run: |
+          go generate -tags js,wasm ./...
+          git diff --exit-code -- internal/
+
+      - name: Run runstate unit tests
+        working-directory: tools/runstate
+        run: go test -v -race ./...
 
   tools-tutorial-test:
     runs-on: ubuntu-latest

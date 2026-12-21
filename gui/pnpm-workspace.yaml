@@ -1,6 +1,0 @@
-packages:
-  - .
-allowBuilds:
-  vue-demi: true
-minimumReleaseAgeExclude:
-  - '@xgo-pkgs/spx'

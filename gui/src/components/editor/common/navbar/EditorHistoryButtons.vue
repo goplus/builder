@@ -6,7 +6,7 @@ const historyBtnClz =
 </script>
 
 <script setup lang="ts">
-/** Undo/redo buttons for a history: the Project Editor's, or the Course Editor's for the course it edits. */
+/** Undo/redo buttons for a history: the Project Editor's, or the Lesson Editor's for the lesson it edits. */
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { UIIcon, UITooltip } from '@/components/ui'

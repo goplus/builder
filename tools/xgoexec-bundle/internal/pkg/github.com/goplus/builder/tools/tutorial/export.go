@@ -30,15 +30,15 @@ func init() {
 			"time":                                    "time",
 		},
 		Interfaces: map[string]reflect.Type{
-			"CourseProto": reflect.TypeOf((*q.CourseProto)(nil)).Elem(),
+			"LessonProto": reflect.TypeOf((*q.LessonProto)(nil)).Elem(),
 			"RunGroup":    reflect.TypeOf((*q.RunGroup)(nil)).Elem(),
 		},
 		NamedTypes: map[string]reflect.Type{
 			"CodeEditor":       reflect.TypeOf((*q.CodeEditor)(nil)).Elem(),
 			"Copilot":          reflect.TypeOf((*q.Copilot)(nil)).Elem(),
 			"CopilotRound":     reflect.TypeOf((*q.CopilotRound)(nil)).Elem(),
-			"Course":           reflect.TypeOf((*q.Course)(nil)).Elem(),
 			"Editor":           reflect.TypeOf((*q.Editor)(nil)).Elem(),
+			"Lesson":           reflect.TypeOf((*q.Lesson)(nil)).Elem(),
 			"Project":          reflect.TypeOf((*q.Project)(nil)).Elem(),
 			"Ruler":            reflect.TypeOf((*q.Ruler)(nil)).Elem(),
 			"RunPolicy":        reflect.TypeOf((*q.RunPolicy)(nil)).Elem(),
@@ -49,7 +49,7 @@ func init() {
 		AliasTypes: map[string]reflect.Type{},
 		Vars:       map[string]reflect.Value{},
 		Funcs: map[string]reflect.Value{
-			"XGot_Course_Main": reflect.ValueOf(q.XGot_Course_Main),
+			"XGot_Lesson_Main": reflect.ValueOf(q.XGot_Lesson_Main),
 		},
 		TypedConsts: map[string]ixgo.TypedConst{
 			"CancelPreviousPolicy": {Typ: reflect.TypeOf(q.CancelPreviousPolicy), Value: constant.MakeInt64(int64(q.CancelPreviousPolicy))},

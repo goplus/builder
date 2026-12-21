@@ -3,7 +3,7 @@
  * @desc Object-model definition for Project
  */
 
-import { computed, reactive, watch, type ComputedRef, toValue, effectScope } from 'vue'
+import { computed, reactive, watch, type ComputedRef, toRaw, toValue, effectScope } from 'vue'
 
 import { join } from '@/utils/path'
 import { debounce } from 'lodash'
@@ -18,10 +18,10 @@ import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '..
 import { assign } from '../common'
 import { ensureValidSpriteName, ensureValidSoundName } from './common/asset-name'
 import { hashFiles } from '../common/hash'
-import { isProjectUsingAIInteraction } from '@/utils/project'
 import { defaultMapSize, Stage, type RawStageConfig } from './stage'
 import { DumbTilemap as Tilemap } from './tilemap'
 import { Sprite } from './sprite'
+import { SpriteGen } from './gen/sprite-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
 import type { RawWidgetConfig } from './widget'
@@ -131,16 +131,31 @@ export class GameProject extends Disposable implements IProject {
   releaseCount?: number
   remixCount?: number
   maxFPS?: number
+  private customKey: string | null = null
 
   stage: Stage
   tilemap?: Tilemap | null
   sprites: Sprite[]
+  /** Ongoing sprite generations in this project. */
+  spriteGens: SpriteGen[]
   // Sounds are kept at the project level (not in Stage) because sprite animations
   // reference sounds by ID, and `removeSound` must clean up those cross-sprite references.
   sounds: Sound[]
   zorder: string[]
   fonts: FontFamily[]
   fontPreferences: string[]
+
+  /**
+   * Identifies the project to features that keep data for it, such as the `runstate` entries of its runs.
+   * It is `project:<id>` unless set with `setKey`, and null when neither gives one.
+   */
+  get key() {
+    return this.customKey ?? (this.id ? `project:${this.id}` : null)
+  }
+
+  setKey(key: string | null) {
+    this.customKey = key
+  }
 
   setThumbnail(thumbnail: File | null) {
     this.thumbnail = thumbnail
@@ -244,6 +259,35 @@ export class GameProject extends Disposable implements IProject {
   }
   bottomSpriteZorder(id: string) {
     this.setSpriteZorderIdx(id, 0)
+  }
+
+  hasSpriteName(name: string) {
+    return this.sprites.some((s) => s.name === name) || this.spriteGens.some((g) => g.name === name)
+  }
+  private prepareAddSpriteGen(gen: SpriteGen, preserve: boolean) {
+    if (!preserve) {
+      const newName = ensureValidSpriteName(gen.settings.name, this)
+      gen.setSettings({ name: newName })
+    }
+    gen.setParent(this)
+  }
+  /** Add given sprite generation to project. */
+  addSpriteGen(
+    gen: SpriteGen,
+    /**
+     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
+     * Used when loading or cloning existing data.
+     */
+    preserve = false
+  ) {
+    this.prepareAddSpriteGen(gen, preserve)
+    this.spriteGens.push(gen)
+  }
+  removeSpriteGen(id: string) {
+    const idx = this.spriteGens.findIndex((g) => g.id === id)
+    if (idx < 0) throw new Error(`sprite gen ${id} not found`)
+    const [gen] = this.spriteGens.splice(idx, 1)
+    gen.dispose()
   }
 
   removeSound(id: string) {
@@ -383,7 +427,7 @@ export class GameProject extends Disposable implements IProject {
     const scope = effectScope(true)
     scope.run(() =>
       watch(
-        () => this.exportFiles(),
+        () => this.exportGameFiles(),
         (_, __, onCleanup) => this.updateThumbnail(getCleanupSignal(onCleanup)),
         { immediate: true }
       )
@@ -408,9 +452,11 @@ export class GameProject extends Disposable implements IProject {
     this.fontPreferences = ['default']
     this.stage = new Stage()
     this.sprites = []
+    this.spriteGens = []
     this.sounds = []
     this.addDisposer(() => {
       this.sprites.splice(0).forEach((s) => s.dispose())
+      this.spriteGens.splice(0).forEach((g) => g.dispose())
       this.sounds.splice(0).forEach((s) => s.dispose())
       this.zorder = []
       this.fonts.splice(0)
@@ -421,15 +467,31 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = null
     this.aiDescription = null
     this.aiDescriptionHash = null
-    this.exportGameFilesComputed = computed(() => reactiveThis.exportGameFilesWithoutMemo())
+    this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
+    this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
     return reactiveThis
   }
 
-  setMetadata({ type, ...metadata }: PartialMetadata) {
+  private checkType(type: PartialMetadata['type']) {
     if (type != null && type !== this.type) {
       throw new Error(`Expected ${this.type} project, received ${type}`)
     }
+  }
+
+  setMetadata({ type, ...metadata }: PartialMetadata) {
+    this.checkType(type)
     assign<GameProject>(this, metadata)
+  }
+
+  get metadata(): Readonly<PartialMetadata> {
+    return {
+      ...this.exportMetadata(),
+      remixedFrom: this.remixedFrom,
+      viewCount: this.viewCount,
+      likeCount: this.likeCount,
+      releaseCount: this.releaseCount,
+      remixCount: this.remixCount
+    }
   }
 
   private exportMetadata(): PartialMetadata {
@@ -446,6 +508,7 @@ export class GameProject extends Disposable implements IProject {
       description: this.description,
       instructions: this.instructions,
       thumbnail: this.thumbnail,
+      extraSettings: toRaw(this.extraSettings),
       aiDescription: this.aiDescription,
       aiDescriptionHash: this.aiDescriptionHash
     }
@@ -474,6 +537,7 @@ export class GameProject extends Disposable implements IProject {
     const sounds = await Sound.loadAll(files)
     const sprites = await Sprite.loadAll(files, { sounds })
     const fonts = await FontFamily.loadAll(files)
+    const spriteGens = await SpriteGen.loadAll(this, files)
     // Projects created before project-font support have no font config, but may rely on Builder's
     // previous Chinese SVG fallback. Materialize the equivalent project font on their next save.
     if (fontPreferences == null && fonts.length === 0) {
@@ -503,14 +567,18 @@ export class GameProject extends Disposable implements IProject {
 
     this.maxFPS = maxFPS
 
-    this.stage.dispose()
     const stageConfig = { ...rawStageConfig, widgets }
     const stage = await Stage.load(stageConfig, files)
 
+    this.stage.dispose()
     this.stage = stage
     this.sprites.splice(0).forEach((s) => s.dispose())
     for (const sprite of orderBy(sprites, spriteOrder)) {
       this.addSprite(sprite, true)
+    }
+    this.spriteGens.splice(0).forEach((g) => g.dispose())
+    for (const gen of spriteGens) {
+      this.addSpriteGen(gen, true)
     }
     this.sounds.splice(0).forEach((s) => s.dispose())
     for (const sound of orderBy(sounds, soundOrder)) {
@@ -529,9 +597,9 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = cameraFollowSprite?.id || null
   }
 
-  private exportGameFilesWithoutMemo(): Files {
+  private exportFilesWithoutMemo(includeGens: boolean): Files {
     const files: Files = {}
-    const [stageConfig, stageFiles] = this.stage.export()
+    const [stageConfig, stageFiles] = this.stage.export({ includeGens })
     const { widgets, ...restStageConfig } = stageConfig
 
     const tilemap = this.tilemap
@@ -563,36 +631,50 @@ export class GameProject extends Disposable implements IProject {
     }
     files[projectConfigFilePath] = fromConfig(projectConfigFileName, config)
     Object.assign(files, stageFiles)
-    Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds })))
+    Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds, includeGens })))
+    if (includeGens) {
+      Object.assign(files, ...this.spriteGens.map((g) => g.export()))
+    }
     Object.assign(files, ...this.sounds.map((s) => s.export()))
     Object.assign(files, ...this.fonts.map((fontFamily) => fontFamily.export()))
     return files
   }
 
-  // Use a computed ref to avoid unnecessary re-computation when the game content is not changed.
+  // Use computed refs to avoid unnecessary re-computation when project content is not changed.
+  private exportFilesComputed: ComputedRef<Files>
   private exportGameFilesComputed: ComputedRef<Files>
 
   /**
-   * Export game files.
-   * The result is memoized, and will only be re-computed when the game content changed.
-   * By watching result of this method, you can get notified when game content changed.
+   * Export all project files, including unfinished generation state.
+   * The result is memoized, and will only be re-computed when project content changed.
+   * By watching result of this method, you can get notified when project content changed.
    *
    * NOTE: this method may return intermediate result during transactional edits.
    *
    * TODO: we may need to migrate most callers of this method to use some alternative methods that ensure atomicity.
    */
   exportFiles() {
+    return toValue(this.exportFilesComputed)
+  }
+
+  /**
+   * Export game files without unfinished generation state.
+   * Used by the game runner, spx code editor (LSP / runtime diagnostics), runtime output
+   * clearing, thumbnail generation, and AI description hashing.
+   */
+  exportGameFiles() {
     return toValue(this.exportGameFilesComputed)
   }
 
-  /** Load with metadata & game files */
+  /** Load with metadata & project files */
   async load({ metadata, files }: ProjectSerialized) {
     // TODO: consume signal
-    this.setMetadata(metadata)
+    this.checkType(metadata.type)
     await this.loadFiles(files)
+    this.setMetadata(metadata)
   }
 
-  /** Export metadata & game files */
+  /** Export metadata & project files */
   async export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
       this.getSignal().throwIfAborted()
@@ -609,7 +691,7 @@ export class GameProject extends Disposable implements IProject {
   async ensureAIDescription(checkForUpdate = false, signal?: AbortSignal) {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
 
-    const files = this.exportFiles()
+    const files = this.exportGameFiles()
     const currentHash = await hashFiles(files, signal)
 
     // Generate or update if necessary
@@ -630,7 +712,7 @@ export class GameProject extends Disposable implements IProject {
 
   /** Serialize for AI use */
   private async serializeForAI() {
-    const files = this.exportFiles()
+    const files = this.exportGameFiles()
     let remaining = aiDescriptionMaxContentLength
     let result = ''
     const skippedSections: string[] = []
@@ -786,6 +868,38 @@ export class GameProject extends Disposable implements IProject {
       `Image size calculation completed in ${performance.now() - startAt} ms. ${imgs.length - skipped} processed, ${skipped} skipped`
     )
   }
+}
+
+/** Pattern to detect AI Interaction usage in code */
+const aiPlayerPattern = /\sai\.Player/
+
+/** Check if project is using AI Interaction features */
+export function isProjectUsingAIInteraction(project: GameProject): boolean {
+  // Check stage code
+  if (project.stage.code && aiPlayerPattern.test(project.stage.code)) {
+    return true
+  }
+
+  // Check all sprite codes
+  for (const sprite of project.sprites) {
+    if (sprite.code && aiPlayerPattern.test(sprite.code)) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/** Check if sign-in is required for running the project */
+export function isSignInRequiredForProject(project: GameProject): boolean {
+  // AI Interaction features require sign-in
+  if (isProjectUsingAIInteraction(project)) {
+    return true
+  }
+
+  // Future features that require sign-in can be added here
+
+  return false
 }
 
 /** Get full name for project, which stands for a globally unique identifier for the project */

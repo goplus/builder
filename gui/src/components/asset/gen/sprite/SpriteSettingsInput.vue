@@ -1,23 +1,21 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { useMessageHandle } from '@/utils/exception'
+import { useI18n } from '@/utils/i18n'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { useEnsureSignedIn } from '@/utils/user'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import SettingsInput from '../common/SettingsInput.vue'
-import SpriteCategoryInput from './SpriteCategoryInput.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
+import SpriteCategoryInput from './SpriteCategoryInput.vue'
 
-const props = withDefaults(
-  defineProps<{
-    gen: SpriteGen
-    descriptionPlaceholder?: string
-  }>(),
-  {
-    descriptionPlaceholder: undefined
-  }
-)
+const props = defineProps<{
+  gen: SpriteGen
+  disabled?: boolean
+  descriptionPlaceholder?: string | null
+}>()
 
 const emit = defineEmits<{
   submit: []
@@ -27,18 +25,42 @@ const readonly = computed(() => props.gen.result != null)
 const enriching = computed(() => props.gen.enrichState.status === 'running')
 const imageGenerating = computed(() => props.gen.imagesGenState.status === 'running')
 const contentPreparing = computed(() => props.gen.contentPreparingState.status === 'running')
-const disabled = computed(() => imageGenerating.value || contentPreparing.value)
+const disabled = computed(() => props.disabled || imageGenerating.value || contentPreparing.value)
 const buttonDisabled = computed(() => disabled.value || enriching.value || props.gen.settings.description === '')
 
-const handleEnrich = useMessageHandle(() => props.gen.enrich(), {
-  en: 'Failed to enrich sprite details',
-  zh: '丰富精灵细节失败'
-}).fn
+const i18n = useI18n()
+const ensureSignedIn = useEnsureSignedIn()
 
-function handleSubmit() {
-  emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
-  props.gen.genImages()
-}
+const handleEnrich = useMessageHandle(
+  async () => {
+    const gen = props.gen
+    await ensureSignedIn()
+    return gen.enrich(i18n.lang.value)
+  },
+  {
+    en: 'Failed to enrich sprite details',
+    zh: '丰富精灵细节失败'
+  }
+).fn
+
+const handleSubmit = useMessageHandle(
+  async () => {
+    const gen = props.gen
+    await ensureSignedIn()
+    emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to sprite-gen)
+    try {
+      await gen.genImages(i18n.lang.value)
+    } catch (err) {
+      // Inline failure state is already rendered by `imagesGenState`.
+      if (err instanceof Cancelled || gen.imagesGenState.status === 'failed') return
+      throw err
+    }
+  },
+  {
+    en: 'Failed to generate sprite',
+    zh: '生成精灵失败'
+  }
+).fn
 
 const submitText = computed(() => {
   if (props.gen.imagesGenState.status === 'initial') return { en: 'Generate', zh: '生成' }

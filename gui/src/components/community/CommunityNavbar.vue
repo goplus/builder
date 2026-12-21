@@ -13,7 +13,7 @@
         </UIMenu>
       </NavbarDropdown>
       <NavbarLang v-if="!signedIn.isSignedIn" />
-      <NavbarTutorials v-if="showTutorialsEntry" />
+      <NavbarTutorials />
     </template>
     <template #right>
       <div class="w-85 flex items-center px-3">
@@ -46,9 +46,7 @@ import { getSearchRoute } from '@/apps/xbuilder/router'
 import NavbarLang from '../navbar/NavbarLang.vue'
 import NavbarTutorials from '../navbar/NavbarTutorials.vue'
 import { useSignedIn } from '@/stores/user'
-import { useCommunityConfig } from './config'
 
-const { showTutorialsEntry } = useCommunityConfig()
 const router = useRouter()
 const signedIn = useSignedIn()
 const searchInput = ref('')

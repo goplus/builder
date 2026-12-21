@@ -3,8 +3,13 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"slices"
 	"syscall/js"
+
+	"github.com/goplus/ixgo"
 
 	"github.com/goplus/builder/tools/xgoexec"
 )
@@ -17,13 +22,22 @@ var runtime = xgoexec.NewRuntime(
 	},
 )
 
-func init() {
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--list-imports" {
+		paths := append(ixgo.PackageList(), "unsafe")
+		slices.Sort(paths)
+		if err := json.NewEncoder(os.Stdout).Encode(slices.Compact(paths)); err != nil {
+			panic(err)
+		}
+		return
+	}
 	js.Global().Set("xbuilder_xgoexec_configure", js.FuncOf(configure))
 	js.Global().Set("xbuilder_xgoexec_build", js.FuncOf(build))
 	js.Global().Set("xbuilder_xgoexec_run", js.FuncOf(run))
 	js.Global().Set("xbuilder_xgoexec_dispatch_event", js.FuncOf(dispatchEvent))
 	js.Global().Set("xbuilder_xgoexec_resolve_capability_call", js.FuncOf(resolveCapabilityCall))
 	js.Global().Call("xbuilder_xgoexec_ready")
+	select {}
 }
 
 func configure(this js.Value, args []js.Value) any {
@@ -80,4 +94,3 @@ func newPromise(action func() error) js.Value {
 	executor.Release()
 	return promise
 }
-func main() { select {} }

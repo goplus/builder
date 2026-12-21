@@ -10,26 +10,24 @@ const noLocalCache: ILocalCache = {
 </script>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
 import { DefaultException } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { useNetwork } from '@/utils/network'
-import { composeQuery, useQuery } from '@/utils/query'
+import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
-import { cloudHelpers } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
-import { useSignedIn } from '@/stores/user'
-import { UIDetailedLoading, UIError, useConfirmDialogWithResult } from '@/components/ui'
+import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
+import { useConfirmDialogWithResult } from '@/components/ui'
+import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
-import GameEditorView from '@/components/editor/game/GameEditorView.vue'
-import { CodeEditorProvider, loadMonaco } from '@/components/editor/game/spx-code-editor'
-import { EditorState } from '@/components/editor/game/editor-state'
+import GameEditor from '@/components/editor/game/GameEditor.vue'
+import GameEditorPageLayout from '@/components/editor/game/GameEditorPageLayout.vue'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import { loadProjectSnapshot, projectSnapshotUrlSchema } from '@/components/feedback/project-snapshot'
 
 const props = defineProps<{
@@ -37,17 +35,16 @@ const props = defineProps<{
   inEditorPath: string | string[]
 }>()
 
-const signedIn = useSignedIn()
 const i18n = useI18n()
 const { t } = i18n
-const { isOnline } = useNetwork()
 const confirm = useConfirmDialogWithResult()
+const createEditorState = useCreateGameEditorState(noLocalCache)
 
 usePageTitle({ en: 'Project snapshot', zh: '项目快照' })
 
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
-const stateQueryRet = useQuery({
+const stateQueryRet = useQueryV2({
   queryKey: () => [props.feedbackID],
   queryFn: async (ctx) => {
     const feedbackID = props.feedbackID
@@ -68,7 +65,7 @@ const stateQueryRet = useQuery({
     await project.loadFiles(files)
     ctx.signal.throwIfAborted()
 
-    const state = new EditorState(i18n, project, isOnline, signedIn, cloudHelpers, noLocalCache)
+    const state = createEditorState(project)
     state.disposeOnSignal(ctx.signal)
     state.editing.startEditing()
     state.syncWithRouter(inEditorRouter)
@@ -80,26 +77,16 @@ const stateQueryRet = useQuery({
 
 const state = stateQueryRet.data
 
-const monacoQueryRet = useQuery({
-  queryFn: async (ctx) => {
-    ctx.reporter.startAutoReport(1000, { signal: ctx.signal })
-    const monaco = await loadMonaco(i18n.lang.value)
-    ctx.reporter.report(1)
-    return monaco
-  },
-  failureSummaryMessage: { en: 'Failed to load code editor', zh: '加载代码编辑器失败' }
-})
-
-const allQueryRet = useQuery({
+const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
+const gameEditorQuery = followQuery(() => gameEditor.value?.initQuery)
+const initQuery = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
       composeQuery(ctx, stateQueryRet, [{ en: 'Loading project snapshot...', zh: '加载项目快照中...' }, 2]),
-      composeQuery(ctx, monacoQueryRet, [{ en: 'Loading code editor...', zh: '加载代码编辑器中...' }, 1])
-    ]),
-  failureSummaryMessage: { en: 'Failed to load editor', zh: '加载编辑器失败' }
+      composeQuery(ctx, gameEditorQuery, [{ en: 'Loading code editor...', zh: '加载代码编辑器中...' }])
+    ])
 })
-
-useRegisterLoading(() => allQueryRet.isLoading.value || allQueryRet.error.value != null)
+useRegisterLoading(initQuery.isLoading)
 
 onBeforeRouteLeave(() => {
   if (state.value?.editing.dirty !== true) return true
@@ -135,22 +122,15 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section class="min-h-full w-full flex flex-col bg-grey-300">
-    <header class="flex-none">
-      <EditorNavbar :project="state?.project ?? null" :state="state" />
-    </header>
-    <main class="flex-[1_1_0] flex gap-xl p-4 pt-2">
-      <UIDetailedLoading v-if="allQueryRet.isLoading.value" :percentage="allQueryRet.progress.value.percentage">
-        <span>{{ $t(allQueryRet.progress.value.desc ?? { en: 'Loading...', zh: '加载中...' }) }}</span>
-      </UIDetailedLoading>
-      <UIError v-else-if="allQueryRet.error.value != null" :retry="allQueryRet.refetch">
-        {{ $t(allQueryRet.error.value.userMessage) }}
-      </UIError>
-      <EditorContextProvider v-else :project="state!.project" :state="state!">
-        <CodeEditorProvider :monaco="monacoQueryRet.data.value!">
-          <GameEditorView />
-        </CodeEditorProvider>
-      </EditorContextProvider>
-    </main>
-  </section>
+  <EditorPageQueryOverlay :query="initQuery" class="h-full w-full">
+    <template #overlay-header>
+      <NavbarWrapper />
+    </template>
+    <GameEditorPageLayout>
+      <template #navbar>
+        <EditorNavbar :project="state?.project ?? null" :state="state" />
+      </template>
+      <GameEditor ref="gameEditor" :state="state" />
+    </GameEditorPageLayout>
+  </EditorPageQueryOverlay>
 </template>

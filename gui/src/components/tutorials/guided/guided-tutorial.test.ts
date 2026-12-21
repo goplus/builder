@@ -1,28 +1,25 @@
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 import type { Router } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ActionException } from '@/utils/exception'
-import { createReadinessScope } from '@/utils/readiness'
-import { useGuidedTutorialStorage } from '../TutorialRoot.vue'
-import type { GuidedCourse } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
-import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
+import { useProvideReadiness } from '@/utils/readiness'
+import { ProjectType } from '@/apis/project'
+import { makeProject } from '@/apis/project-test'
+import { fromConfig, fromText } from '@/models/common/file'
+import type { Metadata, ProjectSerialized } from '@/models/project'
+import { makeSignedInMock, makeSignedInUserQuery } from '@/stores/user/test'
 import type { Copilot, Session, Topic } from '@/components/copilot/copilot'
+import { useGuidedTutorialStorage } from '../TutorialRoot.vue'
 import { GuidedTutorial, type GuidedTutorialTopic } from './guided-tutorial'
 
 vi.mock('@/stores/user', () => ({ useSignedIn: () => makeSignedInMock(auth, username) }))
 enableAutoUnmount(afterEach)
 
-const course = {
-  id: 'course',
-  owner: 'alice',
-  kind: 'guided',
-  title: 'First',
-  content: { prompt: 'Learn Builder', entrypoint: '' }
-} as GuidedCourse
-const series = { id: 'series' } as CourseSeries
+const metadata = { id: 'lesson', name: 'lesson', owner: 'alice', displayName: 'First' }
+const course = { id: 'course' }
+let lessonData: ProjectSerialized<Metadata>
 let tutorial: GuidedTutorial
+let replace: ReturnType<typeof vi.fn>
 let auth: ReturnType<typeof makeSignedInUserQuery>
 let username = ref<string | null>('alice')
 let copilot: {
@@ -36,6 +33,20 @@ let copilot: {
 
 beforeEach(() => {
   sessionStorage.clear()
+  lessonData = {
+    metadata: {
+      ...makeProject(metadata.name),
+      ...metadata,
+      type: ProjectType.GuidedLesson,
+      thumbnail: null,
+      aiDescription: null,
+      aiDescriptionHash: null
+    },
+    files: {
+      'index.json': fromConfig('index.json', { entrypoint: '/explore' }),
+      'prompt.md': fromText('prompt.md', 'Learn Builder')
+    }
+  }
   auth = makeSignedInUserQuery(null, true)
   username = ref<string | null>('alice')
   copilot = {
@@ -46,17 +57,15 @@ beforeEach(() => {
     open: vi.fn(),
     close: vi.fn()
   }
-  const router = { replace: vi.fn().mockResolvedValue(null) }
+  replace = vi.fn().mockResolvedValue(null)
   mount(
     defineComponent({
       setup() {
-        const { courseID, seriesID } = useGuidedTutorialStorage()
         tutorial = new GuidedTutorial(
           copilot as unknown as Copilot,
-          router as unknown as Router,
-          createReadinessScope(),
-          courseID,
-          seriesID
+          { replace } as unknown as Router,
+          useProvideReadiness(),
+          useGuidedTutorialStorage()
         )
         return () => null
       }
@@ -65,97 +74,76 @@ beforeEach(() => {
 })
 
 describe('Guided Tutorial persistence and identity', () => {
-  it.each(['full record', 'id object', 'string'])(
-    'restores account storage while user information is loading or failed (format: %s)',
-    async (format) => {
-      const saved = JSON.stringify({
-        __user__: 'alice',
-        __value__: format === 'full record' ? course : format === 'id object' ? { id: course.id } : course.id
-      })
-      sessionStorage.setItem('spx-gui-tutorial-course', saved)
-      sessionStorage.setItem(
-        'spx-gui-tutorial-series',
-        JSON.stringify({ __user__: 'alice', __value__: format === 'string' ? series.id : series })
-      )
-      expect(tutorial.currentCourse?.id).toBe(course.id)
-      auth.error.value = new ActionException(new Error('offline'), { en: 'Failed', zh: '失败' })
-      auth.isLoading.value = false
-      expect(tutorial.currentCourse?.id).toBe(course.id)
-      expect(sessionStorage.getItem('spx-gui-tutorial-course')).toBe(saved)
-      auth.error.value = null
-      auth.data.value = makeSignedInUser('alice')
-      await flushPromises()
-      expect(tutorial.currentCourse?.id).toBe(course.id)
-    }
-  )
-
-  it('starts and persists a course before user information loads', async () => {
-    await tutorial.enterCourse(course, series)
+  it('starts and persists a lesson before user information loads', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()
     expect(copilot.startSession).toHaveBeenCalledOnce()
-    expect(JSON.parse(sessionStorage.getItem('spx-gui-tutorial-course')!)).toEqual({
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!)).toEqual({
       __user__: 'alice',
-      __value__: course.id
-    })
-    expect(JSON.parse(sessionStorage.getItem('spx-gui-tutorial-series')!)).toEqual({
-      __user__: 'alice',
-      __value__: series.id
+      __value__: { owner: metadata.owner, name: metadata.name, courseID: course.id }
     })
   })
 
-  it.each(['course', 'series'])('ignores a stored legacy %s record with a non-string ID', (invalidRecord) => {
-    sessionStorage.setItem(
-      'spx-gui-tutorial-course',
-      JSON.stringify({ __user__: 'alice', __value__: { id: invalidRecord === 'course' ? 123 : course.id } })
+  it('starts a lesson at its entrypoint with the authored prompt and current project title', async () => {
+    const entrypoint = '/editor/alice/sample'
+    lessonData.files['index.json'] = fromConfig('index.json', { entrypoint })
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
+    expect(replace).toHaveBeenCalledWith(entrypoint)
+    expect(copilot.startSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: { en: metadata.displayName, zh: metadata.displayName },
+        description: expect.stringContaining('Learn Builder')
+      })
     )
-    sessionStorage.setItem(
-      'spx-gui-tutorial-series',
-      JSON.stringify({ __user__: 'alice', __value__: { id: invalidRecord === 'series' ? 456 : series.id } })
+    expect(copilot.startSession.mock.lastCall?.[0].description).toContain(`<lesson-id>${metadata.id}</lesson-id>`)
+    expect(tutorial.currentLesson).toEqual({ owner: metadata.owner, name: metadata.name, courseID: course.id })
+    expect(JSON.parse(sessionStorage.getItem('builder-guided-lesson-project')!).__value__).toEqual(
+      tutorial.currentLesson
     )
-    expect(tutorial.currentCourse).toBeNull()
+    tutorial.endCurrentLesson()
+    expect(tutorial.currentLesson).toBeNull()
   })
 
-  it('clears persisted identities when the course ends', async () => {
-    await tutorial.enterCourse(course, series)
-    tutorial.endCurrentCourse()
-    expect(tutorial.currentCourse).toBeNull()
-    expect(sessionStorage.getItem('spx-gui-tutorial-course')).toBeNull()
-    expect(sessionStorage.getItem('spx-gui-tutorial-series')).toBeNull()
+  it('clears persisted identities when the lesson ends', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
+    tutorial.endCurrentLesson()
+    expect(tutorial.currentLesson).toBeNull()
+    expect(sessionStorage.getItem('builder-guided-lesson-project')).toBeNull()
   })
 
-  it('does not restore another account’s course', async () => {
-    await tutorial.enterCourse(course, series)
+  it('does not restore another account’s lesson', async () => {
+    await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     username.value = 'bob'
-    expect(tutorial.currentCourse).toBeNull()
+    expect(tutorial.currentLesson).toBeNull()
   })
 })
 
 describe('Guided Tutorial initial state', () => {
-  const courseTopic: GuidedTutorialTopic = {
+  const lessonTopic: GuidedTutorialTopic = {
     isTutorialTopic: true,
-    title: { en: course.title, zh: course.title },
+    title: { en: metadata.displayName, zh: metadata.displayName },
     description: '',
     reactToEvents: true,
     endable: false
   }
 
-  function setSession(userInteracted: boolean, topic: Topic = courseTopic) {
+  function setSession(userInteracted: boolean, topic: Topic = lessonTopic) {
     copilot.currentSession = { topic, userInteracted } as unknown as Session
   }
 
   it('stays initial without a Copilot session', () => {
-    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
+    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
   })
 
-  it('has progress once the learner interacts in the course session', () => {
+  it('has progress once the learner interacts in the lesson session', () => {
     setSession(false)
-    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
+    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
     setSession(true)
-    expect(tutorial.isCurrentCourseInInitialState()).toBe(false)
+    expect(tutorial.isCurrentLessonInInitialState()).toBe(false)
   })
 
   it('ignores a Copilot session of another topic', () => {
     setSession(true, { title: { en: 'Chat', zh: '聊天' }, description: '', reactToEvents: false })
-    expect(tutorial.isCurrentCourseInInitialState()).toBe(true)
+    expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
   })
 })

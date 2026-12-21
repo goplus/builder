@@ -3,30 +3,32 @@ import type { InjectionKey } from 'vue'
 
 import { isNavigationFailure, type Router } from 'vue-router'
 
-import type { Course, CourseKind } from '@/apis/course'
-import type { CourseSeries } from '@/apis/course-series'
-import { getCoursePlaygroundRoute, getCourseStartRoute, getCourseSeriesPageRoute } from '@/apps/xbuilder/router'
 import { Cancelled } from '@/utils/exception'
+import type { ProjectIdentifier } from '@/utils/project-route'
+import type { CourseKind, Course } from '@/apis/course'
+import { cloudHelpers } from '@/models/common/cloud'
+import { getLessonPlaygroundRoute, getCoursePageRoute, getLessonStartRoute } from '@/apps/xbuilder/router'
 
 import type { GuidedTutorial } from './guided/guided-tutorial'
+import { assertLessonInCourse } from './lesson-navigation'
 type GuidedTutorialController = Pick<
   GuidedTutorial,
-  'currentCourse' | 'enterCourse' | 'endCurrentCourse' | 'isCurrentCourseInInitialState'
+  'currentLesson' | 'enterLesson' | 'endCurrentLesson' | 'isCurrentLessonInInitialState'
 >
 type TutorialRouter = Pick<Router, 'push' | 'replace'>
 
 const tutorialKey: InjectionKey<Tutorial> = Symbol('tutorial')
 
-export enum CourseState {
+export enum LessonState {
   InProgress = 'in-progress',
   Completed = 'completed'
 }
 
-export type CurrentCourse = {
-  id: string
-  seriesID: string
+export type LessonIdentifier = ProjectIdentifier & { courseID: string }
+
+export type CurrentLesson = LessonIdentifier & {
   kind: CourseKind
-  state: CourseState
+  state: LessonState
 }
 
 export function useTutorial() {
@@ -40,108 +42,112 @@ export function provideTutorial(tutorial: Tutorial) {
 }
 
 export class Tutorial {
-  private currentPlaygroundCourseRef = shallowRef<CurrentCourse | null>(null)
-  private playgroundCourseProgressed = false
+  private currentPlaygroundLessonRef = shallowRef<CurrentLesson | null>(null)
+  private playgroundLessonProgressed = false
 
   constructor(
     private guidedTutorial: GuidedTutorialController,
     private router: TutorialRouter
   ) {}
 
-  get currentCourse(): CurrentCourse | null {
-    const currentPlaygroundCourse = this.currentPlaygroundCourseRef.value
-    if (currentPlaygroundCourse != null) return currentPlaygroundCourse
-    const currentGuidedCourse = this.guidedTutorial.currentCourse
-    return currentGuidedCourse == null
+  get currentLesson(): CurrentLesson | null {
+    const currentPlaygroundLesson = this.currentPlaygroundLessonRef.value
+    if (currentPlaygroundLesson != null) return currentPlaygroundLesson
+    const currentGuidedLesson = this.guidedTutorial.currentLesson
+    return currentGuidedLesson == null
       ? null
       : {
-          id: currentGuidedCourse.id,
-          seriesID: currentGuidedCourse.seriesID,
+          owner: currentGuidedLesson.owner,
+          name: currentGuidedLesson.name,
+          courseID: currentGuidedLesson.courseID,
           kind: 'guided',
-          state: CourseState.InProgress
+          state: LessonState.InProgress
         }
   }
 
   /**
-   * Whether the current course has made no progress.
-   * A Playground Course has progress once `notifyPlaygroundCourseProgressed` is called after it started.
+   * Whether the current lesson has made no progress.
+   * A Playground lesson has progress once `notifyPlaygroundLessonProgressed` is called after it started.
    */
-  isCurrentCourseInInitialState(): boolean {
-    const currentCourse = this.currentCourse
-    if (currentCourse == null) return true
-    if (currentCourse.kind === 'guided') return this.guidedTutorial.isCurrentCourseInInitialState()
-    return !this.playgroundCourseProgressed
+  isCurrentLessonInInitialState(): boolean {
+    const currentLesson = this.currentLesson
+    if (currentLesson == null) return true
+    if (currentLesson.kind === 'guided') return this.guidedTutorial.isCurrentLessonInInitialState()
+    return !this.playgroundLessonProgressed
   }
 
-  /** URL of the Start page used by course links and startCourse. */
-  getCourseStartRoute(courseSeriesID: string, courseID: string): string {
-    return getCourseStartRoute(courseSeriesID, courseID)
+  /** URL of the Start page used by lesson links and startLesson. */
+  getLessonStartRoute(lesson: LessonIdentifier): string {
+    return getLessonStartRoute(lesson)
   }
 
   /**
-   * Navigates to the Start page, which then calls enterCourse to load and enter the course.
-   * Restarting the current course replaces its history entry. If leaving the current page is blocked,
-   * this throws Cancelled and leaves the current course running.
+   * Navigates to the Start page, which calls enterLesson.
+   * Restarting the current lesson replaces its history entry. If navigation is blocked,
+   * this throws Cancelled and leaves the current lesson running.
    */
-  async startCourse(courseSeriesID: string, courseID: string): Promise<void> {
-    const currentCourse = this.currentCourse
-    const restart = currentCourse?.id === courseID && currentCourse.seriesID === courseSeriesID
-    const route = this.getCourseStartRoute(courseSeriesID, courseID)
+  async startLesson(lesson: LessonIdentifier) {
+    const currentLesson = this.currentLesson
+    const restart =
+      currentLesson?.owner === lesson.owner &&
+      currentLesson.name === lesson.name &&
+      currentLesson.courseID === lesson.courseID
+    const route = this.getLessonStartRoute(lesson)
     const failure = await (restart ? this.router.replace(route) : this.router.push(route))
     if (isNavigationFailure(failure)) throw new Cancelled(failure)
   }
 
-  /**
-   * Called by the Start page after it loads the course and series. Validates their relationship and
-   * replaces the Start page with the course destination. Startup failures remain there for retry.
-   */
-  async enterCourse(course: Course, series: CourseSeries): Promise<void> {
-    if (!series.courseIDs.includes(course.id)) throw new Error(`course ${course.id} is not in series ${series.id}`)
-
-    this.guidedTutorial.endCurrentCourse()
-
+  /** Opens the Playground or loads the Guided lesson at its entrypoint. */
+  async enterLesson(project: ProjectIdentifier, course: Course, signal: AbortSignal) {
+    signal.throwIfAborted()
     if (course.kind === 'guided') {
-      await this.guidedTutorial.enterCourse(course, series)
-    } else if (course.kind === 'playground') {
-      const failure = await this.router.replace(getCoursePlaygroundRoute(series.id, course.id))
-      if (isNavigationFailure(failure)) throw failure
+      const projectData = await cloudHelpers.load(project.owner, project.name, true, signal)
+      signal.throwIfAborted()
+      assertLessonInCourse(course, projectData.metadata)
+      await this.guidedTutorial.enterLesson(projectData, course.id, signal)
+      return
+    }
+    const failure = await this.router.replace(getLessonPlaygroundRoute({ ...project, courseID: course.id }))
+    if (isNavigationFailure(failure)) throw failure
+  }
+
+  async endCurrentLesson(): Promise<void> {
+    const currentLesson = this.currentLesson
+    if (currentLesson == null) return
+    if (currentLesson.kind === 'guided') {
+      this.guidedTutorial.endCurrentLesson()
+    } else if (currentLesson.kind === 'playground') {
+      await this.router.push(getCoursePageRoute(currentLesson.courseID, currentLesson))
     }
   }
 
-  async endCurrentCourse(): Promise<void> {
-    const currentCourse = this.currentCourse
-    if (currentCourse == null) return
-    if (currentCourse.kind === 'guided') {
-      this.guidedTutorial.endCurrentCourse()
-    } else if (currentCourse.kind === 'playground') {
-      await this.router.push(getCourseSeriesPageRoute(currentCourse.seriesID, currentCourse.id))
-    }
-  }
-
-  notifyPlaygroundCourseStarted(courseID: string, seriesID: string) {
-    this.playgroundCourseProgressed = false
-    this.currentPlaygroundCourseRef.value = {
-      id: courseID,
-      seriesID,
+  notifyPlaygroundLessonStarted({ owner, name, courseID }: LessonIdentifier) {
+    if (this.guidedTutorial.currentLesson != null) this.guidedTutorial.endCurrentLesson()
+    this.playgroundLessonProgressed = false
+    this.currentPlaygroundLessonRef.value = {
+      owner,
+      name,
+      courseID,
       kind: 'playground',
-      state: CourseState.InProgress
+      state: LessonState.InProgress
     }
   }
 
-  notifyPlaygroundCourseProgressed(courseID: string) {
-    if (this.currentPlaygroundCourseRef.value?.id !== courseID) return
-    this.playgroundCourseProgressed = true
+  notifyPlaygroundLessonProgressed(project: ProjectIdentifier) {
+    const current = this.currentPlaygroundLessonRef.value
+    if (current == null || current.owner !== project.owner || current.name !== project.name) return
+    this.playgroundLessonProgressed = true
   }
 
-  notifyPlaygroundCourseCompleted(courseID: string) {
-    const currentPlaygroundCourse = this.currentPlaygroundCourseRef.value
-    if (currentPlaygroundCourse == null || currentPlaygroundCourse.id !== courseID) return
-    this.currentPlaygroundCourseRef.value = { ...currentPlaygroundCourse, state: CourseState.Completed }
+  notifyPlaygroundLessonCompleted(project: ProjectIdentifier) {
+    const current = this.currentPlaygroundLessonRef.value
+    if (current == null || current.owner !== project.owner || current.name !== project.name) return
+    this.currentPlaygroundLessonRef.value = { ...current, state: LessonState.Completed }
   }
 
-  notifyPlaygroundCourseEnded(courseID: string) {
-    const currentPlaygroundCourse = this.currentPlaygroundCourseRef.value
-    if (currentPlaygroundCourse == null || currentPlaygroundCourse.id !== courseID) return
-    this.currentPlaygroundCourseRef.value = null
+  notifyPlaygroundLessonEnded(project: ProjectIdentifier) {
+    const current = this.currentPlaygroundLessonRef.value
+    if (current == null || current.owner !== project.owner || current.name !== project.name) return
+    this.currentPlaygroundLessonRef.value = null
   }
 }
