@@ -1,5 +1,6 @@
 import { type InjectionKey, provide, type Ref, computed, inject, readonly, ref, watchEffect } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
+import { useFullscreenElement } from '@/utils/fullscreen'
 import { findOverlayRoot } from './overlay-stack'
 export { cn, type ClassDictionary, type ClassValue } from './cn'
 export {
@@ -37,11 +38,25 @@ export function useRootContainer() {
   return container
 }
 
+function useFullscreenAwareContainer(containerRef: Ref<HTMLElement | undefined>) {
+  const fullscreen = useFullscreenElement()
+  return computed(() => {
+    const container = containerRef.value
+    const el = fullscreen.value
+    // Independent widgets can share a document. Only redirect containers that contain the fullscreen element.
+    if (!(el instanceof HTMLElement) || !container?.contains(el)) return container
+    // Teleport would append children to the iframe tag, not to its content document.
+    // Browsers don't render those children, so keep overlays in their usual container.
+    if (el instanceof HTMLIFrameElement) return container
+    return el
+  })
+}
+
 const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
 
 /** Override the mounting target for popups such as dropdowns and tooltips in descendant components. */
 export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
-  provide(popupContainerInjectionKey, containerRef)
+  provide(popupContainerInjectionKey, useFullscreenAwareContainer(containerRef))
 }
 
 /** Get the popup container ref set by the nearest `providePopupContainer()` or `provideOverlayContainer()`. */
@@ -76,8 +91,9 @@ const overlayContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> =
 
 /** Set where descendant components mount all overlays, including popups, modals and messages. */
 export function provideOverlayContainer(containerRef: Ref<HTMLElement | undefined>) {
-  provide(overlayContainerInjectionKey, containerRef)
-  providePopupContainer(containerRef)
+  const container = useFullscreenAwareContainer(containerRef)
+  provide(overlayContainerInjectionKey, container)
+  provide(popupContainerInjectionKey, container)
 }
 
 /**

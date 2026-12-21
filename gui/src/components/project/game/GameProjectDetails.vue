@@ -325,7 +325,7 @@ const remixesRet = useQuery({
                 <Transition name="runner-mask-fade" appear>
                   <div
                     v-if="runnerState === 'initial'"
-                    class="runner-mask absolute inset-0 z-2 flex items-center justify-center rounded-md bg-overlay-loading"
+                    class="absolute inset-0 z-2 flex items-center justify-center rounded-md bg-overlay-loading"
                   >
                     <template v-if="runnerState === 'initial'">
                       <div v-if="needsSignInToRun" class="h-full w-full flex items-center justify-center p-6">
@@ -600,12 +600,6 @@ const remixesRet = useQuery({
   height: 100%;
   z-index: 1;
   background: var(--ui-color-grey-100);
-}
-
-.project-wrapper :fullscreen .runner-mask {
-  width: min(100%, 100vh * 4 / 3);
-  height: min(100%, 100vw * 3 / 4);
-  margin: auto;
 }
 
 .runner-mask-fade-enter-from,
