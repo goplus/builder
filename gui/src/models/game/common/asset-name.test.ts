@@ -103,10 +103,14 @@ describe('getSoundName', () => {
   })
 })
 
+it.each(['CON', 'a\\b', '音效?'])('accepts %s as a sound or font directory name', (name) => {
+  expect(validateSoundName(name, null)).toBeUndefined()
+  expect(validateFontName(name)).toBeUndefined()
+})
+
 describe('validateSoundName', () => {
   it('rejects names that cannot be sound resource directories', () => {
     expect(validateSoundName('a/b', null)).toMatchObject({ en: 'The value must not contain /' })
-    expect(validateSoundName('CON', null)).toBeUndefined()
     expect(validateSoundName('sound', null)).toBeUndefined()
   })
 })

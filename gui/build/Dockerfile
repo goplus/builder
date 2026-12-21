@@ -29,6 +29,7 @@ FROM node-base AS frontend-builder
 
 WORKDIR /app/gui
 
+COPY project-spec ../project-spec
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ../
 COPY gui/package.json .
 COPY tools/hosthttp/package.json ../tools/hosthttp/
@@ -52,6 +53,7 @@ COPY tutorial ../tutorial
 COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets
 
 ARG VITE_MODE
+ARG PROJECT_SPEC_REVISION
 
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN pnpm run build

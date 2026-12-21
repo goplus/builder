@@ -20,6 +20,7 @@ Each Go module specifies its Go version in its `go.mod`.
 ### Project Maintenance
 
 - [Issue Management](./issue-management.md)
+- [Maintaining the project specification](./project-spec.md)
 
 ### Frontend Development
 

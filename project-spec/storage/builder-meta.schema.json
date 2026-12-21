@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/storage/builder-meta.schema.json",
+  "title": "builder-meta.json",
+  "type": "object",
+  "properties": {
+    "type": {
+      "enum": ["game", "guided-lesson", "playground-lesson"],
+      "description": "Selects the project’s metadata and content rules."
+    },
+    "displayName": {
+      "type": "string",
+      "description": "Project title shown to users, independent of the cloud record’s name."
+    },
+    "description": {
+      "type": "string",
+      "description": "Author description of the project."
+    },
+    "instructions": {
+      "type": "string",
+      "description": "How to use the project."
+    },
+    "extraSettings": {
+      "type": "object",
+      "description": "Optional settings defined by the project type."
+    }
+  },
+  "required": ["type"],
+  "if": { "properties": { "type": { "const": "game" } } },
+  "then": {
+    "properties": {
+      "extraSettings": { "$ref": "../game/extra-settings.schema.json" }
+    }
+  }
+}

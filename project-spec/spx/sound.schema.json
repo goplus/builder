@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/sound.schema.json",
+  "title": "Sound",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Audio file relative to its configuration."
+    },
+    "rate": { "type": "number", "description": "Audio sample rate." },
+    "sampleCount": {
+      "type": "number",
+      "description": "Number of audio samples."
+    }
+  },
+  "required": ["path"]
+}

@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/index.schema.json",
+  "title": "Stage",
+  "type": "object",
+  "properties": {
+    "backdrops": {
+      "type": "array",
+      "items": { "$ref": "backdrop.schema.json" },
+      "description": "Stage backdrops in selection order."
+    },
+    "backdropIndex": {
+      "type": "integer",
+      "description": "Zero-based selection in backdrops."
+    },
+    "run": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number" },
+        "height": { "type": "number" }
+      },
+      "dependentRequired": { "width": ["height"], "height": ["width"] },
+      "description": "Viewport dimensions in logical units."
+    },
+    "map": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number" },
+        "height": { "type": "number" },
+        "mode": { "type": "string" }
+      },
+      "dependentRequired": { "width": ["height"], "height": ["width"] },
+      "description": "World dimensions and background layout."
+    },
+    "camera": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "string",
+          "description": "Name of the followed sprite. Omit or use an empty string for no tracking."
+        }
+      },
+      "description": "Camera tracking settings."
+    },
+    "zorder": {
+      "type": "array",
+      "items": { "anyOf": [{ "type": "string" }, { "$ref": "monitor.schema.json" }] }
+    },
+    "physics": { "type": "boolean" },
+    "globalGravity": { "type": "number" },
+    "globalFriction": { "type": "number" },
+    "globalAirDrag": { "type": "number" },
+    "autoSetCollisionLayer": { "type": "boolean" },
+    "layerSortMode": { "type": "string" },
+    "tilemapPath": {
+      "type": "string",
+      "description": "Map file or directory relative to assets/."
+    },
+    "audioAttenuation": { "type": "number" },
+    "audioMaxDistance": { "type": "number" },
+    "maxFPS": { "type": "number", "description": "Maximum frames per second." },
+    "fontPreferences": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Project-wide Font Preferences in fallback order. The reserved name default selects the spx Default Font."
+    }
+  }
+}
