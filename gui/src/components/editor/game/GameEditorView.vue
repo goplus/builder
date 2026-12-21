@@ -24,10 +24,12 @@
     </UICard>
     <EditorPlaceholder v-else />
   </template>
+  <!-- Bound the portrait stage to the editor height and keep room for the panels or console. -->
   <div
     v-if="mode !== EditMode.Simple"
     v-show="mode === EditMode.Default"
     class="min-w-0 flex-[0_0_496px] flex flex-col gap-xl"
+    :class="{ 'contain-size *:min-h-48': project.viewportSize.height > project.viewportSize.width }"
   >
     <EditorPreview />
     <EditorPanels />

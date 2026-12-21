@@ -68,7 +68,7 @@ function mountPreview(viewportSize = { width: 480, height: 360 }, simpleMode = f
         UITooltip: { template: '<div><slot name="trigger" /><slot /></div>' },
         ProjectRunnerSurface: {
           name: 'ProjectRunnerSurface',
-          props: ['onRun', 'onRerun', 'onStop'],
+          props: ['onRun', 'onRerun', 'onStop', 'fullscreen', 'runnerState'],
           template: '<div />',
           methods: {
             enterFullscreen,
@@ -128,6 +128,41 @@ describe('Editor Preview project viewport', () => {
 })
 
 describe('Editor Preview execution lifecycle', () => {
+  it('opens and exits fullscreen before running without starting a debug session', async () => {
+    const { wrapper, surface, enterFullscreen, run, runtime } = mountPreview()
+    const button = wrapper.get('button[icon="enterFullScreen"]')
+    await button.trigger('click')
+    expect(enterFullscreen).toHaveBeenCalledOnce()
+    surface.vm.$emit('update:fullscreen', true)
+    await flushPromises()
+    expect(surface.props('fullscreen')).toBe(true)
+    expect(surface.props('runnerState')).toBe('initial')
+    expect(runtime.running.mode).toBe('none')
+
+    surface.vm.$emit('update:fullscreen', false)
+    await flushPromises()
+    expect(surface.props('fullscreen')).toBe(false)
+    expect(surface.props('runnerState')).toBe('initial')
+    expect(runtime.running.mode).toBe('none')
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('starts debugging from fullscreen and keeps running after exiting fullscreen', async () => {
+    const { wrapper, surface, runtime, run } = mountPreview()
+    await wrapper.get('button[icon="enterFullScreen"]').trigger('click')
+    surface.vm.$emit('update:fullscreen', true)
+    await flushPromises()
+    expect(run).not.toHaveBeenCalled()
+    await surface.props('onRun')()
+    await flushPromises()
+    expect(run).toHaveBeenCalledOnce()
+    expect(surface.props('fullscreen')).toBe(true)
+    expect(surface.props('runnerState')).toBe('running')
+    surface.vm.$emit('update:fullscreen', false)
+    await flushPromises()
+    expect(runtime.running).toEqual({ mode: 'debug', initializing: false })
+  })
+
   it('passes fullscreen button activation and its opener to the runner surface', async () => {
     const { wrapper, surface, enterFullscreen } = mountPreview()
     await surface.props('onRun')()

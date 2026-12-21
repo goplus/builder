@@ -39,20 +39,20 @@
         >
           {{ $t({ en: 'Stop', zh: '停止' }) }}
         </UIButton>
-        <UITooltip placement="top-end">
-          <template #trigger>
-            <UIButton
-              v-radar="{ name: 'enter-full-screen-button', desc: 'Click to enter full screen for the running project' }"
-              type="neutral"
-              shape="square"
-              icon="enterFullScreen"
-              :disabled="handleStop.isLoading.value"
-              @click="handleEnterFullscreen"
-            ></UIButton>
-          </template>
-          {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
-        </UITooltip>
       </template>
+      <UITooltip placement="top-end">
+        <template #trigger>
+          <UIButton
+            v-radar="{ name: 'enter-full-screen-button', desc: 'Click to enter full screen for the project' }"
+            type="neutral"
+            shape="square"
+            icon="enterFullScreen"
+            :disabled="handleStop.isLoading.value"
+            @click="projectRunnerSurfaceRef?.enterFullscreen($event)"
+          ></UIButton>
+        </template>
+        {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
+      </UITooltip>
     </UICardHeader>
 
     <div v-if="editorCtx.state.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
@@ -427,11 +427,6 @@ function handleFullscreenChange(value: boolean) {
   } else {
     restoreDebugRuntime()
   }
-}
-
-function handleEnterFullscreen(event: MouseEvent) {
-  if (runnerState.value === 'initial') return
-  projectRunnerSurfaceRef.value?.enterFullscreen(event)
 }
 
 onBeforeUnmount(() => {
