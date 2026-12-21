@@ -10,7 +10,7 @@ const FALLBACK_PEAKS = Array.from({ length: 80 }, (_, i) => {
 import { computed } from 'vue'
 import { formatDuration } from '@/utils/audio'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
-import SoundDotLoading from './SoundDotLoading.vue'
+import GenLoading from '../common/GenLoading.vue'
 import SoundWaveform from './SoundWaveform.vue'
 import type { SoundSample } from './audio'
 
@@ -45,10 +45,8 @@ const peaks = computed(() =>
 
 const durationLabel = computed(() => {
   if (props.sample == null) return ''
-  if (props.playing || props.progress > 0) {
-    return formatDuration(props.progress * props.sample.seconds)
-  }
-  return formatDuration(props.sample.seconds)
+  const seconds = props.playing || props.progress > 0 ? props.progress * props.sample.seconds : props.sample.seconds
+  return formatDuration(seconds)
 })
 
 async function handlePlay() {
@@ -58,18 +56,16 @@ async function handlePlay() {
 </script>
 
 <template>
-  <!-- Keep overflow visible once ready so SoundWaveform's floating scrub-time pill can render above the track. -->
   <div
     v-radar="{
       name: 'speech-result-track',
       desc: isReady ? 'Generated voiceover audio track' : 'Voiceover audio is being synthesized',
       attrs: { name }
     }"
-    class="speech-result-card relative h-16 w-full flex items-center gap-3.5 rounded-lg bg-grey-300 px-3.5"
-    :class="{ 'overflow-hidden': !isReady }"
+    class="speech-result-card relative h-16 w-full flex items-center gap-3.5 overflow-hidden rounded-lg bg-grey-300 px-3.5"
   >
     <template v-if="sample != null">
-      <div class="h-9 w-9 flex-none transition-transform duration-100 active:scale-95">
+      <div class="h-9 w-9 flex-none">
         <PlayControl
           :class="{ 'opacity-60': disabled }"
           size="medium"
@@ -84,7 +80,6 @@ async function handlePlay() {
         class="min-w-0 flex-1"
         :peaks="peaks"
         :progress="progress"
-        :duration="sample.seconds"
         :playing="playing"
         :disabled="!canInteract"
         :label="name"
@@ -96,6 +91,6 @@ async function handlePlay() {
       </span>
     </template>
 
-    <SoundDotLoading :visible="!isReady" />
+    <GenLoading :visible="!isReady" cover compact />
   </div>
 </template>

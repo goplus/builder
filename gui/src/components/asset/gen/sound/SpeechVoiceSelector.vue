@@ -7,7 +7,7 @@ const PROGRESS_CIRCUMFERENCE = 2 * Math.PI * PROGRESS_RADIUS
 import { computed, inject, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { SpeechVoice } from '@/apis/aigc'
-import { UIDropdown, UIIcon, UITooltip } from '@/components/ui'
+import { UIDropdown, UIIcon } from '@/components/ui'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
 import {
   SPEECH_VOICE_CATEGORIES,
@@ -44,7 +44,6 @@ const effectiveDisabled = computed(
 )
 
 const dropdownVisible = ref(false)
-const tooltipVisible = ref(false)
 const previewLoadingVoice = ref<SpeechVoice | null>(null)
 
 function stopPreview() {
@@ -56,7 +55,6 @@ watch(effectiveDisabled, (disabled) => {
   if (!disabled) return
   if (dropdownVisible.value) stopPreview()
   dropdownVisible.value = false
-  tooltipVisible.value = false
 })
 
 const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
@@ -76,29 +74,14 @@ watch(
 )
 
 const activeVoices = computed(() => SPEECH_VOICES_BY_CATEGORY[props.category])
-
-const selectedCategoryLabel = computed(
-  () => SPEECH_VOICE_CATEGORIES.find((c) => c.value === props.category)?.label ?? SPEECH_VOICE_CATEGORIES[0].label
-)
-
 const selectedVoiceLabel = computed(() => findSpeechVoiceActor(props.voice).label)
-
-const progressDashOffset = computed(() => {
-  const clamped = Math.max(0, Math.min(1, props.playingProgress))
-  return PROGRESS_CIRCUMFERENCE * (1 - clamped)
-})
+const progressDashOffset = computed(
+  () => PROGRESS_CIRCUMFERENCE * (1 - Math.max(0, Math.min(1, props.playingProgress)))
+)
 
 function handleDropdownVisibleChange(visible: boolean) {
   dropdownVisible.value = visible
-  if (visible) {
-    tooltipVisible.value = false
-  } else {
-    stopPreview()
-  }
-}
-
-function handleTooltipVisibleChange(visible: boolean) {
-  tooltipVisible.value = visible && !dropdownVisible.value
+  if (!visible) stopPreview()
 }
 
 function handleSelectCategory(nextCategory: SpeechVoiceCategory) {
@@ -121,9 +104,7 @@ const runPlayVoice = useMessageHandle(
     try {
       await props.playVoice(voiceId)
     } finally {
-      if (previewLoadingVoice.value === voiceId) {
-        previewLoadingVoice.value = null
-      }
+      if (previewLoadingVoice.value === voiceId) previewLoadingVoice.value = null
     }
   },
   { zh: '试听音色失败', en: 'Failed to preview voice' }
@@ -148,32 +129,20 @@ function handleTogglePreview(voiceId: SpeechVoice) {
     @update:visible="handleDropdownVisibleChange"
   >
     <template #trigger>
-      <UITooltip :visible="tooltipVisible" @update:visible="handleTooltipVisibleChange">
-        <template #trigger>
-          <button
-            v-radar="{
-              name: 'voice-selector',
-              desc: 'Click to select voice type and voice'
-            }"
-            type="button"
-            class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
-            :disabled="effectiveDisabled"
-          >
-            <span class="inline-flex items-center whitespace-nowrap">
-              <span class="text-grey-700 group-disabled:text-grey-600">{{
-                $t({ zh: '音色：', en: 'Voice:\u00a0' })
-              }}</span>
-              <span>{{ $t(selectedVoiceLabel) }}</span>
-            </span>
-          </button>
-        </template>
-        {{
-          $t({
-            zh: `音色：${selectedCategoryLabel.zh} · ${selectedVoiceLabel.zh}`,
-            en: `Voice: ${selectedCategoryLabel.en} · ${selectedVoiceLabel.en}`
-          })
-        }}
-      </UITooltip>
+      <button
+        v-radar="{
+          name: 'voice-selector',
+          desc: 'Click to select voice type and voice'
+        }"
+        type="button"
+        class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
+        :disabled="effectiveDisabled"
+      >
+        <span class="inline-flex items-center whitespace-nowrap">
+          <span class="text-grey-700 group-disabled:text-grey-600">{{ $t({ zh: '音色：', en: 'Voice:\u00a0' }) }}</span>
+          <span>{{ $t(selectedVoiceLabel) }}</span>
+        </span>
+      </button>
     </template>
 
     <div class="flex flex-row gap-2.5 p-3 select-none">
@@ -240,7 +209,6 @@ function handleTogglePreview(voiceId: SpeechVoice) {
                   class="h-6 w-6 -rotate-90"
                   viewBox="0 0 24 24"
                   fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
                   aria-hidden="true"
                 >
                   <circle cx="12" cy="12" :r="PROGRESS_RADIUS" stroke="var(--ui-color-primary-300)" stroke-width="2" />

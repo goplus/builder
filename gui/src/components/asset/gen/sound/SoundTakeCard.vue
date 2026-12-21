@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { formatDuration } from '@/utils/audio'
 import { UICornerIcon, UISoundItem } from '@/components/ui'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
-import SoundDotLoading from './SoundDotLoading.vue'
+import GenLoading from '../common/GenLoading.vue'
 import type { SoundSample } from './audio'
 
 const props = withDefaults(
@@ -70,6 +70,6 @@ async function handlePlay() {
       />
     </template>
     <UICornerIcon v-if="isReady && active" type="check" />
-    <SoundDotLoading :visible="!isReady" />
+    <GenLoading :visible="!isReady" cover compact />
   </UISoundItem>
 </template>

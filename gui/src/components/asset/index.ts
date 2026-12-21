@@ -86,7 +86,9 @@ export function useAddBackdropByGen() {
 export function useAddSoundByGen() {
   const editorCtx = useEditorCtx()
   const invokeModal = useModal(SoundGenModal)
+  const ensureSignedIn = useEnsureSignedIn()
   return async function addSoundByGen(project: GameProject) {
+    await ensureSignedIn()
     const sound = await invokeModal({ project })
     await editorCtx.state.history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
       project.addSound(sound)

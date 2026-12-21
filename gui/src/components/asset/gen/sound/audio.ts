@@ -27,9 +27,10 @@ const DEFAULT_FALLBACK_SECONDS = 3
 const voicePreviewCache = new Map<SpeechVoice, Promise<SoundSample>>()
 
 export function derivePromptBaseName(prompt: string, defaultBaseName: string): string {
-  const trimmed = prompt.trim()
-  if (trimmed === '') return defaultBaseName
-  const firstClause = trimmed.split(/[，。！？,.!?\n]/)[0].trim()
+  const firstClause = prompt
+    .trim()
+    .split(/[，。！？,.!?\n]/)[0]
+    .trim()
   const sanitized = firstClause.replace(/[\\/:*?"<>|]/g, '').trim()
   if (sanitized === '') return defaultBaseName
   return sanitized.length > 18 ? sanitized.slice(0, 18).trim() : sanitized
@@ -37,13 +38,13 @@ export function derivePromptBaseName(prompt: string, defaultBaseName: string): s
 
 function normalizeAudioBlob(rawBlob: Blob): Blob {
   const mime = rawBlob.type.split(';')[0].trim().toLowerCase()
-  if (mime === '' || mime === 'application/octet-stream' || mime === 'audio/mpeg' || mime === 'audio/mp3') {
-    return rawBlob.type === 'audio/mpeg' ? rawBlob : new Blob([rawBlob], { type: 'audio/mpeg' })
-  }
-  if (mime === 'audio/wav' || mime === 'audio/x-wav' || mime === 'audio/wave') {
-    return rawBlob.type === 'audio/wav' ? rawBlob : new Blob([rawBlob], { type: 'audio/wav' })
-  }
-  return rawBlob
+  const target =
+    mime === '' || mime === 'application/octet-stream' || mime === 'audio/mpeg' || mime === 'audio/mp3'
+      ? 'audio/mpeg'
+      : mime === 'audio/wav' || mime === 'audio/x-wav' || mime === 'audio/wave'
+        ? 'audio/wav'
+        : null
+  return target != null && rawBlob.type !== target ? new Blob([rawBlob], { type: target }) : rawBlob
 }
 
 function extractWaveformPeaks(audioBuffer: AudioBuffer, pointCount = WAVEFORM_POINT_COUNT): number[] {
@@ -56,22 +57,13 @@ function extractWaveformPeaks(audioBuffer: AudioBuffer, pointCount = WAVEFORM_PO
     const start = i * samplesPerPoint
     const end = i === pointCount - 1 ? channel.length : Math.min(channel.length, start + samplesPerPoint)
     let sumSq = 0
-    for (let j = start; j < end; j++) {
-      const v = channel[j]
-      sumSq += v * v
-    }
+    for (let j = start; j < end; j++) sumSq += channel[j] * channel[j]
     const rms = Math.sqrt(sumSq / Math.max(1, end - start))
     raw[i] = rms
     if (rms > maxVal) maxVal = rms
   }
   if (maxVal <= 1e-6) return raw.map(() => 0.06)
-  // Smooth adjacent envelope points lightly so the quadratic curve renders organically.
-  const normalized = raw.map((v) => Math.pow(v / maxVal, 0.7))
-  return normalized.map((val, i) => {
-    const prev = i > 0 ? normalized[i - 1] : val
-    const next = i < normalized.length - 1 ? normalized[i + 1] : val
-    return Math.max(0.04, Math.min(1, prev * 0.2 + val * 0.6 + next * 0.2))
-  })
+  return raw.map((v) => Math.max(0.04, Math.min(1, Math.pow(v / maxVal, 0.7))))
 }
 
 async function measureAudioInfo(
@@ -105,12 +97,9 @@ async function fetchAudioSample(
   const webUrl = await cloudHelpers.universalUrlToWebUrl(universalUrl)
   signal.throwIfAborted()
   const response = await fetch(webUrl, { signal })
-  if (!response.ok) {
-    throw new Error(`Failed to fetch generated sound (${response.status})`)
-  }
-  const rawBlob = await response.blob()
+  if (!response.ok) throw new Error(`Failed to fetch generated sound (${response.status})`)
+  const blob = normalizeAudioBlob(await response.blob())
   signal.throwIfAborted()
-  const blob = normalizeAudioBlob(rawBlob)
   const { seconds, peaks } = await measureAudioInfo(blob, fallbackSeconds, extractPeaks)
   signal.throwIfAborted()
   return { blob, seconds, ...(peaks != null ? { peaks } : {}) }
@@ -203,10 +192,9 @@ export function useSoundPreviewPlayer<TKey>(): SoundPreviewPlayer<TKey> {
   const player = registerPlayer(stopPlayback)
 
   function stopRaf() {
-    if (playbackRafId != null) {
-      cancelAnimationFrame(playbackRafId)
-      playbackRafId = null
-    }
+    if (playbackRafId == null) return
+    cancelAnimationFrame(playbackRafId)
+    playbackRafId = null
   }
 
   function startRaf(audio: HTMLAudioElement, fallbackSeconds: number) {
@@ -251,16 +239,14 @@ export function useSoundPreviewPlayer<TKey>(): SoundPreviewPlayer<TKey> {
     playing.value = key
     playingProgress.value = clampedRatio
 
-    const handleStopIfCurrent = () => {
+    const stopIfCurrent = () => {
       if (playbackAudio === audio) stopPlayback()
     }
-    audio.onended = handleStopIfCurrent
-    audio.onerror = handleStopIfCurrent
+    audio.onended = stopIfCurrent
+    audio.onerror = stopIfCurrent
 
     try {
-      if (clampedRatio > 0 && seconds > 0) {
-        audio.currentTime = clampedRatio * seconds
-      }
+      if (clampedRatio > 0 && seconds > 0) audio.currentTime = clampedRatio * seconds
       await audio.play()
       if (playbackAudio !== audio) return
       if (clampedRatio > 0) {
@@ -281,22 +267,12 @@ export function useSoundPreviewPlayer<TKey>(): SoundPreviewPlayer<TKey> {
     if (playbackAudio == null || playing.value == null) return false
     const clampedRatio = Math.max(0, Math.min(1, ratio))
     const duration = resolveDuration(playbackAudio, playbackSeconds)
-    if (duration > 0) {
-      playbackAudio.currentTime = clampedRatio * duration
-    }
+    if (duration > 0) playbackAudio.currentTime = clampedRatio * duration
     playingProgress.value = clampedRatio
     return true
   }
 
-  onBeforeUnmount(() => {
-    stopPlayback()
-  })
+  onBeforeUnmount(stopPlayback)
 
-  return {
-    playing,
-    playingProgress,
-    startPlayback,
-    seekPlayback,
-    stopPlayback
-  }
+  return { playing, playingProgress, startPlayback, seekPlayback, stopPlayback }
 }

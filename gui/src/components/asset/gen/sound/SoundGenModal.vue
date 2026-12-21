@@ -114,11 +114,9 @@ const soundGenerating = ref(false)
 const hasGeneratedSound = ref(false)
 const soundResults = ref<Array<SoundSample | null>>([])
 const soundSelected = ref<number | null>(null)
-const soundResultBaseName = ref('')
-const soundResultDescription = ref('')
-const soundResultType = ref<SoundTypeValue>(DEFAULT_SOUND_TYPE)
+const soundSnapshot = ref({ baseName: '', description: '', type: DEFAULT_SOUND_TYPE as SoundTypeValue })
 
-// Character Voiceover (speech) mode state
+// Character Voiceover mode state
 const speechPrompt = ref('')
 const voiceCategory = ref<SpeechVoiceCategory>(DEFAULT_SPEECH_VOICE_CATEGORY)
 const voiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
@@ -127,15 +125,40 @@ const speed = ref<number>(DEFAULT_SPEECH_SPEED)
 const speechGenerating = ref(false)
 const hasGeneratedSpeech = ref(false)
 const speechResult = ref<SoundSample | null>(null)
-const speechResultPrompt = ref('')
-const speechResultVoiceId = ref<SpeechVoice>(DEFAULT_SPEECH_VOICE_ID)
+const speechSnapshot = ref({ prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID as SpeechVoice })
 
-let enrichController: AbortController | null = null
-let soundGenerateController: AbortController | null = null
-let speechGenerateController: AbortController | null = null
+type WorkKind = 'enrich' | 'sound' | 'speech'
+const workControllers: Partial<Record<WorkKind, AbortController>> = {}
+const workLoadingRefs: Record<WorkKind, typeof soundEnriching> = {
+  enrich: soundEnriching,
+  sound: soundGenerating,
+  speech: speechGenerating
+}
 let voicePreviewSeq = 0
 let switchingMode = false
 let closing = false
+
+function beginWork(kind: WorkKind): AbortController {
+  workControllers[kind]?.abort()
+  const controller = new AbortController()
+  workControllers[kind] = controller
+  workLoadingRefs[kind].value = true
+  return controller
+}
+
+function finishWork(kind: WorkKind, controller: AbortController) {
+  if (workControllers[kind] !== controller) return
+  delete workControllers[kind]
+  workLoadingRefs[kind].value = false
+}
+
+function abortWork(...kinds: WorkKind[]) {
+  for (const kind of kinds) {
+    workControllers[kind]?.abort()
+    delete workControllers[kind]
+    workLoadingRefs[kind].value = false
+  }
+}
 
 const isSpeechMode = computed(() => mode.value === 'speech')
 const activeDescription = computed(() => (isSpeechMode.value ? speechPrompt.value : soundDescription.value))
@@ -154,10 +177,13 @@ const {
   toggle: toggleSelectedLibraryAsset
 } = useAssetSuggestions(AssetType.Sound, soundDescription, isLibrarySearchEnabled)
 
-const selectedSample = computed(() => {
-  if (isSpeechMode.value) return speechResult.value
-  return soundSelected.value == null ? null : soundResults.value[soundSelected.value] ?? null
-})
+const selectedSample = computed(() =>
+  isSpeechMode.value
+    ? speechResult.value
+    : soundSelected.value == null
+      ? null
+      : soundResults.value[soundSelected.value] ?? null
+)
 const isBusyAdopting = computed(() => adopting.value || adoptingLibraryAsset.value)
 const activeInputDisabled = computed(() => activeGenerating.value || isBusyAdopting.value)
 const soundSubmitDisabled = computed(
@@ -185,16 +211,13 @@ type PlayingKey =
   | { kind: 'voice-preview'; voiceId: SpeechVoice }
 
 const { playing, playingProgress, startPlayback, seekPlayback, stopPlayback } = useSoundPreviewPlayer<PlayingKey>()
-
 const playingVoiceId = computed(() => (playing.value?.kind === 'voice-preview' ? playing.value.voiceId : null))
 const isSpeechPlaying = computed(() => playing.value?.kind === 'speech')
 const speechPlayhead = ref(0)
 const speechProgress = computed(() => (isSpeechPlaying.value ? playingProgress.value : speechPlayhead.value))
 
 watch(isSpeechPlaying, (nextPlaying, prevPlaying) => {
-  if (prevPlaying && !nextPlaying) {
-    speechPlayhead.value = 0
-  }
+  if (prevPlaying && !nextPlaying) speechPlayhead.value = 0
 })
 
 function stopAudio() {
@@ -204,51 +227,23 @@ function stopAudio() {
 
 function focusTextarea() {
   const textarea = bodyRef.value?.querySelector('textarea')
-  if (textarea instanceof HTMLTextAreaElement) {
-    textarea.focus({ preventScroll: true })
-  }
-}
-
-function abortEnrich() {
-  enrichController?.abort()
-  enrichController = null
-  soundEnriching.value = false
-}
-
-function abortSoundGeneration() {
-  soundGenerateController?.abort()
-  soundGenerateController = null
-  soundGenerating.value = false
-}
-
-function abortSpeechGeneration() {
-  speechGenerateController?.abort()
-  speechGenerateController = null
-  speechGenerating.value = false
-}
-
-function abortActiveWork() {
-  abortEnrich()
-  abortSoundGeneration()
-  abortSpeechGeneration()
+  if (textarea instanceof HTMLTextAreaElement) textarea.focus({ preventScroll: true })
 }
 
 function clearSoundOutputs() {
-  abortEnrich()
-  abortSoundGeneration()
+  abortWork('enrich', 'sound')
   hasGeneratedSound.value = false
   soundResults.value = []
   soundSelected.value = null
-  soundResultBaseName.value = ''
-  soundResultDescription.value = ''
+  soundSnapshot.value = { baseName: '', description: '', type: DEFAULT_SOUND_TYPE }
 }
 
 function clearSpeechOutputs() {
-  abortSpeechGeneration()
+  abortWork('speech')
   hasGeneratedSpeech.value = false
   speechResult.value = null
-  speechResultPrompt.value = ''
   speechPlayhead.value = 0
+  speechSnapshot.value = { prompt: '', voiceId: DEFAULT_SPEECH_VOICE_ID }
 }
 
 const handleSelectMode = useMessageHandle(
@@ -285,11 +280,8 @@ const handleSelectMode = useMessageHandle(
     }
 
     stopAudio()
-    if (leavingSpeech) {
-      clearSpeechOutputs()
-    } else {
-      clearSoundOutputs()
-    }
+    if (leavingSpeech) clearSpeechOutputs()
+    else clearSoundOutputs()
     mode.value = nextMode
     // Wait for the switched mode's SettingsInput textarea to mount before moving focus.
     await nextTick()
@@ -300,11 +292,11 @@ const handleSelectMode = useMessageHandle(
 
 function handleUpdateSoundType(nextType: SoundTypeValue) {
   soundType.value = nextType
-  if (soundDuration.value != null) {
-    const allowed = getSoundDurationOptions(nextType).some((option) => option.value === soundDuration.value)
-    if (!allowed) {
-      soundDuration.value = null
-    }
+  if (
+    soundDuration.value != null &&
+    !getSoundDurationOptions(nextType).some((opt) => opt.value === soundDuration.value)
+  ) {
+    soundDuration.value = null
   }
 }
 
@@ -321,38 +313,34 @@ function handleUpdateDescription(nextValue: string) {
 }
 
 function soundTakeCardName(index: number) {
-  const fallback = t({ zh: '声音', en: 'sound' })
   const base =
-    soundResultBaseName.value !== ''
-      ? soundResultBaseName.value
-      : derivePromptBaseName(soundDescription.value, fallback)
+    soundSnapshot.value.baseName !== ''
+      ? soundSnapshot.value.baseName
+      : derivePromptBaseName(soundDescription.value, t({ zh: '声音', en: 'sound' }))
   return `${base} ${index + 1}`
 }
 
 const speechResultTitle = computed(() =>
-  derivePromptBaseName(speechResultPrompt.value || speechPrompt.value, t({ zh: '角色配音', en: 'voiceover' }))
+  derivePromptBaseName(speechSnapshot.value.prompt || speechPrompt.value, t({ zh: '角色配音', en: 'voiceover' }))
 )
 
 function adoptSoundName() {
   if (isSpeechMode.value) {
-    const voiceLabel = t(findSpeechVoiceActor(speechResultVoiceId.value).label)
-    return `${speechResultTitle.value} ${voiceLabel}`
+    return `${speechResultTitle.value} ${t(findSpeechVoiceActor(speechSnapshot.value.voiceId).label)}`
   }
   return soundTakeCardName(soundSelected.value ?? 0)
 }
 
 function buildAdoptAssetMetadata(): AssetMetadata {
-  if (isSpeechMode.value) {
-    return { description: speechResultPrompt.value }
-  }
+  if (isSpeechMode.value) return { description: speechSnapshot.value.prompt }
   const category =
-    soundResultType.value === 'effect'
+    soundSnapshot.value.type === 'effect'
       ? SoundCategory.Effect
-      : soundResultType.value === 'music'
+      : soundSnapshot.value.type === 'music'
         ? SoundCategory.Music
         : undefined
   return {
-    description: soundResultDescription.value,
+    description: soundSnapshot.value.description,
     ...(category != null ? { extraSettings: { category } } : {})
   }
 }
@@ -384,18 +372,19 @@ async function playSpeechTrack() {
   const sample = speechResult.value
   if (sample == null) return
   voicePreviewSeq += 1
-  const startRatio = speechPlayhead.value >= 0.99 ? 0 : speechPlayhead.value
-  await startPlayback(sample.blob, sample.seconds, { kind: 'speech' }, startRatio)
+  await startPlayback(
+    sample.blob,
+    sample.seconds,
+    { kind: 'speech' },
+    speechPlayhead.value >= 0.99 ? 0 : speechPlayhead.value
+  )
 }
 
 function seekSpeechTrack(ratio: number) {
-  const sample = speechResult.value
-  if (sample == null || isBusyAdopting.value) return
+  if (speechResult.value == null || isBusyAdopting.value) return
   const clamped = Math.max(0, Math.min(1, ratio))
   speechPlayhead.value = clamped
-  if (isSpeechPlaying.value) {
-    seekPlayback(clamped)
-  }
+  if (isSpeechPlaying.value) seekPlayback(clamped)
 }
 
 const handleEnrich = useMessageHandle(
@@ -403,13 +392,9 @@ const handleEnrich = useMessageHandle(
     const trimmed = soundDescription.value.trim()
     if (trimmed === '' || soundGenerating.value || isBusyAdopting.value || soundEnriching.value) return
 
-    enrichController?.abort()
-    const controller = new AbortController()
-    enrichController = controller
-    soundEnriching.value = true
-
+    const controller = beginWork('enrich')
     try {
-      const enrichedSettings = await enrichSoundSettings(
+      const enriched = await enrichSoundSettings(
         trimmed,
         {
           ...(soundEnrichedName.value.trim() !== '' ? { name: soundEnrichedName.value.trim() } : {}),
@@ -422,17 +407,14 @@ const handleEnrich = useMessageHandle(
         controller.signal
       )
       if (controller.signal.aborted) return
-      soundDescription.value = enrichedSettings.description
-      soundEnrichedName.value = enrichedSettings.name ?? ''
-      if (enrichedSettings.category === 'effect' || enrichedSettings.category === 'music') {
-        handleUpdateSoundType(enrichedSettings.category)
+      soundDescription.value = enriched.description
+      soundEnrichedName.value = enriched.name ?? ''
+      if (enriched.category === 'effect' || enriched.category === 'music') {
+        handleUpdateSoundType(enriched.category)
       }
       soundEnriched.value = true
     } finally {
-      if (enrichController === controller) {
-        enrichController = null
-        soundEnriching.value = false
-      }
+      finishWork('enrich', controller)
     }
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
@@ -444,37 +426,29 @@ const generateSound = useMessageHandle(
     if (trimmed === '' || isBusyAdopting.value || soundEnriching.value) return
 
     stopAudio()
-
-    soundGenerateController?.abort()
-    const controller = new AbortController()
-    soundGenerateController = controller
-    soundGenerating.value = true
+    const controller = beginWork('sound')
     soundSelected.value = null
     soundResults.value = Array.from({ length: CANDIDATE_COUNT }, () => null)
 
-    const fallbackName = t({ zh: '声音', en: 'sound' })
-    soundResultBaseName.value =
-      soundEnrichedName.value.trim() !== ''
-        ? soundEnrichedName.value.trim()
-        : derivePromptBaseName(trimmed, fallbackName)
-    soundResultDescription.value = trimmed
-    soundResultType.value = soundType.value
-
-    const category = soundType.value === 'auto' ? 'unspecified' : soundType.value
+    const enrichedName = soundEnrichedName.value.trim()
+    soundSnapshot.value = {
+      baseName: enrichedName !== '' ? enrichedName : derivePromptBaseName(trimmed, t({ zh: '声音', en: 'sound' })),
+      description: trimmed,
+      type: soundType.value
+    }
 
     try {
       const samples = await generateSoundSamples(
         {
-          ...(soundEnrichedName.value.trim() !== '' ? { name: soundEnrichedName.value.trim() } : {}),
-          category,
+          ...(enrichedName !== '' ? { name: enrichedName } : {}),
+          category: soundType.value === 'auto' ? 'unspecified' : soundType.value,
           description: trimmed,
           ...(soundDuration.value != null ? { duration: soundDuration.value } : {})
         },
         CANDIDATE_COUNT,
         controller.signal,
         (index, sample) => {
-          if (controller.signal.aborted) return
-          soundResults.value[index] = markRaw(sample)
+          if (!controller.signal.aborted) soundResults.value[index] = markRaw(sample)
         }
       )
       if (!controller.signal.aborted) {
@@ -488,10 +462,7 @@ const generateSound = useMessageHandle(
       soundSelected.value = null
       throw error
     } finally {
-      if (soundGenerateController === controller) {
-        soundGenerateController = null
-        soundGenerating.value = false
-      }
+      finishWork('sound', controller)
     }
   },
   { zh: '生成声音失败', en: 'Failed to generate sounds' }
@@ -503,15 +474,10 @@ const generateSpeech = useMessageHandle(
     if (trimmed === '' || isBusyAdopting.value) return
 
     stopAudio()
-
-    speechGenerateController?.abort()
-    const controller = new AbortController()
-    speechGenerateController = controller
-    speechGenerating.value = true
+    const controller = beginWork('speech')
     speechResult.value = null
     speechPlayhead.value = 0
-    speechResultPrompt.value = trimmed
-    speechResultVoiceId.value = voiceId.value
+    speechSnapshot.value = { prompt: trimmed, voiceId: voiceId.value }
 
     try {
       const sample = await generateSpeechSample(
@@ -534,44 +500,37 @@ const generateSpeech = useMessageHandle(
       speechResult.value = null
       throw error
     } finally {
-      if (speechGenerateController === controller) {
-        speechGenerateController = null
-        speechGenerating.value = false
-      }
+      finishWork('speech', controller)
     }
   },
   { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
 ).fn
 
 function handleInputKeydown(event: KeyboardEvent) {
-  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-    event.preventDefault()
-    if (isSpeechMode.value) {
-      if (!speechSubmitDisabled.value) generateSpeech()
-      return
-    }
-    if (soundSubmitDisabled.value) return
-    if (soundEnriched.value) {
-      generateSound()
-    } else {
-      handleEnrich()
-    }
+  if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return
+  event.preventDefault()
+  if (isSpeechMode.value) {
+    if (!speechSubmitDisabled.value) generateSpeech()
+    return
   }
+  if (soundSubmitDisabled.value) return
+  if (soundEnriched.value) generateSound()
+  else handleEnrich()
 }
 
 const { fn: adopt, isLoading: adopting } = useMessageHandle(
   async () => {
     const sample = selectedSample.value
-    if (sample == null) return
-    if (!isSpeechMode.value && soundSelected.value == null) return
+    if (sample == null || (!isSpeechMode.value && soundSelected.value == null)) return
 
     stopAudio()
     const name = ensureValidSoundName(adoptSoundName(), props.project)
     const ext = sample.blob.type === 'audio/mpeg' || sample.blob.type === 'audio/mp3' ? 'mp3' : 'wav'
-    const file = fromBlob(`${name}.${ext}`, sample.blob)
-    const sound = await Sound.create(name, file, { assetMetadata: buildAdoptAssetMetadata() })
+    const sound = await Sound.create(name, fromBlob(`${name}.${ext}`, sample.blob), {
+      assetMetadata: buildAdoptAssetMetadata()
+    })
 
-    abortActiveWork()
+    abortWork('enrich', 'sound', 'speech')
     emit('resolved', sound)
   },
   { zh: '创建声音失败', en: 'Failed to create sound' }
@@ -584,7 +543,7 @@ const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHan
 
     stopAudio()
     const sound = await asset2Sound(asset)
-    abortActiveWork()
+    abortWork('enrich', 'sound', 'speech')
     emit('resolved', sound)
   },
   { zh: '使用素材失败', en: 'Failed to use asset' }
@@ -614,21 +573,22 @@ const close = useMessageHandle(
           }),
           confirmText: t({ zh: '退出', en: 'Exit' })
         })
+      } catch (error) {
+        if (error instanceof Cancelled) return
+        throw error
       } finally {
         closing = false
       }
       if (isBusyAdopting.value) return
     }
 
-    abortActiveWork()
+    abortWork('enrich', 'sound', 'speech')
     emit('cancelled')
   },
   { zh: '关闭窗口失败', en: 'Failed to close the window' }
 ).fn
 
-onBeforeUnmount(() => {
-  abortActiveWork()
-})
+onBeforeUnmount(() => abortWork('enrich', 'sound', 'speech'))
 
 const bodyRef = ref<HTMLElement | null>(null)
 
@@ -804,10 +764,7 @@ const backdropStyle = {
           </AssetSuggestions>
           <section
             v-else-if="isSpeechMode && (speechGenerating || speechResult != null)"
-            v-radar="{
-              name: 'speech-result',
-              desc: 'Synthesized voiceover audio track'
-            }"
+            v-radar="{ name: 'speech-result', desc: 'Synthesized voiceover audio track' }"
             class="flex flex-col items-center gap-3"
           >
             <SpeechResultCard
@@ -820,7 +777,6 @@ const backdropStyle = {
               @stop="stopAudio"
               @seek="seekSpeechTrack"
             />
-
             <p class="text-center text-xs text-hint-2">
               <span v-if="speechGenerating" role="status">
                 {{ $t({ zh: '正在合成角色配音...', en: 'Synthesizing voiceover...' }) }}
@@ -837,10 +793,7 @@ const backdropStyle = {
           </section>
           <section
             v-else-if="!isSpeechMode && soundResults.length > 0"
-            v-radar="{
-              name: 'sound-selector',
-              desc: 'Selector for choosing from generated sounds'
-            }"
+            v-radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
             class="flex flex-col items-center gap-3"
           >
             <ul class="m-0 flex list-none flex-nowrap items-center content-center justify-center gap-2 p-0">
@@ -858,7 +811,6 @@ const backdropStyle = {
                 />
               </li>
             </ul>
-
             <p class="text-center text-xs text-hint-2">
               <span v-if="soundGenerating" role="status">
                 {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
