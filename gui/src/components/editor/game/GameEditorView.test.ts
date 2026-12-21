@@ -2,6 +2,7 @@ import { shallowMount } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
+import { projectTemplates } from '@/components/project/game/templates'
 import GameEditorView from './GameEditorView.vue'
 
 const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
@@ -24,8 +25,7 @@ vi.mock('@/components/copilot/DockedCopilotUI.vue', () => ({ default: { template
 const disposers: Array<() => void> = []
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 
-function mountEditor(mode = 'simple') {
-  const project = new GameProject()
+function mountEditor(mode = 'simple', project = new GameProject()) {
   const state = reactive({
     selectedEditMode: mode,
     selected: { type: 'sprite', sprite: { codeFilePath: 'Cat.spx' } },
@@ -39,6 +39,13 @@ function mountEditor(mode = 'simple') {
 }
 
 describe('Game editor layout', () => {
+  it.each(projectTemplates)('constrains only portrait previews in the regular editor ($id)', ({ id, viewportSize }) => {
+    const { wrapper } = mountEditor('default', new GameProject('alice', 'Game', { viewportSize }))
+    const column = wrapper.getComponent({ name: 'EditorPreview' }).element.parentElement!
+    expect(column.classList.contains('contain-size')).toBe(id === 'portrait')
+    expect(column.classList.contains('*:min-h-48')).toBe(id === 'portrait')
+  })
+
   it.each([
     ['default', 'SpriteEditor'],
     ['simple', 'CodeEditorUI']
