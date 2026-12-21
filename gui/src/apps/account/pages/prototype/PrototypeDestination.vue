@@ -2,7 +2,9 @@
 import { UIButton, UICard, UIIcon } from '@/components/ui'
 import productLogo from '@/assets/logo.svg'
 
-defineProps<{ allowed: boolean; displayName: string; username: string }>()
+withDefaults(defineProps<{ allowed: boolean; displayName: string; username: string; fromPassword?: boolean }>(), {
+  fromPassword: false
+})
 defineEmits<{ restart: [] }>()
 </script>
 
@@ -17,7 +19,9 @@ defineEmits<{ restart: [] }>()
         <p class="m-0 mt-1 text-sm text-hint-1">
           {{
             allowed
-              ? '已模拟授权并返回 XBuilder；此处仅展示产品登录后的状态。'
+              ? fromPassword
+                ? '已模拟账号密码登录并返回 XBuilder；此处仅展示产品登录后的状态。'
+                : '已模拟授权并返回 XBuilder；此处仅展示产品登录后的状态。'
               : '已模拟拒绝授权并返回 XBuilder；产品保持未登录。'
           }}
           正式流程会直接返回产品，没有额外的账号成功页。
@@ -45,9 +49,7 @@ defineEmits<{ restart: [] }>()
         <UIIcon type="folder" class="h-10 w-10 text-grey-700" />
         <p class="m-0 text-text">产品内容示意区域</p>
         <p class="m-0 max-w-120 text-sm text-hint-1">
-          {{
-            allowed ? '模拟登录账号：' + displayName + '（@' + username + '）。' : '本次没有建立产品登录状态。'
-          }}
+          {{ allowed ? '模拟登录账号：' + displayName + '（@' + username + '）。' : '本次没有建立产品登录状态。' }}
           这里不读取项目或账号数据，也不建立真实登录会话。
         </p>
       </UICard>

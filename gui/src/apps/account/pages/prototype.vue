@@ -60,6 +60,7 @@ const settingsVisible = ref(false)
 const avatarChoice = ref<string | null>('provider')
 const profileCustomizationVisible = ref(false)
 const returnOutcome = ref<'allowed' | 'denied' | null>(null)
+const returnFromPassword = ref(false)
 const providerDialogVisible = ref(false)
 const providerDialogProvider = ref<ProviderName>('wechat')
 const simulatedAccountUsername = 'qq-04a48db3648af7a1'
@@ -159,7 +160,7 @@ function submitPassword(payload: PasswordSignInPayload) {
     navigate('link')
   } else {
     currentAccount.value = payload.username.trim().toLowerCase() === 'rowan' ? 'rowan' : 'jia'
-    enterConsent()
+    finishAuthorization(true, true)
   }
   passwordMode.value = false
 }
@@ -176,8 +177,9 @@ function confirmLink() {
   enterConsent()
 }
 
-function finishAuthorization(allowed: boolean) {
+function finishAuthorization(allowed: boolean, fromPassword = false) {
   returnOutcome.value = allowed ? 'allowed' : 'denied'
+  returnFromPassword.value = fromPassword
   settingsVisible.value = false
 }
 
@@ -188,6 +190,7 @@ function resetDemo() {
   pendingProvider.value = 'github'
   passwordMode.value = false
   returnOutcome.value = null
+  returnFromPassword.value = false
   navigationHistory.value = []
   creationForm.value.username = 'rowan'
   creationForm.value.displayName = 'Rowan'
@@ -202,6 +205,7 @@ function resetDemo() {
   <PrototypeDestination
     v-if="returnOutcome != null"
     :allowed="returnOutcome === 'allowed'"
+    :from-password="returnFromPassword"
     :display-name="accountName"
     :username="username"
     @restart="resetDemo"
@@ -353,7 +357,7 @@ function resetDemo() {
               <UIFormItem label="名字" path="displayName" class="[&+&]:mt-4"
                 ><UITextInput v-model:value="creationForm.value.displayName" color="white" size="large"
               /></UIFormItem>
-              <div class="my-3">
+              <div class="mt-4">
                 <div class="mb-2 text-hint-1">头像</div>
                 <UIRadioGroup v-model:value="avatarChoice" class="flex flex-wrap gap-4">
                   <UIRadio value="provider"
@@ -404,7 +408,7 @@ function resetDemo() {
           </div>
 
           <div v-else-if="screen === 'consent'" class="flex flex-col gap-3">
-            <section class="rounded-md bg-grey-300 px-4 py-3">
+            <section class="px-4 py-3">
               <h2 class="m-0 mb-2 text-xl font-semibold text-title">XBuilder 请求以下权限：</h2>
               <PrototypePermissions :permissions="permissions" />
             </section>
