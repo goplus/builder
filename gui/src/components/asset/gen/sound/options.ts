@@ -1,4 +1,4 @@
-import type { LocaleMessage } from '@/utils/i18n'
+import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { SoundGenCategory, SpeechTone, SpeechVoice } from '@/apis/aigc'
 import { defaultSpeechSpeed, defaultSpeechVoice, soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
 
@@ -102,6 +102,8 @@ export function findSpeechVoiceCategory(voiceId: SpeechVoice): SpeechVoiceCatego
   return DEFAULT_SPEECH_VOICE_CATEGORY
 }
 
-export function getVoicePreviewUrl(voiceId: SpeechVoice): string {
-  return new URL(`./samples/voice-${voiceId}.mp3`, import.meta.url).href
+export function getVoicePreviewUrl(voiceId: SpeechVoice, lang: Lang): string {
+  return lang === 'zh'
+    ? new URL(`./samples/zh/voice-${voiceId}.mp3`, import.meta.url).href
+    : new URL(`./samples/en/voice-${voiceId}.mp3`, import.meta.url).href
 }

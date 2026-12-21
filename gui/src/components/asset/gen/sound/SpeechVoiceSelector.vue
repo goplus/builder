@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import type { SpeechVoice } from '@/apis/aigc'
 import { UIDropdown, UIIcon } from '@/components/ui'
 import SoundPlayer from '@/components/editor/game/stage/sound/SoundPlayer.vue'
@@ -26,6 +27,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:voice': [SpeechVoice]
 }>()
+
+const i18n = useI18n()
 
 const settingsInputCtx = inject(settingsInputCtxKey, null)
 const effectiveDisabled = computed(
@@ -142,7 +145,7 @@ function handleSelectVoice(voiceId: SpeechVoice) {
                   : 'bg-transparent text-grey-900 hover:bg-grey-200'
               "
             >
-              <SoundPlayer :src="getVoicePreviewUrl(item.value)" size="small" class="flex-none" />
+              <SoundPlayer :src="getVoicePreviewUrl(item.value, i18n.lang.value)" size="small" class="flex-none" />
 
               <button
                 v-radar="{

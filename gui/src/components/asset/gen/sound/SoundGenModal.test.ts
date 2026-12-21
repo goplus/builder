@@ -9,6 +9,7 @@ import { registerPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
 import SoundGenModal, { type SoundGenMode } from './SoundGenModal.vue'
+import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
 
 initDayjs()
 const aigcMock = setupAigcMock()
@@ -312,5 +313,17 @@ describe('SoundGenModal', () => {
 
     expect(mockAsset2Sound).toHaveBeenCalledTimes(1)
     expect(onResolved).toHaveBeenCalledWith(mockSound)
+  })
+
+  it('resolves language-specific preview URLs for every configured speech voice', () => {
+    const allVoices = Object.values(SPEECH_VOICES_BY_CATEGORY).flat()
+    expect(allVoices).toHaveLength(12)
+    for (const actor of allVoices) {
+      const zhUrl = getVoicePreviewUrl(actor.value, 'zh')
+      const enUrl = getVoicePreviewUrl(actor.value, 'en')
+      expect(zhUrl.endsWith(`/samples/zh/voice-${actor.value}.mp3`)).toBe(true)
+      expect(enUrl.endsWith(`/samples/en/voice-${actor.value}.mp3`)).toBe(true)
+      expect(zhUrl).not.toBe(enUrl)
+    }
   })
 })
