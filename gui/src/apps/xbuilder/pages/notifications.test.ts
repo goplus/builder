@@ -51,10 +51,10 @@ describe('notifications', () => {
   setupPageTests()
 
   it.each([
-    { path: '/', actions: ['Search input'] },
-    { path: '/editor/alice/First%20flight', actions: ['Editor mode menu', 'Publish button'] },
-    { path: '/editor/bob/First%20flight', actions: ['Editor mode menu'] }
-  ])('lays out the right navbar controls on $path', async ({ path, actions }) => {
+    { path: '/', actions: ['Search input'], hasDivider: false },
+    { path: '/editor/alice/First%20flight', actions: ['Editor mode menu', 'Publish button'], hasDivider: true },
+    { path: '/editor/bob/First%20flight', actions: ['Editor mode menu'], hasDivider: true }
+  ])('lays out the right navbar controls on $path', async ({ path, actions, hasDivider }) => {
     await signIn()
     const { wrapper } = await mountPages(path)
     const controls = [...actions, 'Notifications button', 'Profile menu']
@@ -67,7 +67,7 @@ describe('notifications', () => {
     expect(bell.nextElementSibling).toBe(profile)
     const hasPublishButton = actions.includes('Publish button')
     expect(wrapper.find('nav [aria-label="Publish button"]').exists()).toBe(hasPublishButton)
-    expect(bell.previousElementSibling?.matches('span[aria-hidden="true"]')).toBe(hasPublishButton)
+    expect(bell.previousElementSibling?.matches('span[aria-hidden="true"]')).toBe(hasDivider)
   })
 
   it('shows a feedback reply and previews its image', async () => {

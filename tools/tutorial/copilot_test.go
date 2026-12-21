@@ -12,10 +12,10 @@ func TestGenerateTextReturnsTheText(t *testing.T) {
 
 	var text string
 	var err error
-	runCourse(t, host, func(course *testCourse) {
-		course.OnStart(func() {
-			text, err = course.Copilot.GenerateText("give feedback")
-			course.Complete()
+	runLesson(t, host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			text, err = lesson.Copilot.GenerateText("give feedback")
+			lesson.Complete()
 		})
 	})
 
@@ -24,31 +24,31 @@ func TestGenerateTextReturnsTheText(t *testing.T) {
 	}
 }
 
-// TestFailedGenerationIsReturnedToTheCourse checks that the Course can fall
+// TestFailedGenerationIsReturnedToTheLesson checks that the Lesson can fall
 // back and complete.
-func TestFailedGenerationIsReturnedToTheCourse(t *testing.T) {
+func TestFailedGenerationIsReturnedToTheLesson(t *testing.T) {
 	host := newFakeHost()
 	host.fail["copilot_generateText"] = fmt.Errorf("capability failed: [42900] quota exceeded")
 
 	var err error
-	outcome := courseOutcome(host, func(course *testCourse) {
-		course.OnStart(func() {
+	outcome := lessonOutcome(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
 			var feedback string
-			feedback, err = course.Copilot.GenerateText("give feedback")
+			feedback, err = lesson.Copilot.GenerateText("give feedback")
 			if err != nil {
 				feedback = "Well done!"
 			}
-			course.CompleteWith(feedback)
+			lesson.CompleteWith(feedback)
 		})
 	})
 
-	if failure := awaitOne(t, outcome, "the course to end"); failure != nil {
-		t.Fatalf("course failed with %v; a returned generation error must not fail the Course", failure)
+	if failure := awaitOne(t, outcome, "the lesson to end"); failure != nil {
+		t.Fatalf("lesson failed with %v; a returned generation error must not fail the Lesson", failure)
 	}
 	if err == nil || !strings.Contains(err.Error(), "quota exceeded") {
 		t.Errorf("err = %v, want the host's failure", err)
 	}
-	if request, _ := host.requestOf("course_completeWith"); request != `{"content":"Well done!"}` {
+	if request, _ := host.requestOf("lesson_completeWith"); request != `{"content":"Well done!"}` {
 		t.Errorf("completeWith request = %s, want the fallback", request)
 	}
 }
@@ -75,15 +75,15 @@ func TestFailedGenerateJSONLeavesTheResultUntouched(t *testing.T) {
 			result := review{Praise: "fallback", Score: 1}
 
 			var err error
-			outcome := courseOutcome(host, func(course *testCourse) {
-				course.OnStart(func() {
-					err = course.Copilot.GenerateJSON("review this", &result)
-					course.Complete()
+			outcome := lessonOutcome(host, func(lesson *testLesson) {
+				lesson.OnStart(func() {
+					err = lesson.Copilot.GenerateJSON("review this", &result)
+					lesson.Complete()
 				})
 			})
 
-			if failure := awaitOne(t, outcome, "the course to end"); failure != nil {
-				t.Fatalf("course failed with %v; a returned generation error must not fail the Course", failure)
+			if failure := awaitOne(t, outcome, "the lesson to end"); failure != nil {
+				t.Fatalf("lesson failed with %v; a returned generation error must not fail the Lesson", failure)
 			}
 			if err == nil {
 				t.Error("GenerateJSON returned no error")
@@ -96,28 +96,28 @@ func TestFailedGenerateJSONLeavesTheResultUntouched(t *testing.T) {
 }
 
 // TestUnhandledGenerationErrors checks that an ignored generateJSON error
-// leaves result as it was and the Course goes on, and that stopping with the
-// error (XGo's expr! panics with it) fails the Course.
+// leaves result as it was and the Lesson goes on, and that stopping with the
+// error (XGo's expr! panics with it) fails the Lesson.
 func TestUnhandledGenerationErrors(t *testing.T) {
 	t.Run("ignored", func(t *testing.T) {
 		host := newFakeHost()
 		host.fail["copilot_generateJSON"] = fmt.Errorf("capability failed: network error")
 		var result struct{ Passed bool }
 
-		outcome := courseOutcome(host, func(course *testCourse) {
-			course.OnStart(func() {
-				course.Copilot.GenerateJSON("judge this", &result)
+		outcome := lessonOutcome(host, func(lesson *testLesson) {
+			lesson.OnStart(func() {
+				lesson.Copilot.GenerateJSON("judge this", &result)
 				if !result.Passed {
-					course.ShowMessage__0("Not yet, keep trying.")
+					lesson.ShowMessage__0("Not yet, keep trying.")
 				}
-				course.Complete()
+				lesson.Complete()
 			})
 		})
 
-		if failure := awaitOne(t, outcome, "the course to end"); failure != nil {
-			t.Fatalf("course failed with %v", failure)
+		if failure := awaitOne(t, outcome, "the lesson to end"); failure != nil {
+			t.Fatalf("lesson failed with %v", failure)
 		}
-		if got, want := fmt.Sprint(courseCapabilityNames(host)), "[copilot_generateJSON course_showMessage course_complete]"; got != want {
+		if got, want := fmt.Sprint(lessonCapabilityNames(host)), "[copilot_generateJSON lesson_showMessage lesson_complete]"; got != want {
 			t.Errorf("capability calls = %s, want %s", got, want)
 		}
 	})
@@ -125,29 +125,29 @@ func TestUnhandledGenerationErrors(t *testing.T) {
 		host := newFakeHost()
 		host.fail["copilot_generateText"] = fmt.Errorf("capability failed: network error")
 
-		outcome := courseOutcome(host, func(course *testCourse) {
-			course.OnStart(func() {
-				text, err := course.Copilot.GenerateText("say hi")
+		outcome := lessonOutcome(host, func(lesson *testLesson) {
+			lesson.OnStart(func() {
+				text, err := lesson.Copilot.GenerateText("say hi")
 				if err != nil {
 					panic(err)
 				}
-				course.CompleteWith(text)
+				lesson.CompleteWith(text)
 			})
 		})
 
-		failure := awaitOne(t, outcome, "the course to end")
+		failure := awaitOne(t, outcome, "the lesson to end")
 		if !strings.Contains(fmt.Sprint(failure), "generateText: capability failed: network error") {
 			t.Errorf("failure = %v, want the generation error", failure)
 		}
-		if _, called := host.requestOf("course_completeWith"); called {
-			t.Error("the Course went on after stopping with the error")
+		if _, called := host.requestOf("lesson_completeWith"); called {
+			t.Error("the Lesson went on after stopping with the error")
 		}
 	})
 }
 
-// TestSelfDecodingResultFailsTheCourse also checks that result is left
+// TestSelfDecodingResultFailsTheLesson also checks that result is left
 // untouched.
-func TestSelfDecodingResultFailsTheCourse(t *testing.T) {
+func TestSelfDecodingResultFailsTheLesson(t *testing.T) {
 	host := newFakeHost()
 	host.responses["copilot_generateJSON"] = `{"Praise":"generated","Score":5}`
 	type review struct {
@@ -156,38 +156,38 @@ func TestSelfDecodingResultFailsTheCourse(t *testing.T) {
 	}
 	result := review{Praise: "fallback", Score: 1}
 
-	outcome := courseOutcome(host, func(course *testCourse) {
-		course.OnStart(func() {
-			if err := course.Copilot.GenerateJSON("review this", &result); err != nil {
-				course.CompleteWith("fallback")
+	outcome := lessonOutcome(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			if err := lesson.Copilot.GenerateJSON("review this", &result); err != nil {
+				lesson.CompleteWith("fallback")
 			}
 		})
 	})
 
-	if failure := awaitOne(t, outcome, "the course to end"); !strings.Contains(fmt.Sprint(failure), "decodes itself") {
-		t.Errorf("failure = %v, want the Course to fail on a result type with its own decoder", failure)
+	if failure := awaitOne(t, outcome, "the lesson to end"); !strings.Contains(fmt.Sprint(failure), "decodes itself") {
+		t.Errorf("failure = %v, want the Lesson to fail on a result type with its own decoder", failure)
 	}
 	if result != (review{Praise: "fallback", Score: 1}) {
 		t.Errorf("result = %+v, want it untouched", result)
 	}
 }
 
-// TestInvalidGenerateJSONResultFailsTheCourse also checks that an unsupported
+// TestInvalidGenerateJSONResultFailsTheLesson also checks that an unsupported
 // result never reaches the host.
-func TestInvalidGenerateJSONResultFailsTheCourse(t *testing.T) {
+func TestInvalidGenerateJSONResultFailsTheLesson(t *testing.T) {
 	host := newFakeHost()
 	type lowercase struct{ score int }
 
-	outcome := courseOutcome(host, func(course *testCourse) {
-		course.OnStart(func() {
-			if err := course.Copilot.GenerateJSON("judge this", &lowercase{}); err != nil {
-				course.CompleteWith("fallback")
+	outcome := lessonOutcome(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			if err := lesson.Copilot.GenerateJSON("judge this", &lowercase{}); err != nil {
+				lesson.CompleteWith("fallback")
 			}
 		})
 	})
 
-	if failure := awaitOne(t, outcome, "the course to end"); failure == nil {
-		t.Error("an unsupported result must fail the Course")
+	if failure := awaitOne(t, outcome, "the lesson to end"); failure == nil {
+		t.Error("an unsupported result must fail the Lesson")
 	}
 	if _, called := host.requestOf("copilot_generateJSON"); called {
 		t.Error("an unsupported result reached the host")

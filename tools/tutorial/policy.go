@@ -32,7 +32,7 @@ const (
 // it from inside callbacks.
 type RunGroup interface {
 	// Run starts a new run of the group executing body and waits until it
-	// ends. Course code spells it `judging.run => { ... }`. The group's policy
+	// ends. Lesson code spells it `judging.run => { ... }`. The group's policy
 	// decides what happens when another run still holds the group; under
 	// SkipPolicy the body may not run at all. The statements after the call
 	// execute once the run has ended, cancelled or not, and see what the body

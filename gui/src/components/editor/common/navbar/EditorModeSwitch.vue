@@ -12,6 +12,7 @@ defineProps<{
 <!-- eslint-disable vue/no-v-html -->
 <template>
   <UIButtonGroup
+    v-if="state.selectedEditMode !== EditMode.Simple"
     v-radar="{ name: 'editor-mode-menu', desc: 'Hover to see editor mode options (default, map)' }"
     class="mx-3 items-center"
     type="icon"

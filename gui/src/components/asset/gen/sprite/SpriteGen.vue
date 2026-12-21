@@ -1,17 +1,14 @@
 <script setup lang="ts">
 import { useI18n } from '@/utils/i18n'
 import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
-import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
-import { cloudHelpers } from '@/models/common/cloud'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
-import { useSignedIn } from '@/stores/user'
 import { UIButton } from '@/components/ui'
 import type { ILocalCache } from '@/components/editor/common/editing'
 import { provideLocalEditorCtx, useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import { EditorState } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 
@@ -32,8 +29,6 @@ const prepareContent = useMessageHandle(() => props.gen.prepareContent(i18n.lang
   en: 'Failed to generate sprite content',
   zh: '生成精灵内容失败'
 })
-const signedIn = useSignedIn()
-const { isOnline } = useNetwork()
 // Local cache is not really used in sprite gen, so a dummy implementation is sufficient.
 const localCache: ILocalCache = {
   load: () => Promise.reject(new Error('Not implemented')),
@@ -44,17 +39,9 @@ const editorCtx = useEditorCtx()
 // Override the state to avoid history operations caused by animation / costume changes within sprite gen,
 // while borrowing the parent editor's genState so background tasks survive modal collapse.
 // Requires `props.gen` to be persisted in `props.project.spriteGens` so the parent genState keeps its tasks active.
-const editorStateInGen = useComputedDisposable(
-  () =>
-    new EditorState(
-      props.gen.previewProject,
-      isOnline,
-      signedIn,
-      cloudHelpers,
-      localCache,
-      undefined,
-      editorCtx.state.genState
-    )
+const createEditorState = useCreateGameEditorState(localCache)
+const editorStateInGen = useComputedDisposable(() =>
+  createEditorState(props.gen.previewProject, { genState: editorCtx.state.genState })
 )
 const editorCtxInGen = computedShallowReactive(() => ({
   project: props.gen.previewProject,
