@@ -1,14 +1,35 @@
 # UI Library for XBuilder
 
-### Overlays
+## Overlays
 
-- `UIConfigProvider` supplies the shared overlay container for dialogs, drawers and messages. Popups use the same target by default. Inside a modal, they mount within its surface.
-- The overlay stack tracks interaction order for popups, dialogs and drawers. `isInOverlay()` recognizes their marked surfaces. Transient messages share the mounting target but stay outside the stack and this check.
-- `UIModalProvider` manages programmatic calls through `useModal()` for both dialogs and drawers. `UIMessageProvider` manages transient messages.
-- Use `UIModalDialog` for a centered dialog and `UIModalDrawer` for a side panel. Both share modal overlay behavior.
-- `UIFormDialog` provides a title bar and padded body. `UISearchableDialog` provides a header slot for search. `UIMessageDialog` pairs a status icon with a title and content. `UIConfirmDialog` adds confirmation actions.
+An **overlay** displays content above the surrounding UI. Choose a component by the interaction it offers.
 
-### Development
+| Interaction                                                                      | Component or API                                                           |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Block interaction with the underlying view until a task finishes or is dismissed | `UIModalDialog` for a centered surface or `UIModalDrawer` for a side panel |
+| Show content anchored to a trigger or position                                   | A popup such as `UIDropdown` or `UITooltip`                                |
+| Show transient feedback without interrupting the task                            | `useMessage()` inside `UIMessageProvider`                                  |
+
+### Naming a component or API
+
+- **Modal** describes the interaction shared by dialogs and drawers. Use `Modal` for their shared APIs (`useModal()`, `ModalOptions`), controls (`UIModalClose`, `UIModalMask`) and behavior (`useModalAutoFocus`, `useModalEscape`). Keep surface-specific types with their component, such as `ModalDialogSize` and `ModalDrawerSize`.
+- **Dialog** and **Drawer** describe the surface. For a specialized component in this library, put its purpose before the surface name. For example, `UIFormDialog` wraps `UIModalDialog` with a title bar and padded body suitable for forms. It leaves validation and submission to the caller. `UISearchableDialog` provides a header slot for search.
+- **Message** alone means transient feedback. `UIMessageDialog` is a modal dialog with a status icon, title and content. `UIConfirmDialog` adds confirmation actions to that layout. Use `useConfirmDialog()` when cancellation should reject the promise or `useConfirmDialogWithResult()` for a boolean result.
+- Use **Overlay** for APIs shared across categories, such as the overlay container and `OverlayStack`. Use **Popup** for trigger or positioning behavior specific to popups.
+
+### Mounting and interaction order
+
+`UIConfigProvider` provides a root element, mounting targets and an [overlay stack](./utils/overlay-stack.ts) per UI root. `UIModalProvider` manages programmatic dialog and drawer instances, promises and events for `useModal()`. Declarative dialogs and drawers can use the targets from `UIConfigProvider` directly. `UIMessageProvider` manages message instances and timers.
+
+| Concern           | How it works                                                                                                                                                                                                                                                                                                |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mounting          | Dialogs, drawers and transient messages use `useOverlayContainer()`. Popups use `usePopupContainer()`, which defaults to the same target. A dialog or drawer provides its own surface as the popup target so nested popups stay inside it.                                                                  |
+| Interaction order | Popup and modal surfaces call `useOverlayRegistration()` once. Wrappers such as `UIFormDialog` reuse the underlying surface’s registration. Among open entries, the most recently registered one is topmost. Use `isTopmost` to coordinate interactions such as Escape. The stack does not set CSS z-index. |
+| Event targets     | Bind the registration’s `rootAttrs` to the content surface. `isInOverlay(event.target)` checks for the nearest `data-ui-overlay-root` marker, including on the target itself. Triggers and backdrops do not receive the content marker.                                                                     |
+
+A transient message shares the overlay mounting target but has no stack entry or marker. Showing a message over a dialog leaves the dialog in control of Escape. `isInOverlay()` returns `false` for the message.
+
+## Development
 
 - Name component with prefix `UI`, e.g. `UIButton`
 
@@ -38,7 +59,7 @@
   - If the component is a single-root wrapper whose styling still depends on semantic hook classes in `@layer components`, prefer Vue's default root attr/class/style inheritance unless explicit root attr control is needed
   - For all UI components, an external `class` can still be passed, but prefer explicit component props or a dedicated API extension for styling-critical behavior
 
-### Usage
+## Usage
 
 - Import from `@/components/ui`
 - Prefer the component's explicit API over ad hoc external `class` overrides

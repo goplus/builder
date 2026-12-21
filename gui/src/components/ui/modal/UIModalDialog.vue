@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="attachTo != null" :to="attachTo">
     <Transition name="ui-modal-dialog" @before-enter="entering = true" @after-enter="entering = false">
-      <UIModalOverlayMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
+      <UIModalMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
         <div
           class="h-full w-full overflow-y-auto [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
@@ -22,7 +22,7 @@
             </div>
           </div>
         </div>
-      </UIModalOverlayMask>
+      </UIModalMask>
     </Transition>
   </Teleport>
 </template>
@@ -48,12 +48,11 @@ import {
   useOverlayRegistration,
   useOverlayContainer
 } from '../utils'
-import UIModalOverlayMask from './UIModalOverlayMask.vue'
-import { useModalOverlayAutoFocus, useModalOverlayEscape } from './modal-overlay'
+import UIModalMask from './UIModalMask.vue'
+import { useModalAutoFocus, useModalEscape } from './modal'
 
 defineOptions({
-  // The teleported backdrop is an implementation detail. Keep fallthrough attrs on the
-  // dialog surface so external class/style semantics stay compatible with the old modal.
+  // Apply fallthrough attributes to the dialog surface, keeping the backdrop internal.
   inheritAttrs: false
 })
 
@@ -61,7 +60,7 @@ const props = withDefaults(
   defineProps<{
     size?: ModalDialogSize
     visible?: boolean
-    /** Whether to focus the first focusable element inside modal. */
+    /** Whether to focus the first focusable element inside the dialog. */
     autoFocus?: boolean
     maskClosable?: boolean
     closeOnEsc?: boolean
@@ -106,9 +105,7 @@ const popupReady = providePopupReady(computed(() => props.visible && !entering.v
 
 const modalRegistration = useOverlayRegistration(computed(() => props.visible))
 
-// Modal stack attrs and fallthrough attrs should both live on the surface element:
-// - surfaceRootAttrs marks the actual modal root for stack/popup lookup
-// - attrs preserves external style/data-* on the dialog container
+// Mark only the content surface so isInOverlay() excludes clicks on the backdrop.
 const surfaceAttrs = computed(() => mergeProps(modalRegistration.rootAttrs, attrs))
 const surfaceClass = computed(() =>
   cn(
@@ -124,8 +121,8 @@ const surfaceClass = computed(() =>
   )
 )
 
-useModalOverlayAutoFocus(containerRef, popupReady, () => props.autoFocus)
-useModalOverlayEscape(containerRef, modalRegistration.isTopmost, () => {
+useModalAutoFocus(containerRef, popupReady, () => props.autoFocus)
+useModalEscape(containerRef, modalRegistration.isTopmost, () => {
   if (props.closeOnEsc) emit('update:visible', false)
 })
 

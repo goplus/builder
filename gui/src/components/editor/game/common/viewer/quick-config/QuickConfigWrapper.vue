@@ -71,9 +71,7 @@ function handleInteractionEnd() {
 
 function handleMouseLeave(e: MouseEvent) {
   const relatedTarget = e.relatedTarget
-  // TODO: Temporary. We need a more reliable solution to keep ConfigPanel active.
-  // Current issue: If the mouse leaves ConfigPanel and enters something other than a Popup,
-  // the logic below fails, causing ConfigPanel back to `default`.
+  // TODO: Track which overlays belong to ConfigPanel. The DOM marker also matches unrelated overlays.
   if (relatedTarget != null && isInOverlay(relatedTarget)) {
     relatedTarget.addEventListener('mouseleave', handleInteractionEnd, { once: true })
     return

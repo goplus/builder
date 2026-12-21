@@ -39,7 +39,7 @@ export function useRootContainer() {
 
 const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
 
-/** Popups use the global overlay container unless a modal or drawer provides a local target. */
+/** Popups default to the shared overlay container. Dialogs and drawers provide local targets. */
 export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(popupContainerInjectionKey, containerRef)
 }
@@ -74,19 +74,19 @@ export function usePopupReady(): Readonly<Ref<boolean>> {
 
 const overlayContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('overlay-container')
 
-/** Provide container for global overlays (modals, drawers and messages) */
+/** Provide the shared mounting target for dialogs, drawers and messages. */
 export function provideOverlayContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(overlayContainerInjectionKey, containerRef)
 }
 
-/** Get container for global overlays (modals, drawers and messages) */
+/** Get the shared mounting target for dialogs, drawers and messages. */
 export function useOverlayContainer() {
   const overlayContainer = inject(overlayContainerInjectionKey)
   if (overlayContainer == null) throw new Error('Overlay container not provided')
   return overlayContainer
 }
 
-/** Whether the target is inside a registered popup or modal overlay. Messages are excluded. */
+/** Whether the target is inside a registered popup or modal. Messages are excluded. */
 export function isInOverlay(target: EventTarget | null) {
   return findOverlayRoot(target) != null
 }

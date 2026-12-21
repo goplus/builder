@@ -104,7 +104,7 @@ const boundStateNum = computed(() => {
 })
 
 function handleClickOutside(e: MouseEvent) {
-  // There are popups (dropdown, modal, ...) in setting editor (e.g. "Record" in `SoundEditor`), we should not close the editor when user clicks in the popup content.
+  // Keep the editor open for clicks in teleported overlays, such as the recording dialog in SoundEditor.
   // TODO: There should be a systematical solution for this, something like event propagation along the component tree instead of DOM tree.
   if (isInOverlay(e.target)) return
   activeSetting.value = null

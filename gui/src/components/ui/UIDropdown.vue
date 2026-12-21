@@ -86,8 +86,7 @@ const attachTo = usePopupContainer()
 // can still drive visibility through `v-model:visible`.
 const internalVisibleRef = ref(false)
 const visibleComputed = computed(() => props.visible ?? internalVisibleRef.value)
-// Register the dropdown in the shared popup stack so ESC/outside-click logic can
-// reason about the current topmost popup and its live DOM anchors.
+// Handle Escape and outside clicks only when this dropdown tops the shared overlay stack.
 const popup = useOverlayRegistration(visibleComputed)
 const {
   referenceRef: triggerRef,

@@ -8,7 +8,7 @@ import { isInOverlay, provideOverlayContainer } from './utils'
 
 enableAutoUnmount(afterEach)
 
-it('keeps messages and modal overlays in the provided container', async () => {
+it('keeps messages and modals in the provided container', async () => {
   const target = ref<HTMLElement>()
   const Content = defineComponent({
     setup() {

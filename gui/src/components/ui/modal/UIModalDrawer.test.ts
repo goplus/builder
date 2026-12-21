@@ -10,7 +10,7 @@ import {
 } from '../utils'
 import UIModalDrawer from './UIModalDrawer.vue'
 import UIModalDialog from './UIModalDialog.vue'
-import UIModalOverlayClose from './UIModalOverlayClose.vue'
+import UIModalClose from './UIModalClose.vue'
 
 async function flushDrawer() {
   await nextTick()
@@ -128,7 +128,7 @@ describe('UIModalDrawer', () => {
     for (const type of ['pointerdown', 'pointerup', 'click']) {
       await new DOMWrapper(getLatestElement('.bg-overlay-modal')!).trigger(type)
     }
-    await drawer.findComponent(UIModalOverlayClose).trigger('click')
+    await drawer.findComponent(UIModalClose).trigger('click')
     expect(drawer.emitted('update:visible')).toEqual([[false], [false]])
   })
 

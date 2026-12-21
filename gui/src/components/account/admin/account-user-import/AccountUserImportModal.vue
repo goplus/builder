@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { Exception, capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useQuery } from '@/utils/query'
-import { UIButton, UIError, UIIcon, UILoading, UIModalDialog, UIModalOverlayClose } from '@/components/ui'
+import { UIButton, UIError, UIIcon, UILoading, UIModalDialog, UIModalClose } from '@/components/ui'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as accountAdminApis from '@/apis/admin/account'
 import {
@@ -151,7 +151,7 @@ function formatImportError(error: AccountUserImportError) {
   >
     <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
       <h2 class="m-0 text-xl font-semibold text-title">{{ $t({ en: 'Import users', zh: '导入用户' }) }}</h2>
-      <UIModalOverlayClose @click="handleClose" />
+      <UIModalClose @click="handleClose" />
     </header>
 
     <main class="min-h-0 flex-1 overflow-y-auto px-6 py-5">

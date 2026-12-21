@@ -12,7 +12,7 @@
         <div class="flex-1 text-xl text-title" :class="{ 'pl-6 text-center': centerTitle }">
           {{ title }}
         </div>
-        <UIModalOverlayClose class="-mr-1" @click="handleCloseButton" />
+        <UIModalClose class="-mr-1" @click="handleCloseButton" />
       </div>
 
       <UIDivider />
@@ -28,7 +28,7 @@ import type { RadarNodeMeta } from '@/utils/radar'
 import { cn, type ClassValue } from '../utils'
 import { UIDivider } from '@/components/ui'
 import UIModalDialog from './UIModalDialog.vue'
-import UIModalOverlayClose from './UIModalOverlayClose.vue'
+import UIModalClose from './UIModalClose.vue'
 
 withDefaults(
   defineProps<{

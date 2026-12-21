@@ -66,7 +66,7 @@ site's default language (`VITE_DEFAULT_LANG`, either `en` or `zh`).
 
 The apps share normal `gui/src` modules:
 
-- `components/ui/*` for reusable UI primitives.
+- `components/ui/*` for reusable UI primitives. See the [UI library guide](../../gui/src/components/ui/README.md#overlays) for overlay naming, component selection and provider responsibilities.
 - `apis/account/*` for Account-facing API and OAuth helpers.
 - `utils/*`, `stores/*`, app styles, polyfills, and other common utilities when
   they are genuinely app-independent.

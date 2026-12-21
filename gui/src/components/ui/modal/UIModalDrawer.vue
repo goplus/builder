@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="attachTo != null" :to="attachTo">
     <Transition name="ui-modal-drawer" @before-enter="entering = true" @after-enter="entering = false">
-      <UIModalOverlayMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
+      <UIModalMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
         <div
           v-bind="surfaceAttrs"
           ref="containerRef"
@@ -15,7 +15,7 @@
         >
           <div class="h-14 shrink-0 flex items-center gap-3 px-6 py-2">
             <div class="flex-1 truncate text-xl text-title">{{ title }}</div>
-            <UIModalOverlayClose class="-mr-1" @click="close" />
+            <UIModalClose class="-mr-1" @click="close" />
           </div>
           <UIDivider />
           <div :class="cn('flex-1 min-h-0 overflow-y-auto px-6 pt-5 pb-6', bodyClass)">
@@ -28,7 +28,7 @@
             </div>
           </template>
         </div>
-      </UIModalOverlayMask>
+      </UIModalMask>
     </Transition>
   </Teleport>
 </template>
@@ -49,9 +49,9 @@ import {
   useOverlayContainer
 } from '../utils'
 import UIDivider from '../UIDivider.vue'
-import UIModalOverlayClose from './UIModalOverlayClose.vue'
-import UIModalOverlayMask from './UIModalOverlayMask.vue'
-import { useModalOverlayAutoFocus, useModalOverlayEscape } from './modal-overlay'
+import UIModalClose from './UIModalClose.vue'
+import UIModalMask from './UIModalMask.vue'
+import { useModalAutoFocus, useModalEscape } from './modal'
 
 defineOptions({
   // As with `UIModalDialog`, fallthrough attrs belong on the drawer surface rather than the teleported backdrop.
@@ -120,8 +120,8 @@ const surfaceClass = computed(() =>
   )
 )
 
-useModalOverlayAutoFocus(containerRef, popupReady, () => props.autoFocus)
-useModalOverlayEscape(containerRef, drawerRegistration.isTopmost, close)
+useModalAutoFocus(containerRef, popupReady, () => props.autoFocus)
+useModalEscape(containerRef, drawerRegistration.isTopmost, close)
 </script>
 
 <style scoped>

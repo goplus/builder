@@ -13,20 +13,20 @@
 
 <script lang="ts">
 /**
- * UIModalProvider owns programmatic modal instances: creation, promise lifecycle,
- * delayed removal, and events.
+ * UIModalProvider manages programmatic dialogs and drawers, including their
+ * promises, delayed removal and events. Both use the shared overlay container.
  */
 import { type InjectionKey, inject, provide, shallowReactive, nextTick, onUnmounted, type Component } from 'vue'
 import type { ComponentDefinition, EmitsForComponent, PropsForComponent, Prettify } from '@/utils/types'
 import { Cancelled } from '@/utils/exception'
 import Emitter from '@/utils/emitter'
 
-// The Modal Component should provide Props as following:
+/** Props passed to a component opened through useModal(). */
 export type ModalComponentProps = {
   readonly visible: boolean
 }
 
-// The Modal Component should provide Emits as following:
+/** Events that settle a useModal() invocation. */
 export type ModalComponentEmits<Resolved> = {
   resolved: [resolved: Resolved]
   cancelled: []

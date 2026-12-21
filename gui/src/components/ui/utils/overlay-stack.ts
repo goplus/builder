@@ -20,7 +20,7 @@ export type OverlayStack = {
   getTopmostOpenEntry(): OverlayStackEntry | null
 }
 
-/** Tracks interaction order for popups and modal overlays. Transient messages stay outside the stack. */
+/** Tracks interaction order for popups and modals. Transient messages stay outside the stack. */
 export function createOverlayStack(): OverlayStack {
   const entries = shallowReactive<OverlayStackEntry[]>([])
   let nextId = 1

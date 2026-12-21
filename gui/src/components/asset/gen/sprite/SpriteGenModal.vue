@@ -6,7 +6,7 @@ import { useWatchResult } from '@/utils/utils'
 import type { Sprite } from '@/models/game/sprite'
 import { SpriteGen as SpriteGenModel } from '@/models/game/gen/sprite-gen'
 import type { GameProject } from '@/models/game/project'
-import { UIModalDialog, UIModalOverlayClose, useConfirmDialog } from '@/components/ui'
+import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { initSpriteGen, type GenHelpers } from '../modal'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenComp from './SpriteGen.vue'
@@ -78,7 +78,7 @@ const handleModalClose = useMessageHandle(
   >
     <header class="min-h-14 flex-none flex items-center justify-between gap-4 border-b border-grey-400 px-6">
       <h2 class="text-xl text-title">{{ $t({ zh: '生成精灵', en: 'Sprite Generator' }) }}</h2>
-      <UIModalOverlayClose class="close" @click="handleModalClose" />
+      <UIModalClose class="close" @click="handleModalClose" />
     </header>
 
     <SpriteGenComp

@@ -12,7 +12,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function mountModalOverlay(component: Component, maskClosable = true) {
+async function mountModal(component: Component, maskClosable = true) {
   const Provider = defineComponent({
     setup() {
       const container = ref<HTMLElement>()
@@ -40,7 +40,7 @@ async function mountModalOverlay(component: Component, maskClosable = true) {
   const surface = new DOMWrapper(document.querySelector('[role="dialog"]')!)
   // This is the common ancestor of the surface and the outside release target.
   const mask = new DOMWrapper(surface.element.parentElement!)
-  return { overlay: wrapper.findComponent(component), input, surface, mask }
+  return { modal: wrapper.findComponent(component), input, surface, mask }
 }
 
 async function gesture(start: DOMWrapper<Element>, end: DOMWrapper<Element>, click: DOMWrapper<Element>) {
@@ -53,38 +53,38 @@ describe.each([
   { name: 'UIModalDialog', component: UIModalDialog },
   { name: 'UIModalDrawer', component: UIModalDrawer }
 ])('$name mask gestures', ({ component }) => {
-  it('keeps the modal overlay open when text selection ends outside, then accepts a fresh backdrop click', async () => {
-    const { overlay, input, mask } = await mountModalOverlay(component)
+  it('keeps the modal open when text selection ends outside, then accepts a fresh backdrop click', async () => {
+    const { modal, input, mask } = await mountModal(component)
     await gesture(input, mask, mask)
-    expect(overlay.emitted('update:visible')).toBeUndefined()
+    expect(modal.emitted('update:visible')).toBeUndefined()
 
     await gesture(mask, mask, mask)
-    expect(overlay.emitted('update:visible')).toEqual([[false]])
+    expect(modal.emitted('update:visible')).toEqual([[false]])
   })
 
-  it('keeps the modal overlay open when a gesture starts outside and ends inside', async () => {
-    const { overlay, input, mask } = await mountModalOverlay(component)
+  it('keeps the modal open when a gesture starts outside and ends inside', async () => {
+    const { modal, input, mask } = await mountModal(component)
     await gesture(mask, input, mask)
-    expect(overlay.emitted('update:visible')).toBeUndefined()
+    expect(modal.emitted('update:visible')).toBeUndefined()
   })
 
-  it('keeps the modal overlay open for selection completed inside', async () => {
-    const { overlay, input, surface } = await mountModalOverlay(component)
+  it('keeps the modal open for selection completed inside', async () => {
+    const { modal, input, surface } = await mountModal(component)
     await gesture(input, surface, surface)
-    expect(overlay.emitted('update:visible')).toBeUndefined()
+    expect(modal.emitted('update:visible')).toBeUndefined()
   })
 
   it('does not dismiss from a cancelled pointer gesture', async () => {
-    const { overlay, mask } = await mountModalOverlay(component)
+    const { modal, mask } = await mountModal(component)
     await mask.trigger('pointerdown')
     await mask.trigger('pointercancel')
     await mask.trigger('click')
-    expect(overlay.emitted('update:visible')).toBeUndefined()
+    expect(modal.emitted('update:visible')).toBeUndefined()
   })
 
   it('respects maskClosable for a complete backdrop click', async () => {
-    const { overlay, mask } = await mountModalOverlay(component, false)
+    const { modal, mask } = await mountModal(component, false)
     await gesture(mask, mask, mask)
-    expect(overlay.emitted('update:visible')).toBeUndefined()
+    expect(modal.emitted('update:visible')).toBeUndefined()
   })
 })

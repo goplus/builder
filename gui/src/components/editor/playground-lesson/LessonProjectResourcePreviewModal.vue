@@ -8,7 +8,7 @@ import { useFileMediaUrl } from '@/utils/media'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { Image } from '@/models/playground-lesson/image'
 import { Video } from '@/models/playground-lesson/video'
-import { UIModalDialog, UIModalOverlayClose } from '@/components/ui'
+import { UIModalDialog, UIModalClose } from '@/components/ui'
 import CodeView from '@/components/common/CodeView.vue'
 import CopyButton from '@/components/common/CopyButton.vue'
 
@@ -45,7 +45,7 @@ const [imageUrl] = useRenderableImageUrl(() => (isVideo.value ? null : props.res
     <div class="flex flex-col gap-3 px-5 pt-4 pb-5">
       <header class="flex items-center justify-between gap-3">
         <h2 class="m-0 truncate text-lg font-semibold">{{ resource.name }}</h2>
-        <UIModalOverlayClose @click="emit('cancelled')" />
+        <UIModalClose @click="emit('cancelled')" />
       </header>
       <div v-if="isVideo" class="flex items-center gap-2 text-sm text-grey-700">
         {{ $t({ en: 'The lesson program plays it with', zh: '程序这样播放它：' }) }}

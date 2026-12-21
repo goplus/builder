@@ -10,7 +10,7 @@
           {{ title }}
         </h4>
         <slot name="input"></slot>
-        <UIModalOverlayClose class="ml-2 -mr-1" @click="handleCloseButton" />
+        <UIModalClose class="ml-2 -mr-1" @click="handleCloseButton" />
       </div>
       <UIDivider />
       <slot></slot>
@@ -21,7 +21,7 @@
 import type { RadarNodeMeta } from '@/utils/radar'
 import { UIDivider } from '@/components/ui'
 import UIModalDialog from './UIModalDialog.vue'
-import UIModalOverlayClose from './UIModalOverlayClose.vue'
+import UIModalClose from './UIModalClose.vue'
 
 defineProps<{
   title: string

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UIModalDialog, UIModalOverlayClose, useConfirmDialog } from '@/components/ui'
+import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { Backdrop } from '@/models/game/backdrop'
@@ -52,7 +52,7 @@ const handleModalClose = useMessageHandle(
   >
     <header class="flex-none h-14 flex items-center justify-between border-b border-grey-400 px-6">
       <h2 class="text-xl text-title">{{ $t({ zh: '生成背景', en: 'Backdrop Generator' }) }}</h2>
-      <UIModalOverlayClose class="close" @click="handleModalClose" />
+      <UIModalClose class="close" @click="handleModalClose" />
     </header>
 
     <BackdropGenComp

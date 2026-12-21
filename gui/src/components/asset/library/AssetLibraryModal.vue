@@ -46,7 +46,7 @@ import {
   UIChipRadio,
   UIIcon,
   UIModalDialog,
-  UIModalOverlayClose,
+  UIModalClose,
   useConfirmDialog
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
@@ -313,7 +313,7 @@ const title = computed(() => {
         <h2 class="text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
-      <UIModalOverlayClose @click="handleModalClose" />
+      <UIModalClose @click="handleModalClose" />
     </header>
 
     <template v-if="isGenerating && GenComp != null">

@@ -20,7 +20,7 @@ vi.mock('@/components/ui', () => ({
   UILoading: { template: '<div>Loading</div>' },
   UIImg: { template: '<img />' },
   UIModalDialog: { template: '<div><slot /></div>' },
-  UIModalOverlayClose: { template: '<button>Close</button>' }
+  UIModalClose: { template: '<button>Close</button>' }
 }))
 
 describe('Guided lesson completion', () => {

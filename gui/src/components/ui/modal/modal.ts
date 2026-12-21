@@ -1,5 +1,5 @@
 /**
- * Behavior shared by modal overlays (UIModalDialog and UIModalDrawer).
+ * Behavior shared by modals (UIModalDialog and UIModalDrawer).
  */
 import { nextTick, toValue, watch, type Ref, type WatchSource } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
@@ -21,8 +21,8 @@ function getFirstFocusableElement(container: HTMLElement) {
   })
 }
 
-/** Apply the modal overlay fallback after descendant input autofocus has run. */
-export function useModalOverlayAutoFocus(
+/** Apply the modal fallback after descendant input autofocus has run. */
+export function useModalAutoFocus(
   surfaceRef: Ref<HTMLElement | undefined>,
   ready: WatchSource<boolean>,
   shouldFocus: WatchSource<boolean>
@@ -43,12 +43,8 @@ export function useModalOverlayAutoFocus(
   )
 }
 
-/** Call `close` on Escape while this modal overlay is on top. */
-export function useModalOverlayEscape(
-  surfaceRef: Ref<HTMLElement | undefined>,
-  isTopmost: Ref<boolean>,
-  close: () => void
-) {
+/** Call `close` on Escape while this modal is on top. */
+export function useModalEscape(surfaceRef: Ref<HTMLElement | undefined>, isTopmost: Ref<boolean>, close: () => void) {
   watch(
     [isTopmost, surfaceRef],
     ([topmost, surface], _, onCleanup) => {
@@ -58,7 +54,7 @@ export function useModalOverlayEscape(
 
       const handleKeydown = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return
-        if (!isEscTargetWithinModalOverlay(surface, e.target)) return
+        if (!isEscTargetWithinModal(surface, e.target)) return
         close()
       }
 
@@ -68,9 +64,9 @@ export function useModalOverlayEscape(
   )
 }
 
-function isEscTargetWithinModalOverlay(surface: HTMLElement, target: EventTarget | null) {
+function isEscTargetWithinModal(surface: HTMLElement, target: EventTarget | null) {
   // Non-focusable DOM elements cannot trigger keydown events, so the target is either the
-  // body or a focusable DOM element. If the target is the body, the modal overlay should close.
+  // body or a focusable DOM element. If the target is the body, the modal should close.
   if (target === document.body) return true
   if (!(target instanceof Element)) return true
   return surface.contains(target)
