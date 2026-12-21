@@ -27,6 +27,7 @@ import PrototypeMethods, { type ProviderName } from './prototype/PrototypeMethod
 import PrototypeIdentity from './prototype/PrototypeIdentity.vue'
 import PrototypePermissions from './prototype/PrototypePermissions.vue'
 import PrototypeDestination from './prototype/PrototypeDestination.vue'
+import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
 
 useI18n().setLang('zh')
 
@@ -59,6 +60,8 @@ const settingsVisible = ref(false)
 const avatarChoice = ref<string | null>('provider')
 const profileCustomizationVisible = ref(false)
 const returnOutcome = ref<'allowed' | 'denied' | null>(null)
+const providerDialogVisible = ref(false)
+const providerDialogProvider = ref<ProviderName>('wechat')
 const permissions = ['查看你的账号资料', '修改你的账号资料'] as const
 type NavigationEntry = { screen: Screen; passwordMode: boolean }
 const navigationHistory = ref<NavigationEntry[]>([])
@@ -116,19 +119,30 @@ function showScreen(value: string | null) {
   if (next.value === 'consent') currentAccount.value ??= 'jia'
 }
 
-function authenticate(provider: ProviderName) {
+function authenticate(provider: ProviderName, result = authenticationResult.value) {
   if (screen.value === 'verify') {
-    navigate('link')
+    navigate(result === 'bound' ? 'link' : 'choose')
     return
   }
 
   pendingProvider.value = provider
-  if (authenticationResult.value === 'unbound') {
+  if (result === 'unbound') {
     navigate('choose')
   } else {
     currentAccount.value = 'jia'
     enterConsent()
   }
+}
+
+function openProviderDialog(provider: ProviderName) {
+  providerDialogProvider.value = provider
+  providerDialogVisible.value = true
+}
+
+function continueProviderDialog(result: AuthenticationResult) {
+  const provider = providerDialogProvider.value
+  providerDialogVisible.value = false
+  authenticate(provider, result)
 }
 
 function signOutAndChoose() {
@@ -176,6 +190,7 @@ function resetDemo() {
   creationForm.value.displayName = 'Rowan'
   avatarChoice.value = 'provider'
   profileCustomizationVisible.value = false
+  providerDialogVisible.value = false
   settingsVisible.value = false
 }
 </script>
@@ -294,7 +309,7 @@ function resetDemo() {
               :retry-after="null"
               @submit="submitPassword"
             />
-            <PrototypeMethods v-else @select="authenticate" @password="openPassword" />
+            <PrototypeMethods v-else @select="openProviderDialog" @password="openPassword" />
           </template>
 
           <div v-else-if="screen === 'choose'" class="flex flex-col gap-4">
@@ -367,7 +382,7 @@ function resetDemo() {
               tone="purple"
             />
             <PasswordSection v-if="passwordMode" :is-submitting="false" :retry-after="null" @submit="submitPassword" />
-            <PrototypeMethods v-else verify @select="authenticate" @password="openPassword" />
+            <PrototypeMethods v-else verify @select="openProviderDialog" @password="openPassword" />
           </div>
 
           <div v-else-if="screen === 'link'" class="flex flex-col gap-4">
@@ -396,4 +411,11 @@ function resetDemo() {
       </div>
     </section>
   </main>
+  <PrototypeProviderModal
+    :visible="providerDialogVisible"
+    :provider="providerDialogProvider"
+    :result="authenticationResult"
+    @continue="continueProviderDialog"
+    @cancel="providerDialogVisible = false"
+  />
 </template>

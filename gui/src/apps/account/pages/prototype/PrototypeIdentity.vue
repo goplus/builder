@@ -25,7 +25,7 @@ withDefaults(
       <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
         <span v-if="platform != null" class="shrink-0 text-grey-1000">{{ platform }}</span>
         <span v-if="platform != null" class="shrink-0 text-hint-1">·</span>
-        <span class="break-words text-grey-900">{{ name }}</span>
+        <span class="break-words text-grey-1000">{{ name }}</span>
         <span v-if="username != null" class="break-words text-sm text-hint-1">@{{ username }}</span>
       </div>
     </div>
