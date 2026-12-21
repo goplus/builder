@@ -1,5 +1,5 @@
 <template>
-  <UIBlockItem :active="selectable && selectable.selected" :interactive="!!selectable">
+  <UIBlockItem :active="selectable && selectable.selected" :loading="loading" :interactive="!!selectable">
     <div class="mt-0.5 flex min-h-0 w-full flex-col items-center">
       <UIImg class="h-11 w-16 rounded-[4px]" size="cover" :src="imgSrc" :loading="imgLoading" />
     </div>
@@ -20,9 +20,11 @@ withDefaults(
     imgLoading: boolean
     name: string
     selectable?: false | { selected: boolean }
+    loading?: boolean
   }>(),
   {
-    selectable: false
+    selectable: false,
+    loading: false
   }
 )
 </script>

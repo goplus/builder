@@ -59,11 +59,16 @@ const { fn: handleDuplicate } = useMessageHandle(
   }
 )
 
+const loading = computed(() => editorCtx.state.genState.isEditBusy('backdrop', props.backdrop.id))
+
 const handleRemove = useMessageHandle(
   async () => {
     const name = props.backdrop.name
     const action = { name: { en: `Remove backdrop ${name}`, zh: `删除背景 ${name}` } }
-    await editorCtx.state.history.doAction(action, () => stageRef.value.removeBackdrop(props.backdrop.id))
+    await editorCtx.state.history.doAction(action, () => {
+      void editorCtx.state.genState.cancelEdit('backdrop', props.backdrop.id)
+      stageRef.value.removeBackdrop(props.backdrop.id)
+    })
   },
   {
     en: 'Failed to remove backdrop',
@@ -85,6 +90,7 @@ const { fn: handleRename } = useMessageHandle(() => renameBackdrop(props.backdro
     :img-loading="imgLoading"
     :name="backdrop.name"
     :selectable="selectable"
+    :loading="loading"
   >
     <CornerMenu v-if="operable && selectable && selectable.selected">
       <DuplicateMenuItem

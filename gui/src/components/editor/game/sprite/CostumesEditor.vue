@@ -45,6 +45,7 @@
       <CostumeDetail
         v-else-if="state.selected != null"
         :costume="state.selected"
+        :sprite="sprite"
         @rename="handleRename(state.selected)"
       />
     </template>

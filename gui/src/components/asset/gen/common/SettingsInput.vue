@@ -35,12 +35,16 @@ const props = withDefaults(
      * `description` will be synchronized with the placeholder value on the first focus.
      */
     descriptionPlaceholder?: string | null
+    placeholder?: string | null
+    enrichable?: boolean
     enriching?: boolean
     disabled?: boolean
     readonly?: boolean
   }>(),
   {
     descriptionPlaceholder: null,
+    placeholder: null,
+    enrichable: true,
     enriching: false,
     disabled: false,
     readonly: false
@@ -53,7 +57,7 @@ const emit = defineEmits<{
 }>()
 
 const focus = ref(false)
-const enrichShow = computed(() => !ctx.readonly && focus.value && props.description.length > 0)
+const enrichShow = computed(() => props.enrichable && !ctx.readonly && focus.value && props.description.length > 0)
 
 const onInput = (e: InputEvent) => {
   const target = e.target
@@ -132,7 +136,7 @@ provide(settingsInputCtxKey, ctx)
         :placeholder="
           !adopted && descriptionPlaceholder != null && descriptionPlaceholder.length > 0
             ? descriptionPlaceholder
-            : $t({ zh: '请输入描述', en: 'Please enter description' })
+            : placeholder ?? $t({ zh: '请输入描述', en: 'Please enter description' })
         "
         :value="description"
         :disabled="ctx.disabled"
