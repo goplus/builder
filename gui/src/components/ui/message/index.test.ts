@@ -50,6 +50,36 @@ describe('ui message api regression', () => {
     }
   }
 
+  it('only moves messages into a fullscreen container in their own UI root', async () => {
+    const game = mountMessageHarness()
+    const widget = mountMessageHarness()
+    const root = game.wrapper.element
+    const otherRoot = widget.wrapper.element
+    const preview = document.createElement('div')
+    const iframe = document.createElement('iframe')
+    root.append(preview, iframe)
+    let active: Element | null = null
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => active })
+    try {
+      game.messageApi.info('Game')
+      widget.messageApi.info('Widget')
+      await flushMessage()
+      active = preview
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushMessage()
+      expect(preview.textContent).toContain('Game')
+      expect(otherRoot.textContent).toContain('Widget')
+
+      active = iframe
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushMessage()
+      expect(root.querySelector(':scope > .ui-message-viewport')?.textContent).toContain('Game')
+      expect(otherRoot.textContent).toContain('Widget')
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+    }
+  })
+
   it('throws when useMessageEvents is called outside UIMessageProvider', () => {
     const BrokenHarness = defineComponent({
       setup() {

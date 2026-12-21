@@ -44,7 +44,8 @@ export function useConfig() {
 </script>
 
 <script setup lang="ts">
-import { provide, ref } from 'vue'
+import { computed, provide, ref } from 'vue'
+import { useFullscreenElement } from '@/utils/fullscreen'
 
 const props = defineProps<{
   config?: Config
@@ -57,8 +58,19 @@ provide(
 )
 
 const rootEl = ref<HTMLElement>()
+const fullscreen = useFullscreenElement()
+const overlayContainer = computed(() => {
+  const el = fullscreen.value
+  // Independent widgets can share a document. Keep each UI root's overlays within that root.
+  if (!(el instanceof HTMLElement) || !rootEl.value?.contains(el)) return rootEl.value
+  // Teleport would append children to the iframe tag, not to its content document.
+  // Browsers don't render those children, so keep overlays in their usual container.
+  if (el instanceof HTMLIFrameElement) return rootEl.value
+  return el
+})
+
 provideRootContainer(rootEl)
-provideOverlayContainer(rootEl)
+provideOverlayContainer(overlayContainer)
 provideOverlayStack()
 
 useProvideLastClickEvent()
