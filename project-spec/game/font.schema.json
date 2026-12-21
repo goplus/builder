@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/font.schema.json",
+  "title": "Game Font Family",
+  "type": "object",
+  "properties": {
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity of the Font Family, preserved across renames."
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../spx/font.schema.json"
+    }
+  ]
+}

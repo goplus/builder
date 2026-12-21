@@ -1,0 +1,61 @@
+name: Publish project specification
+
+on:
+  push:
+    branches: [dev]
+    paths: ['project-spec/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-project-spec
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'goplus/builder' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: project-spec
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.26.x
+          cache-dependency-path: project-spec/go.sum
+      - run: go test ./...
+      - name: Publish the current dev revision to npm
+        run: |
+          revision=$(bash ../gui/build/project-spec-revision.sh)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          version="0.0.0-g${revision:0:9}"
+
+          # Re-running an old workflow must not move latest backwards.
+          git fetch --no-tags origin dev
+          if [[ "$(git log -1 --format=%H FETCH_HEAD -- .)" != "$revision" ]]; then
+            echo "A newer specification is on dev. Skipping $version."
+            exit 0
+          fi
+
+          status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+            "https://registry.npmjs.org/@xbuilder%2fproject-spec/$version")
+          case "$status" in
+            200) echo "$version is already published."; exit 0 ;;
+            404) ;;
+            *) echo "Registry check failed (HTTP $status)" >&2; exit 1 ;;
+          esac
+
+          npm pkg delete private
+          npm pkg set "version=$version"
+          npm publish --access public --tag latest

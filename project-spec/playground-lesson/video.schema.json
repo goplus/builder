@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/playground-lesson/video.schema.json",
+  "title": "Video",
+  "type": "object",
+  "properties": {
+    "path": {
+      "type": "string",
+      "description": "Media file relative to this resource directory."
+    },
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity, preserved across renames."
+    },
+    "width": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Frame width in pixels."
+    },
+    "height": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Frame height in pixels."
+    }
+  },
+  "required": ["path"],
+  "dependentRequired": {
+    "width": ["height"],
+    "height": ["width"]
+  }
+}

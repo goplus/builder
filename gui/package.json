@@ -103,5 +103,9 @@
   },
   "browserslist": [
     "baseline widely available on 2025-12-01"
-  ]
+  ],
+  "devDependencies": {
+    "@xbuilder/project-spec": "link:../project-spec",
+    "ajv": "8.17.1"
+  }
 }

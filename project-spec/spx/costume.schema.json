@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/costume.schema.json",
+  "title": "Costume",
+  "type": "object",
+  "properties": {
+    "name": {
+      "description": "Costume name within this sprite.",
+      "type": "string"
+    },
+    "path": {
+      "type": "string",
+      "description": "Image file relative to the sprite directory."
+    },
+    "x": {
+      "type": "number",
+      "description": "Horizontal pivot location from the left edge."
+    },
+    "y": {
+      "type": "number",
+      "description": "Vertical pivot location from the top edge."
+    },
+    "bitmapResolution": {
+      "type": "number",
+      "description": "Image pixels per logical unit."
+    },
+    "faceRight": {
+      "type": "number",
+      "description": "Orientation of the costume when facing right."
+    },
+    "imageWidth": { "type": "number" },
+    "imageHeight": { "type": "number" }
+  },
+  "required": ["path", "name"]
+}

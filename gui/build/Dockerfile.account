@@ -5,6 +5,7 @@ FROM ${NODE_BASE_IMAGE} AS frontend-builder
 
 WORKDIR /app/gui
 
+COPY project-spec ../project-spec
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ../
 COPY gui/package.json .
 COPY tools/hosthttp/package.json ../tools/hosthttp/

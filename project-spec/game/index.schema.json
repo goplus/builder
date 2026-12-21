@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/index.schema.json",
+  "title": "Game stage",
+  "type": "object",
+  "properties": {
+    "backdrops": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "builder_id": {
+            "type": "string"
+          },
+          "builder_assetMetadata": {
+            "type": "object",
+            "description": "Metadata about the corresponding asset in the asset library."
+          }
+        }
+      }
+    },
+    "zorder": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "$ref": "monitor.schema.json"
+          }
+        ]
+      },
+      "description": "Sprite names and monitor records in drawing order."
+    },
+    "builder_spriteOrder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "Sprite IDs in editor order, independent of drawing order."
+    },
+    "builder_soundOrder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "Sound IDs in editor order."
+    },
+    "map": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": ["repeat", "actualSize", "fillRatio"]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../spx/index.schema.json"
+    }
+  ]
+}

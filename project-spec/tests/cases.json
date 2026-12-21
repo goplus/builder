@@ -1,0 +1,546 @@
+[
+  {
+    "schema": "spx/index",
+    "valid": true,
+    "value": { "run": {}, "map": {}, "camera": {} }
+  },
+  {
+    "schema": "game/index",
+    "valid": true,
+    "value": { "run": {}, "map": { "width": 640, "height": 360 }, "camera": {} }
+  },
+  {
+    "schema": "spx/index",
+    "valid": true,
+    "value": { "run": { "width": 640, "height": 360 }, "map": { "mode": "repeat" } }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "run": { "width": 640 } }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "run": { "height": 360 } }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "map": { "width": 640 } }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "map": { "height": 360 } }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": true,
+    "value": { "collisionPivot": { "x": 1 } }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": true,
+    "value": { "collisionPivot": { "y": 1 } }
+  },
+  {
+    "schema": "game/sprite",
+    "valid": true,
+    "value": { "collisionPivot": {} }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": true,
+    "value": { "fAnimations": { "jump": { "frameFrom": "up", "frameTo": "up" } } }
+  },
+  {
+    "schema": "game/sprite",
+    "valid": true,
+    "value": { "fAnimations": { "jump": { "frameFrom": "up", "frameTo": "up" } } }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": false,
+    "value": { "fAnimations": { "jump": { "frameFrom": "up", "frameTo": "up", "frameFps": 1.5 } } }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": {
+      "type": "game",
+      "displayName": "Moon Garden"
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": { "type": "guided-lesson" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": { "type": "playground-lesson" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": { "type": "guided-course" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": { "type": "playground-course" }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": {
+      "type": "spx"
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "schema": "guided-lesson/index",
+    "valid": true,
+    "value": {
+      "entrypoint": "/editor/teacher/start"
+    }
+  },
+  {
+    "schema": "guided-lesson/index",
+    "valid": false,
+    "value": {}
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "game",
+        "root": "exercise"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "playground-lesson/video",
+    "valid": true,
+    "value": {
+      "builder_id": "intro",
+      "path": "video.mp4",
+      "width": 640,
+      "height": 360
+    }
+  },
+  {
+    "schema": "playground-lesson/video",
+    "valid": false,
+    "value": {
+      "builder_id": "intro",
+      "path": "video.mp4",
+      "width": 640
+    }
+  },
+  {
+    "schema": "playground-lesson/video",
+    "valid": false,
+    "value": {
+      "builder_id": "intro",
+      "path": "video.mp4",
+      "width": 0,
+      "height": 360
+    }
+  },
+  {
+    "schema": "spx/font",
+    "valid": true,
+    "value": { "faces": [{ "path": "font.ttf" }] }
+  },
+  {
+    "schema": "spx/font",
+    "valid": false,
+    "value": { "faces": [] }
+  },
+  {
+    "schema": "spx/font",
+    "valid": false,
+    "value": { "faces": [{ "path": "a.ttf" }, { "path": "b.ttf" }] }
+  },
+  {
+    "schema": "game/font",
+    "valid": true,
+    "value": { "builder_id": "font-1", "faces": [{ "path": "font.ttf" }] }
+  },
+  {
+    "schema": "game/font",
+    "valid": false,
+    "value": { "builder_id": 1, "faces": [{ "path": "font.ttf" }] }
+  },
+  {
+    "schema": "game/font",
+    "valid": true,
+    "value": {
+      "faces": [
+        {
+          "path": "font.ttf"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "game/font",
+    "valid": false,
+    "value": {
+      "faces": [{}, {}]
+    }
+  },
+  {
+    "schema": "game/sound",
+    "valid": false,
+    "value": {
+      "builder_id": "jump",
+      "rate": 0,
+      "sampleCount": 0
+    }
+  },
+  {
+    "schema": "game/sound",
+    "valid": true,
+    "value": {
+      "builder_id": "jump",
+      "path": "sound.wav",
+      "rate": 0,
+      "sampleCount": 0
+    }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": true,
+    "value": {
+      "x": 5,
+      "builder_id": "hero"
+    }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": false,
+    "value": {
+      "x": "5"
+    }
+  },
+  {
+    "schema": "spx/monitor",
+    "valid": true,
+    "value": {
+      "type": "monitor",
+      "name": "Score",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "label": "Points",
+      "mode": 1,
+      "target": "",
+      "val": "score"
+    }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "zorder": ["Hero", { "type": "monitor", "name": "Score" }] }
+  },
+  {
+    "schema": "game/monitor",
+    "valid": false,
+    "value": { "type": "monitor", "name": "Score", "mode": 1, "target": "", "val": "score" }
+  },
+  {
+    "schema": "game/monitor",
+    "valid": true,
+    "value": {
+      "type": "monitor",
+      "name": "Score",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "label": "Points",
+      "builder_id": "score",
+      "mode": 1,
+      "target": "",
+      "val": "score"
+    }
+  },
+  {
+    "schema": "playground-lesson/image",
+    "valid": true,
+    "value": {
+      "builder_id": "poster",
+      "path": "image.svg"
+    }
+  },
+  {
+    "schema": "playground-lesson/image",
+    "valid": false,
+    "value": {
+      "builder_id": "poster"
+    }
+  },
+  {
+    "schema": "game/font",
+    "valid": false,
+    "value": {
+      "faces": [
+        {
+          "path": "a"
+        },
+        {
+          "path": "b"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "playground-lesson/index",
+    "valid": false,
+    "value": {
+      "project": {
+        "type": "spx",
+        "root": "exercise/"
+      },
+      "inEditorPath": "",
+      "copilotContext": ""
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": {
+      "type": "game",
+      "extraSettings": {
+        "source": "manual",
+        "artStyle": "pixel-art",
+        "perspective": "side-scrolling"
+      }
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": {
+      "type": "game",
+      "extraSettings": {
+        "source": "lesson"
+      }
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": {
+      "type": "guided-lesson",
+      "extraSettings": {
+        "source": "lesson"
+      }
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": true,
+    "value": {
+      "type": "playground-lesson",
+      "extraSettings": {
+        "perspective": "learner"
+      }
+    }
+  },
+  {
+    "schema": "storage/builder-meta",
+    "valid": false,
+    "value": {
+      "type": "guided-lesson",
+      "extraSettings": []
+    }
+  },
+  {
+    "schema": "spx/backdrop",
+    "valid": true,
+    "value": { "name": "Sky", "path": "clouds.png" }
+  },
+  {
+    "schema": "spx/index",
+    "valid": false,
+    "value": { "backdrops": [{ "name": "Sky" }] }
+  },
+  {
+    "schema": "spx/sprite",
+    "valid": false,
+    "value": {
+      "costumes": [{ "name": "idle", "path": "pose.png", "faceRight": "right" }]
+    }
+  },
+  {
+    "schema": "spx/costume",
+    "valid": true,
+    "value": {
+      "name": "idle",
+      "path": "pose.png"
+    }
+  },
+  {
+    "schema": "playground-lesson/video",
+    "valid": true,
+    "value": {
+      "builder_id": "intro",
+      "path": "clips/start.mp4"
+    }
+  },
+  {
+    "schema": "playground-lesson/image",
+    "valid": true,
+    "value": {
+      "path": "mushroom.svg"
+    }
+  },
+  {
+    "schema": "playground-lesson/video",
+    "valid": true,
+    "value": {
+      "path": "video.mp4"
+    }
+  },
+  {
+    "schema": "playground-lesson/image",
+    "valid": false,
+    "value": {
+      "path": "mushroom.svg",
+      "builder_id": 42
+    }
+  },
+  {
+    "schema": "game/sound",
+    "valid": true,
+    "value": {
+      "path": "jump.wav",
+      "rate": 0,
+      "sampleCount": 0
+    }
+  },
+  {
+    "schema": "game/monitor",
+    "valid": true,
+    "value": {
+      "type": "monitor",
+      "name": "Score",
+      "x": 0,
+      "y": 0,
+      "visible": true,
+      "label": "Points",
+      "mode": 1,
+      "target": "",
+      "val": "score"
+    }
+  },
+  {
+    "schema": "game/index",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "schema": "game/index",
+    "valid": true,
+    "value": {"zorder": [{"type": "monitor", "name": "Score", "x": 0, "y": 0, "visible": true, "label": "Points", "mode": 1, "target": "", "val": "score"}, "Hero"]}
+  },
+  {
+    "schema": "game/index",
+    "valid": false,
+    "value": {"builder_spriteOrder": ["a", "a"]}
+  },
+  {
+    "schema": "game/sprite",
+    "valid": true,
+    "value": {}
+  },
+  {
+    "schema": "game/sound",
+    "valid": true,
+    "value": {"path": "spring.wav"}
+  },
+  {
+    "schema": "game/sprite",
+    "valid": true,
+    "value": {"fAnimations": {"jump": {"frameFrom": "up", "frameTo": "up", "frameFps": 8}}}
+  },
+  {
+    "schema": "game/index",
+    "valid": true,
+    "value": {
+      "fontPreferences": ["default"],
+      "zorder": ["Hero"],
+      "camera": {
+        "on": "Hero"
+      },
+      "backdrops": [
+        {
+          "name": "Sky",
+          "path": "sky.png"
+        }
+      ],
+      "backdropIndex": 0,
+      "map": {
+        "width": 480,
+        "height": 360,
+        "mode": "fillRatio"
+      },
+      "physics": false,
+      "layerSortMode": "",
+      "autoSetCollisionLayer": false,
+      "audioAttenuation": 0.5,
+      "audioMaxDistance": 600,
+      "run": {
+        "width": 320,
+        "height": 240
+      },
+      "maxFPS": 60
+    }
+  },
+  {
+    "schema": "game/sprite",
+    "valid": true,
+    "value": {
+      "x": 42,
+      "y": 0,
+      "size": 0,
+      "heading": 0,
+      "rotationStyle": "normal",
+      "physicsMode": "no",
+      "visible": false,
+      "isDraggable": false,
+      "collisionPivot": {
+        "x": 0,
+        "y": 0
+      },
+      "collisionShapeType": "none",
+      "collisionShapeParams": [],
+      "costumes": [
+        {
+          "name": "up",
+          "path": "up.svg"
+        }
+      ],
+      "costumeIndex": 0,
+      "fAnimations": {
+        "jump": {
+          "frameFrom": "up",
+          "frameTo": "up",
+          "frameFps": 8
+        }
+      },
+      "animBindings": {}
+    }
+  }
+]

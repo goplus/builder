@@ -241,6 +241,13 @@ importers:
       zod-to-json-schema:
         specifier: ^3.24.1
         version: 3.24.5(zod@3.24.2)
+    devDependencies:
+      '@xbuilder/project-spec':
+        specifier: link:../project-spec
+        version: link:../project-spec
+      ajv:
+        specifier: 8.17.1
+        version: 8.17.1
 
   tools/hosthttp:
     devDependencies:
