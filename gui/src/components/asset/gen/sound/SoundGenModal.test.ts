@@ -8,7 +8,7 @@ import { createRadar } from '@/utils/radar'
 import { registerPlayer, stopCurrentPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
-import { UICornerIcon } from '@/components/ui'
+import { UIConfigProvider, UICornerIcon } from '@/components/ui'
 import { dropdownCtrlKey } from '@/components/ui/UIDropdown.vue'
 import SoundGenModal from './SoundGenModal.vue'
 import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
@@ -174,11 +174,14 @@ function mountModal() {
   const Host = defineComponent({
     setup() {
       return () =>
-        h(SoundGenModal, {
-          visible: true,
-          project,
-          onResolved,
-          onCancelled
+        h(UIConfigProvider, null, {
+          default: () =>
+            h(SoundGenModal, {
+              visible: true,
+              project,
+              onResolved,
+              onCancelled
+            })
         })
     }
   })
@@ -278,7 +281,7 @@ describe('SoundGenModal', () => {
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(4)
   })
 
-  it('synthesizes speech voiceover without rendering a selection checkmark on the card', async () => {
+  it('synthesizes speech voiceover with an interactive waveform track card', async () => {
     const { wrapper, onResolved } = mountModal()
 
     const [, speechTab] = findModeTabs(wrapper)
@@ -290,10 +293,16 @@ describe('SoundGenModal', () => {
     await generateBtn!.trigger('click')
     await flushPromises()
 
-    const cards = wrapper.findAll('.sound-take-card')
-    expect(cards).toHaveLength(1)
-    // Non-selectable voiceover card must not render a misleading selection checkmark.
-    expect(cards[0].findComponent(UICornerIcon).exists()).toBe(false)
+    const track = wrapper.find('.speech-result-card')
+    expect(track.exists()).toBe(true)
+    expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
+    expect(track.findComponent(UICornerIcon).exists()).toBe(false)
+
+    const waveform = track.find('.sound-waveform[role="slider"]')
+    expect(waveform.exists()).toBe(true)
+    expect(waveform.attributes('aria-valuenow')).toBe('0')
+    await waveform.trigger('keydown', { key: 'ArrowRight' })
+    expect(waveform.attributes('aria-valuenow')).toBe('5')
 
     const useBtn = findButtonByText(wrapper, '采用')
     expect(useBtn!.attributes('disabled')).toBeUndefined()
@@ -328,6 +337,7 @@ describe('SoundGenModal', () => {
 
     expect(mockEnsureSignedIn).toHaveBeenCalledTimes(2)
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
+    expect(wrapper.findAll('.speech-result-card')).toHaveLength(0)
     expect(mockMessageError).not.toHaveBeenCalled()
   })
 
@@ -373,7 +383,7 @@ describe('SoundGenModal', () => {
     await speechTab.trigger('click')
     await flushPromises()
     expect(speechTab.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.findAll('.sound-take-card')).toHaveLength(1)
+    expect(wrapper.findAll('.speech-result-card')).toHaveLength(1)
   })
 
   it('closes immediately when clean, and confirms (stopping audio) when unsaved work exists', async () => {

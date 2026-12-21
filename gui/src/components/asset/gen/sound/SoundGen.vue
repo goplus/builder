@@ -54,6 +54,7 @@ import {
 } from './options'
 import SoundOptionSelector from './SoundOptionSelector.vue'
 import SoundTakeCard from './SoundTakeCard.vue'
+import SpeechResultCard from './SpeechResultCard.vue'
 import SpeechVoiceSelector from './SpeechVoiceSelector.vue'
 
 const props = withDefaults(
@@ -376,11 +377,10 @@ defineExpose({
         >
           <GenStateFailed v-if="gen.speechGenState.status === 'failed'" :state-failed="gen.speechGenState" />
           <template v-else>
-            <SoundTakeCard
+            <SpeechResultCard
               :name="speechResultTitle"
               :file="gen.speechFile"
               :loading="speechGenerating"
-              :selectable="false"
               :disabled="isBusyAdopting"
             />
             <p class="text-center text-xs text-hint-2">
