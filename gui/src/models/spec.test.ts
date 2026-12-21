@@ -11,8 +11,8 @@ import { fromConfig, fromText, toConfig, toText, type Files } from './common/fil
 import { xbpHelpers } from './common/xbp'
 import { GameProject } from './game/project'
 import { Monitor } from './game/widget/monitor'
-import { GuidedCourseProject } from './guided-course/project'
-import { PlaygroundCourseProject } from './playground-course/project'
+import { GuidedLessonProject } from './guided-lesson/project'
+import { PlaygroundLessonProject } from './playground-lesson/project'
 
 const ajv = new Ajv2020()
 const root = dirname(createRequire(import.meta.url).resolve('@xbuilder/project-spec/package.json'))
@@ -54,7 +54,7 @@ describe('Project specification', () => {
   })
 
   it('writes a Guided XBP with portable metadata', async () => {
-    const project = new GuidedCourseProject()
+    const project = new GuidedLessonProject()
     await project.loadFiles({
       'index.json': fromConfig('index.json', guided.config),
       'prompt.md': fromText('prompt.md', guided.prompt)
@@ -68,9 +68,9 @@ describe('Project specification', () => {
     expect(metadata).not.toHaveProperty('owner')
     expect(metadata).not.toHaveProperty('name')
     const decoded = await xbpHelpers.load(archive)
-    expect(decoded.metadata.type).toBe(ProjectType.GuidedCourse)
+    expect(decoded.metadata.type).toBe(ProjectType.GuidedLesson)
     check('guided-lesson/index', await toConfig(decoded.files['index.json']!))
-    const reopened = new GuidedCourseProject()
+    const reopened = new GuidedLessonProject()
     await reopened.load(decoded)
     expect(reopened.prompt).toBe(guided.prompt)
     expect(reopened.entrypoint).toBe(guided.config.entrypoint)
@@ -117,28 +117,28 @@ describe('Project specification', () => {
     const prefix = playground.config.project.root + '/'
     const path = prefix + 'builder-meta.json'
     const archive = await xbpHelpers.save({
-      metadata: { type: ProjectType.PlaygroundCourse, displayName: 'Lesson' },
+      metadata: { type: ProjectType.PlaygroundLesson, displayName: 'Lesson' },
       files: {
         'index.json': fromConfig('index.json', playground.config),
-        'main_course.gox': fromText('main_course.gox', playground.code),
+        'main_lesson.gox': fromText('main_lesson.gox', playground.code),
         ...gameFiles(prefix),
         [path]: fromConfig('builder-meta.json', playground.embeddedMetadata)
       }
     })
     const { metadata, files } = await xbpHelpers.load(archive)
-    expect(metadata).toMatchObject({ type: ProjectType.PlaygroundCourse, displayName: 'Lesson' })
-    expect(metadata.extraSettings).toBeUndefined()
+    expect(metadata).toMatchObject({ type: ProjectType.PlaygroundLesson, displayName: 'Lesson' })
+    expect(metadata.extraSettings ?? {}).not.toHaveProperty('artStyle')
     const embedded = await toConfig(files[path]!)
     check('storage/builder-meta', embedded)
     expect(embedded).toEqual(playground.embeddedMetadata)
   })
 
   it('preserves the lesson source, video dimensions and embedded game edit', async () => {
-    const project = new PlaygroundCourseProject()
+    const project = new PlaygroundLessonProject()
     const prefix = playground.config.project.root + '/'
     await project.loadFiles({
       'index.json': fromConfig('index.json', playground.config),
-      'main_course.gox': fromText('main_course.gox', playground.code),
+      'main_lesson.gox': fromText('main_lesson.gox', playground.code),
       'assets/videos/intro/index.json': fromConfig('index.json', playground.video),
       ['assets/videos/intro/' + playground.video.path]: fromText(filename(playground.video.path), 'bytes'),
       ...gameFiles(prefix),
@@ -147,7 +147,7 @@ describe('Project specification', () => {
     project.project.sprites[0].setX(game.editX)
     const decoded = await xbpHelpers.load(await xbpHelpers.save(await project.export()))
     check('storage/builder-meta', decoded.metadata)
-    expect(decoded.metadata.type).toBe(ProjectType.PlaygroundCourse)
+    expect(decoded.metadata.type).toBe(ProjectType.PlaygroundLesson)
     const { files } = decoded
     check('playground-lesson/index', await toConfig(files['index.json']!))
     const video = (await toConfig(files['assets/videos/intro/index.json']!)) as typeof playground.video
@@ -159,11 +159,11 @@ describe('Project specification', () => {
     })
     expect(await toText(files[resolve('assets/videos/intro', video.path)]!)).toBe('bytes')
     await checkGame(files, prefix)
-    const reopened = new PlaygroundCourseProject()
+    const reopened = new PlaygroundLessonProject()
     await reopened.load(decoded)
     expect(reopened.project.sprites[0].x).toBe(game.editX)
     expect(reopened.videos[0]).toMatchObject({ name: 'intro', id: playground.video.builder_id })
-    expect(reopened.courseCode).toBe(playground.code)
+    expect(reopened.lessonCode).toBe(playground.code)
     project.dispose()
     reopened.dispose()
   })

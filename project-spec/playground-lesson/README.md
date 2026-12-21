@@ -15,7 +15,7 @@ Both files below are required at the lesson root.
 | Path                                 | Meaning                         |
 | ------------------------------------ | ------------------------------- |
 | [`index.json`](index.schema.json)    | Playground lesson configuration |
-| [`main_course.gox`](#main_coursegox) | Lesson source code              |
+| [`main_lesson.gox`](#main_lessongox) | Lesson source code              |
 
 ### [index.json](index.schema.json)
 
@@ -45,7 +45,7 @@ one directory tree.
 .
 ├── builder-meta.json
 ├── index.json
-├── main_course.gox
+├── main_lesson.gox
 └── exercise/
     ├── builder-meta.json
     ├── main.spx
@@ -55,12 +55,12 @@ one directory tree.
 
 [Example: exercise/builder-meta.json](../tests/roundtrip.json#/playground/embeddedMetadata)
 
-### main_course.gox
+### main_lesson.gox
 
 This file contains the lesson program. It can reference the lesson’s
 [media resources](#media) by name.
 
-[Example: main_course.gox](../tests/roundtrip.json#/playground/code)
+[Example: main_lesson.gox](../tests/roundtrip.json#/playground/code)
 
 ### Media
 
