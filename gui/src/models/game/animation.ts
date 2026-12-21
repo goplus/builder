@@ -79,6 +79,9 @@ export class Animation extends Disposable {
   }
 
   costumes: Costume[]
+  hasCostumeName(name: string) {
+    return this.costumes.some((c) => c.name === name)
+  }
   // For now, detailed methods to manipulate costumes are not needed, we may implement them later
   setCostumes(
     costumes: Costume[],

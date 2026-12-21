@@ -46,8 +46,15 @@ const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(editorCtx
 })
 
 const addFromAssetLibrary = useAddAssetFromLibrary()
-const handleAddFromAssetLibrary = useMessageHandle(() => addFromAssetLibrary(editorCtx.project, AssetType.Sprite), {
-  en: 'Failed to add sprite from asset library',
-  zh: '从素材库添加失败'
-})
+const handleAddFromAssetLibrary = useMessageHandle(
+  async () => {
+    const { models: sprites, generated } = await addFromAssetLibrary(editorCtx.project, AssetType.Sprite)
+    editorCtx.state.selectSprite(sprites[0].id)
+    if (generated) editorCtx.state.spriteState?.select('costumes')
+  },
+  {
+    en: 'Failed to add sprite from asset library',
+    zh: '从素材库添加失败'
+  }
+)
 </script>

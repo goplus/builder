@@ -1,11 +1,12 @@
 <template>
   <EditorItemDetail :name="animation.name" @rename="emit('rename')">
     <AnimationPlayer
+      :key="animation.id"
       :costumes="animation.costumes"
       :sound="sound"
       :sound-playback="animation.soundPlayback"
       :duration="animation.duration"
-      class="w-full flex-[1_1_0]"
+      class="mx-auto w-full max-w-160 flex-[1_1_0]"
     />
     <AnimationSettings :animation="animation" :sound-editable="soundEditable" />
   </EditorItemDetail>

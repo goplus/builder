@@ -598,11 +598,11 @@ describe('Project', () => {
     expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
     expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
 
-    // Atomic adoption: finish + addSprite + removeSpriteGen in one action
+    // Atomic adoption: finish + removeSpriteGen + addSprite in one action
     await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
       const sprite = await spriteGen.finish()
-      project.addSprite(sprite)
       project.removeSpriteGen(spriteGen.id)
+      project.addSprite(sprite)
     })
     expect(project.sprites.length).toBe(initialSpriteCount + 1)
     expect(project.sprites.at(-1)?.name).toBe('Hero')
