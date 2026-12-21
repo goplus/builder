@@ -22,6 +22,7 @@ export function useImageSelectorDisabled(): ComputedRef<boolean> {
 <script setup lang="ts">
 import { computed, provide, ref } from 'vue'
 import { useContentSize } from '@/utils/dom'
+import type { RadarNodeMeta } from '@/utils/radar'
 import type { File } from '@/models/common/file'
 import type { PhaseState } from '@/models/game/gen/common'
 
@@ -30,9 +31,13 @@ const props = withDefaults(
     state: PhaseState<File[]>
     selected: number | null
     disabled?: boolean
+    count?: number
+    radar?: RadarNodeMeta
   }>(),
   {
-    disabled: false
+    disabled: false,
+    count: 4,
+    radar: () => ({ name: 'image-selector', desc: 'Selector for choosing from generated images' })
   }
 )
 
@@ -63,22 +68,23 @@ function handleSelect(index: number) {
 </script>
 
 <template>
-  <div
-    v-if="state.status !== 'initial'"
-    ref="wrapperRef"
-    v-radar="{ name: 'image-selector', desc: 'Selector for choosing from generated images' }"
-    class="flex flex-col items-center gap-3"
-  >
+  <div v-if="state.status !== 'initial'" ref="wrapperRef" v-radar="radar" class="flex flex-col items-center gap-3">
     <ul class="m-0 list-none flex flex-nowrap items-center content-center justify-center gap-2 p-0">
       <template v-if="state.status === 'running'">
-        <template v-for="idx in 4" :key="idx">
+        <template v-for="idx in count" :key="idx">
           <slot name="loading-item" :index="idx"></slot>
         </template>
       </template>
       <GenStateFailed v-else-if="state.status === 'failed'" :state-failed="state"></GenStateFailed>
       <template v-else>
         <template v-for="(option, idx) in state.result ?? []" :key="idx">
-          <slot name="item" :file="option" :active="selected === idx" :on-click="() => handleSelect(idx)"></slot>
+          <slot
+            name="item"
+            :file="option"
+            :index="idx"
+            :active="selected === idx"
+            :on-click="() => handleSelect(idx)"
+          ></slot>
         </template>
       </template>
     </ul>

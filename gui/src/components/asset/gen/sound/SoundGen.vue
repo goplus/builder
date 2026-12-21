@@ -29,16 +29,18 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { stopCurrentPlayer } from '@/utils/player-registry'
+import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
 import { soundCandidateCount, type SoundGen } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
-import { UIButton, UIIcon } from '@/components/ui'
+import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
 import GenStateFailed from '../common/GenStateFailed.vue'
+import ImageSelector from '../common/ImageSelector.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import SettingsInput from '../common/SettingsInput.vue'
 import { humanizeTimeLeft } from '../common/time-left'
@@ -71,6 +73,7 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const { t } = i18n
+const ensureSignedIn = useEnsureSignedIn()
 
 const settingsInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
 
@@ -159,10 +162,10 @@ const inputPlaceholder = computed(() =>
       })
 )
 
-async function handleSelectMode(nextMode: SoundGenMode) {
-  if (isBusyAdopting.value || activeGenerating.value || props.gen.mode === nextMode) return
+async function handleSelectMode(nextMode: string) {
+  if (activeInputDisabled.value || props.gen.mode === nextMode) return
   stopCurrentPlayer()
-  props.gen.setMode(nextMode)
+  props.gen.setMode(nextMode as SoundGenMode)
   // Wait for the switched mode's controls to update before restoring focus to the textarea.
   await nextTick()
   focusInput()
@@ -179,6 +182,8 @@ function handleUpdateDescription(nextValue: string) {
 const handleEnrich = useMessageHandle(
   async () => {
     if (soundSubmitDisabled.value) return
+    await ensureSignedIn()
+    if (soundSubmitDisabled.value) return
     await props.gen.enrichSound(props.project, i18n.lang.value)
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
@@ -186,6 +191,8 @@ const handleEnrich = useMessageHandle(
 
 const generateSound = useMessageHandle(
   async () => {
+    if (soundSubmitDisabled.value) return
+    await ensureSignedIn()
     if (soundSubmitDisabled.value) return
     stopCurrentPlayer()
     try {
@@ -201,6 +208,8 @@ const generateSound = useMessageHandle(
 
 const generateSpeech = useMessageHandle(
   async () => {
+    if (speechSubmitDisabled.value) return
+    await ensureSignedIn()
     if (speechSubmitDisabled.value) return
     stopCurrentPlayer()
     try {
@@ -234,31 +243,26 @@ defineExpose({
   >
     <LayoutWithPreview :has-preview="false">
       <div class="flex flex-col items-center gap-3">
-        <div
+        <UIButtonGroup
           v-radar="{ name: 'sound-gen-mode', desc: 'Switch between Sound & Music and Voiceover generation modes' }"
-          role="tablist"
-          class="inline-flex items-center gap-1 rounded-lg bg-grey-300 p-1 select-none"
+          variant="secondary"
+          type="text"
+          :value="gen.mode"
+          :inert="activeInputDisabled"
+          :class="['h-10 items-center p-1 select-none', activeInputDisabled && 'opacity-60']"
+          @update:value="handleSelectMode"
         >
-          <button
+          <UIButtonGroupItem
             v-for="tab in MODE_TABS"
             :key="tab.value"
             v-radar="tab.radar"
-            type="button"
-            role="tab"
-            :aria-selected="gen.mode === tab.value"
-            :disabled="isBusyAdopting || activeGenerating"
-            class="h-8 flex items-center gap-1.5 rounded-md border-none px-4 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60"
-            :class="
-              gen.mode === tab.value
-                ? 'bg-grey-100 text-grey-1000 shadow-control cursor-default'
-                : 'bg-transparent text-grey-800 hover:text-grey-1000 cursor-pointer'
-            "
-            @click="handleSelectMode(tab.value)"
+            :value="tab.value"
+            class="h-8 gap-1.5 px-4 text-sm font-medium"
           >
             <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
             <span>{{ $t(tab.label) }}</span>
-          </button>
-        </div>
+          </UIButtonGroupItem>
+        </UIButtonGroup>
 
         <SettingsInput
           ref="settingsInputRef"
@@ -397,49 +401,44 @@ defineExpose({
           </template>
         </section>
 
-        <section
-          v-else-if="!isSpeechMode && gen.soundGenState.status !== 'initial'"
-          v-radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
-          class="flex flex-col items-center gap-3"
+        <ImageSelector
+          v-else-if="!isSpeechMode"
+          :state="gen.soundGenState"
+          :selected="gen.soundIndex"
+          :disabled="isBusyAdopting"
+          :count="soundCandidateCount"
+          :radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
+          @select="gen.setSoundIndex($event)"
         >
-          <GenStateFailed v-if="gen.soundGenState.status === 'failed'" :state-failed="gen.soundGenState" />
-          <template v-else>
-            <ul class="m-0 flex list-none flex-nowrap items-center content-center justify-center gap-2 p-0">
-              <template v-if="gen.soundGenState.status === 'running'">
-                <li v-for="idx in soundCandidateCount" :key="`loading-${idx}`">
-                  <SoundTakeCard loading :selectable="false" />
-                </li>
-              </template>
-              <template v-else>
-                <li v-for="(file, index) in gen.soundFiles" :key="`sound-${index}`">
-                  <SoundTakeCard
-                    :name="gen.getSoundTakeName(index, defaultSoundName)"
-                    :file="file"
-                    :active="gen.soundIndex === index"
-                    :disabled="isBusyAdopting"
-                    @select="gen.setSoundIndex(index)"
-                  />
-                </li>
-              </template>
-            </ul>
-            <p class="text-center text-xs text-hint-2">
-              <span v-if="gen.soundGenState.status === 'running'" role="status">
-                {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
-                <template v-if="gen.soundGenState.timeLeft != null">
-                  {{ ' ' }}{{ $t(humanizeTimeLeft(gen.soundGenState.timeLeft)) }}
-                </template>
-              </span>
-              <template v-else>
-                {{
-                  $t({
-                    zh: '选择你最喜欢的一个声音，或者重新生成。',
-                    en: 'Select the sound you like the most, or generate new ones.'
-                  })
-                }}
-              </template>
-            </p>
+          <template #loading-item>
+            <SoundTakeCard loading :selectable="false" />
           </template>
-        </section>
+          <template #item="{ file, index, active, onClick }">
+            <SoundTakeCard
+              :name="gen.getSoundTakeName(index, defaultSoundName)"
+              :file="file"
+              :active="active"
+              :disabled="isBusyAdopting"
+              @select="onClick"
+            />
+          </template>
+          <template #tip>
+            <span v-if="gen.soundGenState.status === 'running'" role="status">
+              {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
+              <template v-if="gen.soundGenState.timeLeft != null">
+                {{ ' ' }}{{ $t(humanizeTimeLeft(gen.soundGenState.timeLeft)) }}
+              </template>
+            </span>
+            <template v-else-if="gen.soundGenState.status === 'finished'">
+              {{
+                $t({
+                  zh: '选择你最喜欢的一个声音，或者重新生成。',
+                  en: 'Select the sound you like the most, or generate new ones.'
+                })
+              }}
+            </template>
+          </template>
+        </ImageSelector>
       </div>
     </LayoutWithPreview>
 

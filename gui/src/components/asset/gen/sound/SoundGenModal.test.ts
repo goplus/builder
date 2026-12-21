@@ -1,5 +1,5 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, provide, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put before `@/apis/aigc` imports so the mock is registered first
 import { initDayjs } from '@/setup/dayjs'
@@ -8,6 +8,7 @@ import { createRadar } from '@/utils/radar'
 import { registerPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
+import { dropdownCtrlKey } from '@/components/ui/UIDropdown.vue'
 import SoundGenModal from './SoundGenModal.vue'
 import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
 
@@ -18,6 +19,11 @@ const mockConfirm = vi.fn()
 const mockMessageError = vi.fn()
 const mockListAssets = vi.fn()
 const mockAsset2Sound = vi.fn()
+const mockEnsureSignedIn = vi.fn()
+
+vi.mock('@/utils/user', () => ({
+  useEnsureSignedIn: () => mockEnsureSignedIn
+}))
 
 vi.mock('@lottiefiles/dotlottie-vue', () => ({
   DotLottieVue: defineComponent({ render: () => null })
@@ -96,6 +102,9 @@ vi.mock('@/components/ui', async (importOriginal) => {
       props: { visible: Boolean, disabled: Boolean },
       emits: ['update:visible'],
       setup(props, { slots, emit }) {
+        provide(dropdownCtrlKey, {
+          setVisible: (visible: boolean) => emit('update:visible', visible)
+        })
         return () =>
           h('div', { 'data-test': 'ui-dropdown', 'data-open': String(props.visible) }, [
             h(
@@ -109,6 +118,31 @@ vi.mock('@/components/ui', async (importOriginal) => {
               slots.trigger?.()
             ),
             props.visible ? h('div', { 'data-test': 'dropdown-panel' }, slots.default?.()) : null
+          ])
+      }
+    }),
+    UIDropdownWithTooltip: defineComponent({
+      props: { disabled: Boolean },
+      setup(props, { slots }) {
+        const open = ref(false)
+        provide(dropdownCtrlKey, {
+          setVisible: (visible: boolean) => {
+            open.value = visible
+          }
+        })
+        return () =>
+          h('div', { 'data-test': 'ui-dropdown', 'data-open': String(open.value) }, [
+            h(
+              'div',
+              {
+                'data-test': 'dropdown-trigger-wrap',
+                onClick: () => {
+                  if (!props.disabled) open.value = !open.value
+                }
+              },
+              slots.trigger?.({ dropdownVisible: open.value })
+            ),
+            open.value ? h('div', { 'data-test': 'dropdown-panel' }, slots['dropdown-content']?.()) : null
           ])
       }
     }),
@@ -158,6 +192,14 @@ function findButtonByText(wrapper: ReturnType<typeof mountModal>['wrapper'], tex
   return wrapper.findAll('button').find((btn) => btn.text().trim() === text)
 }
 
+function findModeTabs(wrapper: ReturnType<typeof mountModal>['wrapper']) {
+  const buttons = wrapper.findAll('[role="button"]')
+  const soundTab = buttons.find((el) => el.text().includes('音效 / 音乐'))
+  const speechTab = buttons.find((el) => el.text().includes('角色配音'))
+  if (soundTab == null || speechTab == null) throw new Error('Mode tabs not found')
+  return [soundTab, speechTab] as const
+}
+
 describe('SoundGenModal', () => {
   beforeEach(() => {
     aigcMock.reset()
@@ -165,6 +207,7 @@ describe('SoundGenModal', () => {
     mockMessageError.mockReset()
     mockListAssets.mockReset().mockResolvedValue({ data: [], total: 0 })
     mockAsset2Sound.mockReset()
+    mockEnsureSignedIn.mockReset().mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -229,7 +272,8 @@ describe('SoundGenModal', () => {
   it('synthesizes speech voiceover without rendering a selection checkmark on the card', async () => {
     const { wrapper, onResolved } = mountModal()
 
-    await wrapper.findAll('[role="tab"]')[1].trigger('click')
+    const [, speechTab] = findModeTabs(wrapper)
+    await speechTab.trigger('click')
     await flushPromises()
 
     await wrapper.find('textarea').setValue('大家好，欢迎来到游戏！')
@@ -252,12 +296,54 @@ describe('SoundGenModal', () => {
     expect(sound.name).toBe('大家好 温柔女声')
   })
 
+  it('requires sign-in before enriching or generating sounds and voiceovers', async () => {
+    const { wrapper } = mountModal()
+    mockEnsureSignedIn.mockRejectedValueOnce(new Cancelled())
+
+    await wrapper.find('textarea').setValue('跳跃音效')
+    await findButtonByText(wrapper, '生成')!.trigger('click')
+    await flushPromises()
+
+    expect(mockEnsureSignedIn).toHaveBeenCalledTimes(1)
+    expect(aigcMock.enrichSoundSettings).not.toHaveBeenCalled()
+    expect(mockMessageError).not.toHaveBeenCalled()
+
+    const [, speechTab] = findModeTabs(wrapper)
+    await speechTab.trigger('click')
+    await flushPromises()
+
+    mockEnsureSignedIn.mockRejectedValueOnce(new Cancelled())
+    await wrapper.find('textarea').setValue('测试台词')
+    await findButtonByText(wrapper, '生成')!.trigger('click')
+    await flushPromises()
+
+    expect(mockEnsureSignedIn).toHaveBeenCalledTimes(2)
+    expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
+    expect(mockMessageError).not.toHaveBeenCalled()
+  })
+
+  it('selects sound options via UIMenuItem and closes the dropdown automatically', async () => {
+    const { wrapper } = mountModal()
+    const dropdown = wrapper.findAll('[data-test="ui-dropdown"]')[0]
+    expect(dropdown.attributes('data-open')).toBe('false')
+
+    await dropdown.find('[data-test="dropdown-trigger-wrap"]').trigger('click')
+    expect(dropdown.attributes('data-open')).toBe('true')
+
+    const effectOption = dropdown.findAll('.ui-menu-item').find((el) => el.text().includes('音效'))
+    expect(effectOption).toBeDefined()
+    await effectOption!.trigger('click')
+
+    expect(dropdown.attributes('data-open')).toBe('false')
+    expect(dropdown.find('button').text()).toContain('音效')
+  })
+
   it('stops active audio on tab switch without confirmation and preserves completed outputs', async () => {
     const { wrapper } = mountModal()
     const stopSpy = vi.fn()
     const player = registerPlayer(stopSpy)
 
-    const [soundTab, speechTab] = wrapper.findAll('[role="tab"]')
+    const [soundTab, speechTab] = findModeTabs(wrapper)
     await speechTab.trigger('click')
     await flushPromises()
 
@@ -271,13 +357,13 @@ describe('SoundGenModal', () => {
 
     expect(stopSpy).toHaveBeenCalledTimes(1)
     expect(mockConfirm).not.toHaveBeenCalled()
-    expect(soundTab.attributes('aria-selected')).toBe('true')
+    expect(soundTab.attributes('aria-pressed')).toBe('true')
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
 
     // Returning to speech tab keeps the previously generated voiceover intact.
     await speechTab.trigger('click')
     await flushPromises()
-    expect(speechTab.attributes('aria-selected')).toBe('true')
+    expect(speechTab.attributes('aria-pressed')).toBe('true')
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(1)
   })
 
