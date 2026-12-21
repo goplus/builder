@@ -29,7 +29,9 @@ const { FakeEditorState } = vi.hoisted(() => ({
 vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
   useCreateGameEditorState: vi.fn(
-    () => (project: GameProject, history: History) => new FakeEditorState(project, history)
+    () =>
+      (project: GameProject, { history }: { history: History }) =>
+        new FakeEditorState(project, history)
   )
 }))
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))

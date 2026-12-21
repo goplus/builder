@@ -41,7 +41,7 @@ const editorCtx = useEditorCtx()
 // Requires `props.gen` to be persisted in `props.project.spriteGens` so the parent genState keeps its tasks active.
 const createEditorState = useCreateGameEditorState(localCache)
 const editorStateInGen = useComputedDisposable(() =>
-  createEditorState(props.gen.previewProject, undefined, editorCtx.state.genState)
+  createEditorState(props.gen.previewProject, { genState: editorCtx.state.genState })
 )
 const editorCtxInGen = computedShallowReactive(() => ({
   project: props.gen.previewProject,

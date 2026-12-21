@@ -66,7 +66,7 @@ const stateQuery = useQueryV2({
     await nextTick()
     signal.throwIfAborted()
     retainedPath.value = props.active ? props.router.currentPath.value : []
-    const state = createEditorState(project, props.history)
+    const state = createEditorState(project, { history: props.history })
     // The old editor UI may still reference this state during its unmount.
     signal.addEventListener('abort', () => queuePostFlushCb(() => state.dispose()), { once: true })
     state.editing.startEditing()

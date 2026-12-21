@@ -360,7 +360,10 @@ export class EditorState extends Disposable {
 
 export function useCreateGameEditorState(localCache?: ILocalCache) {
   const createEditing = useCreateEditing(localCache)
-  return (project: GameProject, history = new History(project), genState?: GenState) => {
+  return (
+    project: GameProject,
+    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
+  ) => {
     const editing = createEditing(project)
     const state = new EditorState(project, editing, history, genState)
     state.addDisposable(editing)
