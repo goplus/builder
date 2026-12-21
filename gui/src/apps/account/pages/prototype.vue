@@ -354,10 +354,10 @@ function resetDemo() {
               <UIFormItem label="账号" path="username"
                 ><UITextInput v-model:value="creationForm.value.username" color="white" size="large"
               /></UIFormItem>
-              <UIFormItem label="名字" path="displayName" class="[&+&]:mt-4"
+              <UIFormItem label="名字" path="displayName" class="mt-2!"
                 ><UITextInput v-model:value="creationForm.value.displayName" color="white" size="large"
               /></UIFormItem>
-              <div class="mt-4">
+              <div class="mt-2">
                 <div class="mb-2 text-hint-1">头像</div>
                 <UIRadioGroup v-model:value="avatarChoice" class="flex flex-wrap gap-4">
                   <UIRadio value="provider"
