@@ -13,7 +13,7 @@ An **overlay** displays content above the surrounding UI. Choose a component by 
 ### Naming a component or API
 
 - **Modal** describes the interaction shared by dialogs and drawers. Use `Modal` for their shared APIs (`useModal()`, `ModalOptions`), controls (`UIModalClose`, `UIModalMask`) and behavior (`useModalAutoFocus`, `useModalEscape`). Keep surface-specific types with their component, such as `ModalDialogSize` and `ModalDrawerSize`.
-- **Dialog** and **Drawer** describe the surface. For a specialized component in this library, put its purpose before the surface name. For example, `UIFormDialog` wraps `UIModalDialog` with a title bar and padded body suitable for forms. It leaves validation and submission to the caller. `UISearchableDialog` provides a header slot for search.
+- **Dialog** and **Drawer** describe the surface. For a specialized component in this library, put its purpose before the surface name. For example, `UIFormDialog` wraps `UIModalDialog` with a title bar and padded body suitable for forms. It leaves validation and submission to the caller. `UISearchableDialog` renders the `input` slot for a search field between the title and the close button in the header.
 - **Message** alone means transient feedback. `UIMessageDialog` is a modal dialog with a status icon, title and content. `UIConfirmDialog` adds confirmation actions to that layout. Use `useConfirmDialog()` when cancellation should reject the promise or `useConfirmDialogWithResult()` for a boolean result.
 - Use **Overlay** for APIs shared across categories, such as the overlay container and `OverlayStack`. Use **Popup** for trigger or positioning behavior specific to popups.
 
@@ -27,7 +27,9 @@ An **overlay** displays content above the surrounding UI. Choose a component by 
 | Interaction order | Popup and modal surfaces call `useOverlayRegistration()` once. Wrappers such as `UIFormDialog` reuse the underlying surface’s registration. Among open entries, the most recently registered one is topmost. Use `isTopmost` to coordinate interactions such as Escape. The stack does not set CSS z-index. |
 | Event targets     | Bind the registration’s `rootAttrs` to the content surface. `isInOverlay(event.target)` checks for the nearest `data-ui-overlay-root` marker, including on the target itself. Triggers and backdrops do not receive the content marker.                                                                     |
 
-Dialogs, drawers and messages use `useOverlayContainer()`. Popups use `usePopupContainer()`. For example, a dialog provides its own surface as the popup target. If a nested component provides a new overlay container, popups in that subtree mount there.
+Dialogs, drawers and messages use `useOverlayContainer()`. Popups use `usePopupContainer()`. For example, a dialog provides its own surface as the popup target. If a component inside the dialog calls `provideOverlayContainer()`, its descendants use the new target for popups, dialogs, drawers and messages unless a closer provider overrides it.
+
+For `useModal()` and `useMessage()`, the location of `UIModalProvider` and `UIMessageProvider` determines which container applies. For example, if `UIMessageProvider` sits outside the nested subtree, calling `useMessage()` inside that subtree still displays messages in the outer container.
 
 A transient message shares the overlay mounting target but has no stack entry or marker. Showing a message over a dialog leaves the dialog in control of Escape. `isInOverlay()` returns `false` for the message.
 
