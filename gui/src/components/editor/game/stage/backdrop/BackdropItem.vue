@@ -59,14 +59,14 @@ const { fn: handleDuplicate } = useMessageHandle(
   }
 )
 
-const loading = computed(() => editorCtx.state.genState.isEditBusy('backdrop', props.backdrop.id))
+const loading = computed(() => editorCtx.state.genState.isEditBusy(props.backdrop))
 
 const handleRemove = useMessageHandle(
   async () => {
     const name = props.backdrop.name
     const action = { name: { en: `Remove backdrop ${name}`, zh: `删除背景 ${name}` } }
     await editorCtx.state.history.doAction(action, () => {
-      void editorCtx.state.genState.cancelEdit('backdrop', props.backdrop.id)
+      void editorCtx.state.genState.cancelEdit(props.backdrop)
       stageRef.value.removeBackdrop(props.backdrop.id)
     })
   },

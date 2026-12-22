@@ -42,10 +42,10 @@
     </template>
     <template #detail>
       <SpriteContentGenDetail v-if="state.selectedGen != null" :key="state.selectedGen.id" :gen="state.selectedGen" />
-      <CostumeDetail
+      <ImageEditWorkspace
         v-else-if="state.selected != null"
-        :costume="state.selected"
-        :sprite="sprite"
+        :key="state.selected.id"
+        :target="state.selected"
         @rename="handleRename(state.selected)"
       />
     </template>
@@ -138,7 +138,7 @@ import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } fro
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
-import CostumeDetail from './CostumeDetail.vue'
+import ImageEditWorkspace from '../common/image-edit/ImageEditWorkspace.vue'
 import CostumeItem from './CostumeItem.vue'
 import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 

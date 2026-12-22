@@ -6,12 +6,12 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { toText, type Files, fromText } from '../common/file'
+import { toText, type Files, fromText, fromConfig, toConfig } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
 import { BackdropGen } from './gen/backdrop-gen'
-import { backdropEditsConfigPath, ImageEdit } from './gen/image-edit'
+import { backdropEditsConfigPath, exportImageEdits, loadImageEdits, type RawImageEditConfig } from './gen/image-edit'
 import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
 
 export type StageInits = {
@@ -146,7 +146,6 @@ export class Stage extends Disposable {
 
     const [removedBackdrop] = this.backdrops.splice(idx, 1)
     removedBackdrop.setStage(null)
-    this.removeBackdropEdit(id)
 
     // Maintain current backdrop's index if possible
     if (this.backdropIndex === idx) {
@@ -199,21 +198,6 @@ export class Stage extends Disposable {
     if (idx === -1) throw new Error(`backdrop gen ${id} not found`)
     const [gen] = this.backdropGens.splice(idx, 1)
     gen.dispose()
-  }
-
-  /** Ongoing in-place AI edit drafts for backdrops in this stage. */
-  backdropEdits: ImageEdit[]
-  getBackdropEdit(backdropId: string): ImageEdit | null {
-    return this.backdropEdits.find((e) => e.targetId === backdropId) ?? null
-  }
-  setBackdropEdit(edit: ImageEdit) {
-    const idx = this.backdropEdits.findIndex((e) => e.targetId === edit.targetId)
-    if (idx === -1) this.backdropEdits.push(edit)
-    else this.backdropEdits.splice(idx, 1, edit)
-  }
-  removeBackdropEdit(backdropId: string) {
-    const idx = this.backdropEdits.findIndex((e) => e.targetId === backdropId)
-    if (idx !== -1) this.backdropEdits.splice(idx, 1)
   }
 
   widgets: Widget[]
@@ -351,12 +335,10 @@ export class Stage extends Disposable {
     this.backdrops = []
     this.backdropIndex = inits?.backdropIndex ?? 0
     this.backdropGens = []
-    this.backdropEdits = []
     this.widgets = []
     this.widgetsZorder = []
     this.addDisposer(() => {
       this.backdropGens.splice(0).forEach((g) => g.dispose())
-      this.backdropEdits.splice(0)
       this.widgets.splice(0).forEach((w) => w.dispose())
       this.widgetsZorder = []
     })
@@ -410,11 +392,10 @@ export class Stage extends Disposable {
     for (const gen of backdropGens) {
       stage.addBackdropGen(gen, true)
     }
-    const backdropEdits = await ImageEdit.loadAll(files, backdropEditsConfigPath)
-    for (const edit of backdropEdits) {
-      if (stage.backdrops.some((b) => b.id === edit.targetId)) {
-        stage.setBackdropEdit(edit)
-      }
+    const backdropEditsFile = files[backdropEditsConfigPath]
+    if (backdropEditsFile != null) {
+      const { edits } = (await toConfig(backdropEditsFile)) as { edits: RawImageEditConfig[] }
+      loadImageEdits(stage.backdrops, edits)
     }
     const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
     for (const widget of widgets) {
@@ -461,7 +442,8 @@ export class Stage extends Disposable {
       for (const gen of this.backdropGens) {
         Object.assign(files, gen.export())
       }
-      Object.assign(files, ImageEdit.exportAll(this.backdropEdits, backdropEditsConfigPath))
+      const edits = exportImageEdits(this.backdrops)
+      if (edits.length > 0) files[backdropEditsConfigPath] = fromConfig(filename(backdropEditsConfigPath), { edits })
     }
     return [config, files]
   }

@@ -12,6 +12,7 @@ import { Costume } from '@/models/game/costume'
 import { mockSaveFile } from '@/models/game/gen/test-helpers'
 import { Sprite } from '@/models/game/sprite'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import ImageEditComments from '@/components/editor/game/common/image-edit/ImageEditComments.vue'
 
 const api = setupAigcMock()
 
@@ -43,7 +44,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     })
   })
 
-  it('edits a costume through multiple versions, navigates to Original, applies with size preservation, and supports Undo', async () => {
+  it('edits a costume through multiple versions, applies one with size preserved, and supports Undo', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
 
@@ -69,20 +70,13 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await wrapper.get('[aria-label="Edit costume submit"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 2'))
 
-    // Navigate Version 2 -> Version 1 -> Original -> Version 1
     await wrapper.get('[aria-label="Previous version"]').trigger('click')
     expect(wrapper.text()).toContain('Version 1')
-    await wrapper.get('[aria-label="Previous version"]').trigger('click')
-    expect(wrapper.text()).toContain('Original')
-    expect((wrapper.get('[aria-label="Apply edit"]').element as HTMLButtonElement).disabled).toBe(true)
-
-    await wrapper.get('[aria-label="Next version"]').trigger('click')
-    expect(wrapper.text()).toContain('Version 1')
-    expect((wrapper.get('[aria-label="Apply edit"]').element as HTMLButtonElement).disabled).toBe(false)
+    expect((wrapper.get('[aria-label="Previous version"]').element as HTMLButtonElement).disabled).toBe(true)
 
     // Apply Version 1
     await wrapper.get('[aria-label="Apply edit"]').trigger('click')
-    await vi.waitFor(() => expect(sprite.getCostumeEdit(costume.id)).toBeNull())
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
     expect(costume.img).not.toBe(originalImg)
     // Display size & pivot preserved from 100x100 -> 512x512
     expect(costume.bitmapResolution).toBeCloseTo(5.12)
@@ -125,7 +119,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
       expect(confirmBtn).toBeDefined()
       confirmBtn!.click()
     })
-    await vi.waitFor(() => expect(project.stage.getBackdropEdit(backdrop.id)).toBeNull())
+    await vi.waitFor(() => expect(backdrop.edit).toBeNull())
     expect(backdrop.img).toBe(originalImg)
 
     // Edit again and Apply
@@ -135,35 +129,103 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
 
     await wrapper.get('[aria-label="Apply edit"]').trigger('click')
-    await vi.waitFor(() => expect(project.stage.getBackdropEdit(backdrop.id)).toBeNull())
+    await vi.waitFor(() => expect(backdrop.edit).toBeNull())
     expect(backdrop.img).not.toBe(originalImg)
   })
 
-  it('shows failure state when generation fails and recovers cleanly via Back', async () => {
+  async function openCostume() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-
     const { project, state } = wrapper.getComponent(EditorContextProvider).props()
-    const sprite = Sprite.create('Cat', '')
-    const costume = new Costume('idle', makeSvg('cat.svg', 100, 100))
+    const sprite = Sprite.create('Owl', '')
+    const costume = new Costume('idle', makeSvg('owl.svg', 100, 100))
     sprite.addCostume(costume)
     project.addSprite(sprite)
     state.selectCostume(sprite.id, costume.id)
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Ai edit entry"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
+    const submit = async (instruction: string) => {
+      await wrapper.get('[aria-label="Costume edit instructions"] textarea').setValue(instruction)
+      await wrapper.get('[aria-label="Edit costume submit"]').trigger('click')
+    }
+    const renameCostume = () =>
+      state.history.doAction({ name: { en: 'Rename', zh: '重命名' } }, () => costume.setName('renamed'))
+    return { wrapper, state, costume, submit, renameCostume }
+  }
 
+  function gate() {
+    let open!: () => void
+    const opened = new Promise<void>((resolve) => (open = resolve))
+    return { open, opened }
+  }
+
+  it('keeps the draft when the user undoes while the edit task is being created', async () => {
+    const { wrapper, state, submit, renameCostume } = await openCostume()
+    await renameCostume()
+    const creation = gate()
+    const createTask = vi.mocked(api.createTask).getMockImplementation()!
+    vi.mocked(api.createTask).mockImplementationOnce(async (...args) => {
+      await creation.opened
+      return createTask(...args)
+    })
+
+    await submit('Add a hat')
+    await state.history.undo()
+    creation.open()
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+  })
+
+  it('does not drop the draft when the user undoes while it is being applied', async () => {
+    const { wrapper, state, costume, submit, renameCostume } = await openCostume()
+    await submit('Add a hat')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Apply edit"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    await renameCostume()
+    const measuring = gate()
+    const getSize = costume.getSize.bind(costume)
+    const getSizeSpy = vi.spyOn(costume, 'getSize').mockImplementationOnce(async () => {
+      await measuring.opened
+      return getSize()
+    })
+
+    await wrapper.get('[aria-label="Apply edit"]').trigger('click')
+    await vi.waitFor(() => expect(getSizeSpy).toHaveBeenCalled())
+    await state.history.undo()
+    measuring.open()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Version 1')
+  })
+
+  it('keeps point instructions when generation fails', async () => {
+    const { wrapper, submit } = await openCostume()
     api.registerTaskHandler(TaskType.EditCostume, async function* () {
       yield {
         type: TaskEventType.Failed,
         data: { error: { reason: TaskErrorReason.GenerationFailed, message: 'generation error' } }
       }
     })
+    wrapper
+      .getComponent(ImageEditComments)
+      .vm.$emit('update:comments', [{ id: 'c1', x: 0.5, y: 0.5, content: 'Wings' }])
 
-    await vi.waitFor(() => expect(wrapper.find('[aria-label="Ai edit entry"]').exists()).toBe(true))
-    await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
-    await wrapper.get('[aria-label="Costume edit instructions"] textarea').setValue('Add wings')
-    await wrapper.get('[aria-label="Edit costume submit"]').trigger('click')
+    await submit('Add wings')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Generation failed'))
 
+    expect(wrapper.text()).toContain('1 local edit')
+  })
+
+  it('shows the failure when the edit cannot start and returns via Back', async () => {
+    const { wrapper, submit } = await openCostume()
+    vi.mocked(api.createTask).mockRejectedValueOnce(new Error('backend unavailable'))
+
+    await submit('Add wings')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Generation failed'))
     await wrapper.get('[aria-label="Previous version"]').trigger('click')
-    expect(wrapper.text()).toContain('Original')
+
+    expect(wrapper.find('[aria-label="Previous version"]').exists()).toBe(false)
   })
 })

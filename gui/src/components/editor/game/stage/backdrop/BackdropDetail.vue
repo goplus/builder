@@ -16,5 +16,5 @@ const handleRename = useMessageHandle(() => renameBackdrop(props.backdrop), {
 </script>
 
 <template>
-  <ImageEditWorkspace resource-type="backdrop" :target="backdrop" @rename="handleRename" />
+  <ImageEditWorkspace :key="backdrop.id" :target="backdrop" @rename="handleRename" />
 </template>

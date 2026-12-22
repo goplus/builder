@@ -8,6 +8,7 @@ import { getBackdropName, validateBackdropName } from './common/asset-name'
 import type { AssetMetadata } from './common/asset'
 import type { Pivot } from './costume'
 import type { Stage } from './stage'
+import type { ImageEdit } from './gen/image-edit'
 
 export type BackdropInits = {
   id?: string
@@ -84,6 +85,12 @@ export class Backdrop {
   bitmapResolution: number
   setBitmapResolution(bitmapResolution: number) {
     this.bitmapResolution = bitmapResolution
+  }
+
+  /** Unapplied AI edit drafts. Not copied by `clone()` nor part of the exported backdrop. */
+  edit: ImageEdit | null = null
+  setEdit(edit: ImageEdit | null) {
+    this.edit = edit
   }
 
   async getRawSize() {

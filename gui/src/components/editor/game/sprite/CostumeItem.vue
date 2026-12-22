@@ -62,7 +62,7 @@ const { fn: handleDuplicate } = useMessageHandle(
   }
 )
 
-const loading = computed(() => editorCtx.state.genState.isEditBusy('costume', props.costume.id))
+const loading = computed(() => editorCtx.state.genState.isEditBusy(props.costume))
 
 const handleRemove = useMessageHandle(
   async () => {
@@ -70,7 +70,7 @@ const handleRemove = useMessageHandle(
     const action = { name: { en: `Remove costume ${name}`, zh: `删除造型 ${name}` } }
     await editorCtx.state.history.doAction(action, () => {
       if (parent.value instanceof Sprite) {
-        void editorCtx.state.genState.cancelEdit('costume', props.costume.id)
+        void editorCtx.state.genState.cancelEdit(props.costume)
         parent.value.removeCostume(props.costume.id)
         return
       }

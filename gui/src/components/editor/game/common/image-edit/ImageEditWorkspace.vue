@@ -1,45 +1,33 @@
 <script lang="ts">
-import { isSvgMimeType } from '@/utils/file'
 import { adaptImg } from '@/utils/spx'
 import { getImageSize, type File } from '@/models/common/file'
 import { Backdrop } from '@/models/game/backdrop'
-import { Costume } from '@/models/game/costume'
+import type { Costume } from '@/models/game/costume'
 
-/**
- * Adapts the edited image and computes updated resolution & pivot so the costume or backdrop
- * preserves its display size and alignment on stage.
- */
-export async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
-  const adaptedImg = await adaptImg(image)
-  const [sourceSize, rawSize] = await Promise.all([target.getSize(), getImageSize(adaptedImg)])
-  if (sourceSize.width <= 0 || sourceSize.height <= 0 || rawSize.width <= 0 || rawSize.height <= 0) {
-    const bitmapResolution = isSvgMimeType(adaptedImg.type) ? 1 : 2
-    return {
-      img: adaptedImg,
-      bitmapResolution,
-      pivot: {
-        x: rawSize.width / bitmapResolution / 2,
-        y: rawSize.height / bitmapResolution / 2
-      }
-    }
+/** Adapts an edited image so the costume or backdrop keeps its display size and alignment on stage. */
+async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
+  const img = await adaptImg(image)
+  const [sourceSize, rawSize] = await Promise.all([target.getSize(), getImageSize(img)])
+  // A dimensionless SVG has no display size to keep, so treat the result like a newly added image.
+  if (sourceSize.width === 0 || sourceSize.height === 0) {
+    return { img, bitmapResolution: 2, pivot: { x: rawSize.width / 4, y: rawSize.height / 4 } }
   }
   const bitmapResolution = Math.max(rawSize.width / sourceSize.width, rawSize.height / sourceSize.height)
   const pivot = {
     x: (target.pivot.x / sourceSize.width) * (rawSize.width / bitmapResolution),
     y: (target.pivot.y / sourceSize.height) * (rawSize.height / bitmapResolution)
   }
-  return { img: adaptedImg, bitmapResolution, pivot }
+  return { img, bitmapResolution, pivot }
 }
 </script>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
+import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useEnsureSignedIn } from '@/utils/user'
-import type { ImageEditComment, ImageEditKind } from '@/models/game/gen/image-edit'
-import type { Sprite } from '@/models/game/sprite'
+import type { ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIButton, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import AssetName from '@/components/asset/AssetName.vue'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
@@ -48,16 +36,10 @@ import { useEditorCtx } from '../../EditorContextProvider.vue'
 import ImageEditComments from './ImageEditComments.vue'
 import ImageEditInput from './ImageEditInput.vue'
 
-const props = withDefaults(
-  defineProps<{
-    resourceType: ImageEditKind
-    target: Costume | Backdrop
-    sprite?: Sprite | null
-  }>(),
-  {
-    sprite: null
-  }
-)
+/** The parent keys this component by target id, so all local state belongs to one costume or backdrop. */
+const props = defineProps<{
+  target: Costume | Backdrop
+}>()
 
 const emit = defineEmits<{
   rename: []
@@ -69,6 +51,30 @@ const confirm = useConfirmDialog()
 const message = useMessage()
 const ensureSignedIn = useEnsureSignedIn()
 
+const kind = props.target instanceof Backdrop ? 'backdrop' : 'costume'
+const copy =
+  kind === 'backdrop'
+    ? {
+        editing: { en: 'Editing backdrop...', zh: '正在修改背景...' },
+        saving: { en: 'Saving backdrop...', zh: '正在保存背景...' },
+        applied: { en: 'Backdrop applied', zh: '背景已采用' },
+        editFailed: { en: 'Failed to edit backdrop', zh: '修改背景失败' },
+        applyFailed: { en: 'Failed to apply backdrop', zh: '采用背景失败' },
+        editAction: (name: string) => ({ en: `Edit backdrop ${name}`, zh: `修改背景 ${name}` }),
+        applyAction: (name: string) => ({ en: `Apply backdrop edit ${name}`, zh: `采用背景修改 ${name}` }),
+        discardAction: (name: string) => ({ en: `Discard backdrop edit ${name}`, zh: `放弃背景修改 ${name}` })
+      }
+    : {
+        editing: { en: 'Editing costume...', zh: '正在修改造型...' },
+        saving: { en: 'Saving costume...', zh: '正在保存造型...' },
+        applied: { en: 'Costume applied', zh: '造型已采用' },
+        editFailed: { en: 'Failed to edit costume', zh: '修改造型失败' },
+        applyFailed: { en: 'Failed to apply costume', zh: '采用造型失败' },
+        editAction: (name: string) => ({ en: `Edit costume ${name}`, zh: `修改造型 ${name}` }),
+        applyAction: (name: string) => ({ en: `Apply costume edit ${name}`, zh: `采用造型修改 ${name}` }),
+        discardAction: (name: string) => ({ en: `Discard costume edit ${name}`, zh: `放弃造型修改 ${name}` })
+      }
+
 const commentsOverlayRef = ref<InstanceType<typeof ImageEditComments> | null>(null)
 const instruction = ref('')
 const comments = ref<ImageEditComment[]>([])
@@ -76,93 +82,61 @@ const commenting = ref(false)
 const expanded = ref(false)
 const applying = ref(false)
 
-const edit = computed(() =>
-  props.resourceType === 'costume'
-    ? props.sprite?.getCostumeEdit(props.target.id) ?? null
-    : editorCtx.project.stage.getBackdropEdit(props.target.id)
-)
-
-const phase = computed(() => editorCtx.state.genState.getEditState(props.resourceType, props.target.id))
-const media = computed(() => editorCtx.state.genState.getEditMedia(props.resourceType, props.target.id))
+const edit = computed(() => props.target.edit)
+const phase = computed(() => editorCtx.state.genState.getEditState(props.target))
+const versionState = computed(() => editorCtx.state.genState.getEditVersionState(props.target))
+const media = computed(() => editorCtx.state.genState.getEditMedia(props.target))
 const generating = computed(() => phase.value.status === 'running')
 const failedPhase = computed(() => (phase.value.status === 'failed' ? phase.value : null))
-const busy = computed(() => generating.value || applying.value)
+// After a reload the viewed draft is probed first; until then neither it nor the original should show.
+const loadingDraft = computed(() => edit.value?.current != null && versionState.value.status === 'initial')
+const busy = computed(() => generating.value || applying.value || loadingDraft.value)
 
-const hasVersions = computed(() => (edit.value?.versions.length ?? 0) > 0)
-const canReview = computed(() => hasVersions.value || generating.value || failedPhase.value != null)
-const canGoPrevious = computed(() =>
-  editorCtx.state.genState.canGoPreviousEditVersion(props.resourceType, props.target.id)
-)
-const canGoNext = computed(() => editorCtx.state.genState.canGoNextEditVersion(props.resourceType, props.target.id))
-const canApply = computed(
-  () => !busy.value && edit.value != null && edit.value.versionIndex >= 0 && media.value != null
-)
+const canReview = computed(() => edit.value != null || generating.value || failedPhase.value != null)
+const canGoPrevious = computed(() => editorCtx.state.genState.canGoPreviousEditVersion(props.target))
+const canGoNext = computed(() => editorCtx.state.genState.canGoNextEditVersion(props.target))
+const canApply = computed(() => !busy.value && media.value != null)
 
-const displayImage = computed<File | null>(() => {
-  if (edit.value != null && edit.value.versionIndex >= 0) {
-    return media.value ?? props.target.img
-  }
-  return props.target.img
-})
-
+const displayImage = computed(() => (loadingDraft.value ? null : media.value ?? props.target.img))
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => displayImage.value)
 
 const versionLabel = computed(() => {
   if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
   if (generating.value) return { en: 'Generating...', zh: '生成中...' }
-  if (edit.value == null || edit.value.versionIndex < 0) return { en: 'Original', zh: '原版' }
-  return { en: `Version ${edit.value.versionIndex + 1}`, zh: `第 ${edit.value.versionIndex + 1} 版` }
+  const number = (edit.value?.index ?? 0) + 1
+  return { en: `Version ${number}`, zh: `第 ${number} 版` }
 })
 
 const backToPreviousVersion = computed(() => (canGoPrevious.value ? handlePreviousVersion : null))
 
+// The input mirrors the viewed draft. Point instructions come back only when its generation failed,
+// otherwise they are already part of the image.
 watch(
-  () => [props.resourceType, props.target.id] as const,
-  () => {
-    const currentEdit = edit.value
-    const currentVersion = currentEdit?.currentVersion ?? null
-    instruction.value = currentVersion?.instruction ?? ''
-    comments.value = []
-    commenting.value = false
-    expanded.value = canReview.value
+  [() => edit.value?.current?.taskId ?? null, () => versionState.value.status === 'failed'],
+  ([taskId, failed]) => {
+    const version = edit.value?.current ?? null
+    instruction.value = version?.instruction ?? ''
+    comments.value = failed && version != null ? version.comments.map((c) => ({ ...c })) : []
+    commenting.value = comments.value.length > 0
+    if (taskId == null) expanded.value = false
   },
   { immediate: true }
 )
 
-watch(canReview, (reviewing) => {
-  if (reviewing) expanded.value = true
-})
-
-function syncDraftToCurrentVersion() {
-  const currentEdit = edit.value
-  if (currentEdit == null) {
-    comments.value = []
-    commenting.value = false
-    return
-  }
-  if (currentEdit.versionIndex < 0) {
-    const first = currentEdit.versions[0] ?? null
-    instruction.value = first?.instruction ?? ''
-    comments.value = first != null ? first.comments.map((c) => ({ ...c })) : []
-    commenting.value = comments.value.length > 0
-    return
-  }
-  const currentVersion = currentEdit.currentVersion
-  instruction.value = currentVersion?.instruction ?? ''
-  comments.value = []
-  commenting.value = false
-}
+watch(
+  canReview,
+  (reviewing) => {
+    if (reviewing) expanded.value = true
+  },
+  { immediate: true }
+)
 
 function handlePreviousVersion() {
-  const prevIndex = edit.value?.versionIndex ?? -1
-  editorCtx.state.genState.previousEditVersion(props.resourceType, props.target.id)
-  if ((edit.value?.versionIndex ?? -1) !== prevIndex) syncDraftToCurrentVersion()
+  editorCtx.state.genState.previousEditVersion(props.target)
 }
 
 function handleNextVersion() {
-  const prevIndex = edit.value?.versionIndex ?? -1
-  editorCtx.state.genState.nextEditVersion(props.resourceType, props.target.id)
-  if ((edit.value?.versionIndex ?? -1) !== prevIndex) syncDraftToCurrentVersion()
+  editorCtx.state.genState.nextEditVersion(props.target)
 }
 
 function handleSelectComment(comment: ImageEditComment) {
@@ -170,78 +144,29 @@ function handleSelectComment(comment: ImageEditComment) {
   commentsOverlayRef.value?.open(comment)
 }
 
-function assertTargetActive(kind: ImageEditKind, targetId: string, spriteId: string | null) {
-  if (kind === 'backdrop') {
-    if (!editorCtx.project.stage.backdrops.some((b) => b.id === targetId)) {
-      throw new Cancelled('Backdrop removed')
-    }
-    return
-  }
-  const liveSprite = spriteId == null ? null : editorCtx.project.sprites.find((s) => s.id === spriteId)
-  if (liveSprite == null || !liveSprite.costumes.some((c) => c.id === targetId)) {
-    throw new Cancelled('Costume removed')
-  }
+/** Undo and redo replace model objects; skip the action rather than write to a detached one. */
+function assertStillCurrent(target: Costume | Backdrop) {
+  if (editorCtx.state.genState.findEditTarget(target.id) !== target) throw new Cancelled('edit target changed')
 }
 
 const handleSubmit = useMessageHandle(async () => {
-  const kind = props.resourceType
-  const target = props.target
-  const sprite = props.sprite
-  const spriteId = sprite?.id ?? null
-  const currentInstruction = instruction.value
-  const currentComments = comments.value.map((c) => ({ ...c }))
-  if (currentInstruction.trim() === '' && currentComments.length === 0) return
+  const input = { instruction: instruction.value, comments: comments.value.map((c) => ({ ...c })) }
+  if (input.instruction.trim() === '' && input.comments.length === 0) return
 
   await ensureSignedIn()
-  if (props.resourceType !== kind || props.target.id !== target.id) return
-
-  const action = {
-    name:
-      kind === 'backdrop'
-        ? { en: `Edit backdrop ${target.name}`, zh: `修改背景 ${target.name}` }
-        : { en: `Edit costume ${target.name}`, zh: `修改造型 ${target.name}` }
-  }
-  const runCommit = (commit: () => void) =>
-    editorCtx.state.history.doAction(action, commit, () => assertTargetActive(kind, target.id, spriteId))
-
+  const action = { name: copy.editAction(props.target.name) }
   try {
-    if (kind === 'costume') {
-      if (sprite == null || !(target instanceof Costume)) throw new Error('Costume and sprite expected')
-      await editorCtx.state.genState.startCostumeEdit(
-        sprite,
-        target,
-        { instruction: currentInstruction, comments: currentComments },
-        runCommit
-      )
-    } else {
-      if (!(target instanceof Backdrop)) throw new Error('Backdrop expected')
-      await editorCtx.state.genState.startBackdropEdit(
-        target,
-        { instruction: currentInstruction, comments: currentComments },
-        runCommit
-      )
-    }
-    if (props.target.id === target.id) {
-      comments.value = []
-      commenting.value = false
-    }
+    await editorCtx.state.genState.startEdit(props.target, input, (commit, validate) =>
+      editorCtx.state.history.doAction(action, commit, validate)
+    )
   } catch (err) {
     // `failedPhase` already renders an inline cover error with Back.
-    if (err instanceof Cancelled || editorCtx.state.genState.getEditState(kind, target.id).status === 'failed') return
-    throw new ActionException(
-      err,
-      kind === 'backdrop'
-        ? { en: 'Failed to edit backdrop', zh: '修改背景失败' }
-        : { en: 'Failed to edit costume', zh: '修改造型失败' }
-    )
+    if (editorCtx.state.genState.getEditState(props.target).status !== 'failed') throw err
   }
-}).fn
+}, copy.editFailed).fn
 
 const handleApply = useMessageHandle(async () => {
-  const kind = props.resourceType
   const target = props.target
-  const sprite = props.sprite
-  const spriteId = sprite?.id ?? null
   const image = media.value
   if (image == null) return
 
@@ -249,93 +174,42 @@ const handleApply = useMessageHandle(async () => {
   try {
     // Measure outside the history lock so undo stays responsive while the image loads.
     const applied = await prepareAppliedImage(target, image)
-    const action = {
-      name:
-        kind === 'backdrop'
-          ? { en: `Apply backdrop edit ${target.name}`, zh: `采用背景修改 ${target.name}` }
-          : { en: `Apply costume edit ${target.name}`, zh: `采用造型修改 ${target.name}` }
-    }
     await editorCtx.state.history.doAction(
-      action,
+      { name: copy.applyAction(target.name) },
       () => {
         target.setImg(applied.img)
         target.setBitmapResolution(applied.bitmapResolution)
         target.setPivot(applied.pivot)
-        if (kind === 'costume') {
-          const liveSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
-          liveSprite?.removeCostumeEdit(target.id)
-        } else {
-          editorCtx.project.stage.removeBackdropEdit(target.id)
-        }
+        target.setEdit(null)
       },
-      () => assertTargetActive(kind, target.id, spriteId)
+      () => assertStillCurrent(target)
     )
-    if (props.target.id === target.id) {
-      instruction.value = ''
-      comments.value = []
-      commenting.value = false
-      expanded.value = false
-    }
-    message.success(
-      t(
-        kind === 'backdrop' ? { en: 'Backdrop applied', zh: '背景已采用' } : { en: 'Costume applied', zh: '造型已采用' }
-      )
-    )
-  } catch (err) {
-    if (err instanceof Cancelled) return
-    throw new ActionException(
-      err,
-      kind === 'backdrop'
-        ? { en: 'Failed to apply backdrop', zh: '采用背景失败' }
-        : { en: 'Failed to apply costume', zh: '采用造型失败' }
-    )
+    message.success(t(copy.applied))
   } finally {
     applying.value = false
   }
-}).fn
+}, copy.applyFailed).fn
 
 const handleDiscard = useMessageHandle(async () => {
-  const kind = props.resourceType
   const target = props.target
-  const spriteId = props.sprite?.id ?? null
-
   await confirm({
     type: 'warning',
     title: t({ en: 'Discard changes?', zh: '放弃修改？' }),
     content: t({
-      en: `Restore "${target.name}" to how it was before editing. You won't be able to redo these changes.`,
-      zh: `将“${target.name}”恢复到本轮修改前，本轮修改将无法重做。`
+      en: `"${target.name}" will stay as it is. The generated versions will be removed.`,
+      zh: `“${target.name}”保持原样，已生成的版本会被移除。`
     }),
     cancelText: t({ en: 'Cancel', zh: '取消' }),
     confirmText: t({ en: 'Discard changes', zh: '放弃修改' })
   })
-
-  const action = {
-    name:
-      kind === 'backdrop'
-        ? { en: `Discard backdrop edit ${target.name}`, zh: `放弃背景修改 ${target.name}` }
-        : { en: `Discard costume edit ${target.name}`, zh: `放弃造型修改 ${target.name}` }
-  }
   await editorCtx.state.history.doAction(
-    action,
+    { name: copy.discardAction(target.name) },
     () => {
-      void editorCtx.state.genState.cancelEdit(kind, target.id)
-      if (kind === 'costume') {
-        const liveSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)
-        liveSprite?.removeCostumeEdit(target.id)
-      } else {
-        editorCtx.project.stage.removeBackdropEdit(target.id)
-      }
+      void editorCtx.state.genState.cancelEdit(target)
+      target.setEdit(null)
     },
-    () => assertTargetActive(kind, target.id, spriteId)
+    () => assertStillCurrent(target)
   )
-
-  if (props.target.id === target.id) {
-    instruction.value = ''
-    comments.value = []
-    commenting.value = false
-    expanded.value = false
-  }
 }).fn
 </script>
 
@@ -397,7 +271,7 @@ const handleDiscard = useMessageHandle(async () => {
             type="white"
             size="medium"
             class="flex-none border-transparent! bg-transparent"
-            :disabled="busy || !hasVersions"
+            :disabled="busy || edit == null"
             @click="handleDiscard"
           >
             {{ $t({ en: 'Discard', zh: '放弃' }) }}
@@ -431,7 +305,7 @@ const handleDiscard = useMessageHandle(async () => {
     >
       <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToPreviousVersion" />
       <template v-else>
-        <UIImg class="h-full w-full" :src="imgSrc" :loading="imgLoading" />
+        <UIImg class="h-full w-full" :src="imgSrc" :loading="imgLoading || loadingDraft" />
         <ImageEditComments
           ref="commentsOverlayRef"
           v-model:comments="comments"
@@ -439,22 +313,10 @@ const handleDiscard = useMessageHandle(async () => {
           :visible="expanded && commenting && !busy"
         />
         <GenLoading cover :visible="generating">
-          {{
-            $t(
-              resourceType === 'backdrop'
-                ? { en: 'Editing backdrop...', zh: '正在修改背景...' }
-                : { en: 'Editing costume...', zh: '正在修改造型...' }
-            )
-          }}
+          {{ $t(copy.editing) }}
         </GenLoading>
         <GenLoading v-if="applying" cover>
-          {{
-            $t(
-              resourceType === 'backdrop'
-                ? { en: 'Saving backdrop...', zh: '正在保存背景...' }
-                : { en: 'Saving costume...', zh: '正在保存造型...' }
-            )
-          }}
+          {{ $t(copy.saving) }}
         </GenLoading>
       </template>
     </div>
@@ -466,7 +328,7 @@ const handleDiscard = useMessageHandle(async () => {
         v-model:commenting="commenting"
         v-model:expanded="expanded"
         class="pointer-events-auto"
-        :resource-type="resourceType"
+        :resource-type="kind"
         :busy="busy"
         :generating="generating"
         :can-review="canReview"

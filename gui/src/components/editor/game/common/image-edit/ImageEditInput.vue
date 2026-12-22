@@ -2,12 +2,12 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
 import { useContentSize } from '@/utils/dom'
-import type { ImageEditComment, ImageEditKind } from '@/models/game/gen/image-edit'
+import type { ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import SettingsInput from '@/components/asset/gen/common/SettingsInput.vue'
 
 const props = defineProps<{
-  resourceType: ImageEditKind
+  resourceType: 'costume' | 'backdrop'
   instruction: string
   comments: ImageEditComment[]
   commenting: boolean

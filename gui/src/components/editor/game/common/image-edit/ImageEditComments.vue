@@ -69,16 +69,9 @@ watch(
   { flush: 'post' }
 )
 
-watch([() => props.image, () => props.visible], ([, visible]) => {
-  if (!visible) draft.value = null
+watch([() => props.image, () => props.visible], ([image, visible], [previousImage]) => {
+  if (image !== previousImage || !visible) draft.value = null
 })
-
-watch(
-  () => props.image,
-  () => {
-    draft.value = null
-  }
-)
 
 function open(comment: ImageEditComment) {
   draft.value = { ...comment }
