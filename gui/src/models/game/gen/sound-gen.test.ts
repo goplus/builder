@@ -132,8 +132,8 @@ describe('SoundGen', () => {
     gen.setSoundIndex(1)
     expect(gen.selectedFile).toBe(gen.soundFiles[1])
 
-    const sound = await gen.finish(gen.getSoundTakeName(1, '声音'))
-    expect(sound.name).toBe('清脆金币音效 2')
+    const sound = await gen.finish(gen.getSoundTitle('声音'))
+    expect(sound.name).toBe('清脆金币音效')
     expect(sound.file).toBe(gen.soundFiles[1])
     expect(sound.assetMetadata).toEqual({
       description: '清脆金币音效',

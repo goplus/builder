@@ -215,7 +215,7 @@ describe('SoundGenModal', () => {
 
     expect(onResolved).toHaveBeenCalledTimes(1)
     const sound = onResolved.mock.calls[0][0] as Sound
-    expect(sound.name).toBe('enriched-sound 2')
+    expect(sound.name).toBe('enriched-sound')
   })
 
   it('synthesizes speech voiceover with an interactive waveform track card', async () => {

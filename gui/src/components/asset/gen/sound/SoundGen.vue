@@ -111,7 +111,7 @@ const {
   toggle: toggleSelectedLibraryAsset
 } = useAssetSuggestions(AssetType.Sound, () => props.gen.soundSettings.description, isLibrarySearchEnabled)
 
-const defaultSoundName = computed(() => t({ zh: '声音', en: 'sound' }))
+const soundResultTitle = computed(() => props.gen.getSoundTitle(t({ zh: '声音', en: 'sound' })))
 const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
 
 const libraryAsset = computed(() => (isSpeechMode.value ? null : selectedLibraryAsset.value))
@@ -119,7 +119,7 @@ const libraryAsset = computed(() => (isSpeechMode.value ? null : selectedLibrary
 function finishGenerated() {
   const nameBase = isSpeechMode.value
     ? `${speechResultTitle.value} ${t(findSpeechVoiceActor(props.gen.speechResultVoice).label)}`
-    : props.gen.getSoundTakeName(props.gen.soundIndex ?? 0, defaultSoundName.value)
+    : soundResultTitle.value
   return props.gen.finish(nameBase)
 }
 
@@ -398,7 +398,7 @@ defineExpose({
           </template>
           <template #item="{ file, index, active, onClick }">
             <SoundTakeCard
-              :name="gen.getSoundTakeName(index, defaultSoundName)"
+              :name="`${soundResultTitle} ${index + 1}`"
               :file="file"
               :active="active"
               :disabled="adopting"

@@ -338,13 +338,10 @@ export class SoundGen extends Disposable {
     }
   }
 
-  getSoundTakeName(index: number, defaultBaseName: string): string {
+  getSoundTitle(defaultBaseName: string): string {
     const snapshot = this.soundSnapshot
-    const base =
-      snapshot != null && snapshot.name !== ''
-        ? snapshot.name
-        : derivePromptBaseName(snapshot?.description ?? this.soundSettings.description, defaultBaseName)
-    return `${base} ${index + 1}`
+    if (snapshot != null && snapshot.name !== '') return snapshot.name
+    return derivePromptBaseName(snapshot?.description ?? this.soundSettings.description, defaultBaseName)
   }
 
   getSpeechTitle(defaultBaseName: string): string {
