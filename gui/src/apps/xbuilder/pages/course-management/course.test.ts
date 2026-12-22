@@ -1,5 +1,5 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { onTestFinished, describe, expect, it, vi } from 'vitest'
 import Sortable from 'sortablejs'
 import type { QueryClient } from '@tanstack/vue-query'
 import { isNavigationFailure } from 'vue-router'
@@ -487,8 +487,12 @@ describe('course management course page', () => {
     localStorage.removeItem('builder-user')
     window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeUndefined())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     await writes[0].answer()
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await vi.advanceTimersByTimeAsync(100)
 
     expect(document.querySelector('input[placeholder="Enter the lesson title"]')).toBeNull()
   })

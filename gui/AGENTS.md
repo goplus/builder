@@ -127,6 +127,8 @@ When working with backend unique string identifiers such as `username`, project 
 ## TypeScript Testing
 
 * Use `describe` to group related tests.
+* When a test needs time to pass, prefer fake timers scoped to that test or suite. Restore real timers during cleanup.
+* For asynchronous work, await completion or an observable state change instead of sleeping for a fixed duration. When testing races, control the order in which promises settle.
 * Check `src/utils/test.ts` for general utility functions.
 * Use `MockProject` from `src/models/common/test.ts` for project models and `makeProject` from `src/apis/project-test.ts` for project API data.
 * If test cases fail due to minor issues, fix them in the source code.

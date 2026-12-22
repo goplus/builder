@@ -1,5 +1,5 @@
 import saveAs from 'file-saver'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { onTestFinished, beforeAll, describe, expect, it, vi } from 'vitest'
 // Register page-test mocks before loading modules that use them.
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import * as fileUtils from '@/utils/file'
@@ -30,6 +30,8 @@ vi.mock('file-saver', () => ({ default: vi.fn() }))
 
 describe('editor project selection', () => {
   setupPageTests()
+
+  const autoSaveDelay = 1500
   const overlayNavbar = '[inert] + * > nav'
 
   beforeAll(async () => {
@@ -291,6 +293,10 @@ describe('editor project selection', () => {
       revision: lesson.revision + 1
     }))
 
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const { wrapper } = await mountPages('/editor/alice/lesson')
     await vi.waitFor(() =>
       expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea').element.value).toBe(
@@ -298,6 +304,7 @@ describe('editor project selection', () => {
       )
     )
     expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
+    await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2].files?.['prompt.md']).toContain('Restored')
   })
@@ -747,8 +754,14 @@ describe('editor project selection', () => {
       wrapper.findAll('[aria-label="Confirm button"]').find((button) => button.text() === 'Replace draft')
     await vi.waitFor(() => expect(replace()).toBeDefined())
     expect(selectFile).toHaveBeenCalledWith({ accept: ['xbp', 'gbp'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     await replace()!.trigger('click')
-
+    const editor = wrapper.getComponent(EditorContextProvider)
+    await vi.waitFor(() => expect(editor.props('state').editing.saving).not.toBeNull())
+    await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2]).toMatchObject({
       displayName: 'Original game',
@@ -824,9 +837,14 @@ describe('editor project selection', () => {
       const replace = () =>
         wrapper.findAll('[aria-label="Confirm button"]').find((button) => button.text() === 'Replace draft')
       await vi.waitFor(() => expect(replace()).toBeDefined())
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
       await replace()!.trigger('click')
       await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('Flight school'))
       expect(router.currentRoute.value.fullPath).toBe('/editor/alice/lesson')
+      await vi.advanceTimersByTimeAsync(autoSaveDelay)
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 3000 })
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
