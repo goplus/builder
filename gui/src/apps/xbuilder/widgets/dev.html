@@ -15,7 +15,7 @@
     </style>
     <link rel="stylesheet" href="/src/app.css" />
     <script type="module">
-      // Always load `xbuilder-runner` from `localhost`. Open this page on `127.0.0.1` to test cross-origin embedding.
+      // Always load `xbuilder-runner` from `localhost`. Open this page on `[::1]` to test cross-origin embedding.
       await import(
         /* @vite-ignore */ `http://localhost:${location.port}/src/apps/xbuilder/widgets/xbuilder-runner/index.ts`
       )

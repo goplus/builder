@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
 import { connectFrameBridge, parseOrigin, toRunnerError } from './frame-bridge'
 import { unwrapMessage, wrapMessage, type FrameMessage, type XBuilderRunnerCommand } from './protocol'
@@ -18,6 +18,10 @@ describe('parseOrigin', () => {
 })
 
 describe('toRunnerError', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('uses the user message when available', () => {
     const userMessage = { en: 'Not found', zh: '未找到' }
     expect(toRunnerError(new DefaultException(userMessage), fallback)).toEqual({
@@ -30,6 +34,14 @@ describe('toRunnerError', () => {
     expect(toRunnerError(new Error('boom'), fallback)).toEqual({ message: fallback, detail: 'boom' })
     expect(toRunnerError('panic', fallback)).toEqual({ message: fallback, detail: 'panic' })
     expect(toRunnerError(null, fallback)).toEqual({ message: fallback, detail: null })
+  })
+
+  it('omits details outside development builds', () => {
+    vi.stubEnv('DEV', false)
+    expect(toRunnerError(new Error('status 403 for file: https://signed.test/a'), fallback)).toEqual({
+      message: fallback,
+      detail: null
+    })
   })
 })
 

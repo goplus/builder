@@ -12,6 +12,8 @@ import {
 
 export function toRunnerError(err: unknown, fallbackMessage: LocaleMessage): XBuilderRunnerError {
   const message = (err instanceof Exception ? err.userMessage : null) ?? fallbackMessage
+  // Details may contain internal information such as signed URLs, while the parent can be any site.
+  if (!import.meta.env.DEV) return { message, detail: null }
   const detail = err instanceof Error ? err.message : err == null ? null : String(err)
   return { message, detail }
 }

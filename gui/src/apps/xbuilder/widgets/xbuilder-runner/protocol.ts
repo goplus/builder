@@ -19,7 +19,7 @@ export const frameQuery = {
 export type XBuilderRunnerError = {
   /** Message suitable for display to users. */
   message: LocaleMessage
-  /** Technical details for debugging. */
+  /** Technical details for debugging, only provided by development builds. */
   detail: string | null
 }
 

@@ -161,6 +161,17 @@ describe('XBuilderRunnerElement', () => {
     expect(states.at(-1)).toEqual({ type: 'loading' })
   })
 
+  // Upgrading existing markup also requests resets for an unchanged project; happy-dom does not follow that order.
+  it('keeps the frame when attributes are set to the same project', async () => {
+    const { el, states } = mount()
+    const iframe = getIframe(el)
+    el.setAttribute('owner', 'alice')
+    el.setAttribute('name', 'demo')
+    await Promise.resolve()
+    expect(getIframe(el)).toBe(iframe)
+    expect(states).toEqual([])
+  })
+
   it('removes the frame when disconnected', async () => {
     const { el } = mount()
     const iframe = getIframe(el)

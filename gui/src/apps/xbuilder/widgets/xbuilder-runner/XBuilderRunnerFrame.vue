@@ -33,9 +33,9 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { capture } from '@/utils/exception'
-import { untilNotNull } from '@/utils/utils'
-import { cloudHelpers } from '@/models/common/cloud'
+import { Cancelled, capture, DefaultException } from '@/utils/exception'
+import { until, untilNotNull } from '@/utils/utils'
+import { cloudHelpers, getPublishedContent } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import {
   UIConfigProvider,
@@ -60,6 +60,7 @@ const props = defineProps<{
 
 const loadFailedMessage: LocaleMessage = { en: 'Failed to load the project', zh: '加载项目失败' }
 const runFailedMessage: LocaleMessage = { en: 'Failed to run project', zh: '项目运行失败' }
+const notPublishedMessage: LocaleMessage = { en: 'The project is not published', zh: '项目尚未发布' }
 
 const i18n = useI18n()
 const uiConfig = computed<Config>(() => getUIConfig(i18n))
@@ -81,7 +82,11 @@ const {
     if (owner === '' || name === '') throw new Error('owner and name required')
 
     const project = new GameProject()
-    const serialized = await cloudHelpers.load(owner, name, true)
+    // Any site can embed the frame, so only published projects are loaded, even if the visitor can see more.
+    const serialized = await cloudHelpers.load(owner, name, (data) => {
+      if (getPublishedContent(data) == null) throw new DefaultException(notPublishedMessage)
+      return true
+    })
     await project.load(serialized)
     return project
   },
@@ -109,6 +114,8 @@ const running = computed(() => state.value.type === 'starting' || state.value.ty
 const runnable = computed(() => project.value != null && !isLoading.value && error.value == null)
 
 async function ensureRunner() {
+  // Commands may arrive while the project is loading.
+  await until(() => !isLoading.value)
   if (error.value != null) throw error.value
   return untilNotNull(runner)
 }
@@ -120,7 +127,13 @@ async function run() {
   const promise = r.run()
   // Keyboard input should go to the game, including runs started by the embedding page.
   r.focus()
-  await promise
+  try {
+    await promise
+  } catch (err) {
+    // A stop during startup cancels the run, which is not a failure.
+    if (err instanceof Cancelled) return
+    throw err
+  }
 }
 
 /** Whether a stop is in progress. Stopping makes the game exit, which should not be reported as `exited`. */

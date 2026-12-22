@@ -141,6 +141,21 @@ describe('ProjectRunner', () => {
     }
   })
 
+  it('returns to the initial state when stopped before the runner page is ready', async () => {
+    const wrapper = mount(ProjectRunner, {
+      attachTo: document.body,
+      global: { mocks: { $t: (msg: { en: string }) => msg.en } },
+      props: { project: new GameProject() }
+    })
+    disposers.push(() => wrapper.unmount())
+    const runner = wrapper.vm as unknown as { state: { type: string }; run(): Promise<string>; stop(): Promise<void> }
+    const run = runner.run().catch((err) => err)
+    expect(runner.state.type).toBe('starting')
+    await runner.stop()
+    expect(await run).toMatchObject({ name: 'Cancelled' })
+    expect(runner.state.type).toBe('initial')
+  })
+
   it('emits start before starting the game, so the logs the game prints while starting come after it', async () => {
     const events: string[] = []
     const wrapper = mount(ProjectRunner, {

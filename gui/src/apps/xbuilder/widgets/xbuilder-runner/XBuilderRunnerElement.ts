@@ -210,13 +210,15 @@ export class XBuilderRunnerElement extends HTMLElement {
   }
 
   private reset() {
-    this.session?.dispose()
-    this.session = null
-
     const frameUrl = new URL(XBuilderRunnerElement.frameUrl ?? getDefaultFrameUrl())
     frameUrl.searchParams.set(frameQuery.owner, this.getAttribute('owner') ?? '')
     frameUrl.searchParams.set(frameQuery.name, this.getAttribute('name') ?? '')
     frameUrl.searchParams.set(frameQuery.parentOrigin, location.origin)
+    // When markup is upgraded, both attribute changes and connection request a reset for the same project.
+    if (this.session?.iframe.src === frameUrl.href) return
+
+    this.session?.dispose()
+    this.session = null
 
     this.setState({ type: 'loading' })
     const session = new Session(frameUrl, (state) => this.setState(state))
