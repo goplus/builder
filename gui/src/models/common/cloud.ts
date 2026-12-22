@@ -31,6 +31,7 @@ import { createAIDescriptionFiles, extractAIDescription } from './'
 import {
   getUniversalUrlFilename,
   getUniversalUrlScheme,
+  parseUniversalUrl,
   stringifyDataUrl,
   stringifyKodoUrl,
   UniversalUrlScheme
@@ -155,6 +156,7 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
           displayName,
           description: metadata.description,
           instructions: metadata.instructions,
+          extraSettings: metadata.extraSettings,
           thumbnail: thumbnailUniversalUrl,
           expectedRevision: revision
         }
@@ -244,11 +246,20 @@ function getUniversalUrl(file: File): UniversalUrl | null {
 }
 
 export function createFileWithUniversalUrl(url: UniversalUrl, name = getUniversalUrlFilename(url)) {
-  const file = new File(name, async (signal) => {
-    const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
-    signal?.throwIfAborted()
-    return fetchFile(webUrl, signal)
-  })
+  const parsed = parseUniversalUrl(url)
+  const type =
+    parsed.scheme === UniversalUrlScheme.Data && parsed.mimeType !== 'application/octet-stream'
+      ? parsed.mimeType
+      : undefined
+  const file = new File(
+    name,
+    async (signal) => {
+      const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
+      signal?.throwIfAborted()
+      return fetchFile(webUrl, signal)
+    },
+    { type }
+  )
   setUniversalUrl(file, url)
   return file
 }

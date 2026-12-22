@@ -1,4 +1,4 @@
-import { ref, toValue, watch, type WatchSource } from 'vue'
+import { onScopeDispose, ref, toValue, watch, type WatchSource } from 'vue'
 import { throttle } from 'lodash'
 import { getCleanupSignal } from './disposable'
 import { createResettableObject } from '@/utils/utils'
@@ -24,6 +24,15 @@ export function useContentSize(elSource: WatchSource<HTMLElement | null>) {
   )
 
   return size
+}
+
+export function useReducedMotion() {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  const reducedMotion = ref(query.matches)
+  const update = () => (reducedMotion.value = query.matches)
+  query.addEventListener('change', update)
+  onScopeDispose(() => query.removeEventListener('change', update))
+  return reducedMotion
 }
 
 export function loadImg(src: string, timeout?: number) {

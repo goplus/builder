@@ -13,7 +13,7 @@ import (
 	"github.com/goplus/builder/tools/xgoexec"
 )
 
-// capabilityCall records one capability call the Course program made.
+// capabilityCall records one capability call the Lesson program made.
 type capabilityCall struct {
 	name    string
 	request string
@@ -29,10 +29,10 @@ type capabilityHold struct {
 }
 
 // fakeHost stands in for the frontend host: it records the capability calls a
-// Course makes and answers them with canned responses, which lets a Course
+// Lesson makes and answers them with canned responses, which lets a Lesson
 // program run under plain go test, outside a Worker or WASM.
 //
-// This is exactly what courseProgram.callCapability being a field is for: the
+// This is exactly what lessonProgram.callCapability being a field is for: the
 // real bridge only exists under js/wasm, and without that seam the execution
 // model and the completion semantics could only be verified by hand in a
 // browser.
@@ -112,48 +112,48 @@ func (p *fakeHost) requestOf(name string) (string, bool) {
 	return "", false
 }
 
-// testCourse reproduces by hand the shape XGo generates for a Course program:
-// the framework's Course embedded in a class whose MainEntry carries the code
+// testLesson reproduces by hand the shape XGo generates for a Lesson program:
+// the framework's Lesson embedded in a class whose MainEntry carries the code
 // the author wrote. Tests pass a closure as MainEntry, so each case registers
-// callbacks the way a Course would.
-type testCourse struct {
-	Course
-	mainEntry func(*testCourse)
+// callbacks the way a Lesson would.
+type testLesson struct {
+	Lesson
+	mainEntry func(*testLesson)
 }
 
-func (p *testCourse) MainEntry() { p.mainEntry(p) }
+func (p *testLesson) MainEntry() { p.mainEntry(p) }
 
-// newTestCourse assembles a Course program and swaps its capability bridge
+// newTestLesson assembles a Lesson program and swaps its capability bridge
 // for a fake host.
 //
-// MainEntry is the only place to swap it: initCourse has just initialized the
-// run state, the real bridge included, and Course code does not start running
+// MainEntry is the only place to swap it: initLesson has just initialized the
+// run state, the real bridge included, and Lesson code does not start running
 // until MainEntry, which makes this the earliest and only suitable injection
 // point.
-func newTestCourse(host *fakeHost, mainEntry func(*testCourse)) *testCourse {
-	return &testCourse{mainEntry: func(course *testCourse) {
-		course.courseProgram.callCapability = host.call
-		mainEntry(course)
+func newTestLesson(host *fakeHost, mainEntry func(*testLesson)) *testLesson {
+	return &testLesson{mainEntry: func(lesson *testLesson) {
+		lesson.lessonProgram.callCapability = host.call
+		mainEntry(lesson)
 	}}
 }
 
-// startCourse starts a Course program asynchronously and returns the signal
+// startLesson starts a Lesson program asynchronously and returns the signal
 // for its end.
-func startCourse(host *fakeHost, mainEntry func(*testCourse)) <-chan struct{} {
+func startLesson(host *fakeHost, mainEntry func(*testLesson)) <-chan struct{} {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		XGot_Course_Main(newTestCourse(host, mainEntry))
+		XGot_Lesson_Main(newTestLesson(host, mainEntry))
 	}()
 	return done
 }
 
-// runCourse runs a Course program the way the executor does and returns once
+// runLesson runs a Lesson program the way the executor does and returns once
 // it exits. The timeout fallback turns "the program failed to exit" into a
 // test failure rather than a hung go test.
-func runCourse(t *testing.T, host *fakeHost, mainEntry func(*testCourse)) {
+func runLesson(t *testing.T, host *fakeHost, mainEntry func(*testLesson)) {
 	t.Helper()
-	awaitDone(t, startCourse(host, mainEntry))
+	awaitDone(t, startLesson(host, mainEntry))
 }
 
 func awaitDone(t *testing.T, done <-chan struct{}) {
@@ -161,7 +161,7 @@ func awaitDone(t *testing.T, done <-chan struct{}) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("course program did not exit")
+		t.Fatal("lesson program did not exit")
 	}
 }
 
@@ -176,7 +176,7 @@ func dispatch(t *testing.T, name string, payload string) {
 }
 
 // resetEventRegistry returns the process-level event entry to its "no program
-// yet" state, simulating a freshly started wasm instance whose Course program
+// yet" state, simulating a freshly started wasm instance whose Lesson program
 // has not attached.
 func resetEventRegistry() {
 	events.registryMu.Lock()
@@ -207,19 +207,19 @@ func awaitOne[T any](t *testing.T, signal <-chan T, what string) T {
 func TestCompletionEndsTheProgram(t *testing.T) {
 	host := newFakeHost()
 
-	runCourse(t, host, func(course *testCourse) {
-		course.OnStart(func() {
-			course.ShowPrelude__0("Move Lita to Mushroom.")
-			course.CompleteWith("Nicely done.")
+	runLesson(t, host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			lesson.ShowPrelude__0("Move Lita to Mushroom.")
+			lesson.CompleteWith("Nicely done.")
 		})
 	})
 
-	want := []string{"course_showPrelude", "course_completeWith"}
-	got := courseCapabilityNames(host)
+	want := []string{"lesson_showPrelude", "lesson_completeWith"}
+	got := lessonCapabilityNames(host)
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("capability calls = %v, want %v", got, want)
 	}
-	if request, _ := host.requestOf("course_completeWith"); request != `{"content":"Nicely done."}` {
+	if request, _ := host.requestOf("lesson_completeWith"); request != `{"content":"Nicely done."}` {
 		t.Errorf("completeWith request = %s", request)
 	}
 }
@@ -227,17 +227,17 @@ func TestCompletionEndsTheProgram(t *testing.T) {
 func TestCompletionIsIdempotent(t *testing.T) {
 	host := newFakeHost()
 
-	runCourse(t, host, func(course *testCourse) {
-		course.OnStart(func() {
-			course.Complete()
-			// When Course code forgets an else, or a queued event triggers the
+	runLesson(t, host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			lesson.Complete()
+			// When Lesson code forgets an else, or a queued event triggers the
 			// judging callback once more, there must be no second completion:
 			// the learner would see two completion dialogs.
-			course.CompleteWith("second")
+			lesson.CompleteWith("second")
 		})
 	})
 
-	if got, want := fmt.Sprint(courseCapabilityNames(host)), "[course_complete]"; got != want {
+	if got, want := fmt.Sprint(lessonCapabilityNames(host)), "[lesson_complete]"; got != want {
 		t.Errorf("capability calls = %s, want %s", got, want)
 	}
 }
@@ -245,14 +245,14 @@ func TestCompletionIsIdempotent(t *testing.T) {
 func TestRuntimeLogsArriveInOrder(t *testing.T) {
 	var logs []string
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			logs = append(logs, log)
 			if log == "third" {
-				course.Complete()
+				lesson.Complete()
 			}
 		})
-		course.OnStart(func() {
+		lesson.OnStart(func() {
 			dispatch(t, "editor.runtime.log", `{"log":"first"}`)
 			dispatch(t, "editor.runtime.log", `{"log":"second"}`)
 			dispatch(t, "editor.runtime.log", `{"log":"third"}`)
@@ -267,12 +267,12 @@ func TestRuntimeLogsArriveInOrder(t *testing.T) {
 func TestEventsAfterCompletionAreNotDelivered(t *testing.T) {
 	var logs []string
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			logs = append(logs, log)
-			course.Complete()
+			lesson.Complete()
 		})
-		course.OnStart(func() {
+		lesson.OnStart(func() {
 			dispatch(t, "editor.runtime.log", `{"log":"reached-target"}`)
 			dispatch(t, "editor.runtime.log", `{"log":"stray"}`)
 		})
@@ -284,16 +284,16 @@ func TestEventsAfterCompletionAreNotDelivered(t *testing.T) {
 }
 
 func TestUnsubscribedEventsAreAccepted(t *testing.T) {
-	runCourse(t, newFakeHost(), func(course *testCourse) {
-		course.OnStart(func() {
-			// The Course subscribed to nothing: the host must still be able to
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			// The Lesson subscribed to nothing: the host must still be able to
 			// dispatch successfully, with the events quietly dropped. The host
-			// does not know what the Course subscribed to and must not get an
+			// does not know what the Lesson subscribed to and must not get an
 			// error over it.
 			dispatch(t, "editor.runtime.start", `null`)
 			dispatch(t, "editor.runtime.exit", `{"code":0}`)
 			dispatch(t, "copilot.roundComplete", `{"userMessage":"hi","resultMessages":["hello"]}`)
-			course.Complete()
+			lesson.Complete()
 		})
 	})
 }
@@ -303,25 +303,25 @@ func TestRuntimeExitAndCopilotRoundPayloads(t *testing.T) {
 	var round CopilotRound
 	seen := 0
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
 		// The two callbacks are independent and their finishing order is not
 		// promised; both run under the execution token, so reading and
 		// writing the shared counter is safe. Complete once both have run.
 		note := func() {
 			seen++
 			if seen == 2 {
-				course.Complete()
+				lesson.Complete()
 			}
 		}
-		course.Editor.Runtime.OnExit(func(code int) {
+		lesson.Editor.Runtime.OnExit(func(code int) {
 			exitCode = code
 			note()
 		})
-		course.Copilot.OnRoundComplete(func(finished CopilotRound) {
+		lesson.Copilot.OnRoundComplete(func(finished CopilotRound) {
 			round = finished
 			note()
 		})
-		course.OnStart(func() {
+		lesson.OnStart(func() {
 			dispatch(t, "editor.runtime.exit", `{"code":2}`)
 			dispatch(t, "copilot.roundComplete", `{"userMessage":"why","resultMessages":["because","ok"]}`)
 		})
@@ -338,9 +338,9 @@ func TestRuntimeExitAndCopilotRoundPayloads(t *testing.T) {
 func TestEventQueueOverflowIsReported(t *testing.T) {
 	overflow := make(chan error, 1)
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {})
-		course.OnStart(func() {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {})
+		lesson.OnStart(func() {
 			// The start callback holds the execution token throughout, so the
 			// onLog run cannot begin, the dispatcher never sees it yield, and
 			// the queue only ever fills.
@@ -349,7 +349,7 @@ func TestEventQueueOverflowIsReported(t *testing.T) {
 				err = xgoexec.DispatchEvent("editor.runtime.log", []byte(`{"log":"flood"}`))
 			}
 			overflow <- err
-			course.Complete()
+			lesson.Complete()
 		})
 	})
 
@@ -358,15 +358,15 @@ func TestEventQueueOverflowIsReported(t *testing.T) {
 	}
 }
 
-func TestCapabilityFailureStopsTheCourse(t *testing.T) {
+func TestCapabilityFailureStopsTheLesson(t *testing.T) {
 	host := newFakeHost()
-	host.fail["course_showMessage"] = fmt.Errorf("no dialog")
+	host.fail["lesson_showMessage"] = fmt.Errorf("no dialog")
 
 	done := make(chan any, 1)
 	go func() {
 		defer func() { done <- recover() }()
-		XGot_Course_Main(newTestCourse(host, func(course *testCourse) {
-			course.OnStart(func() { course.ShowMessage__0("hi") })
+		XGot_Lesson_Main(newTestLesson(host, func(lesson *testLesson) {
+			lesson.OnStart(func() { lesson.ShowMessage__0("hi") })
 		}))
 	}()
 
@@ -376,41 +376,41 @@ func TestCapabilityFailureStopsTheCourse(t *testing.T) {
 			t.Error("a failed capability must not be silently ignored")
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("course program did not exit")
+		t.Fatal("lesson program did not exit")
 	}
 }
 
-// TestCoursesDoNotShareState checks that the run state really is per
-// instance: two Course instances hold their own callbacks and completion flag
+// TestLessonsDoNotShareState checks that the run state really is per
+// instance: two Lesson instances hold their own callbacks and completion flag
 // and do not interfere. That is the property most worth guarding after the
 // move from package-level state to instance-level.
-func TestCoursesDoNotShareState(t *testing.T) {
+func TestLessonsDoNotShareState(t *testing.T) {
 	firstHost, secondHost := newFakeHost(), newFakeHost()
 
-	first := newTestCourse(firstHost, func(course *testCourse) {
-		course.OnStart(func() { course.ShowMessage__0("first") })
+	first := newTestLesson(firstHost, func(lesson *testLesson) {
+		lesson.OnStart(func() { lesson.ShowMessage__0("first") })
 	})
-	second := newTestCourse(secondHost, func(course *testCourse) {
-		course.OnStart(func() { course.ShowMessage__0("second") })
+	second := newTestLesson(secondHost, func(lesson *testLesson) {
+		lesson.OnStart(func() { lesson.ShowMessage__0("second") })
 	})
 
 	// Initialize without running: neither has completed yet, and each one's
 	// callbacks are registered only on itself.
-	first.initCourse()
-	second.initCourse()
-	first.courseProgram.runFrame(newRun(first.MainEntry))
-	second.courseProgram.runFrame(newRun(second.MainEntry))
+	first.initLesson()
+	second.initLesson()
+	first.lessonProgram.runFrame(newRun(first.MainEntry))
+	second.lessonProgram.runFrame(newRun(second.MainEntry))
 
-	for _, reg := range first.courseProgram.handlerSnapshot().courseStart {
-		first.courseProgram.runFrame(newRun(func() { reg.handler(struct{}{}) }))
+	for _, reg := range first.lessonProgram.handlerSnapshot().lessonStart {
+		first.lessonProgram.runFrame(newRun(func() { reg.handler(struct{}{}) }))
 	}
-	if !first.courseProgram.markCompleted() {
-		t.Fatal("the first course was already completed")
+	if !first.lessonProgram.markCompleted() {
+		t.Fatal("the first lesson was already completed")
 	}
-	if second.courseProgram.isCompleted() {
-		t.Error("completing one course must not complete another")
+	if second.lessonProgram.isCompleted() {
+		t.Error("completing one lesson must not complete another")
 	}
-	if got, want := fmt.Sprint(firstHost.names()), "[course_showMessage]"; got != want {
+	if got, want := fmt.Sprint(firstHost.names()), "[lesson_showMessage]"; got != want {
 		t.Errorf("first host calls = %s, want %s", got, want)
 	}
 	if got := fmt.Sprint(secondHost.names()); got != "[]" {
@@ -419,7 +419,7 @@ func TestCoursesDoNotShareState(t *testing.T) {
 }
 
 // TestHandlersAccumulate checks that every handler registered for one event
-// takes effect, course start included. onXxx in Course code is an ordinary
+// takes effect, lesson start included. onXxx in Lesson code is an ordinary
 // method call, and writing two handlers for one event is natural — say one per
 // judging clue — so silently dropping either would be a hard failure to
 // diagnose. spx's event registration accumulates the same way. The handlers
@@ -430,20 +430,20 @@ func TestCoursesDoNotShareState(t *testing.T) {
 func TestHandlersAccumulate(t *testing.T) {
 	var trace []string
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
 		note := func(entry string) {
 			trace = append(trace, entry)
 			if len(trace) == 4 {
-				course.Complete()
+				lesson.Complete()
 			}
 		}
-		course.OnStart(func() { note("start-1") })
-		course.OnStart(func() {
+		lesson.OnStart(func() { note("start-1") })
+		lesson.OnStart(func() {
 			note("start-2")
 			dispatch(t, "editor.runtime.log", `{"log":"hit"}`)
 		})
-		course.Editor.Runtime.OnLog(func(log string) { note("log-A:" + log) })
-		course.Editor.Runtime.OnLog(func(log string) { note("log-B:" + log) })
+		lesson.Editor.Runtime.OnLog(func(log string) { note("log-A:" + log) })
+		lesson.Editor.Runtime.OnLog(func(log string) { note("log-B:" + log) })
 	})
 
 	if len(trace) != 4 {
@@ -456,24 +456,24 @@ func TestHandlersAccumulate(t *testing.T) {
 	}
 }
 
-// TestCourseStartHandlersRunIndependently checks that course start takes the
+// TestLessonStartHandlersRunIndependently checks that lesson start takes the
 // same path as other events: while one onStart waits on a presentation
 // capability for the learner, another onStart need not wait for it to return.
 // Which of the two gets the token first is not promised, but either way the
 // second one's signal must arrive before the presentation is released; were
 // the start callbacks still running sequentially on the main goroutine, this
 // wait would time out.
-func TestCourseStartHandlersRunIndependently(t *testing.T) {
+func TestLessonStartHandlersRunIndependently(t *testing.T) {
 	host := newFakeHost()
-	preludeShown, releasePrelude := host.holdCapability("course_showPrelude")
+	preludeShown, releasePrelude := host.holdCapability("lesson_showPrelude")
 	otherRan := make(chan struct{}, 1)
 
-	done := startCourse(host, func(course *testCourse) {
-		course.OnStart(func() {
-			course.ShowPrelude__0("welcome")
-			course.Complete()
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			lesson.ShowPrelude__0("welcome")
+			lesson.Complete()
 		})
-		course.OnStart(func() { otherRan <- struct{}{} })
+		lesson.OnStart(func() { otherRan <- struct{}{} })
 	})
 
 	await(t, preludeShown, "the first onStart to suspend in showPrelude")
@@ -483,7 +483,7 @@ func TestCourseStartHandlersRunIndependently(t *testing.T) {
 }
 
 // TestCallbackRegisteredDuringRunReceivesEvents checks that a callback
-// registered while the Course runs, from inside another callback, receives
+// registered while the Lesson runs, from inside another callback, receives
 // events too: an onLog registered late gets the logs dispatched after it. That
 // is how an author writes "start judging once the prelude has been read".
 // Registration takes the same path at any time, and without that the late
@@ -492,11 +492,11 @@ func TestCallbackRegisteredDuringRunReceivesEvents(t *testing.T) {
 	host := newFakeHost()
 	registered := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.OnStart(func() {
-			course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			lesson.Editor.Runtime.OnLog(func(log string) {
 				if log == "hit" {
-					course.Complete()
+					lesson.Complete()
 				}
 			})
 			close(registered)
@@ -518,18 +518,18 @@ func TestSameEventHandlersRunIndependently(t *testing.T) {
 	otherSeen := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
-			course.Copilot.GenerateText("judge " + log)
-			course.Complete()
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
+			lesson.Copilot.GenerateText("judge " + log)
+			lesson.Complete()
 		})
-		course.Editor.Runtime.OnLog(func(string) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			otherSeen <- struct{}{}
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"go"}`)
 	await(t, generateStarted, "the first handler to suspend in generateText")
 	// The first handler is still suspended, so the second must already have
@@ -545,30 +545,30 @@ func TestSameEventHandlersRunIndependently(t *testing.T) {
 // callback reads fresh shared state once it resumes.
 func TestWaitingCapabilityYieldsToOtherEvents(t *testing.T) {
 	host := newFakeHost()
-	messageShown, releaseMessage := host.holdCapability("course_showMessage")
+	messageShown, releaseMessage := host.holdCapability("lesson_showMessage")
 
 	logNum := 0
 	logSeen := make(chan struct{}, 16)
 	var observed int
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			logNum++
 			logSeen <- struct{}{}
 		})
-		course.Copilot.OnRoundComplete(func(CopilotRound) {
-			course.ShowMessage__0("look at this")
+		lesson.Copilot.OnRoundComplete(func(CopilotRound) {
+			lesson.ShowMessage__0("look at this")
 			observed = logNum
-			course.Complete()
+			lesson.Complete()
 		})
-		// xgoexec's event registry is process-level: wait until this Course is
+		// xgoexec's event registry is process-level: wait until this Lesson is
 		// really running before dispatching, or the event is silently
 		// swallowed by a completed program left over from a previous test.
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "copilot.roundComplete", `{"userMessage":"hi","resultMessages":["hello"]}`)
 	await(t, messageShown, "showMessage to reach the host")
 	// The dialog is still suspended, so the log event must be handled as
@@ -598,24 +598,24 @@ func TestRunsOfOneCallbackOverlapByDefault(t *testing.T) {
 	fastDone := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			order = append(order, "begin:"+log)
 			if log == "slow" {
-				course.Copilot.GenerateText("judge")
+				lesson.Copilot.GenerateText("judge")
 			}
 			order = append(order, "end:"+log)
 			if log == "fast" {
 				fastDone <- struct{}{}
 			}
 			if log == "slow" {
-				course.Complete()
+				lesson.Complete()
 			}
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"slow"}`)
 	await(t, generateStarted, "generateText to reach the host")
 	dispatch(t, "editor.runtime.log", `{"log":"fast"}`)
@@ -640,27 +640,27 @@ func TestQueuePolicyRunsInOrder(t *testing.T) {
 	fastBegan := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(QueuePolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(QueuePolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			judging.Run(func() {
 				order = append(order, "begin:"+log)
 				if log == "fast" {
 					fastBegan <- struct{}{}
 				}
 				if log == "slow" {
-					course.Copilot.GenerateText("judge")
+					lesson.Copilot.GenerateText("judge")
 				}
 				order = append(order, "end:"+log)
 				if log == "fast" {
-					course.Complete()
+					lesson.Complete()
 				}
 			})
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"slow"}`)
 	await(t, generateStarted, "generateText to reach the host")
 	dispatch(t, "editor.runtime.log", `{"log":"fast"}`)
@@ -688,21 +688,21 @@ func TestQueuePolicyQueuedRunHoldsNothingUp(t *testing.T) {
 	otherSeen := make(chan string, 4)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(QueuePolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(QueuePolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			judging.Run(func() {
-				course.Copilot.GenerateText("judge " + log)
+				lesson.Copilot.GenerateText("judge " + log)
 				if log == "second" {
-					course.Complete()
+					lesson.Complete()
 				}
 			})
 		})
-		course.Editor.Runtime.OnLog(func(log string) { otherSeen <- log })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnLog(func(log string) { otherSeen <- log })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"first"}`)
 	await(t, generateStarted, "the first run to suspend in generateText")
 	dispatch(t, "editor.runtime.log", `{"log":"second"}`)
@@ -727,29 +727,29 @@ func TestCancelPreviousPolicyEndsTheStaleRun(t *testing.T) {
 	ready := make(chan struct{})
 	callbackDone := make(chan struct{}, 2)
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(CancelPreviousPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(CancelPreviousPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			defer func() { callbackDone <- struct{}{} }()
 			judging.Run(func() {
 				trace = append(trace, "begin:"+log)
-				course.Copilot.GenerateText("judge " + log)
+				lesson.Copilot.GenerateText("judge " + log)
 				trace = append(trace, "after:"+log)
 			})
 			trace = append(trace, "caller:"+log)
 		})
-		course.Editor.Runtime.OnExit(func(int) { course.Complete() })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnExit(func(int) { lesson.Complete() })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"old"}`)
 	await(t, generateStarted, "the old run to suspend in generateText")
 	dispatch(t, "editor.runtime.log", `{"log":"new"}`)
 	await(t, generateStarted, "the new run to suspend in generateText")
 	releaseGenerate()
 	releaseGenerate()
-	// Either callback can finish first. Completing the course too early
+	// Either callback can finish first. Completing the lesson too early
 	// can interrupt the other callback while it waits in Run.
 	for range 2 {
 		await(t, callbackDone, "both log callbacks to finish")
@@ -780,24 +780,24 @@ func TestCancelledRunDiscardsPendingResult(t *testing.T) {
 	oldResult, newResult := &verdict{}, &verdict{}
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(CancelPreviousPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(CancelPreviousPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			judging.Run(func() {
 				target := newResult
 				if log == "old" {
 					target = oldResult
 				}
-				course.Copilot.GenerateJSON("judge "+log, target)
+				lesson.Copilot.GenerateJSON("judge "+log, target)
 				if log == "new" {
-					course.Complete()
+					lesson.Complete()
 				}
 			})
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"old"}`)
 	await(t, generateStarted, "the old run to suspend in generateJSON")
 	dispatch(t, "editor.runtime.log", `{"log":"new"}`)
@@ -826,12 +826,12 @@ func TestSkipPolicyDropsTriggers(t *testing.T) {
 	firstEnded := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(SkipPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(SkipPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			judging.Run(func() {
 				trace = append(trace, "begin:"+log)
-				course.Copilot.GenerateText("judge " + log)
+				lesson.Copilot.GenerateText("judge " + log)
 				trace = append(trace, "end:"+log)
 				if log == "first" {
 					// The group is released before the run ends and returns
@@ -839,17 +839,17 @@ func TestSkipPolicyDropsTriggers(t *testing.T) {
 					firstEnded <- struct{}{}
 				}
 				if log == "third" {
-					course.Complete()
+					lesson.Complete()
 				}
 			})
 		})
 		// Registered second, so by the time this callback sees a log the first
 		// one has already decided whether to start a run for that same log.
-		course.Editor.Runtime.OnLog(func(log string) { seen <- log })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnLog(func(log string) { seen <- log })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"first"}`)
 	await(t, generateStarted, "the first run to suspend in generateText")
 	awaitOne(t, seen, "the observer to see the first log")
@@ -880,27 +880,27 @@ func TestRunGroupSharedAcrossCallbacks(t *testing.T) {
 	exitSeen := make(chan struct{}, 2)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(SkipPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(SkipPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			if log != "reached" {
 				trace = append(trace, "ignored:"+log)
 				return
 			}
 			judging.Run(func() {
 				trace = append(trace, "judging:log")
-				course.Copilot.GenerateText("judge")
-				course.Complete()
+				lesson.Copilot.GenerateText("judge")
+				lesson.Complete()
 			})
 		})
-		course.Editor.Runtime.OnExit(func(int) {
+		lesson.Editor.Runtime.OnExit(func(int) {
 			judging.Run(func() { trace = append(trace, "judging:exit") })
 		})
-		course.Editor.Runtime.OnExit(func(int) { exitSeen <- struct{}{} })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnExit(func(int) { exitSeen <- struct{}{} })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"reached"}`)
 	await(t, generateStarted, "the log judgement to suspend in generateText")
 	dispatch(t, "editor.runtime.log", `{"log":"noise"}`)
@@ -928,29 +928,29 @@ func TestCancelPreviousPolicyAcrossEvents(t *testing.T) {
 	ready := make(chan struct{})
 	roundDone := make(chan struct{}, 1)
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(CancelPreviousPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(CancelPreviousPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			if log != "reached" {
 				return
 			}
 			judging.Run(func() {
-				course.Copilot.GenerateText("judge the log")
+				lesson.Copilot.GenerateText("judge the log")
 				trace = append(trace, "after:log")
 			})
 		})
-		course.Copilot.OnRoundComplete(func(CopilotRound) {
+		lesson.Copilot.OnRoundComplete(func(CopilotRound) {
 			judging.Run(func() {
-				course.Copilot.GenerateText("judge the round")
+				lesson.Copilot.GenerateText("judge the round")
 				trace = append(trace, "after:round")
 				roundDone <- struct{}{}
 			})
 		})
-		course.Editor.Runtime.OnExit(func(int) { course.Complete() })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnExit(func(int) { lesson.Complete() })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"reached"}`)
 	await(t, generateStarted, "the log judgement to suspend in generateText")
 	dispatch(t, "copilot.roundComplete", `{"userMessage":"hi","resultMessages":["hello"]}`)
@@ -976,23 +976,23 @@ func TestRunWaitsForTheBody(t *testing.T) {
 	var trace []string
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(CancelPreviousPolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(CancelPreviousPolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			verdict := ""
 			trace = append(trace, "before")
 			judging.Run(func() {
 				trace = append(trace, "body")
-				verdict, _ = course.Copilot.GenerateText("judge " + log)
+				verdict, _ = lesson.Copilot.GenerateText("judge " + log)
 				trace = append(trace, "body end")
 			})
 			trace = append(trace, "after:"+verdict)
-			course.Complete()
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"go"}`)
 	awaitDone(t, done)
 
@@ -1012,24 +1012,24 @@ func TestRunYieldsToOtherCallbacks(t *testing.T) {
 	nextSeen := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(CancelPreviousPolicy)
-		course.Editor.Runtime.OnLog(func(string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(CancelPreviousPolicy)
+		lesson.Editor.Runtime.OnLog(func(string) {
 			judging.Run(func() {
 				trace = append(trace, "body begins")
-				course.Copilot.GenerateText("judge")
+				lesson.Copilot.GenerateText("judge")
 			})
 			trace = append(trace, "starter resumes")
-			course.Complete()
+			lesson.Complete()
 		})
-		course.Editor.Runtime.OnLog(func(string) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			trace = append(trace, "next callback")
 			nextSeen <- struct{}{}
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"go"}`)
 	await(t, generateStarted, "the started run to suspend in generateText")
 	await(t, nextSeen, "the next callback to run while the first waits in run")
@@ -1042,16 +1042,16 @@ func TestRunYieldsToOtherCallbacks(t *testing.T) {
 }
 
 // TestRunFromARunOfTheSameGroupFails checks that a run of a group starting
-// another run of the same group is reported as a Course error rather than
+// another run of the same group is reported as a Lesson error rather than
 // doing something policy-dependent in silence.
 func TestRunFromARunOfTheSameGroupFails(t *testing.T) {
 	host := newFakeHost()
 	done := make(chan any, 1)
 	go func() {
 		defer func() { done <- recover() }()
-		XGot_Course_Main(newTestCourse(host, func(course *testCourse) {
-			judging := course.NewRunGroup(QueuePolicy)
-			course.OnStart(func() {
+		XGot_Lesson_Main(newTestLesson(host, func(lesson *testLesson) {
+			judging := lesson.NewRunGroup(QueuePolicy)
+			lesson.OnStart(func() {
 				judging.Run(func() {
 					judging.Run(func() {})
 				})
@@ -1062,15 +1062,15 @@ func TestRunFromARunOfTheSameGroupFails(t *testing.T) {
 	select {
 	case recovered := <-done:
 		if recovered == nil {
-			t.Error("starting a run of a group from a run of the same group must fail the course")
+			t.Error("starting a run of a group from a run of the same group must fail the lesson")
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("course program did not exit")
+		t.Fatal("lesson program did not exit")
 	}
 }
 
 // TestQueuedRunsNeverBeginAfterCompletion checks that a run waiting its turn
-// under QueuePolicy when the Course completes never begins: completion lets
+// under QueuePolicy when the Lesson completes never begins: completion lets
 // the holder finish its remaining statements and drops what is still waiting.
 func TestQueuedRunsNeverBeginAfterCompletion(t *testing.T) {
 	host := newFakeHost()
@@ -1080,22 +1080,22 @@ func TestQueuedRunsNeverBeginAfterCompletion(t *testing.T) {
 	seen := make(chan string, 2)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		judging := course.NewRunGroup(QueuePolicy)
-		course.Editor.Runtime.OnLog(func(log string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		judging := lesson.NewRunGroup(QueuePolicy)
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			judging.Run(func() {
 				trace = append(trace, "begin:"+log)
-				course.Copilot.GenerateText("judge " + log)
-				course.Complete()
+				lesson.Copilot.GenerateText("judge " + log)
+				lesson.Complete()
 			})
 		})
 		// Registered second, so once it has seen a log the first callback has
 		// already started, or queued, its run for that log.
-		course.Editor.Runtime.OnLog(func(log string) { seen <- log })
-		course.OnStart(func() { close(ready) })
+		lesson.Editor.Runtime.OnLog(func(log string) { seen <- log })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"first"}`)
 	await(t, generateStarted, "the first run to suspend in generateText")
 	awaitOne(t, seen, "the observer to see the first log")
@@ -1115,26 +1115,26 @@ func TestQueuedRunsNeverBeginAfterCompletion(t *testing.T) {
 // suspended.
 func TestCallbacksStartInRegistrationOrder(t *testing.T) {
 	host := newFakeHost()
-	messageShown, releaseMessage := host.holdCapability("course_showMessage")
+	messageShown, releaseMessage := host.holdCapability("lesson_showMessage")
 
 	var trace []string
 	secondRan := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			trace = append(trace, "first")
-			course.ShowMessage__0("look")
+			lesson.ShowMessage__0("look")
 		})
-		course.Editor.Runtime.OnLog(func(string) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			trace = append(trace, "second")
 			secondRan <- struct{}{}
-			course.Complete()
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"go"}`)
 	await(t, messageShown, "the first callback to suspend in showMessage")
 	await(t, secondRan, "the second callback to run while the first is suspended")
@@ -1152,21 +1152,21 @@ func TestCallbacksStartInRegistrationOrder(t *testing.T) {
 // overlap is the host capability's policy.
 func TestPresentationCallsMayOverlap(t *testing.T) {
 	host := newFakeHost()
-	messageShown, releaseMessage := host.holdCapability("course_showMessage")
+	messageShown, releaseMessage := host.holdCapability("lesson_showMessage")
 
 	ready := make(chan struct{})
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnStart(func() {
-			course.ShowMessage__0("first")
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnStart(func() {
+			lesson.ShowMessage__0("first")
 		})
-		course.Editor.Runtime.OnExit(func(int) {
-			course.ShowMessage__0("second")
-			course.Complete()
+		lesson.Editor.Runtime.OnExit(func(int) {
+			lesson.ShowMessage__0("second")
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.start", `null`)
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
 	await(t, messageShown, "the first showMessage to reach the host")
@@ -1184,18 +1184,18 @@ func TestSlowCapabilitiesRunConcurrently(t *testing.T) {
 	generateStarted, releaseGenerate := host.holdCapability("copilot_generateText")
 
 	ready := make(chan struct{})
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnStart(func() {
-			course.Copilot.GenerateText("first")
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnStart(func() {
+			lesson.Copilot.GenerateText("first")
 		})
-		course.Editor.Runtime.OnExit(func(int) {
-			course.Copilot.GenerateText("second")
-			course.Complete()
+		lesson.Editor.Runtime.OnExit(func(int) {
+			lesson.Copilot.GenerateText("second")
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.start", `null`)
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
 	// Both generateText calls must be suspended on the host: waiting
@@ -1207,13 +1207,13 @@ func TestSlowCapabilitiesRunConcurrently(t *testing.T) {
 	awaitDone(t, done)
 }
 
-// courseOutcome starts a Course program and returns a channel that receives
+// lessonOutcome starts a Lesson program and returns a channel that receives
 // what the program failed with, or nil once it completes.
-func courseOutcome(host *fakeHost, mainEntry func(*testCourse)) <-chan any {
+func lessonOutcome(host *fakeHost, mainEntry func(*testLesson)) <-chan any {
 	outcome := make(chan any, 1)
 	go func() {
 		defer func() { outcome <- recover() }()
-		XGot_Course_Main(newTestCourse(host, mainEntry))
+		XGot_Lesson_Main(newTestLesson(host, mainEntry))
 	}()
 	return outcome
 }
@@ -1225,20 +1225,20 @@ func TestWaitLetsOtherRunsProceed(t *testing.T) {
 	var order []string
 	pausing := make(chan struct{}, 1)
 	ready := make(chan struct{})
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(string) {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			pausing <- struct{}{}
-			course.Wait(0.2)
+			lesson.Wait(0.2)
 			order = append(order, "paused run ended")
 		})
-		course.Editor.Runtime.OnExit(func(int) {
+		lesson.Editor.Runtime.OnExit(func(int) {
 			order = append(order, "exit")
-			course.Complete()
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.log", `{"log":"x"}`)
 	await(t, pausing, "the run to start pausing")
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
@@ -1263,15 +1263,15 @@ func TestWaitWithoutTimeDoesNotYield(t *testing.T) {
 		}
 	}
 	var releasedEarly, releasedLater bool
-	runCourse(t, host, func(course *testCourse) {
-		course.OnStart(func() {
-			r := course.courseProgram.current
-			course.Wait(0)
-			course.Wait(-1)
+	runLesson(t, host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
+			r := lesson.lessonProgram.current
+			lesson.Wait(0)
+			lesson.Wait(-1)
 			releasedEarly = released(r)
-			course.Wait(0.001)
+			lesson.Wait(0.001)
 			releasedLater = released(r)
-			course.Complete()
+			lesson.Complete()
 		})
 	})
 
@@ -1284,38 +1284,38 @@ func TestWaitWithoutTimeDoesNotYield(t *testing.T) {
 }
 
 func TestWaitRejectsNaN(t *testing.T) {
-	failure := awaitOne(t, courseOutcome(newFakeHost(), func(course *testCourse) {
-		course.OnStart(func() { course.Wait(math.NaN()) })
-	}), "the course to end")
+	failure := awaitOne(t, lessonOutcome(newFakeHost(), func(lesson *testLesson) {
+		lesson.OnStart(func() { lesson.Wait(math.NaN()) })
+	}), "the lesson to end")
 	if !strings.Contains(fmt.Sprint(failure), "NaN") {
 		t.Errorf("failure = %v, want an error about NaN", failure)
 	}
 }
 
-// TestFrameworkFromCourseGoroutineFailsTheCourse checks that using the
-// framework from a goroutine the Course started itself fails the Course
+// TestFrameworkFromLessonGoroutineFailsTheLesson checks that using the
+// framework from a goroutine the Lesson started itself fails the Lesson
 // instead of touching the token. The call arrives while a run holds the token,
 // where releasing it from that goroutine used to hand out a second token.
-func TestFrameworkFromCourseGoroutineFailsTheCourse(t *testing.T) {
+func TestFrameworkFromLessonGoroutineFailsTheLesson(t *testing.T) {
 	starts := map[string]func(func()){
 		"go statement":   func(f func()) { go f() },
 		"time.AfterFunc": func(f func()) { time.AfterFunc(0, f) },
 	}
 	// Each ability receives a run group the holding run created, for the
 	// abilities that act on one.
-	abilities := map[string]func(*testCourse, RunGroup){
-		"showMessage":  func(course *testCourse, _ RunGroup) { course.ShowMessage__0("from a goroutine") },
-		"wait":         func(course *testCourse, _ RunGroup) { course.Wait(0.01) },
-		"onLog":        func(course *testCourse, _ RunGroup) { course.Editor.Runtime.OnLog(func(string) {}) },
-		"complete":     func(course *testCourse, _ RunGroup) { course.Complete() },
-		"completeWith": func(course *testCourse, _ RunGroup) { course.CompleteWith("from a goroutine") },
-		"newRunGroup":  func(course *testCourse, _ RunGroup) { course.NewRunGroup(QueuePolicy) },
-		"run":          func(_ *testCourse, judging RunGroup) { judging.Run(func() {}) },
+	abilities := map[string]func(*testLesson, RunGroup){
+		"showMessage":  func(lesson *testLesson, _ RunGroup) { lesson.ShowMessage__0("from a goroutine") },
+		"wait":         func(lesson *testLesson, _ RunGroup) { lesson.Wait(0.01) },
+		"onLog":        func(lesson *testLesson, _ RunGroup) { lesson.Editor.Runtime.OnLog(func(string) {}) },
+		"complete":     func(lesson *testLesson, _ RunGroup) { lesson.Complete() },
+		"completeWith": func(lesson *testLesson, _ RunGroup) { lesson.CompleteWith("from a goroutine") },
+		"newRunGroup":  func(lesson *testLesson, _ RunGroup) { lesson.NewRunGroup(QueuePolicy) },
+		"run":          func(_ *testLesson, judging RunGroup) { judging.Run(func() {}) },
 		// An invalid result, so that only refusing the call before deriving
 		// the schema keeps the error the same as everywhere else.
-		"generateJSON": func(course *testCourse, _ RunGroup) {
+		"generateJSON": func(lesson *testLesson, _ RunGroup) {
 			var notAStruct int
-			course.Copilot.GenerateJSON("from a goroutine", &notAStruct)
+			lesson.Copilot.GenerateJSON("from a goroutine", &notAStruct)
 		},
 	}
 	for how, start := range starts {
@@ -1323,16 +1323,16 @@ func TestFrameworkFromCourseGoroutineFailsTheCourse(t *testing.T) {
 			t.Run(how+"/"+name, func(t *testing.T) {
 				returned := make(chan struct{}, 1)
 				tokensLeft := make(chan int, 1)
-				outcome := courseOutcome(newFakeHost(), func(course *testCourse) {
-					course.OnStart(func() {
-						program := &course.courseProgram
-						judging := course.NewRunGroup(QueuePolicy)
+				outcome := lessonOutcome(newFakeHost(), func(lesson *testLesson) {
+					lesson.OnStart(func() {
+						program := &lesson.lessonProgram
+						judging := lesson.NewRunGroup(QueuePolicy)
 						start(func() {
-							call(course, judging)
+							call(lesson, judging)
 							returned <- struct{}{}
 						})
 						// Keep holding the token until the goroutine's call
-						// has failed the Course.
+						// has failed the Lesson.
 						for !program.terminated() {
 							runtime.Gosched()
 						}
@@ -1340,8 +1340,8 @@ func TestFrameworkFromCourseGoroutineFailsTheCourse(t *testing.T) {
 					})
 				})
 
-				failure := awaitOne(t, outcome, "the course to end")
-				if !strings.Contains(fmt.Sprint(failure), "goroutine the Course started") {
+				failure := awaitOne(t, outcome, "the lesson to end")
+				if !strings.Contains(fmt.Sprint(failure), "goroutine the Lesson started") {
 					t.Errorf("failure = %v, want an error about the goroutine", failure)
 				}
 				if n := awaitOne(t, tokensLeft, "the holding run to finish"); n != 0 {
@@ -1359,17 +1359,17 @@ func TestFrameworkFromCourseGoroutineFailsTheCourse(t *testing.T) {
 
 // TestFatalDuringCompletionIsReported checks that a fatal error arriving late
 // on the completion path is not swallowed: Complete enters the terminal state
-// before calling course_complete, and if that call fails the program must exit
+// before calling lesson_complete, and if that call fails the program must exit
 // with an error rather than be reported as completed.
 func TestFatalDuringCompletionIsReported(t *testing.T) {
 	host := newFakeHost()
-	host.fail["course_complete"] = fmt.Errorf("completion rejected")
+	host.fail["lesson_complete"] = fmt.Errorf("completion rejected")
 
 	done := make(chan any, 1)
 	go func() {
 		defer func() { done <- recover() }()
-		XGot_Course_Main(newTestCourse(host, func(course *testCourse) {
-			course.OnStart(func() { course.Complete() })
+		XGot_Lesson_Main(newTestLesson(host, func(lesson *testLesson) {
+			lesson.OnStart(func() { lesson.Complete() })
 		}))
 	}()
 
@@ -1379,18 +1379,18 @@ func TestFatalDuringCompletionIsReported(t *testing.T) {
 			t.Error("a failed completion capability must not be reported as completed")
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("course program did not exit")
+		t.Fatal("lesson program did not exit")
 	}
 }
 
 // TestQueuedEventDroppedWhenCompletionWinsTheToken checks the admission check
 // that happens after acquiring the token: an event's run is waiting for the
-// token when another run completes the Course, and the waiting run must then
-// give up rather than execute a callback after the Course has ended.
+// token when another run completes the Lesson, and the waiting run must then
+// give up rather than execute a callback after the Lesson has ended.
 func TestQueuedEventDroppedWhenCompletionWinsTheToken(t *testing.T) {
 	// This test dispatches from the test goroutine without awaiting a
 	// readiness signal, so it first clears the event entry to "no program
-	// yet": early dispatches are then buffered and handled once this Course
+	// yet": early dispatches are then buffered and handled once this Lesson
 	// is ready, instead of landing on a program left over from a previous
 	// test.
 	resetEventRegistry()
@@ -1399,16 +1399,16 @@ func TestQueuedEventDroppedWhenCompletionWinsTheToken(t *testing.T) {
 	proceed := make(chan struct{})
 	exitRan := make(chan struct{}, 1)
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnStart(func() {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnStart(func() {
 			close(holding) // this run holds the token and waits for the test
 			<-proceed
-			course.Complete()
+			lesson.Complete()
 		})
-		course.Editor.Runtime.OnExit(func(int) {
+		lesson.Editor.Runtime.OnExit(func(int) {
 			exitRan <- struct{}{}
 		})
-		course.OnStart(func() {})
+		lesson.OnStart(func() {})
 	})
 
 	// Dispatch exit once the runtime.start run holds the token: the exit run
@@ -1417,7 +1417,7 @@ func TestQueuedEventDroppedWhenCompletionWinsTheToken(t *testing.T) {
 	dispatch(t, "editor.runtime.start", `null`)
 	await(t, holding, "the start callback to hold the token")
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
-	close(proceed) // the token holder now completes the Course and returns the token
+	close(proceed) // the token holder now completes the Lesson and returns the token
 	awaitDone(t, done)
 
 	select {
@@ -1444,19 +1444,19 @@ func TestGenerateJSONDecodesUnderTheToken(t *testing.T) {
 	touched := make(chan struct{})
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnStart(func() {
-			course.Copilot.GenerateJSON("judge", shared)
-			course.Complete()
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnStart(func() {
+			lesson.Copilot.GenerateJSON("judge", shared)
+			lesson.Complete()
 		})
-		course.Editor.Runtime.OnLog(func(string) {
+		lesson.Editor.Runtime.OnLog(func(string) {
 			shared.Praise = "poked by another callback"
 			touched <- struct{}{}
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.start", `null`)
 	await(t, generateStarted, "generateJSON to reach the host")
 	// While generation is suspended, the other callback writes the same
@@ -1478,26 +1478,26 @@ func TestGenerateJSONDecodesUnderTheToken(t *testing.T) {
 // completion.
 func TestCompletionSettlesPendingWait(t *testing.T) {
 	host := newFakeHost()
-	messageShown, releaseMessage := host.holdCapability("course_showMessage")
+	messageShown, releaseMessage := host.holdCapability("lesson_showMessage")
 	resumed := make(chan struct{}, 1)
 	ready := make(chan struct{})
 
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnStart(func() {
-			course.ShowMessage__0("still open")
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnStart(func() {
+			lesson.ShowMessage__0("still open")
 			resumed <- struct{}{}
 		})
-		course.Editor.Runtime.OnExit(func(int) {
-			course.Complete()
+		lesson.Editor.Runtime.OnExit(func(int) {
+			lesson.Complete()
 		})
-		course.OnStart(func() { close(ready) })
+		lesson.OnStart(func() { close(ready) })
 	})
 
-	await(t, ready, "the course to start")
+	await(t, ready, "the lesson to start")
 	dispatch(t, "editor.runtime.start", `null`)
 	await(t, messageShown, "showMessage to reach the host")
 	dispatch(t, "editor.runtime.exit", `{"code":0}`)
-	// The Course has completed while showMessage is still suspended; the
+	// The Lesson has completed while showMessage is still suspended; the
 	// host settles it as the contract requires.
 	releaseMessage()
 	awaitDone(t, done)
@@ -1514,13 +1514,13 @@ func TestCompletionSettlesPendingWait(t *testing.T) {
 func TestEventsBeforeReadyAreDeliveredInOrder(t *testing.T) {
 	var logs []string
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
 		dispatch(t, "editor.runtime.log", `{"log":"first"}`)
 		dispatch(t, "editor.runtime.log", `{"log":"second"}`)
-		course.Editor.Runtime.OnLog(func(log string) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			logs = append(logs, log)
 			if log == "third" {
-				course.Complete()
+				lesson.Complete()
 			}
 		})
 		dispatch(t, "editor.runtime.log", `{"log":"third"}`)
@@ -1533,15 +1533,15 @@ func TestEventsBeforeReadyAreDeliveredInOrder(t *testing.T) {
 
 // TestEventsBeforeAnyProgramAreHeld checks that a dispatch made while the
 // process has no program yet is buffered too: the host dispatches as soon as
-// run() resolves, before the interpreter has reached XGot_Course_Main.
+// run() resolves, before the interpreter has reached XGot_Lesson_Main.
 func TestEventsBeforeAnyProgramAreHeld(t *testing.T) {
 	resetEventRegistry()
 	dispatch(t, "editor.runtime.log", `{"log":"early"}`)
 
-	runCourse(t, newFakeHost(), func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(log string) {
+	runLesson(t, newFakeHost(), func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(log string) {
 			if log == "early" {
-				course.Complete()
+				lesson.Complete()
 			}
 		})
 	})
@@ -1564,7 +1564,7 @@ func TestPendingEventsAreBounded(t *testing.T) {
 	}
 }
 
-func courseCapabilityNames(host *fakeHost) []string {
+func lessonCapabilityNames(host *fakeHost) []string {
 	var names []string
 	for _, name := range host.names() {
 		if !strings.HasPrefix(name, "lifecycle_") {
@@ -1578,21 +1578,21 @@ func TestStartWaitsForHostAndEveryCallbackInitialSegment(t *testing.T) {
 	host := newFakeHost()
 	hostWaiting, hostReady := host.holdCapability("lifecycle_waitForHostReady")
 	filterWaiting, filterApplied := host.holdCapability("editor_codeEditor_filterAPIs")
-	messageWaiting, dismissMessage := host.holdCapability("course_showMessage")
+	messageWaiting, dismissMessage := host.holdCapability("lesson_showMessage")
 	startupWaiting, acknowledgeStartup := host.holdCapability("lifecycle_started")
 	callbackStarted := make(chan struct{}, 1)
 	callbackReturned := make(chan struct{}, 1)
-	done := startCourse(host, func(course *testCourse) {
-		course.OnStart(func() {
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.OnStart(func() {
 			callbackStarted <- struct{}{}
-			course.Editor.CodeEditor.FilterAPIs([]string{"stepTo"})
-			course.ShowMessage__0("Try this")
+			lesson.Editor.CodeEditor.FilterAPIs([]string{"stepTo"})
+			lesson.ShowMessage__0("Try this")
 		})
-		course.OnStart(func() {
-			course.Editor.Ruler.Enable()
+		lesson.OnStart(func() {
+			lesson.Editor.Ruler.Enable()
 			callbackReturned <- struct{}{}
 		})
-		course.Editor.Runtime.OnLog(func(string) { course.Complete() })
+		lesson.Editor.Runtime.OnLog(func(string) { lesson.Complete() })
 	})
 	await(t, hostWaiting, "Host readiness handshake")
 	select {
@@ -1626,8 +1626,8 @@ func TestStartWaitsForHostAndEveryCallbackInitialSegment(t *testing.T) {
 func TestStartupWithoutCallbacksStillNotifiesHost(t *testing.T) {
 	host := newFakeHost()
 	startupWaiting, acknowledgeStartup := host.holdCapability("lifecycle_started")
-	done := startCourse(host, func(course *testCourse) {
-		course.Editor.Runtime.OnLog(func(string) { course.Complete() })
+	done := startLesson(host, func(lesson *testLesson) {
+		lesson.Editor.Runtime.OnLog(func(string) { lesson.Complete() })
 	})
 	await(t, startupWaiting, "startup without callbacks")
 	acknowledgeStartup()
@@ -1650,8 +1650,8 @@ func TestStartupHandshakeFailures(t *testing.T) {
 					t.Fatalf("onStart ran = %v after %s failure", ran, name)
 				}
 			}()
-			XGot_Course_Main(newTestCourse(host, func(course *testCourse) {
-				course.OnStart(func() { ran = true })
+			XGot_Lesson_Main(newTestLesson(host, func(lesson *testLesson) {
+				lesson.OnStart(func() { ran = true })
 			}))
 		})
 	}

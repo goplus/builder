@@ -17,6 +17,8 @@ import {
 import type { AssetMetadata } from './common/asset'
 import { type RawCostumeConfig, Costume, type Pivot as CostumePivot } from './costume'
 import { Animation, type RawAnimationConfig } from './animation'
+import { CostumeGen, type RawCostumeGenConfig } from './gen/costume-gen'
+import { AnimationGen, type RawAnimationGenConfig } from './gen/animation-gen'
 import type { GameProject } from './project'
 import { nanoid } from 'nanoid'
 import type { Sound } from './sound'
@@ -140,6 +142,22 @@ function getSpriteCodeFilePath(name: string) {
 
 export const spriteConfigFileName = 'index.json'
 
+const spriteContentGensDirName = 'gens'
+const spriteContentGensConfigFileName = 'index.json'
+
+function getSpriteContentGensBasePath(name: string) {
+  return join(getSpriteAssetPath(name), spriteContentGensDirName)
+}
+
+function getSpriteContentGensConfigPath(name: string) {
+  return join(getSpriteContentGensBasePath(name), spriteContentGensConfigFileName)
+}
+
+type RawSpriteContentGensConfig = {
+  costumeConfigs?: RawCostumeGenConfig[]
+  animationConfigs?: RawAnimationGenConfig[]
+}
+
 export type SpriteExportLoadOptions = {
   sounds: Sound[]
   includeId?: boolean
@@ -252,6 +270,37 @@ export class Sprite extends Disposable {
     return costumes
   }
 
+  /** Ongoing costume generations in this sprite. */
+  costumeGens: CostumeGen[]
+  hasCostumeName(name: string) {
+    return this.costumes.some((c) => c.name === name) || this.costumeGens.some((g) => g.name === name)
+  }
+  private prepareAddCostumeGen(gen: CostumeGen, preserve: boolean) {
+    if (!preserve) {
+      const newName = ensureValidCostumeName(gen.name, this)
+      gen.setSettings({ name: newName })
+    }
+    gen.setParent(this)
+  }
+  /** Add given costume generation to sprite. */
+  addCostumeGen(
+    gen: CostumeGen,
+    /**
+     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
+     * Used when loading existing data.
+     */
+    preserve = false
+  ) {
+    this.prepareAddCostumeGen(gen, preserve)
+    this.costumeGens.push(gen)
+  }
+  removeCostumeGen(id: string) {
+    const idx = this.costumeGens.findIndex((g) => g.id === id)
+    if (idx === -1) throw new Error(`costume gen ${id} not found`)
+    const [gen] = this.costumeGens.splice(idx, 1)
+    gen.dispose()
+  }
+
   animations: Animation[]
   removeAnimation(id: string) {
     const idx = this.animations.findIndex((s) => s.id === id)
@@ -307,6 +356,37 @@ export class Sprite extends Disposable {
     const animation = this.animations[from]
     this.animations.splice(from, 1)
     this.animations.splice(to, 0, animation)
+  }
+
+  /** Ongoing animation generations in this sprite. */
+  animationGens: AnimationGen[]
+  hasAnimationName(name: string) {
+    return this.animations.some((a) => a.name === name) || this.animationGens.some((g) => g.name === name)
+  }
+  private prepareAddAnimationGen(gen: AnimationGen, preserve: boolean) {
+    if (!preserve) {
+      const newName = ensureValidAnimationName(gen.name, this)
+      gen.setSettings({ name: newName })
+    }
+    gen.setParent(this)
+  }
+  /** Add given animation generation to sprite. */
+  addAnimationGen(
+    gen: AnimationGen,
+    /**
+     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
+     * Used when loading existing data.
+     */
+    preserve = false
+  ) {
+    this.prepareAddAnimationGen(gen, preserve)
+    this.animationGens.push(gen)
+  }
+  removeAnimationGen(id: string) {
+    const idx = this.animationGens.findIndex((g) => g.id === id)
+    if (idx === -1) throw new Error(`animation gen ${id} not found`)
+    const [gen] = this.animationGens.splice(idx, 1)
+    gen.dispose()
   }
 
   private animationBindings: Record<State, string | undefined>
@@ -440,9 +520,13 @@ export class Sprite extends Disposable {
     this.name = name
     this.code = code
     this.costumes = []
+    this.costumeGens = []
     this.animations = []
+    this.animationGens = []
     this.addDisposer(() => {
+      this.costumeGens.splice(0).forEach((g) => g.dispose())
       this.animations.splice(0).forEach((a) => a.dispose())
+      this.animationGens.splice(0).forEach((g) => g.dispose())
     })
     this.animationBindings = inits?.animationBindings ?? {
       [State.Default]: undefined,
@@ -609,7 +693,25 @@ export class Sprite extends Disposable {
     for (const animation of animations) {
       sprite.addAnimation(animation, true)
     }
+    await sprite.loadGens(files)
     return sprite
+  }
+
+  private async loadGens(files: Files) {
+    const configFile = files[getSpriteContentGensConfigPath(this.name)]
+    if (configFile == null) return
+    const { costumeConfigs, animationConfigs } = (await toConfig(configFile)) as RawSpriteContentGensConfig
+    const basePath = getSpriteContentGensBasePath(this.name)
+    if (costumeConfigs != null) {
+      for (const config of costumeConfigs) {
+        this.addCostumeGen(CostumeGen.load(config, files, basePath), true)
+      }
+    }
+    if (animationConfigs != null) {
+      for (const config of animationConfigs) {
+        this.addAnimationGen(AnimationGen.load(config, files, basePath), true)
+      }
+    }
   }
 
   static async loadAll(files: Files, options: SpriteExportLoadOptions) {
@@ -675,8 +777,9 @@ export class Sprite extends Disposable {
     includeCode = true,
     includeId = true,
     includeAssetMetadata = true,
+    includeGens = false,
     sounds
-  }: SpriteExportLoadOptions): Files {
+  }: SpriteExportLoadOptions & { includeGens?: boolean }): Files {
     const assetPath = getSpriteAssetPath(this.name)
     const costumeConfigs: RawCostumeConfig[] = []
     const files: Files = {}
@@ -733,6 +836,24 @@ export class Sprite extends Disposable {
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
     files[`${assetPath}/${spriteConfigFileName}`] = fromConfig(spriteConfigFileName, config)
+    if (includeGens && (this.costumeGens.length > 0 || this.animationGens.length > 0)) {
+      const gensBasePath = getSpriteContentGensBasePath(this.name)
+      const costumeGenConfigs = this.costumeGens.map((gen) => {
+        const [genConfig, genFiles] = gen.export(gensBasePath, { includeFinishResult: false })
+        Object.assign(files, genFiles)
+        return genConfig
+      })
+      const animationGenConfigs = this.animationGens.map((gen) => {
+        const [genConfig, genFiles] = gen.export(gensBasePath, { includeFinishResult: false })
+        Object.assign(files, genFiles)
+        return genConfig
+      })
+      const gensConfig: RawSpriteContentGensConfig = {
+        costumeConfigs: costumeGenConfigs,
+        animationConfigs: animationGenConfigs
+      }
+      files[getSpriteContentGensConfigPath(this.name)] = fromConfig(spriteContentGensConfigFileName, gensConfig)
+    }
     return files
   }
 }

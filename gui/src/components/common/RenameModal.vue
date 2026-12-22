@@ -15,7 +15,7 @@ export interface IRenameTarget {
 
 <script setup lang="ts">
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { UIFormModal, UIButton, UITextInput, UIForm, UIFormItem, useForm, UIIcon } from '@/components/ui'
+import { UIFormDialog, UIButton, UITextInput, UIForm, UIFormItem, useForm, UIIcon } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 
 const props = defineProps<{
@@ -54,7 +54,7 @@ function validateName(name: string) {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'rename-modal', desc: 'Modal for renaming items' }"
     class="rename-modal"
     style="width: 512px"
@@ -92,5 +92,5 @@ function validateName(name: string) {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

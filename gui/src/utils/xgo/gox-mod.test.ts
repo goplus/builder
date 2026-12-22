@@ -36,7 +36,7 @@ import ai github.com/goplus/builder/tools/ai
 
   it('round-trips multiple projects, grouped declarations, pack, and autolambda', () => {
     const config = parseGoxMod(`gop 1.7
-project _course.gox Course example.com/tutorial
+project _lesson.gox Lesson example.com/tutorial
 import (
   "example.com/plain"
   "alias" "example.com/aliased"
@@ -49,7 +49,7 @@ project example.com/implicit
 class *_worker.gox Worker
 `)
     expect(config.projects).toHaveLength(3)
-    expect(config.projects[0].projectClass.pattern).toBe('_course.gox')
+    expect(config.projects[0].projectClass.pattern).toBe('_lesson.gox')
     expect(config.projects[0].autoLambdas).toEqual({ times: 1, forEver: 0, onKey: 1 })
     expect(config.projects[0].pack).toEqual({ directory: 'assets with spaces', indexFile: 'index.json' })
     expect(config.projects[1].flat).toBe(true)
@@ -72,9 +72,9 @@ pack "assets\040with\u0020spaces" "index\056json"
     ['main.spx', '.spx'],
     ['*.spx', '.spx'],
     ['.scene', '.scene'],
-    ['main_course.gox', '_course.gox'],
-    ['*_course.gox', '_course.gox'],
-    ['_course.gox', '_course.gox'],
+    ['main_lesson.gox', '_lesson.gox'],
+    ['*_lesson.gox', '_lesson.gox'],
+    ['_lesson.gox', '_lesson.gox'],
     ['', '']
   ])('derives the classfile extension of %s', (pattern, extension) => {
     expect(getClassFileExtension(pattern)).toBe(extension)

@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
-import { Sprite } from '@/models/game/sprite'
-import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
 import { untilNotNull } from '@/utils/utils'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
-
-import { useAddSpriteByGen } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
-import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
+import { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty, UIScrollArea } from '@/components/ui'
+import { useAddSpriteByGen } from '@/components/asset'
+import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
+import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 
 const editorCtx = useEditorCtx()
 const sprites = computed(() => editorCtx.project.sprites)
@@ -83,10 +82,17 @@ useDragSortable(list, listWrapper, {
 
 const addSpriteByGen = useAddSpriteByGen()
 
+function isSpriteGenerating(sprite: Sprite) {
+  return (
+    sprite.costumeGens.some((g) => editorCtx.state.genState.isBusy(g)) ||
+    sprite.animationGens.some((g) => editorCtx.state.genState.isBusy(g))
+  )
+}
+
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
-    const result = await addSpriteByGen(editorCtx.project, gen)
-    editorCtx.state.selectSprite(result.id)
+    const { sprite } = await addSpriteByGen(editorCtx.project, gen)
+    editorCtx.state.selectSprite(sprite.id)
   },
   {
     en: 'Failed to add generated sprite',
@@ -106,6 +112,7 @@ const handleSpriteGenClick = useMessageHandle(
         :key="sprite.id"
         :sprite="sprite"
         :selectable="{ selected: isSelected(sprite) }"
+        :loading="isSpriteGenerating(sprite)"
         operable
         droppable
         @click="handleSpriteClick(sprite)"

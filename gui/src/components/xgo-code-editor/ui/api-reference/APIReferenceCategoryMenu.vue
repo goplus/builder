@@ -9,7 +9,7 @@ const CategoryMenuPanel = defineComponent({
     expose({ hasFocus: () => panelRef.value?.contains(document.activeElement) ?? false })
 
     // Once the menu is ready, focus the active category or the first enabled one.
-    // TODO: Consider adding opt-in autoFocus to UIDropdown, like UIModal, with a configurable target.
+    // TODO: Consider adding opt-in autoFocus to UIDropdown, like UIModalDialog, with a configurable target.
     watch(
       () => (popupReady.value ? panelRef.value : null),
       (panel) => {

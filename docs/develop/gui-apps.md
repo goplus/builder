@@ -66,7 +66,7 @@ site's default language (`VITE_DEFAULT_LANG`, either `en` or `zh`).
 
 The apps share normal `gui/src` modules:
 
-- `components/ui/*` for reusable UI primitives.
+- `components/ui/*` for reusable UI primitives. See the [UI library guide](../../gui/src/components/ui/README.md#overlays) for overlay naming, component selection and provider responsibilities.
 - `apis/account/*` for Account-facing API and OAuth helpers.
 - `utils/*`, `stores/*`, app styles, polyfills, and other common utilities when
   they are genuinely app-independent.
@@ -97,6 +97,25 @@ serves the static frontend and proxies `/api/*` to the test Builder backend's
 
 This means the browser sees a normal Account facade origin, while Account
 frontend code can consistently call same-origin `/api/*`.
+
+## Widgets
+
+The `xbuilder` app also builds widgets: web components that other sites load to
+embed XBuilder content. See [Embedding XBuilder](../embedding/index.md) for how
+they are used. Their code lives under `src/apps/xbuilder/widgets`.
+
+- Widget scripts are separate entries in `vite.config.ts`, emitted at stable
+  `/widgets/*.js` URLs so other sites can reference them.
+- A widget that runs XBuilder code on another site, such as `xbuilder-runner`,
+  keeps a thin element on the host page and runs the app in a frame page on the
+  XBuilder origin, talking to it through `postMessage`. The frame page is
+  another HTML entry kept beside its code and served at a public path under
+  `/widgets/`. It uses the same setup as the main app.
+- The frame page sends `Cross-Origin-Resource-Policy: cross-origin`, so pages
+  that enable cross-origin isolation can embed it. The dev server, Nginx and
+  Vercel configurations all set this header.
+- `widgets/dev.html` is a development page for trying widgets locally,
+  including cross-origin embedding.
 
 ## Maintenance Notes
 

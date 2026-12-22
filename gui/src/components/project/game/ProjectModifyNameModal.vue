@@ -4,7 +4,7 @@ import {
   UIButton,
   UIForm,
   UIFormItem,
-  UIFormModal,
+  UIFormDialog,
   UITextInput,
   useForm,
   type FormValidationResult
@@ -14,7 +14,7 @@ import type { GameProject } from '@/models/game/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { Editing } from '@/components/editor/common/editing'
-import { updateProjectMetadata, writeProject } from '../write'
+import { updateProjectMetadata, writeProject } from '../common/write'
 
 const props = defineProps<{
   project: GameProject
@@ -83,7 +83,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-name-modal', desc: 'Modal for updating project name' }"
     :title="$t({ en: 'Modify project name', zh: '修改项目名' })"
     :visible="props.visible"
@@ -116,5 +116,5 @@ async function validateName(name: string): Promise<FormValidationResult> {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

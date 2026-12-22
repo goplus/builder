@@ -6,11 +6,11 @@
   "files": [
     "client.ts",
     "gox.mod",
-    "skills/tutorial-course"
+    "skills/tutorial-lesson"
   ],
   "exports": {
     ".": "./client.ts",
     "./gox.mod": "./gox.mod",
-    "./skills/tutorial-course/*": "./skills/tutorial-course/*"
+    "./skills/tutorial-lesson/*": "./skills/tutorial-lesson/*"
   }
 }

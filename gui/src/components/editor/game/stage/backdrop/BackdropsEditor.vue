@@ -119,7 +119,7 @@ const addAssetFromLibrary = useAddAssetFromLibrary()
 
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const backdrops = await addAssetFromLibrary(editorCtx.project, AssetType.Backdrop)
+    const { models: backdrops } = await addAssetFromLibrary(editorCtx.project, AssetType.Backdrop)
     props.state.select(backdrops[0].id)
   },
   {
