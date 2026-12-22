@@ -87,8 +87,7 @@ useDragSortable(sortableList, itemsWrapper, {
 
 <style scoped>
 .items {
-  box-sizing: content-box;
-  min-width: 88px;
+  min-width: calc(72px + 2 * 10px);
   /* SortableJS measures the inner wrapper to detect drops after its last item. Keep the gutter outside that wrapper. */
   padding: 12px 10px;
 }
