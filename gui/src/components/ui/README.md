@@ -31,7 +31,7 @@ Dialogs, drawers and messages use `useOverlayContainer()`. Popups use `usePopupC
 
 For `useModal()` and `useMessage()`, the location of `UIModalProvider` and `UIMessageProvider` determines which container applies. For example, if `UIMessageProvider` sits outside the nested subtree, calling `useMessage()` inside that subtree still displays messages in the outer container.
 
-A transient message shares the overlay mounting target but has no stack entry or marker. Showing a message over a dialog leaves the dialog in control of Escape. `isInOverlay()` returns `false` for the message.
+Transient messages share the overlay mounting target but have no stack entry or overlay marker of their own.
 
 ## Development
 

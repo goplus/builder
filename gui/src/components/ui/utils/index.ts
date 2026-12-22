@@ -92,7 +92,7 @@ export function useOverlayContainer() {
 
 /**
  * Check whether the target is within the content of an overlay, such as a popup or modal.
- * Transient messages are currently excluded.
+ * Transient messages currently have no overlay marker of their own.
  */
 export function isInOverlay(target: EventTarget | null) {
   return findOverlayRoot(target) != null
