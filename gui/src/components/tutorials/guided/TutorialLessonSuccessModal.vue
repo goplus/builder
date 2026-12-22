@@ -116,7 +116,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
             size="large"
             @click="handleBrowseTutorials"
           >
-            {{ $t({ en: 'Browse courses', zh: '浏览全部课程' }) }}
+            {{ $t({ en: 'Browse all courses', zh: '浏览全部课程' }) }}
           </UIButton>
         </div>
       </div>

@@ -289,7 +289,7 @@ describe('v4 course archive', () => {
     ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('Expected a playground-lesson') } })
     await expect(
       readCourseFile(await makeArchive({ ...courseManifest, units: [{ title: 'A', lessonCount: 2 }] }, entries))
-    ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('number of lessons in the units') } })
+    ).rejects.toMatchObject({ userMessage: { en: expect.stringContaining('number of lessons across all units') } })
   })
   it('identifies unsupported versions and missing XBP entries before import', async () => {
     await expect(readCourseFile(await makeArchive({ ...courseManifest, version: 3 }))).rejects.toMatchObject({

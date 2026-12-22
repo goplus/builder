@@ -162,7 +162,7 @@ export async function readCourseFile(
 async function checkArchive({ course, lessons, units, projects }: CourseArchive, signal?: AbortSignal) {
   if (units.length > 0 && units.reduce((sum, unit) => sum + unit.lessonCount, 0) !== lessons.length) {
     throw new DefaultException({
-      en: 'The number of lessons in the units does not match the lesson list',
+      en: 'The total number of lessons across all units doesn’t match the course total.',
       zh: '各单元的课数之和与课程总课数不一致。'
     })
   }

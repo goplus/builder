@@ -45,7 +45,7 @@ describe('Guided lesson completion', () => {
       await flushPromises()
       expect(mocks.getProject).toHaveBeenCalledWith('alice', 'lesson', expect.any(AbortSignal))
       expect(wrapper.text()).toContain('First lesson lesson completed')
-      expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Close', 'Browse courses'])
+      expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['Close', 'Browse all courses'])
     } finally {
       wrapper.unmount()
     }

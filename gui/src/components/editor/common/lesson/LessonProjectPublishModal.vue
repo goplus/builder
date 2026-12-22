@@ -41,7 +41,7 @@ function cancel() {
         {{
           project.metadata.visibility === Visibility.Private
             ? $t({
-                en: 'Publishing will make this private lesson public. Learners will see the version you publish.',
+                en: 'Publishing will make this lesson public. Learners will see the version you publish.',
                 zh: '发布后，这节课将公开。学员将看到本次发布的版本。'
               })
             : $t({

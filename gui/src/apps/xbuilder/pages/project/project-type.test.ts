@@ -607,7 +607,7 @@ describe('editor project selection', () => {
     await projectMenu.trigger('click')
     expect(getCourse).not.toHaveBeenCalled()
     await wrapper.get(publish).trigger('click')
-    await vi.waitFor(() => expect(wrapper.get(modal).text()).toContain('make this private lesson public'))
+    await vi.waitFor(() => expect(wrapper.get(modal).text()).toContain('make this lesson public'))
     const dialog = wrapper.get(modal)
     const description = dialog.get<HTMLTextAreaElement>('[aria-label="Release description input"] textarea')
     expect(description.element.value).toBe('🎉 First release!')

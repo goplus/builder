@@ -314,7 +314,7 @@ const summary = computed<LocaleMessage | null>(() => {
             >
               {{
                 $t({
-                  en: 'Create an initial release for every imported lesson',
+                  en: 'Publish all lessons on import',
                   zh: '导入时发布每一节课'
                 })
               }}

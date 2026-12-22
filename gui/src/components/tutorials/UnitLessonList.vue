@@ -30,7 +30,7 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
       {{
         $t({
           zh: '暂时没有可学习的内容',
-          en: `${course.title} has no available lessons`
+          en: 'No lessons are available yet.'
         })
       }}
     </UIEmpty>

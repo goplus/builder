@@ -66,7 +66,7 @@ const form = useForm({
   thumbnail: [
     initialThumbnail,
     (v: File | null) => {
-      if (v == null) return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传封面' })
+      if (v == null) return i18n.t({ en: 'Please upload a cover image', zh: '请上传封面' })
       return null
     }
   ],
@@ -156,7 +156,7 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '封面' })">
+      <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
         <ThumbnailUploader
           v-model:thumbnail="form.value.thumbnail"
           :disabled="handleSubmit.isLoading.value"

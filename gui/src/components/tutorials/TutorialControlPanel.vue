@@ -134,7 +134,7 @@ const { fn: handleSelectLesson } = useMessageHandle(
     const currentLesson = tutorial.currentLesson
     if (currentLesson == null) return
     const confirmed = await confirmLessonAction(
-      { en: `Start lesson ${lesson.displayName}`, zh: `切换到“${lesson.displayName}”？` },
+      { en: `Switch to "${lesson.displayName}"?`, zh: `切换到“${lesson.displayName}”？` },
       { leavingPage: true }
     )
     if (!confirmed) return

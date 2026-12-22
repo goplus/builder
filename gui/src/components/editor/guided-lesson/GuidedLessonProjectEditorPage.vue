@@ -67,7 +67,7 @@ const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
   async () => {
     if (lesson.value != null) await tutorial.startLesson(lesson.value)
   },
-  { en: 'Failed to start lesson', zh: '无法预览这节课' }
+  { en: 'Failed to preview lesson', zh: '无法预览这节课' }
 )
 
 const project = computed(() => projectQuery.data.value?.project ?? null)

@@ -102,7 +102,7 @@ const { fn: handleCompleted } = useMessageHandle(
     if (action === 'next' && nextLesson != null) await tutorial.startLesson(nextLesson)
     if (action === 'exit') await tutorial.endCurrentLesson()
   },
-  { en: 'Failed to handle lesson completion', zh: '这节课已完成，但后续操作失败了。' }
+  { en: 'You completed this lesson, but the next action failed.', zh: '这节课已完成，但后续操作失败了。' }
 )
 </script>
 
