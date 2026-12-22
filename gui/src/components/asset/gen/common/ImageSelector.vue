@@ -70,7 +70,7 @@ function handleSelect(index: number) {
     <ul class="m-0 list-none flex flex-nowrap items-center content-center justify-center gap-2 p-0">
       <template v-if="state.status === 'running'">
         <template v-for="idx in 4" :key="idx">
-          <slot name="loading-item" :index="idx - 1"></slot>
+          <slot name="loading-item" :index="idx"></slot>
         </template>
       </template>
       <GenStateFailed v-else-if="state.status === 'failed'" :state-failed="state"></GenStateFailed>

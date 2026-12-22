@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { stopCurrentPlayer } from '@/utils/player-registry'
 import { useWatchResult } from '@/utils/utils'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
@@ -22,7 +20,6 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const confirm = useConfirmDialog()
-const soundGenRef = ref<InstanceType<typeof SoundGenComp> | null>(null)
 
 const gen = useWatchResult(
   () => props.project,
@@ -31,8 +28,7 @@ const gen = useWatchResult(
 
 const handleModalClose = useMessageHandle(
   async () => {
-    if (soundGenRef.value?.isAdopting) return
-    if (gen.value?.hasUnsavedWork) {
+    if (gen.value.hasUnsavedWork) {
       await confirm({
         title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
         content: i18n.t({
@@ -41,14 +37,11 @@ const handleModalClose = useMessageHandle(
         }),
         confirmText: i18n.t({ zh: '退出', en: 'Exit' })
       })
-      if (soundGenRef.value?.isAdopting) return
     }
-    gen.value?.cancel()
-    stopCurrentPlayer()
     emit('cancelled')
   },
   { zh: '退出失败', en: 'Failed to exit modal' }
-)
+).fn
 </script>
 
 <template>
@@ -57,18 +50,17 @@ const handleModalClose = useMessageHandle(
     :visible="visible"
     :radar="{ name: 'sound-generation-modal', desc: 'Modal for generating sounds and character voiceovers' }"
     mask-closable
-    @update:visible="handleModalClose.fn"
+    @update:visible="handleModalClose"
   >
     <header class="flex-none h-14 flex items-center justify-between border-b border-grey-400 px-6">
       <h2 class="text-xl text-title">
         {{ $t({ zh: '生成声音', en: 'Sound Generator' }) }}
       </h2>
-      <UIModalClose class="close" @click="handleModalClose.fn()" />
+      <UIModalClose class="close" @click="handleModalClose" />
     </header>
 
     <SoundGenComp
       v-if="gen != null"
-      ref="soundGenRef"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       :project="project"

@@ -282,8 +282,12 @@ async function prepareAIInteraction(project: GameProject, reporter: ProgressRepo
   return description
 }
 
-// Intentionally does nothing on takeover: previewing audio in the editor must not stop a running game.
-const audioPlayerRegistered = registerPlayer(() => {})
+const audioPlayerRegistered = registerPlayer(() => {
+  // For now we don't need to implement stop handler here because there's no chance for
+  // the user to activate another audio player when `ProjectRunner` visible.
+  // If you see this warning in console, you need to think what the proper behavior is.
+  console.warn('unexpected call')
+})
 
 watch(state, ({ type }) => {
   if (type === 'running') audioPlayerRegistered.onStart()

@@ -32,20 +32,10 @@ class PlayerRegistry {
     }
     return player
   }
-
-  stop() {
-    const current = this.playing
-    this.playing = null
-    current?.stopHandler()
-  }
 }
 
 const registry = new PlayerRegistry()
 
 export function registerPlayer(stopHandler: () => void) {
   return registry.register(stopHandler)
-}
-
-export function stopCurrentPlayer() {
-  registry.stop()
 }

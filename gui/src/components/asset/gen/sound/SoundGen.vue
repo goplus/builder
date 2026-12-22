@@ -25,10 +25,9 @@ const MODE_TABS: Array<{
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, type ComputedRef } from 'vue'
-import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { stopCurrentPlayer } from '@/utils/player-registry'
 import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
@@ -50,7 +49,7 @@ import {
   SOUND_CATEGORY_OPTIONS,
   SPEECH_SPEED_OPTIONS,
   SPEECH_TONE_OPTIONS,
-  findSpeechVoiceActor,
+  findSpeechVoice,
   getSoundDurationOptions
 } from './options'
 import SoundOptionSelector from './SoundOptionSelector.vue'
@@ -114,20 +113,17 @@ const {
 const soundResultTitle = computed(() => props.gen.getSoundTitle(t({ zh: '声音', en: 'sound' })))
 const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
 
-const libraryAsset = computed(() => (isSpeechMode.value ? null : selectedLibraryAsset.value))
-
 function finishGenerated() {
   const nameBase = isSpeechMode.value
-    ? `${speechResultTitle.value} ${t(findSpeechVoiceActor(props.gen.speechResultVoice).label)}`
+    ? `${speechResultTitle.value} ${t(findSpeechVoice(props.gen.speechResultVoice).label)}`
     : soundResultTitle.value
   return props.gen.finish(nameBase)
 }
 
 const { fn: adopt, isLoading: adopting } = useMessageHandle(
   async () => {
-    stopCurrentPlayer()
-    const sound = libraryAsset.value != null ? await asset2Sound(libraryAsset.value) : await finishGenerated()
-    props.gen.cancel()
+    const asset = selectedLibraryAsset.value
+    const sound = asset != null ? await asset2Sound(asset) : await finishGenerated()
     emit('resolved', sound)
   },
   { zh: '采用声音失败', en: 'Failed to use sound' }
@@ -155,8 +151,6 @@ const inputPlaceholder = computed(() =>
 )
 
 async function handleSelectMode(nextMode: string) {
-  if (activeInputDisabled.value || props.gen.mode === nextMode) return
-  stopCurrentPlayer()
   props.gen.setMode(nextMode as SoundGenMode)
   // Wait for the switched mode's controls to update before restoring focus to the textarea.
   await nextTick()
@@ -173,43 +167,35 @@ function handleUpdateDescription(nextValue: string) {
 
 const handleEnrich = useMessageHandle(
   async () => {
-    if (soundSubmitDisabled.value) return
     await ensureSignedIn()
-    if (soundSubmitDisabled.value) return
     await props.gen.enrichSound(props.project, i18n.lang.value)
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
 ).fn
 
 function useGenerate(
-  disabled: ComputedRef<boolean>,
   generate: () => Promise<unknown>,
   getState: () => PhaseState<unknown>,
   failureMessage: LocaleMessage
 ) {
   return useMessageHandle(async () => {
-    if (disabled.value) return
     await ensureSignedIn()
-    if (disabled.value) return
-    stopCurrentPlayer()
     try {
       await generate()
     } catch (err) {
       // The first failure is already rendered inline by the generation state.
-      if (err instanceof Cancelled || getState().status === 'failed') return
+      if (getState().status === 'failed') return
       throw err
     }
   }, failureMessage).fn
 }
 
 const generateSound = useGenerate(
-  soundSubmitDisabled,
   () => props.gen.genSounds(),
   () => props.gen.soundGenState,
   { zh: '生成声音失败', en: 'Failed to generate sounds' }
 )
 const generateSpeech = useGenerate(
-  speechSubmitDisabled,
   () => props.gen.genSpeech(),
   () => props.gen.speechGenState,
   { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
@@ -218,10 +204,6 @@ const generateSpeech = useGenerate(
 const submitText = computed(() => {
   const state = isSpeechMode.value ? props.gen.speechGenState : props.gen.soundGenState
   return state.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
-})
-
-defineExpose({
-  isAdopting: adopting
 })
 </script>
 
@@ -395,7 +377,7 @@ defineExpose({
           @select="gen.setSoundIndex($event)"
         >
           <template #loading-item>
-            <SoundTakeCard loading :selectable="false" />
+            <SoundTakeCard loading />
           </template>
           <template #item="{ file, index, active, onClick }">
             <SoundTakeCard
@@ -432,7 +414,7 @@ defineExpose({
         type="primary"
         size="large"
         :loading="adopting"
-        :disabled="libraryAsset == null && gen.selectedFile == null"
+        :disabled="selectedLibraryAsset == null && gen.selectedFile == null"
         @click="adopt"
       >
         {{ $t({ zh: '采用', en: 'Use' }) }}

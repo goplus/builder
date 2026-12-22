@@ -12,7 +12,6 @@ const props = withDefaults(
     name?: string
     file?: File | null
     loading?: boolean
-    selectable?: boolean
     active?: boolean
     disabled?: boolean
   }>(),
@@ -20,7 +19,6 @@ const props = withDefaults(
     name: '',
     file: null,
     loading: false,
-    selectable: true,
     active: false,
     disabled: false
   }
@@ -33,7 +31,7 @@ const emit = defineEmits<{
 const [audioSrc, fileLoading] = useFileUrl(() => props.file)
 const { formattedDuration } = useAudioDuration(() => audioSrc.value)
 const isLoading = computed(() => props.loading || props.file == null || fileLoading.value)
-const canSelect = computed(() => !isLoading.value && props.selectable && !props.disabled)
+const canSelect = computed(() => !isLoading.value && !props.disabled)
 </script>
 
 <template>

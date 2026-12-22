@@ -7,9 +7,8 @@ import SoundPlayer from '@/components/editor/game/stage/sound/SoundPlayer.vue'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
 import {
   SPEECH_VOICE_CATEGORIES,
-  SPEECH_VOICES_BY_CATEGORY,
-  findSpeechVoiceActor,
-  findSpeechVoiceCategory,
+  SPEECH_VOICES,
+  findSpeechVoice,
   getVoicePreviewUrl,
   type SpeechVoiceCategory
 } from './options'
@@ -29,40 +28,26 @@ const disabled = computed(() => settingsInputCtx != null && (settingsInputCtx.di
 const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
 
 const dropdownVisible = ref(false)
-watch(disabled, (disabled) => {
-  if (disabled) dropdownVisible.value = false
-})
 
-const category = ref<SpeechVoiceCategory>(findSpeechVoiceCategory(props.voice))
+const selectedVoice = computed(() => findSpeechVoice(props.voice))
+const category = computed(() => selectedVoice.value.category)
+const activeVoices = computed(() => SPEECH_VOICES.filter((item) => item.category === category.value))
 
-const lastVoiceByCategory: Record<SpeechVoiceCategory, SpeechVoice> = {
-  male: SPEECH_VOICES_BY_CATEGORY.male[0].value,
-  female: SPEECH_VOICES_BY_CATEGORY.female[0].value,
-  child: SPEECH_VOICES_BY_CATEGORY.child[0].value
-}
-
+const lastVoiceByCategory = new Map<SpeechVoiceCategory, SpeechVoice>()
 watch(
   () => props.voice,
-  (v) => {
-    const cat = findSpeechVoiceCategory(v)
-    category.value = cat
-    lastVoiceByCategory[cat] = v
-  },
+  (voice) => lastVoiceByCategory.set(category.value, voice),
   { immediate: true }
 )
 
-const activeVoices = computed(() => SPEECH_VOICES_BY_CATEGORY[category.value])
-const selectedVoiceLabel = computed(() => findSpeechVoiceActor(props.voice).label)
-
 function handleSelectCategory(nextCategory: SpeechVoiceCategory) {
-  if (category.value === nextCategory) return
-  category.value = nextCategory
-  emit('update:voice', lastVoiceByCategory[nextCategory])
+  const voice =
+    lastVoiceByCategory.get(nextCategory) ?? SPEECH_VOICES.find((item) => item.category === nextCategory)!.value
+  emit('update:voice', voice)
 }
 
-function handleSelectVoice(voiceId: SpeechVoice) {
-  lastVoiceByCategory[category.value] = voiceId
-  emit('update:voice', voiceId)
+function handleSelectVoice(voice: SpeechVoice) {
+  emit('update:voice', voice)
   dropdownVisible.value = false
 }
 </script>
@@ -89,7 +74,7 @@ function handleSelectVoice(voiceId: SpeechVoice) {
           <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{
             $t({ zh: '音色：', en: 'Voice:\u00a0' })
           }}</span>
-          <span>{{ $t(selectedVoiceLabel) }}</span>
+          <span>{{ $t(selectedVoice.label) }}</span>
         </span>
       </button>
     </template>
