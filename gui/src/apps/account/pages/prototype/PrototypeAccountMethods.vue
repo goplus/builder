@@ -5,9 +5,9 @@ export type AccountMethodsMode = 'methods' | 'add' | 'remove'
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { UIButton, UIDivider, UIFullWidthButton } from '@/components/ui'
+import { UIButton, UIDivider, UIFullWidthButton, UIModal, UIModalClose } from '@/components/ui'
 import pcIllustrationUrl from '@/components/account/sign-in/illustration.svg'
-import wechatLogo from '@/components/account/sign-in/provider-button/wechat-colorful.svg'
+import wechatLogo from '@/components/account/sign-in/provider-button/wechat-monochrome.svg'
 import qqLogo from '@/components/account/sign-in/provider-button/qq-colorful.svg'
 import githubLogo from '@/components/account/sign-in/provider-button/github-colorful.svg'
 import googleLogo from '@/components/account/sign-in/provider-button/google-colorful.svg'
@@ -43,6 +43,7 @@ const props = withDefaults(
 
 const emit = defineEmits<{
   back: []
+  signOut: []
   add: []
   select: [provider: ProviderName]
   remove: [provider: ProviderName]
@@ -106,9 +107,6 @@ const visibleMethods = computed(() => allMethods.filter((method) => !props.remov
 const methodToRemove = computed(
   () => allMethods.find((method) => method.name === props.removeProvider) ?? allMethods[1]
 )
-const retainedMethods = computed(() =>
-  visibleMethods.value.filter((method) => method.name !== methodToRemove.value.name)
-)
 </script>
 
 <template>
@@ -126,7 +124,7 @@ const retainedMethods = computed(() =>
 
     <div class="flex min-h-0 min-w-0 flex-1 flex-col items-center justify-center">
       <div class="account-methods-content max-h-full w-full max-w-125 overflow-y-auto px-6 tablet:px-[85px]">
-        <template v-if="mode === 'methods'">
+        <template v-if="mode === 'methods' || mode === 'remove'">
           <a
             href="#"
             class="mb-3 inline-flex items-center gap-1 text-lg/6 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
@@ -151,7 +149,7 @@ const retainedMethods = computed(() =>
             </svg>
             返回
           </a>
-          <div class="mb-5 flex items-center justify-between gap-3">
+          <div class="mb-5 flex items-center justify-between gap-3 rounded-md bg-grey-300 px-4 py-3">
             <div class="flex min-w-0 items-center gap-3">
               <span
                 class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-lg font-medium text-yellow-700"
@@ -168,12 +166,13 @@ const retainedMethods = computed(() =>
               type="white"
               size="small"
               class="shrink-0"
+              @click="emit('signOut')"
             >
               退出登录
             </UIButton>
           </div>
 
-          <h2 class="m-0 text-xl font-semibold text-title">登录方式</h2>
+          <h2 class="m-0 text-xl font-semibold text-title">已有登录方式</h2>
           <div class="mt-3 border-t border-grey-300">
             <div
               v-for="method in visibleMethods"
@@ -252,7 +251,7 @@ const retainedMethods = computed(() =>
           </a>
           <h2 class="m-0 text-xl font-semibold text-title">添加登录方式</h2>
           <p class="m-0 mt-4 text-sm text-grey-800">当前账号</p>
-          <div class="mt-2 flex items-center gap-3">
+          <div class="mt-2 flex items-center gap-3 rounded-md bg-grey-300 px-4 py-3">
             <span
               class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-lg font-medium text-yellow-700"
             >
@@ -308,95 +307,39 @@ const retainedMethods = computed(() =>
           </div>
         </template>
 
-        <template v-else>
-          <a
-            href="#"
-            class="mb-3 inline-flex items-center gap-1 text-lg/6 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
-            @click.prevent="emit('back')"
-          >
-            <svg
-              class="rotate-180"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden="true"
-            >
-              <path
-                d="M6.33325 4L10.3333 8L6.33325 12"
-                stroke="currentColor"
-                stroke-width="1.07"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-            返回
-          </a>
-          <h2 class="m-0 text-xl font-semibold text-title">要移除此登录方式吗？</h2>
-          <p class="m-0 mt-4 text-sm text-grey-800">当前账号</p>
-          <div class="mt-2 flex items-center gap-3">
-            <span
-              class="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-lg font-medium text-yellow-700"
-            >
-              J
-            </span>
-            <div class="flex min-w-0 items-center gap-2 text-base text-title">
-              <span class="truncate font-semibold">Jia Lin</span>
-              <span class="truncate text-sm text-grey-800">@lin_jia</span>
+        <UIModal
+          v-if="mode === 'remove'"
+          :visible="true"
+          size="small"
+          :mask-closable="false"
+          @update:visible="emit('back')"
+        >
+          <div class="flex flex-col gap-4 p-6">
+            <div class="flex items-start justify-between gap-4">
+              <h2 class="m-0 text-xl font-semibold text-title">移除登录方式</h2>
+              <UIModalClose size="large" @click="emit('back')" />
             </div>
-          </div>
-
-          <section class="mt-4 rounded-lg bg-red-100 px-3 py-3">
-            <h3 class="m-0 text-sm font-semibold text-title">将移除的登录方式</h3>
-            <div class="mt-3 flex items-center gap-3">
+            <p class="m-0 text-sm leading-6 text-grey-800">
+              移除后，之后无法使用此登录方式登录账号。当前已登录的会话不会受到影响。
+            </p>
+            <div class="flex items-center gap-3 rounded-md bg-red-100 px-4 py-3">
               <span
                 class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-medium"
                 :class="methodToRemove.avatarClass"
               >
                 {{ methodToRemove.initial }}
               </span>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 text-base text-title">
-                  <span class="font-semibold">{{ methodToRemove.label }}</span>
-                  <span class="truncate text-sm text-grey-800">{{ methodToRemove.identity }}</span>
-                  <span class="text-sm font-medium text-green-600">可用</span>
-                </div>
-                <div class="truncate text-sm text-grey-700">绑定于 {{ methodToRemove.boundAt }}</div>
+              <div class="flex min-w-0 items-center gap-2 text-base text-title">
+                <span class="truncate font-semibold">{{ methodToRemove.label }}</span>
+                <span class="truncate text-sm text-grey-800">{{ methodToRemove.identity }}</span>
               </div>
             </div>
-          </section>
-
-          <h3 class="m-0 mt-5 text-base font-semibold text-title">将保留的登录方式</h3>
-          <div class="mt-2">
-            <div v-for="method in retainedMethods" :key="method.name" class="flex items-center gap-3 py-2">
-              <span
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-base font-medium"
-                :class="method.avatarClass"
-              >
-                {{ method.initial }}
-              </span>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 text-base text-title">
-                  <span class="font-semibold">{{ method.label }}</span>
-                  <span class="truncate text-sm text-grey-800">{{ method.identity }}</span>
-                  <span class="text-sm font-medium text-green-600">可用</span>
-                </div>
-                <div class="truncate text-sm text-grey-700">绑定于 {{ method.boundAt }}</div>
-              </div>
+            <div class="flex justify-end gap-3">
+              <UIButton type="white" @click="emit('back')">取消</UIButton>
+              <UIButton type="red" @click="emit('confirmRemove')">移除登录方式</UIButton>
             </div>
           </div>
-
-          <UIButton
-            v-radar="{ name: 'confirm-remove-login-method-button', desc: 'Remove the selected login method' }"
-            type="red"
-            size="large"
-            class="mt-3 w-full! rounded-lg!"
-            @click="emit('confirmRemove')"
-          >
-            移除登录方式
-          </UIButton>
-        </template>
+        </UIModal>
       </div>
     </div>
   </section>

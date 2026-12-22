@@ -55,6 +55,14 @@ const providerNames: Record<ProviderName, string> = {
   apple: 'Apple',
   x: 'X'
 }
+const providerAvatarClasses: Record<ProviderName, string> = {
+  wechat: 'bg-yellow-100 text-yellow-700',
+  qq: 'bg-green-100 text-green-700',
+  github: 'bg-blue-100 text-blue-700',
+  google: 'bg-red-100 text-red-600',
+  apple: 'bg-grey-300 text-grey-800',
+  x: 'bg-grey-300 text-grey-800'
+}
 const screen = ref<Screen>('login')
 const currentAccount = ref<Account | null>(null)
 const authenticationResult = ref<AuthenticationResult>('bound')
@@ -194,6 +202,7 @@ function continueProviderDialog(result: AuthenticationResult) {
 
 function signOutAndChoose() {
   currentAccount.value = null
+  screen.value = 'login'
   passwordMode.value = false
   navigationHistory.value = []
 }
@@ -311,6 +320,7 @@ function resetDemo() {
       :remove-provider="removalProvider"
       :removed-providers="removedProviders"
       @back="goBack"
+      @sign-out="signOutAndChoose"
       @add="openAddMethod"
       @select="openProviderDialog"
       @remove="openRemoveMethod"
@@ -419,7 +429,9 @@ function resetDemo() {
                 <UIRadioGroup v-model:value="avatarChoice" class="flex flex-wrap gap-4">
                   <UIRadio value="provider"
                     ><span class="inline-flex items-center gap-2"
-                      ><span class="flex h-8 w-8 items-center justify-center rounded-full bg-purple-100 text-purple-600"
+                      ><span
+                        class="flex h-10 w-10 items-center justify-center rounded-full text-base"
+                        :class="providerAvatarClasses[pendingProvider]"
                         >R</span
                       >{{ providerNames[pendingProvider] }}头像</span
                     ></UIRadio
@@ -427,7 +439,7 @@ function resetDemo() {
                   <UIRadio value="default"
                     ><span class="inline-flex items-center gap-2"
                       ><span
-                        class="flex h-8 w-8 items-center justify-center rounded-full bg-grey-300 text-lg text-grey-800"
+                        class="flex h-10 w-10 items-center justify-center rounded-full bg-grey-300 text-base text-grey-800"
                         >?</span
                       >默认头像</span
                     ></UIRadio
