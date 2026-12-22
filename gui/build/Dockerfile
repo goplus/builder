@@ -17,11 +17,13 @@ COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 COPY tools ./tools
-COPY gui ./gui
 
-# Build WASM
+# Keep GUI source changes out of the WASM cache key.
 WORKDIR /app/gui
-RUN ./build-wasm.sh
+COPY gui/build-wasm.sh .
+RUN --mount=type=cache,target=/root/.cache/go-build \
+    --mount=type=cache,target=/go/pkg/mod \
+    mkdir -p src/assets/wasm && ./build-wasm.sh
 
 ################################################################################
 
@@ -48,8 +50,7 @@ COPY tools/spxls ../tools/spxls
 COPY tools/tutorial ../tools/tutorial
 COPY docs ../docs
 COPY tutorial ../tutorial
-# Copy assets (with wasm)
-COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets
+COPY --from=go-builder /app/gui/src/assets/wasm ./src/assets/wasm
 
 ARG VITE_MODE
 
@@ -67,7 +68,7 @@ COPY gui/build/nginx.conf /etc/nginx/conf.d/default.conf
 RUN nginx -t
 
 # Compress WASM files for gzip_static
-RUN find /usr/share/nginx/html -name "*.wasm" -exec gzip -9 -k {} \;
+RUN find /usr/share/nginx/html -name "*.wasm" -print0 | xargs -0 -r -P 4 -n 1 gzip -9 -k
 
 EXPOSE 80
 

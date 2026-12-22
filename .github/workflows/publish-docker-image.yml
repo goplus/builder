@@ -31,6 +31,11 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          # PRs can reuse dev's WASM layer without uploading a private copy of the build cache.
+          cache-from: ${{ matrix.name == 'Builder' && 'type=gha,scope=docker-Builder' || '' }}
+          cache-to: >-
+            ${{ matrix.name == 'Builder' && github.event_name == 'push' && github.ref_name == 'dev'
+                && 'type=gha,scope=docker-Builder,mode=max,ignore-error=true' || '' }}
           build-args: |
             VITE_MODE=staging
           provenance: false
