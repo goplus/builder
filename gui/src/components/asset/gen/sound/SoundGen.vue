@@ -130,7 +130,7 @@ const { fn: adopt, isLoading: adopting } = useMessageHandle(
     props.gen.cancel()
     emit('resolved', sound)
   },
-  { zh: '使用声音失败', en: 'Failed to use sound' }
+  { zh: '采用声音失败', en: 'Failed to use sound' }
 )
 
 const activeInputDisabled = computed(() => activeGenerating.value || adopting.value)
