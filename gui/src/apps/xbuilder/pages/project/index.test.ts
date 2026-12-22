@@ -128,20 +128,14 @@ describe('community project', () => {
     it.each([
       ['keyboard', 0],
       ['pointer', 1]
-    ] as const)('only focuses a running game on %s entry', async (_, detail) => {
-      const { surface, enter, button, change } = await mountPreview()
-      const runner = surface.getComponent(ProjectRunner).vm.$.exposed!
+    ] as const)('delegates focus to the runner without focusing the toolbar on %s entry', async (_, detail) => {
+      const { surface, enter, button } = await mountPreview()
+      const runner = surface.getComponent(ProjectRunner).vm.$.exposed as InstanceType<typeof ProjectRunner>
       const focus = vi.spyOn(runner, 'focus')
       await enter.trigger('click', { detail })
       await flushPromises()
-      expect(focus).not.toHaveBeenCalled()
-      expect(document.activeElement).not.toBe(button('Run').element)
-      change(false)
-      await flushPromises()
-      runner.state.value = { type: 'running' }
-      await enter.trigger('click', { detail })
-      await flushPromises()
       expect(focus).toHaveBeenCalledOnce()
+      expect(document.activeElement).not.toBe(button('Run').element)
     })
 
     it('renders toolbar tooltips inside the fullscreen preview', async () => {

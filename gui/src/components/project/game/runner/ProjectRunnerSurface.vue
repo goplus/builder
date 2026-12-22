@@ -69,8 +69,7 @@ watch(fullscreen, async (active) => {
   if (!active) return
   // Wait for the editor to show the preview before focusing the game.
   await nextTick()
-  const runner = runnerRef.value
-  if (runner?.state.type === 'running') runner.focus()
+  runnerRef.value?.focus()
 })
 
 const runnerState = computed<RunnerState>(() => props.runnerState ?? 'running')
