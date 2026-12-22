@@ -32,7 +32,10 @@ export async function extractAudioClip(source: ArrayBuffer, startTime = 0, endTi
   } catch {
     return null
   }
-  const clip = slice(audioBuffer, startTime, endTime ?? audioBuffer.duration)
+  const end = endTime ?? audioBuffer.duration
+  // An animation may have zero duration, and browsers reject empty buffers.
+  if (end <= startTime) return null
+  const clip = slice(audioBuffer, startTime, end)
   if (!isAudible(clip)) return null
   return new Blob([audioBufferToWav(clip)], { type: 'audio/wav' })
 }

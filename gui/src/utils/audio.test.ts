@@ -35,6 +35,8 @@ class TestAudioContext {
     return buffer
   }
   createBuffer(numberOfChannels: number, length: number, sampleRate: number) {
+    // Browsers reject empty buffers.
+    if (length < 1) throw new Error('NotSupportedError')
     return new TestAudioBuffer(numberOfChannels, length, sampleRate)
   }
 }
@@ -111,9 +113,10 @@ describe('extractAudioClip', () => {
   })
 
   it.each([
-    ['the range is silent', makeMedia(3, (_, time) => (time < 1 ? 0.5 : 0.0001))],
-    ['there is no decodable audio track', new ArrayBuffer(0)]
-  ])('returns null when %s', async (_, media) => {
-    expect(await extractAudioClip(media, 1.5, 2.5)).toBeNull()
+    ['the range is silent', makeMedia(3, (_, time) => (time < 1 ? 0.5 : 0.0001)), 2.5],
+    ['the range is empty', makeMedia(3, () => 0.5), 1.5],
+    ['there is no decodable audio track', new ArrayBuffer(0), 2.5]
+  ])('returns null when %s', async (_, media, endTime) => {
+    expect(await extractAudioClip(media, 1.5, endTime)).toBeNull()
   })
 })

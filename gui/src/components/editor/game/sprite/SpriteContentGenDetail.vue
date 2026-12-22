@@ -428,7 +428,7 @@ const backToPreviousVersion = computed(() =>
               {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
             </template>
           </GenLoading>
-          <GenLoading v-if="finishing" cover>{{
+          <GenLoading v-if="finishState.status === 'running'" cover>{{
             $t(
               gen instanceof CostumeGen
                 ? { en: 'Saving costume...', zh: '正在保存造型...' }

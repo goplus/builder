@@ -132,7 +132,7 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
           template: '<button :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>'
         },
         UITooltip: true,
-        GenLoading: true,
+        GenLoading: { template: '<div><slot /></div>' },
         AnimationSettingsInput: true,
         AnimationVideoPreview: true
       }
@@ -194,6 +194,16 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
     expect(project.sounds).toHaveLength(0)
     expect(sprite.animations).toHaveLength(1)
     expect(sprite.animations[0].sound).toBeNull()
+  })
+
+  it('does not claim to be saving while asking about the sound', async () => {
+    extractAudioClip.mockResolvedValue(clip)
+    invokeSoundModal.mockReturnValue(new Promise(() => {}))
+    const { wrapper, clickApply } = setup()
+
+    await clickApply()
+
+    expect(wrapper.text()).not.toContain('Saving animation')
   })
 
   it('applies nothing when the user dismisses the dialog', async () => {
