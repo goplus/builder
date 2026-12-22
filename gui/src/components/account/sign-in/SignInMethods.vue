@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AccountButton from '@/components/account/AccountButton.vue'
 import type { IdentityProvider } from '@/apis/account'
-import { UIButton, UIIcon } from '@/components/ui'
 
+import MethodOptions from './MethodOptions.vue'
 import user from './password-section/user.svg'
 import ProviderButton from './provider-button/ProviderButton.vue'
 import { signInProviders } from './provider-button/provider'
@@ -12,48 +13,47 @@ const props = defineProps<{
   domestic: boolean
   disabled?: boolean
   secondary: boolean
+  lastMethod?: string
 }>()
-defineEmits<{ provider: [provider: IdentityProvider]; password: []; more: [] }>()
+defineEmits<{ provider: [provider: IdentityProvider]; password: []; more: []; back: [] }>()
 const options = computed(() => signInProviders(props.providers, props.domestic))
-const visible = computed(() => (props.secondary ? options.value.slice(2) : options.value.slice(0, 2)))
 </script>
 
 <template>
-  <h1 class="m-0 text-center text-2xl">
-    {{
-      secondary
-        ? $t({ zh: '其他登录方式', en: 'Other sign-in options' })
-        : $t({ zh: '登录 XBuilder', en: 'Sign in to XBuilder' })
-    }}
+  <h1 v-if="secondary" class="m-0 -mb-0.5 text-center text-2xl tablet:-mb-1.5">
+    {{ $t({ zh: '其他登录方式', en: 'Other sign-in options' }) }}
   </h1>
-  <div class="flex flex-col gap-3">
-    <ProviderButton
-      v-for="(provider, index) in visible"
-      :key="provider.name"
-      :provider="provider"
-      :primary="!secondary && index === 0"
-      :disabled="disabled"
-      @click="$emit('provider', provider)"
-    />
-    <button
-      v-if="!secondary && options.length > 2"
-      type="button"
-      :disabled="disabled"
-      class="link-boring flex min-h-10 cursor-pointer items-center justify-center gap-1 self-center border-none bg-transparent p-0 text-base text-text"
-      @click="$emit('more')"
-    >
-      {{ $t({ zh: '更多登录方式', en: 'More sign-in options' }) }}<UIIcon type="arrowRightSmall" />
-    </button>
-    <UIButton
-      v-else
-      :type="options.length === 0 ? 'primary' : 'white'"
-      size="large"
-      class="w-full px-2"
-      :disabled="disabled"
-      @click="$emit('password')"
-    >
-      <img :src="user" alt="" class="size-5" :class="{ 'brightness-0 invert': options.length === 0 }" />
-      {{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}
-    </UIButton>
-  </div>
+  <MethodOptions
+    :providers="options"
+    :secondary="secondary"
+    :disabled="disabled"
+    @more="$emit('more')"
+    @back="$emit('back')"
+  >
+    <template #default="{ provider, index }">
+      <ProviderButton
+        :provider="provider"
+        :primary="!secondary && index === 0"
+        :disabled="disabled"
+        @click="$emit('provider', provider)"
+      >
+        <span
+          v-if="provider.name === lastMethod"
+          class="shrink-0 rounded-sm bg-primary-100 px-1.5 text-sm text-primary-700"
+          >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
+        >
+      </ProviderButton>
+    </template>
+    <template #password>
+      <AccountButton sign-in :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
+        <img :src="user" alt="" class="size-6 shrink-0" :class="{ 'brightness-0 invert': options.length === 0 }" />
+        <span>{{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}</span>
+        <span
+          v-if="lastMethod === 'password'"
+          class="shrink-0 rounded-sm bg-primary-100 px-1.5 text-sm text-primary-700"
+          >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
+        >
+      </AccountButton>
+    </template>
+  </MethodOptions>
 </template>

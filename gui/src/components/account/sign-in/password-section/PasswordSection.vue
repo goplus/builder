@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import AccountButton from '@/components/account/AccountButton.vue'
 import type { PasswordSignInPayload } from '@/apis/account'
-import { UIButton, UIForm, UIFormItem, UITextInput, useForm } from '@/components/ui'
+import { UIIcon, UIForm, UIFormItem, UITextInput, useForm } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useInterval } from '@/utils/utils'
 
@@ -127,15 +128,9 @@ function handleSubmit() {
         </template>
       </UITextInput>
     </UIFormItem>
-    <UIButton
-      type="primary"
-      size="large"
-      html-type="submit"
-      class="mt-1 w-full px-2"
-      :disabled="isSubmitDisabled"
-      :loading="isSubmitting"
-    >
+    <AccountButton :sign-in="!verify" primary html-type="submit" class="mt-1" :disabled="isSubmitDisabled">
+      <UIIcon v-if="isSubmitting" type="loading" class="shrink-0" :class="verify ? 'size-5' : 'size-6'" />
       {{ submitText }}
-    </UIButton>
+    </AccountButton>
   </UIForm>
 </template>

@@ -139,7 +139,7 @@ function goBack() {
 <template>
   <AccountLayout
     :step="step"
-    :back="step === 'other' || step === 'password'"
+    :back="step === 'password'"
     :back-disabled="isSubmittingSignInWithPassword"
     @back="goBack"
   >
@@ -175,6 +175,7 @@ function goBack() {
       :domestic="domestic"
       :disabled="isSwitchingAccount"
       @more="secondary = true"
+      @back="goBack"
       @provider="handleSignInWithProvider"
       @password="showPasswordForm = true"
     />

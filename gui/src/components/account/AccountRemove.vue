@@ -33,8 +33,12 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
       </section>
       <section v-if="retained.length" class="flex flex-col gap-2">
         <h2 class="m-0 text-xl text-title">{{ en ? 'To keep' : '将保留' }}</h2>
-        <ul class="m-0 flex list-none flex-col gap-3 p-0">
-          <li v-for="method in retained" :key="method.id">
+        <ul class="m-0 list-none p-0">
+          <li
+            v-for="method in retained"
+            :key="method.id"
+            class="border-t border-grey-400 px-3 py-2 first:border-t-0 first:pt-0 last:pb-0"
+          >
             <AccountMethodIdentity :method="method" :icon="icons[method.provider]" :en="en" retained />
           </li>
         </ul>

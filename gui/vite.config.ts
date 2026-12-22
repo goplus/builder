@@ -26,7 +26,10 @@ export default defineConfig(({ mode }) => {
     'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
-  if (process.env.VERCEL_ENV === 'preview') {
+  // Restrict the design review to its own deployment. Other previews need normal sign-in.
+  const accountReview =
+    process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'codex/account-sign-in-preview'
+  if (accountReview) {
     input['account-preview'] = resolve('account-preview.html')
   }
   if (mode === 'development') {
@@ -36,6 +39,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: xbuilderEnvDir,
+    define: {
+      'import.meta.env.VITE_ACCOUNT_REVIEW': JSON.stringify(String(accountReview))
+    },
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
       vue(),

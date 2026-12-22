@@ -22,15 +22,18 @@ const status = computed(() => {
 })
 const linkedAt = computed(() => {
   const date = dayjs(props.method.boundAt)
-  if (!props.method.boundAt || !date.isValid()) return props.en ? 'Link date unavailable' : '绑定时间未知'
-  const time = date.format(props.method.boundAt.length > 10 ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD')
-  return props.en ? `Linked on ${time}` : `绑定于 ${time}`
+  if (!props.method.boundAt || !date.isValid()) return null
+  return date.format(props.method.boundAt.length > 10 ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD')
+})
+const dateLabel = computed(() => {
+  if (!linkedAt.value) return props.en ? 'Link date unavailable' : '绑定时间未知'
+  return props.en ? 'Linked on' : '绑定于'
 })
 </script>
 
 <template>
   <div class="flex items-center gap-3 text-left text-text">
-    <span class="flex size-8 flex-none items-center justify-center">
+    <span class="flex size-10 flex-none items-center justify-center">
       <img
         v-if="method.avatar && method.avatar !== failedAvatar"
         :src="method.avatar"
@@ -51,8 +54,10 @@ const linkedAt = computed(() => {
           >{{ status }}</span
         >
       </div>
-      <div class="text-sm text-grey-900">{{ linkedAt }}</div>
+      <div class="text-sm text-grey-900">
+        {{ dateLabel }} <span v-if="linkedAt" class="inline-block">{{ linkedAt }}</span>
+      </div>
     </div>
-    <slot :label="[provider, method.nickname, linkedAt].filter(Boolean).join(' ')" />
+    <slot :label="[provider, method.nickname, dateLabel, linkedAt].filter(Boolean).join(' ')" />
   </div>
 </template>

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import fallback from './password-section/user.svg'
 
-defineProps<{ src?: string | null; initial: string }>()
+defineProps<{ src?: string | null }>()
 const failed = ref<string | null>(null)
 </script>
 
 <template>
   <span
-    class="grid flex-none place-items-center overflow-hidden rounded-full bg-turquoise-200 text-xl text-turquoise-600"
+    class="flex flex-none items-center justify-center overflow-hidden rounded-full bg-grey-100"
+    :class="{ 'inset-ring inset-ring-grey-400': !src || src === failed }"
     aria-hidden="true"
   >
     <img
@@ -19,7 +19,12 @@ const failed = ref<string | null>(null)
       class="size-full object-cover"
       @error="failed = src"
     />
-    <template v-else-if="initial">{{ initial.toUpperCase() }}</template>
-    <img v-else :src="fallback" alt="" class="size-6" />
+    <span v-else class="default-avatar size-3/5 bg-turquoise-600" />
   </span>
 </template>
+
+<style scoped>
+.default-avatar {
+  mask: url('./password-section/user.svg') center / contain no-repeat;
+}
+</style>

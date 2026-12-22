@@ -24,13 +24,29 @@ describe('SignInMethods', () => {
       global: { plugins: [i18n] }
     })
     const buttons = () => wrapper.findAll('button').map((b) => b.text())
+    expect(wrapper.find('p').exists()).toBe(false)
+    expect(buttons()).toEqual(['使用微信登录', '使用 QQ 登录', '更多登录方式'])
+    await wrapper.setProps({ lastMethod: 'apple' })
+    expect(wrapper.text()).not.toContain('上次使用')
+    await wrapper.setProps({ lastMethod: 'qq' })
+    expect(buttons()).toEqual(['使用微信登录', '使用 QQ 登录上次使用', '更多登录方式'])
+    await wrapper.setProps({ lastMethod: 'github' })
     expect(buttons()).toEqual(['使用微信登录', '使用 QQ 登录', '更多登录方式'])
     await wrapper.findAll('button')[2].trigger('click')
     expect(wrapper.emitted('more')).toEqual([[]])
     await wrapper.setProps({ secondary: true })
+    expect(buttons()).toEqual(['使用 GitHub 登录上次使用', '使用 Google 登录', '使用密码登录', '返回'])
+    await wrapper.setProps({ lastMethod: 'password' })
     i18n.setLang('en')
     await wrapper.vm.$nextTick()
-    expect(buttons()).toEqual(['Sign in with GitHub', 'Sign in with Google', 'Sign in with a password'])
+    expect(buttons()).toEqual([
+      'Sign in with GitHub',
+      'Sign in with Google',
+      'Sign in with a passwordLast used',
+      'Back'
+    ])
+    await wrapper.findAll('button')[3].trigger('click')
+    expect(wrapper.emitted('back')).toEqual([[]])
     await wrapper.findAll('button')[0].trigger('click')
     expect(wrapper.emitted('provider')).toEqual([[providers[5]]])
     expect(wrapper.emitted('password')).toBeUndefined()
@@ -49,6 +65,7 @@ describe('SignInMethods', () => {
       props: { providers: providers.slice(0, 1), domestic: true, secondary: false },
       global: { plugins: [createI18n({ lang: 'en' })] }
     })
+    expect(wrapper.find('p').exists()).toBe(false)
     expect(wrapper.findAll('button')).toHaveLength(1)
     await wrapper.get('button').trigger('click')
     expect(wrapper.emitted('password')).toEqual([[]])

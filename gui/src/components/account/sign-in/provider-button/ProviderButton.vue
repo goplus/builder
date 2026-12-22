@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AccountButton from '@/components/account/AccountButton.vue'
 import type { IdentityProvider } from '@/apis/account'
-import { UIButton } from '@/components/ui'
 import { spacingLocaleZhMessage } from '@/utils/utils'
 import { providerIcons } from './provider'
 
@@ -28,20 +28,15 @@ const signInMessage = computed(() => {
 </script>
 
 <template>
-  <UIButton
-    size="large"
-    :type="primary ? 'primary' : 'white'"
-    class="h-auto min-h-10 w-full px-2"
-    :disabled="disabled"
-    @click="$emit('click')"
-  >
+  <AccountButton sign-in :primary="primary" :disabled="disabled" @click="$emit('click')">
     <img
       v-if="logo"
       :src="logo"
-      class="size-5 shrink-0"
+      class="size-6 shrink-0"
       :class="{ invert: primary && provider.name === 'apple' }"
       alt=""
     />
     <span class="min-w-0">{{ $t(signInMessage) }}</span>
-  </UIButton>
+    <slot />
+  </AccountButton>
 </template>

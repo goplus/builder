@@ -17,17 +17,31 @@ function mountProfile(suggestedName: string | null, avatarUrl: string | null = n
       usernameTaken: (username) => username === 'taken'
     }
   })
-  const [username, name] = wrapper.findAll<HTMLInputElement>('input[type="text"]')
+  const name = wrapper.get<HTMLInputElement>('input[type="text"]')
+  async function editUsername() {
+    await wrapper.get('[aria-label="修改用户名"]').trigger('click')
+    return wrapper.findAll<HTMLInputElement>('input[type="text"]')[1]
+  }
   async function submit() {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
   }
-  return { wrapper, username, name, submit }
+  return { wrapper, editUsername, name, submit }
 }
 
 describe('AccountProfile', () => {
+  it('accepts a Chinese display name without making the child edit the username', async () => {
+    const { wrapper, name, submit } = mountProfile('Rowan')
+    expect(wrapper.findAll('input[type="text"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('@Ada_1')
+    await name.setValue('小熊猫')
+    await submit()
+    expect(wrapper.emitted('create')).toEqual([['Ada_1', '小熊猫', false]])
+  })
+
   it('uses the suggested name, and a default picture when no provider picture is available', async () => {
-    const { wrapper, username, name, submit } = mountProfile('艾达')
+    const { wrapper, editUsername, name, submit } = mountProfile('艾达')
+    const username = await editUsername()
     expect(username.element.value).toBe('Ada_1')
     expect(name.element.value).toBe('艾达')
     expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
@@ -39,7 +53,8 @@ describe('AccountProfile', () => {
   it.each([null, '  ', 'a'.repeat(101)])(
     'follows username until the first name edit (suggestion: %s)',
     async (suggestion) => {
-      const { username, name } = mountProfile(suggestion)
+      const { editUsername, name } = mountProfile(suggestion)
+      const username = await editUsername()
       expect(name.element.value).toBe('Ada_1')
       await username.setValue('Ada_2')
       expect(name.element.value).toBe('Ada_2')
@@ -50,7 +65,8 @@ describe('AccountProfile', () => {
   )
 
   it('checks the username format, limits both fields and requires a display name', async () => {
-    const { wrapper, username, name, submit } = mountProfile(null)
+    const { wrapper, editUsername, name, submit } = mountProfile(null)
+    const username = await editUsername()
     expect(username.element.maxLength).toBe(100)
     expect(name.element.maxLength).toBe(100)
     await username.setValue('bad name')
@@ -69,7 +85,8 @@ describe('AccountProfile', () => {
   })
 
   it('keeps the edited name and chosen picture across a conflict and a language change', async () => {
-    const { wrapper, username, name, submit } = mountProfile(null, '/account/avatar')
+    const { wrapper, editUsername, name, submit } = mountProfile(null, '/account/avatar')
+    const username = await editUsername()
     await wrapper.get('[role="radiogroup"] img').trigger('load')
     await name.setValue('  Ada Lovelace  ')
     await username.setValue('TAKEN')

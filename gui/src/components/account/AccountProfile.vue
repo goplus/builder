@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
+import AccountButton from '@/components/account/AccountButton.vue'
+import { spacingTextZh } from '@/utils/utils'
 import { userDisplayNameMaxLength, usernameMaxLength } from '@/apis/user'
 import { UIButton, UIForm, UIFormItem, UIRadio, UIRadioGroup, UITextInput, useForm } from '@/components/ui'
-import defaultAvatar from '@/components/account/sign-in/password-section/user.svg'
+import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 
 const props = defineProps<{
   en: boolean
@@ -20,7 +22,7 @@ function checkUsername(input: string) {
   const value = input.trim()
   if (!value) return props.en ? 'Enter a username.' : '请输入用户名。'
   if (!/^[\w-]+$/.test(value)) {
-    return props.en ? 'Use letters A–Z, numbers, hyphens or underscores.' : '请使用英文字母、数字、连字符或下划线。'
+    return props.en ? 'Try a username like panda_123.' : '试试 panda_123 这样的用户名。'
   }
   if (value.length > usernameMaxLength) {
     return props.en ? `Use up to ${usernameMaxLength} characters.` : `用户名不能超过 ${usernameMaxLength} 个字符。`
@@ -43,6 +45,7 @@ function checkName(input: string) {
 }
 
 // The server suggests a display name from the provider's name or handle, when available.
+const editingUsername = ref(checkUsername(props.suggestedUsername) != null)
 const name = props.suggestedName?.trim() ?? ''
 let followUsername = checkName(name) != null
 const form = useForm({
@@ -103,11 +106,11 @@ function create() {
 </script>
 
 <template>
-  <UIForm :form="form" class="flex flex-col gap-4 text-base text-title" @submit="create">
+  <UIForm :form="form" class="flex flex-col gap-3 text-base text-title" @submit="create">
     <p class="flex items-center gap-2 text-text">
       <img v-if="icon" class="size-5 shrink-0" :src="icon" alt="" />
       <span class="wrap-anywhere">{{
-        en ? `You can sign in with ${provider}.` : `创建后可用 ${provider} 登录。`
+        en ? `You can sign in with ${provider}.` : spacingTextZh(`创建后可用${provider}登录。`)
       }}</span>
     </p>
     <UIFormItem v-if="previewUrl && preview !== 'failed'" :label="en ? 'Profile picture' : '头像'">
@@ -127,34 +130,24 @@ function create() {
         </UIRadio>
         <UIRadio value="default">
           <span class="flex items-center gap-2">
-            <img :src="defaultAvatar" class="size-10 rounded-full bg-grey-300 p-2" alt="" />
+            <AccountAvatar class="size-10" />
             {{ en ? 'Default' : '默认头像' }}
           </span>
         </UIRadio>
       </UIRadioGroup>
     </UIFormItem>
     <div v-else class="flex items-center gap-2 text-text">
-      <img :src="defaultAvatar" class="size-10 shrink-0 rounded-full bg-grey-300 p-2" alt="" />
+      <AccountAvatar class="size-10" />
       <template v-if="preview === 'failed'">
         <span role="status">{{
           en ? 'Preview failed. Using the default picture.' : '头像预览失败，已使用默认头像。'
         }}</span>
-        <UIButton type="white" size="small" class="shrink-0" @click="preview = 'loading'">{{
+        <UIButton type="neutral" size="small" class="shrink-0" @click="preview = 'loading'">{{
           en ? 'Retry' : '重试'
         }}</UIButton>
       </template>
       <span v-else>{{ en ? 'Default profile picture' : '默认头像' }}</span>
     </div>
-    <UIFormItem path="username" :label="en ? 'Username' : '用户名'" class="mt-0!">
-      <UITextInput
-        :value="form.value.username"
-        :maxlength="usernameMaxLength"
-        size="large"
-        @update:value="updateUsername"
-      >
-        <template #prefix>@</template>
-      </UITextInput>
-    </UIFormItem>
     <UIFormItem path="name" :label="en ? 'Display name' : '昵称'" class="mt-0!">
       <UITextInput
         :value="form.value.name"
@@ -162,15 +155,38 @@ function create() {
         size="large"
         @update:value="updateName"
       />
+      <template #tip>{{ en ? 'This name appears on your projects.' : '作品上会显示这个名字。' }}</template>
     </UIFormItem>
-    <UIButton
-      class="mt-2 w-full"
-      type="primary"
-      size="large"
+    <div v-if="!editingUsername" class="flex items-center justify-between gap-2 text-text">
+      <span class="min-w-0 wrap-anywhere">{{ en ? 'Username' : '用户名' }} @{{ form.value.username }}</span>
+      <UIButton
+        type="neutral"
+        size="small"
+        class="shrink-0"
+        :aria-label="en ? 'Edit username' : '修改用户名'"
+        @click="editingUsername = true"
+        >{{ en ? 'Edit' : '修改' }}</UIButton
+      >
+    </div>
+    <UIFormItem v-else path="username" :label="en ? 'Username' : '用户名'" class="mt-0!">
+      <UITextInput
+        autofocus
+        :value="form.value.username"
+        :maxlength="usernameMaxLength"
+        size="large"
+        @update:value="updateUsername"
+      >
+        <template #prefix>@</template>
+      </UITextInput>
+      <template #tip>{{ en ? 'Use letters, numbers, _ or -.' : '可用英文字母、数字、_ 和 -。' }}</template>
+    </UIFormItem>
+    <AccountButton
+      primary
+      class="mt-2"
       html-type="submit"
       :disabled="waitingForAvatar || !form.value.username.trim() || !form.value.name.trim()"
     >
-      {{ en ? 'Create account and sign in' : '创建账号并登录' }}
-    </UIButton>
+      {{ en ? 'Create account' : '创建账号' }}
+    </AccountButton>
   </UIForm>
 </template>

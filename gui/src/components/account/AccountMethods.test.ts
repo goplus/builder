@@ -10,7 +10,7 @@ function method(id: string, data: Partial<AccountMethod> = {}): AccountMethod {
 }
 
 const icons = { GitHub: '/github.svg', 微信: '/wechat.svg' }
-const account = { en: false, icons, username: 'lin_jia', name: '林嘉', avatar: '林' }
+const account = { en: false, icons, username: 'lin_jia', name: '林嘉' }
 
 describe('canRemove', () => {
   it('requires a matching identity and another active identity, even for disabled targets', () => {

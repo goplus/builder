@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
+import { useGuestSignIn } from '@/apps/xbuilder/guest-sign-in'
 import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
 import { AssetType } from '@/apis/asset'
 import { useSignedIn } from '@/stores/user'
@@ -17,6 +18,7 @@ const { isOnline } = useNetwork()
 const router = useRouter()
 const i18n = useI18n()
 const signedIn = useSignedIn()
+const handleSignIn = useGuestSignIn()
 const canUseAdminConsole = computed(() => signedIn.canUseAdminConsole === true)
 
 const langContent = computed(() => (i18n.lang.value === 'en' ? enSvg : zhSvg))
@@ -60,7 +62,7 @@ async function handleSignOut() {
       v-radar="{ name: 'sign-in-button', desc: 'Click to sign in' }"
       type="secondary"
       :disabled="!isOnline"
-      @click="signedIn.signIn()"
+      @click="handleSignIn"
       >{{ $t({ en: 'Sign in', zh: '登录' }) }}</UIButton
     >
   </div>

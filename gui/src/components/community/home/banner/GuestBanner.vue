@@ -1,13 +1,9 @@
 <script setup lang="ts">
-import { useSignedIn } from '@/stores/user'
+import { useGuestSignIn } from '@/apps/xbuilder/guest-sign-in'
 import { UIButton, UICard } from '@/components/ui'
 import bgImg from './bg.png'
 
-const signedIn = useSignedIn()
-
-function handleJoin() {
-  signedIn.signIn()
-}
+const handleJoin = useGuestSignIn()
 </script>
 
 <template>

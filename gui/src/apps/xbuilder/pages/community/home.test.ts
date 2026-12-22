@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
+import * as env from '@/apps/xbuilder/env'
 import { ExploreOrder } from '@/apis/project'
 import * as projectApis from '@/apis/project'
 import { accountOAuthApisForXBuilder } from '@/apis/account/oauth'
@@ -10,6 +11,28 @@ import NavbarProfile from '@/components/navbar/NavbarProfile.vue'
 
 describe('community home', () => {
   setupPageTests()
+
+  it('opens the account review in the current language from both guest actions without starting OAuth', async () => {
+    vi.spyOn(env, 'accountReview', 'get').mockReturnValue(true)
+    const { wrapper, signedIn } = await mountPages('/?source=test')
+    const signIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+    const navigate = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    await wrapper.get('[aria-label="Sign in button"]').trigger('click')
+    expect(navigate).toHaveBeenLastCalledWith('/account-preview.html?lang=en&from=home')
+    await wrapper.get('[aria-label="Language switcher"]').trigger('click')
+    await wrapper.get('[aria-label="Join now button"]').trigger('click')
+    expect(navigate).toHaveBeenLastCalledWith('/account-preview.html?lang=zh&from=home')
+    expect(signIn).not.toHaveBeenCalled()
+  })
+
+  it('keeps normal sign-in for both guest actions outside the account review', async () => {
+    vi.spyOn(env, 'accountReview', 'get').mockReturnValue(false)
+    const { wrapper, signedIn } = await mountPages('/')
+    const signIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+    await wrapper.get('[aria-label="Sign in button"]').trigger('click')
+    await wrapper.get('[aria-label="Join now button"]').trigger('click')
+    expect(signIn).toHaveBeenCalledTimes(2)
+  })
 
   it('keeps the signed-in navigation available when loading user information fails', async () => {
     await signIn()

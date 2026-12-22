@@ -6,6 +6,7 @@ import zhIcon from '@/components/navbar/icons/zh.svg'
 import { useI18n } from '@/utils/i18n'
 import { isMobile } from '@/utils/ua'
 
+import AccountBack from './AccountBack.vue'
 import mobileBg from './bg-mobile.svg'
 import bg from './bg.svg'
 import mobileArt from './illustration-mobile.svg'
@@ -15,9 +16,10 @@ import logo from './logo.svg'
 const props = defineProps<{
   step: string
   back?: boolean
+  backLabel?: string
   backDisabled?: boolean
   cancelLabel?: string | null
-  wide?: boolean
+  management?: boolean
 }>()
 defineEmits<{ back: []; cancel: [] }>()
 const i18n = useI18n()
@@ -25,7 +27,16 @@ const { lang } = i18n
 const narrow = useResponsive('mobile')
 const mobile = computed(() => isMobile() || narrow.value)
 const mobileBackground = `url("${mobileArt}"), url("${mobileBg}")`
-const showBrand = computed(() => props.step === 'login' || props.step === 'other')
+const split = computed(() => !mobile.value && !props.management)
+const entry = computed(() => props.step === 'login' || props.step === 'current')
+const showLogo = computed(() => entry.value || props.step === 'other' || (split.value && props.step === 'password'))
+const contentWidth = computed(() => {
+  if (entry.value || props.step === 'other' || props.step === 'password') {
+    // Keep the original sign-in width (295px / 330px) plus the section's horizontal padding.
+    return mobile.value ? 'max-w-[335px]' : 'max-w-[378px]'
+  }
+  return props.step === 'manage' ? 'max-w-172' : 'max-w-112'
+})
 const navButton =
   'absolute top-4 flex size-8 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-grey-800 transition-colors duration-200 hover:bg-grey-400 active:bg-grey-500'
 const content = ref<HTMLElement | null>(null)
@@ -47,12 +58,12 @@ watch(
 <template>
   <main
     :lang="lang"
-    class="flex min-h-screen min-h-dvh flex-col bg-no-repeat text-base text-title [overflow-wrap:anywhere]"
+    class="flex min-h-screen min-h-dvh flex-col bg-[#eff3fd] bg-no-repeat text-base text-title [overflow-wrap:anywhere]"
     :class="mobile ? 'mobile-background' : 'bg-cover bg-center'"
     :style="{ backgroundImage: mobile ? mobileBackground : 'url(' + bg + ')' }"
   >
-    <header class="flex items-center justify-end px-4 py-2 tablet:px-8 tablet:py-4">
-      <div v-if="wide" class="mr-auto flex items-center gap-2.5 text-xl">
+    <header class="flex items-center justify-end px-4 py-2 tablet:px-8 tablet:py-0">
+      <div v-if="management" class="mr-auto flex items-center gap-2.5 text-xl">
         <img :src="logo" class="size-8" alt="" />XBuilder {{ $t({ zh: '账号', en: 'Account' }) }}
       </div>
       <UITooltip placement="bottom">
@@ -70,38 +81,34 @@ watch(
       </UITooltip>
     </header>
     <div
-      class="flex flex-1 items-center justify-center px-3 py-3 tablet:px-8 tablet:py-6"
-      :class="{ 'tablet:pb-12': !$slots.footer }"
+      class="flex flex-1 items-center justify-center px-3 py-3 tablet:px-8"
+      :class="{ 'tablet:mb-12': !$slots.footer }"
     >
       <UICard
+        class="relative w-full"
         :class="[
-          'relative w-full rounded-lg shadow-brand',
-          wide
-            ? 'max-w-[736px]'
-            : mobile
-              ? 'max-w-[335px] bg-transparent shadow-none'
-              : 'max-w-[480px] desktop-large:max-w-[520px]'
+          mobile && !management
+            ? 'max-w-96 bg-transparent shadow-none'
+            : 'max-w-250 rounded-[16px] bg-white/80 shadow-[0_16px_32px_-12px_rgba(64,186,196,0.18)]',
+          { 'min-h-150': !mobile, 'grid grid-cols-2': split, 'flex items-center': !split }
         ]"
       >
+        <div v-if="split" class="my-18 flex items-center justify-center border-r border-[#e0e7ef]">
+          <span v-if="showLogo" aria-hidden="true" class="absolute top-8 left-15 text-[26px]/9">
+            {{ $t({ zh: '登录', en: 'Sign In' }) }}
+          </span>
+          <img :src="art" alt="" class="w-full max-w-118" />
+        </div>
         <section
           ref="content"
           class="mx-auto flex w-full min-w-0 flex-col justify-center"
           :class="[
-            mobile ? 'gap-5 px-5 pb-7' : 'gap-6 px-12 pb-12 desktop-large:px-14',
-            !showBrand && (back || cancelLabel) ? 'pt-16' : mobile ? 'pt-7' : 'pt-12'
+            mobile ? 'px-5 pb-7' : 'px-6 pb-8',
+            mobile || entry ? 'gap-5' : 'gap-6',
+            !showLogo && cancelLabel && mobile ? 'pt-14' : mobile ? 'pt-7' : 'pt-8',
+            contentWidth
           ]"
         >
-          <button
-            v-if="back"
-            :disabled="backDisabled"
-            type="button"
-            :aria-label="$t({ zh: '返回', en: 'Back' })"
-            :class="navButton"
-            class="left-4"
-            @click="$emit('back')"
-          >
-            <UIIcon type="angleLeft" class="size-6" />
-          </button>
           <button
             v-if="cancelLabel"
             type="button"
@@ -112,14 +119,30 @@ watch(
           >
             <UIIcon type="close" class="size-6" />
           </button>
+          <div v-if="entry" class="mb-11 flex flex-col items-center gap-3">
+            <img :src="logo" alt="" class="size-18" />
+            <h1
+              class="m-0 text-center text-[24px]/7 font-semibold"
+              :aria-label="$t({ zh: '登录 XBuilder', en: 'Sign in to XBuilder' })"
+            >
+              {{ split ? 'XBuilder' : $t({ zh: '登录 XBuilder', en: 'Sign in to XBuilder' }) }}
+            </h1>
+          </div>
           <img
-            v-if="showBrand"
-            :src="mobile ? logo : art"
+            v-else-if="showLogo"
+            :src="logo"
             alt=""
-            class="self-center object-contain"
-            :class="mobile ? 'size-18' : 'w-64 max-h-[26dvh] desktop-large:w-72'"
+            class="self-center -mb-2 tablet:-mb-3"
+            :class="step === 'other' ? 'size-12' : 'size-18'"
           />
           <slot />
+          <AccountBack
+            v-if="back"
+            :label="backLabel"
+            class="-mt-2 tablet:-mt-3"
+            :disabled="backDisabled"
+            @click="$emit('back')"
+          />
         </section>
       </UICard>
     </div>
@@ -129,12 +152,11 @@ watch(
 
 <style scoped>
 .mobile-background {
-  background-color: #eff3fd;
   background-position:
     center top,
     center;
   background-size:
-    100% auto,
+    min(100%, 390px, 46dvh) auto,
     cover;
 }
 

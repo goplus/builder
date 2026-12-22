@@ -8,9 +8,9 @@ export const scenes = {
   password: ['使用密码登录', 'Sign in with a password'],
   current: ['继续登录 XBuilder', 'Continue to XBuilder'],
   switch: ['选择 XBuilder 账号', 'Choose an XBuilder account'],
-  choose: ['你有 XBuilder 账号吗？', 'Have an XBuilder account?'],
+  choose: ['以前在这里做过作品吗？', 'Have you made projects here before?'],
   create: ['创建 XBuilder 账号', 'Create an XBuilder account'],
-  verify: ['验证已有账号', 'Verify your account'],
+  verify: ['找到你原来的账号', 'Find your existing account'],
   proof: ['使用密码验证', 'Verify with a password'],
   link: ['确认绑定登录方式', 'Link this sign-in method?'],
   manage: ['登录方式', 'Sign-in methods'],
@@ -21,7 +21,7 @@ export const scenes = {
   wait: ['等待验证', 'Waiting for verification'],
   expired: ['登录请求已过期', 'Sign-in request expired'],
   offline: ['网络连接中断', 'Connection lost'],
-  done: ['授权成功', 'Access granted'],
+  done: ['登录成功', 'Signed in'],
   denied: ['已拒绝访问', 'Access declined'],
   cancelled: ['已取消登录', 'Sign-in canceled'],
   covered: ['已有授权', 'Already authorized'],
@@ -39,7 +39,11 @@ export const scenes = {
   interrupted: ['第三方验证已取消', 'Provider canceled'],
   invalid: ['登录状态已变更', 'Session changed'],
   long: ['长用户名与昵称', 'Long names'],
-  other: ['其他登录方式', 'Other sign-in options']
+  other: ['其他登录方式', 'Other sign-in options'],
+  platforms: ['跨平台登录', 'Cross-platform sign-in'],
+  ios: ['iOS 应用登录', 'iOS app sign-in'],
+  android: ['Android 应用登录', 'Android app sign-in'],
+  wechat: ['微信小程序登录', 'WeChat mini program sign-in']
 }
 
 export type Scene = keyof typeof scenes
@@ -84,7 +88,14 @@ export type PreviewAccount = {
 }
 
 export function identity(provider: string, id: string, nickname: string | null, date: string): AccountMethod {
-  return { provider, id, nickname, boundAt: date, avatar: provider === 'GitHub' ? picture : null, enabled: true }
+  return {
+    provider,
+    id,
+    nickname,
+    boundAt: date,
+    avatar: provider === 'GitHub' && id !== 'gh2' ? picture : null,
+    enabled: true
+  }
 }
 
 export function initialState(scene: Scene) {
@@ -116,7 +127,8 @@ export function initialState(scene: Scene) {
     main.username = 'long_username_'.repeat(7)
     github.nickname = 'ROWAN'.repeat(20)
   }
-  if (scene === 'assist') main.methods = [{ ...github, nickname: 'jia-dev' }, qq]
+  const mini = scene === 'assist' || scene === 'wechat'
+  if (mini) main.methods = [{ ...github, nickname: 'jia-dev' }, qq]
   if (scene === 'noAvatar') {
     github.avatar = null
     github.nickname = null
@@ -126,11 +138,15 @@ export function initialState(scene: Scene) {
   return {
     scene,
     step,
+    route: null as 'system' | 'app' | null,
+    handoff: 'active' as 'active' | 'paused' | 'expired' | 'returned',
+    assistStage: 'start' as 'start' | 'browser' | 'verified' | 'review',
+    assistCode: 'VFKQ WXRP',
     accounts: [main, alex],
     active: signedIn ? 0 : -1,
     target: signedIn || step === 'link' || step === 'proofExpired' ? 0 : -1,
     candidate: 1,
-    pending: scene === 'assist' ? wechat : scene === 'occupied' || step === 'switch' ? google : github,
+    pending: mini ? wechat : scene === 'occupied' || step === 'switch' ? google : github,
     selectedId: github.id,
     purpose: (adding ? 'add' : step === 'remove' ? 'remove' : 'login') as 'add' | 'remove' | 'login',
     notice: (scene === 'already' ? 'already' : null) as 'already' | 'linked' | 'created' | 'removed' | null,
@@ -140,6 +156,8 @@ export function initialState(scene: Scene) {
       | 'password'
       | 'verification'
       | null,
+    lastMethod: '',
+    signInMethod: '',
     more: scene === 'other' || scene === 'password',
     otherMethods: false
   }

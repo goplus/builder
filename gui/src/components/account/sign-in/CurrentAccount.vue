@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AccountUser } from '@/apis/account'
-import { UIButton } from '@/components/ui'
+import AccountButton from '../AccountButton.vue'
 import AccountAvatar from './AccountAvatar.vue'
 
 defineProps<{
@@ -11,26 +11,23 @@ defineProps<{
 defineEmits<{ continue: []; switchAccount: [] }>()
 </script>
 <template>
-  <AccountAvatar :src="user.avatar" :initial="user.displayName.trim().charAt(0)" class="size-16 self-center text-2xl" />
-  <div class="text-center">
-    <h1 class="m-0 text-2xl">{{ user.displayName }}</h1>
-    <p class="mt-2 text-text">@{{ user.username }}</p>
+  <div class="flex items-center justify-center gap-3">
+    <AccountAvatar :src="user.avatar" class="size-10" />
+    <div class="min-w-0">
+      <div class="text-xl text-title">{{ user.displayName }}</div>
+      <div class="text-sm text-text">@{{ user.username }}</div>
+    </div>
   </div>
   <div class="flex flex-col gap-3">
-    <UIButton size="large" class="w-full px-2" :disabled="switching" @click="$emit('continue')">
+    <AccountButton sign-in primary :disabled="switching" @click="$emit('continue')">
       {{ $t({ en: 'Continue to XBuilder', zh: '继续登录 XBuilder' }) }}
-    </UIButton>
-    <button
-      type="button"
-      class="link-boring min-h-8 cursor-pointer self-center border-none bg-transparent p-0 text-base text-text"
-      :disabled="switching"
-      @click="$emit('switchAccount')"
-    >
+    </AccountButton>
+    <AccountButton sign-in :disabled="switching" @click="$emit('switchAccount')">
       {{
         signOutOnSwitch
           ? $t({ en: 'Sign out and switch accounts', zh: '退出并切换账号' })
           : $t({ en: 'Use another account', zh: '使用其他账号' })
       }}
-    </button>
+    </AccountButton>
   </div>
 </template>
