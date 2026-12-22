@@ -148,7 +148,7 @@ When working with backend unique string identifiers such as `username`, project 
 ## Vue Component Development
 
 * For shared UI components and overlay APIs, follow the [UI library naming and usage guide](src/components/ui/README.md#overlays). Keep that guide in sync when changing overlay terminology or provider responsibilities.
-* Add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
+* In non-test code, add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
 * Generate accessibility info for interactive elements using `v-radar` directive. It sets `aria-label` from `name`, so do not add a separate `aria-label` to the same element.
 * Before adding Radar metadata, read `src/utils/radar/README.md` for its naming and accessibility conventions.
 * Keep Vue SFC sections in this logical order when applicable: optional `<script>`, `<script setup>`, `<template>`, then optional `<style>`.
