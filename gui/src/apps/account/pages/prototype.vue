@@ -28,10 +28,11 @@ import PrototypeIdentity from './prototype/PrototypeIdentity.vue'
 import PrototypePermissions from './prototype/PrototypePermissions.vue'
 import PrototypeDestination from './prototype/PrototypeDestination.vue'
 import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
+import PrototypeAccountMethods, { type AccountMethodsMode } from './prototype/PrototypeAccountMethods.vue'
 
 useI18n().setLang('zh')
 
-type Screen = 'login' | 'choose' | 'profile' | 'verify' | 'link' | 'consent'
+type Screen = 'login' | 'choose' | 'profile' | 'verify' | 'link' | 'consent' | 'methods' | 'addMethod' | 'removeMethod'
 type Account = 'jia' | 'rowan'
 type AuthenticationResult = 'bound' | 'unbound'
 
@@ -41,6 +42,9 @@ const screens: { value: Screen; label: string }[] = [
   { value: 'profile', label: '11 · 创建账号资料' },
   { value: 'verify', label: '21 · 验证已有账号' },
   { value: 'link', label: '26 · 确认绑定' },
+  { value: 'methods', label: '32 · 账号与登录方式' },
+  { value: 'addMethod', label: '37 · 添加登录方式' },
+  { value: 'removeMethod', label: '43 · 确认移除' },
   { value: 'consent', label: '50 · 确认授权' }
 ]
 const providerNames: Record<ProviderName, string> = {
@@ -63,6 +67,8 @@ const returnOutcome = ref<'allowed' | 'denied' | null>(null)
 const returnFromPassword = ref(false)
 const providerDialogVisible = ref(false)
 const providerDialogProvider = ref<ProviderName>('wechat')
+const removalProvider = ref<ProviderName>('github')
+const removedProviders = ref<ProviderName[]>([])
 const simulatedAccountUsername = 'qq-04a48db3648af7a1'
 const permissions = ['查看你的账号资料', '修改你的账号资料'] as const
 type NavigationEntry = { screen: Screen; passwordMode: boolean }
@@ -80,6 +86,12 @@ const username = computed(() =>
 const avatarInitial = computed(() => accountName.value.charAt(0).toUpperCase())
 const showSignInBrand = computed(() => screen.value === 'login')
 const showBack = computed(() => screen.value !== 'login' || passwordMode.value)
+const accountMethodsMode = computed<AccountMethodsMode | null>(() => {
+  if (screen.value === 'methods') return 'methods'
+  if (screen.value === 'addMethod') return 'add'
+  if (screen.value === 'removeMethod') return 'remove'
+  return null
+})
 
 function navigate(next: Screen, password = false) {
   navigationHistory.value.push({ screen: screen.value, passwordMode: passwordMode.value })
@@ -116,7 +128,10 @@ function showScreen(value: string | null) {
     profile: ['login', 'choose'],
     verify: ['login', 'choose'],
     link: ['login', 'choose', 'verify'],
-    consent: ['login']
+    consent: ['login'],
+    methods: [],
+    addMethod: ['methods'],
+    removeMethod: ['methods']
   }
   navigationHistory.value = parents[next.value].map((parent) => ({ screen: parent, passwordMode: false }))
   if (next.value === 'profile') profileCustomizationVisible.value = false
@@ -124,6 +139,13 @@ function showScreen(value: string | null) {
 }
 
 function authenticate(provider: ProviderName, result = authenticationResult.value) {
+  if (screen.value === 'addMethod') {
+    pendingProvider.value = provider
+    screen.value = 'methods'
+    navigationHistory.value = []
+    return
+  }
+
   if (screen.value === 'verify') {
     navigate(result === 'bound' ? 'link' : 'choose')
     return
@@ -141,6 +163,27 @@ function authenticate(provider: ProviderName, result = authenticationResult.valu
 function openProviderDialog(provider: ProviderName) {
   providerDialogProvider.value = provider
   providerDialogVisible.value = true
+}
+
+function openAccountMethods() {
+  screen.value = 'methods'
+  navigationHistory.value = []
+}
+
+function openAddMethod() {
+  screen.value = 'addMethod'
+  navigationHistory.value = [{ screen: 'methods', passwordMode: false }]
+}
+
+function openRemoveMethod(provider: ProviderName) {
+  removalProvider.value = provider
+  screen.value = 'removeMethod'
+  navigationHistory.value = [{ screen: 'methods', passwordMode: false }]
+}
+
+function confirmRemoveMethod() {
+  if (!removedProviders.value.includes(removalProvider.value)) removedProviders.value.push(removalProvider.value)
+  openAccountMethods()
 }
 
 function continueProviderDialog(result: AuthenticationResult) {
@@ -198,6 +241,8 @@ function resetDemo() {
   profileCustomizationVisible.value = false
   providerDialogVisible.value = false
   settingsVisible.value = false
+  removalProvider.value = 'github'
+  removedProviders.value = []
 }
 </script>
 
@@ -260,7 +305,19 @@ function resetDemo() {
         </div>
       </UIDropdown>
     </div>
+    <PrototypeAccountMethods
+      v-if="accountMethodsMode != null"
+      :mode="accountMethodsMode"
+      :remove-provider="removalProvider"
+      :removed-providers="removedProviders"
+      @back="goBack"
+      @add="openAddMethod"
+      @select="openProviderDialog"
+      @remove="openRemoveMethod"
+      @confirm-remove="confirmRemoveMethod"
+    />
     <section
+      v-else
       class="account-layout relative flex w-full max-w-250 flex-col items-stretch justify-center rounded-[16px] bg-white/80 py-16 tablet:h-150 tablet:flex-row tablet:py-18"
       style="box-shadow: 0 16px 32px -12px rgba(64, 186, 196, 0.18)"
     >
