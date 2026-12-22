@@ -162,8 +162,8 @@ export async function readCourseFile(
 async function checkArchive({ course, lessons, units, projects }: CourseArchive, signal?: AbortSignal) {
   if (units.length > 0 && units.reduce((sum, unit) => sum + unit.lessonCount, 0) !== lessons.length) {
     throw new DefaultException({
-      en: 'The number of lessons in the units does not match the lesson list',
-      zh: '单元中的课数与课列表不符'
+      en: 'The total number of lessons across all units doesn’t match the course total.',
+      zh: '各单元的课数之和与课程总课数不一致。'
     })
   }
   const expectedExamples = new Map<string, ProjectAddress>()
@@ -285,7 +285,7 @@ export async function importCourseFile(
   ) {
     throw new DefaultException({
       en: 'The lessons in the destination course changed. Reopen the import to review its current contents.',
-      zh: '目标课程的课列表已变化，请重新打开导入窗口核对。'
+      zh: '目标课程的目录已发生变化，请重新打开导入窗口核对。'
     })
   }
   signal?.throwIfAborted()

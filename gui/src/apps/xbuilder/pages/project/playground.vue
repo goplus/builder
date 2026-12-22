@@ -82,6 +82,11 @@ const { fn: handleRestart } = useMessageHandle(
   { en: 'Failed to restart lesson', zh: '重新开始这节课失败' }
 )
 
+const { fn: returnToCourse } = useMessageHandle(() => tutorial.endCurrentLesson(), {
+  en: 'You completed this lesson, but you couldn’t return to the course',
+  zh: '这节课已完成，但无法返回课程'
+})
+
 const { fn: handleCompleted } = useMessageHandle(
   async ({ feedback }: PlaygroundLessonCompletion) => {
     const completed = session.value
@@ -100,9 +105,9 @@ const { fn: handleCompleted } = useMessageHandle(
     if (completed.project.isDisposed) return
     if (action === 'retry') await tutorial.startLesson(completed.identity)
     if (action === 'next' && nextLesson != null) await tutorial.startLesson(nextLesson)
-    if (action === 'exit') await tutorial.endCurrentLesson()
+    if (action === 'exit') await returnToCourse()
   },
-  { en: 'Failed to handle lesson completion', zh: '处理这节课完成失败' }
+  { en: 'You completed this lesson, but the next action failed', zh: '这节课已完成，但后续操作失败了' }
 )
 </script>
 
