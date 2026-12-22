@@ -141,7 +141,7 @@ const handleSorted = useMessageHandle(
       throw e
     }
   },
-  { en: 'Failed to reorder lessons', zh: '调整课的顺序失败' }
+  { en: 'Failed to reorder lessons', zh: '调整目录顺序失败' }
 ).fn
 
 useDragSortable(shownLessons, listRef, {
@@ -206,7 +206,7 @@ async function writeUnits(course: Course, edited: CourseUnit[]) {
 function unitsChanged() {
   return new DefaultException({
     en: 'The units have changed meanwhile, please try again',
-    zh: '单元在这期间有变化，请重新操作'
+    zh: '单元已发生变化，请重试。'
   })
 }
 
@@ -420,7 +420,7 @@ const handleRemoveCourse = useMessageHandle(
     try {
       await m.withLoading(
         deleteCourseWithLessons(course.id, deleteCourse),
-        i18n.t({ en: 'Deleting course', zh: '删除课程中' })
+        i18n.t({ en: 'Deleting course', zh: '正在删除课程' })
       )
     } catch (e) {
       invalidateLessons()
@@ -462,9 +462,9 @@ const handleRemoveCourse = useMessageHandle(
       {{ $t(courseWithLessonsQuery.error.value.userMessage) }}
     </UIError>
     <UIError v-else-if="course != null && !isOwnCourse" class="h-80">
-      {{ $t({ en: 'This course is not yours', zh: '这个课程不属于你' }) }}
+      {{ $t({ en: 'This course is not yours', zh: '无法管理这门课程' }) }}
       <template #sub-message>
-        {{ $t({ en: 'You can manage your own courses here.', zh: '这里只能管理你自己的课程。' }) }}
+        {{ $t({ en: 'You can manage your own courses here.', zh: '你只能管理自己的课程。' }) }}
       </template>
     </UIError>
     <template v-else-if="course != null">
@@ -522,7 +522,7 @@ const handleRemoveCourse = useMessageHandle(
             v-model:query="query"
             v-model:sort-by="sortBy"
             class="flex-1"
-            :placeholder="$t({ en: 'Search lessons', zh: '搜索课的标题' })"
+            :placeholder="$t({ en: 'Search lessons', zh: '按标题搜索' })"
           />
           <UIButton
             v-radar="{ name: 'add-unit-button', desc: 'Click to add a unit to the course' }"
@@ -543,10 +543,10 @@ const handleRemoveCourse = useMessageHandle(
         </header>
 
         <UIEmpty v-if="lessons.length === 0 && !isDivided" size="large">
-          {{ $t({ en: 'No lessons in this course yet', zh: '这门课程还没有课' }) }}
+          {{ $t({ en: 'No lessons in this course yet', zh: '还没有内容，点击“新建一课”开始添加。' }) }}
         </UIEmpty>
         <UIEmpty v-else-if="shownLessons.length === 0 && (!isDivided || query !== '')" size="large">
-          {{ $t({ en: 'No lessons found', zh: '没有找到相关的课' }) }}
+          {{ $t({ en: 'No lessons found', zh: '没有找到匹配的标题' }) }}
         </UIEmpty>
         <ListSections
           v-else-if="sortBy !== 'order'"

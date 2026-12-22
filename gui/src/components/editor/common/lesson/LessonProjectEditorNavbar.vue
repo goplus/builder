@@ -44,7 +44,7 @@ export async function publishLesson(project: IProject, editing: Editing, descrip
       }
       throw new ActionException(error, {
         en: 'the lesson is now public, but the release was not confirmed. Try publishing again',
-        zh: '这节课已公开，但本次发布未获确认。请重试发布'
+        zh: '这节课已公开，但无法确认本次发布是否成功。请重试发布。'
       })
     }
   })

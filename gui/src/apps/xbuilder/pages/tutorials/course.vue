@@ -113,7 +113,7 @@ const { fn: handleLessonClick } = useMessageHandle(
   },
   {
     en: 'Failed to start lesson',
-    zh: '开始这节课失败'
+    zh: '无法开始这节课'
   }
 )
 </script>
@@ -148,7 +148,7 @@ const { fn: handleLessonClick } = useMessageHandle(
               }"
               class="flex-auto overflow-auto"
             >
-              <TextView :text="course.description" :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })" />
+              <TextView :text="course.description" :placeholder="$t({ en: 'No description yet', zh: '暂无简介' })" />
             </div>
           </template>
         </div>

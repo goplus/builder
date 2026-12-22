@@ -315,7 +315,7 @@ const summary = computed<LocaleMessage | null>(() => {
               {{
                 $t({
                   en: 'Create an initial release for every imported lesson',
-                  zh: '为本次导入的每节课创建首次发布'
+                  zh: '导入时发布每一节课'
                 })
               }}
             </UICheckbox>
@@ -367,7 +367,7 @@ const summary = computed<LocaleMessage | null>(() => {
           type="primary"
           @click="handleImport"
         >
-          {{ $t({ en: 'Import', zh: '导入' }) }}
+          {{ target == null ? $t({ en: 'Import', zh: '导入' }) : $t({ en: 'Import and replace', zh: '导入并替换' }) }}
         </UIButton>
         <UIButton
           v-if="!running && phase !== 'confirming'"

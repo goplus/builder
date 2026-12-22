@@ -29,7 +29,7 @@ const unit = computed(() => units.value[unitIndex.value] ?? null)
     <UIEmpty v-if="unit == null" size="large" img="box">
       {{
         $t({
-          zh: `${course.title}暂无可学习的课`,
+          zh: '暂时没有可学习的内容',
           en: `${course.title} has no available lessons`
         })
       }}

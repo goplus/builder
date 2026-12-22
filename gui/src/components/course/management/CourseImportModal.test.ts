@@ -119,7 +119,7 @@ describe('course import confirmation', () => {
     expect(listAllCourseLessons).toHaveBeenCalledExactlyOnceWith(target.course.id, signal)
     await wrapper.get('input').setValue(true)
     expect(wrapper.text()).toContain('will be public')
-    const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
+    const submit = wrapper.findAll('button').find((button) => button.text() === 'Import and replace')!
     await Promise.all([submit.trigger('click'), submit.trigger('click')])
     expect(importCourseFile).toHaveBeenCalledTimes(1)
     expect(importCourseFile).toHaveBeenCalledWith(
@@ -223,7 +223,7 @@ describe('course import confirmation', () => {
     const wrapper = await open(target)
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Import')!
+      .find((button) => button.text() === 'Import and replace')!
       .trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('New lessons')

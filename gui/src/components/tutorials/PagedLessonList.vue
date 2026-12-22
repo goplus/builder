@@ -43,7 +43,7 @@ const shownLessons = computed(() => props.lessons.slice((page.value - 1) * pageS
         <UIEmpty size="large" img="box" :style="{ height: `${height}px` }">
           {{
             $t({
-              zh: `${course.title}暂无可学习的课`,
+              zh: '暂时没有可学习的内容',
               en: `${course.title} has no available lessons`
             })
           }}
