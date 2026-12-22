@@ -31,6 +31,8 @@ Dialogs, drawers and messages use `useOverlayContainer()`. Popups use `usePopupC
 
 For `useModal()` and `useMessage()`, the location of `UIModalProvider` and `UIMessageProvider` determines which container applies. For example, if `UIMessageProvider` sits outside the nested subtree, calling `useMessage()` inside that subtree still displays messages in the outer container.
 
+During native fullscreen, `provideOverlayContainer()` and `providePopupContainer()` redirect overlays to the fullscreen element if it is an HTML element inside the provided container. An iframe cannot host visible overlays, so providers keep the original target in that case. Containers inside the fullscreen element or in unrelated subtrees keep their local targets.
+
 Transient messages share the overlay mounting target but have no stack entry or overlay marker of their own.
 
 ## Development

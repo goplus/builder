@@ -408,7 +408,14 @@ defineExpose({
   state,
   /** Focus the game so it receives keyboard input. */
   focus() {
-    runnerIframeRef.value?.focus()
+    const iframe = runnerIframeRef.value
+    // The embedded runner requests focus during startup, before the canvas is ready.
+    if (state.value.type !== 'running') return iframe?.focus()
+    // SPX listens for keyboard input on the canvas inside the iframe.
+    // TODO: Use a focus API from SPX Runner once available to avoid depending on its internal canvas ID.
+    const canvas = iframe?.contentDocument?.getElementById('game-canvas')
+    const target = canvas ?? iframe
+    target?.focus({ preventScroll: true })
   },
   async run() {
     const ctrl = getRunCtrl()
@@ -437,7 +444,13 @@ defineExpose({
 
 <template>
   <div class="relative h-full w-full flex items-center justify-center">
-    <iframe ref="runnerIframeRef" class="h-full w-full" frameborder="0" :src="runnerUrl" />
+    <iframe
+      ref="runnerIframeRef"
+      :tabindex="state.type === 'running' ? undefined : -1"
+      class="h-full w-full"
+      frameborder="0"
+      :src="runnerUrl"
+    />
     <UIImg
       v-show="state.type !== 'running'"
       class="absolute inset-0"

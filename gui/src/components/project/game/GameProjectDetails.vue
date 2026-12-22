@@ -75,7 +75,6 @@ const isOwner = computed(() => {
 const { data: liking } = useIsLikingProject(() => props.projectData.metadata)
 
 const projectRunnerRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
-const isFullScreenRunning = ref(false)
 
 const likeCount = computed(() => {
   if (project.value == null) return null
@@ -125,6 +124,7 @@ function handleSignIn() {
 
 const handleRun = useMessageHandle(
   async () => {
+    if (needsSignInToRun.value) return handleSignIn()
     runnerState.value = 'loading'
     try {
       await projectRunnerRef.value?.run()
@@ -147,6 +147,7 @@ const handleStop = useMessageHandle(
 
 const handleRerun = useMessageHandle(
   async () => {
+    if (needsSignInToRun.value) return handleSignIn()
     runnerState.value = 'loading'
     try {
       await projectRunnerRef.value?.rerun()
@@ -306,12 +307,11 @@ const remixesRet = useQuery({
         {{ $t(error.userMessage) }}
       </UIError>
       <div class="left flex-[1_1_744px]">
-        <div class="project-wrapper">
+        <div class="project-wrapper rounded-md">
           <template v-if="project != null">
             <ProjectRunnerSurface
               ref="projectRunnerRef"
               :key="`${project.owner}/${project.name}`"
-              v-model:fullscreen="isFullScreenRunning"
               :project="project"
               :runner-state="runnerState"
               :on-run="handleRun.fn"
@@ -325,7 +325,7 @@ const remixesRet = useQuery({
                 <Transition name="runner-mask-fade" appear>
                   <div
                     v-if="runnerState === 'initial'"
-                    class="absolute inset-0 z-2 flex items-center justify-center rounded-md bg-overlay-loading"
+                    class="absolute inset-0 z-2 flex items-center justify-center bg-overlay-loading"
                   >
                     <template v-if="runnerState === 'initial'">
                       <div v-if="needsSignInToRun" class="h-full w-full flex items-center justify-center p-6">
@@ -393,18 +393,18 @@ const remixesRet = useQuery({
           >
             {{ $t({ en: 'Stop', zh: '停止' }) }}
           </UIButton>
-          <UITooltip v-if="runnerState === 'loading' || runnerState === 'running'">
+          <UITooltip>
             <template #trigger>
               <UIButton
                 v-radar="{
                   name: 'enter-full-screen-button',
-                  desc: 'Click to enter full screen for the running project'
+                  desc: 'Click to enter full screen'
                 }"
                 type="neutral"
                 shape="square"
                 icon="enterFullScreen"
-                :disabled="handleStop.isLoading.value"
-                @click="isFullScreenRunning = true"
+                :disabled="projectRunnerRef == null || handleStop.isLoading.value"
+                @click="projectRunnerRef?.enterFullscreen()"
               ></UIButton>
             </template>
             {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}

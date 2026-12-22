@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
 import * as projectApis from '@/apis/project'
@@ -6,6 +6,8 @@ import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
 import { GameProject } from '@/models/game/project'
 import { UIError } from '@/components/ui'
+import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
+import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 
 describe('community project', () => {
   setupPageTests()
@@ -63,6 +65,123 @@ describe('community project', () => {
     await vi.waitFor(() => expect(wrapper.get('h2').text()).toBe('lesson'))
     expect(load).toHaveBeenCalledTimes(2)
     expect(projectApis.getProject).toHaveBeenCalledOnce()
+  })
+
+  describe('fullscreen preview', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+      Reflect.deleteProperty(document, 'exitFullscreen')
+    })
+
+    async function mountPreview() {
+      const { wrapper, signedIn } = await mountPages('/project/alice/First%20flight')
+      await vi.waitFor(() => expect(wrapper.findComponent(ProjectRunnerSurface).exists()).toBe(true))
+      const surface = wrapper.getComponent(ProjectRunnerSurface)
+      const enter = wrapper.get('button[aria-label="Enter full screen button"]')
+      const change = (active: boolean) => {
+        Object.defineProperty(document, 'fullscreenElement', {
+          configurable: true,
+          value: active ? surface.element : null
+        })
+        surface.element.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+      }
+      const request = vi.fn(async () => change(true))
+      const exit = vi.fn(async () => change(false))
+      Object.defineProperty(surface.element, 'requestFullscreen', { configurable: true, value: request })
+      Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit })
+      const button = (name: string) => surface.get(`button[aria-label="${name}"]`)
+      return { surface, enter, button, request, exit, change, signedIn }
+    }
+
+    it('keeps the game mounted and stopped until Run, then preserves playback across browser exit', async () => {
+      const { surface, enter, request, button, change } = await mountPreview()
+      const iframe = surface.get('iframe').element
+      const runner = surface.vm.$.exposed as InstanceType<typeof ProjectRunnerSurface>
+      const run = vi.spyOn(runner, 'run').mockResolvedValue('files-hash')
+      const rerun = vi.spyOn(runner, 'rerun').mockResolvedValue('files-hash')
+      const stop = vi.spyOn(runner, 'stop').mockResolvedValue()
+      await enter.trigger('click', { detail: 0 })
+      await flushPromises()
+      expect(request).toHaveBeenCalledExactlyOnceWith({ navigationUI: 'hide' })
+      expect(run).not.toHaveBeenCalled()
+      await button('Run button').trigger('click')
+      await flushPromises()
+      expect(run).toHaveBeenCalledOnce()
+      await button('Rerun').trigger('click')
+      await flushPromises()
+      expect(rerun).toHaveBeenCalledOnce()
+      await button('Stop').trigger('click')
+      await flushPromises()
+      expect(stop).toHaveBeenCalledOnce()
+      expect(document.fullscreenElement).toBe(surface.element)
+      await button('Run').trigger('click')
+      await flushPromises()
+      expect(run).toHaveBeenCalledTimes(2)
+      const focusOpener = vi.spyOn(enter.element as HTMLButtonElement, 'focus')
+      change(false)
+      await flushPromises()
+      expect(surface.props('runnerState')).toBe('running')
+      expect(surface.get('iframe').element).toBe(iframe)
+      expect(focusOpener).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['keyboard', 0],
+      ['pointer', 1]
+    ] as const)('only focuses a running game on %s entry', async (_, detail) => {
+      const { surface, enter, button, change } = await mountPreview()
+      const runner = surface.getComponent(ProjectRunner).vm.$.exposed!
+      const focus = vi.spyOn(runner, 'focus')
+      await enter.trigger('click', { detail })
+      await flushPromises()
+      expect(focus).not.toHaveBeenCalled()
+      expect(document.activeElement).not.toBe(button('Run').element)
+      change(false)
+      await flushPromises()
+      runner.state.value = { type: 'running' }
+      await enter.trigger('click', { detail })
+      await flushPromises()
+      expect(focus).toHaveBeenCalledOnce()
+    })
+
+    it('renders toolbar tooltips inside the fullscreen preview', async () => {
+      const { surface, enter, button } = await mountPreview()
+      await enter.trigger('click', { detail: 1 })
+      await button('Exit full screen').trigger('mouseenter')
+      await vi.waitFor(() => expect(surface.text()).toContain('Exit full screen'), { timeout: 2000 })
+    })
+
+    it('keeps sign-in required for the toolbar and exits to the initial preview', async () => {
+      const { surface, enter, button, exit, signedIn } = await mountPreview()
+      surface.props('project').stage.setCode('var player ai.Player')
+      const signIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+      await enter.trigger('click', { detail: 1 })
+      await button('Run').trigger('click')
+      expect(signIn).toHaveBeenCalledOnce()
+      expect(surface.text()).toContain('This game requires sign-in before playing')
+      await button('Exit full screen').trigger('click')
+      await flushPromises()
+      expect(exit).toHaveBeenCalledOnce()
+      expect(surface.props('runnerState')).toBe('initial')
+    })
+
+    it('shows errors in the current preview when entering or exiting is denied', async () => {
+      const { surface, enter, request, button, exit } = await mountPreview()
+      request.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+      await enter.trigger('click')
+      await flushPromises()
+      expect(document.body.textContent).toContain('Failed to enter full screen')
+      expect(button('Run button').isVisible()).toBe(true)
+      await enter.trigger('click')
+      exit.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+      await button('Exit full screen').trigger('click')
+      await flushPromises()
+      expect(surface.text()).toContain('Failed to exit full screen')
+      await button('Exit full screen').trigger('click')
+      await flushPromises()
+      expect(document.fullscreenElement).toBeNull()
+      expect(surface.text()).not.toContain('Failed to exit full screen')
+    })
   })
 
   it('records views using local identity while user information is still loading', async () => {
