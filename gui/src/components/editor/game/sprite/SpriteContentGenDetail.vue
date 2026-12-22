@@ -28,7 +28,12 @@ import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
 import { fromBlob } from '@/models/common/file'
 import { AnimationSoundPlayback } from '@/models/game/animation'
-import { AnimationGen, type AnimationGenSubmitInput, type FramesConfig } from '@/models/game/gen/animation-gen'
+import {
+  AnimationGen,
+  getFramesDuration,
+  type AnimationGenSubmitInput,
+  type FramesConfig
+} from '@/models/game/gen/animation-gen'
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
@@ -187,7 +192,7 @@ async function chooseAnimationSound(target: AnimationGen, framesConfig: FramesCo
   const video = editorCtx.state.genState.getMedia(target)
   if (video == null || framesConfig == null) return null
   const startTime = (framesConfig.startTime ?? 0) / 1000
-  const endTime = startTime + framesConfig.duration / 1000
+  const endTime = startTime + getFramesDuration(framesConfig) / 1000
   const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
   if (clip == null || !(await selectAnimationSound({}))) return null
   const { loopMode } = target.currentVersion?.settings ?? target.settings

@@ -196,6 +196,16 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
     expect(sprite.animations[0].sound).toBeNull()
   })
 
+  it('cuts the sound to the length that the frames cover', async () => {
+    extractAudioClip.mockResolvedValue(null)
+    const { gen, clickApply } = setup()
+    gen.setFramesConfig({ startTime: 500, duration: 4175, interval: 100 })
+
+    await clickApply()
+
+    expect(extractAudioClip).toHaveBeenCalledWith(expect.any(ArrayBuffer), 0.5, 4.6)
+  })
+
   it('does not claim to be saving while asking about the sound', async () => {
     extractAudioClip.mockResolvedValue(clip)
     invokeSoundModal.mockReturnValue(new Promise(() => {}))
