@@ -6,31 +6,21 @@ import type { IdentityProvider, PasswordSignInPayload } from '@/apis/account'
 import { canRemove } from '@/components/account/account-method'
 import AccountConsent from '@/components/account/AccountConsent.vue'
 import AccountMethods from '@/components/account/AccountMethods.vue'
-import AccountProfile from '@/components/account/AccountProfile.vue'
 import AccountRemove from '@/components/account/AccountRemove.vue'
-import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 import AccountLayout from '@/components/account/sign-in/AccountLayout.vue'
 import CurrentAccount from '@/components/account/sign-in/CurrentAccount.vue'
 import MethodOptions from '@/components/account/sign-in/MethodOptions.vue'
 import SignInMethods from '@/components/account/sign-in/SignInMethods.vue'
-import PasswordSection from '@/components/account/sign-in/password-section/PasswordSection.vue'
+import PasswordForm from '@/components/account/sign-in/password-section/PasswordForm.vue'
 import { providerIcons, signInProviders } from '@/components/account/sign-in/provider-button/provider'
 import logo from '@/components/account/sign-in/logo.svg'
-import { UIButton, UIIcon, UILoading, UISelect, UISelectOption } from '@/components/ui'
+import { UIIcon, UILoading, UISelect, UISelectOption } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { spacingTextZh } from '@/utils/utils'
 
-import {
-  firstStep,
-  identity,
-  initialState,
-  previewProviders,
-  sceneKeys,
-  scenes,
-  type Scene,
-  type Step
-} from './account-preview'
-import AccountAssist from './AccountAssist.vue'
+import { firstStep, initialState, sceneKeys, scenes, type Scene, type Step } from './account-preview'
+import { identity, previewProviders } from './account-fixtures'
+import AccountChoice from './AccountChoice.vue'
 
 const params = new URLSearchParams(location.search)
 const review = import.meta.env.PROD || params.get('review') === '1'
@@ -90,20 +80,7 @@ if (launchedFromBuilder) {
 const page = computed(() => state.value.step)
 const otherLogin = computed(() => page.value === 'login' && state.value.more)
 const otherMethods = computed(() => ['verify', 'add'].includes(page.value) && state.value.otherMethods)
-const mini = computed(() => state.value.scene === 'assist' || state.value.scene === 'wechat')
-const native = computed(() => state.value.scene === 'ios' || state.value.scene === 'android')
-const crossPlatform = computed(() => mini.value || native.value)
-const platform = computed(() => (state.value.scene === 'ios' ? 'iOS' : 'Android'))
-const inCaller = computed(() => crossPlatform.value && state.value.handoff !== 'active')
-const result = computed(() => ['done', 'denied', 'cancelled'].includes(page.value))
-const platformContext = computed(() => {
-  if (inCaller.value || page.value === 'wechat' || (native.value && !state.value.route)) return 'XAtom'
-  if (mini.value) return t('XBuilder 小程序', 'XBuilder mini program')
-  if (state.value.route === 'app') return 'XBuilder App'
-  return state.value.scene === 'ios' ? t('系统认证窗口', 'System sign-in window') : t('系统浏览器', 'System browser')
-})
 const reviewScene = computed(() => {
-  if (crossPlatform.value) return state.value.scene
   if (otherLogin.value) return 'other'
   const scene = state.value.scene
   return firstStep(scene) === page.value ? scene : page.value
@@ -131,7 +108,7 @@ const identityLabel = computed(() => {
   const { provider, nickname, boundAt } = pending.value
   return [label(provider), nickname || boundAt].filter(Boolean).join(' · ')
 })
-const canReselect = computed(() => state.value.purpose === 'login' && !mini.value)
+const canReselect = computed(() => state.value.purpose === 'login')
 const verificationHint = computed(() => {
   if (!target.value)
     return t('选择上次登录的方式，找到以前的作品。', 'Choose how you signed in last time to find your projects.')
@@ -148,12 +125,11 @@ const verificationHint = computed(() => {
   )
 })
 const managing = computed(() => state.value.purpose !== 'login')
-const appName = computed(() => (crossPlatform.value ? 'XAtom' : 'XBuilder'))
+const appName = 'XBuilder'
 const providers = computed(() => {
   const choices = signInProviders(previewProviders, domestic).filter((p) => {
     if (state.value.scene === 'disabled' && p.name === 'github') return false
     if (!['verify', 'proof'].includes(page.value)) return true
-    if (mini.value) return p.name === 'github'
     if (!target.value) return p.displayName !== pending.value.provider
     return target.value.methods.some((m) => m.enabled && m.provider === p.displayName)
   })
@@ -171,9 +147,8 @@ const grantMode = computed(() => {
 const permissions = computed(() => {
   const list = [
     {
-      label: crossPlatform.value
-        ? t('查看你的昵称、头像等账号资料', 'View your profile, including your name and picture')
-        : state.value.scene === 'expanded'
+      label:
+        state.value.scene === 'expanded'
           ? t('查看你的账号资料', 'View your profile')
           : t(
               'XBuilder 会读取你的账号资料，在作品上显示昵称和头像。',
@@ -247,22 +222,15 @@ const error = computed(() => {
 })
 const back = computed<Step | null>(() => {
   switch (page.value) {
-    case 'wechat':
-    case 'ios':
-    case 'android':
-      return 'platforms'
     case 'login':
-      if (native.value && state.value.active >= 0) return 'consent'
       return state.value.active >= 0 ? 'current' : null
     case 'password':
     case 'switch':
       return 'login'
     case 'choose':
-      return mini.value ? 'wechat' : 'login'
+      return 'login'
     case 'create':
       return 'choose'
-    case 'assist':
-      return 'verify'
     case 'verify':
       return state.value.purpose === 'add' ? 'add' : managing.value ? 'manage' : 'choose'
     case 'proof':
@@ -276,7 +244,6 @@ const back = computed<Step | null>(() => {
   }
 })
 const cancelLabel = computed(() => {
-  if (inCaller.value) return state.value.handoff === 'paused' && !result.value ? t('取消登录', 'Cancel sign-in') : null
   if (managing.value) {
     if (back.value === 'manage' && !otherMethods.value) return null
     return t('取消操作', 'Cancel')
@@ -294,7 +261,6 @@ const cancelLabel = computed(() => {
       'proof',
       'proofExpired',
       'link',
-      'assist',
       'wait'
     ].includes(page.value)
   )
@@ -314,18 +280,7 @@ function start(scene: Scene) {
   stopPreview()
   state.value = initialState(scene)
 }
-function openAccount(route: 'system' | 'app') {
-  state.value.route = route
-  // The system browser and XBuilder app have independent example sessions.
-  state.value.active = route === 'system' ? 0 : 1
-  go('consent')
-}
-function pauseSignIn() {
-  stopPreview()
-  state.value.handoff = 'paused'
-}
 function go(step: Step) {
-  if (step === 'platforms') return start(step)
   stopPreview()
   const s = state.value
   if (!(step === 'proof' || (step === 'verify' && s.step === 'proof'))) s.otherMethods = false
@@ -364,8 +319,7 @@ function retryVerification() {
 }
 
 function cancel() {
-  if (inCaller.value) state.value.handoff = 'returned'
-  if (!managing.value && !crossPlatform.value && launchedFromBuilder) {
+  if (!managing.value && launchedFromBuilder) {
     returnToBuilder()
     return
   }
@@ -373,7 +327,7 @@ function cancel() {
 }
 
 function finishSignIn() {
-  if (launchedFromBuilder && !crossPlatform.value) returnToBuilder()
+  if (launchedFromBuilder) returnToBuilder()
   else go('done')
 }
 
@@ -408,11 +362,6 @@ function useAnother() {
 }
 function chooseProvider(provider: string) {
   if (authenticating.value) return
-  if (mini.value && provider === 'GitHub') {
-    state.value.assistStage = 'start'
-    go('assist')
-    return
-  }
   state.value.issue = null
   authenticating.value = provider
   // A local fixture stands in for the provider round trip. Never open a live provider from /design.
@@ -519,19 +468,9 @@ function remove() {
 
 <template>
   <AccountLayout
-    :step="
-      inCaller
-        ? state.handoff
-        : authenticating
-          ? 'redirect'
-          : otherLogin
-            ? 'other'
-            : otherMethods
-              ? 'otherMethods'
-              : page
-    "
+    :step="authenticating ? 'redirect' : otherLogin ? 'other' : otherMethods ? 'otherMethods' : page"
     :management="page === 'manage' || managing"
-    :back="!inCaller && (!!authenticating || (!otherLogin && !otherMethods && page !== 'assist' && back != null))"
+    :back="!!authenticating || (!otherLogin && !otherMethods && back != null)"
     :back-label="
       page === 'link' && canReselect && !authenticating
         ? t('换一个 XBuilder 账号', 'Choose another XBuilder account')
@@ -541,96 +480,7 @@ function remove() {
     @back="goBack"
     @cancel="cancel"
   >
-    <p v-if="crossPlatform && (page !== 'assist' || inCaller)" class="text-center text-sm text-grey-900">
-      {{ mini ? t('微信', 'WeChat') : platform }} · {{ platformContext }}
-    </p>
-    <template v-if="page === 'platforms'">
-      <h1 class="m-0 text-center text-2xl">{{ title }}</h1>
-      <div class="flex flex-col gap-4">
-        <AccountButton @click="start('wechat')">{{ t('微信小程序', 'WeChat mini program') }}</AccountButton>
-        <AccountButton @click="start('ios')">iOS</AccountButton>
-        <AccountButton @click="start('android')">Android</AccountButton>
-      </div>
-    </template>
-    <template v-else-if="state.handoff === 'paused' || state.handoff === 'expired'">
-      <h1 class="m-0 text-center text-2xl">
-        {{
-          state.handoff === 'expired'
-            ? t('登录请求已过期', 'Sign-in request expired')
-            : t('还没完成登录', 'Sign-in is unfinished')
-        }}
-      </h1>
-      <p class="text-center text-balance">
-        {{
-          state.handoff === 'expired'
-            ? t('请从 XAtom 重新开始登录。', 'Start again from XAtom.')
-            : t('你可以回到刚才的页面，继续上一步。', 'Return to where you left off to continue.')
-        }}
-      </p>
-      <AccountButton v-if="state.handoff === 'paused'" primary @click="state.handoff = 'active'">
-        {{ t('继续上一步', 'Resume sign-in') }}
-      </AccountButton>
-      <AccountButton :primary="state.handoff === 'expired'" @click="start(state.scene)">
-        {{ t('重新登录', 'Start again') }}
-      </AccountButton>
-    </template>
-    <template v-else-if="page === 'wechat'">
-      <h1 class="m-0 text-center text-2xl">{{ t('登录 XAtom', 'Sign in to XAtom') }}</h1>
-      <p class="text-center text-balance">
-        {{
-          t(
-            '前往 XBuilder 小程序确认账号，完成后回到 XAtom。',
-            'Choose your account in the XBuilder mini program, then return to XAtom.'
-          )
-        }}
-      </p>
-      <AccountButton primary @click="go('choose')">{{ t('使用微信登录', 'Sign in with WeChat') }}</AccountButton>
-    </template>
-    <template v-else-if="page === 'ios' || page === 'android'">
-      <h1 class="m-0 text-center text-2xl">{{ t('登录 XAtom', 'Sign in to XAtom') }}</h1>
-      <p class="text-center text-balance">
-        {{ t('用 XBuilder 账号登录，完成后回到 XAtom。', 'Use your XBuilder account, then return to XAtom.') }}
-      </p>
-      <div class="flex flex-col gap-4">
-        <AccountButton primary @click="openAccount('system')">
-          {{
-            page === 'ios'
-              ? t('在系统认证窗口登录', 'Use the system sign-in window')
-              : t('在系统浏览器登录', 'Use the system browser')
-          }}
-        </AccountButton>
-        <AccountButton @click="openAccount('app')">{{
-          t('打开 XBuilder App 登录', 'Open the XBuilder app')
-        }}</AccountButton>
-      </div>
-    </template>
-    <template v-else-if="crossPlatform && result">
-      <UIIcon v-if="page === 'done'" type="success" class="size-16 self-center text-success-main" />
-      <h1 class="m-0 text-center text-2xl">
-        {{
-          page === 'done'
-            ? inCaller
-              ? t('已登录 XAtom', 'Signed in to XAtom')
-              : t('已允许访问', 'Access granted')
-            : title
-        }}
-      </h1>
-      <p class="text-center text-balance">
-        {{
-          page === 'done'
-            ? account.displayName + ' @' + account.username
-            : t('这次没有登录 XAtom。', 'You didn’t sign in to XAtom.')
-        }}
-      </p>
-      <p v-if="notice && page !== 'done'" class="text-center" role="status">{{ notice }}</p>
-      <AccountButton v-if="!inCaller" primary @click="state.handoff = 'returned'">
-        {{ t('返回 XAtom', 'Return to XAtom') }}
-      </AccountButton>
-      <AccountButton v-else-if="page !== 'done'" primary @click="start(state.scene)">
-        {{ t('重新登录', 'Try again') }}
-      </AccountButton>
-    </template>
-    <div v-else-if="authenticating" class="flex min-h-45 flex-col items-center justify-center gap-5" role="status">
+    <div v-if="authenticating" class="flex min-h-45 flex-col items-center justify-center gap-5" role="status">
       <UILoading />
       <p>
         {{
@@ -657,7 +507,7 @@ function remove() {
       @switch-account="useAnother"
     />
     <template v-else-if="page === 'password' || page === 'proof'">
-      <PasswordSection
+      <PasswordForm
         :is-submitting="false"
         :retry-after="null"
         :verify="page === 'proof'"
@@ -679,29 +529,20 @@ function remove() {
     </template>
     <AccountConsent
       v-else-if="page === 'consent'"
-      :first-party="!crossPlatform"
+      first-party
       :en="en"
       :app-name="appName"
-      :app-logo="crossPlatform ? null : logo"
+      :app-logo="logo"
       :username="account.username"
       :name="account.displayName"
       :avatar-url="account.avatar"
       :permissions="permissions"
       :notice="consentNotice"
       :mode="grantMode"
-      :allow-switch="!mini"
+      allow-switch
       @approve="approve"
-      @decline="go(grantMode === 'covered' || (grantMode === 'first' && !crossPlatform) ? 'cancelled' : 'denied')"
+      @decline="go(grantMode !== 'expanded' ? 'cancelled' : 'denied')"
       @switch-account="useAnother"
-    />
-    <AccountAssist
-      v-else-if="page === 'assist'"
-      v-model:stage="state.assistStage"
-      v-model:code="state.assistCode"
-      :en="en"
-      :icon="icons.GitHub"
-      @back="goBack"
-      @confirm="verified(0)"
     />
     <template v-else>
       <UIIcon v-if="page === 'done'" type="success" class="size-16 self-center text-success-main" />
@@ -739,82 +580,33 @@ function remove() {
             <img :src="icons[provider.displayName]" class="size-5 shrink-0" alt="" />{{ label(provider.displayName) }}
           </AccountButton>
         </template>
-        <template v-if="page === 'verify' && !mini" #password>
+        <template v-if="page === 'verify'" #password>
           <AccountButton :primary="!providers.length" @click="go('proof')">
             {{ t('密码验证', 'Verify with a password') }}
           </AccountButton>
         </template>
       </MethodOptions>
-      <template v-else-if="page === 'choose' || page === 'create'">
-        <div v-if="page === 'choose'" class="flex flex-col gap-3">
-          <AccountButton v-if="state.active >= 0" primary @click="bindCurrent">
-            {{ t('使用当前账号', 'Use current account') }} @{{ account.username }}
-          </AccountButton>
-          <UIButton
-            type="neutral"
-            size="large"
-            class="h-auto w-full gap-3 px-3 py-4 text-left tablet:gap-4 tablet:px-5"
-            @click="go('verify')"
-          >
-            <span
-              class="grid size-9 shrink-0 place-items-center rounded-full bg-grey-100 text-primary-700 tablet:size-10"
-            >
-              <UIIcon type="gamepad" class="size-6" />
-            </span>
-            <span class="min-w-0 flex-1 text-xl text-title">
-              {{
-                state.active >= 0
-                  ? t('使用其他账号', 'Use another account')
-                  : t('继续以前的作品', 'Continue my projects')
-              }}
-              <small class="mt-1 block text-sm text-balance text-text">{{
-                t('用原来的账号登录。', 'Sign in to your existing account.')
-              }}</small>
-            </span>
-            <UIIcon type="arrowRightSmall" class="shrink-0" />
-          </UIButton>
-          <UIButton
-            type="neutral"
-            size="large"
-            class="h-auto w-full gap-3 px-3 py-4 text-left tablet:gap-4 tablet:px-5"
-            @click="go('create')"
-          >
-            <span
-              class="grid size-9 shrink-0 place-items-center rounded-full bg-grey-100 text-primary-700 tablet:size-10"
-            >
-              <UIIcon type="plus" class="size-6" />
-            </span>
-            <span class="min-w-0 flex-1 text-xl text-title">
-              {{ t('创建新账号', 'Create a new account') }}
-              <small class="mt-1 block text-sm text-balance text-text">{{
-                t('新账号里没有以前的作品。', 'Your old projects won’t appear here.')
-              }}</small>
-            </span>
-            <UIIcon type="arrowRightSmall" class="shrink-0" />
-          </UIButton>
-        </div>
-        <p v-else-if="state.active >= 0" class="text-center text-balance">
-          {{
-            t(
-              '创建后将退出 @' + account.username + '，登录新账号。',
-              'You’ll sign out of @' + account.username + ' and into the new account.'
-            )
-          }}
-        </p>
-        <KeepAlive>
-          <AccountProfile
-            v-if="page === 'create'"
-            :provider="label(pending.provider)"
-            :icon="icons[pending.provider]"
-            :en="en"
-            :suggested-username="pending.nickname ? 'rowan' : 'builder_207'"
-            :suggested-name="pending.nickname"
-            :avatar-url="pending.avatar"
-            :username-taken="(value) => state.accounts.some((a) => a.username.toLowerCase() === value)"
-            @create="create"
-          />
-        </KeepAlive>
-      </template>
+      <AccountChoice
+        v-else-if="page === 'choose' || page === 'create' || page === 'link' || page === 'switch'"
+        :page="page"
+        :en="en"
+        :signed-in="state.active >= 0"
+        :managing="managing"
+        :account="account"
+        :accounts="state.accounts"
+        :candidate="candidate"
+        :target="target"
+        :pending="pending"
+        :provider="label(pending.provider)"
+        :icon="icons[pending.provider]"
+        @bind-current="bindCurrent"
+        @verify="go('verify')"
+        @register="go('create')"
+        @create="create"
+        @link="link"
+        @keep="signIn(state.active)"
+        @switch-account="signIn(state.candidate, pending.provider)"
+      />
       <AccountMethods
         v-else-if="page === 'manage'"
         :en="en"
@@ -835,89 +627,6 @@ function remove() {
         :selected-id="state.selectedId"
         @confirm="remove"
       />
-      <template v-else-if="page === 'link' && target">
-        <div class="flex flex-col gap-3 rounded-md bg-grey-300 p-4">
-          <div class="flex items-center gap-3">
-            <img
-              :src="pending.avatar || icons[pending.provider]"
-              class="size-10 shrink-0 rounded-full object-contain"
-              alt=""
-            />
-            <div class="min-w-0">
-              <p>{{ label(pending.provider) }}</p>
-              <span v-if="pending.nickname" class="text-xl">{{ pending.nickname }}</span>
-            </div>
-          </div>
-          <div class="flex items-center gap-3 border-t border-grey-500 pt-3">
-            <AccountAvatar :src="target.avatar" class="size-10" />
-            <div class="min-w-0">
-              <p>XBuilder</p>
-              {{ target.displayName }} @{{ target.username }}
-            </div>
-          </div>
-        </div>
-        <p v-if="state.active >= 0 && state.active !== state.target" class="text-center text-balance">
-          {{
-            t(
-              '确认后将退出 @' + account.username + '，登录 @' + target.username + '。',
-              'You’ll switch from @' + account.username + ' to @' + target.username + ' after linking.'
-            )
-          }}
-        </p>
-        <p v-else class="text-center text-balance">
-          {{
-            t(
-              managing
-                ? spacingTextZh('用' + label(pending.provider) + '登录也能看到以前的作品。')
-                : '取消登录不会移除已添加的登录方式。',
-              managing
-                ? 'You’ll see the same projects with either sign-in method.'
-                : 'This method stays linked even if you cancel sign-in next.'
-            )
-          }}
-        </p>
-        <AccountButton primary @click="link">{{
-          t(spacingTextZh('确认添加' + label(pending.provider)), 'Link ' + label(pending.provider))
-        }}</AccountButton>
-      </template>
-      <template v-else-if="page === 'switch'">
-        <div
-          v-for="(user, i) in [account, candidate]"
-          :key="user.username"
-          class="flex min-w-0 items-center gap-3 rounded-md bg-grey-300 p-4"
-        >
-          <AccountAvatar :src="user.avatar" class="size-10" />
-          <div class="min-w-0">
-            <p>
-              {{
-                i === 0
-                  ? t('当前账号', 'Current account')
-                  : t(
-                      spacingTextZh('刚刚通过' + label(pending.provider) + '验证'),
-                      'Verified with ' + label(pending.provider)
-                    )
-              }}
-            </p>
-            {{ user.displayName }} @{{ user.username }}
-          </div>
-        </div>
-        <p class="text-center text-balance">
-          {{
-            t(
-              '切换账号后，将退出 @' + account.username + '。',
-              'Switching accounts will sign you out of @' + account.username + '.'
-            )
-          }}
-        </p>
-        <div class="flex flex-col gap-5">
-          <AccountButton primary @click="signIn(state.active)"
-            >{{ t('继续使用', 'Continue as') }} @{{ account.username }}</AccountButton
-          >
-          <AccountButton @click="signIn(state.candidate, pending.provider)"
-            >{{ t('切换到', 'Switch to') }} @{{ candidate.username }}</AccountButton
-          >
-        </div>
-      </template>
       <template v-else-if="page === 'wait'">
         <UILoading class="h-8" />
         <p class="text-center text-balance">
@@ -1004,38 +713,13 @@ function remove() {
           {{ t('重置', 'Reset') }}
         </button>
         <button
-          v-if="page === 'done' && !crossPlatform"
+          v-if="page === 'done'"
           type="button"
           class="link-boring min-h-8 cursor-pointer border-none bg-transparent p-0 text-base not-hover:not-active:text-text"
           @click="go('current')"
         >
           {{ t('模拟再次登录', 'Simulate next sign-in') }}
         </button>
-        <template v-if="crossPlatform">
-          <UIButton
-            v-if="!inCaller && page !== 'wechat' && (mini || state.route)"
-            type="white"
-            size="medium"
-            @click="pauseSignIn"
-          >
-            {{ t('模拟中断', 'Simulate interruption') }}
-          </UIButton>
-          <UIButton
-            v-if="state.handoff === 'paused' && !result"
-            type="white"
-            size="medium"
-            @click="state.handoff = 'expired'"
-          >
-            {{ t('模拟过期', 'Simulate expiry') }}
-          </UIButton>
-          <UIButton
-            v-if="state.route || (mini && page !== 'wechat')"
-            type="white"
-            size="medium"
-            @click="start('platforms')"
-            >{{ t('切换平台', 'Change platform') }}</UIButton
-          >
-        </template>
       </footer>
     </template>
   </AccountLayout>

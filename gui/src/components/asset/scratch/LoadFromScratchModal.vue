@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'load-from-scratch-modal', desc: 'Modal for importing assets from Scratch' }"
     :title="$t({ en: 'Import assets from Scratch', zh: '从 Scratch 项目文件导入素材' })"
     :visible="visible"
@@ -11,11 +11,11 @@
       :scratch-assets="exportedScratchAssets"
       @imported="(imported) => emit('resolved', imported)"
     />
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 <script setup lang="ts">
 import type { GameProject } from '@/models/game/project'
-import { UIFormModal } from '@/components/ui'
+import { UIFormDialog } from '@/components/ui'
 import type { ExportedScratchAssets } from '@/utils/scratch'
 import type { AssetModel } from '@/models/game/common/asset'
 import LoadFromScratch from './LoadFromScratch.vue'

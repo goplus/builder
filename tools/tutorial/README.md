@@ -1,22 +1,22 @@
 # Tutorial Class Framework
 
-`tools/tutorial` is the class framework for Playground Courses. A Playground Course is an XGo program, `main_course.gox`,
+`tools/tutorial` is the class framework for Playground Lessons. A Playground Lesson is an XGo program, `main_lesson.gox`,
 that runs next to an embedded SPX project. It tells the learner what to do, watches what they do in the editor, and
 decides when the goal is reached. The framework turns these calls into capabilities of the host, the Tutorial module in
-gui, and delivers host events back to the course's callbacks. It runs on the framework-neutral
+gui, and delivers host events back to the lesson's callbacks. It runs on the framework-neutral
 [XGo Executor](../xgoexec/).
 
-## For course authors
+## For lesson authors
 
-The guide for course authors is kept as a skill in [`skills/tutorial-course`](./skills/tutorial-course/), so that
-people and the Course Editor's assistant read the same text. The GUI bundles its Markdown files from `@xbuilder/tutorial`.
-See [updating local tool packages](../../gui/README.md#update-local-tool-packages) to preview changes in the Course Editor.
+The guide for lesson authors is kept as a skill in [`skills/tutorial-lesson`](./skills/tutorial-lesson/), so that
+people and the Lesson Editor's assistant read the same text. The GUI bundles its Markdown files from `@xbuilder/tutorial`.
+See [updating local tool packages](../../gui/README.md#update-local-tool-packages) to preview changes in the Lesson Editor.
 
-- [`SKILL.md`](./skills/tutorial-course/SKILL.md): what a course is made of, how its program drives the learner's
-  session, and how to work on a course in the Course Editor.
-- [`references/course-program.md`](./skills/tutorial-course/references/course-program.md): the course program, from a
-  first course to the execution model, run groups, the API reference and what happens when a call fails.
-- [`references/course-format.md`](./skills/tutorial-course/references/course-format.md): the files a course is made of
+- [`SKILL.md`](./skills/tutorial-lesson/SKILL.md): what a lesson is made of, how its program drives the learner's
+  session, and how to work on a lesson in the Lesson Editor.
+- [`references/lesson-program.md`](./skills/tutorial-lesson/references/lesson-program.md): the lesson program, from a
+  first lesson to the execution model, run groups, the API reference and what happens when a call fails.
+- [`references/lesson-format.md`](./skills/tutorial-lesson/references/lesson-format.md): the files a lesson is made of
   and its settings.
 
 The contracts remain the source of truth:

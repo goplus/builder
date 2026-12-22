@@ -10,7 +10,7 @@ import { SortOrder } from '@/apis/common'
 import { useSignedIn } from '@/stores/user'
 import {
   UIButton,
-  UIDialog,
+  UIMessageDialog,
   UIError,
   UILoading,
   UIPagination,
@@ -604,7 +604,7 @@ function dismissCreatedToken() {
         $t({ en: 'Revoke app authorization...', zh: '撤销应用授权...' })
       }}</UIButton>
     </div>
-    <UIDialog
+    <UIMessageDialog
       :visible="showRevokeGrant"
       :mask-closable="!handleRevokeGrant.isLoading.value"
       type="warning"
@@ -627,8 +627,8 @@ function dismissCreatedToken() {
           {{ $t({ en: 'Revoke', zh: '撤销' }) }}
         </UIButton>
       </div>
-    </UIDialog>
-    <UIDialog
+    </UIMessageDialog>
+    <UIMessageDialog
       :visible="revokeTokenID != null"
       :mask-closable="!handleRevokeToken.isLoading.value"
       type="warning"
@@ -644,6 +644,6 @@ function dismissCreatedToken() {
           {{ $t({ en: 'Revoke', zh: '撤销' }) }}
         </UIButton>
       </div>
-    </UIDialog>
+    </UIMessageDialog>
   </section>
 </template>

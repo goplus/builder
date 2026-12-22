@@ -157,10 +157,9 @@ import { registerPlayer } from '@/utils/player-registry'
 import { addPrefetchLink } from '@/utils/dom'
 import type { Files } from '@/models/common/file'
 import { hashFiles } from '@/models/common/hash'
-import type { GameProject } from '@/models/game/project'
+import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
 import { UIImg, UIDetailedLoading } from '@/components/ui'
 import { useSignedIn } from '@/stores/user'
-import { isProjectUsingAIInteraction } from '@/utils/project'
 import { capture, Cancelled } from '@/utils/exception'
 import { client } from '@/apis/common'
 import errorBgUrl from './error-bg.svg'
@@ -406,6 +405,18 @@ const startingProgress = computed(() => {
 })
 
 defineExpose({
+  state,
+  /** Focus the game so it receives keyboard input. */
+  focus() {
+    const iframe = runnerIframeRef.value
+    // The embedded runner requests focus during startup, before the canvas is ready.
+    if (state.value.type !== 'running') return iframe?.focus()
+    // SPX listens for keyboard input on the canvas inside the iframe.
+    // TODO: Use a focus API from SPX Runner once available to avoid depending on its internal canvas ID.
+    const canvas = iframe?.contentDocument?.getElementById('game-canvas')
+    const target = canvas ?? iframe
+    target?.focus({ preventScroll: true })
+  },
   async run() {
     const ctrl = getRunCtrl()
     const promise = runInternal(ctrl)
@@ -419,9 +430,9 @@ defineExpose({
     runCtrl?.abort(new Cancelled('stop'))
     if (promise != null) await promise.catch(() => {})
 
+    // A run stopped before the runner iframe is ready has nothing to stop in it, but its state still needs a reset.
     const iframeWindow = runnerIframeWindowRef.value
-    if (iframeWindow == null) return
-    await iframeWindow.stopGame()
+    if (iframeWindow != null) await iframeWindow.stopGame()
     state.value = { type: 'initial' }
   },
   async rerun() {
@@ -433,7 +444,13 @@ defineExpose({
 
 <template>
   <div class="relative h-full w-full flex items-center justify-center">
-    <iframe ref="runnerIframeRef" class="h-full w-full" frameborder="0" :src="runnerUrl" />
+    <iframe
+      ref="runnerIframeRef"
+      :tabindex="state.type === 'running' ? undefined : -1"
+      class="h-full w-full"
+      frameborder="0"
+      :src="runnerUrl"
+    />
     <UIImg
       v-show="state.type !== 'running'"
       class="absolute inset-0"

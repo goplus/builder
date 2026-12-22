@@ -6,7 +6,7 @@ import type { CodeEditor } from './code-editor'
 import { useCodeEditorRef, useProvideCodeEditor } from './context'
 
 describe('Code Editor context', () => {
-  it('keeps a local Course editor independent of the app-wide SPX editor', async () => {
+  it('keeps a local lesson editor independent of the app-wide SPX editor', async () => {
     const spx = { name: 'spx' } as unknown as CodeEditor
     const tutorial = { name: 'tutorial' } as unknown as CodeEditor
     const localActive = ref(true)

@@ -48,9 +48,9 @@ describe('built-in skill registry', () => {
           'Guidelines for developing spx projects (games), including file structure, code organization, and best practices. Use this skill when the task is specifically about building or modifying an spx game in XBuilder.'
       },
       {
-        name: 'tutorial-course',
+        name: 'tutorial-lesson',
         description:
-          "Guidelines for authoring a Playground Course in XBuilder's Course Editor, covering what a course is made of, how its program drives the learner's session, and how the editor saves it. Use this skill when the task is about writing or changing a course, its program, its resources or its settings."
+          "Guidelines for authoring a Playground Lesson in XBuilder's Lesson Editor, covering what a lesson is made of, how its program drives the learner's session, and how the editor saves it. Use this skill when the task is about writing or changing a lesson, its program, its resources or its settings."
       },
       {
         name: 'xgo-language',
@@ -59,15 +59,18 @@ describe('built-in skill registry', () => {
       }
     ])
 
-    expect(await registry.load('tutorial-course')).toEqual({
-      name: 'tutorial-course',
+    expect(await registry.load('tutorial-lesson')).toEqual({
+      name: 'tutorial-lesson',
       description:
-        "Guidelines for authoring a Playground Course in XBuilder's Course Editor, covering what a course is made of, how its program drives the learner's session, and how the editor saves it. Use this skill when the task is about writing or changing a course, its program, its resources or its settings.",
-      instructions: expect.stringContaining('# Authoring a Playground Course'),
-      resourcePaths: ['references/course-format.md', 'references/course-program.md']
+        "Guidelines for authoring a Playground Lesson in XBuilder's Lesson Editor, covering what a lesson is made of, how its program drives the learner's session, and how the editor saves it. Use this skill when the task is about writing or changing a lesson, its program, its resources or its settings.",
+      instructions: expect.stringContaining('# Authoring a Playground Lesson'),
+      resourcePaths: ['references/lesson-format.md', 'references/lesson-program.md']
     })
-    expect(await registry.loadResource('tutorial-course', 'references/course-program.md')).toContain(
-      '# The course program'
+    expect(await registry.loadResource('tutorial-lesson', 'references/lesson-program.md')).toContain(
+      '# The lesson program'
+    )
+    expect(await registry.loadResource('tutorial-lesson', 'references/lesson-format.md')).toContain(
+      '# What a lesson is made of'
     )
 
     expect(await registry.load('spx-project')).toEqual({

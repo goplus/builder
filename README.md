@@ -20,6 +20,8 @@ Read [Product Design](./docs/product/index.md) to understand the core concepts i
 
 Read other content in [product docs directory](./docs/product/) to learn more about XBuilder's key features.
 
+To embed XBuilder projects in your own web pages, see [Embedding XBuilder](./docs/embedding/index.md).
+
 ## How to develop
 
 For information like project structure, environment requirements, etc., refer to [Develop XBuilder](./docs/develop/index.md).

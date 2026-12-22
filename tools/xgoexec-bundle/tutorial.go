@@ -12,8 +12,8 @@ type tutorialFramework struct{}
 func (tutorialFramework) Register() error {
 	// TODO: Load this project configuration from tools/tutorial/gox.mod.
 	xgobuild.RegisterProject(&modfile.Project{
-		Ext:      "_course.gox",
-		Class:    "Course",
+		Ext:      "_lesson.gox",
+		Class:    "Lesson",
 		PkgPaths: []string{"github.com/goplus/builder/tools/tutorial"},
 	})
 	return nil

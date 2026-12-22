@@ -9,7 +9,7 @@ enableAutoUnmount(afterEach)
 afterEach(() => history.replaceState(null, '', '/'))
 
 function openPreview() {
-  history.replaceState(null, '', '/account-preview.html?scene=platforms&review=1')
+  history.replaceState(null, '', '/account-preview.html?scene=login&review=1')
   const i18n = createI18n({ lang: 'zh' })
   const wrapper = mount(UIConfigProvider, {
     props: { config: getUIConfig(i18n) },
@@ -24,45 +24,15 @@ function openPreview() {
   return { wrapper, click }
 }
 
-describe('Cross-platform account preview', () => {
-  it.each([
-    ['iOS', '在系统认证窗口登录'],
-    ['Android', '在系统浏览器登录']
-  ])('resumes %s without treating an interruption as consent', async (platform, method) => {
+describe('Account web preview', () => {
+  it('keeps the review focused on web sign-in and account management', async () => {
     const { wrapper, click } = openPreview()
-    await click(platform)
-    await click(method)
-    await click('模拟中断')
-    await click('继续上一步')
-    expect(wrapper.get('h1').text()).toContain('用这个账号登录 XAtom')
-    await click('允许访问')
-    expect(wrapper.get('h1').text()).toBe('已允许访问')
-    await click('返回 XAtom')
-    expect(wrapper.get('h1').text()).toBe('已登录 XAtom')
-  })
-
-  it('keeps app and browser sessions separate after an expired request', async () => {
-    const { wrapper, click } = openPreview()
-    await click('Android')
-    await click('打开 XBuilder App 登录')
-    expect(wrapper.text()).toContain('@alex_c')
-    await click('模拟中断')
-    await click('模拟过期')
-    expect(wrapper.find('section').text()).not.toContain('继续上一步')
-    await click('重新登录')
-    await click('在系统浏览器登录')
-    expect(wrapper.text()).toContain('@lin_jia')
-    await click('拒绝访问')
-    await click('返回 XAtom')
-    expect(wrapper.get('h1').text()).toBe('已拒绝访问')
-  })
-
-  it('returns to the caller without signing in when canceled', async () => {
-    const { wrapper, click } = openPreview()
-    await click('微信小程序')
-    await click('使用微信登录')
-    await click('取消登录')
-    await click('返回 XAtom')
-    expect(wrapper.get('h1').text()).toBe('已取消登录')
+    const scenes = wrapper.findAll('option').map((o) => o.attributes('value'))
+    expect(scenes).toContain('manage')
+    expect(scenes).not.toContain('platforms')
+    await click('更多登录方式')
+    await click('使用密码登录')
+    await click('返回')
+    expect(wrapper.get('h1').text()).toBe('其他登录方式')
   })
 })

@@ -1,7 +1,4 @@
-// Fixtures for local design review and the isolated Vercel preview entry.
-import type { IdentityProvider } from '@/apis/account'
-import type { AccountMethod } from '@/components/account/account-method'
-import picture from '@/components/asset/gen/common/param-settings/assets/character.png?no-inline'
+import { exampleAccounts, identity } from './account-fixtures'
 
 export const scenes = {
   login: ['登录 XBuilder', 'Sign in to XBuilder'],
@@ -17,7 +14,6 @@ export const scenes = {
   add: ['添加登录方式', 'Add a sign-in method'],
   remove: ['移除登录方式？', 'Remove this sign-in method?'],
   consent: ['确认授权', 'Review permissions'],
-  assist: ['小程序协助验证', 'Cross-device verification'],
   wait: ['等待验证', 'Waiting for verification'],
   expired: ['登录请求已过期', 'Sign-in request expired'],
   offline: ['网络连接中断', 'Connection lost'],
@@ -39,11 +35,7 @@ export const scenes = {
   interrupted: ['第三方验证已取消', 'Provider canceled'],
   invalid: ['登录状态已变更', 'Session changed'],
   long: ['长用户名与昵称', 'Long names'],
-  other: ['其他登录方式', 'Other sign-in options'],
-  platforms: ['跨平台登录', 'Cross-platform sign-in'],
-  ios: ['iOS 应用登录', 'iOS app sign-in'],
-  android: ['Android 应用登录', 'Android app sign-in'],
-  wechat: ['微信小程序登录', 'WeChat mini program sign-in']
+  other: ['其他登录方式', 'Other sign-in options']
 }
 
 export type Scene = keyof typeof scenes
@@ -70,53 +62,9 @@ export function firstStep(scene: Scene): Step {
   return Object.hasOwn(presets, scene) ? presets[scene as keyof typeof presets] : (scene as Step)
 }
 
-export const previewProviders: IdentityProvider[] = [
-  { name: 'google', displayName: 'Google', enabled: true },
-  { name: 'github', displayName: 'GitHub', enabled: true },
-  { name: 'apple', displayName: 'Apple', enabled: true },
-  { name: 'x', displayName: 'X', enabled: true },
-  { name: 'wechat', displayName: '微信', enabled: true },
-  { name: 'qq', displayName: 'QQ', enabled: true }
-]
-
-export type PreviewAccount = {
-  username: string
-  displayName: string
-  avatar: string
-  methods: AccountMethod[]
-  grant: 'none' | 'read' | 'write'
-}
-
-export function identity(provider: string, id: string, nickname: string | null, date: string): AccountMethod {
-  return {
-    provider,
-    id,
-    nickname,
-    boundAt: date,
-    avatar: provider === 'GitHub' && id !== 'gh2' ? picture : null,
-    enabled: true
-  }
-}
-
 export function initialState(scene: Scene) {
-  const wechat = identity('微信', 'wx1', '林嘉', '2026-04-08')
-  const qq = identity('QQ', 'qq1', 'Jiajia', '2026-04-16')
-  const github = identity('GitHub', 'gh1', 'Rowan', '2026-06-08')
-  const google = identity('Google', 'go1', 'Alex', '2026-03-02')
-  const main: PreviewAccount = {
-    username: 'lin_jia',
-    displayName: 'Jia Lin',
-    avatar: '',
-    methods: [wechat, qq],
-    grant: ['covered', 'expanded', 'done'].includes(scene) ? 'read' : 'none'
-  }
-  const alex: PreviewAccount = {
-    username: 'alex_c',
-    displayName: 'Alex Chen',
-    avatar: '',
-    methods: [google],
-    grant: 'none'
-  }
+  const { wechat, github, google, main, alex } = exampleAccounts()
+  if (['covered', 'expanded', 'done'].includes(scene)) main.grant = 'read'
   const step = firstStep(scene)
   if (step === 'remove' || ['already', 'multi', 'long'].includes(scene)) main.methods.push(github)
   if (scene === 'multi') main.methods.push(identity('GitHub', 'gh2', 'jia-dev', '2026-08-18'))
@@ -127,8 +75,6 @@ export function initialState(scene: Scene) {
     main.username = 'long_username_'.repeat(7)
     github.nickname = 'ROWAN'.repeat(20)
   }
-  const mini = scene === 'assist' || scene === 'wechat'
-  if (mini) main.methods = [{ ...github, nickname: 'jia-dev' }, qq]
   if (scene === 'noAvatar') {
     github.avatar = null
     github.nickname = null
@@ -138,15 +84,11 @@ export function initialState(scene: Scene) {
   return {
     scene,
     step,
-    route: null as 'system' | 'app' | null,
-    handoff: 'active' as 'active' | 'paused' | 'expired' | 'returned',
-    assistStage: 'start' as 'start' | 'browser' | 'verified' | 'review',
-    assistCode: 'VFKQ WXRP',
     accounts: [main, alex],
     active: signedIn ? 0 : -1,
     target: signedIn || step === 'link' || step === 'proofExpired' ? 0 : -1,
     candidate: 1,
-    pending: mini ? wechat : scene === 'occupied' || step === 'switch' ? google : github,
+    pending: scene === 'occupied' || step === 'switch' ? google : github,
     selectedId: github.id,
     purpose: (adding ? 'add' : step === 'remove' ? 'remove' : 'login') as 'add' | 'remove' | 'login',
     notice: (scene === 'already' ? 'already' : null) as 'already' | 'linked' | 'created' | 'removed' | null,

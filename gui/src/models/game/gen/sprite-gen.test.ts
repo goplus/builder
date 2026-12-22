@@ -8,6 +8,7 @@ import * as fileHelpers from '@/models/common/file'
 import * as cloud from '@/models/common/cloud'
 import { sndFiles } from '@/models/common/test'
 import { CollisionShapeType, RotationStyle, State } from '../sprite'
+import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import type { CostumeGen } from './costume-gen'
 import type { AnimationGen } from './animation-gen'
@@ -19,27 +20,27 @@ const aigcMock = setupAigcMock()
 // TODO: Consider replacing this spy by pre-filling file.meta.imgSize in test fixtures.
 vi.spyOn(fileHelpers, 'getImageSize').mockReturnValue(Promise.resolve({ width: 512, height: 512 }))
 
-async function finishCostumeGen(name: string, gen: CostumeGen) {
+async function finishCostumeGen(name: string, gen: CostumeGen, genState: GenState) {
   gen.setSettings({
     description: `Updated description for ${name}`
   })
   expect(gen.settings.description).toBe(`Updated description for ${name}`)
-  await gen.generate()
-  return gen.finish()
+  await genState.generate(gen)
+  return genState.finish(gen)
 }
 
-async function finishAnimationGen(name: string, gen: AnimationGen) {
+async function finishAnimationGen(name: string, gen: AnimationGen, genState: GenState) {
   gen.setSettings({
     description: `Updated description for ${name}`
   })
   expect(gen.settings.description).toBe(`Updated description for ${name}`)
-  await gen.generateVideo()
+  await genState.generate(gen)
   gen.setFramesConfig({
     startTime: 0,
     duration: 1000,
     interval: 300
   })
-  return gen.finish()
+  return genState.finish(gen)
 }
 
 describe('SpriteGen', () => {
@@ -116,18 +117,22 @@ describe('SpriteGen', () => {
     expect(gen.animations[1].settings.name).toBe('jump')
     expect(gen.animations[1].settings.description).toBe('A jumping animation for UpdatedSprite')
 
+    project.addSpriteGen(gen)
+    const genState = new GenState(project)
+
     // Generate and finish other costumes and animations
     const costume1Gen = gen.costumes[1]
-    await finishCostumeGen('Costume 1', costume1Gen)
+    await finishCostumeGen('Costume 1', costume1Gen, genState)
 
     const costume2Gen = gen.costumes[2]
-    await finishCostumeGen('Costume 2', costume2Gen)
+    await finishCostumeGen('Costume 2', costume2Gen, genState)
 
     const animationWalkGen = gen.animations[0]
-    await finishAnimationGen('walk', animationWalkGen)
+    await finishAnimationGen('walk', animationWalkGen, genState)
 
     const animationJumpGen = gen.animations[1]
-    await finishAnimationGen('jump', animationJumpGen)
+    await finishAnimationGen('jump', animationJumpGen, genState)
+    genState.dispose()
 
     // Finish the whole sprite generation
     const sprite = await gen.finish()
@@ -292,6 +297,8 @@ describe('SpriteGen', () => {
   it('should cancel running costume and animation generations', async () => {
     const project = makeGameProject()
     const gen = new SpriteGen(project, 'A test sprite')
+    project.addSpriteGen(gen)
+    const genState = new GenState(project)
     const tasks = aigcMock.tasks
 
     await gen.enrich('en')
@@ -303,10 +310,10 @@ describe('SpriteGen', () => {
     const animationGen = gen.animations[0]
     const taskCountBefore = tasks.size
 
-    const costumePromise = costumeGen.generate()
-    const animationPromise = animationGen.generateVideo()
+    const costumePromise = genState.generate(costumeGen)
+    const animationPromise = genState.generate(animationGen)
     await aigcMock.waitForTaskCount(taskCountBefore + 2)
-    await gen.cancel()
+    await Promise.all([gen.cancel(), genState.cancelSpriteGen(gen)])
 
     await expect(costumePromise).rejects.toThrow('cancelled')
     await expect(animationPromise).rejects.toThrow('cancelled')
@@ -314,6 +321,7 @@ describe('SpriteGen', () => {
     const newRecords = Array.from(tasks.values()).slice(taskCountBefore)
     expect(newRecords.length).toBe(2)
     expect(newRecords.every((r) => r.task.status === TaskStatus.Cancelled)).toBe(true)
+    genState.dispose()
   })
 
   it('should set rotation style based on perspective', async () => {
@@ -375,12 +383,15 @@ describe('SpriteGen', () => {
       gen.setImageIndex(0)
       await gen.prepareContent('en')
 
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
       for (const costumeGen of gen.costumes.slice(1)) {
-        await finishCostumeGen(costumeGen.name, costumeGen)
+        await finishCostumeGen(costumeGen.name, costumeGen, genState)
       }
       for (const animationGen of gen.animations) {
-        await finishAnimationGen(animationGen.name, animationGen)
+        await finishAnimationGen(animationGen.name, animationGen, genState)
       }
+      genState.dispose()
 
       const sprite = await gen.finish()
       expect(getContentBoundingRect).toHaveBeenCalledTimes(1)
@@ -513,16 +524,17 @@ describe('SpriteGen', () => {
       gen.setImageIndex(0)
       await gen.prepareContent('en')
 
-      await finishCostumeGen('Costume 1', gen.costumes[1])
-      await finishAnimationGen('walk', gen.animations[0])
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
+      await finishCostumeGen('Costume 1', gen.costumes[1], genState)
+      await finishAnimationGen('walk', gen.animations[0], genState)
 
       const loaded = await assertExportLoad(gen)
-      expect(loaded.costumes[1].finishState.status).toBe('finished')
       expect(loaded.costumes[1].result).not.toBeNull()
       expect(loaded.costumes[1].result!.name).toBe(gen.costumes[1].result!.name)
-      expect(loaded.animations[0].finishState.status).toBe('finished')
       expect(loaded.animations[0].result).not.toBeNull()
       expect(loaded.animations[0].result!.name).toBe(gen.animations[0].result!.name)
+      genState.dispose()
     })
 
     it('should keep previewSprite costumes and animations after export and load', async () => {
@@ -534,9 +546,12 @@ describe('SpriteGen', () => {
       gen.setImageIndex(0)
       await gen.prepareContent('en')
 
-      await finishCostumeGen('Costume 1', gen.costumes[1])
-      await finishAnimationGen('walk', gen.animations[0])
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
+      await finishCostumeGen('Costume 1', gen.costumes[1], genState)
+      await finishAnimationGen('walk', gen.animations[0], genState)
       await flushPromises()
+      genState.dispose()
 
       const originalSnapshot = getPreviewSpriteContentSnapshot(gen)
       const loaded = await assertExportLoad(gen)
@@ -558,8 +573,11 @@ describe('SpriteGen', () => {
       const loaded1 = await assertExportLoad(gen)
       expect(loaded1.animations[0].referenceCostume).toBe(loaded1.defaultCostume!.result)
 
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
       const targetCostumeGen = gen.costumes[1]
-      await finishCostumeGen('Costume 1', targetCostumeGen)
+      await finishCostumeGen('Costume 1', targetCostumeGen, genState)
+      genState.dispose()
       gen.animations[0].setReferenceCostume(targetCostumeGen.result!.id)
       expect(gen.animations[0].referenceCostume).toBe(targetCostumeGen.result)
 
@@ -580,16 +598,19 @@ describe('SpriteGen', () => {
       gen.setImageIndex(0)
       await gen.prepareContent('en')
 
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
       for (const c of gen.costumes.slice(1)) {
-        await finishCostumeGen(c.name, c)
+        await finishCostumeGen(c.name, c, genState)
       }
       for (const a of gen.animations) {
-        await finishAnimationGen(a.name, a)
+        await finishAnimationGen(a.name, a, genState)
       }
+      genState.dispose()
 
       const loaded = await assertExportLoad(gen)
-      expect(loaded.costumes.every((c) => c.finishState.status === 'finished')).toBe(true)
-      expect(loaded.animations.every((a) => a.finishState.status === 'finished')).toBe(true)
+      expect(loaded.costumes.every((c) => c.result != null)).toBe(true)
+      expect(loaded.animations.every((a) => a.result != null)).toBe(true)
     })
 
     it('should not have file path conflicts between nested costume and animation gens', async () => {
@@ -601,8 +622,11 @@ describe('SpriteGen', () => {
       gen.setImageIndex(0)
       await gen.prepareContent('en')
 
-      await finishCostumeGen('Costume 1', gen.costumes[1])
-      await finishAnimationGen('walk', gen.animations[0])
+      project.addSpriteGen(gen)
+      const genState = new GenState(project)
+      await finishCostumeGen('Costume 1', gen.costumes[1], genState)
+      await finishAnimationGen('walk', gen.animations[0], genState)
+      genState.dispose()
 
       const files = gen.export()
       const filePaths = Object.keys(files)

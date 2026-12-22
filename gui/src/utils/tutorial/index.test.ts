@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { parseRadarSelector } from '@/utils/radar/selector'
-import { getTutorialCourseSkillFiles } from '.'
+import { getTutorialLessonSkillFiles } from '.'
 
-describe('getTutorialCourseSkillFiles', () => {
+describe('getTutorialLessonSkillFiles', () => {
   // Course authors and their Copilot copy these examples, so a stale one ends up failing real courses.
   it('shows only Spotlight targets that are Radar selectors', () => {
-    const targets = Object.values(getTutorialCourseSkillFiles()).flatMap(findSpotlightTargets)
+    const targets = Object.values(getTutorialLessonSkillFiles()).flatMap(findSpotlightTargets)
 
     expect(targets.length).toBeGreaterThan(0)
     for (const target of targets) expect(() => parseRadarSelector(target), target).not.toThrow()

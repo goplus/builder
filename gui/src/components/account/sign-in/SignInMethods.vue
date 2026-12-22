@@ -5,7 +5,7 @@ import type { IdentityProvider } from '@/apis/account'
 
 import MethodOptions from './MethodOptions.vue'
 import user from './password-section/user.svg'
-import ProviderButton from './provider-button/ProviderButton.vue'
+import SignInProvider from './provider-button/SignInProvider.vue'
 import { signInProviders } from './provider-button/provider'
 
 const props = defineProps<{
@@ -31,7 +31,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
     @back="$emit('back')"
   >
     <template #default="{ provider, index }">
-      <ProviderButton
+      <SignInProvider
         :provider="provider"
         :primary="!secondary && index === 0"
         :disabled="disabled"
@@ -42,7 +42,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
           class="shrink-0 rounded-sm bg-primary-100 px-1.5 text-sm text-primary-700"
           >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
         >
-      </ProviderButton>
+      </SignInProvider>
     </template>
     <template #password>
       <AccountButton sign-in :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">

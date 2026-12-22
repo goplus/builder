@@ -1,6 +1,7 @@
 import { type InjectionKey, provide, type Ref, computed, inject, readonly, ref, watchEffect } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
-import { findLayerRoot } from './layer-stack'
+import { useFullscreenElement } from '@/utils/fullscreen'
+import { findOverlayRoot } from './overlay-stack'
 export { cn, type ClassDictionary, type ClassValue } from './cn'
 export {
   createRecipe,
@@ -12,39 +13,53 @@ export {
   type RecipeResult
 } from './create-recipe'
 export {
-  UI_LAYER_ROOT_ATTR,
-  createLayerStack,
-  findLayerRoot,
-  provideLayerStack,
-  useLayerRegistration,
-  useLayerStack,
-  type LayerEntry,
-  type LayerRegistration,
-  type LayerStack
-} from './layer-stack'
+  UI_OVERLAY_ROOT_ATTR,
+  createOverlayStack,
+  findOverlayRoot,
+  provideOverlayStack,
+  useOverlayRegistration,
+  useOverlayStack,
+  type OverlayStackEntry,
+  type OverlayRegistration,
+  type OverlayStack
+} from './overlay-stack'
 
 const rootContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('root-container')
 
-/** Provide root container for UI components (basically the root container for the app) */
+/** Provide the UI root element to descendant components. */
 export function provideRootContainer(containerRef: Ref<HTMLElement | undefined>) {
   provide(rootContainerInjectionKey, containerRef)
 }
 
-/** Get root container for UI components (basically the root container for the app) */
+/** Get a ref to the nearest UI root element. */
 export function useRootContainer() {
   const container = inject(rootContainerInjectionKey)
   if (container == null) throw new Error('Root container not provided')
   return container
 }
 
-const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
-
-/** Provide container for all popup content (Dropdown, Tooltip, etc.) */
-export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
-  provide(popupContainerInjectionKey, containerRef)
+function useFullscreenAwareContainer(containerRef: Ref<HTMLElement | undefined>) {
+  const fullscreen = useFullscreenElement()
+  return computed(() => {
+    const container = containerRef.value
+    const el = fullscreen.value
+    // Independent widgets can share a document. Only redirect containers that contain the fullscreen element.
+    if (!(el instanceof HTMLElement) || !container?.contains(el)) return container
+    // Teleport would append children to the iframe tag, not to its content document.
+    // Browsers don't render those children, so keep overlays in their usual container.
+    if (el instanceof HTMLIFrameElement) return container
+    return el
+  })
 }
 
-/** Get container for all popup content (Dropdown, Tooltip, etc.) */
+const popupContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('popup-container')
+
+/** Override the mounting target for popups such as dropdowns and tooltips in descendant components. */
+export function providePopupContainer(containerRef: Ref<HTMLElement | undefined>) {
+  provide(popupContainerInjectionKey, useFullscreenAwareContainer(containerRef))
+}
+
+/** Get the popup container ref set by the nearest `providePopupContainer()` or `provideOverlayContainer()`. */
 export function usePopupContainer() {
   const popupContainer = inject(popupContainerInjectionKey)
   if (popupContainer == null) throw new Error('Popup container not provided')
@@ -72,23 +87,31 @@ export function usePopupReady(): Readonly<Ref<boolean>> {
   return inject(popupReadyInjectionKey, defaultPopupReady)
 }
 
-const modalContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('modal-container')
+const overlayContainerInjectionKey: InjectionKey<Ref<HTMLElement | undefined>> = Symbol('overlay-container')
 
-/** Provide container for all modal content (Modal, Drawer, etc.) */
-export function provideModalContainer(containerRef: Ref<HTMLElement | undefined>) {
-  provide(modalContainerInjectionKey, containerRef)
+/** Set where descendant components mount all overlays, including popups, modals and messages. */
+export function provideOverlayContainer(containerRef: Ref<HTMLElement | undefined>) {
+  const container = useFullscreenAwareContainer(containerRef)
+  provide(overlayContainerInjectionKey, container)
+  provide(popupContainerInjectionKey, container)
 }
 
-/** Get container for all modal content (Modal, Drawer, etc.) */
-export function useModalContainer() {
-  const modalContainer = inject(modalContainerInjectionKey)
-  if (modalContainer == null) throw new Error('Modal container not provided')
-  return modalContainer
+/**
+ * Get a ref to the container for overlays such as dialogs, drawers and messages.
+ * For popups, use `usePopupContainer()`.
+ */
+export function useOverlayContainer() {
+  const overlayContainer = inject(overlayContainerInjectionKey)
+  if (overlayContainer == null) throw new Error('Overlay container not provided')
+  return overlayContainer
 }
 
-/** If given target in any popup/modal content */
-export function isInPopupOrModal(target: HTMLElement | null) {
-  return findLayerRoot(target) != null
+/**
+ * Check whether the target is within the content of an overlay, such as a popup or modal.
+ * Transient messages currently have no overlay marker of their own.
+ */
+export function isInOverlay(target: EventTarget | null) {
+  return findOverlayRoot(target) != null
 }
 
 const lastClickEventKey: InjectionKey<Ref<MouseEvent | null>> = Symbol('last-click-event')

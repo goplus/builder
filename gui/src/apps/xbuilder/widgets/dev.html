@@ -14,7 +14,12 @@
       @layer theme, base, components, utilities;
     </style>
     <link rel="stylesheet" href="/src/app.css" />
-    <script type="module" src="/src/apps/xbuilder/widgets/spx-runner/index.ts"></script>
+    <script type="module">
+      // Always load `xbuilder-runner` from `localhost`. Open this page on `[::1]` to test cross-origin embedding.
+      await import(
+        /* @vite-ignore */ `http://localhost:${location.port}/src/apps/xbuilder/widgets/xbuilder-runner/index.ts`
+      )
+    </script>
     <script type="module" src="/src/apps/xbuilder/widgets/xgo-code-editor/index.ts"></script>
   </head>
 
@@ -23,7 +28,7 @@
       <div class="rounded-lg border border-black/15 bg-[#fffdf9] p-5 shadow-sm">
         <h1 class="mb-3 text-[32px] leading-tight font-medium">XBuilder Widget Dev</h1>
         <p class="mb-3 text-base leading-7">
-          This page is a minimal local test for embedding the published widget as a web component.
+          This page is a minimal local test for embedding the published widgets as web components.
         </p>
 
         <div class="mt-5 rounded-lg border border-dashed border-black/20 bg-[#f3ece1] p-4">
@@ -33,11 +38,57 @@
         </div>
 
         <div class="mt-5 rounded-lg border border-dashed border-black/20 bg-[#f3ece1] p-4">
-          <div class="rounded-md bg-white">
-            <spx-runner owner="nighca" name="niu-run"></spx-runner>
+          <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <button id="xbuilder-runner-run" class="rounded border border-black/20 bg-white px-3 py-1">Run</button>
+            <button id="xbuilder-runner-stop" class="rounded border border-black/20 bg-white px-3 py-1">Stop</button>
+            <button id="xbuilder-runner-rerun" class="rounded border border-black/20 bg-white px-3 py-1">Rerun</button>
+            <input
+              id="xbuilder-runner-project"
+              class="rounded border border-black/20 px-2 py-1"
+              value="nighca/niu-run"
+            />
+            <button id="xbuilder-runner-switch" class="rounded border border-black/20 bg-white px-3 py-1">
+              Switch
+            </button>
+            <label><input id="xbuilder-runner-controls" type="checkbox" checked /> Controls</label>
+            <span>State: <code id="xbuilder-runner-state"></code></span>
           </div>
+          <xbuilder-runner
+            id="xbuilder-runner"
+            class="rounded-md border border-black/15"
+            owner="nighca"
+            name="niu-run"
+            controls
+          ></xbuilder-runner>
+          <pre id="xbuilder-runner-log" class="mt-3 max-h-40 overflow-auto text-xs"></pre>
         </div>
       </div>
     </main>
+    <script type="module">
+      const runner = document.getElementById('xbuilder-runner')
+      const stateEl = document.getElementById('xbuilder-runner-state')
+      const logEl = document.getElementById('xbuilder-runner-log')
+      const log = (line) =>
+        (logEl.textContent = `${new Date().toISOString().slice(11, 23)} ${line}\n` + logEl.textContent)
+
+      runner.addEventListener('statechange', (e) => {
+        stateEl.textContent = JSON.stringify(e.detail)
+        if (e.detail.type !== 'starting') log(`state: ${JSON.stringify(e.detail)}`)
+      })
+      for (const command of ['run', 'stop', 'rerun']) {
+        document.getElementById(`xbuilder-runner-${command}`).addEventListener('click', () => {
+          log(`${command}()`)
+          runner[command]()
+        })
+      }
+      document.getElementById('xbuilder-runner-controls').addEventListener('change', (e) => {
+        runner.toggleAttribute('controls', e.target.checked)
+      })
+      document.getElementById('xbuilder-runner-switch').addEventListener('click', () => {
+        const [owner, name] = document.getElementById('xbuilder-runner-project').value.split('/')
+        runner.setAttribute('owner', owner)
+        runner.setAttribute('name', name)
+      })
+    </script>
   </body>
 </html>

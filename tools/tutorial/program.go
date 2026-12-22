@@ -40,9 +40,9 @@ const (
 // capabilities here. client_contract_test.go checks that every key names a
 // capability that actually exists.
 var capabilityKinds = map[string]capabilityKind{
-	"course_showPrelude":   kindWaiting,
-	"course_showMessage":   kindWaiting,
-	"course_showVideo":     kindWaiting,
+	"lesson_showPrelude":   kindWaiting,
+	"lesson_showMessage":   kindWaiting,
+	"lesson_showVideo":     kindWaiting,
 	"copilot_generateText": kindWaiting,
 	"copilot_generateJSON": kindWaiting,
 }
@@ -53,28 +53,28 @@ var capabilityKinds = map[string]capabilityKind{
 // the author never sees an error from it.
 var errRunEnded = errors.New("tutorial: run ended early")
 
-// courseProgram is everything one Course run owns: the registered callbacks,
+// lessonProgram is everything one Lesson run owns: the registered callbacks,
 // the execution token, the completion and fatal-error flags, and the way to
 // call a capability.
 //
-// Execution model: Course callbacks execute as "runs", and at any instant only
-// the holder of the execution token runs Course code. The token's
+// Execution model: Lesson callbacks execute as "runs", and at any instant only
+// the holder of the execution token runs Lesson code. The token's
 // release-then-acquire pairs form a happens-before chain, so shared variables
-// in Course code never race and the author needs no synchronization at all.
+// in Lesson code never race and the author needs no synchronization at all.
 // Every trigger starts a new run of each registered callback; a run releases
 // the token while it waits on a waiting capability or pauses with wait, so runs
 // of one callback may overlap, and the only thing that relates runs is a run
 // group's policy (see runGroup). The order in which runs begin is structural:
 // runs begin only through startRun, from startRuns (the dispatcher goroutine
-// and Course.Start, in registration order within one trigger) and from
+// and Lesson.Start, in registration order within one trigger) and from
 // startChildren (the runs a run started with RunGroup.Run, in start order,
 // when that run yields or ends), each run reaching its first yield or its end
 // before the next one begins.
 //
-// This lives on the Course instance rather than in a package-level singleton,
+// This lives on the Lesson instance rather than in a package-level singleton,
 // and the namespaces share it by pointer. spx does the same: its callbacks
 // live in the scriptEventRegistry held by the Game instance.
-type courseProgram struct {
+type lessonProgram struct {
 	schedulerMu sync.Mutex
 	handlers    handlers
 	started     bool
@@ -108,17 +108,17 @@ type courseProgram struct {
 	callCapability func(name string, request, result any) error
 }
 
-// handlers holds every callback the Course program registered, the Course's
-// own onStart included: course start is an event that Course.Start delivers
+// handlers holds every callback the Lesson program registered, the Lesson's
+// own onStart included: lesson start is an event that Lesson.Start delivers
 // once, taking the same path as host events rather than a special one.
 //
 // Each event holds a list of callbacks rather than a single one: onXxx in
-// Course code is an ordinary method call, and an author may well write two
+// Lesson code is an ordinary method call, and an author may well write two
 // handlers for one event (say one per judging clue), in which case both must
 // take effect. spx works the same way: each call to its OnStart and friends
 // appends a sink instead of replacing it.
 type handlers struct {
-	courseStart  []*registration[struct{}]
+	lessonStart  []*registration[struct{}]
 	runtimeStart []*registration[struct{}]
 	runtimeExit  []*registration[int]
 	runtimeLog   []*registration[string]
@@ -130,17 +130,17 @@ type registration[T any] struct {
 	handler func(T)
 }
 
-// register records one callback. It may be called while the Course runs (from
+// register records one callback. It may be called while the Lesson runs (from
 // inside a callback): the trigger being delivered uses the snapshot it already
 // took, so a newly registered callback takes effect from the next trigger on.
-func register[T any](p *courseProgram, handler func(T), attach func(*handlers, *registration[T])) {
+func register[T any](p *lessonProgram, handler func(T), attach func(*handlers, *registration[T])) {
 	p.requireRun("registering a callback")
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	attach(&p.handlers, &registration[T]{handler: handler})
 }
 
-func (p *courseProgram) init() {
+func (p *lessonProgram) init() {
 	// Fill the token before entering the locked region: no channel operation
 	// may happen while schedulerMu is held, one of the invariants that
 	// scheduling_invariants_test.go checks mechanically.
@@ -161,7 +161,7 @@ func (p *courseProgram) init() {
 	p.callCapability = xgoexec.CallCapability
 }
 
-func (p *courseProgram) acquireExec() {
+func (p *lessonProgram) acquireExec() {
 	<-p.execToken
 	p.holder.Store(gid.Get())
 }
@@ -170,7 +170,7 @@ func (p *courseProgram) acquireExec() {
 // runtime assertion: a full slot means something released a token it never
 // acquired, which is a framework bug. Failing loudly beats quietly ending up
 // with two tokens, which would break mutual exclusion.
-func (p *courseProgram) releaseExec() {
+func (p *lessonProgram) releaseExec() {
 	p.holder.Store(0)
 	select {
 	case p.execToken <- struct{}{}:
@@ -179,11 +179,11 @@ func (p *courseProgram) releaseExec() {
 	}
 }
 
-// run is one run of Course code: a callback run, which the dispatcher starts
+// run is one run of Lesson code: a callback run, which the dispatcher starts
 // per trigger per registered callback, or a run of a run group, started with
 // RunGroup.Run. Each executes on its own goroutine.
 type run struct {
-	// body is the Course code this run executes.
+	// body is the Lesson code this run executes.
 	body func()
 	// group is the run group this is a run of, nil for a callback run. A group
 	// run holds its group from the moment start admitted it until it ends.
@@ -229,11 +229,11 @@ func (r *run) markYielded() {
 // the body, release the group it holds, release the token, then start the
 // runs it started.
 //
-// A panic — a failed capability, or a mistake in the Course code itself — is
+// A panic — a failed capability, or a mistake in the Lesson code itself — is
 // caught here and recorded as a fatal error. Runs execute on their own
 // goroutines, so letting a panic through would bypass the main goroutine's
 // exit path; recording it lets awaitShutdown re-raise it on the main
-// goroutine, and the executor still sees "the Course program panicked, exit
+// goroutine, and the executor still sees "the Lesson program panicked, exit
 // with an error". errRunEnded is the exception: that is a run ending early by
 // policy, and it winds down silently.
 // TODO: Distinguish expected capability cancellation from execution errors.
@@ -247,8 +247,8 @@ func (r *run) markYielded() {
 // holds its group releases it on every path, including not beginning at all;
 // the closure registered last runs first, which puts clearing current inside
 // the token-holding window, so a failing run never carries the token away and
-// freezes the whole Course.
-func (p *courseProgram) runFrame(r *run) {
+// freezes the whole Lesson.
+func (p *lessonProgram) runFrame(r *run) {
 	defer close(r.ended)
 	defer r.markYielded()
 	p.acquireExec()
@@ -265,7 +265,7 @@ func (p *courseProgram) runFrame(r *run) {
 	}()
 	// The admission check must come after acquiring the token: a check made
 	// before waiting for it may be stale by the time the wait ends, because
-	// another run may have completed the Course or recorded a fatal error
+	// another run may have completed the Lesson or recorded a fatal error
 	// meanwhile, and this run must then not begin at all. A run cancelled
 	// before it ever began does not begin either: beginning is its first
 	// waiting point.
@@ -294,7 +294,7 @@ func (p *courseProgram) runFrame(r *run) {
 // The token is always returned before the wait, because a waiting call may
 // take minutes and holding the token through one would freeze every
 // callback. Only tryCallCapability, pause and RunGroup.Run call it.
-func (p *courseProgram) yieldWhile(wait func()) {
+func (p *lessonProgram) yieldWhile(wait func()) {
 	r := p.current
 	if r != nil && r.cancelled.Load() {
 		panic(errRunEnded)
@@ -316,29 +316,29 @@ func (p *courseProgram) yieldWhile(wait func()) {
 
 // holding reports whether the calling goroutine holds the execution token.
 //
-// Course code runs on run goroutines, only while they hold the token, unless
+// Lesson code runs on run goroutines, only while they hold the token, unless
 // it starts goroutines of its own (a go statement, time.AfterFunc): code on
 // those runs outside the scheduler, and this is how the framework tells.
-func (p *courseProgram) holding() bool {
+func (p *lessonProgram) holding() bool {
 	return p.holder.Load() == gid.Get()
 }
 
-// requireRun fails the Course when the calling goroutine does not hold the
-// execution token, that is, when Course code uses the framework from a
+// requireRun fails the Lesson when the calling goroutine does not hold the
+// execution token, that is, when Lesson code uses the framework from a
 // goroutine it started itself; what describes that use for the error message,
-// such as "calling wait". Every entry point Course code can reach calls it
+// such as "calling wait". Every entry point Lesson code can reach calls it
 // first.
 //
 // Letting such a call through would break the scheduler: a waiting call would
 // release a token the goroutine never acquired, panicking when the token is
 // free and handing out a second token when a run holds it. There is no run
 // frame to catch a panic on that goroutine, so record the error as fatal, which
-// ends the Course the usual way, and end the goroutine.
-func (p *courseProgram) requireRun(what string) {
+// ends the Lesson the usual way, and end the goroutine.
+func (p *lessonProgram) requireRun(what string) {
 	if p.holding() {
 		return
 	}
-	p.recordFatal(fmt.Errorf("%s from a goroutine the Course started: the framework may only be used at the top level of the Course and in its callbacks", what))
+	p.recordFatal(fmt.Errorf("%s from a goroutine the Lesson started: the framework may only be used at the top level of the Lesson and in its callbacks", what))
 	runtime.Goexit()
 }
 
@@ -346,7 +346,7 @@ func (p *courseProgram) requireRun(what string) {
 // which makes it a waiting point like a waiting capability. The caller must
 // hold the token. A non-positive d returns at once without yielding, as
 // time.Sleep does.
-func (p *courseProgram) pause(d time.Duration) {
+func (p *lessonProgram) pause(d time.Duration) {
 	if d <= 0 {
 		return
 	}
@@ -358,13 +358,13 @@ func (p *courseProgram) pause(d time.Duration) {
 // still holds it. The group records which run holds it, never which callback
 // started that run, so runs started from different events relate exactly
 // like two runs started from the same callback. One group can be shared by
-// the callbacks of different events — the kind of Course where an onLog and
+// the callbacks of different events — the kind of Lesson where an onLog and
 // an onExit both judge completion.
 //
 // groupMu is a leaf lock: its regions only read and write fields and
 // manipulate the queue, with cancelling and starting left outside.
 type runGroup struct {
-	courseProgram *courseProgram
+	lessonProgram *lessonProgram
 	policy        RunPolicy
 
 	groupMu sync.Mutex
@@ -373,7 +373,7 @@ type runGroup struct {
 }
 
 // Run implements RunGroup: start a new run of the group executing body and
-// wait until it ends. It may only be called from Course code, which is where
+// wait until it ends. It may only be called from Lesson code, which is where
 // the token is held. The new run is a separate run, not a frame of the
 // caller's: it is a child of the current run, and waiting for it is a yield,
 // so it begins at once and the other callbacks proceed meanwhile. The caller
@@ -394,15 +394,15 @@ type runGroup struct {
 // cancel itself, under the other two it would wait for a run that cannot
 // begin before it ends.
 //
-// Once the Course has terminated a run that has not begun never will, so the
+// Once the Lesson has terminated a run that has not begun never will, so the
 // wait also ends on shutdown, and the caller then winds down like a
 // cancelled run.
 func (g *runGroup) Run(body func()) {
-	p := g.courseProgram
+	p := g.lessonProgram
 	p.requireRun("calling run")
 	parent := p.current
 	if parent == nil {
-		panic("tutorial: RunGroup.run called outside Course code")
+		panic("tutorial: RunGroup.run called outside Lesson code")
 	}
 	if parent.group == g {
 		panic("tutorial: RunGroup.run called from a run of the same group")
@@ -465,11 +465,11 @@ func (g *runGroup) Run(body func()) {
 // the head of the queue becomes the holder and is returned, for the ending
 // run to start as its last child; otherwise nil. A run that is not the holder
 // — one cancelled and replaced under CancelPreviousPolicy — releases nothing. Once
-// the Course has terminated nothing is handed over and the queue is dropped:
+// the Lesson has terminated nothing is handed over and the queue is dropped:
 // no run admitted after that point would begin, so it must not become the
 // holder either.
 func (g *runGroup) release(r *run) *run {
-	terminated := g.courseProgram.terminated()
+	terminated := g.lessonProgram.terminated()
 	g.groupMu.Lock()
 	defer g.groupMu.Unlock()
 	if g.holder != r {
@@ -494,7 +494,7 @@ func (g *runGroup) release(r *run) *run {
 // one lock: after the terminal state, awaitShutdown may already be inside
 // Wait, and an Add landing after that is a WaitGroup misuse. A false result
 // means no goroutine should start.
-func (p *courseProgram) admitRun() bool {
+func (p *lessonProgram) admitRun() bool {
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	if p.terminatedLocked() {
@@ -506,12 +506,12 @@ func (p *courseProgram) admitRun() bool {
 
 // startRun starts one run on its own goroutine and waits until it reaches its
 // first yield or its end (yielded), which is spx's JoinYieldedOrDone. It
-// reports false once the Course reached its terminal state, after which no
+// reports false once the Lesson reached its terminal state, after which no
 // run begins.
 //
 // Only startRuns and startChildren call it, which is what makes the
 // beginning order structural.
-func (p *courseProgram) startRun(r *run) bool {
+func (p *lessonProgram) startRun(r *run) bool {
 	if !p.admitRun() {
 		return false
 	}
@@ -530,11 +530,11 @@ func (p *courseProgram) startRun(r *run) bool {
 // startRuns starts the runs of every registered callback for one trigger, in
 // registration order, each reaching its first yield or its end before the
 // next one begins. That way the dispatcher can keep handling later triggers
-// once a callback suspends, and the runs of course start always precede the
+// once a callback suspends, and the runs of lesson start always precede the
 // runs of host events.
 //
-// Only the dispatcher goroutine and Course.Start call it.
-func startRuns[T any](p *courseProgram, regs []*registration[T], event T) {
+// Only the dispatcher goroutine and Lesson.Start call it.
+func startRuns[T any](p *lessonProgram, regs []*registration[T], event T) {
 	for _, reg := range regs {
 		handler := reg.handler
 		if !p.startRun(newRun(func() { handler(event) })) {
@@ -548,8 +548,8 @@ func startRuns[T any](p *courseProgram, regs []*registration[T], event T) {
 // It is called when r yields or ends, after r returned the token and before r
 // counts as yielded: a started run therefore always begins before whoever
 // waits on r moves on, which keeps the beginning order structural. A child
-// started after the Course reached its terminal state never begins.
-func (p *courseProgram) startChildren(r *run) {
+// started after the Lesson reached its terminal state never begins.
+func (p *lessonProgram) startChildren(r *run) {
 	children := r.children
 	r.children = nil
 	for _, child := range children {
@@ -559,7 +559,7 @@ func (p *courseProgram) startChildren(r *run) {
 	}
 }
 
-// awaitShutdown waits for the Course to end, by completion or a fatal error.
+// awaitShutdown waits for the Lesson to end, by completion or a fatal error.
 //
 // The completion path waits for every in-flight run to finish on its own: a
 // suspended run resumes once the capability it waits on succeeds and executes
@@ -568,14 +568,14 @@ func (p *courseProgram) startChildren(r *run) {
 // takes the fatal path; the dispatcher goroutine exits. The fatal path does
 // not wait: it re-raises on the main goroutine right away, and suspended runs
 // die with the process.
-func (p *courseProgram) awaitShutdown() {
+func (p *lessonProgram) awaitShutdown() {
 	<-p.shutdown
 	if fatal := p.fatalValue(); fatal != nil {
 		panic(fatal)
 	}
 	p.runs.Wait()
 	// A run finishing on the completion path can still fail — most typically
-	// course_complete itself failing, since Complete closes shutdown before
+	// lesson_complete itself failing, since Complete closes shutdown before
 	// calling the capability. Check once more afterwards: a late fatal error
 	// must not be swallowed into a "completed" result.
 	if fatal := p.fatalValue(); fatal != nil {
@@ -583,11 +583,11 @@ func (p *courseProgram) awaitShutdown() {
 	}
 }
 
-func (p *courseProgram) beginShutdown() {
+func (p *lessonProgram) beginShutdown() {
 	p.shutdownOnce.Do(func() { close(p.shutdown) })
 }
 
-func (p *courseProgram) recordFatal(value any) {
+func (p *lessonProgram) recordFatal(value any) {
 	p.schedulerMu.Lock()
 	if p.fatal == nil {
 		p.fatal = value
@@ -596,15 +596,15 @@ func (p *courseProgram) recordFatal(value any) {
 	p.beginShutdown()
 }
 
-func (p *courseProgram) fatalValue() any {
+func (p *lessonProgram) fatalValue() any {
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	return p.fatal
 }
 
-// terminated reports whether the Course reached its terminal state (completed
+// terminated reports whether the Lesson reached its terminal state (completed
 // or failed), after which no new run should start.
-func (p *courseProgram) terminated() bool {
+func (p *lessonProgram) terminated() bool {
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	return p.terminatedLocked()
@@ -613,7 +613,7 @@ func (p *courseProgram) terminated() bool {
 // terminatedLocked is the lock-free half of terminated, so a caller already
 // holding schedulerMu can reuse the check inside its own critical section (as
 // admitRun does, next to runs.Add).
-func (p *courseProgram) terminatedLocked() bool {
+func (p *lessonProgram) terminatedLocked() bool {
 	return p.completed || p.fatal != nil
 }
 
@@ -623,21 +623,21 @@ func (p *courseProgram) terminatedLocked() bool {
 // delivery against registration, and it gives "a callback registered while a
 // trigger is being delivered" a definite meaning: this trigger uses the
 // snapshot, and the new callback takes effect from the next trigger on.
-func (p *courseProgram) handlerSnapshot() handlers {
+func (p *lessonProgram) handlerSnapshot() handlers {
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	return p.handlers
 }
 
-// markCompleted marks the Course completed and reports whether this was the
+// markCompleted marks the Lesson completed and reports whether this was the
 // first completion.
 //
-// Idempotence is required here: the contract lets a Course keep executing the
+// Idempotence is required here: the contract lets a Lesson keep executing the
 // statements after complete inside the same callback, and overlapping runs may
 // each judge the goal reached. Without this gate the learner would see two
 // completion dialogs. The flag is set before the capability call, so even a
 // panicking capability cannot reopen the gate.
-func (p *courseProgram) markCompleted() bool {
+func (p *lessonProgram) markCompleted() bool {
 	p.schedulerMu.Lock()
 	if p.completed {
 		p.schedulerMu.Unlock()
@@ -649,15 +649,15 @@ func (p *courseProgram) markCompleted() bool {
 	return true
 }
 
-func (p *courseProgram) isCompleted() bool {
+func (p *lessonProgram) isCompleted() bool {
 	p.schedulerMu.Lock()
 	defer p.schedulerMu.Unlock()
 	return p.completed
 }
 
 // mustCallCapability performs one capability call, treating a failure as fatal
-// to the Course program.
-func (p *courseProgram) mustCallCapability(name string, request, result any) {
+// to the Lesson program.
+func (p *lessonProgram) mustCallCapability(name string, request, result any) {
 	if err := p.tryCallCapability(name, request, result); err != nil {
 		panic(err)
 	}
@@ -665,7 +665,7 @@ func (p *courseProgram) mustCallCapability(name string, request, result any) {
 
 // tryCallCapability performs one capability call with the execution semantics
 // registered in capabilityKinds and returns its failure, decoding included.
-func (p *courseProgram) tryCallCapability(name string, request, result any) error {
+func (p *lessonProgram) tryCallCapability(name string, request, result any) error {
 	p.requireRun("calling " + name)
 	if capabilityKinds[name] == kindFast {
 		return p.callCapability(name, request, result)

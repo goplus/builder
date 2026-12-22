@@ -16,7 +16,16 @@ import {
   feedbackRequestBodyMaxSize,
   feedbackTitleMaxLength
 } from '@/apis/feedback'
-import { UIButton, UICheckbox, UIForm, UIFormItem, UIFormModal, UITextInput, UITooltip, useForm } from '@/components/ui'
+import {
+  UIButton,
+  UICheckbox,
+  UIForm,
+  UIFormItem,
+  UIFormDialog,
+  UITextInput,
+  UITooltip,
+  useForm
+} from '@/components/ui'
 import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
 import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
@@ -97,7 +106,7 @@ function handleCancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'feedback-modal', desc: 'Modal for sending feedback about a problem' }"
     :title="$t({ en: 'Send feedback', zh: '提交反馈' })"
     :style="{ width: '560px' }"
@@ -159,5 +168,5 @@ function handleCancel() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

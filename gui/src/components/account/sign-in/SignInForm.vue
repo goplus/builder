@@ -35,7 +35,7 @@ import { composeQuery, useQuery } from '@/utils/query'
 
 import CurrentAccount from './CurrentAccount.vue'
 import AccountLayout from './AccountLayout.vue'
-import PasswordSection from './password-section/PasswordSection.vue'
+import PasswordForm from './password-section/PasswordForm.vue'
 import SignInMethods from './SignInMethods.vue'
 
 const props = defineProps<{
@@ -162,7 +162,7 @@ function goBack() {
       @continue="completeSignInWithCurrentAccount"
       @switch-account="handleSwitchAccount"
     />
-    <PasswordSection
+    <PasswordForm
       v-else-if="showPasswordForm"
       :is-submitting="isSubmittingSignInWithPassword"
       :retry-after="passwordSignInRetryAfter"

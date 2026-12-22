@@ -2,8 +2,13 @@
   <div class="flex-[1_1_0] flex">
     <div class="flex-none flex flex-col border-r border-dividing-line-2">
       <UIScrollArea class="min-h-0 flex-[1_1_0]">
-        <div ref="itemsWrapper" v-radar="listRadarInfo" class="items min-h-full flex flex-col gap-2">
-          <slot></slot>
+        <div v-radar="listRadarInfo" class="items min-h-full flex flex-col gap-2">
+          <div ref="itemsWrapper" class="flex flex-col gap-2 empty:hidden">
+            <slot></slot>
+          </div>
+          <div v-if="$slots.gens != null" class="flex flex-col gap-2">
+            <slot name="gens"></slot>
+          </div>
         </div>
       </UIScrollArea>
       <UIDropdownWithTooltip>
@@ -82,10 +87,9 @@ useDragSortable(sortableList, itemsWrapper, {
 
 <style scoped>
 .items {
-  /* Here we keep the horizontal padding no more than `10px`, */
-  /* as SortableJS uses `10` as `spacer` when deciding whether to put dragging item to the end of the list. */
-  /* Padding no more than `10px` disables the `_ghostIsLast` check. */
-  /* See details in https://github.com/SortableJS/Sortable/blob/ddd059717333d07b5b1125b7e1dc89514734bcf0/src/Sortable.js#L1822 */
+  box-sizing: content-box;
+  min-width: 88px;
+  /* SortableJS measures the inner wrapper to detect drops after its last item. Keep the gutter outside that wrapper. */
   padding: 12px 10px;
 }
 
