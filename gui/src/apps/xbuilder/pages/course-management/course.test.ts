@@ -89,6 +89,7 @@ function serveCourse(
       })
   )
   return {
+    lessons,
     writes,
     setCourse: (changes: Partial<Course>) => {
       course = { ...course, ...changes }
@@ -208,6 +209,38 @@ describe('course management course page', () => {
     wrapper.findComponent(CourseDrawer).vm.$emit('resolved', { ...course, title: 'Local title', ...writes[0].params })
     await flushPromises()
     expect(getByText('h1', 'Local title')).toBeDefined()
+  })
+
+  it('duplicates the listed lesson with available names and keeps its empty cover', async () => {
+    const { lessons, writes } = serveCourse()
+    const source = lessons[0]
+    source.thumbnail = ''
+    source.files = { 'prompt.md': 'data:text/plain,hello' }
+    lessons[1].displayName = 'First flight2'
+    vi.mocked(projectApis.addProject).mockResolvedValue(makeLesson('splashdown', 'First flight3'))
+    const { wrapper } = await mountCoursePage()
+    const item = document.querySelector('[aria-label^="Lesson item"]')!
+    await click(item.querySelector('.corner-menu')!)
+    await click(getByText('.ui-menu-item', 'Duplicate'))
+    await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
+    expect(getInput('Project name').element.value).toBe('first-flight2')
+    expect(getInput('Title').element.value).toBe('First flight3')
+    expect(wrapper.getComponent(ThumbnailUploader).props('thumbnail')).toBeNull()
+    await getInput('Project name').setValue('splashdown')
+    await click(getByText('button', 'Create'))
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    expect(projectApis.addProject).toHaveBeenCalledWith({
+      type: source.type,
+      name: 'splashdown',
+      displayName: 'First flight3',
+      visibility: projectApis.Visibility.Private,
+      files: source.files,
+      thumbnail: '',
+      description: source.description,
+      instructions: source.instructions,
+      extraSettings: source.extraSettings
+    })
+    await writes[0].answer()
   })
 
   it.each([

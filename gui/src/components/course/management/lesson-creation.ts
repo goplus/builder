@@ -14,6 +14,17 @@ import { getCourse, type Course } from '@/apis/course'
 import type { UpdateCourse } from '@/stores/course'
 import { toUnitsParams } from './units'
 
+type LessonPosition =
+  | 'end'
+  | {
+      /** Append to the unit with this ID. */
+      unit: string
+    }
+  | {
+      /** Insert immediately after the lesson with this full name (owner/name). */
+      afterLesson: string
+    }
+
 /**
  * One attempt at creating a lesson, kept across retries. Once the project exists, running again only retries
  * adding it, so a failed add followed by another "Create" does not leave a second project behind. Giving up deletes a
@@ -26,8 +37,7 @@ export class LessonCreation {
   constructor(
     private courseID: string,
     private updateCourse: UpdateCourse,
-    /** The unit to add the lesson to, in a course divided into units. */
-    private unitID: string | null = null
+    private position: LessonPosition = 'end'
   ) {}
 
   get createdProject() {
@@ -39,15 +49,16 @@ export class LessonCreation {
     if (this.created == null) this.created = await addProject(await getParams())
     const project = this.created
     try {
-      const course = await appendLessonToCourse(
+      const course = await insertLessonIntoCourse(
         this.courseID,
         stringifyProjectFullName(project.owner, project.name),
         this.updateCourse,
-        this.unitID
+        this.position
       )
       this.added = true
       return { project, course }
     } catch (cause) {
+      if (cause instanceof DefaultException) throw cause
       capture(cause, 'failed to add a lesson to its course')
       throw new DefaultException({
         en: `"${project.displayName}" was created, but adding it to the course failed. Click "Create" again to retry adding it; no second lesson will be created.`,
@@ -73,24 +84,40 @@ export class LessonCreation {
 }
 
 /**
- * Append a lesson to a course, unless it is already there (e.g. a retry after a lost response). In a course
- * divided into units it goes at the end of the unit `unitID`, or of the last unit if that one is gone or not given.
- * The course is read right before the write and only its lesson list, with its units if it is divided, is sent, so
- * lessons added and fields edited meanwhile are not overwritten. A gap between the read and the write remains; closing it needs a
- * server-side append.
+ * Read the course just before writing so a copy follows its source even if it moved to another unit.
+ * A concurrent edit between read and write still requires server-side coordination.
  */
-export async function appendLessonToCourse(
+export async function insertLessonIntoCourse(
   courseID: string,
   lessonFullName: string,
   updateCourse: UpdateCourse,
-  unitID: string | null = null
+  position: LessonPosition = 'end'
 ): Promise<Course> {
   const current = await getCourse(courseID)
   if (current.lessons.includes(lessonFullName)) return current
-  if (current.units.length === 0) {
-    return updateCourse(courseID, { lessons: [...current.lessons, lessonFullName] })
+
+  let unit
+  let index: number
+  if (position === 'end') {
+    unit = current.units.at(-1)
+    index = (unit ?? current).lessons.length
+  } else if ('unit' in position) {
+    unit = current.units.find((u) => u.id === position.unit)
+    if (unit == null) {
+      throw new DefaultException({ en: 'The selected unit no longer exists.', zh: '指定的单元已不存在。' })
+    }
+    index = unit.lessons.length
+  } else {
+    unit = current.units.find((u) => u.lessons.includes(position.afterLesson))
+    const sourceIndex = (unit ?? current).lessons.indexOf(position.afterLesson)
+    if (sourceIndex < 0 || (current.units.length > 0 && unit == null)) {
+      throw new DefaultException({ en: 'The original lesson is no longer in this course.', zh: '原课已不在该课程中。' })
+    }
+    index = sourceIndex + 1
   }
-  const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
-  const units = current.units.map((u) => (u === unit ? { ...u, lessons: [...u.lessons, lessonFullName] } : u))
+  const lessons = [...(unit ?? current).lessons]
+  lessons.splice(index, 0, lessonFullName)
+  if (unit == null) return updateCourse(courseID, { lessons })
+  const units = current.units.map((u) => (u === unit ? { ...u, lessons } : u))
   return updateCourse(courseID, toUnitsParams(units, current.units))
 }

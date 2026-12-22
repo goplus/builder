@@ -3,9 +3,18 @@ import { onUnmounted } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind, Course } from '@/apis/course'
-import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
+import {
+  stringifyProjectFullName,
+  type AddProjectParams,
+  type ProjectData,
+  Visibility,
+  projectNameMaxLength,
+  projectDisplayNameMaxLength
+} from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import type { File } from '@/models/common/file'
+import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -18,7 +27,10 @@ import { lessonProjectTypes } from './kind'
 const props = defineProps<{
   visible: boolean
   course: Course
+  lessons: ProjectData[]
   unitID?: string | null
+  /** Duplicate this lesson immediately after it, ignoring unitID. */
+  source?: ProjectData
 }>()
 
 const emit = defineEmits<{
@@ -29,12 +41,34 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const m = useMessage()
 
-const creation = new LessonCreation(props.course.id, useUpdateCourse(), props.unitID)
+const source = props.source
+const creation = new LessonCreation(
+  props.course.id,
+  useUpdateCourse(),
+  source != null
+    ? { afterLesson: stringifyProjectFullName(source.owner, source.name) }
+    : props.unitID == null
+      ? 'end'
+      : { unit: props.unitID }
+)
 onUnmounted(() => creation.abandon())
+
+let initialName = ''
+let initialTitle = ''
+let initialThumbnail: File | null = defaultCourseThumbnail
+if (source != null) {
+  const { lessons } = props
+  initialName = getValidName(source.name, (name) => !lessons.some((lesson) => lesson.name === name))
+  initialTitle = getValidName(
+    source.displayName || source.name,
+    (title) => !lessons.some((lesson) => lesson.displayName === title)
+  )
+  initialThumbnail = source.thumbnail === '' ? null : createFileWithUniversalUrl(source.thumbnail)
+}
 
 const form = useForm({
   name: [
-    '',
+    initialName,
     (value: string) => {
       if (!/^[\w-]+$/.test(value))
         return i18n.t({
@@ -50,7 +84,7 @@ const form = useForm({
     }
   ],
   title: [
-    '',
+    initialTitle,
     (v: string) => {
       if (v === '') return i18n.t({ en: 'Please enter lesson title', zh: '请输入这节课的标题' })
       if (v.length > projectDisplayNameMaxLength)
@@ -61,7 +95,7 @@ const form = useForm({
       return null
     }
   ],
-  thumbnail: [defaultCourseThumbnail]
+  thumbnail: [initialThumbnail]
 })
 
 async function buildStarterContent(kind: CourseKind) {
@@ -89,18 +123,26 @@ function handleClose() {
   emit('cancelled')
 }
 
+async function buildProjectParams(): Promise<AddProjectParams> {
+  const { name, title, thumbnail } = form.value
+  const common = {
+    name,
+    displayName: title,
+    visibility: Visibility.Private,
+    thumbnail: thumbnail == null ? '' : await saveFile(thumbnail)
+  }
+  if (source != null) {
+    const { type, files, description, instructions, extraSettings } = source
+    return { ...common, type, files, description, instructions, extraSettings }
+  }
+  const { kind } = props.course
+  return { ...common, type: lessonProjectTypes[kind], files: await buildStarterContent(kind) }
+}
+
 const handleSubmit = useMessageHandle(
   async () => {
-    const { name, title, thumbnail } = form.value
     const { project } = await m.withLoading(
-      creation.run(async () => ({
-        type: lessonProjectTypes[props.course.kind],
-        visibility: Visibility.Private,
-        name,
-        displayName: title,
-        thumbnail: await saveFile(thumbnail),
-        files: await buildStarterContent(props.course.kind)
-      })),
+      creation.run(buildProjectParams),
       i18n.t({ en: 'Creating lesson', zh: '正在创建这节课' })
     )
     m.success(i18n.t({ en: 'Lesson created', zh: '这节课已创建' }))
@@ -122,7 +164,7 @@ function submitIfIdle() {
   <UIFormDialog
     :radar="{ name: 'lesson-create-modal', desc: 'Create a lesson project' }"
     :visible="visible"
-    :title="$t({ en: 'Create lesson', zh: '新建一课' })"
+    :title="$t(source ? { en: 'Duplicate lesson', zh: '复制这节课' } : { en: 'Create lesson', zh: '新建一课' })"
     class="w-120 max-w-[calc(100vw-2rem)]"
     @update:visible="handleClose"
   >

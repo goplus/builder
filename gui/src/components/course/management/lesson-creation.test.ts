@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ProjectType, Visibility, type AddProjectParams } from '@/apis/project'
 import type { Course } from '@/apis/course'
-import { appendLessonToCourse, LessonCreation } from './lesson-creation'
+import { insertLessonIntoCourse, LessonCreation } from './lesson-creation'
 
 const { addProject, deleteProject, getCourse, updateCourse } = vi.hoisted(() => ({
   addProject: vi.fn(),
@@ -51,6 +51,23 @@ beforeEach(() => {
   updateCourse
     .mockReset()
     .mockImplementation(async (id: string, patch: Partial<Course>) => ({ ...makeCourse(id, []), ...patch }))
+})
+
+describe('duplicate lesson', () => {
+  it('inserts after the source in an undivided course', async () => {
+    getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/end']))
+    const creation = new LessonCreation('39', updateCourse, { afterLesson: 'curator/intro' })
+    await creation.run(async () => params)
+    expect(updateCourse).toHaveBeenCalledWith('39', { lessons: ['curator/intro', 'curator/lesson', 'curator/end'] })
+  })
+
+  it('does not append elsewhere when the source is gone', async () => {
+    const creation = new LessonCreation('39', updateCourse, { afterLesson: 'curator/gone' })
+    await expect(creation.run(async () => params)).rejects.toThrow('no longer')
+    expect(updateCourse).not.toHaveBeenCalled()
+    await creation.abandon()
+    expect(deleteProject).toHaveBeenCalledWith('curator', 'lesson')
+  })
 })
 
 describe('LessonCreation', () => {
@@ -116,12 +133,12 @@ describe('LessonCreation', () => {
   })
 })
 
-describe('appendLessonToCourse', () => {
+describe('insertLessonIntoCourse', () => {
   it('appends to the latest lesson list without changing other course fields', async () => {
     // Someone added practice after the page was loaded; the list the page saw would have dropped it.
     getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/practice']))
 
-    const updated = await appendLessonToCourse('39', 'curator/lesson', updateCourse)
+    const updated = await insertLessonIntoCourse('39', 'curator/lesson', updateCourse)
 
     expect(updateCourse).toHaveBeenCalledWith('39', {
       lessons: ['curator/intro', 'curator/practice', 'curator/lesson']
@@ -133,10 +150,18 @@ describe('appendLessonToCourse', () => {
     // A retry after a response that never arrived: the first attempt did go through.
     getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/lesson']))
 
-    const current = await appendLessonToCourse('39', 'curator/lesson', updateCourse)
+    const current = await insertLessonIntoCourse('39', 'curator/lesson', updateCourse)
 
     expect(updateCourse).not.toHaveBeenCalled()
     expect(current.lessons).toEqual(['curator/intro', 'curator/lesson'])
+  })
+
+  it('rejects a specified unit when the course no longer has units', async () => {
+    const creation = new LessonCreation('39', updateCourse, { unit: 'deleted-unit' })
+    await expect(creation.run(async () => params)).rejects.toThrow('selected unit')
+    expect(updateCourse).not.toHaveBeenCalled()
+    await creation.abandon()
+    expect(deleteProject).toHaveBeenCalledWith('curator', 'lesson')
   })
 
   describe('in a course divided into units', () => {
@@ -146,8 +171,16 @@ describe('appendLessonToCourse', () => {
     ]
     beforeEach(() => getCourse.mockResolvedValue(makeCourse('39', ['curator/intro', 'curator/practice'], units)))
 
+    it('keeps the copy next to the source in its current unit', async () => {
+      await insertLessonIntoCourse('39', 'curator/lesson', updateCourse, { afterLesson: 'curator/intro' })
+      expect(updateCourse).toHaveBeenCalledWith('39', {
+        lessons: ['curator/intro', 'curator/lesson', 'curator/practice'],
+        units: [{ ...units[0], lessons: ['curator/intro', 'curator/lesson'] }, units[1]]
+      })
+    })
+
     it('adds a lesson at the end of the unit it is created in', async () => {
-      await appendLessonToCourse('39', 'curator/lesson', updateCourse, 'unit-1')
+      await insertLessonIntoCourse('39', 'curator/lesson', updateCourse, { unit: 'unit-1' })
 
       expect(updateCourse).toHaveBeenCalledWith('39', {
         lessons: ['curator/intro', 'curator/lesson', 'curator/practice'],
@@ -158,19 +191,19 @@ describe('appendLessonToCourse', () => {
       })
     })
 
-    it('adds a lesson at the end of the last unit when no unit is given, or the unit is gone', async () => {
-      await appendLessonToCourse('39', 'curator/lesson', updateCourse)
-      await appendLessonToCourse('39', 'curator/lesson', updateCourse, 'deleted-unit')
-
-      const lastUnitAdded = {
+    it('appends to the last unit at the end of the course', async () => {
+      await insertLessonIntoCourse('39', 'curator/lesson', updateCourse, 'end')
+      expect(updateCourse).toHaveBeenCalledWith('39', {
         lessons: ['curator/intro', 'curator/practice', 'curator/lesson'],
-        units: [
-          { id: 'unit-1', title: 'Unit 1', lessons: ['curator/intro'] },
-          { id: 'unit-2', title: 'Unit 2', lessons: ['curator/practice', 'curator/lesson'] }
-        ]
-      }
-      expect(updateCourse).toHaveBeenNthCalledWith(1, '39', lastUnitAdded)
-      expect(updateCourse).toHaveBeenNthCalledWith(2, '39', lastUnitAdded)
+        units: [units[0], { ...units[1], lessons: ['curator/practice', 'curator/lesson'] }]
+      })
+    })
+
+    it('does not fall back to the last unit when the selected unit is gone', async () => {
+      await expect(
+        insertLessonIntoCourse('39', 'curator/lesson', updateCourse, { unit: 'deleted-unit' })
+      ).rejects.toThrow('selected unit')
+      expect(updateCourse).not.toHaveBeenCalled()
     })
   })
 })
