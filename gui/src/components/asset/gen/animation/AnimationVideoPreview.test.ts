@@ -147,9 +147,6 @@ describe('Animation video sound control', () => {
     expect(video.element.muted).toBe(true)
     expect(muteSwitch.props('muted')).toBe(true)
 
-    await muteSwitch.trigger('click')
-    expect(video.element.muted).toBe(false)
-
     const otherPlayerStopped = vi.fn()
     const otherPlayer = registerPlayer(otherPlayerStopped)
     otherPlayer.onStart()
@@ -158,6 +155,10 @@ describe('Animation video sound control', () => {
     await playHandler()
     // Wait for the playback watcher to notify the central player registry.
     await nextTick()
+    expect(otherPlayerStopped).not.toHaveBeenCalled()
+
+    await muteSwitch.trigger('click')
+    expect(video.element.muted).toBe(false)
     expect(otherPlayerStopped).toHaveBeenCalledTimes(1)
 
     vi.mocked(video.element.pause).mockClear()

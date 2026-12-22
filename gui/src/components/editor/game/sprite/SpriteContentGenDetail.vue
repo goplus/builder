@@ -19,10 +19,9 @@ function alignPivot(content: Costume | Animation, reference: Costume, referenceS
 </script>
 
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { AnimationLoopMode } from '@/apis/common'
 import { extractAudioClip } from '@/utils/audio'
-import { getCleanupSignal } from '@/utils/disposable'
 import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
@@ -59,7 +58,6 @@ const { t } = useI18n()
 const confirm = useConfirmDialog()
 const selectAnimationSound = useModal(AnimationSoundModal)
 const message = useMessage()
-const scopeSignal = getCleanupSignal(onScopeDispose)
 
 const phase = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
 const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
@@ -189,9 +187,9 @@ async function chooseAnimationSound(target: AnimationGen, framesConfig: FramesCo
   const video = editorCtx.state.genState.getMedia(target)
   if (video == null || framesConfig == null) return null
   const startTime = (framesConfig.startTime ?? 0) / 1000
-  const ab = await video.arrayBuffer(scopeSignal)
-  const clip = await extractAudioClip(ab, startTime, startTime + framesConfig.duration / 1000)
-  if (clip == null || !(await selectAnimationSound({}, { signal: scopeSignal }))) return null
+  const endTime = startTime + framesConfig.duration / 1000
+  const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
+  if (clip == null || !(await selectAnimationSound({}))) return null
   const { loopMode } = target.currentVersion?.settings ?? target.settings
   return {
     sound: await Sound.create(target.settings.name, fromBlob(`${target.settings.name}.wav`, clip)),
@@ -206,8 +204,6 @@ async function finishGen(target: CostumeGen | AnimationGen) {
   const reference = target.versionReferenceCostume
   const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
   const animationSound = target instanceof AnimationGen ? await chooseAnimationSound(target, framesConfig) : null
-  // The user may take a while to choose, don't extract frames for a removed generation.
-  assertGenActive(spriteId, target)
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource =
     target.result ??

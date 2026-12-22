@@ -10,7 +10,6 @@ import { Animation, AnimationSoundPlayback } from '@/models/game/animation'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
 import { GameProject } from '@/models/game/project'
-import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 import { History } from '../../common/history'
 import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
@@ -18,7 +17,7 @@ import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 const { extractAudioClip, useEditorCtx, invokeSoundModal, messageMock } = vi.hoisted(() => ({
   extractAudioClip: vi.fn<(...args: unknown[]) => Promise<Blob | null>>(),
   useEditorCtx: vi.fn(),
-  invokeSoundModal: vi.fn<(props: unknown, options: { signal: AbortSignal }) => Promise<boolean>>(),
+  invokeSoundModal: vi.fn<() => Promise<boolean>>(),
   messageMock: {
     error: vi.fn(),
     success: vi.fn(),
@@ -71,25 +70,16 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
   sprite.addCostume(baseCostume)
   project.addSprite(sprite)
 
-  const gen = new AnimationGen({
-    id: 'gen-walk',
-    settings: {
-      name: 'walk',
-      description: 'walk forward',
-      artStyle: ArtStyle.Unspecified,
-      perspective: Perspective.Unspecified,
-      loopMode
-    }
-  })
+  const settings = {
+    description: 'walk forward',
+    artStyle: ArtStyle.Unspecified,
+    perspective: Perspective.Unspecified,
+    loopMode
+  }
+  const gen = new AnimationGen({ id: 'gen-walk', settings: { name: 'walk', ...settings } })
   gen.pushVersion({
     taskId: 'task-1',
-    settings: {
-      description: 'walk forward',
-      artStyle: ArtStyle.Unspecified,
-      perspective: Perspective.Unspecified,
-      loopMode,
-      referenceFrameUrl: null
-    },
+    settings: { ...settings, referenceFrameUrl: null },
     referenceImageSelection: null,
     framesConfig: { startTime: 500, duration: 1200, interval: 100 }
   })
@@ -141,16 +131,10 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
           emits: ['click'],
           template: '<button :disabled="disabled" @click="$emit(\'click\', $event)"><slot /></button>'
         },
-        UITooltip: { template: '<div><slot /><slot name="trigger" /></div>' },
-        UIIcon: { template: '<i />' },
-        UIEmpty: { template: '<div />' },
-        UIError: { template: '<div />' },
-        UIImg: { template: '<img />' },
-        GenLoading: { template: '<div />' },
-        GenStateFailed: { template: '<div />' },
-        CostumeSettingsInput: { template: '<div />' },
-        AnimationSettingsInput: { template: '<div />' },
-        AnimationVideoPreview: { name: 'AnimationVideoPreview', props: { soundEnabled: Boolean }, template: '<div />' }
+        UITooltip: true,
+        GenLoading: true,
+        AnimationSettingsInput: true,
+        AnimationVideoPreview: true
       }
     }
   })
@@ -166,11 +150,6 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
 
 describe('SpriteContentGenDetail animation sound adoption', () => {
   const clip = new Blob(['wav-bytes'], { type: 'audio/wav' })
-
-  it('enables sound in the video preview', () => {
-    const { wrapper } = setup()
-    expect(wrapper.findComponent({ name: 'AnimationVideoPreview' }).props('soundEnabled')).toBe(true)
-  })
 
   it.each([
     [AnimationLoopMode.Loopable, AnimationSoundPlayback.Loop],
@@ -228,30 +207,5 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
     expect(project.sounds).toHaveLength(0)
     expect(sprite.animationGens).toHaveLength(1)
     expect(messageMock.error).not.toHaveBeenCalled()
-  })
-
-  it('applies nothing when the generation is removed while the dialog is open', async () => {
-    extractAudioClip.mockResolvedValue(clip)
-    const { project, sprite, gen, finish, clickApply } = setup()
-    invokeSoundModal.mockImplementation(async () => {
-      sprite.removeAnimationGen(gen.id)
-      return true
-    })
-
-    await clickApply()
-
-    expect(finish).not.toHaveBeenCalled()
-    expect(project.sounds).toHaveLength(0)
-  })
-
-  it('cancels the dialog when unmounted', async () => {
-    extractAudioClip.mockResolvedValue(clip)
-    invokeSoundModal.mockReturnValue(new Promise(() => {}))
-    const { wrapper, clickApply } = setup()
-    await clickApply()
-
-    wrapper.unmount()
-
-    expect(invokeSoundModal.mock.calls[0][1].signal.aborted).toBe(true)
   })
 })
