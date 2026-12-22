@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { UIButton, UIFullWidthButton, UIIcon, UIModal, UIModalClose } from '@/components/ui'
+import { UIButton, UIFullWidthButton, UIIcon, UIModalDialog, UIModalClose } from '@/components/ui'
 
 import wechatLogo from '@/components/account/sign-in/provider-button/wechat-colorful.svg'
 import qqLogo from '@/components/account/sign-in/provider-button/qq-colorful.svg'
@@ -46,7 +46,12 @@ watch(
 </script>
 
 <template>
-  <UIModal :visible="visible" size="medium" class="w-160! max-w-[calc(100vw-32px)]!" @update:visible="emit('cancel')">
+  <UIModalDialog
+    :visible="visible"
+    size="medium"
+    class="w-160! max-w-[calc(100vw-32px)]!"
+    @update:visible="emit('cancel')"
+  >
     <div class="flex max-h-[calc(100vh-32px)] flex-col gap-5 overflow-y-auto p-6">
       <header class="flex items-center justify-between gap-4">
         <div class="flex items-center gap-2 text-base text-grey-800">
@@ -135,5 +140,5 @@ watch(
 
       <p class="m-0 text-center text-sm text-hint-1">确认后将进入 XBuilder 账号流程页面。</p>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
