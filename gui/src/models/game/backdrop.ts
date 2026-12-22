@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { nanoid } from 'nanoid'
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
+import { ConfigSource, mediaPath } from '../common/source'
 import { adaptImg } from '@/utils/spx'
 import { getImageSize, type File, type Files } from '../common/file'
 import { getBackdropName, validateBackdropName } from './common/asset-name'
@@ -57,6 +58,8 @@ export type BackdropExportLoadOptions = {
 }
 
 export class Backdrop {
+  private source: ConfigSource<RawBackdropConfig> | null = null
+  private originalImage: File | null = null
   id: string
 
   stage: Stage | null = null
@@ -146,7 +149,12 @@ export class Backdrop {
   }
 
   static async load(
-    {
+    original: RawBackdropConfig,
+    files: Files,
+    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropExportLoadOptions = {},
+    runtimeId?: string
+  ) {
+    const {
       name,
       path,
       x,
@@ -158,10 +166,7 @@ export class Backdrop {
       imageWidth,
       imageHeight,
       ...inits
-    }: RawBackdropConfig,
-    files: Files,
-    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropExportLoadOptions = {}
-  ) {
+    } = original
     if (name == null) throw new Error(`name expected for backdrop`)
     if (path == null) throw new Error(`path expected for backdrop ${name}`)
     const file = files[resolve(assetPath, path)]
@@ -184,13 +189,18 @@ export class Backdrop {
         y: size.height / bitmapResolution / 2
       }
     }
-    return new Backdrop(name, file, {
+    const model = new Backdrop(name, file, {
       ...inits,
       bitmapResolution,
       pivot,
-      id: includeId ? id : undefined,
+      id: includeId ? id ?? runtimeId : undefined,
       assetMetadata: includeAssetMetadata ? assetMetadata : undefined
     })
+    if (includeId) {
+      model.originalImage = file
+      model.source = new ConfigSource(original, model.export({ assetPath, includeId, includeAssetMetadata })[0])
+    }
+    return model
   }
 
   export({
@@ -199,7 +209,9 @@ export class Backdrop {
     assetPath = backdropAssetPath
   }: BackdropExportLoadOptions = {}): [RawBackdropConfig, Files] {
     // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('backdrop-' + this.name + extname(this.img.name))
+    const fallback = encodeFilename('backdrop-' + this.name + extname(this.img.name))
+    const source = includeId && includeAssetMetadata ? this.source : null
+    const filename = mediaPath(source?.original.path, fallback)
     const config: RawBackdropConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
@@ -211,7 +223,10 @@ export class Backdrop {
     if (includeAssetMetadata && this.assetMetadata != null) {
       config.builder_assetMetadata = this.assetMetadata
     }
-    if (this.img.meta.imgSize != null) {
+    if (source != null && this.img === this.originalImage) {
+      config.imageWidth = source.initial.imageWidth
+      config.imageHeight = source.initial.imageHeight
+    } else if (this.img.meta.imgSize != null) {
       const imgSize = this.img.meta.imgSize
       config.imageWidth = imgSize.width
       config.imageHeight = imgSize.height
@@ -219,6 +234,6 @@ export class Backdrop {
     const files = {
       [resolve(assetPath, filename)]: this.img
     }
-    return [config, files]
+    return [source?.update(config) ?? config, files]
   }
 }

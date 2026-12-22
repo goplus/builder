@@ -11,8 +11,8 @@ export type Widget = Monitor // | ...
 export type WidgetType = 'monitor' // | ...
 
 /** Load different types of widget based on `type` */
-export function loadWidget(config: RawWidgetConfig) {
-  if (config.type === 'monitor') return Monitor.load({ ...config, type: 'monitor' })
+export function loadWidget(config: RawWidgetConfig, runtimeId?: string) {
+  if (config.type === 'monitor') return Monitor.load({ ...config, type: 'monitor' }, runtimeId)
   throw new Error(`unknown widget type ${config.type}`)
 }
 

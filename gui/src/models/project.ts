@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
 import type { ProjectData, ProjectType } from '@/apis/project'
+import type { MetadataSource } from './common/portable'
 import type { File, Files } from './common/file'
 
 export type Metadata = Prettify<
@@ -21,6 +22,7 @@ export type PartialMetadata = Partial<Metadata>
 
 export type ProjectSerialized<M extends PartialMetadata = PartialMetadata> = {
   metadata: M
+  metadataSource?: MetadataSource
   files: Files
 }
 

@@ -3,10 +3,10 @@
  * @desc Object-model definition for Project
  */
 
+import { debounce, isEqual } from 'lodash'
 import { computed, reactive, watch, type ComputedRef, toRaw, toValue, effectScope } from 'vue'
 
 import { join } from '@/utils/path'
-import { debounce } from 'lodash'
 import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { Cancelled, capture } from '@/utils/exception'
@@ -14,7 +14,8 @@ import { getSpxProjectKnowledge } from '@/utils/spx'
 import { getStringLengthInCodePoints, unicodeSafeSlice } from '@/utils/utils'
 import { ProjectType, Visibility, type ProjectExtraSettings } from '@/apis/project'
 import { generateProjectDescription } from '@/apis/aigc'
-import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, addFiles, supportingFiles, rememberId } from '../common/source'
+import { type Files, File, toText, fromConfig, getImageSize } from '../common/file'
 import { assign } from '../common'
 import { ensureValidSpriteName, ensureValidSoundName } from './common/asset-name'
 import { hashFiles } from '../common/hash'
@@ -467,8 +468,8 @@ export class GameProject extends Disposable implements IProject {
     this.cameraFollowSpriteId = null
     this.aiDescription = null
     this.aiDescriptionHash = null
-    this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
-    this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
+    this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo('runtime'))
+    this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo('project'))
     return reactiveThis
   }
 
@@ -514,12 +515,15 @@ export class GameProject extends Disposable implements IProject {
     }
   }
 
+  private metadataSource: ProjectSerialized['metadataSource']
+  private source: ConfigFile<RawProjectConfig> | null = null
+  private supporting: Files = {}
+  private fallbackFont: FontFamily | null = null
+
   async loadFiles(files: Files) {
     const configFile = files[projectConfigFilePath]
-    const config: RawProjectConfig = {}
-    if (configFile != null) {
-      Object.assign(config, await toConfig(configFile))
-    }
+    const source = configFile == null ? null : await readConfig<RawProjectConfig>(configFile)
+    const config: RawProjectConfig = source?.config ?? {}
     const {
       zorder: rawZorder,
       // For now runConfig will be ignored, as the fixed viewport / run size is used in builder
@@ -539,9 +543,11 @@ export class GameProject extends Disposable implements IProject {
     const fonts = await FontFamily.loadAll(files)
     const spriteGens = await SpriteGen.loadAll(this, files)
     // Projects created before project-font support have no font config, but may rely on Builder's
-    // previous Chinese SVG fallback. Materialize the equivalent project font on their next save.
+    // previous Chinese SVG fallback. Keep the implicit font available to the runner.
+    this.fallbackFont = null
     if (fontPreferences == null && fonts.length === 0) {
       const font = createBasicChineseFontFamily()
+      this.fallbackFont = font
       fonts.push(font)
       this.fontPreferences = [font.name, 'default']
     } else {
@@ -568,7 +574,7 @@ export class GameProject extends Disposable implements IProject {
     this.maxFPS = maxFPS
 
     const stageConfig = { ...rawStageConfig, widgets }
-    const stage = await Stage.load(stageConfig, files)
+    const stage = await Stage.load(stageConfig, files, configFile)
 
     this.stage.dispose()
     this.stage = stage
@@ -595,19 +601,13 @@ export class GameProject extends Disposable implements IProject {
     const cameraOn = cameraConfig?.on || null
     if (cameraOn != null) cameraFollowSprite = this.sprites.find((s) => s.name === cameraOn) ?? null
     this.cameraFollowSpriteId = cameraFollowSprite?.id || null
+    this.source = source?.bind(this.buildConfig(this.stage.export({ preserveSource: true })[0])) ?? null
+    this.supporting = {}
+    this.supporting = supportingFiles(files, this.exportFilesWithoutMemo('project'))
   }
 
-  private exportFilesWithoutMemo(includeGens: boolean): Files {
-    const files: Files = {}
-    const [stageConfig, stageFiles] = this.stage.export({ includeGens })
+  private buildConfig(stageConfig: RawStageConfig) {
     const { widgets, ...restStageConfig } = stageConfig
-
-    const tilemap = this.tilemap
-    if (tilemap != null) {
-      const tileFiles = tilemap.export(assetsDir)
-      Object.assign(files, tileFiles)
-    }
-
     const zorderNames = this.zorder.map((id) => {
       const sprite = this.sprites.find((s) => s.id === id)
       if (sprite == null) throw new Error(`sprite ${id} not found`)
@@ -622,21 +622,51 @@ export class GameProject extends Disposable implements IProject {
       camera: {
         on: this.cameraFollowSprite?.name || ''
       },
-      tilemapPath: tilemap?.tilemapPath,
+      tilemapPath: this.tilemap?.tilemapPath,
       zorder: [...zorderNames, ...(widgets ?? [])],
       builder_spriteOrder: this.sprites.map((s) => s.id),
       builder_soundOrder: this.sounds.map((s) => s.id),
       maxFPS: this.maxFPS ?? 60, // Default is 60 FPS
       fontPreferences: this.fontPreferences
     }
-    files[projectConfigFilePath] = fromConfig(projectConfigFileName, config)
-    Object.assign(files, stageFiles)
-    Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds, includeGens })))
-    if (includeGens) {
-      Object.assign(files, ...this.spriteGens.map((g) => g.export()))
+    return config
+  }
+
+  private exportFilesWithoutMemo(target: 'project' | 'runtime'): Files {
+    const preserveSource = target === 'project'
+    const [stageConfig, stageFiles] = this.stage.export({ includeGens: preserveSource, preserveSource })
+    const config = this.buildConfig(stageConfig)
+    const source = preserveSource ? this.source : null
+    const spriteOrderChanged = updateOrder(source, config, 'builder_spriteOrder')
+    const soundOrderChanged = updateOrder(source, config, 'builder_soundOrder')
+    const file = preserveSource
+      ? writeConfig(projectConfigFileName, config, source)
+      : fromConfig(projectConfigFileName, config)
+    const files: Files = { [projectConfigFilePath]: file }
+    if (preserveSource) {
+      for (const backdrop of this.stage.backdrops) rememberId(file, backdrop.id, 'backdrop:' + backdrop.name)
+      for (const widget of this.stage.widgets) rememberId(file, widget.id, 'widget:' + widget.name)
     }
-    Object.assign(files, ...this.sounds.map((s) => s.export()))
-    Object.assign(files, ...this.fonts.map((fontFamily) => fontFamily.export()))
+    addFiles(files, stageFiles)
+    if (this.tilemap != null) addFiles(files, this.tilemap.export(assetsDir))
+    for (const sprite of this.sprites) {
+      addFiles(
+        files,
+        sprite.export({
+          sounds: this.sounds,
+          includeGens: preserveSource,
+          preserveSource,
+          requireId: spriteOrderChanged
+        })
+      )
+    }
+    for (const sound of this.sounds) addFiles(files, sound.export({ preserveSource, requireId: soundOrderChanged }))
+    const implicitFont = source != null && isEqual(config.fontPreferences, source.initial.fontPreferences)
+    for (const font of this.fonts) {
+      if (font === this.fallbackFont && implicitFont) continue
+      addFiles(files, font.export())
+    }
+    if (preserveSource) addFiles(files, ...this.spriteGens.map((g) => g.export()), this.supporting)
     return files
   }
 
@@ -667,11 +697,17 @@ export class GameProject extends Disposable implements IProject {
   }
 
   /** Load with metadata & project files */
-  async load({ metadata, files }: ProjectSerialized) {
+  async load({ metadata, files, metadataSource }: ProjectSerialized) {
     // TODO: consume signal
     this.checkType(metadata.type)
     await this.loadFiles(files)
     this.setMetadata(metadata)
+    this.metadataSource = metadataSource
+  }
+
+  /** Capture the current project under its lock without generating derived metadata. */
+  snapshot(): ProjectSerialized {
+    return { metadata: this.exportMetadata(), files: this.exportFiles(), metadataSource: this.metadataSource }
   }
 
   /** Export metadata & project files */
@@ -683,7 +719,7 @@ export class GameProject extends Disposable implements IProject {
       // For more details, see https://github.com/goplus/builder/issues/1807 .
       await this.updateThumbnail.flush()
       if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
-      return { metadata: this.exportMetadata(), files: this.exportFiles() }
+      return this.snapshot()
     })
   }
 
@@ -912,4 +948,21 @@ function orderBy<T extends Sprite | Sound>(list: T[], order: string[] | undefine
   return list.slice().sort((a, b) => {
     return order.indexOf(a.id) - order.indexOf(b.id)
   })
+}
+
+// Only a new order requires generating IDs. Deletion just drops references to removed resources.
+function updateOrder(
+  source: ConfigFile<RawProjectConfig> | null,
+  config: RawProjectConfig,
+  key: 'builder_spriteOrder' | 'builder_soundOrder'
+) {
+  const current = config[key]!
+  const initial = source?.initial[key]
+  if (source == null || initial == null) return true
+  if (isEqual(initial, current)) return false
+  const remaining = new Set(current)
+  const survivingOrder = initial.filter((id) => remaining.has(id))
+  if (!isEqual(survivingOrder, current)) return true
+  config[key] = source.original[key]?.filter((id) => remaining.has(id))
+  return false
 }

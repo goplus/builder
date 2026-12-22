@@ -3,7 +3,8 @@ import { nanoid } from 'nanoid'
 
 import { Disposable } from '@/utils/disposable'
 import { ensureValidCostumeName, getAnimationName, validateAnimationName } from './common/asset-name'
-import type { Files } from '../common/file'
+import { ConfigSource, addFiles, rememberId } from '../common/source'
+import type { Files, File } from '../common/file'
 import type { Costume, RawCostumeConfig, Pivot as CostumePivot } from './costume'
 import type { Sprite } from './sprite'
 import type { Sound } from './sound'
@@ -57,6 +58,7 @@ export type AnimationExportLoadOptions = {
 }
 
 export class Animation extends Disposable {
+  private source: ConfigSource<RawAnimationConfig> | null = null
   id: string
 
   sprite: Sprite | null = null
@@ -164,7 +166,12 @@ export class Animation extends Disposable {
 
   static load(
     name: string,
-    {
+    original: RawAnimationConfig,
+    costumes: Costume[],
+    { sounds, includeId = true }: AnimationExportLoadOptions,
+    runtimeId?: string
+  ): [animation: Animation, animationCostumeNames: string[]] {
+    const {
       builder_id: id,
       frameFrom,
       frameTo,
@@ -177,18 +184,15 @@ export class Animation extends Disposable {
       duration: spxDuration,
       isLoop,
       anitype
-    }: RawAnimationConfig,
-    costumes: Costume[],
-    { sounds, includeId = true }: AnimationExportLoadOptions
-  ): [animation: Animation, animationCostumeNames: string[]] {
+    } = original
     const finalFrom = frameFrom ?? from
     const finalTo = frameTo ?? to
-    frameFps = frameFps ?? fps
+
     if (finalFrom == null || finalTo == null) throw new Error(`from and to expected for Animation ${name}`)
     const fromIndex = getCostumeIndex(costumes, finalFrom)
     const toIndex = getCostumeIndex(costumes, finalTo)
     const animationCostumes = costumes.slice(fromIndex, toIndex + 1).map((c) => c.clone(true))
-    const duration = animationCostumes.length / (frameFps ?? defaultFps)
+    const duration = animationCostumes.length / (frameFps ?? fps ?? defaultFps)
     // drop spx `duration`, which is different from ours
     if (spxDuration != null) console.warn(`unsupported field: duration for animation ${name}`)
     if (isLoop != null) console.warn(`unsupported field: isLoop for animation ${name}`)
@@ -211,7 +215,7 @@ export class Animation extends Disposable {
       }
     }
     const animation = new Animation(name, {
-      id: includeId ? id : undefined,
+      id: includeId ? id ?? runtimeId : undefined,
       duration,
       sound: soundId,
       soundPlayback
@@ -223,7 +227,14 @@ export class Animation extends Disposable {
       }
     }
     animation.setCostumes(animationCostumes, true)
+    if (includeId) animation.source = new ConfigSource(original, animation.export('', { sounds })[0])
     return [animation, animationCostumeNames]
+  }
+
+  /** Record the frame names as serialized in the sprite snapshot. */
+  rememberFrameIds(file: File) {
+    for (const costume of this.costumes)
+      rememberId(file, costume.id, 'costume:' + costume.exportName(this.costumeNamePrefix))
   }
 
   export(
@@ -240,7 +251,7 @@ export class Animation extends Disposable {
         namePrefix: this.costumeNamePrefix
       })
       costumeConfigs.push(costumeConfig)
-      Object.assign(files, costumeFiles)
+      addFiles(files, costumeFiles)
     }
     const config: RawAnimationConfig = {
       frameFrom: costumeConfigs[0]?.name,
@@ -253,7 +264,7 @@ export class Animation extends Disposable {
       else config.onStart = { play: soundName }
     }
     if (includeId) config.builder_id = this.id
-    return [config, costumeConfigs, files]
+    return [includeId && this.source ? this.source.update(config) : config, costumeConfigs, files]
   }
 }
 

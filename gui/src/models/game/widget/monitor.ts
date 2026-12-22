@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { ConfigSource } from '../../common/source'
 import { getWidgetName } from '../common/asset-name'
 import { BaseWidget, type BaseWidgetInits, type BaseRawWidgetConfig } from './widget'
 import { defaultMapSize } from '../stage'
@@ -132,7 +133,10 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  static load({ builder_id: id, type, name, mode, style, val, ...inits }: RawMonitorConfig) {
+  private source: ConfigSource<RawMonitorConfig> | null = null
+
+  static load(original: RawMonitorConfig, runtimeId?: string) {
+    const { builder_id: id, type, name, mode, style, val, ...inits } = original
     if (type !== 'monitor') throw new Error(`unexpected type ${type}`)
     if (name == null) throw new Error('name expected for monitor')
     if (mode == null || !isMonitorMode(mode)) {
@@ -147,13 +151,15 @@ export class Monitor extends BaseWidget {
     }
     if (val == null) throw new Error(`val expected for monitor ${name}`)
     const variableName = val.startsWith(legacyValPrefix) ? val.slice(legacyValPrefix.length) : val
-    return new Monitor(name, {
+    const monitor = new Monitor(name, {
       ...inits,
-      id,
+      id: id ?? runtimeId,
       mode,
       style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
       variableName
     })
+    monitor.source = new ConfigSource(original, monitor.export())
+    return monitor
   }
 
   clone(preserveId = false) {
@@ -178,10 +184,10 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  export(): RawMonitorConfig {
+  export(preserveSource = false): RawMonitorConfig {
     // Follow spx's mode-specific configuration. Inactive mode settings are intentionally omitted;
     // if mode switching is added to the editor, preserve them across save/load as well.
-    return {
+    const config: RawMonitorConfig = {
       ...super.export(),
       type: 'monitor',
       ...(this.color != null ? { color: this.color } : {}),
@@ -194,5 +200,6 @@ export class Monitor extends BaseWidget {
       ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
       ...(this.mode === 4 ? { width: this.width, height: this.height } : {})
     }
+    return preserveSource && this.source != null ? this.source.update(config) : config
   }
 }

@@ -3,8 +3,9 @@ import { reactive } from 'vue'
 import { z } from 'zod'
 
 import { readVideoDimensions } from '@/utils/video'
+import { ConfigFile, readConfig, writeConfig, mediaPath, editorId, rememberId, addFiles } from '@/models/common/source'
 import { extname, join, resolve } from '@/utils/path'
-import { fromConfig, listDirs, toConfig, type File, type Files } from '@/models/common/file'
+import { listDirs, type File, type Files } from '@/models/common/file'
 
 import { validateVideoName } from './asset-name'
 import type { PlaygroundLessonProject } from './project'
@@ -95,17 +96,24 @@ export class Video {
     return reactive(this) as this
   }
 
+  private source: ConfigFile<RawVideoConfig> | null = null
+  private originalVideo: File | null = null
+
   static async load(name: string, files: Files, signal?: AbortSignal) {
     const pathPrefix = getVideoAssetPath(name)
     const configFile = files[join(pathPrefix, videoConfigFileName)]
     if (configFile == null) return null
-    const { builder_id: id, path, width, height } = rawVideoConfigSchema.parse(await toConfig(configFile, signal))
+    const source = await readConfig<RawVideoConfig>(configFile, signal)
+    const { builder_id: id, path, width, height } = rawVideoConfigSchema.parse(source.config)
     const file = files[resolve(pathPrefix, path)]
     if (file == null) throw new Error(`file ${path} for video ${name} not found`)
     if (file.meta.videoSize == null && isValidVideoDimensions(width, height)) {
       file.meta.videoSize = { width: width!, height: height! }
     }
-    return new Video(name, file, { id })
+    const model = new Video(name, file, { id: id ?? editorId(configFile) })
+    model.originalVideo = file
+    model.source = source.bind({ path, builder_id: model.id, width, height })
+    return model
   }
 
   static async loadAll(files: Files, signal?: AbortSignal) {
@@ -116,18 +124,22 @@ export class Video {
     return videos as Video[]
   }
 
-  export(): Files {
+  export({ includeDimensions = false } = {}): Files {
     const assetPath = getVideoAssetPath(this.name)
-    const path = `video${extname(this.file.name)}`
+    const path = mediaPath(this.source?.original.path, 'video' + extname(this.file.name))
     const config: RawVideoConfig = { path, builder_id: this.id }
-    if (this.width != null && this.height != null) {
+    if (!includeDimensions && this.source != null && this.originalVideo === this.file) {
+      config.width = this.source.initial.width
+      config.height = this.source.initial.height
+    } else if (this.width != null && this.height != null) {
       config.width = this.width
       config.height = this.height
     }
-    return {
-      [join(assetPath, videoConfigFileName)]: fromConfig(videoConfigFileName, config),
-      [join(assetPath, path)]: this.file
-    }
+    const file = writeConfig(videoConfigFileName, config, this.source)
+    return addFiles(
+      { [join(assetPath, videoConfigFileName)]: rememberId(file, this.id) },
+      { [resolve(assetPath, path)]: this.file }
+    )
   }
 }
 

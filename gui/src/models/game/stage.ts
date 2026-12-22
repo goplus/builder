@@ -6,7 +6,8 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { toText, type Files, fromText } from '../common/file'
+import { TextSource, addFiles, editorId } from '../common/source'
+import { toText, type File, type Files, fromText } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
@@ -85,6 +86,8 @@ export class Stage extends Disposable {
     this.code = code
   }
   codeFilePath = stageCodeFilePath
+  private script: TextSource | null = null
+  private sourcePath = stageCodeFilePath
 
   backdrops: Backdrop[]
   private backdropIndex: number
@@ -368,7 +371,8 @@ export class Stage extends Disposable {
       autoSetCollisionLayer,
       ...extraConfig
     }: RawStageConfig,
-    files: Files
+    files: Files,
+    configFile?: File
   ) {
     // TODO: empty stage
     const codeFilePath = stageCodeFilePaths.find((path) => files[path])
@@ -381,8 +385,12 @@ export class Stage extends Disposable {
       layerSortMode,
       extraConfig
     })
+    stage.sourcePath = codeFilePath ?? stageCodeFilePath
+    stage.script = new TextSource(files[stage.sourcePath], code)
     const backdrops = await Promise.all(
-      (backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []).map((c) => Backdrop.load(c, files))
+      (backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []).map((c) =>
+        Backdrop.load(c, files, {}, editorId(configFile, 'backdrop:' + c.name))
+      )
     )
     for (const backdrop of backdrops) {
       stage.addBackdrop(backdrop, true)
@@ -391,7 +399,7 @@ export class Stage extends Disposable {
     for (const gen of backdropGens) {
       stage.addBackdropGen(gen, true)
     }
-    const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
+    const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c, editorId(configFile, 'widget:' + c.name)))
     for (const widget of widgets) {
       stage.addWidget(widget, true)
     }
@@ -404,20 +412,26 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
+  export({ includeGens = false, preserveSource = false }: { includeGens?: boolean; preserveSource?: boolean } = {}): [
+    RawStageConfig,
+    Files
+  ] {
     const files: Files = {}
     const backdropConfigs: RawBackdropConfig[] = []
-    files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
+    if (preserveSource && this.script != null) {
+      const script = this.script.export(this.sourcePath, this.code)
+      if (script != null) files[this.sourcePath] = script
+    } else files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
     for (const backdrop of this.backdrops) {
       const [backdropConfig, backdropFiles] = backdrop.export()
       backdropConfigs.push(backdropConfig)
-      Object.assign(files, backdropFiles)
+      addFiles(files, backdropFiles)
     }
     const { backdropIndex, mapWidth, mapHeight, mapMode } = this
     const widgetsConfig: RawWidgetConfig[] = this.widgetsZorder.map((id) => {
       const widget = this.widgets.find((w) => w.id === id)
       if (widget == null) throw new Error(`widget ${id} not found`)
-      return widget.export()
+      return widget.export(preserveSource)
     })
     const config: RawStageConfig = {
       backdrops: backdropConfigs,

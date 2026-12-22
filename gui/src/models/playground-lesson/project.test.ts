@@ -171,16 +171,16 @@ describe('PlaygroundLessonProject', () => {
     expect(await toText(reloaded.images[0].file)).toBe('jpg')
   })
 
-  it('does not keep files it has no part for', async () => {
+  it('keeps supporting files at their original paths', async () => {
     const files = makeFiles()
     files['notes.md'] = fromText('notes.md', 'notes')
     files['assets/texts/note/index.json'] = fromConfig('index.json', { path: 'note.txt' })
     const tutorial = new PlaygroundLessonProject()
     await tutorial.load({ metadata: makeMetadata(), files })
 
-    const exported = Object.keys(tutorial.exportFiles())
-    expect(exported).not.toContain('notes.md')
-    expect(exported).not.toContain('assets/texts/note/index.json')
+    const exported = tutorial.exportFiles()
+    expect(exported['notes.md']).toBe(files['notes.md'])
+    expect(exported['assets/texts/note/index.json']).toBe(files['assets/texts/note/index.json'])
   })
 
   it('reloads the embedded project when its files changed', async () => {
