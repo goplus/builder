@@ -11,6 +11,7 @@ import {
   UIForm,
   UIFormItem,
   UIFullWidthButton,
+  UIIcon,
   UIRadio,
   UIRadioGroup,
   UISelect,
@@ -32,14 +33,25 @@ import PrototypeAccountMethods, { type AccountMethodsMode } from './prototype/Pr
 
 useI18n().setLang('zh')
 
-type Screen = 'login' | 'choose' | 'profile' | 'verify' | 'link' | 'consent' | 'methods' | 'addMethod' | 'removeMethod'
+type Screen =
+  | 'login'
+  | 'waiting'
+  | 'choose'
+  | 'profile'
+  | 'verify'
+  | 'link'
+  | 'consent'
+  | 'methods'
+  | 'addMethod'
+  | 'removeMethod'
 type Account = 'jia' | 'rowan'
 type AuthenticationResult = 'bound' | 'unbound'
 
 const screens: { value: Screen; label: string }[] = [
   { value: 'login', label: 'H01 登录' },
+  { value: 'waiting', label: 'H02 等待验证' },
   { value: 'choose', label: 'H04 创建或绑定账号' },
-  { value: 'profile', label: 'H05 创建新账号' },
+  { value: 'profile', label: 'H05 自定义新账号信息' },
   { value: 'verify', label: 'H07 验证账号' },
   { value: 'link', label: 'H08 确认绑定' },
   { value: 'methods', label: 'H09 已绑定的账号' },
@@ -70,7 +82,6 @@ const pendingProvider = ref<ProviderName>('github')
 const passwordMode = ref(false)
 const settingsVisible = ref(false)
 const avatarChoice = ref<string | null>('provider')
-const profileCustomizationVisible = ref(false)
 const returnOutcome = ref<'allowed' | 'denied' | null>(null)
 const returnFromPassword = ref(false)
 const providerDialogVisible = ref(false)
@@ -81,6 +92,27 @@ const simulatedAccountUsername = 'qq-04a48db3648af7a1'
 const permissions = ['查看你的账号资料', '修改你的账号资料'] as const
 type NavigationEntry = { screen: Screen; passwordMode: boolean }
 const navigationHistory = ref<NavigationEntry[]>([])
+const previousNavigation = computed<NavigationEntry>(
+  () => navigationHistory.value[navigationHistory.value.length - 1] ?? { screen: 'login', passwordMode: false }
+)
+const verificationOrigin = computed(() => previousNavigation.value.screen)
+const backDestinations: Record<Screen, string> = {
+  login: '登录首页',
+  waiting: '等待验证',
+  choose: '创建或绑定账号',
+  profile: '自定义新账号信息',
+  verify: '验证已有账号',
+  link: '确认绑定',
+  consent: '确认授权',
+  methods: '已有登录方式',
+  addMethod: '添加登录方式',
+  removeMethod: '移除确认'
+}
+const backText = computed(() => {
+  const previous = previousNavigation.value
+  if (previous.passwordMode) return previous.screen === 'verify' ? '返回密码验证' : '返回密码登录'
+  return `返回${backDestinations[previous.screen]}`
+})
 const creationForm = useForm({
   username: ['rowan', (value) => (value.trim() === '' ? '请输入账号。' : '')],
   displayName: ['Rowan', (value) => (value.trim() === '' ? '请输入名字。' : '')]
@@ -105,7 +137,6 @@ function navigate(next: Screen, password = false) {
   navigationHistory.value.push({ screen: screen.value, passwordMode: passwordMode.value })
   screen.value = next
   passwordMode.value = password
-  if (next === 'profile') profileCustomizationVisible.value = false
 }
 
 function goBack() {
@@ -132,6 +163,7 @@ function showScreen(value: string | null) {
   passwordMode.value = false
   const parents: Record<Screen, Screen[]> = {
     login: [],
+    waiting: ['login'],
     choose: ['login'],
     profile: ['login', 'choose'],
     verify: ['login', 'choose'],
@@ -142,7 +174,6 @@ function showScreen(value: string | null) {
     removeMethod: ['methods']
   }
   navigationHistory.value = parents[next.value].map((parent) => ({ screen: parent, passwordMode: false }))
-  if (next.value === 'profile') profileCustomizationVisible.value = false
   if (next.value === 'consent') currentAccount.value ??= 'jia'
 }
 
@@ -168,9 +199,24 @@ function authenticate(provider: ProviderName, result = authenticationResult.valu
   }
 }
 
-function openProviderDialog(provider: ProviderName) {
+function startProviderVerification(provider: ProviderName) {
   providerDialogProvider.value = provider
   providerDialogVisible.value = true
+}
+
+function cancelProviderDialog() {
+  providerDialogVisible.value = false
+  if (screen.value !== 'waiting') navigate('waiting')
+}
+
+function cancelVerification() {
+  if (verificationOrigin.value === 'addMethod') {
+    openAccountMethods()
+    return
+  }
+  screen.value = 'login'
+  passwordMode.value = false
+  navigationHistory.value = []
 }
 
 function openAccountMethods() {
@@ -197,6 +243,7 @@ function confirmRemoveMethod() {
 function continueProviderDialog(result: AuthenticationResult) {
   const provider = providerDialogProvider.value
   providerDialogVisible.value = false
+  if (screen.value === 'waiting') goBack()
   authenticate(provider, result)
 }
 
@@ -218,6 +265,11 @@ function submitPassword(payload: PasswordSignInPayload) {
 }
 
 function createAccount() {
+  if (screen.value === 'choose') {
+    creationForm.value.username = 'rowan'
+    creationForm.value.displayName = 'Rowan'
+    avatarChoice.value = 'provider'
+  }
   creationForm.value.username = creationForm.value.username.trim()
   creationForm.value.displayName = creationForm.value.displayName.trim()
   currentAccount.value = 'rowan'
@@ -247,8 +299,8 @@ function resetDemo() {
   creationForm.value.username = 'rowan'
   creationForm.value.displayName = 'Rowan'
   avatarChoice.value = 'provider'
-  profileCustomizationVisible.value = false
   providerDialogVisible.value = false
+  providerDialogProvider.value = 'wechat'
   settingsVisible.value = false
   removalProvider.value = 'github'
   removedProviders.value = []
@@ -317,12 +369,14 @@ function resetDemo() {
     <PrototypeAccountMethods
       v-if="accountMethodsMode != null"
       :mode="accountMethodsMode"
+      :account-username="simulatedAccountUsername"
+      :back-text="backText"
       :remove-provider="removalProvider"
       :removed-providers="removedProviders"
       @back="goBack"
       @sign-out="signOutAndChoose"
       @add="openAddMethod"
-      @select="openProviderDialog"
+      @select="startProviderVerification"
       @remove="openRemoveMethod"
       @confirm-remove="confirmRemoveMethod"
     />
@@ -370,7 +424,7 @@ function resetDemo() {
                   stroke-linejoin="round"
                 />
               </svg>
-              返回
+              {{ backText }}
             </a>
           </div>
           <template v-if="screen === 'login'">
@@ -385,41 +439,61 @@ function resetDemo() {
               :retry-after="null"
               @submit="submitPassword"
             />
-            <PrototypeMethods v-else @select="openProviderDialog" @password="openPassword" />
+            <PrototypeMethods v-else @select="startProviderVerification" @password="openPassword" />
           </template>
+
+          <div v-else-if="screen === 'waiting'" class="flex flex-col gap-4">
+            <h2 class="m-0 text-2xl font-semibold text-title">等待验证</h2>
+            <PrototypeIdentity
+              v-if="verificationOrigin === 'addMethod'"
+              heading="当前账号"
+              name="Jia Lin"
+              :username="simulatedAccountUsername"
+              initial="J"
+              tone="yellow"
+            />
+            <p class="m-0 text-base text-grey-800">请在 {{ providerNames[providerDialogProvider] }} 完成验证。</p>
+            <UIFullWidthButton
+              v-radar="{ name: 'refresh-verification-button', desc: 'Check the simulated verification result' }"
+              primary
+              @click="providerDialogVisible = true"
+            >
+              <span class="inline-flex items-center gap-2"><UIIcon type="rotate" class="h-5 w-5" />刷新状态</span>
+            </UIFullWidthButton>
+            <UIFullWidthButton
+              v-radar="{ name: 'cancel-verification-button', desc: 'Cancel the current account operation' }"
+              @click="cancelVerification"
+            >
+              {{ verificationOrigin === 'addMethod' ? '取消绑定' : '取消登录' }}
+            </UIFullWidthButton>
+          </div>
 
           <div v-else-if="screen === 'choose'" class="flex flex-col gap-4">
             <h2 class="m-0 text-2xl font-semibold text-title">创建或绑定账号</h2>
-            <PrototypeIdentity
-              heading="未绑定的身份"
-              :platform="providerNames[pendingProvider]"
-              name="Rowan"
-              initial="R"
-              tone="purple"
-            />
-            <UIFullWidthButton primary @click="navigate('profile')">创建新账号</UIFullWidthButton>
+            <div>
+              <PrototypeIdentity
+                heading="默认使用你的头像和昵称信息"
+                :platform="providerNames[pendingProvider]"
+                name="Rowan"
+                initial="R"
+                tone="purple"
+              />
+              <a
+                v-radar="{ name: 'customize-profile-link', desc: 'Customize the new account profile' }"
+                href="#"
+                class="mt-2 inline-flex w-fit text-xs text-hint-2 no-underline hover:text-primary-600"
+                @click.prevent="navigate('profile')"
+              >
+                自定义账号、名字和头像
+              </a>
+            </div>
+            <UIFullWidthButton primary @click="createAccount">创建新账号</UIFullWidthButton>
             <UIFullWidthButton @click="navigate('verify')">绑定到已有账号</UIFullWidthButton>
           </div>
 
           <UIForm v-else-if="screen === 'profile'" :form="creationForm" @submit="createAccount">
-            <h2 class="m-0 mb-3 text-2xl font-semibold text-title">创建新账号</h2>
-            <PrototypeIdentity
-              v-if="!profileCustomizationVisible"
-              heading="申请使用你的头像和昵称信息"
-              :platform="providerNames[pendingProvider]"
-              name="Rowan"
-              initial="R"
-              tone="purple"
-            />
-            <a
-              v-if="!profileCustomizationVisible"
-              href="#"
-              class="mt-2 inline-flex w-fit text-xs text-hint-2 no-underline hover:text-primary-600"
-              @click.prevent="profileCustomizationVisible = !profileCustomizationVisible"
-            >
-              {{ profileCustomizationVisible ? '收起自定义设置' : '自定义账号、名字和头像' }}
-            </a>
-            <div v-if="profileCustomizationVisible" class="mt-2">
+            <h2 class="m-0 mb-3 text-2xl font-semibold text-title">自定义新账号信息</h2>
+            <div class="mt-2">
               <UIFormItem label="账号" path="username"
                 ><UITextInput v-model:value="creationForm.value.username" color="white" size="large"
               /></UIFormItem>
@@ -441,7 +515,7 @@ function resetDemo() {
                   <UIRadio value="default"
                     ><span class="inline-flex items-center gap-2"
                       ><span
-                        class="flex h-10 w-10 items-center justify-center rounded-full bg-grey-300 text-base text-grey-800"
+                        class="flex h-10 w-10 items-center justify-center rounded-full bg-turquoise-300 text-base text-turquoise-700"
                         >?</span
                       >默认头像</span
                     ></UIRadio
@@ -462,7 +536,7 @@ function resetDemo() {
               tone="purple"
             />
             <PasswordSection v-if="passwordMode" :is-submitting="false" :retry-after="null" @submit="submitPassword" />
-            <PrototypeMethods v-else verify @select="openProviderDialog" @password="openPassword" />
+            <PrototypeMethods v-else verify @select="startProviderVerification" @password="openPassword" />
           </div>
 
           <div v-else-if="screen === 'link'" class="flex flex-col gap-4">
@@ -503,6 +577,6 @@ function resetDemo() {
     :provider="providerDialogProvider"
     :result="authenticationResult"
     @continue="continueProviderDialog"
-    @cancel="providerDialogVisible = false"
+    @cancel="cancelProviderDialog"
   />
 </template>

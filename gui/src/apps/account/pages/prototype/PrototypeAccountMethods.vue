@@ -33,6 +33,8 @@ type LoginMethod = ProviderDetails & {
 const props = withDefaults(
   defineProps<{
     mode: AccountMethodsMode
+    accountUsername: string
+    backText: string
     removeProvider?: ProviderName
     removedProviders?: readonly ProviderName[]
   }>(),
@@ -152,9 +154,9 @@ const methodToRemove = computed(
                 stroke-linejoin="round"
               />
             </svg>
-            返回
+            {{ backText }}
           </a>
-          <PrototypeIdentity class="mb-5 shrink-0" name="Jia Lin" username="lin_jia" initial="J" tone="yellow">
+          <PrototypeIdentity class="mb-3 shrink-0" name="Jia Lin" :username="accountUsername" initial="J" tone="yellow">
             <template #action>
               <UIButton
                 v-radar="{ name: 'sign-out-button', desc: 'Sign out from the current account' }"
@@ -169,7 +171,7 @@ const methodToRemove = computed(
           </PrototypeIdentity>
 
           <h2 class="m-0 shrink-0 text-xl font-semibold text-title">已有登录方式</h2>
-          <div class="login-methods-list mt-3 min-h-0 overflow-y-auto border-t border-grey-300">
+          <div class="login-methods-list mt-3 flex min-h-0 flex-col gap-1 overflow-y-auto border-t border-grey-300">
             <div
               v-for="method in visibleMethods"
               :key="method.name"
@@ -178,7 +180,7 @@ const methodToRemove = computed(
                 desc: 'A linked third-party login method',
                 attrs: { name: method.name }
               }"
-              class="border-b border-grey-300"
+              class="shrink-0 border-b border-grey-300"
             >
               <PrototypeIdentity
                 :platform="method.label"
@@ -240,14 +242,14 @@ const methodToRemove = computed(
                 stroke-linejoin="round"
               />
             </svg>
-            返回
+            {{ backText }}
           </a>
           <h2 class="m-0 text-xl font-semibold text-title">添加登录方式</h2>
           <PrototypeIdentity
             class="mt-4"
             heading="当前账号"
             name="Jia Lin"
-            username="lin_jia"
+            :username="accountUsername"
             initial="J"
             tone="yellow"
           />
