@@ -12,7 +12,7 @@ import type { GameProject } from '@/models/game/project'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
-import { UIButton, UITooltip, useConfirmDialog, type ConfirmOptions } from '@/components/ui'
+import { UIButton, UITooltip, useConfirmDialog, type ConfirmDialogOptions } from '@/components/ui'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { useRenameAnimationGen, useRenameCostumeGen } from '../..'
 import CostumeSettingInput from '../costume/CostumeSettingsInput.vue'
@@ -131,7 +131,7 @@ async function beforeSubmit() {
   const unfinishedCostumes = costumes.filter(isGenProcessing)
   const unfinishedAnimations = animations.filter(isGenProcessing)
 
-  let options: Omit<ConfirmOptions, 'title'> | null = null
+  let options: Omit<ConfirmDialogOptions, 'title'> | null = null
   if (unfinishedCostumes.length > 0 || unfinishedAnimations.length > 0) {
     const toLocaleMessage = (gen: CostumeGen | AnimationGen) => ({ en: gen.name, zh: gen.name })
     const content: LocaleMessage[] = []

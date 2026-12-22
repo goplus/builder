@@ -5,7 +5,7 @@ import { computed, ref, watch } from 'vue'
 import { Exception, capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useQuery } from '@/utils/query'
-import { UIButton, UIError, UIIcon, UILoading, UIModal, UIModalClose } from '@/components/ui'
+import { UIButton, UIError, UIIcon, UILoading, UIModalDialog, UIModalClose } from '@/components/ui'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as accountAdminApis from '@/apis/admin/account'
 import {
@@ -142,7 +142,7 @@ function formatImportError(error: AccountUserImportError) {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'account-user-import-modal', desc: 'Modal for importing Account users from CSV' }"
     style="width: 900px; max-height: calc(100vh - 32px)"
     :visible="visible"
@@ -308,5 +308,5 @@ function formatImportError(error: AccountUserImportError) {
         {{ $t({ en: 'Done', zh: '完成' }) }}
       </UIButton>
     </footer>
-  </UIModal>
+  </UIModalDialog>
 </template>

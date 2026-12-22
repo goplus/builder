@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { Backdrop } from '@/models/game/backdrop'
@@ -43,7 +43,7 @@ const handleModalClose = useMessageHandle(
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'backdrop-generation-modal', desc: 'Modal for backdrop generation' }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -63,5 +63,5 @@ const handleModalClose = useMessageHandle(
       library-search-enabled
       @resolved="emit('resolved', $event)"
     />
-  </UIModal>
+  </UIModalDialog>
 </template>

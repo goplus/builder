@@ -4,7 +4,7 @@ import {
   UIButton,
   UIForm,
   UIFormItem,
-  UIFormModal,
+  UIFormDialog,
   UITextInput,
   useForm,
   type FormValidationResult
@@ -73,7 +73,7 @@ const handleSubmit = useMessageHandle(async () => {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'username-input-modal', desc: 'Modal for modifying username' }"
     :title="$t({ en: 'Modify username', zh: '修改用户名' })"
     :style="{ width: '560px' }"
@@ -108,5 +108,5 @@ const handleSubmit = useMessageHandle(async () => {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

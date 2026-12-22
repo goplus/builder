@@ -85,7 +85,7 @@ vi.mock('@/components/ui', () => {
     UIButton: Stub,
     UIForm: FormStub,
     UIFormItem: Stub,
-    UIFormModal: Stub,
+    UIFormDialog: Stub,
     UIImg: Stub,
     UITextInput: TextInputStub,
     useForm: (fields: Record<string, [unknown]>) => ({

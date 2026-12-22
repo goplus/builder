@@ -4,7 +4,7 @@ import {
   UIButton,
   UIForm,
   UIFormItem,
-  UIFormModal,
+  UIFormDialog,
   UITextInput,
   useForm,
   type FormValidationResult
@@ -83,7 +83,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-name-modal', desc: 'Modal for updating project name' }"
     :title="$t({ en: 'Modify project name', zh: '修改项目名' })"
     :visible="props.visible"
@@ -116,5 +116,5 @@ async function validateName(name: string): Promise<FormValidationResult> {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

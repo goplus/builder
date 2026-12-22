@@ -1,5 +1,5 @@
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="radar"
     :visible="visible"
     :auto-focus="autoFocus"
@@ -21,13 +21,13 @@
         <slot></slot>
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
 <script setup lang="ts">
 import type { RadarNodeMeta } from '@/utils/radar'
 import { cn, type ClassValue } from '../utils'
 import { UIDivider } from '@/components/ui'
-import UIModal from './UIModal.vue'
+import UIModalDialog from './UIModalDialog.vue'
 import UIModalClose from './UIModalClose.vue'
 
 withDefaults(

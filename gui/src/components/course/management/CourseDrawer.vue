@@ -13,7 +13,7 @@ import type { File } from '@/models/common/file'
 import { useUpdateCourse } from '@/stores/course'
 import {
   UIButton,
-  UIDrawer,
+  UIModalDrawer,
   UIForm,
   UIFormItem,
   UIRadio,
@@ -128,7 +128,7 @@ async function submit() {
 </script>
 
 <template>
-  <UIDrawer
+  <UIModalDrawer
     :radar="{ name: 'course-drawer', desc: 'Drawer for creating or editing a course' }"
     :visible="visible"
     :title="isEditMode ? $t({ en: 'Edit course', zh: '编辑课程' }) : $t({ en: 'Create course', zh: '新建课程' })"
@@ -188,5 +188,5 @@ async function submit() {
         {{ isEditMode ? $t({ en: 'Save', zh: '保存' }) : $t({ en: 'Create', zh: '创建' }) }}
       </UIButton>
     </template>
-  </UIDrawer>
+  </UIModalDrawer>
 </template>

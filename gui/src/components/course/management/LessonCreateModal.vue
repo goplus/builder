@@ -10,7 +10,7 @@ import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
 import { createDefaultProject } from '@/components/project/game/default-project'
-import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm, useMessage } from '@/components/ui'
+import { UIButton, UIForm, UIFormItem, UIFormDialog, UITextInput, useForm, useMessage } from '@/components/ui'
 import ThumbnailUploader from './ThumbnailUploader.vue'
 import { LessonCreation } from './lesson-creation'
 import { lessonProjectTypes } from './kind'
@@ -119,7 +119,7 @@ function submitIfIdle() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'lesson-create-modal', desc: 'Create a lesson project' }"
     :visible="visible"
     :title="$t({ en: 'Create lesson', zh: '新建一课' })"
@@ -162,5 +162,5 @@ function submitIfIdle() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

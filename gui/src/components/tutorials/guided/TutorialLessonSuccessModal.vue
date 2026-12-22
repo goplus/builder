@@ -8,7 +8,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { getProject } from '@/apis/project'
 import { useCourse } from '@/stores/course'
 
-import { UIButton, UIError, UIImg, UILoading, UIModal, UIModalClose } from '@/components/ui'
+import { UIButton, UIError, UIImg, UILoading, UIModalDialog, UIModalClose } from '@/components/ui'
 import { getNextLesson } from '../lesson-navigation'
 
 import type { LessonIdentifier } from '../tutorial'
@@ -73,7 +73,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     v-radar="{
       name: 'lesson-success-modal',
       desc: 'Modal shown when a lesson is completed'
@@ -98,7 +98,7 @@ const { fn: handleStartNextLesson } = useMessageHandle(
       <div v-else class="flex flex-col items-center text-center">
         <UIImg :src="successImg" class="h-47.5 w-67.5" />
 
-        <div class="mt-5 text-2xl">{{ $t({ en: 'Great!', zh: '太棒了!' }) }}</div>
+        <div class="mt-5 text-2xl">{{ $t({ en: 'Lesson Complete', zh: '本节课已完成' }) }}</div>
         <div class="mt-2 text-base">{{ lessonCompleteMessage }}</div>
 
         <div class="mt-10 w-full flex flex-col gap-5">
@@ -121,5 +121,5 @@ const { fn: handleStartNextLesson } = useMessageHandle(
         </div>
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

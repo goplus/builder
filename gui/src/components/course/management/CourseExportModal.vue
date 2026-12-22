@@ -6,7 +6,7 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, Exception } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
 import type { Course } from '@/apis/course'
-import { UIButton, UIModal } from '@/components/ui'
+import { UIButton, UIModalDialog } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
 import { exportCourseFile, type CourseFileProgress, type CourseFileStep } from './course-file'
 
@@ -90,7 +90,7 @@ const summary = computed<LocaleMessage | null>(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'course-export-modal', desc: 'Dialog showing the export of a course file' }"
     :visible="visible"
     :mask-closable="false"
@@ -130,5 +130,5 @@ const summary = computed<LocaleMessage | null>(() => {
         </UIButton>
       </footer>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

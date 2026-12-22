@@ -46,7 +46,7 @@ export type Props = {
 import { computed, onScopeDispose, provide, ref, useSlots, watch, watchEffect, type CSSProperties } from 'vue'
 import { timeout } from '@/utils/utils'
 import { getCleanupSignal } from '@/utils/disposable'
-import { cn, useLayerRegistration } from './utils'
+import { cn, useOverlayRegistration } from './utils'
 import {
   PopupRenderTrigger,
   PopupReadyProvider,
@@ -86,9 +86,9 @@ const attachTo = usePopupContainer()
 // can still drive visibility through `v-model:visible`.
 const internalVisibleRef = ref(false)
 const visibleComputed = computed(() => props.visible ?? internalVisibleRef.value)
-// Register the dropdown in the shared popup stack so ESC/outside-click logic can
-// reason about the current topmost popup and its live DOM anchors.
-const popup = useLayerRegistration(visibleComputed)
+// The overlay stack determines when this dropdown handles Escape and outside clicks.
+// Outside-click detection checks both the current trigger and the teleported content.
+const popup = useOverlayRegistration(visibleComputed)
 const {
   referenceRef: triggerRef,
   floatingRef: contentRef,
@@ -243,7 +243,7 @@ watchEffect(async (onCleanup) => {
   function handleDocumentKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape') return
     // Only the topmost open dropdown installs this listener, so ESC peels off
-    // the current popup layer instead of closing every dropdown at once.
+    // the current popup instead of closing every dropdown at once.
     setVisible(false)
   }
 
