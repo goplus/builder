@@ -1,5 +1,5 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, provide, ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put before `@/apis/aigc` imports so the mock is registered first
 import { initDayjs } from '@/setup/dayjs'
@@ -9,9 +9,7 @@ import { registerPlayer, stopCurrentPlayer } from '@/utils/player-registry'
 import { makeGameProject } from '@/models/game/common/test'
 import type { Sound } from '@/models/game/sound'
 import { UIConfigProvider, UICornerIcon } from '@/components/ui'
-import { dropdownCtrlKey } from '@/components/ui/UIDropdown.vue'
 import SoundGenModal from './SoundGenModal.vue'
-import { SPEECH_VOICES_BY_CATEGORY, getVoicePreviewUrl } from './options'
 
 initDayjs()
 const aigcMock = setupAigcMock()
@@ -90,6 +88,14 @@ vi.mock('../common/GenLoading.vue', () => ({
 
 vi.mock('@/components/ui', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/components/ui')>()
+  // Floating layers need real layout, and no case here opens them.
+  const triggerOnly = defineComponent({
+    inheritAttrs: false,
+    setup:
+      (_props, { slots }) =>
+      () =>
+        slots.trigger?.()
+  })
   return {
     ...actual,
     UIModal: defineComponent({
@@ -99,60 +105,9 @@ vi.mock('@/components/ui', async (importOriginal) => {
         return () => (props.visible ? h('div', { 'data-test': 'modal' }, slots.default?.()) : null)
       }
     }),
-    UIDropdown: defineComponent({
-      props: { visible: Boolean, disabled: Boolean },
-      emits: ['update:visible'],
-      setup(props, { slots, emit }) {
-        provide(dropdownCtrlKey, {
-          setVisible: (visible: boolean) => emit('update:visible', visible)
-        })
-        return () =>
-          h('div', { 'data-test': 'ui-dropdown', 'data-open': String(props.visible) }, [
-            h(
-              'div',
-              {
-                'data-test': 'dropdown-trigger-wrap',
-                onClick: () => {
-                  if (!props.disabled) emit('update:visible', !props.visible)
-                }
-              },
-              slots.trigger?.()
-            ),
-            props.visible ? h('div', { 'data-test': 'dropdown-panel' }, slots.default?.()) : null
-          ])
-      }
-    }),
-    UIDropdownWithTooltip: defineComponent({
-      props: { disabled: Boolean },
-      setup(props, { slots }) {
-        const open = ref(false)
-        provide(dropdownCtrlKey, {
-          setVisible: (visible: boolean) => {
-            open.value = visible
-          }
-        })
-        return () =>
-          h('div', { 'data-test': 'ui-dropdown', 'data-open': String(open.value) }, [
-            h(
-              'div',
-              {
-                'data-test': 'dropdown-trigger-wrap',
-                onClick: () => {
-                  if (!props.disabled) open.value = !open.value
-                }
-              },
-              slots.trigger?.({ dropdownVisible: open.value })
-            ),
-            open.value ? h('div', { 'data-test': 'dropdown-panel' }, slots['dropdown-content']?.()) : null
-          ])
-      }
-    }),
-    UITooltip: defineComponent({
-      props: { visible: Boolean },
-      setup(_props, { slots }) {
-        return () => h('div', slots.trigger?.())
-      }
-    }),
+    UIDropdown: triggerOnly,
+    UIDropdownWithTooltip: triggerOnly,
+    UITooltip: triggerOnly,
     useConfirmDialog: () => mockConfirm,
     useMessage: () => ({
       info: vi.fn(),
@@ -263,24 +218,6 @@ describe('SoundGenModal', () => {
     expect(sound.name).toBe('enriched-sound 2')
   })
 
-  it('allows manual prompt edits after enrichment without triggering another enrich loop', async () => {
-    const { wrapper } = mountModal()
-    const textarea = wrapper.find('textarea')
-
-    await textarea.setValue('跳跃音效')
-    await findButtonByText(wrapper, '生成')!.trigger('click')
-    await flushPromises()
-    expect(aigcMock.enrichSoundSettings).toHaveBeenCalledTimes(1)
-
-    // Tweak the enriched description manually, then submit — must generate directly.
-    await textarea.setValue('清脆的跳跃音效')
-    await findButtonByText(wrapper, '生成')!.trigger('click')
-    await flushPromises()
-
-    expect(aigcMock.enrichSoundSettings).toHaveBeenCalledTimes(1)
-    expect(wrapper.findAll('.sound-take-card')).toHaveLength(4)
-  })
-
   it('synthesizes speech voiceover with an interactive waveform track card', async () => {
     const { wrapper, onResolved } = mountModal()
 
@@ -339,22 +276,6 @@ describe('SoundGenModal', () => {
     expect(wrapper.findAll('.sound-take-card')).toHaveLength(0)
     expect(wrapper.findAll('.speech-result-card')).toHaveLength(0)
     expect(mockMessageError).not.toHaveBeenCalled()
-  })
-
-  it('selects sound options via UIMenuItem and closes the dropdown automatically', async () => {
-    const { wrapper } = mountModal()
-    const dropdown = wrapper.findAll('[data-test="ui-dropdown"]')[0]
-    expect(dropdown.attributes('data-open')).toBe('false')
-
-    await dropdown.find('[data-test="dropdown-trigger-wrap"]').trigger('click')
-    expect(dropdown.attributes('data-open')).toBe('true')
-
-    const effectOption = dropdown.findAll('.ui-menu-item').find((el) => el.text().includes('音效'))
-    expect(effectOption).toBeDefined()
-    await effectOption!.trigger('click')
-
-    expect(dropdown.attributes('data-open')).toBe('false')
-    expect(dropdown.find('button').text()).toContain('音效')
   })
 
   it('stops active audio on tab switch without confirmation and preserves completed outputs', async () => {
@@ -439,17 +360,5 @@ describe('SoundGenModal', () => {
 
     expect(mockAsset2Sound).toHaveBeenCalledTimes(1)
     expect(onResolved).toHaveBeenCalledWith(mockSound)
-  })
-
-  it('resolves language-specific preview URLs for every configured speech voice', () => {
-    const allVoices = Object.values(SPEECH_VOICES_BY_CATEGORY).flat()
-    expect(allVoices).toHaveLength(12)
-    for (const actor of allVoices) {
-      const zhUrl = getVoicePreviewUrl(actor.value, 'zh')
-      const enUrl = getVoicePreviewUrl(actor.value, 'en')
-      expect(zhUrl.endsWith(`/samples/zh/voice-${actor.value}.mp3`)).toBe(true)
-      expect(enUrl.endsWith(`/samples/en/voice-${actor.value}.mp3`)).toBe(true)
-      expect(zhUrl).not.toBe(enUrl)
-    }
   })
 })

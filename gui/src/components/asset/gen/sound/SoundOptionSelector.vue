@@ -12,11 +12,9 @@ const props = withDefaults(
     label: LocaleMessage
     menuTitle?: LocaleMessage | null
     radarPrefix: string
-    disabled?: boolean
   }>(),
   {
-    menuTitle: null,
-    disabled: false
+    menuTitle: null
   }
 )
 
@@ -25,9 +23,7 @@ const emit = defineEmits<{
 }>()
 
 const settingsInputCtx = inject(settingsInputCtxKey, null)
-const effectiveDisabled = computed(
-  () => props.disabled || (settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
-)
+const disabled = computed(() => settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
 const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
 
 const selectedOption = computed(() => props.options.find((item) => item.value === props.value) ?? props.options[0])
@@ -43,7 +39,7 @@ function optionKey(value: T): string {
 </script>
 
 <template>
-  <UIDropdownWithTooltip class="rounded-lg" placement="bottom-start" :disabled="effectiveDisabled">
+  <UIDropdownWithTooltip class="rounded-lg" placement="bottom-start" :disabled="disabled">
     <template #trigger>
       <button
         v-radar="{
@@ -52,7 +48,7 @@ function optionKey(value: T): string {
         }"
         type="button"
         class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
-        :disabled="effectiveDisabled"
+        :disabled="disabled"
       >
         <span class="inline-flex items-center whitespace-nowrap">
           <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{

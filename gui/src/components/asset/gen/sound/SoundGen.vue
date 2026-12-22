@@ -25,14 +25,15 @@ const MODE_TABS: Array<{
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, type ComputedRef } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { stopCurrentPlayer } from '@/utils/player-registry'
 import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
-import { soundCandidateCount, type SoundGen } from '@/models/game/gen/sound-gen'
+import type { PhaseState } from '@/models/game/gen/common'
+import type { SoundGen } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
@@ -113,42 +114,32 @@ const {
 const defaultSoundName = computed(() => t({ zh: '声音', en: 'sound' }))
 const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
 
+const libraryAsset = computed(() => (isSpeechMode.value ? null : selectedLibraryAsset.value))
+
+function finishGenerated() {
+  const nameBase = isSpeechMode.value
+    ? `${speechResultTitle.value} ${t(findSpeechVoiceActor(props.gen.speechResultVoice).label)}`
+    : props.gen.getSoundTakeName(props.gen.soundIndex ?? 0, defaultSoundName.value)
+  return props.gen.finish(nameBase)
+}
+
 const { fn: adopt, isLoading: adopting } = useMessageHandle(
   async () => {
     stopCurrentPlayer()
-    const nameBase = isSpeechMode.value
-      ? `${speechResultTitle.value} ${t(findSpeechVoiceActor(props.gen.speechResultVoice).label)}`
-      : props.gen.getSoundTakeName(props.gen.soundIndex ?? 0, defaultSoundName.value)
-    const sound = await props.gen.finish(nameBase)
+    const sound = libraryAsset.value != null ? await asset2Sound(libraryAsset.value) : await finishGenerated()
     props.gen.cancel()
     emit('resolved', sound)
   },
-  { zh: '创建声音失败', en: 'Failed to create sound' }
+  { zh: '使用声音失败', en: 'Failed to use sound' }
 )
 
-const { fn: adoptLibraryAsset, isLoading: adoptingLibraryAsset } = useMessageHandle(
-  async () => {
-    const asset = selectedLibraryAsset.value
-    if (asset == null) throw new Error('no asset selected')
-    stopCurrentPlayer()
-    const sound = await asset2Sound(asset)
-    props.gen.cancel()
-    emit('resolved', sound)
-  },
-  { zh: '使用素材失败', en: 'Failed to use asset' }
-)
-
-const isBusyAdopting = computed(() => adopting.value || adoptingLibraryAsset.value)
-const activeInputDisabled = computed(() => activeGenerating.value || isBusyAdopting.value)
+const activeInputDisabled = computed(() => activeGenerating.value || adopting.value)
 const soundSubmitDisabled = computed(
   () =>
-    soundGenerating.value ||
-    isBusyAdopting.value ||
-    soundEnriching.value ||
-    props.gen.soundSettings.description.trim() === ''
+    soundGenerating.value || adopting.value || soundEnriching.value || props.gen.soundSettings.description.trim() === ''
 )
 const speechSubmitDisabled = computed(
-  () => speechGenerating.value || isBusyAdopting.value || props.gen.speechSettings.text.trim() === ''
+  () => speechGenerating.value || adopting.value || props.gen.speechSettings.text.trim() === ''
 )
 
 const inputPlaceholder = computed(() =>
@@ -190,50 +181,47 @@ const handleEnrich = useMessageHandle(
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
 ).fn
 
-const generateSound = useMessageHandle(
-  async () => {
-    if (soundSubmitDisabled.value) return
+function useGenerate(
+  disabled: ComputedRef<boolean>,
+  generate: () => Promise<unknown>,
+  getState: () => PhaseState<unknown>,
+  failureMessage: LocaleMessage
+) {
+  return useMessageHandle(async () => {
+    if (disabled.value) return
     await ensureSignedIn()
-    if (soundSubmitDisabled.value) return
+    if (disabled.value) return
     stopCurrentPlayer()
     try {
-      await props.gen.genSounds()
+      await generate()
     } catch (err) {
-      // Inline failure state is already rendered by `soundGenState` on first generation.
-      if (err instanceof Cancelled || props.gen.soundGenState.status === 'failed') return
+      // The first failure is already rendered inline by the generation state.
+      if (err instanceof Cancelled || getState().status === 'failed') return
       throw err
     }
-  },
+  }, failureMessage).fn
+}
+
+const generateSound = useGenerate(
+  soundSubmitDisabled,
+  () => props.gen.genSounds(),
+  () => props.gen.soundGenState,
   { zh: '生成声音失败', en: 'Failed to generate sounds' }
-).fn
-
-const generateSpeech = useMessageHandle(
-  async () => {
-    if (speechSubmitDisabled.value) return
-    await ensureSignedIn()
-    if (speechSubmitDisabled.value) return
-    stopCurrentPlayer()
-    try {
-      await props.gen.genSpeech()
-    } catch (err) {
-      // Inline failure state is already rendered by `speechGenState` on first generation.
-      if (err instanceof Cancelled || props.gen.speechGenState.status === 'failed') return
-      throw err
-    }
-  },
+)
+const generateSpeech = useGenerate(
+  speechSubmitDisabled,
+  () => props.gen.genSpeech(),
+  () => props.gen.speechGenState,
   { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
-).fn
-
-const soundSubmitText = computed(() =>
-  props.gen.soundGenState.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
 )
 
-const speechSubmitText = computed(() =>
-  props.gen.speechGenState.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
-)
+const submitText = computed(() => {
+  const state = isSpeechMode.value ? props.gen.speechGenState : props.gen.soundGenState
+  return state.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
+})
 
 defineExpose({
-  isAdopting: isBusyAdopting
+  isAdopting: adopting
 })
 </script>
 
@@ -290,7 +278,6 @@ defineExpose({
                 :label="{ zh: '类型', en: 'Type' }"
                 :menu-title="{ zh: '声音类型', en: 'Sound type' }"
                 radar-prefix="sound-type"
-                :disabled="activeInputDisabled || soundEnriching"
                 @update:value="gen.setSoundSettings({ category: $event })"
               />
               <SoundOptionSelector
@@ -298,14 +285,12 @@ defineExpose({
                 :options="durationOptions"
                 :label="{ zh: '时长', en: 'Duration' }"
                 radar-prefix="sound-duration"
-                :disabled="activeInputDisabled || soundEnriching"
                 @update:value="gen.setSoundSettings({ duration: $event })"
               />
             </template>
             <template v-else>
               <SpeechVoiceSelector
                 :voice="gen.speechSettings.voice"
-                :disabled="activeInputDisabled"
                 @update:voice="gen.setSpeechSettings({ voice: $event })"
               />
               <SoundOptionSelector
@@ -313,7 +298,6 @@ defineExpose({
                 :options="SPEECH_TONE_OPTIONS"
                 :label="{ zh: '语气', en: 'Tone' }"
                 radar-prefix="tone"
-                :disabled="activeInputDisabled"
                 @update:value="gen.setSpeechSettings({ tone: $event })"
               />
               <SoundOptionSelector
@@ -321,7 +305,6 @@ defineExpose({
                 :options="SPEECH_SPEED_OPTIONS"
                 :label="{ zh: '语速', en: 'Speed' }"
                 radar-prefix="speed"
-                :disabled="activeInputDisabled"
                 @update:value="gen.setSpeechSettings({ speed: $event })"
               />
             </template>
@@ -338,7 +321,7 @@ defineExpose({
               @enrich="handleEnrich"
               @submit="generateSound"
             >
-              {{ $t(soundSubmitText) }}
+              {{ $t(submitText) }}
             </EnrichableSubmitButton>
 
             <UIButton
@@ -349,7 +332,7 @@ defineExpose({
               :loading="speechGenerating"
               @click="generateSpeech"
             >
-              {{ $t(speechSubmitText) }}
+              {{ $t(submitText) }}
             </UIButton>
           </template>
         </SettingsInput>
@@ -381,7 +364,7 @@ defineExpose({
               :name="speechResultTitle"
               :file="gen.speechFile"
               :loading="speechGenerating"
-              :disabled="isBusyAdopting"
+              :disabled="adopting"
             />
             <p class="text-center text-xs text-hint-2">
               <span v-if="gen.speechGenState.status === 'running'" role="status">
@@ -406,8 +389,7 @@ defineExpose({
           v-else-if="!isSpeechMode"
           :state="gen.soundGenState"
           :selected="gen.soundIndex"
-          :disabled="isBusyAdopting"
-          :count="soundCandidateCount"
+          :disabled="adopting"
           :radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
           @select="gen.setSoundIndex($event)"
         >
@@ -419,7 +401,7 @@ defineExpose({
               :name="gen.getSoundTakeName(index, defaultSoundName)"
               :file="file"
               :active="active"
-              :disabled="isBusyAdopting"
+              :disabled="adopting"
               @select="onClick"
             />
           </template>
@@ -445,22 +427,11 @@ defineExpose({
 
     <footer class="w-full flex-none flex items-center justify-end gap-4 px-6 py-5">
       <UIButton
-        v-if="!isSpeechMode && selectedLibraryAsset != null"
-        v-radar="{ name: 'use', desc: 'Click to use the selected library asset' }"
-        type="primary"
-        size="large"
-        :loading="adoptingLibraryAsset"
-        @click="adoptLibraryAsset"
-      >
-        {{ $t({ zh: '采用', en: 'Use' }) }}
-      </UIButton>
-      <UIButton
-        v-else
         v-radar="{ name: 'use', desc: 'Use the selected sound in the project' }"
         type="primary"
         size="large"
         :loading="adopting"
-        :disabled="gen.selectedFile == null"
+        :disabled="libraryAsset == null && gen.selectedFile == null"
         @click="adopt"
       >
         {{ $t({ zh: '采用', en: 'Use' }) }}

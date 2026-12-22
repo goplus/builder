@@ -187,11 +187,6 @@ export class SoundGen extends Disposable {
     return this.soundGeneratePhase.state.status === 'finished' ? this.soundGeneratePhase.state.result : []
   }
 
-  get selectedSoundFile(): File | null {
-    if (this.soundIndex == null) return null
-    return this.soundFiles[this.soundIndex] ?? null
-  }
-
   get speechFile(): File | null {
     return this.speechGeneratePhase.state.status === 'finished' ? this.speechGeneratePhase.state.result : null
   }
@@ -202,7 +197,8 @@ export class SoundGen extends Disposable {
   }
 
   get selectedFile(): File | null {
-    return this.mode === 'speech' ? this.speechFile : this.selectedSoundFile
+    if (this.mode === 'speech') return this.speechFile
+    return this.soundIndex == null ? null : this.soundFiles[this.soundIndex] ?? null
   }
 
   get hasUnsavedWork(): boolean {
@@ -258,13 +254,12 @@ export class SoundGen extends Disposable {
     }
   }
 
-  async genSounds(count = soundCandidateCount) {
+  async genSounds() {
     const trimmed = this.soundSettings.description.trim()
     if (trimmed === '') return
 
     const prevFiles = this.soundGeneratePhase.state.status === 'finished' ? this.soundGeneratePhase.state.result : null
     const prevIndex = this.soundIndex
-    const prevSnapshot = this.soundSnapshot
 
     this.soundIndex = null
     const task = this.replaceTask(this.soundGenerateTask, TaskType.GenerateSound)
@@ -287,7 +282,7 @@ export class SoundGen extends Disposable {
 
     try {
       const files = await this.soundGeneratePhase.run(async (reporter) => {
-        await task.start({ settings, n: count })
+        await task.start({ settings, n: soundCandidateCount })
         const { audioUrls } = await task.untilCompleted(reporter)
         return audioUrls.map((url) => createFileWithUniversalUrl(url))
       })
@@ -300,7 +295,6 @@ export class SoundGen extends Disposable {
       if (prevFiles != null && !(err instanceof Cancelled) && toRaw(this.soundGenerateTask) === toRaw(task)) {
         this.soundGeneratePhase.setResult(prevFiles)
         this.soundIndex = prevIndex
-        this.soundSnapshot = prevSnapshot
       }
       throw err
     }
@@ -311,7 +305,6 @@ export class SoundGen extends Disposable {
     if (trimmed === '') return
 
     const prevFile = this.speechGeneratePhase.state.status === 'finished' ? this.speechGeneratePhase.state.result : null
-    const prevSnapshot = this.speechSnapshot
 
     const task = this.replaceTask(this.speechGenerateTask, TaskType.GenerateSpeech)
     this.speechGenerateTask = task
@@ -340,7 +333,6 @@ export class SoundGen extends Disposable {
       // Preserve the previous voiceover track when a regeneration attempt fails transiently.
       if (prevFile != null && !(err instanceof Cancelled) && toRaw(this.speechGenerateTask) === toRaw(task)) {
         this.speechGeneratePhase.setResult(prevFile)
-        this.speechSnapshot = prevSnapshot
       }
       throw err
     }

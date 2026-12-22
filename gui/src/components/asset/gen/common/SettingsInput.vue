@@ -31,15 +31,11 @@ const props = withDefaults(
   defineProps<{
     description: string
     /**
-     * Placeholder adopted as `description` on first focus. Must be a non-empty string
-     * to take effect, and applies only while `description` is empty. Until adopted,
-     * it is shown as the textarea placeholder, taking precedence over `placeholder`.
+     * If `descriptionPlaceholder` is provided and `description` is empty,
+     * `description` will be synchronized with the placeholder value on the first focus.
      */
     descriptionPlaceholder?: string | null
-    /**
-     * Plain textarea placeholder shown without auto-adopting on focus.
-     * Applies only while `descriptionPlaceholder` is absent, empty, or already adopted.
-     */
+    /** Plain textarea placeholder, used when there is no `descriptionPlaceholder` to adopt. */
     placeholder?: string | null
     /** Whether to show the inline "Enrich details" action when focused. */
     enrichable?: boolean
@@ -75,13 +71,8 @@ const onInput = (e: InputEvent) => {
 const adopted = ref(false)
 function onFocus() {
   focus.value = true
-  if (
-    !adopted.value &&
-    props.description === '' &&
-    props.descriptionPlaceholder != null &&
-    props.descriptionPlaceholder.length > 0
-  ) {
-    emit('update:description', props.descriptionPlaceholder)
+  if (!adopted.value && props.description === '') {
+    emit('update:description', props.descriptionPlaceholder ?? '')
     adopted.value = true
   }
 }

@@ -14,15 +14,9 @@ import {
   type SpeechVoiceCategory
 } from './options'
 
-const props = withDefaults(
-  defineProps<{
-    voice: SpeechVoice
-    disabled?: boolean
-  }>(),
-  {
-    disabled: false
-  }
-)
+const props = defineProps<{
+  voice: SpeechVoice
+}>()
 
 const emit = defineEmits<{
   'update:voice': [SpeechVoice]
@@ -31,13 +25,11 @@ const emit = defineEmits<{
 const i18n = useI18n()
 
 const settingsInputCtx = inject(settingsInputCtxKey, null)
-const effectiveDisabled = computed(
-  () => props.disabled || (settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
-)
+const disabled = computed(() => settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
 const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
 
 const dropdownVisible = ref(false)
-watch(effectiveDisabled, (disabled) => {
+watch(disabled, (disabled) => {
   if (disabled) dropdownVisible.value = false
 })
 
@@ -81,7 +73,7 @@ function handleSelectVoice(voiceId: SpeechVoice) {
     class="rounded-lg"
     trigger="click"
     placement="bottom-start"
-    :disabled="effectiveDisabled"
+    :disabled="disabled"
   >
     <template #trigger>
       <button
@@ -91,7 +83,7 @@ function handleSelectVoice(voiceId: SpeechVoice) {
         }"
         type="button"
         class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
-        :disabled="effectiveDisabled"
+        :disabled="disabled"
       >
         <span class="inline-flex items-center whitespace-nowrap">
           <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{

@@ -31,12 +31,10 @@ const props = withDefaults(
     state: PhaseState<File[]>
     selected: number | null
     disabled?: boolean
-    count?: number
     radar?: RadarNodeMeta
   }>(),
   {
     disabled: false,
-    count: 4,
     radar: () => ({ name: 'image-selector', desc: 'Selector for choosing from generated images' })
   }
 )
@@ -71,7 +69,7 @@ function handleSelect(index: number) {
   <div v-if="state.status !== 'initial'" ref="wrapperRef" v-radar="radar" class="flex flex-col items-center gap-3">
     <ul class="m-0 list-none flex flex-nowrap items-center content-center justify-center gap-2 p-0">
       <template v-if="state.status === 'running'">
-        <template v-for="idx in count" :key="idx">
+        <template v-for="idx in 4" :key="idx">
           <slot name="loading-item" :index="idx - 1"></slot>
         </template>
       </template>
