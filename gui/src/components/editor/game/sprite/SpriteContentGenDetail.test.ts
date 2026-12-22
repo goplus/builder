@@ -181,7 +181,7 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
   })
 
   it.each([
-    ['the user chooses Apply muted', clip, 1],
+    ['the user chooses Apply without sound', clip, 1],
     ['there is nothing to hear', null, 0]
   ])('applies without creating a sound when %s', async (_, extracted, dialogs) => {
     extractAudioClip.mockResolvedValue(extracted)
