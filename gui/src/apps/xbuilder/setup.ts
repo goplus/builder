@@ -2,17 +2,27 @@ import type { App as VueApp } from 'vue'
 import type { Router } from 'vue-router'
 import * as sb2xbp from '@xgo-pkgs/sb2xbp'
 
+import { client } from '@/apis/common'
+import { accountOAuthClientForXBuilder } from '@/apis/account/oauth'
 import { convertWithManifest } from '@/apis/project-conversion'
-import { configureFullApp } from '@/setup'
+import { cloudHelpers } from '@/models/common/cloud'
+import { initSignedIn } from '@/stores/user'
+import { configureApp, setup } from '@/setup'
 import { provideDisableAIGC } from '@/components/asset/preprocessing/config'
 import { provideCommunityConfig } from '@/components/community/config'
+import { provideProjectConfig } from '@/components/project/game/config'
 
 import * as env from './env'
-import { configureXBuilderBaseApp, setupXBuilderBase } from './setup-base'
 
 export function setupXBuilder() {
-  setupXBuilderBase()
+  client.setBaseUrl(env.apiBaseUrl)
+  accountOAuthClientForXBuilder.setBaseUrl(env.apiBaseUrl + '/account')
+  cloudHelpers.setConfig({
+    baseUrl: env.usercontentBaseUrl,
+    bucket: env.usercontentBucket
+  })
   sb2xbp.setup({ convertWithManifest })
+  setup()
 }
 
 export function configureXBuilderApp(app: VueApp, router?: Router) {
@@ -21,6 +31,8 @@ export function configureXBuilderApp(app: VueApp, router?: Router) {
     showTutorialsEntry: env.showTutorialsEntry
   })
   provideDisableAIGC(app, env.disableAIGC)
-  configureXBuilderBaseApp(app, router)
-  configureFullApp(app)
+  provideProjectConfig(app, { defaultFontPreferences: env.defaultFontPreferences })
+  configureApp(app, router, env)
+  const signedIn = initSignedIn(app, { oauthClientId: env.accountOAuthClientId })
+  client.setTokenProvider(() => signedIn.ensureAccessToken())
 }

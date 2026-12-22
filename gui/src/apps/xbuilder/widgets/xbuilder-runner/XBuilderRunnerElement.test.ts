@@ -66,7 +66,8 @@ describe('XBuilderRunnerElement', () => {
     expect(url.searchParams.get('parentOrigin')).toBe(location.origin)
     expect(getIframe(el).allow).toContain('autoplay')
     expect(el.state).toEqual({ type: 'loading' })
-    expect(states).toEqual([{ type: 'loading' }])
+    // The initial state is `loading`, so inserting the element does not fire `statechange`.
+    expect(states).toEqual([])
   })
 
   it('reflects frame state and ignores untrusted messages', () => {
@@ -76,7 +77,33 @@ describe('XBuilderRunnerElement', () => {
     receive({ type: 'state', state: { type: 'idle' } }, { source: window })
     receive({ type: 'state', state: { type: 'running' } })
     expect(el.state).toEqual({ type: 'running' })
-    expect(states).toEqual([{ type: 'loading' }, { type: 'running' }])
+    expect(states).toEqual([{ type: 'running' }])
+  })
+
+  it('fires statechange only when the state changes', () => {
+    const { el, states } = mount()
+    const { receive } = spyFrame(el)
+    const error = { message: { en: 'Failed', zh: '失败' }, detail: 'boom' }
+    for (const state of [
+      { type: 'loading' },
+      { type: 'idle' },
+      { type: 'idle' },
+      { type: 'starting', progress: 0.5 },
+      { type: 'starting', progress: 0.5 },
+      { type: 'starting', progress: 0.8 },
+      { type: 'failed', error },
+      { type: 'failed', error: { ...error, message: { ...error.message } } },
+      { type: 'failed', error: { ...error, detail: 'other' } }
+    ] as const) {
+      receive({ type: 'state', state })
+    }
+    expect(states).toEqual([
+      { type: 'idle' },
+      { type: 'starting', progress: 0.5 },
+      { type: 'starting', progress: 0.8 },
+      { type: 'failed', error },
+      { type: 'failed', error: { ...error, detail: 'other' } }
+    ])
   })
 
   it('sends commands after the frame is ready', async () => {

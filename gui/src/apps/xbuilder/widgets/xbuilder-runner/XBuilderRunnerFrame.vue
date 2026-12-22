@@ -47,7 +47,7 @@ import {
   type Config
 } from '@/components/ui'
 import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
-import { getUIConfig } from '@/setup/i18n'
+import { getUIConfig } from '@/setup'
 import { connectFrameBridge, toRunnerError } from './frame-bridge'
 import type { XBuilderRunnerCommand, XBuilderRunnerState } from './protocol'
 
@@ -166,11 +166,7 @@ const bridge =
   props.parentOrigin == null
     ? null
     : connectFrameBridge(window, props.parentOrigin, handleCommand, (visible) => (controls.value = visible))
-// `state` may be recomputed with an equal value, so compare serialized states to avoid duplicate events.
-watch(
-  () => JSON.stringify(state.value),
-  () => bridge?.postState(state.value),
-  { immediate: true }
-)
+// `state` may be recomputed with an equal value. The element ignores such repeats.
+watch(state, (s) => bridge?.postState(s), { immediate: true })
 onBeforeUnmount(() => bridge?.dispose())
 </script>

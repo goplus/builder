@@ -1,5 +1,6 @@
 import {
   frameQuery,
+  isSameState,
   unwrapMessage,
   wrapMessage,
   type FrameMessage,
@@ -130,7 +131,8 @@ class Session {
  *
  * The project runs in a frame hosted on the XBuilder origin, so the element works on any page.
  * Use `run()`, `stop()` and `rerun()` to control playback, and listen to `statechange` events
- * (with `XBuilderRunnerState` as `detail`) to follow it. Set the `controls` attribute to show
+ * (with `XBuilderRunnerState` as `detail`) to follow it. The event fires only when the state changes,
+ * so read `state` for the current state, which starts as `loading`. Set the `controls` attribute to show
  * built-in playback controls.
  */
 export class XBuilderRunnerElement extends HTMLElement {
@@ -202,6 +204,7 @@ export class XBuilderRunnerElement extends HTMLElement {
   }
 
   private setState(state: XBuilderRunnerState) {
+    if (isSameState(this._state, state)) return
     this._state = state
     this.dispatchEvent(new CustomEvent('statechange', { detail: state }))
   }

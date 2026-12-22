@@ -32,6 +32,19 @@ export type XBuilderRunnerState =
   | { type: 'exited' }
   | { type: 'failed'; error: XBuilderRunnerError }
 
+export function isSameState(a: XBuilderRunnerState, b: XBuilderRunnerState) {
+  if (a.type !== b.type) return false
+  if (a.type === 'starting' && b.type === 'starting') return a.progress === b.progress
+  if (a.type === 'failed' && b.type === 'failed') {
+    return (
+      a.error.detail === b.error.detail &&
+      a.error.message.en === b.error.message.en &&
+      a.error.message.zh === b.error.message.zh
+    )
+  }
+  return true
+}
+
 export type XBuilderRunnerCommand = 'run' | 'stop' | 'rerun'
 
 export type ParentMessage =
