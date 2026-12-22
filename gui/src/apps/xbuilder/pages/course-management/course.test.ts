@@ -221,7 +221,7 @@ describe('course management course page', () => {
     const { wrapper } = await mountCoursePage()
     const item = document.querySelector('[aria-label^="Lesson item"]')!
     await click(item.querySelector('.corner-menu')!)
-    await click(getByText('.ui-menu-item', 'Duplicate'))
+    await click(getByText('.ui-menu-item', 'Duplicate...'))
     await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
     expect(getInput('Project name').element.value).toBe('first-flight2')
     expect(getInput('Title').element.value).toBe('First flight3')

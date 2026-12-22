@@ -39,7 +39,7 @@ const emit = defineEmits<{
     <UIMenu>
       <UIMenuGroup>
         <UIMenuItem @click="emit('edit')">{{ $t({ en: 'Edit lesson', zh: '编辑这节课' }) }}</UIMenuItem>
-        <UIMenuItem @click="emit('duplicate')">{{ $t({ en: 'Duplicate', zh: '复制' }) }}</UIMenuItem>
+        <UIMenuItem @click="emit('duplicate')">{{ $t({ en: 'Duplicate...', zh: '复制...' }) }}</UIMenuItem>
       </UIMenuGroup>
 
       <UIMenuGroup v-if="canSplit || moveTargets.length > 0">

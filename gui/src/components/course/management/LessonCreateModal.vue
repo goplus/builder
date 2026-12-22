@@ -162,7 +162,7 @@ function submitIfIdle() {
 
 <template>
   <UIFormDialog
-    :radar="{ name: 'lesson-create-modal', desc: 'Create a lesson project' }"
+    :radar="{ name: 'lesson-create-modal', desc: source ? 'Duplicate a lesson project' : 'Create a lesson project' }"
     :visible="visible"
     :title="$t(source ? { en: 'Duplicate lesson', zh: '复制这节课' } : { en: 'Create lesson', zh: '新建一课' })"
     class="w-120 max-w-[calc(100vw-2rem)]"

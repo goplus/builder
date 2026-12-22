@@ -25,6 +25,8 @@ type LessonPosition =
       afterLesson: string
     }
 
+class MissingLessonPosition extends DefaultException {}
+
 /**
  * One attempt at creating a lesson, kept across retries. Once the project exists, running again only retries
  * adding it, so a failed add followed by another "Create" does not leave a second project behind. Giving up deletes a
@@ -58,7 +60,13 @@ export class LessonCreation {
       this.added = true
       return { project, course }
     } catch (cause) {
-      if (cause instanceof DefaultException) throw cause
+      if (cause instanceof MissingLessonPosition) {
+        const reason = cause.userMessage
+        throw new DefaultException({
+          en: `the project was created but could not be added because ${reason.en}. Click "Cancel" to discard it, then start again from the course page`,
+          zh: `项目已创建，但${reason.zh}，无法加入课程。请点击“取消”删除该项目，再从课程页面重新操作`
+        })
+      }
       capture(cause, 'failed to add a lesson to its course')
       throw new DefaultException({
         en: `"${project.displayName}" was created, but adding it to the course failed. Click "Create" again to retry adding it; no second lesson will be created.`,
@@ -84,8 +92,11 @@ export class LessonCreation {
 }
 
 /**
- * Read the course just before writing so a copy follows its source even if it moved to another unit.
- * A concurrent edit between read and write still requires server-side coordination.
+ * Append at the end of the course or a specified unit, or insert immediately after another lesson.
+ * Read the latest course to follow a moved lesson. If a previous write succeeded but its response was
+ * lost, return the course without adding the lesson again.
+ *
+ * @throws {MissingLessonPosition} If the specified unit or source lesson is no longer in the course.
  */
 export async function insertLessonIntoCourse(
   courseID: string,
@@ -104,14 +115,17 @@ export async function insertLessonIntoCourse(
   } else if ('unit' in position) {
     unit = current.units.find((u) => u.id === position.unit)
     if (unit == null) {
-      throw new DefaultException({ en: 'The selected unit no longer exists.', zh: '指定的单元已不存在。' })
+      throw new MissingLessonPosition({ en: 'the selected unit no longer exists', zh: '指定的单元已不存在' })
     }
     index = unit.lessons.length
   } else {
     unit = current.units.find((u) => u.lessons.includes(position.afterLesson))
     const sourceIndex = (unit ?? current).lessons.indexOf(position.afterLesson)
     if (sourceIndex < 0 || (current.units.length > 0 && unit == null)) {
-      throw new DefaultException({ en: 'The original lesson is no longer in this course.', zh: '原课已不在该课程中。' })
+      throw new MissingLessonPosition({
+        en: 'the original lesson is no longer in this course',
+        zh: '原课已不在该课程中'
+      })
     }
     index = sourceIndex + 1
   }

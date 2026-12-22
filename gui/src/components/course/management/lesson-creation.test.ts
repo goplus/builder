@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { DefaultException } from '@/utils/exception'
 import { ProjectType, Visibility, type AddProjectParams } from '@/apis/project'
 import type { Course } from '@/apis/course'
 import { insertLessonIntoCourse, LessonCreation } from './lesson-creation'
@@ -63,7 +64,13 @@ describe('duplicate lesson', () => {
 
   it('does not append elsewhere when the source is gone', async () => {
     const creation = new LessonCreation('39', updateCourse, { afterLesson: 'curator/gone' })
-    await expect(creation.run(async () => params)).rejects.toThrow('no longer')
+    await expect(creation.run(async () => params)).rejects.toMatchObject({
+      userMessage: {
+        en: expect.stringMatching(/^the project was created.*original lesson.*Cancel/),
+        zh: expect.stringMatching(/项目已创建.*原课.*取消/)
+      }
+    })
+    expect(deleteProject).not.toHaveBeenCalled()
     expect(updateCourse).not.toHaveBeenCalled()
     await creation.abandon()
     expect(deleteProject).toHaveBeenCalledWith('curator', 'lesson')
@@ -85,7 +92,7 @@ describe('LessonCreation', () => {
   it('does not create a second lesson when only adding it to the course failed', async () => {
     const creation = new LessonCreation('39', updateCourse)
     const getParams = vi.fn(async () => params)
-    updateCourse.mockRejectedValueOnce(new Error('network'))
+    updateCourse.mockRejectedValueOnce(new DefaultException({ en: 'network error', zh: '网络错误' }))
 
     // The lesson exists by now, and the author is told so rather than that creating it failed.
     await expect(creation.run(getParams)).rejects.toMatchObject({
@@ -158,7 +165,13 @@ describe('insertLessonIntoCourse', () => {
 
   it('rejects a specified unit when the course no longer has units', async () => {
     const creation = new LessonCreation('39', updateCourse, { unit: 'deleted-unit' })
-    await expect(creation.run(async () => params)).rejects.toThrow('selected unit')
+    await expect(creation.run(async () => params)).rejects.toMatchObject({
+      userMessage: {
+        en: expect.stringMatching(/^the project was created.*selected unit.*Cancel/),
+        zh: expect.stringMatching(/项目已创建.*指定的单元.*取消/)
+      }
+    })
+    expect(deleteProject).not.toHaveBeenCalled()
     expect(updateCourse).not.toHaveBeenCalled()
     await creation.abandon()
     expect(deleteProject).toHaveBeenCalledWith('curator', 'lesson')
