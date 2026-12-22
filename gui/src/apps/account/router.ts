@@ -2,6 +2,10 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
 const routes: Array<RouteRecordRaw> = [
   {
+    path: '/prototype',
+    component: () => import('./pages/prototype.vue')
+  },
+  {
     path: '/',
     component: () => import('./pages/home.vue')
   },
