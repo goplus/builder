@@ -2,7 +2,7 @@
  * The frontend half of the Tutorial Class Framework.
  *
  * Together with the Go package in this directory it forms one complete
- * framework unit: the Go half turns a Course author's calls into capability
+ * framework unit: the Go half turns a Lesson author's calls into capability
  * names plus JSON requests, and this file connects those names to the typed
  * methods of the host, the Tutorial module. The wire names and request fields
  * are the framework's internal contract, both ends evolve inside this
@@ -29,14 +29,14 @@ export type SpotlightOptions = {
 };
 
 /**
- * Every capability the host provides to a Course program, assembled and
+ * Every capability the host provides to a Lesson program, assembled and
  * implemented by the Tutorial module. It is organized along the author-side
- * API tree (course / editor / copilot / spotlight); for the semantics of each
+ * API tree (lesson / editor / copilot / spotlight); for the semantics of each
  * one, when it resolves and how it fails, see
  * docs/develop/tutorial-v2/module_TutorialFramework.ts.
  */
 export interface TutorialFrameworkHost {
-  /** Internal startup handshake; not exposed to Course authors. */
+  /** Internal startup handshake; not exposed to Lesson authors. */
   lifecycle: {
     /** Waits until Host capabilities are usable before triggering onStart. */
     waitForHostReady(): Promise<void>;
@@ -44,10 +44,10 @@ export interface TutorialFrameworkHost {
      * The Host applies initial configuration effects before acknowledging startup. */
     started(): Promise<void>;
   };
-  course: {
+  lesson: {
     /** One dialog with Next between pages; buttonText applies to the last page.
      * A null buttonText uses the Host's default button text.
-     * Actions only resume the Course program. */
+     * Actions only resume the Lesson program. */
     showPrelude(messages: string[], buttonText: string | null): Promise<void>;
     showMessage(message: string, buttonText: string | null): Promise<void>;
     showVideo(videoName: string, buttonText: string | null): Promise<void>;
@@ -111,7 +111,7 @@ type SpotlightRevealRequest = {
  * promise is awaited by the executor before it answers Go, and a synchronous
  * one answers immediately, so no asynchrony is handled here. The Go half
  * materializes spotlight reveal's defaults, so the options arriving here are
- * always complete and the host need not know what a Course's defaults are.
+ * always complete and the host need not know what a Lesson's defaults are.
  */
 export function createTutorialFramework(
   host: TutorialFrameworkHost,
@@ -121,24 +121,24 @@ export function createTutorialFramework(
     capabilities: {
       lifecycle_waitForHostReady: () => host.lifecycle.waitForHostReady(),
       lifecycle_started: () => host.lifecycle.started(),
-      course_showPrelude: (request) =>
-        host.course.showPrelude(
+      lesson_showPrelude: (request) =>
+        host.lesson.showPrelude(
           (request as PreludeRequest).messages,
           (request as PreludeRequest).buttonText,
         ),
-      course_showMessage: (request) =>
-        host.course.showMessage(
+      lesson_showMessage: (request) =>
+        host.lesson.showMessage(
           (request as MessageRequest).content,
           (request as MessageRequest).buttonText,
         ),
-      course_showVideo: (request) =>
-        host.course.showVideo(
+      lesson_showVideo: (request) =>
+        host.lesson.showVideo(
           (request as VideoRequest).videoName,
           (request as VideoRequest).buttonText,
         ),
-      course_complete: () => host.course.complete(),
-      course_completeWith: (request) =>
-        host.course.completeWith((request as ContentRequest).content),
+      lesson_complete: () => host.lesson.complete(),
+      lesson_completeWith: (request) =>
+        host.lesson.completeWith((request as ContentRequest).content),
       editor_codeEditor_filterAPIs: (request) =>
         host.editor.codeEditor.filterAPIs((request as FilterAPIsRequest).apis),
       editor_codeEditor_formatWorkspace: () =>

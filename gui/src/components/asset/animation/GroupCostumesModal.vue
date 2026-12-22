@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'group-costumes-modal', desc: 'Modal for grouping costumes as animation' }"
     style="width: 1034px"
     :visible="visible"
@@ -54,11 +54,11 @@
         {{ $t({ en: 'Add animation', zh: '添加动画' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 <script setup lang="ts">
 import { ref, reactive, computed } from 'vue'
-import { UIButton, UICheckbox, UIEmpty, UIFormModal } from '@/components/ui'
+import { UIButton, UICheckbox, UIEmpty, UIFormDialog } from '@/components/ui'
 import type { Costume } from '@/models/game/costume'
 import type { Sprite } from '@/models/game/sprite'
 import { defaultFps } from '@/models/game/animation'

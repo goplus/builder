@@ -14,17 +14,17 @@ import (
 	"github.com/goplus/builder/tools/xgoexec"
 )
 
-// courseSource is a Course program that exercises every author-facing API.
+// lessonSource is a Lesson program that exercises every author-facing API.
 //
 // It guards two things at once:
-//  1. that the classfile binding still works — whether Course code can reach
+//  1. that the classfile binding still works — whether Lesson code can reach
 //     the framework the way XGo spells it (capitalized fields, lower-cased
 //     methods, the onXxx event form, SpotlightOptions literals and so on);
 //  2. that the qexp export was regenerated — a newly added type such as
 //     SpotlightOptions missing from ixgo's registry makes compiling or
 //     preparing this fail. The second one is especially easy to miss, since
 //     it otherwise only surfaces at run time.
-const courseSource = `
+const lessonSource = `
 type Feedback struct {
 	Praise string
 	Score  int
@@ -90,7 +90,8 @@ Editor.Runtime.onLog log => {
 }
 `
 
-// buildCourse compiles a Course program through the real runtime pipeline:
+// xbuilder-courses/scripts/check_programs.py calls this helper by name.
+// buildCourse compiles a Lesson program through the real runtime pipeline:
 // register the classfile project, preload the standard packages, compile with
 // xgobuild, load with ixgo.
 //
@@ -98,7 +99,7 @@ Editor.Runtime.onLog log => {
 // would call capabilities, and the capability bridge exists only under
 // js/wasm. Run-time behavior is covered by tools/tutorial's unit tests against
 // a fake host.
-func buildCourse(t *testing.T, courseSource []byte) {
+func buildCourse(t *testing.T, lessonSource []byte) {
 	t.Helper()
 
 	if err := (tutorialFramework{}).Register(); err != nil {
@@ -112,55 +113,52 @@ func buildCourse(t *testing.T, courseSource []byte) {
 		}
 	}
 
-	files := xgoexec.MapFS{"main_course.gox": courseSource}
+	files := xgoexec.MapFS{"main_lesson.gox": lessonSource}
 	source, err := xgobuild.BuildFSDir(ctx, files, ".")
 	if err != nil {
-		t.Fatalf("build course: %v", err)
+		t.Fatalf("build lesson: %v", err)
 	}
 
 	pkg, err := ctx.LoadFile("main.go", source)
 	if err != nil {
-		t.Fatalf("load course: %v", err)
+		t.Fatalf("load lesson: %v", err)
 	}
 	if _, err := ctx.NewInterp(pkg); err != nil {
-		t.Fatalf("prepare course for execution: %v", err)
+		t.Fatalf("prepare lesson for execution: %v", err)
 	}
 }
 
-func TestTutorialCourseBuilds(t *testing.T) {
-	buildCourse(t, []byte(courseSource))
+func TestTutorialLessonBuilds(t *testing.T) {
+	buildCourse(t, []byte(lessonSource))
 }
 
-// TestExampleCoursesBuild compiles every example Course under docs, keeping
-// the documented examples in step with the framework implementation. The first
-// example used to be written entirely by hand and never compiled, and sat for a
-// long time with a syntax error in it — a paren-less command call cannot be
-// used as an expression. This test stops that happening again.
-func TestExampleCoursesBuild(t *testing.T) {
-	courses, err := filepath.Glob("../../docs/develop/tutorial-v2/example-tutorial-course*/main_course.gox")
+// The original examples use main_course.gox. Compile their source as
+// main_lesson.gox, just as we do for lessons imported from V3 archives.
+func TestExampleLessonsBuild(t *testing.T) {
+	lessons, err := filepath.Glob("../../docs/develop/tutorial-v2/example-tutorial-course*/main_course.gox")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(courses) < 2 {
-		t.Fatalf("expected the example courses under docs, found %v", courses)
+	if len(lessons) < 2 {
+		t.Fatalf("expected the example lessons under docs, found %v", lessons)
 	}
-	for _, path := range courses {
+	for _, path := range lessons {
 		t.Run(filepath.Base(filepath.Dir(path)), func(t *testing.T) {
 			source, err := os.ReadFile(path)
 			if err != nil {
-				t.Fatalf("read example course: %v", err)
+				t.Fatalf("read example lesson: %v", err)
 			}
 			buildCourse(t, source)
 		})
 	}
 }
 
-// TestGuideCoursesBuild compiles every ```go block of the course-author guide,
-// the tutorial-course skill in tools/tutorial/skills, as a complete Course, so
+// TestGuideLessonsBuild compiles every ```go block of the lesson-author guide,
+// the tutorial-lesson skill in tools/tutorial/skills, as a complete Lesson, so
 // that the snippets a reader copies keep compiling as the framework evolves. A
 // deliberate fragment belongs in a ```text fence, which this test ignores.
-func TestGuideCoursesBuild(t *testing.T) {
-	const dir = "../tutorial/skills/tutorial-course"
+func TestGuideLessonsBuild(t *testing.T) {
+	const dir = "../tutorial/skills/tutorial-lesson"
 	var files []string
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
 		if err == nil && !entry.IsDir() && filepath.Ext(path) == ".md" {

@@ -98,7 +98,7 @@ vi.mock('@/components/ui', async (importOriginal) => {
   })
   return {
     ...actual,
-    UIModal: defineComponent({
+    UIModalDialog: defineComponent({
       props: { visible: Boolean },
       emits: ['update:visible'],
       setup(props, { slots }) {

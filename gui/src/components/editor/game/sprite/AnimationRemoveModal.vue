@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'animation-remove-modal', desc: 'Modal for removing animations' }"
     style="width: 560px"
     :title="$t({ en: 'Remove animation', zh: '删除动画' })"
@@ -40,10 +40,10 @@
         {{ $t({ en: 'Confirm', zh: '确认' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 <script setup lang="ts">
-import { UIButton, UICheckbox, UIFormModal } from '@/components/ui'
+import { UIButton, UICheckbox, UIFormDialog } from '@/components/ui'
 import type { Animation } from '@/models/game/animation'
 import type { GameProject } from '@/models/game/project'
 import { useEditorCtx } from '../EditorContextProvider.vue'

@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'sound-recorder-modal', desc: 'Modal for recording sounds' }"
     :visible="visible"
     :title="$t({ en: 'Record Sound', zh: '录制声音' })"
@@ -7,7 +7,7 @@
     @update:visible="handleFormModalVisibleUpdate"
   >
     <SoundRecorder :project="project" @saved="handleSaved" @record-started="recordStarted = true" />
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue'
@@ -15,7 +15,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { Sound } from '@/models/game/sound'
 import type { GameProject } from '@/models/game/project'
-import { UIFormModal, useConfirmDialog } from '@/components/ui'
+import { UIFormDialog, useConfirmDialog } from '@/components/ui'
 import SoundRecorder from './SoundRecorder.vue'
 
 const recordStarted = ref(false)

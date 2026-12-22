@@ -3,7 +3,7 @@
 import { computed, defineComponent, h, ref, watch } from 'vue'
 import { diffLines } from 'diff'
 import { getCleanupSignal } from '@/utils/disposable'
-import { UIButton, UIFormModal } from '@/components/ui'
+import { UIButton, UIFormDialog } from '@/components/ui'
 import CodeView from '@/components/common/CodeView.vue'
 
 export type DiffResource = {
@@ -285,7 +285,7 @@ const DiffResourceItem = defineComponent({
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{
       name: 'release-diff-modal',
       desc: 'Modal for previewing code differences between a release and the current project'
@@ -357,7 +357,7 @@ const DiffResourceItem = defineComponent({
         {{ $t({ en: 'Restore project from this release', zh: '用此版本恢复项目' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 
 <style scoped>

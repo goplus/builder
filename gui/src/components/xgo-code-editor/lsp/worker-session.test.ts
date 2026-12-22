@@ -40,8 +40,8 @@ it('handles messages immediately after initialization and reuses the configurati
   vi.resetModules()
   await import('./worker')
 
-  const classFrameworkConfig = 'project _course.gox Course example.com/tutorial\n'
-  const files: Files = { 'main_course.gox': { content: new TextEncoder().encode('onStart => {}'), modTime: 1 } }
+  const classFrameworkConfig = 'project _lesson.gox Lesson example.com/tutorial\n'
+  const files: Files = { 'main_lesson.gox': { content: new TextEncoder().encode('onStart => {}'), modTime: 1 } }
   const message = { jsonrpc: '2.0' as const, id: 1, method: 'initialize', params: {} }
   const supportedDirectImports = ['fmt']
   send({ type: 'initialize', classFrameworkConfig, supportedDirectImports })

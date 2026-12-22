@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIForm, UIFormItem, UITextInput, UIButton, UIFormModal, useForm } from '@/components/ui'
+import { UIForm, UIFormItem, UITextInput, UIButton, UIFormDialog, useForm } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { type AssetData, AssetType, updateAsset } from '@/apis/asset'
@@ -37,7 +37,7 @@ const handleSubmit = useMessageHandle(
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'asset-edit-modal', desc: 'Modal for editing asset in the library' }"
     :title="$t({ en: 'Update asset library', zh: '更新素材' })"
     :visible="visible"
@@ -78,5 +78,5 @@ const handleSubmit = useMessageHandle(
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

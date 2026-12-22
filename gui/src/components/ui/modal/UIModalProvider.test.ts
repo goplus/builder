@@ -2,9 +2,8 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, onUnmounted, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
-import { useProvideLastClickEvent } from '../utils'
-import { provideLayerStack } from '../utils/layer-stack'
-import UIModal from './UIModal.vue'
+import UIConfigProvider from '../UIConfigProvider.vue'
+import UIModalDialog from './UIModalDialog.vue'
 import UIModalProvider, { useModal, useModalEvents } from './UIModalProvider.vue'
 
 async function flushModalProvider() {
@@ -26,16 +25,11 @@ async function clickByTestId(testId: string) {
 const mountedWrappers: VueWrapper[] = []
 
 function mountWithModalProvider(component: ReturnType<typeof defineComponent>) {
-  const wrapper = mount(
-    defineComponent({
-      setup() {
-        provideLayerStack()
-        useProvideLastClickEvent()
-        return () => h(component)
-      }
-    }),
-    { attachTo: document.body, global: { directives: { radar: () => null } } }
-  )
+  const wrapper = mount(UIConfigProvider, {
+    slots: { default: component },
+    attachTo: document.body,
+    global: { directives: { radar: () => null } }
+  })
   mountedWrappers.push(wrapper)
   return wrapper
 }
@@ -68,7 +62,7 @@ const ProgrammaticModal = defineComponent({
   setup(props, { emit }) {
     return () =>
       h(
-        UIModal,
+        UIModalDialog,
         {
           visible: props.visible,
           'data-test-id': props.label,
@@ -252,7 +246,7 @@ describe('UIModalProvider', () => {
           openModal = useModal(ProgrammaticModal as any)
           return () =>
             directVisible.value
-              ? h(UIModal, {
+              ? h(UIModalDialog, {
                   visible: true,
                   'data-test-id': 'direct',
                   'onUpdate:visible': () => (directVisible.value = false)
@@ -277,6 +271,9 @@ describe('UIModalProvider', () => {
         directVisible.value = true
       }
       await flushModalProvider()
+      const dialogs = wrapper.element.querySelectorAll('[role="dialog"]')
+      expect(Array.from(dialogs)).toEqual([getByTestId('alpha'), getByTestId(betaResult != null ? 'beta' : 'direct')])
+      if (betaResult != null) expect(document.activeElement).toBe(getByTestId('beta-resolve'))
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await flushModalProvider()
 

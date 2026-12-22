@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Course management: the author's course series, then the courses of one series. Each course belongs to exactly one
- * series, so courses are only reached, created and ordered through their series.
+ * Course management: the author's courses, then the lessons of one course. Each lesson belongs to exactly one
+ * course, so lessons are only reached, created and ordered through their course.
  */
 import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
@@ -53,8 +53,8 @@ watch(
         </template>
       </UIError>
       <CenteredWrapper v-else class="py-8">
-        <!-- A series page holds edits of its series not yet written, so another series gets a page of its own. -->
-        <RouterView :key="String(route.params.courseSeriesIdInput ?? '')" />
+        <!-- A course page holds edits of its course not yet written, so another course gets a page of its own. -->
+        <RouterView :key="String(route.params.courseIdInput ?? '')" />
       </CenteredWrapper>
     </main>
   </div>

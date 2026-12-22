@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CSSProperties } from 'vue'
-import { UIButton, UIFormModal } from '@/components/ui'
+import { UIButton, UIFormDialog } from '@/components/ui'
 import type { LocaleMessage } from '@/utils/i18n'
 import type { RadarNodeMeta } from '@/utils/radar'
 
@@ -31,7 +31,7 @@ function handleCancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="props.radar"
     :title="$t(props.title)"
     :style="props.modalStyle"
@@ -59,5 +59,5 @@ function handleCancel() {
         {{ $t(props.confirmText) }}
       </UIButton>
     </footer>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

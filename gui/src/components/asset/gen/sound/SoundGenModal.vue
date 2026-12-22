@@ -6,7 +6,7 @@ import { stopCurrentPlayer } from '@/utils/player-registry'
 import { useWatchResult } from '@/utils/utils'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
-import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { initSoundGen } from '../modal'
 import SoundGenComp from './SoundGen.vue'
 
@@ -52,7 +52,7 @@ const handleModalClose = useMessageHandle(
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     :radar="{ name: 'sound-generation-modal', desc: 'Modal for generating sounds and character voiceovers' }"
@@ -75,5 +75,5 @@ const handleModalClose = useMessageHandle(
       library-search-enabled
       @resolved="emit('resolved', $event)"
     />
-  </UIModal>
+  </UIModalDialog>
 </template>

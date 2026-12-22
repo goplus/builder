@@ -79,12 +79,12 @@ type EmitParamsToEmits<Params> = Params extends [infer Event, ...infer Args]
 /** Convert an Emit function type to an emits object type. Inverse operation of `EmitFn`. */
 type EmitFnToEmitsObject<T> = Prettify<UnionToIntersection<EmitParamsToEmits<OverloadedParameters<T>>>>
 
-/** Vue Component type with given props type & emits type */
-export type ComponentDefinition<Props, Emits> = {
+/** Vue component type with given props, emits, and exposed members. */
+export type ComponentDefinition<Props, Emits, Exposed = {}> = {
   new (): {
     $props: Props
     $emit: EmitFn<Emits>
-  }
+  } & Exposed
 }
 
 type ShortEmitsToProps<Emits extends Record<string, any>> = {

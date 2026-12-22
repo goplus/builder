@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UICardHeader, UIModal, UIModalClose } from '@/components/ui'
+import { UICardHeader, UIModalDialog, UIModalClose } from '@/components/ui'
 
 defineProps<{
   visible: boolean
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="large"
     class="w-[min(1040px,calc(100vw-2rem))]"
@@ -37,5 +37,5 @@ const emit = defineEmits<{
         />
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
