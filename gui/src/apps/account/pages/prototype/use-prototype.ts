@@ -180,6 +180,18 @@ export function usePrototype() {
     return state.environment === 'wechat' && name === 'google'
   }
   function startProvider(name: ProviderName) {
+    state.generation += 1
+    state.code = ['VFKQ WXRP', 'HKMT JNPS', 'BRYN KWXT'][state.generation % 3]
+    state.copied = false
+    state.copyFailed = false
+    state.attemptsRemaining = 3
+    state.localAttempt = false
+    state.attempt = 'pending'
+    state.assistant = null
+    state.role = 'origin'
+    state.enteredCode = ''
+    state.codeError = ''
+    state.lostCode = false
     state.provider = name
     state.purpose =
       state.screen === 'verify'
@@ -190,15 +202,11 @@ export function usePrototype() {
           ? 'bind'
           : 'login'
     if (state.purpose === 'bind') state.pendingProvider = name
+    state.providerResult = state.purpose === 'bind' ? 'unbound' : 'bound'
     state.notice = ''
     state.providerDisabled = false
     if (needsAssistance(name)) {
-      state.attempt = 'pending'
       state.assistant = 'pair'
-      state.enteredCode = ''
-      state.codeError = ''
-      state.lostCode = false
-      state.role = 'origin'
       navigate('launch')
     } else {
       state.dialogActor = 'origin'
@@ -266,6 +274,7 @@ export function usePrototype() {
     state.role = 'assistant'
   }
   function pair() {
+    if (state.attempt !== 'pending') return
     const normalized = state.enteredCode.replace(/\s/g, '').toUpperCase()
     if (normalized === '') {
       state.codeError = '请输入发起入口显示的校验码。'
@@ -337,7 +346,7 @@ export function usePrototype() {
     try {
       const link = new URL(window.location.href)
       link.search = ''
-      link.searchParams.set('scene', state.scene)
+      link.searchParams.set('page', 'F05')
       link.searchParams.set('assist', '1')
       link.searchParams.set('attempt', String(state.generation))
       link.searchParams.set('provider', state.provider)
@@ -395,6 +404,10 @@ export function usePrototype() {
     continueAccount()
   }
   function openPassword() {
+    if (state.screen === 'login') {
+      state.purpose = 'login'
+      state.fixedTarget = false
+    } else state.purpose = state.operation === 'unlink' ? 'unlink' : 'verify'
     navigate('password')
     state.passwordError = ''
     state.password = ''

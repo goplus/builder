@@ -612,9 +612,7 @@ async function submitProfile() {
             }}</span
           ></UIFullWidthButton
         >
-        <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">
-          未能复制链接，请重试，或使用演示栏切换到协助入口。
-        </p>
+        <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">未能复制链接，请重试。</p>
       </template>
       <div class="flex flex-col gap-3">
         <UIFullWidthButton

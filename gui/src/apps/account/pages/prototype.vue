@@ -1,86 +1,279 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { UIButton, UIIcon } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import logoUrl from '@/components/account/sign-in/logo.svg'
 import backgroundUrl from '@/components/account/sign-in/bg.svg'
-import illustrationUrl from '@/components/account/sign-in/illustration.svg'
 import PrototypeExperience from './prototype/PrototypeExperience.vue'
 import PrototypeAssistant from './prototype/PrototypeAssistant.vue'
 import PrototypeWaiting from './prototype/PrototypeWaiting.vue'
-import { corePages, corePageSections, getCorePage } from './prototype/core-pages'
+import PrototypeDevice from './prototype/PrototypeDevice.vue'
+import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
+import { corePages, corePageSections, getCorePage, type CorePageCode } from './prototype/core-pages'
+import {
+  environments,
+  providers,
+  type AttemptStatus,
+  type Environment,
+  type ProviderName,
+  type ProviderResult,
+  type Purpose
+} from './prototype/data'
 import { usePrototype } from './prototype/use-prototype'
 
 useI18n().setLang('zh')
 const route = useRoute()
 const model = usePrototype()
-const { state } = model
+const { state, isMini, helperName } = model
 const sidebarOpen = ref(false)
-const page = computed(() => getCorePage(route.query.page))
+const assistantOpened = ref(false)
+const originPanel = ref<HTMLElement | null>(null)
+const assistantPanel = ref<HTMLElement | null>(null)
+const entry = computed(() => getCorePage(route.query.page))
+const standaloneAssistant = computed(() => route.query.assist === '1')
+const runId = ref('')
+let runNumber = 0
+let initializing = false
+const channel = new BroadcastChannel('builder-account-facades-demo')
 const sections = corePageSections.map((section) => ({
   title: section.title,
   pages: corePages.filter((item) => (section.codes as readonly string[]).includes(item.code))
 }))
+const hasAssistance = computed(() => state.assistant != null && !state.localAttempt)
+const showCaller = computed(() => state.screen === 'recover')
+const originContainer = computed(() => {
+  if (state.environment === 'desktop') return 'desktop'
+  if (state.environment === 'native') return 'native'
+  if (state.environment === 'half') return 'half'
+  return isMini.value ? 'mini' : 'browser'
+})
+const currentPage = computed(() => {
+  let code: CorePageCode
+  if (standaloneAssistant.value || (state.role === 'assistant' && hasAssistance.value)) {
+    code = state.assistant === 'result' ? 'F07' : state.assistant === 'resume' ? 'F06' : 'F05'
+  } else if (state.screen === 'launch') code = 'F03'
+  else if (state.screen === 'waiting') code = 'F04'
+  else if (state.screen === 'result') code = 'F08'
+  else if (state.screen === 'recover') code = 'F09'
+  else if (state.screen === 'terminal') code = 'F10'
+  else if (state.screen === 'settings' || (entry.value.code === 'F12' && state.screen === 'destination')) code = 'F12'
+  else if (entry.value.code === 'F11') code = 'F11'
+  else if (entry.value.code === 'F13') code = 'F13'
+  else code = state.screen === 'login' || (state.screen === 'password' && state.purpose === 'login') ? 'F01' : 'F02'
+  return getCorePage(code)
+})
 
 watch(
-  page,
-  (selected) => {
-    model.selectReference(selected.reference)
-    sidebarOpen.value = false
-    if (selected.code === 'F02') state.extraScope = false
-    if (selected.code === 'F04') state.notice = ''
+  () => state.generation,
+  () => {
+    if (!initializing) assistantOpened.value = false
   },
-  { immediate: true }
+  { flush: 'sync' }
 )
+function initialize() {
+  initializing = true
+  model.selectReference(entry.value.reference)
+  if (entry.value.code === 'F02') state.extraScope = false
+  if (entry.value.code === 'F12') state.product = 'XBuilder 产品模块'
+  if (state.assistant != null) {
+    if (state.attempt === 'paired') state.assistant = 'resume'
+    if (state.attempt === 'succeeded') state.assistant = 'result'
+    if (state.attempt === 'pending') state.screen = 'launch'
+  }
+  if (standaloneAssistant.value) {
+    if (providers.some((item) => item.name === route.query.provider))
+      state.provider = route.query.provider as ProviderName
+    if (['login', 'verify', 'bind', 'unlink'].includes(String(route.query.purpose)))
+      state.purpose = route.query.purpose as Purpose
+    if (environments.some((item) => item.value === route.query.environment))
+      state.environment = route.query.environment as Environment
+    if (route.query.operation === 'bind' || route.query.operation === 'unlink') state.operation = route.query.operation
+    state.isOAuth = route.query.oauth !== '0'
+    const generation = Number(route.query.attempt)
+    state.generation = Number.isSafeInteger(generation) && generation >= 0 ? generation : 0
+    state.code = ['VFKQ WXRP', 'HKMT JNPS', 'BRYN KWXT'][state.generation % 3]
+    state.attempt = 'pending'
+    state.assistant = 'pair'
+    state.role = 'assistant'
+    state.screen = 'launch'
+  }
+  assistantOpened.value = state.role === 'assistant' || state.attempt !== 'pending'
+  sidebarOpen.value = false
+  runNumber += 1
+  runId.value =
+    standaloneAssistant.value && typeof route.query.demo === 'string'
+      ? route.query.demo
+      : `${Date.now().toString(36)}-${runNumber}`
+  initializing = false
+}
+watch(() => route.fullPath, initialize, { immediate: true })
+watch(
+  () => state.attempt,
+  (attempt) => {
+    if (hasAssistance.value && state.screen === 'launch' && ['paired', 'processing', 'succeeded'].includes(attempt))
+      state.screen = 'waiting'
+  }
+)
+
+// Only local fixture progress is exchanged; real account data and credentials never enter this demo channel.
+watch(
+  () => [state.attempt, state.providerResult] as const,
+  ([attempt, result]) => {
+    if (state.role === 'assistant')
+      channel.postMessage({ type: 'attempt-status', runId: runId.value, generation: state.generation, attempt, result })
+  }
+)
+channel.onmessage = ({ data }: MessageEvent<unknown>) => {
+  if (data == null || typeof data !== 'object' || standaloneAssistant.value) return
+  const message = data as Record<string, unknown>
+  if (
+    message.type !== 'attempt-status' ||
+    message.runId !== runId.value ||
+    message.generation !== state.generation ||
+    !hasAssistance.value
+  )
+    return
+  if (['succeeded', 'failed', 'cancelled', 'expired'].includes(state.attempt)) return
+  if (
+    !['pending', 'paired', 'processing', 'succeeded', 'cancelled', 'failed', 'expired'].includes(
+      String(message.attempt)
+    )
+  )
+    return
+  if (message.attempt === 'pending' && state.attempt !== 'pending') return
+  state.attempt = message.attempt as AttemptStatus
+  if (['bound', 'unbound', 'other'].includes(String(message.result)))
+    state.providerResult = message.result as ProviderResult
+  state.assistant = state.attempt === 'pending' ? 'pair' : state.attempt === 'paired' ? 'resume' : 'result'
+  assistantOpened.value = true
+}
+onBeforeUnmount(() => channel.close())
+
+function focusOrigin() {
+  state.role = 'origin'
+}
+function enterCorePage(code: CorePageCode) {
+  sidebarOpen.value = false
+  if (code === entry.value.code && !standaloneAssistant.value) initialize()
+}
+function focusAssistant() {
+  state.role = 'assistant'
+}
+async function openAssistance() {
+  model.showAssistant()
+  assistantOpened.value = true
+  // Wait for the assistance form to replace the unopened-link placeholder.
+  await nextTick()
+  assistantPanel.value?.scrollIntoView({ block: 'nearest' })
+  assistantPanel.value?.querySelector<HTMLInputElement>('input')?.focus()
+}
+async function returnToOrigin() {
+  state.role = 'origin'
+  model.checkResult()
+  // Wait for the origin panel to show the checked result before returning focus.
+  await nextTick()
+  originPanel.value?.scrollIntoView({ block: 'nearest' })
+}
+const originModel = {
+  ...model,
+  copyLink: () => model.copyLink(runId.value),
+  showAssistant: openAssistance,
+  selectScene: () => initialize()
+}
+function closeSystemWindow() {
+  state.outcome = 'cancelled'
+  state.screen = 'destination'
+  state.assistant = null
+}
+function restartAuthorization() {
+  state.role = 'origin'
+  state.lostCaller = false
+  state.linkExpired = false
+  state.operation = 'login'
+  state.isOAuth = true
+  state.chooseOtherAccount = false
+  state.assistant = null
+  state.screen = 'login'
+  state.history = []
+}
+function restoreCaller() {
+  state.role = 'origin'
+  model.restoreCaller()
+}
+function openAccountPage() {
+  state.role = 'origin'
+  state.environment = 'desktop'
+  state.isOAuth = false
+  state.operation = 'login'
+  state.assistant = null
+  state.screen = 'methods'
+  state.history = []
+}
+function cancelAtCaller() {
+  state.role = 'origin'
+  model.cancel()
+}
+function setLayout(environment: Environment) {
+  state.environment = environment
+  state.role = 'origin'
+}
 </script>
 
 <template>
-  <div class="core-pages-workspace min-h-screen bg-grey-300 text-text">
+  <div class="demo-workspace min-h-screen bg-grey-300 text-text">
     <header
-      class="core-header flex min-h-18 items-center justify-between gap-3 border-b border-grey-400 bg-white px-4 py-3 tablet:px-6"
+      class="demo-header flex min-h-16 items-center justify-between gap-3 border-b border-grey-400 bg-white px-4 py-2 tablet:px-5"
     >
-      <div class="flex min-w-0 items-center gap-3">
-        <img :src="logoUrl" alt="" class="h-9 w-9 shrink-0" />
-        <div>
-          <h1 class="m-0 text-base font-semibold text-title">XBuilder Account</h1>
-          <p class="m-0 mt-0.5 text-xs text-hint-1">核心页面</p>
+      <div class="flex min-w-0 items-center gap-2 tablet:gap-3">
+        <img :src="logoUrl" alt="" class="h-8 w-8 shrink-0 tablet:h-9 tablet:w-9" />
+        <div
+          class="min-w-0"
+          :class="state.account != null && !isMini && !standaloneAssistant ? 'hidden tablet:block' : null"
+        >
+          <h1 class="m-0 truncate text-base font-semibold text-title">
+            <span class="tablet:hidden">Account</span><span class="hidden tablet:inline">XBuilder Account</span>
+          </h1>
+          <p class="m-0 mt-0.5 hidden text-xs text-hint-1 tablet:block">交互 Demo</p>
         </div>
       </div>
-      <UIButton
-        v-radar="{ name: 'page-navigation-toggle', label: '页面导航', desc: '' }"
-        type="white"
-        size="small"
-        icon="list"
-        class="shrink-0 whitespace-nowrap tablet:hidden!"
-        :aria-expanded="sidebarOpen"
-        @click="sidebarOpen = !sidebarOpen"
-        >页面导航</UIButton
-      >
-      <span class="hidden text-xs text-hint-1 tablet:block">F01–F13</span>
+      <div class="flex shrink-0 items-center gap-2">
+        <UIButton
+          v-radar="{ name: 'flow-navigation-toggle', label: '流程入口', desc: '' }"
+          type="white"
+          size="small"
+          icon="list"
+          class="whitespace-nowrap tablet:hidden!"
+          :aria-expanded="sidebarOpen"
+          @click="sidebarOpen = !sidebarOpen"
+          >入口</UIButton
+        ><UIButton
+          v-if="state.account != null && !isMini && !standaloneAssistant"
+          v-radar="{ name: 'account-page-button', label: '账号页', desc: '管理模拟账号的绑定方式' }"
+          type="white"
+          size="small"
+          @click="openAccountPage"
+          >账号页</UIButton
+        ><UIButton
+          v-radar="{ name: 'restart-demo', label: '重新开始', desc: '重新开始当前核心流程' }"
+          type="primary"
+          size="small"
+          icon="reload"
+          @click="initialize"
+          >重新开始</UIButton
+        >
+      </div>
     </header>
-
     <div class="flex">
       <button
         v-if="sidebarOpen"
-        v-radar="{ name: 'close-page-navigation', label: '关闭页面导航', desc: '' }"
+        v-radar="{ name: 'close-flow-navigation', label: '关闭流程入口', desc: '' }"
         type="button"
         class="fixed inset-0 z-20 border-0 bg-black/20 tablet:hidden"
         @click="sidebarOpen = false"
       ></button>
-      <aside class="core-sidebar shrink-0 border-r border-grey-400 bg-white" :class="sidebarOpen ? 'is-open' : null">
-        <div class="flex items-center justify-between px-5 pt-5 tablet:hidden">
-          <span class="text-sm font-medium text-title">核心页面</span
-          ><UIButton
-            v-radar="{ name: 'close-page-navigation', label: '关闭页面导航', desc: '' }"
-            type="white"
-            size="small"
-            icon="close"
-            shape="square"
-            @click="sidebarOpen = false"
-          />
-        </div>
-        <nav class="core-navigation flex flex-col gap-7 overflow-y-auto px-3 py-6" aria-label="核心页面导航">
+      <aside class="demo-sidebar shrink-0 border-r border-grey-400 bg-white" :class="sidebarOpen ? 'is-open' : null">
+        <nav class="flex min-h-0 flex-col gap-6 overflow-y-auto px-3 py-5" aria-label="核心流程入口">
           <section v-for="section in sections" :key="section.title">
             <h2 class="m-0 mb-2 px-3 text-xs font-medium text-grey-800">{{ section.title }}</h2>
             <div class="flex flex-col gap-1">
@@ -88,208 +281,245 @@ watch(
                 v-for="item in section.pages"
                 :key="item.code"
                 v-radar="{
-                  name: 'core-page-link',
+                  name: 'core-flow-link',
                   label: `${item.code} ${item.title}`,
-                  desc: '',
+                  desc: '从此核心流程开始体验',
                   attrs: { name: item.code }
                 }"
                 :to="{ path: '/prototype', query: { page: item.code } }"
-                class="core-page-link flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm no-underline transition-colors"
+                class="flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm no-underline transition-colors"
                 :class="
-                  item.code === page.code
+                  item.code === currentPage.code
                     ? 'bg-turquoise-200 font-semibold text-turquoise-700'
                     : 'text-grey-900 hover:bg-grey-300'
                 "
-                :aria-current="item.code === page.code ? 'page' : false"
-                @click="sidebarOpen = false"
-                ><span
-                  class="shrink-0 font-mono text-xs"
-                  :class="item.code === page.code ? 'text-turquoise-700' : 'text-grey-800'"
-                  >{{ item.code }}</span
+                :aria-current="item.code === currentPage.code ? 'step' : false"
+                @click="enterCorePage(item.code)"
+                ><span class="shrink-0 font-mono text-xs">{{ item.code }}</span
                 ><span>{{ item.title }}</span></RouterLink
               >
             </div>
           </section>
         </nav>
       </aside>
-
       <main class="min-w-0 flex-1">
-        <header class="mx-auto flex max-w-300 flex-col gap-2 px-4 pt-6 pb-5 tablet:px-8">
-          <p class="m-0 font-mono text-xs text-hint-1">{{ page.code }}</p>
-          <h2 class="m-0 text-xl font-semibold text-title">{{ page.title }}</h2>
-          <p class="m-0 max-w-200 text-sm/6 text-hint-1">{{ page.description }}</p>
+        <header class="context-header flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 tablet:px-5">
+          <span class="shrink-0 rounded border border-grey-500 bg-white px-2 py-1 font-mono text-xs text-hint-1">{{
+            currentPage.code
+          }}</span>
+          <h2 class="m-0 shrink-0 text-base font-semibold text-title">{{ currentPage.title }}</h2>
+          <p class="m-0 min-w-0 flex-1 text-xs/5 text-hint-1">{{ currentPage.description }}</p>
+          <div v-if="entry.code === 'F11'" class="flex gap-1">
+            <UIButton
+              v-radar="{ name: 'half-layout-button', label: '半屏', desc: '' }"
+              type="white"
+              size="small"
+              :aria-pressed="state.environment === 'half'"
+              @click="setLayout('half')"
+              >半屏</UIButton
+            ><UIButton
+              v-radar="{ name: 'full-layout-button', label: '全屏', desc: '' }"
+              type="white"
+              size="small"
+              :aria-pressed="state.environment === 'mini'"
+              @click="setLayout('mini')"
+              >全屏</UIButton
+            >
+          </div>
+          <div v-if="entry.code === 'F13' && !hasAssistance" class="flex gap-1">
+            <UIButton
+              v-radar="{ name: 'web-layout-button', label: '网页', desc: '' }"
+              type="white"
+              size="small"
+              :aria-pressed="state.environment === 'desktop'"
+              @click="setLayout('desktop')"
+              >网页</UIButton
+            ><UIButton
+              v-radar="{ name: 'native-layout-button', label: '系统窗口', desc: '' }"
+              type="white"
+              size="small"
+              :aria-pressed="state.environment === 'native'"
+              @click="setLayout('native')"
+              >系统窗口</UIButton
+            >
+          </div>
         </header>
         <section
-          class="core-preview-stage mx-3 mb-6 flex flex-col items-center rounded-2xl border border-white bg-cover bg-center px-3 py-7 tablet:mx-6 tablet:px-6"
+          class="demo-stage mx-3 mb-4 rounded-2xl border border-white bg-cover bg-center p-3 tablet:mx-5 tablet:p-4"
           :style="{ backgroundImage: `url(${backgroundUrl})` }"
-          aria-label="核心页面预览"
+          aria-label="可交互的账号 Demo"
         >
           <div
-            class="core-device"
-            :class="[
-              page.container === 'desktop' ? 'desktop-device' : 'phone-device',
-              page.container === 'half' ? 'half-device' : null
-            ]"
+            class="device-grid"
+            :class="{
+              paired: !standaloneAssistant && (hasAssistance || showCaller),
+              'desktop-grid': originContainer === 'desktop' && !standaloneAssistant
+            }"
           >
-            <div
-              v-if="page.container !== 'desktop'"
-              class="device-chrome flex min-h-13 shrink-0 items-center justify-between border-b border-grey-400 bg-white px-5 py-3"
+            <section
+              v-if="!standaloneAssistant"
+              ref="originPanel"
+              class="demo-panel"
+              aria-label="发起入口"
+              @pointerdown.capture="focusOrigin"
+              @focusin.capture="focusOrigin"
             >
-              <span class="text-xs font-medium text-grey-900">{{
-                page.container === 'browser' ? 'account.xbuilder.com' : 'XBuilder'
-              }}</span>
-              <div
-                v-if="page.container !== 'browser'"
-                class="flex h-7 items-center gap-3 rounded-full border border-grey-500 px-3 text-grey-900"
-                aria-hidden="true"
-              >
-                <span class="text-base leading-none">···</span
-                ><span class="h-3 w-3 rounded-full border-2 border-grey-800"></span>
-              </div>
-              <UIIcon v-else type="statePrivate" class="h-4 w-4 text-grey-700" />
-            </div>
-            <div
-              v-if="page.container === 'half'"
-              class="host-preview flex min-h-30 shrink-0 flex-col justify-center px-6 py-5"
+              <header class="mb-2 flex min-h-7 items-center justify-between gap-2 px-1">
+                <strong class="text-xs font-medium text-grey-900">{{
+                  isMini ? 'XBuilder 主小程序' : 'Account Web'
+                }}</strong
+                ><span class="text-[11px] text-grey-800">发起入口</span>
+              </header>
+              <PrototypeDevice
+                :container="originContainer"
+                :title="state.screen === 'login' ? '登录' : 'XBuilder 账号'"
+                @close="closeSystemWindow"
+                ><PrototypeWaiting
+                  v-if="state.screen === 'waiting' && hasAssistance"
+                  :model="originModel" /><PrototypeExperience v-else :model="originModel"
+              /></PrototypeDevice>
+            </section>
+            <section
+              v-if="hasAssistance || standaloneAssistant"
+              ref="assistantPanel"
+              class="demo-panel"
+              aria-label="协助入口"
+              @pointerdown.capture="focusAssistant"
+              @focusin.capture="focusAssistant"
             >
-              <span class="text-2xl font-semibold text-purple-700">XAtom</span
-              ><span class="mt-2 text-xs text-grey-800">等待登录结果</span>
-            </div>
-            <div class="account-surface" :class="page.container === 'desktop' ? 'desktop-surface' : 'phone-surface'">
-              <div
-                v-if="page.container === 'desktop'"
-                class="account-illustration relative hidden border-r border-grey-400 tablet:block"
-                :style="{ backgroundImage: `url(${illustrationUrl})` }"
-              >
-                <h2 class="absolute top-7 left-9 m-0 text-[26px] font-normal text-title">登录</h2>
-              </div>
-              <div class="account-scroll">
-                <div class="account-content">
-                  <p
-                    v-if="page.container !== 'desktop'"
-                    class="m-0 mb-7 flex items-center gap-2 text-xs font-medium text-grey-800"
-                  >
-                    <span class="inline-block h-1.5 w-1.5 rounded-full bg-turquoise-500"></span>XBuilder 账号
-                  </p>
-                  <div inert>
-                    <PrototypeWaiting v-if="page.code === 'F04'" />
-                    <PrototypeAssistant v-else-if="state.role === 'assistant'" :model="model" /><PrototypeExperience
-                      v-else
-                      :model="model"
-                    />
+              <header class="mb-2 flex min-h-7 items-center justify-between gap-2 px-1">
+                <strong class="text-xs font-medium text-grey-900">{{ helperName }}</strong
+                ><UIButton
+                  v-if="state.assistant === 'result' && !standaloneAssistant"
+                  v-radar="{ name: 'return-origin-button', label: '回到发起入口', desc: '检查本次验证结果' }"
+                  type="secondary"
+                  size="small"
+                  @click="returnToOrigin"
+                  >回到发起入口</UIButton
+                ><span v-else class="text-[11px] text-grey-800">协助入口</span>
+              </header>
+              <PrototypeDevice :container="state.provider === 'wechat' ? 'mini' : 'browser'"
+                ><PrototypeAssistant v-if="assistantOpened || standaloneAssistant" :model="model" />
+                <div v-else class="flex min-h-100 flex-col items-center justify-center gap-5 text-center">
+                  <span
+                    class="flex h-16 w-16 items-center justify-center rounded-full bg-turquoise-200 text-turquoise-700"
+                    ><UIIcon type="exchange" class="h-8 w-8"
+                  /></span>
+                  <div>
+                    <h2 class="m-0 text-lg font-semibold text-title">{{ helperName }}</h2>
+                    <p class="m-0 mt-2 text-sm/6 text-hint-1">尚未打开认证链接</p>
                   </div>
-                </div>
-              </div>
-            </div>
+                  <UIButton
+                    v-radar="{
+                      name: 'open-copied-link',
+                      label: '打开已复制的链接',
+                      desc: '在此体验协助入口的验证流程'
+                    }"
+                    type="primary"
+                    :disabled="!state.copied && !state.copyFailed"
+                    @click="openAssistance"
+                    >{{ state.copyFailed ? '在此打开协助入口' : '打开已复制的链接' }}</UIButton
+                  >
+                </div></PrototypeDevice
+              >
+            </section>
+            <section v-if="showCaller && !standaloneAssistant" class="demo-panel" aria-label="原应用">
+              <header class="mb-2 flex min-h-7 items-center justify-between px-1">
+                <strong class="text-xs font-medium text-grey-900">{{ state.product }}</strong
+                ><span class="text-[11px] text-grey-800">原应用 · Demo</span>
+              </header>
+              <PrototypeDevice container="browser"
+                ><div class="flex flex-col gap-5">
+                  <span
+                    class="flex h-14 w-14 items-center justify-center rounded-xl bg-purple-200 text-2xl font-semibold text-purple-700"
+                    >X</span
+                  >
+                  <h2 class="m-0 text-2xl font-semibold text-title">继续登录 {{ state.product }}</h2>
+                  <p class="m-0 text-sm/6 text-hint-1">
+                    {{
+                      state.linkExpired
+                        ? '原请求已无法恢复，请重新发起登录。'
+                        : '原应用正在等待登录结果，可以继续原请求。'
+                    }}
+                  </p>
+                  <UIButton
+                    v-if="!state.linkExpired"
+                    v-radar="{ name: 'restore-caller-button', label: '继续原请求', desc: '' }"
+                    type="primary"
+                    @click="restoreCaller"
+                    >继续原请求</UIButton
+                  ><UIButton
+                    v-radar="{ name: 'restart-authorization-button', label: '重新发起登录', desc: '' }"
+                    type="white"
+                    @click="restartAuthorization"
+                    >重新发起登录</UIButton
+                  ><UIButton
+                    v-radar="{ name: 'cancel-caller-button', label: '取消本次登录', desc: '' }"
+                    type="white"
+                    @click="cancelAtCaller"
+                    >取消本次登录</UIButton
+                  >
+                </div></PrototypeDevice
+              >
+            </section>
           </div>
-          <p class="m-0 mt-5 text-center text-xs/5 text-grey-800">核心页面预览 · 流程演示后续补充</p>
+          <p class="m-0 mt-3 text-center text-[11px]/5 text-grey-800">本地交互 Demo · 账号和第三方结果均为模拟</p>
         </section>
       </main>
     </div>
+    <PrototypeProviderModal
+      :visible="state.dialogVisible"
+      :provider="state.provider"
+      :result="state.providerResult"
+      :purpose="state.purpose"
+      @continue="model.finishProvider"
+      @cancel="model.cancelProvider()"
+      @fail="model.cancelProvider(true)"
+    />
   </div>
 </template>
 
 <style scoped>
-.core-header {
+.demo-header {
   position: sticky;
   top: 0;
   z-index: 10;
 }
-.core-sidebar {
+.demo-sidebar {
   position: sticky;
-  top: 73px;
+  top: 65px;
   display: flex;
   flex-direction: column;
-  width: 264px;
-  height: calc(100dvh - 73px);
+  width: 232px;
+  height: calc(100dvh - 65px);
 }
-.core-navigation {
-  min-height: 0;
-  scrollbar-width: thin;
+.context-header {
+  min-height: 58px;
 }
-.core-page-link:focus-visible {
-  outline: 2px solid var(--ui-color-turquoise-600);
-  outline-offset: 2px;
-}
-.core-preview-stage {
+.demo-stage {
   background-color: #eff3fd;
+  container-type: inline-size;
 }
-.core-device {
-  display: flex;
-  min-width: 0;
-  max-width: 100%;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--ui-color-grey-100);
-  box-shadow:
-    0 16px 40px -16px rgb(64 186 196 / 20%),
-    0 1px 3px rgb(0 0 0 / 3%);
-}
-.phone-device {
-  width: 390px;
-  height: 740px;
-  border: 5px solid rgb(255 255 255 / 80%);
-  border-radius: 24px;
-}
-.desktop-device {
-  width: 1000px;
-  min-height: 600px;
-  border-radius: 16px;
-  background: rgb(255 255 255 / 85%);
-}
-.account-surface {
-  min-height: 0;
-  flex: 1 1 0;
-}
-.phone-surface {
-  display: flex;
-}
-.account-scroll {
-  min-width: 0;
-  min-height: 0;
-  flex: 1 1 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
-.account-content {
-  width: 100%;
-  padding: 24px 22px 28px;
-}
-.desktop-surface {
+.device-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  min-height: 600px;
+  grid-template-columns: minmax(0, 390px);
+  justify-content: center;
+  gap: 20px;
 }
-.account-illustration {
-  background-position: center;
-  background-repeat: no-repeat;
-  background-size: min(100%, 472px);
+.desktop-grid {
+  grid-template-columns: minmax(0, 1000px);
 }
-.desktop-surface .account-scroll {
-  display: flex;
-  max-height: 700px;
+.demo-panel {
+  min-width: 0;
+  scroll-margin-top: 80px;
 }
-.desktop-surface .account-content {
-  width: 100%;
-  max-width: 416px;
-  margin: auto;
-  padding: 48px 40px;
-}
-.half-device {
-  background: var(--ui-color-purple-100);
-}
-.half-device .account-surface {
-  overflow: hidden;
-  border-top: 1px solid var(--ui-color-grey-400);
-  border-radius: 20px 20px 0 0;
-  background: var(--ui-color-grey-100);
-}
-.host-preview {
-  background: linear-gradient(135deg, var(--ui-color-purple-100), var(--ui-color-blue-100));
+@container (min-width: 620px) {
+  .device-grid.paired {
+    grid-template-columns: repeat(2, minmax(0, 390px));
+  }
 }
 @media (max-width: 767px) {
-  .core-sidebar {
+  .demo-sidebar {
     position: fixed;
     inset: 0 auto 0 0;
     z-index: 30;
@@ -297,27 +527,15 @@ watch(
     transform: translateX(-100%);
     visibility: hidden;
   }
-  .core-sidebar.is-open {
+  .demo-sidebar.is-open {
     transform: translateX(0);
     visibility: visible;
   }
-  .desktop-surface {
-    display: flex;
-    min-height: 0;
+  .context-header {
+    padding-block: 10px;
   }
-  .desktop-surface .account-content {
-    padding: 28px 22px;
-  }
-  .desktop-surface .account-scroll {
-    max-height: none;
-  }
-  .core-device {
-    width: 100%;
-  }
-  .phone-device {
-    height: 700px;
-    border-width: 3px;
-    border-radius: 18px;
+  .context-header p {
+    flex-basis: 100%;
   }
 }
 </style>

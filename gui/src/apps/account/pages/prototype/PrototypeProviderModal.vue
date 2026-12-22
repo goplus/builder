@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { UIButton, UIFullWidthButton, UIIcon, UIModalClose, UIModalDialog } from '@/components/ui'
-import { getProvider, type ProviderName, type ProviderResult } from './data'
+import { getProvider, type ProviderName, type ProviderResult, type Purpose } from './data'
 
-const props = defineProps<{ visible: boolean; provider: ProviderName; result: ProviderResult }>()
+const props = withDefaults(
+  defineProps<{ visible: boolean; provider: ProviderName; result: ProviderResult; purpose?: Purpose }>(),
+  { purpose: 'login' }
+)
 const emit = defineEmits<{ continue: [result: ProviderResult]; cancel: []; fail: [] }>()
 const selected = ref<ProviderResult>('bound')
 const provider = computed(() => getProvider(props.provider))
@@ -13,11 +16,21 @@ watch(
     if (visible) selected.value = props.result
   }
 )
-const results: { value: ProviderResult; title: string; description: string; initial: string }[] = [
+const results = computed<{ value: ProviderResult; title: string; description: string; initial: string }[]>(() => [
   { value: 'bound', title: '已有账号 · Jia Lin', description: '第三方身份已绑定到 @lin_jia', initial: 'J' },
-  { value: 'unbound', title: '尚未绑定账号', description: '进入创建账号或绑定已有账号的流程', initial: 'R' },
+  {
+    value: 'unbound',
+    title: props.purpose === 'verify' || props.purpose === 'unlink' ? '未验证到已有账号' : '尚未绑定账号',
+    description:
+      props.purpose === 'verify' || props.purpose === 'unlink'
+        ? '返回后改用其他验证方式'
+        : props.purpose === 'bind'
+          ? '验证当前账号后确认绑定'
+          : '进入创建账号或绑定已有账号的流程',
+    initial: 'R'
+  },
   { value: 'other', title: '其他账号 · Alex Chen', description: '验证结果属于 @alex_c', initial: 'A' }
-]
+])
 </script>
 
 <template>

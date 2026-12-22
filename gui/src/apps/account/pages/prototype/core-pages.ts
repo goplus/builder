@@ -17,7 +17,7 @@ export const corePages = [
     code: 'F02',
     title: '账号交互与授权',
     reference: 'F02-14',
-    description: '账号确认后，核对所用账号、请求方与权限。本轮先展示确认授权主画面。',
+    description: '创建或绑定账号，核对身份后确认授权。',
     container: 'mini'
   },
   {
@@ -94,7 +94,7 @@ export const corePages = [
     code: 'F13',
     title: '网页与系统认证窗口',
     reference: 'F13-01',
-    description: '沿用已有网页登录组件；本轮先展示桌面网页主画面，系统窗口复用账号内容。',
+    description: '体验网页登录与系统认证窗口中的登录、授权和返回。',
     container: 'desktop'
   }
 ] as const
