@@ -405,6 +405,11 @@ const startingProgress = computed(() => {
 })
 
 defineExpose({
+  state,
+  /** Focus the game so it receives keyboard input. */
+  focus() {
+    runnerIframeRef.value?.focus()
+  },
   async run() {
     const ctrl = getRunCtrl()
     const promise = runInternal(ctrl)
@@ -418,9 +423,9 @@ defineExpose({
     runCtrl?.abort(new Cancelled('stop'))
     if (promise != null) await promise.catch(() => {})
 
+    // A run stopped before the runner iframe is ready has nothing to stop in it, but its state still needs a reset.
     const iframeWindow = runnerIframeWindowRef.value
-    if (iframeWindow == null) return
-    await iframeWindow.stopGame()
+    if (iframeWindow != null) await iframeWindow.stopGame()
     state.value = { type: 'initial' }
   },
   async rerun() {

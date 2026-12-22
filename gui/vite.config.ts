@@ -9,6 +9,7 @@ import browserslistToEsbuild from 'browserslist-to-esbuild'
 
 import { createAppHtmlEntryPlugin } from './build/vite-plugins/app-html-entry-plugin.js'
 import { createVercelOutputPlugin } from './build/vite-plugins/vercel-output-plugin.js'
+import { createHtmlPublicPathPlugin } from './build/vite-plugins/html-public-path-plugin.js'
 import { getDefaultLang } from './build/lang.js'
 import pageMeta from './src/apps/xbuilder/page-meta.json' with { type: 'json' }
 
@@ -21,9 +22,16 @@ export default defineConfig(({ mode }) => {
   const vercelProxiedApiBaseURL =
     env.VITE_VERCEL_PROXIED_API_BASE_URL == null ? null : env.VITE_VERCEL_PROXIED_API_BASE_URL
 
+  // Widget scripts are loaded by other sites with stable URLs, e.g. `/widgets/xbuilder-runner.js`.
+  const widgetScripts = ['xbuilder-runner', 'xgo-code-editor']
+  // Widget pages are embedded by widget scripts, which locate them by public paths.
+  const widgetPages = {
+    'widgets/xbuilder-runner-frame.html': 'src/apps/xbuilder/widgets/xbuilder-runner/frame.html'
+  }
   const input: Record<string, string> = {
     main: resolve('index.html'),
-    'spx-runner': resolve('src/apps/xbuilder/widgets/spx-runner/index.ts'),
+    'xbuilder-runner': resolve('src/apps/xbuilder/widgets/xbuilder-runner/index.ts'),
+    'xbuilder-runner-frame': resolve(widgetPages['widgets/xbuilder-runner-frame.html']),
     'xgo-code-editor': resolve('src/apps/xbuilder/widgets/xgo-code-editor/index.ts')
   }
   if (mode === 'development') {
@@ -35,6 +43,7 @@ export default defineConfig(({ mode }) => {
     envDir: xbuilderEnvDir,
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
+      createHtmlPublicPathPlugin(widgetPages),
       vue(),
       tailwindcss(),
       ViteEjsPlugin({ defaultLang, pageMeta: pageMeta[defaultLang] }),
@@ -63,6 +72,16 @@ export default defineConfig(({ mode }) => {
               {
                 key: 'Cache-Control',
                 value: 'public, max-age=300'
+              }
+            ]
+          },
+          {
+            // Let pages that enable COEP embed the runner frame.
+            source: '/widgets/xbuilder-runner-frame.html',
+            headers: [
+              {
+                key: 'Cross-Origin-Resource-Policy',
+                value: 'cross-origin'
               }
             ]
           },
@@ -109,10 +128,8 @@ export default defineConfig(({ mode }) => {
         input,
         output: {
           entryFileNames: (chunkInfo: { name: string }) => {
-            if (chunkInfo.name === 'main') {
-              return 'assets/[name]-[hash].js'
-            }
-            return 'widgets/[name].js'
+            if (widgetScripts.includes(chunkInfo.name)) return 'widgets/[name].js'
+            return 'assets/[name]-[hash].js'
           }
         }
       }
@@ -153,7 +170,11 @@ export default defineConfig(({ mode }) => {
     server: {
       headers: {
         'Cross-Origin-Embedder-Policy': 'require-corp',
-        'Cross-Origin-Opener-Policy': 'same-origin'
+        'Cross-Origin-Opener-Policy': 'same-origin',
+        // For the runner frame page, so pages that enable COEP can embed it, as in deployments. The COEP header
+        // above also applies to the widget dev page, which embeds the frame from another origin when opened on
+        // `[::1]`, so the browser would block the frame there without this header.
+        'Cross-Origin-Resource-Policy': 'cross-origin'
       },
       proxy: (() => {
         const target = env.VITE_DEV_PROXIED_API_BASE_URL
