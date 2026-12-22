@@ -1,10 +1,10 @@
-import { flushPromises, shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount, type VueWrapper } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { registerPlayer } from '@/utils/player-registry'
 import { mockFile } from '@/models/common/test'
-import MuteSwitch from '@/components/editor/game/sprite/animation/MuteSwitch.vue'
+import { UISwitch } from '@/components/ui'
 import AnimationVideoPreview from './AnimationVideoPreview.vue'
 
 const { extractAudioClip } = vi.hoisted(() => ({
@@ -26,10 +26,15 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   useMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() })
 }))
 
-async function setup(duration = 5, audible = false, soundEnabled = true) {
+async function setup(duration = 5, audible = false, withSound: boolean | null = true) {
   extractAudioClip.mockResolvedValue(audible ? new Blob() : null)
-  const wrapper = shallowMount(AnimationVideoPreview, {
-    props: { video: mockFile('animation.mp4'), framesConfig: null, soundEnabled },
+  const wrapper: VueWrapper = shallowMount(AnimationVideoPreview, {
+    props: {
+      video: mockFile('animation.mp4'),
+      framesConfig: null,
+      withSound,
+      'onUpdate:withSound': (value: boolean) => wrapper.setProps({ withSound: value })
+    },
     global: {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: () => {} },
@@ -120,32 +125,33 @@ describe('Animation trim dragging', () => {
   })
 })
 
-describe('Animation video sound control', () => {
-  it('plays unmuted by default and hides the mute button when the video has no audible audio', async () => {
-    const { wrapper } = await setup(5, false)
-    const video = wrapper.get('video')
-    await video.trigger('loadeddata')
+describe('Animation video sound toggle', () => {
+  async function ready(wrapper: Awaited<ReturnType<typeof setup>>['wrapper']) {
+    await wrapper.get('video').trigger('loadeddata')
     await flushPromises()
+    return wrapper.get('video').element
+  }
 
-    expect(video.element.muted).toBe(false)
-    expect(wrapper.findComponent(MuteSwitch).exists()).toBe(false)
+  it('plays with sound and hides the toggle when the video has no audible audio', async () => {
+    const { wrapper } = await setup(5, false)
+    const video = await ready(wrapper)
+
+    expect(video.muted).toBe(false)
+    expect(wrapper.findComponent(UISwitch).exists()).toBe(false)
   })
 
-  it('toggles video mute state and coordinates with player registry when audible audio exists', async () => {
+  it('plays only what will be adopted, and coordinates with other players', async () => {
     const { wrapper } = await setup(5, true)
-    const video = wrapper.get('video')
-    vi.spyOn(video.element, 'play').mockResolvedValue()
-    vi.spyOn(video.element, 'pause').mockImplementation(() => {})
-    await video.trigger('loadeddata')
-    await flushPromises()
+    const video = await ready(wrapper)
+    vi.spyOn(video, 'play').mockResolvedValue()
+    vi.spyOn(video, 'pause').mockImplementation(() => {})
+    const toggle = wrapper.getComponent(UISwitch)
+    expect(toggle.props('value')).toBe(true)
 
-    const muteSwitch = wrapper.getComponent(MuteSwitch)
-    expect(video.element.muted).toBe(false)
-    expect(muteSwitch.props('muted')).toBe(false)
-
-    await muteSwitch.trigger('click')
-    expect(video.element.muted).toBe(true)
-    expect(muteSwitch.props('muted')).toBe(true)
+    toggle.vm.$emit('update:value', false)
+    await nextTick()
+    expect(video.muted).toBe(true)
+    expect(toggle.props('value')).toBe(false)
 
     const otherPlayerStopped = vi.fn()
     const otherPlayer = registerPlayer(otherPlayerStopped)
@@ -157,39 +163,21 @@ describe('Animation video sound control', () => {
     await nextTick()
     expect(otherPlayerStopped).not.toHaveBeenCalled()
 
-    await muteSwitch.trigger('click')
-    expect(video.element.muted).toBe(false)
+    toggle.vm.$emit('update:value', true)
+    await nextTick()
+    expect(video.muted).toBe(false)
     expect(otherPlayerStopped).toHaveBeenCalledTimes(1)
 
-    vi.mocked(video.element.pause).mockClear()
+    vi.mocked(video.pause).mockClear()
     otherPlayer.onStart()
-    expect(video.element.pause).toHaveBeenCalled()
-    expect(video.element.muted).toBe(false)
+    expect(video.pause).toHaveBeenCalled()
   })
 
-  it("keeps the user's mute choice for later previews", async () => {
-    const first = await setup(5, true)
-    await first.wrapper.get('video').trigger('loadeddata')
-    await flushPromises()
-    await first.wrapper.getComponent(MuteSwitch).trigger('click')
+  it('stays muted without a toggle where sound cannot be kept', async () => {
+    const { wrapper } = await setup(5, true, null)
+    const video = await ready(wrapper)
 
-    const second = await setup(5, true)
-    const video = second.wrapper.get('video')
-    await video.trigger('loadeddata')
-    await flushPromises()
-    expect(video.element.muted).toBe(true)
-
-    await second.wrapper.getComponent(MuteSwitch).trigger('click')
-    expect(video.element.muted).toBe(false)
-  })
-
-  it('stays muted without a mute button where sound cannot be kept', async () => {
-    const { wrapper } = await setup(5, true, false)
-    const video = wrapper.get('video')
-    await video.trigger('loadeddata')
-    await flushPromises()
-
-    expect(video.element.muted).toBe(true)
-    expect(wrapper.findComponent(MuteSwitch).exists()).toBe(false)
+    expect(video.muted).toBe(true)
+    expect(wrapper.findComponent(UISwitch).exists()).toBe(false)
   })
 })

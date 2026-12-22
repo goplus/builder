@@ -37,17 +37,7 @@ import {
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
-import {
-  UIButton,
-  UIEmpty,
-  UIError,
-  UIIcon,
-  UIImg,
-  UITooltip,
-  useConfirmDialog,
-  useMessage,
-  useModal
-} from '@/components/ui'
+import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
@@ -55,13 +45,11 @@ import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettings
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
-import AnimationSoundModal from './AnimationSoundModal.vue'
 
 const props = defineProps<{ gen: CostumeGen | AnimationGen }>()
 const editorCtx = useEditorCtx()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
-const selectAnimationSound = useModal(AnimationSoundModal)
 const message = useMessage()
 
 const phase = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
@@ -80,11 +68,13 @@ const [image, loadingImage] = useRenderableImage(() => {
 })
 const videoReady = ref(false)
 const defaultFramesConfig = ref<FramesConfig | null>(null)
+const useVideoSound = ref(true)
 watch(
   () => (props.gen instanceof CostumeGen ? null : media.value),
   () => {
     videoReady.value = false
     defaultFramesConfig.value = null
+    useVideoSound.value = true
   }
 )
 const animationLoadingMounted = ref(false)
@@ -187,14 +177,14 @@ const handleUpdateFramesConfig = useMessageHandle(
   { en: 'Failed to update animation frames', zh: '调整动画帧范围失败' }
 ).fn
 
-/** Ask whether to bind the sound of the range that the animation frames are extracted from. */
-async function chooseAnimationSound(target: AnimationGen, framesConfig: FramesConfig | null) {
+/** The sound of the range that the animation frames are extracted from, if the user keeps it. */
+async function createAnimationSound(target: AnimationGen, framesConfig: FramesConfig | null) {
   const video = editorCtx.state.genState.getMedia(target)
-  if (video == null || framesConfig == null) return null
+  if (!useVideoSound.value || video == null || framesConfig == null) return null
   const startTime = (framesConfig.startTime ?? 0) / 1000
   const endTime = startTime + getFramesDuration(framesConfig) / 1000
   const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
-  if (clip == null || !(await selectAnimationSound({}))) return null
+  if (clip == null) return null
   const { loopMode } = target.currentVersion?.settings ?? target.settings
   return {
     sound: await Sound.create(target.settings.name, fromBlob(`${target.settings.name}.wav`, clip)),
@@ -208,7 +198,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
   const id = target.id
   const reference = target.versionReferenceCostume
   const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
-  const animationSound = target instanceof AnimationGen ? await chooseAnimationSound(target, framesConfig) : null
+  const animationSound = target instanceof AnimationGen ? await createAnimationSound(target, framesConfig) : null
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource =
     target.result ??
@@ -411,8 +401,8 @@ const backToPreviousVersion = computed(() =>
           <AnimationVideoPreview
             v-else-if="!(gen instanceof CostumeGen) && media != null"
             :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
+            v-model:with-sound="useVideoSound"
             controls-below
-            sound-enabled
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"
             :video="media"
@@ -433,7 +423,7 @@ const backToPreviousVersion = computed(() =>
               {{ phase.status === 'running' && phase.timeLeft != null ? $t(humanizeTimeLeft(phase.timeLeft)) : '' }}
             </template>
           </GenLoading>
-          <GenLoading v-if="finishState.status === 'running'" cover>{{
+          <GenLoading v-if="finishing" cover>{{
             $t(
               gen instanceof CostumeGen
                 ? { en: 'Saving costume...', zh: '正在保存造型...' }

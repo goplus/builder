@@ -6,9 +6,6 @@ type PlayRange = {
   end: number
 }
 
-/** Shared by all previews so that the user's choice outlives any one of them */
-const muted = ref(false)
-
 function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchSource<PlayRange | null>) {
   const isPlaying = ref(false)
   /** Duration of the video in ms */
@@ -166,9 +163,8 @@ import { registerPlayer } from '@/utils/player-registry'
 import { untilNotNull, useAsyncComputed } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
-import { UITooltip } from '@/components/ui'
+import { UISwitch, UITooltip } from '@/components/ui'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
-import MuteSwitch from '@/components/editor/game/sprite/animation/MuteSwitch.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -176,13 +172,13 @@ const props = withDefaults(
     framesConfig: FramesConfig | null
     controlsBelow?: boolean
     showControls?: boolean
-    /** Only enable where adopting the video can keep its sound. */
-    soundEnabled?: boolean
+    /** Whether adopting the video keeps its sound. `null` where sound cannot be kept. */
+    withSound?: boolean | null
   }>(),
   {
     controlsBelow: false,
     showControls: true,
-    soundEnabled: false
+    withSound: null
   }
 )
 
@@ -190,7 +186,12 @@ const emit = defineEmits<{
   ready: []
   defaultFramesConfig: [FramesConfig]
   'update:framesConfig': [FramesConfig]
+  'update:withSound': [boolean]
 }>()
+
+/** The preview plays exactly what will be adopted. */
+const muted = computed(() => props.withSound !== true)
+const soundSupported = computed(() => props.withSound != null)
 
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -204,7 +205,7 @@ watch(
 )
 
 const hasAudio = useAsyncComputed(async (onCleanup) => {
-  if (!props.soundEnabled) return false
+  if (!soundSupported.value) return false
   const ab = await props.video.arrayBuffer(getCleanupSignal(onCleanup))
   return (await extractAudioClip(ab)) != null
 })
@@ -543,17 +544,31 @@ function formatTime(timeInMs: number) {
         :src="videoSrc ?? undefined"
         playsinline
         preload="auto"
-        :muted="!soundEnabled || muted"
+        :muted="muted"
         loop
         @loadeddata="handleReady"
         @error="handleReady"
       />
-      <MuteSwitch
-        v-if="showControls && videoReady && hasAudio"
-        :muted="muted"
-        class="absolute top-3 right-3 z-10"
-        @click="muted = !muted"
-      />
+      <div v-if="showControls && videoReady && hasAudio" class="absolute top-3 right-3 z-10">
+        <UITooltip>
+          {{
+            $t({
+              en: 'When on, the sound is added to your project and plays with this animation.',
+              zh: '打开后，声音会添加到项目中，随这个动画播放。'
+            })
+          }}
+          <template #trigger>
+            <label class="flex cursor-pointer items-center gap-2 rounded-full bg-grey-100 px-3 py-1 text-sm">
+              {{ $t({ en: 'Use video sound', zh: '采用视频声音' }) }}
+              <UISwitch
+                v-radar="{ name: 'use-video-sound-switch', desc: 'Use the video sound for the applied animation' }"
+                :value="withSound === true"
+                @update:value="emit('update:withSound', $event)"
+              />
+            </label>
+          </template>
+        </UITooltip>
+      </div>
       <div
         v-if="controlsBelow"
         aria-hidden="true"
