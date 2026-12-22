@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   runner: null as null | {
     run: ReturnType<typeof vi.fn>
     stop: ReturnType<typeof vi.fn>
-    focus: ReturnType<typeof vi.fn>
     finishStarting(): void
     exit(): void
   }
@@ -69,7 +68,6 @@ vi.mock('@/components/project/game/runner/ProjectRunner.vue', async () => {
             state.value = { type: 'initial' }
             emit('exit')
           }),
-          focus: vi.fn(),
           finishStarting() {
             state.value = { type: 'running' }
             starting?.resolve()
@@ -80,7 +78,7 @@ vi.mock('@/components/project/game/runner/ProjectRunner.vue', async () => {
           }
         }
         mocks.runner = runner
-        expose({ state, run: runner.run, stop: runner.stop, focus: runner.focus })
+        expose({ state, run: runner.run, stop: runner.stop })
         return () => h('div', { class: 'project-runner' })
       }
     })
@@ -180,7 +178,6 @@ describe('XBuilderRunnerFrame', () => {
     await request(true)
     await settle(publishedProject())
     expect(mocks.runner!.run).toHaveBeenCalledOnce()
-    expect(mocks.runner!.focus).toHaveBeenCalledOnce()
     expect(lastState()).toEqual({ type: 'starting', progress: 0.5 })
     mocks.runner!.finishStarting()
     await flushPromises()
