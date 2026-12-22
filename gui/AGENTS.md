@@ -2,8 +2,6 @@
 
 This document provides development guidelines and coding standards for AI agents working on the GUI project.
 
-For third-party dependency bugs, check for an upstream fix first and prefer a compatible upgrade over a local workaround.
-
 ## Comments and JSDoc
 
 * Keep comments sparse and concise. Add them only when the code and types do not clearly convey the information, such as non-obvious behavior, constraints, side effects, compatibility requirements, or the reasoning behind an implementation. Do not restate what the code already says.
@@ -51,6 +49,10 @@ Keep import statements in order:
 1. External libraries
 2. Internal libraries: from base to specific, e.g., from `utils` to `models` to `components`
 3. Local files: relative paths starting with `./` or `../`
+
+### Third-Party Dependencies
+
+* For dependency bugs, check for an upstream fix first and prefer a compatible upgrade over a local workaround.
 
 ### Component Initialization
 
