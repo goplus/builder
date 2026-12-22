@@ -37,6 +37,7 @@ const props = withDefaults(
     descriptionPlaceholder?: string | null
     /** Plain textarea placeholder, used when there is no `descriptionPlaceholder` to adopt. */
     placeholder?: string | null
+    maxlength?: number | null
     /** Whether to show the inline "Enrich details" action when focused. */
     enrichable?: boolean
     enriching?: boolean
@@ -46,6 +47,7 @@ const props = withDefaults(
   {
     descriptionPlaceholder: null,
     placeholder: null,
+    maxlength: null,
     enrichable: true,
     enriching: false,
     disabled: false,
@@ -149,6 +151,7 @@ provide(settingsInputCtxKey, ctx)
             : placeholder ?? $t({ zh: '请输入描述', en: 'Please enter description' })
         "
         :value="description"
+        :maxlength="maxlength ?? undefined"
         :disabled="ctx.disabled"
         :readonly="ctx.readonly"
         @input="onInput"

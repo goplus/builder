@@ -2,12 +2,6 @@
 const WAVEFORM_SAMPLE_RATE = 24000
 const WAVEFORM_POINT_COUNT = 80
 
-const FALLBACK_PEAKS = Array.from({ length: WAVEFORM_POINT_COUNT }, (_, i) => {
-  const envelope = Math.sin((i / (WAVEFORM_POINT_COUNT - 1)) * Math.PI)
-  const detail = Math.sin(i * 0.35) * 0.25 + Math.cos(i * 0.19) * 0.2 + 0.55
-  return Math.max(0.06, Math.min(0.92, envelope * detail))
-})
-
 function extractWaveformPeaks(audioBuffer: AudioBuffer, pointCount = WAVEFORM_POINT_COUNT): number[] {
   const channel = audioBuffer.getChannelData(0)
   if (channel.length === 0 || pointCount <= 0) return []
@@ -40,6 +34,7 @@ function extractWaveformPeaks(audioBuffer: AudioBuffer, pointCount = WAVEFORM_PO
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { formatDuration, useAudioDuration } from '@/utils/audio'
+import { Cancelled, capture } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
 import { registerPlayer } from '@/utils/player-registry'
 import type { File } from '@/models/common/file'
@@ -76,9 +71,8 @@ const player = registerPlayer(stopPlayback)
 const isLoading = computed(() => props.loading || props.file == null || fileLoading.value)
 const canInteract = computed(() => !isLoading.value && !props.disabled && audioSrc.value != null)
 const playingState = computed(() => (playing.value ? { progress: progress.value } : null))
-const peaks = computed(() =>
-  decodedPeaks.value != null && decodedPeaks.value.length > 0 ? decodedPeaks.value : FALLBACK_PEAKS
-)
+// Empty peaks render as a flat line, so the track never shows a shape that is not from the audio.
+const peaks = computed(() => decodedPeaks.value ?? [])
 const durationSeconds = computed(() => decodedDuration.value ?? metadataDuration.value ?? 0)
 
 const durationLabel = computed(() => {
@@ -205,8 +199,9 @@ watch(
         if (extracted.length > 0) {
           decodedPeaks.value = extracted
         }
-      } catch {
-        // Keep fallback waveform silhouette and metadata duration when decoding fails.
+      } catch (err) {
+        // The card stays usable with a flat track and the metadata duration.
+        if (!(err instanceof Cancelled)) capture(err, 'Failed to decode voiceover waveform')
       }
     })()
   },
