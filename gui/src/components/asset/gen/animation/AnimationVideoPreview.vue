@@ -6,6 +6,9 @@ type PlayRange = {
   end: number
 }
 
+/** Shared by all previews so that the user's choice outlives any one of them */
+const muted = ref(false)
+
 function useVideoPlayer(videoRef: Ref<HTMLVideoElement | null>, rangeRef: WatchSource<PlayRange | null>) {
   const isPlaying = ref(false)
   /** Duration of the video in ms */
@@ -155,13 +158,17 @@ function useTick(fn: () => void) {
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type Ref, type WatchSource } from 'vue'
+import { hasAudibleAudio } from '@/utils/audio'
+import { getCleanupSignal } from '@/utils/disposable'
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
+import { registerPlayer } from '@/utils/player-registry'
 import { untilNotNull } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
 import { UITooltip } from '@/components/ui'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
+import MuteSwitch from '@/components/editor/game/sprite/animation/MuteSwitch.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -169,10 +176,13 @@ const props = withDefaults(
     framesConfig: FramesConfig | null
     controlsBelow?: boolean
     showControls?: boolean
+    /** Only enable where adopting the video can keep its sound. */
+    soundEnabled?: boolean
   }>(),
   {
     controlsBelow: false,
-    showControls: true
+    showControls: true,
+    soundEnabled: false
   }
 )
 
@@ -185,12 +195,24 @@ const emit = defineEmits<{
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
 const videoReady = ref(false)
+const hasAudio = ref(false)
 
 watch(
   () => props.video,
-  () => {
+  async (video, _, onCleanup) => {
     videoReady.value = false
-  }
+    hasAudio.value = false
+    if (!props.soundEnabled) return
+    const signal = getCleanupSignal(onCleanup)
+    try {
+      const ab = await video.arrayBuffer(signal)
+      const audible = await hasAudibleAudio(ab)
+      if (!signal.aborted) hasAudio.value = audible
+    } catch {
+      if (!signal.aborted) hasAudio.value = false
+    }
+  },
+  { immediate: true }
 )
 
 function handleReady() {
@@ -223,6 +245,17 @@ const playingRange = computed<PlayRange | null>(() => {
 })
 
 const { isPlaying, duration: videoDurationRef, currentTime, seek, play, stop } = useVideoPlayer(videoRef, playingRange)
+
+const registeredPlayer = registerPlayer(stop)
+watch(
+  [isPlaying, muted, hasAudio],
+  ([playing, isMuted, audible]) => {
+    if (playing && !isMuted && audible) registeredPlayer.onStart()
+    else registeredPlayer.onStopped()
+  },
+  { immediate: true }
+)
+onScopeDispose(() => registeredPlayer.onStopped())
 
 const handlePlay = useMessageHandle(play, { en: 'Failed to play', zh: '播放失败' })
 
@@ -520,10 +553,16 @@ function formatTime(timeInMs: number) {
         :src="videoSrc ?? undefined"
         playsinline
         preload="auto"
-        muted
+        :muted="!soundEnabled || muted"
         loop
         @loadeddata="handleReady"
         @error="handleReady"
+      />
+      <MuteSwitch
+        v-if="showControls && videoReady && hasAudio"
+        :muted="muted"
+        class="absolute top-3 right-3 z-10"
+        @click="muted = !muted"
       />
       <div
         v-if="controlsBelow"

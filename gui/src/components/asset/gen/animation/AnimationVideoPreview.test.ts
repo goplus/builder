@@ -1,9 +1,20 @@
-import { shallowMount } from '@vue/test-utils'
+import { flushPromises, shallowMount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
-import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
+import { registerPlayer } from '@/utils/player-registry'
 import { mockFile } from '@/models/common/test'
+import MuteSwitch from '@/components/editor/game/sprite/animation/MuteSwitch.vue'
 import AnimationVideoPreview from './AnimationVideoPreview.vue'
+
+const { hasAudibleAudio } = vi.hoisted(() => ({
+  hasAudibleAudio: vi.fn(async () => false)
+}))
+
+vi.mock('@/utils/audio', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/audio')>()),
+  hasAudibleAudio
+}))
 
 vi.mock('@/utils/file', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/file')>()),
@@ -15,9 +26,15 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   useMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() })
 }))
 
-async function setup(duration = 5) {
+beforeEach(() => {
+  hasAudibleAudio.mockReset()
+  hasAudibleAudio.mockResolvedValue(false)
+})
+
+async function setup(duration = 5, audible = false, soundEnabled = true) {
+  hasAudibleAudio.mockResolvedValue(audible)
   const wrapper = shallowMount(AnimationVideoPreview, {
-    props: { video: mockFile('animation.mp4'), framesConfig: null },
+    props: { video: mockFile('animation.mp4'), framesConfig: null, soundEnabled },
     global: {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: () => {} },
@@ -105,5 +122,78 @@ describe('Animation trim dragging', () => {
     await move(700, 'pointerup')
     const [range] = wrapper.emitted('update:framesConfig')!.at(-1)! as [{ startTime: number; duration: number }]
     expect(range).toEqual({ startTime: 5000, duration: 175, interval: 100 })
+  })
+})
+
+describe('Animation video sound control', () => {
+  it('plays unmuted by default and hides the mute button when the video has no audible audio', async () => {
+    const { wrapper } = await setup(5, false)
+    const video = wrapper.get('video')
+    await video.trigger('loadeddata')
+    await flushPromises()
+
+    expect(video.element.muted).toBe(false)
+    expect(wrapper.findComponent(MuteSwitch).exists()).toBe(false)
+  })
+
+  it('toggles video mute state and coordinates with player registry when audible audio exists', async () => {
+    const { wrapper } = await setup(5, true)
+    const video = wrapper.get('video')
+    vi.spyOn(video.element, 'play').mockResolvedValue()
+    vi.spyOn(video.element, 'pause').mockImplementation(() => {})
+    await video.trigger('loadeddata')
+    await flushPromises()
+
+    const muteSwitch = wrapper.getComponent(MuteSwitch)
+    expect(video.element.muted).toBe(false)
+    expect(muteSwitch.props('muted')).toBe(false)
+
+    await muteSwitch.trigger('click')
+    expect(video.element.muted).toBe(true)
+    expect(muteSwitch.props('muted')).toBe(true)
+
+    await muteSwitch.trigger('click')
+    expect(video.element.muted).toBe(false)
+
+    const otherPlayerStopped = vi.fn()
+    const otherPlayer = registerPlayer(otherPlayerStopped)
+    otherPlayer.onStart()
+
+    const playHandler = wrapper.getComponent({ name: 'PlayControl' }).props('playHandler') as () => Promise<void>
+    await playHandler()
+    // Wait for the playback watcher to notify the central player registry.
+    await nextTick()
+    expect(otherPlayerStopped).toHaveBeenCalledTimes(1)
+
+    vi.mocked(video.element.pause).mockClear()
+    otherPlayer.onStart()
+    expect(video.element.pause).toHaveBeenCalled()
+    expect(video.element.muted).toBe(false)
+  })
+
+  it("keeps the user's mute choice for later previews", async () => {
+    const first = await setup(5, true)
+    await first.wrapper.get('video').trigger('loadeddata')
+    await flushPromises()
+    await first.wrapper.getComponent(MuteSwitch).trigger('click')
+
+    const second = await setup(5, true)
+    const video = second.wrapper.get('video')
+    await video.trigger('loadeddata')
+    await flushPromises()
+    expect(video.element.muted).toBe(true)
+
+    await second.wrapper.getComponent(MuteSwitch).trigger('click')
+    expect(video.element.muted).toBe(false)
+  })
+
+  it('stays muted without a mute button where sound cannot be kept', async () => {
+    const { wrapper } = await setup(5, true, false)
+    const video = wrapper.get('video')
+    await video.trigger('loadeddata')
+    await flushPromises()
+
+    expect(video.element.muted).toBe(true)
+    expect(wrapper.findComponent(MuteSwitch).exists()).toBe(false)
   })
 })
