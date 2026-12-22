@@ -57,7 +57,7 @@ describe('SoundGen', () => {
     gen.dispose()
   })
 
-  it('snaps in-range enriched durations to the nearest category preset and ignores out-of-range values', async () => {
+  it('snaps enriched durations to the nearest category preset', async () => {
     const project = makeGameProject()
     const gen = new SoundGen({ soundSettings: { description: '魔法跳跃' } })
 
@@ -79,17 +79,6 @@ describe('SoundGen', () => {
     await gen.enrichSound(project, 'zh')
     expect(gen.soundSettings.duration).toBe(30000)
 
-    // With an existing preset duration, an out-of-range enriched duration for the same
-    // category is ignored instead of snapping or clearing, keeping the preset intact.
-    gen.setSoundSettings({ category: SoundGenCategory.Effect, duration: 2000 })
-    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce({
-      name: '异常时长',
-      description: '超范围测试',
-      category: SoundGenCategory.Effect,
-      duration: 60000
-    })
-    await gen.enrichSound(project, 'zh')
-    expect(gen.soundSettings.duration).toBe(2000)
     gen.dispose()
   })
 
