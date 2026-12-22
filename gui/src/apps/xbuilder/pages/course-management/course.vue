@@ -522,7 +522,7 @@ const handleRemoveCourse = useMessageHandle(
             v-model:query="query"
             v-model:sort-by="sortBy"
             class="flex-1"
-            :placeholder="$t({ en: 'Search by title', zh: '按标题搜索' })"
+            :placeholder="$t({ en: 'Search lessons', zh: '搜索' })"
           />
           <UIButton
             v-radar="{ name: 'add-unit-button', desc: 'Click to add a unit to the course' }"
@@ -543,12 +543,10 @@ const handleRemoveCourse = useMessageHandle(
         </header>
 
         <UIEmpty v-if="lessons.length === 0 && !isDivided" size="large">
-          {{
-            $t({ en: 'No lessons yet. Click "Create lesson" to add one.', zh: '还没有内容，点击“新建一课”开始添加。' })
-          }}
+          {{ $t({ en: 'No lessons yet', zh: '暂时没有内容' }) }}
         </UIEmpty>
         <UIEmpty v-else-if="shownLessons.length === 0 && (!isDivided || query !== '')" size="large">
-          {{ $t({ en: 'No matching titles found', zh: '没有找到匹配的标题' }) }}
+          {{ $t({ en: 'No lessons found', zh: '未找到相关内容' }) }}
         </UIEmpty>
         <ListSections
           v-else-if="sortBy !== 'order'"
