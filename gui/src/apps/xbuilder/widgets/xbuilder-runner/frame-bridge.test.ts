@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
 import { connectFrameBridge, parseOrigin, toRunnerError } from './frame-bridge'
-import { unwrapMessage, wrapMessage, type FrameMessage, type XBuilderRunnerCommand } from './protocol'
+import { unwrapMessage, wrapMessage, type FrameMessage, type XBuilderRunnerIntent } from './protocol'
 
 const fallback = { en: 'Fallback', zh: '兜底' }
 
@@ -45,11 +45,12 @@ describe('toRunnerError', () => {
   })
 })
 
-function setup(handleCommand = vi.fn(async (_command: XBuilderRunnerCommand) => {})) {
+function setup() {
+  const handleIntent = vi.fn<(intent: XBuilderRunnerIntent) => void>()
   const parent = { postMessage: vi.fn() }
   const self = Object.assign(new EventTarget(), { parent }) as unknown as Window
   const handleControls = vi.fn()
-  const bridge = connectFrameBridge(self, 'https://host.test', handleCommand, handleControls)
+  const bridge = connectFrameBridge(self, 'https://host.test', handleIntent, handleControls)
   const posted = () =>
     parent.postMessage.mock.calls.map(([data, origin]) => [unwrapMessage<FrameMessage>(data), origin])
   function receive(data: unknown, { source = parent as unknown, origin = 'https://host.test' } = {}) {
@@ -57,7 +58,7 @@ function setup(handleCommand = vi.fn(async (_command: XBuilderRunnerCommand) => 
     Object.defineProperty(event, 'source', { value: source })
     self.dispatchEvent(event)
   }
-  return { bridge, posted, receive, handleCommand, handleControls }
+  return { bridge, posted, receive, handleIntent, handleControls }
 }
 
 describe('connectFrameBridge', () => {
@@ -70,26 +71,12 @@ describe('connectFrameBridge', () => {
     ])
   })
 
-  it('handles commands and reports results', async () => {
-    const handleCommand = vi.fn(async (command: XBuilderRunnerCommand) => {
-      if (command === 'stop') throw new Error('stop failed')
-    })
-    const { posted, receive } = setup(handleCommand)
-    receive(wrapMessage({ type: 'command', id: 1, command: 'run' }))
-    receive(wrapMessage({ type: 'command', id: 2, command: 'stop' }))
-    await vi.waitFor(() => expect(posted()).toHaveLength(3))
-    expect(handleCommand.mock.calls).toEqual([['run'], ['stop']])
-    expect(posted().slice(1)).toEqual([
-      [{ type: 'result', id: 1, error: null }, 'https://host.test'],
-      [
-        {
-          type: 'result',
-          id: 2,
-          error: { message: { en: 'Failed to control the project', zh: '控制项目失败' }, detail: 'stop failed' }
-        },
-        'https://host.test'
-      ]
-    ])
+  it('passes intents to the frame without replying', () => {
+    const { posted, receive, handleIntent } = setup()
+    receive(wrapMessage({ type: 'intent', intent: { playing: true, restart: 0 } }))
+    receive(wrapMessage({ type: 'intent', intent: { playing: false, restart: 0 } }))
+    expect(handleIntent.mock.calls).toEqual([[{ playing: true, restart: 0 }], [{ playing: false, restart: 0 }]])
+    expect(posted()).toHaveLength(1)
   })
 
   it('handles controls visibility without replying', () => {
@@ -100,22 +87,20 @@ describe('connectFrameBridge', () => {
     expect(posted()).toHaveLength(1)
   })
 
-  it('ignores messages from other origins, other sources and other protocols', async () => {
-    const { receive, handleCommand } = setup()
-    const command = wrapMessage({ type: 'command', id: 1, command: 'run' })
-    receive(command, { origin: 'https://evil.test' })
-    receive(command, { source: {} })
-    receive({ ...command, version: 2 })
-    receive({ type: 'command', id: 1, command: 'run' })
-    await Promise.resolve()
-    expect(handleCommand).not.toHaveBeenCalled()
+  it('ignores messages from other origins, other sources and other protocols', () => {
+    const { receive, handleIntent } = setup()
+    const intent = wrapMessage({ type: 'intent', intent: { playing: true, restart: 0 } })
+    receive(intent, { origin: 'https://evil.test' })
+    receive(intent, { source: {} })
+    receive({ ...intent, version: 2 })
+    receive({ type: 'intent', intent: { playing: true, restart: 0 } })
+    expect(handleIntent).not.toHaveBeenCalled()
   })
 
-  it('stops handling commands after dispose', async () => {
-    const { bridge, receive, handleCommand } = setup()
+  it('stops handling messages after dispose', () => {
+    const { bridge, receive, handleIntent } = setup()
     bridge.dispose()
-    receive(wrapMessage({ type: 'command', id: 1, command: 'run' }))
-    await Promise.resolve()
-    expect(handleCommand).not.toHaveBeenCalled()
+    receive(wrapMessage({ type: 'intent', intent: { playing: true, restart: 0 } }))
+    expect(handleIntent).not.toHaveBeenCalled()
   })
 })

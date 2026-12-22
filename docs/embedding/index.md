@@ -21,11 +21,11 @@ Load the script from the XBuilder site that hosts the project: `https://xbuilder
 
 ### Methods
 
-- `run()`: starts the game.
+- `run()`: runs the game, unless it is already running.
 - `stop()`: stops the game.
-- `rerun()`: restarts the game.
+- `rerun()`: runs the game from the start, stopping it first if it is running.
 
-Each method returns a promise. Commands sent before the project finishes loading wait for it. `run()` resolves once the game is running, or when a `stop()` cancels it during startup. When the runner reports a failure, the promise rejects with an `XBuilderRunnerCommandError`, whose `error.message` holds a message for users in English and Chinese (`{ en, zh }`). Other errors, such as calling a method on an element that is not in the page, are plain `Error`s.
+The methods return nothing; follow the result through the state below. They tell the runner what the page wants, and the runner follows the last call: calls made while the project loads take effect once it is loaded, so `run()` followed by `stop()` leaves the game stopped. Changing `owner` or `name` stops the game, but a `run()` right after the change runs the new project once it loads.
 
 To keep keyboard input and audio working, call `run()` and `rerun()` from a user action such as a click.
 
@@ -33,19 +33,21 @@ To keep keyboard input and audio working, call `run()` and `rerun()` from a user
 
 The `state` property holds the current state, and a `statechange` event with the new state as `detail` fires whenever it changes:
 
-| `type`     | Meaning                                                               |
-| ---------- | --------------------------------------------------------------------- |
-| `loading`  | The project is loading. This is the initial state.                    |
-| `idle`     | Ready to run.                                                         |
-| `starting` | The game is starting. `progress` is a number from 0 to 1.             |
-| `running`  | The game is running.                                                  |
-| `exited`   | The game exited by itself.                                            |
-| `failed`   | Loading or running failed. `error.message` holds a message for users. |
+| `type`     | Meaning                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `loading`  | The project is loading. This is the initial state.                                                          |
+| `idle`     | Ready to run.                                                                                               |
+| `starting` | The game is starting. `progress` is a number from 0 to 1.                                                   |
+| `running`  | The game is running.                                                                                        |
+| `exited`   | The game exited by itself.                                                                                  |
+| `failed`   | Loading or running failed. `error.message` holds a message for users in English and Chinese (`{ en, zh }`). |
 
 ```js
 const runner = document.querySelector('xbuilder-runner')
-runner.addEventListener('statechange', (e) => console.log(e.detail.type))
-button.addEventListener('click', () => runner.run().catch((err) => alert(err.error?.message.en ?? err.message)))
+runner.addEventListener('statechange', (e) => {
+  if (e.detail.type === 'failed') alert(e.detail.error.message.en)
+})
+button.addEventListener('click', () => runner.run())
 ```
 
 ### Appearance and page requirements

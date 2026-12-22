@@ -45,17 +45,23 @@ export function isSameState(a: XBuilderRunnerState, b: XBuilderRunnerState) {
   return true
 }
 
-export type XBuilderRunnerCommand = 'run' | 'stop' | 'rerun'
+/**
+ * What the embedding page wants the runner to do. The frame applies the latest intent it receives,
+ * so requests made while the project loads, or in quick succession, settle on the last one.
+ */
+export type XBuilderRunnerIntent = {
+  /** Whether the game should be running. If it is not, for example after it exited, it is started. */
+  playing: boolean
+  /** Incremented to request a fresh run, even if the game is running. */
+  restart: number
+}
 
 export type ParentMessage =
-  | { type: 'command'; id: number; command: XBuilderRunnerCommand }
+  | { type: 'intent'; intent: XBuilderRunnerIntent }
   /** Whether the frame shows its built-in controls. */
   | { type: 'controls'; visible: boolean }
 
-export type FrameMessage =
-  | { type: 'ready' }
-  | { type: 'state'; state: XBuilderRunnerState }
-  | { type: 'result'; id: number; error: XBuilderRunnerError | null }
+export type FrameMessage = { type: 'ready' } | { type: 'state'; state: XBuilderRunnerState }
 
 type Envelope<T> = T & { protocol: typeof protocolName; version: typeof protocolVersion }
 

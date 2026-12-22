@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
 import { Visibility, type ProjectData } from '@/apis/project'
-import type { XBuilderRunnerCommand, XBuilderRunnerState } from './protocol'
+import type { XBuilderRunnerIntent, XBuilderRunnerState } from './protocol'
 import XBuilderRunnerFrame from './XBuilderRunnerFrame.vue'
 
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   bridge: null as null | {
-    handleCommand: (command: XBuilderRunnerCommand) => Promise<void>
+    handleIntent: (intent: XBuilderRunnerIntent) => void
     handleControls: (visible: boolean) => void
     states: XBuilderRunnerState[]
   },
@@ -40,11 +40,11 @@ vi.mock('./frame-bridge', async (importOriginal) => ({
   connectFrameBridge: (
     _self: Window,
     _parentOrigin: string,
-    handleCommand: (command: XBuilderRunnerCommand) => Promise<void>,
+    handleIntent: (intent: XBuilderRunnerIntent) => void,
     handleControls: (visible: boolean) => void
   ) => {
     const states: XBuilderRunnerState[] = []
-    mocks.bridge = { handleCommand, handleControls, states }
+    mocks.bridge = { handleIntent, handleControls, states }
     return { postState: (state: XBuilderRunnerState) => states.push(state), dispose: () => {} }
   }
 }))
@@ -134,6 +134,25 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+/** Sends an intent from the embedding page and lets the frame act on it. */
+function request(playing: boolean, restart = 0) {
+  mocks.bridge!.handleIntent({ playing, restart })
+  return flushPromises()
+}
+
+async function mountLoaded() {
+  const settle = deferLoad()
+  const wrapper = mountFrame()
+  await settle(publishedProject())
+  return wrapper
+}
+
+async function startRunning(restart = 0) {
+  await request(true, restart)
+  mocks.runner!.finishStarting()
+  await flushPromises()
+}
+
 describe('XBuilderRunnerFrame', () => {
   it('reports loading and then idle for a published project', async () => {
     const settle = deferLoad()
@@ -155,62 +174,77 @@ describe('XBuilderRunnerFrame', () => {
     expect(mocks.runner).toBeNull()
   })
 
-  it('runs a project once it loads when the run arrives while loading', async () => {
+  it('runs once the project loads when asked to while loading', async () => {
     const settle = deferLoad()
     mountFrame()
-    const run = mocks.bridge!.handleCommand('run')
+    await request(true)
     await settle(publishedProject())
     expect(mocks.runner!.run).toHaveBeenCalledOnce()
     expect(mocks.runner!.focus).toHaveBeenCalledOnce()
     expect(lastState()).toEqual({ type: 'starting', progress: 0.5 })
     mocks.runner!.finishStarting()
-    await expect(run).resolves.toBeUndefined()
+    await flushPromises()
     expect(lastState()).toEqual({ type: 'running' })
   })
 
-  it('rejects commands that arrive while loading if the load fails', async () => {
+  it.each([
+    ['run', [true, 0]],
+    ['rerun', [true, 1]]
+  ] as const)('follows the last request made while loading: %s, then stop', async (_, [playing, restart]) => {
     const settle = deferLoad()
     mountFrame()
-    const run = mocks.bridge!.handleCommand('run').catch((err) => err)
-    await settle(new Error('network down'))
-    expect(await run).toBeInstanceOf(Error)
-    expect(lastState()).toMatchObject({ type: 'failed' })
-  })
-
-  it('settles a run without failure when it is stopped during startup', async () => {
-    const settle = deferLoad()
-    mountFrame()
+    await request(playing, restart)
+    await request(false, restart)
     await settle(publishedProject())
-    const run = mocks.bridge!.handleCommand('run')
-    await flushPromises()
-    await mocks.bridge!.handleCommand('stop')
-    await expect(run).resolves.toBeUndefined()
-    // The exit caused by the stop is not reported as `exited`.
+    expect(mocks.runner!.run).not.toHaveBeenCalled()
     expect(lastState()).toEqual({ type: 'idle' })
   })
 
-  it('reports exited when the game exits by itself and runs again after that', async () => {
+  it('reports the load failure when asked to run while loading', async () => {
     const settle = deferLoad()
     mountFrame()
-    await settle(publishedProject())
-    const run = mocks.bridge!.handleCommand('run')
-    await flushPromises()
-    mocks.runner!.finishStarting()
-    await run
+    await request(true)
+    await settle(new Error('network down'))
+    expect(lastState()).toMatchObject({ type: 'failed' })
+    expect(mocks.runner).toBeNull()
+  })
+
+  it('stops a run during startup without reporting a failure or an exit', async () => {
+    await mountLoaded()
+    await request(true)
+    expect(lastState()).toEqual({ type: 'starting', progress: 0.5 })
+    await request(false)
+    expect(mocks.runner!.stop).toHaveBeenCalledOnce()
+    expect(lastState()).toEqual({ type: 'idle' })
+  })
+
+  it('keeps a running game when asked to run, and restarts it when asked to rerun', async () => {
+    await mountLoaded()
+    await startRunning()
+    await request(true)
+    expect(mocks.runner!.run).toHaveBeenCalledOnce()
+    expect(mocks.runner!.stop).not.toHaveBeenCalled()
+
+    await request(true, 1)
+    expect(mocks.runner!.stop).toHaveBeenCalledOnce()
+    expect(mocks.runner!.run).toHaveBeenCalledTimes(2)
+    expect(lastState()).toEqual({ type: 'starting', progress: 0.5 })
+  })
+
+  it('reports exited when the game exits by itself and runs again when asked', async () => {
+    await mountLoaded()
+    await startRunning()
     mocks.runner!.exit()
     await flushPromises()
     expect(lastState()).toEqual({ type: 'exited' })
 
-    void mocks.bridge!.handleCommand('run')
-    await flushPromises()
+    await request(true)
     expect(mocks.runner!.run).toHaveBeenCalledTimes(2)
     expect(lastState()).toEqual({ type: 'starting', progress: 0.5 })
   })
 
   it('hides built-in controls when embedded until the parent shows them', async () => {
-    const settle = deferLoad()
-    const wrapper = mountFrame()
-    await settle(publishedProject())
+    const wrapper = await mountLoaded()
     expect(wrapper.find('button').exists()).toBe(false)
 
     mocks.bridge!.handleControls(true)
@@ -218,8 +252,11 @@ describe('XBuilderRunnerFrame', () => {
     await wrapper.find('button').trigger('click')
     await flushPromises()
     expect(mocks.runner!.run).toHaveBeenCalledOnce()
-    await flushPromises()
     expect(wrapper.find('button').text()).toBe('Stop')
+    await wrapper.find('button').trigger('click')
+    await flushPromises()
+    expect(mocks.runner!.stop).toHaveBeenCalledOnce()
+    expect(lastState()).toEqual({ type: 'idle' })
   })
 
   it('shows built-in controls when opened directly', async () => {

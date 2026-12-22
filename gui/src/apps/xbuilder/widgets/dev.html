@@ -76,14 +76,9 @@
         if (e.detail.type !== 'starting') log(`state: ${JSON.stringify(e.detail)}`)
       })
       for (const command of ['run', 'stop', 'rerun']) {
-        document.getElementById(`xbuilder-runner-${command}`).addEventListener('click', async () => {
+        document.getElementById(`xbuilder-runner-${command}`).addEventListener('click', () => {
           log(`${command}()`)
-          try {
-            await runner[command]()
-            log(`${command}() resolved`)
-          } catch (err) {
-            log(`${command}() rejected: ${err.message}`)
-          }
+          runner[command]()
         })
       }
       document.getElementById('xbuilder-runner-controls').addEventListener('change', (e) => {

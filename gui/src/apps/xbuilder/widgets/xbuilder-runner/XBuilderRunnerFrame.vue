@@ -30,11 +30,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { Cancelled, capture, DefaultException } from '@/utils/exception'
-import { until, untilNotNull } from '@/utils/utils'
+import { capture, DefaultException } from '@/utils/exception'
 import { cloudHelpers, getPublishedContent } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import {
@@ -49,7 +48,7 @@ import {
 import ProjectRunner from '@/components/project/game/runner/ProjectRunner.vue'
 import { getUIConfig } from '@/setup'
 import { connectFrameBridge, toRunnerError } from './frame-bridge'
-import type { XBuilderRunnerCommand, XBuilderRunnerState } from './protocol'
+import type { XBuilderRunnerIntent, XBuilderRunnerState } from './protocol'
 
 const props = defineProps<{
   owner: string
@@ -113,62 +112,63 @@ const state = computed<XBuilderRunnerState>(() => {
 const running = computed(() => state.value.type === 'starting' || state.value.type === 'running')
 const runnable = computed(() => project.value != null && !isLoading.value && error.value == null)
 
-async function ensureRunner() {
-  // Commands may arrive while the project is loading.
-  await until(() => !isLoading.value)
-  if (error.value != null) throw error.value
-  return untilNotNull(runner)
-}
-
-async function run() {
-  const r = await ensureRunner()
-  if (running.value) return
-  exited.value = false
-  const promise = r.run()
-  // Keyboard input should go to the game, including runs started by the embedding page.
-  r.focus()
-  try {
-    await promise
-  } catch (err) {
-    // A stop during startup cancels the run, which is not a failure.
-    if (err instanceof Cancelled) return
-    throw err
-  }
-}
-
+/** The latest intent, from the embedding page or the built-in controls. */
+const intent = shallowRef<XBuilderRunnerIntent>({ playing: false, restart: 0 })
+let appliedRestart = 0
 /** Whether a stop is in progress. Stopping makes the game exit, which should not be reported as `exited`. */
 let stopping = false
+let reconciling = false
 
-async function stop() {
-  const r = await ensureRunner()
-  stopping = true
+function setIntent(value: XBuilderRunnerIntent) {
+  intent.value = value
+  reconcile().catch((err) => capture(err, 'XBuilderRunnerFrame reconcile error'))
+}
+
+/** Brings the game in line with the latest intent, once the project is loaded. */
+async function reconcile() {
+  // An ongoing reconciliation picks up the latest intent when it finishes its step.
+  if (reconciling) return
+  reconciling = true
   try {
-    await r.stop()
+    let applied: XBuilderRunnerIntent
+    do {
+      applied = intent.value
+      await apply(applied)
+    } while (intent.value !== applied)
   } finally {
-    stopping = false
+    reconciling = false
   }
-  exited.value = false
 }
 
-async function handleCommand(command: XBuilderRunnerCommand) {
-  switch (command) {
-    case 'run':
-      return run()
-    case 'stop':
-      return stop()
-    case 'rerun':
-      await stop()
-      return run()
+async function apply({ playing, restart }: XBuilderRunnerIntent) {
+  const r = runner.value
+  if (r == null) return
+  const restarting = restart !== appliedRestart
+  if (playing) appliedRestart = restart
+  if (running.value && (!playing || restarting)) {
+    stopping = true
+    try {
+      await r.stop()
+    } finally {
+      stopping = false
+    }
   }
+  if (!playing || running.value) return
+  exited.value = false
+  // Failures are reflected in the runner state, and a stop cancels the run.
+  r.run().catch(() => {})
+  // Keyboard input should go to the game, including runs started by the embedding page.
+  r.focus()
 }
+
+watch(runner, () => setIntent(intent.value))
 
 function handleRun() {
-  // Failures are reflected in the runner state.
-  run().catch(() => {})
+  setIntent({ ...intent.value, playing: true })
 }
 
 function handleStop() {
-  stop().catch((err) => capture(err, 'XBuilderRunnerFrame stop error'))
+  setIntent({ ...intent.value, playing: false })
 }
 
 function handleExit() {
@@ -178,7 +178,7 @@ function handleExit() {
 const bridge =
   props.parentOrigin == null
     ? null
-    : connectFrameBridge(window, props.parentOrigin, handleCommand, (visible) => (controls.value = visible))
+    : connectFrameBridge(window, props.parentOrigin, setIntent, (visible) => (controls.value = visible))
 // `state` may be recomputed with an equal value. The element ignores such repeats.
 watch(state, (s) => bridge?.postState(s), { immediate: true })
 onBeforeUnmount(() => bridge?.dispose())

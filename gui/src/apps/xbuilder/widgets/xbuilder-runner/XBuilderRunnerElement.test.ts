@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { unwrapMessage, wrapMessage, type FrameMessage, type ParentMessage, type XBuilderRunnerState } from './protocol'
-import { XBuilderRunnerCommandError, XBuilderRunnerElement } from './XBuilderRunnerElement'
+import { XBuilderRunnerElement } from './XBuilderRunnerElement'
 import './index'
 
 const frameOrigin = 'https://frame.test'
@@ -29,13 +29,20 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function mount(attrs: Record<string, string> = { owner: 'alice', name: 'demo' }) {
+/** Inserts the element and waits for its frame to start loading. */
+async function mount(attrs: Record<string, string> = { owner: 'alice', name: 'demo' }) {
   const el = document.createElement('xbuilder-runner') as XBuilderRunnerElement
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
   const states: XBuilderRunnerState[] = []
   el.addEventListener('statechange', (e) => states.push((e as CustomEvent<XBuilderRunnerState>).detail))
   document.body.append(el)
+  await Promise.resolve()
   return { el, states }
+}
+
+function frameProject(el: XBuilderRunnerElement) {
+  const url = new URL(getIframe(el).src)
+  return [url.searchParams.get('owner'), url.searchParams.get('name')]
 }
 
 function getIframe(el: XBuilderRunnerElement) {
@@ -57,12 +64,11 @@ function spyFrame(el: XBuilderRunnerElement) {
 }
 
 describe('XBuilderRunnerElement', () => {
-  it('embeds the frame with project and parent origin', () => {
-    const { el, states } = mount()
+  it('embeds the frame with project and parent origin', async () => {
+    const { el, states } = await mount()
     const url = new URL(getIframe(el).src)
     expect(url.origin + url.pathname).toBe(`${frameOrigin}/frame.html`)
-    expect(url.searchParams.get('owner')).toBe('alice')
-    expect(url.searchParams.get('name')).toBe('demo')
+    expect(frameProject(el)).toEqual(['alice', 'demo'])
     expect(url.searchParams.get('parentOrigin')).toBe(location.origin)
     expect(getIframe(el).allow).toContain('autoplay')
     expect(el.state).toEqual({ type: 'loading' })
@@ -70,8 +76,8 @@ describe('XBuilderRunnerElement', () => {
     expect(states).toEqual([])
   })
 
-  it('reflects frame state and ignores untrusted messages', () => {
-    const { el, states } = mount()
+  it('reflects frame state and ignores untrusted messages', async () => {
+    const { el, states } = await mount()
     const { receive } = spyFrame(el)
     receive({ type: 'state', state: { type: 'idle' } }, { origin: 'https://evil.test' })
     receive({ type: 'state', state: { type: 'idle' } }, { source: window })
@@ -80,8 +86,8 @@ describe('XBuilderRunnerElement', () => {
     expect(states).toEqual([{ type: 'running' }])
   })
 
-  it('fires statechange only when the state changes', () => {
-    const { el, states } = mount()
+  it('fires statechange only when the state changes', async () => {
+    const { el, states } = await mount()
     const { receive } = spyFrame(el)
     const error = { message: { en: 'Failed', zh: '失败' }, detail: 'boom' }
     for (const state of [
@@ -106,64 +112,69 @@ describe('XBuilderRunnerElement', () => {
     ])
   })
 
-  it('sends commands after the frame is ready', async () => {
-    const { el } = mount()
+  it('sends the latest intent once the frame is ready, and later intents right away', async () => {
+    const { el } = await mount()
     const { sent, receive } = spyFrame(el)
-    const running = el.run()
-    await Promise.resolve()
+    el.run()
+    el.rerun()
+    el.stop()
     expect(sent()).toEqual([])
 
     receive({ type: 'ready' })
-    await vi.waitFor(() =>
-      expect(sent()).toEqual([
-        [{ type: 'controls', visible: false }, frameOrigin],
-        [{ type: 'command', id: 1, command: 'run' }, frameOrigin]
-      ])
-    )
-    receive({ type: 'result', id: 1, error: null })
-    await expect(running).resolves.toBeUndefined()
-
-    const stopping = el.stop()
-    await vi.waitFor(() => expect(sent()).toHaveLength(3))
-    const error = { message: { en: 'Failed', zh: '失败' }, detail: 'boom' }
-    receive({ type: 'result', id: 2, error })
-    await expect(stopping).rejects.toEqual(new XBuilderRunnerCommandError(error))
+    expect(sent()).toEqual([
+      [{ type: 'controls', visible: false }, frameOrigin],
+      [{ type: 'intent', intent: { playing: false, restart: 1 } }, frameOrigin]
+    ])
+    el.run()
+    expect(sent().at(-1)).toEqual([{ type: 'intent', intent: { playing: true, restart: 1 } }, frameOrigin])
   })
 
   it('syncs the controls attribute without replacing the frame', async () => {
-    const { el } = mount({ owner: 'alice', name: 'demo', controls: '' })
+    const { el } = await mount({ owner: 'alice', name: 'demo', controls: '' })
     const iframe = getIframe(el)
     const { sent, receive } = spyFrame(el)
     receive({ type: 'ready' })
-    await vi.waitFor(() => expect(sent()).toEqual([[{ type: 'controls', visible: true }, frameOrigin]]))
+    expect(sent()[0]).toEqual([{ type: 'controls', visible: true }, frameOrigin])
 
     el.removeAttribute('controls')
-    await vi.waitFor(() => expect(sent().at(-1)).toEqual([{ type: 'controls', visible: false }, frameOrigin]))
+    expect(sent().at(-1)).toEqual([{ type: 'controls', visible: false }, frameOrigin])
     expect(getIframe(el)).toBe(iframe)
   })
 
-  it('replaces the frame when the project changes', async () => {
-    const { el, states } = mount()
+  it('loads one frame for the new project and stops the previous one when the project changes', async () => {
+    const { el, states } = await mount()
     const first = getIframe(el)
     const { receive } = spyFrame(el)
     receive({ type: 'ready' })
+    el.run()
     receive({ type: 'state', state: { type: 'running' } })
-    const pending = el.run()
 
     el.setAttribute('owner', 'bob')
     el.setAttribute('name', 'other')
     await Promise.resolve()
 
-    await expect(pending).rejects.toThrow('disposed')
     expect(first.isConnected).toBe(false)
-    const url = new URL(getIframe(el).src)
-    expect([url.searchParams.get('owner'), url.searchParams.get('name')]).toEqual(['bob', 'other'])
+    expect(frameProject(el)).toEqual(['bob', 'other'])
     expect(states.at(-1)).toEqual({ type: 'loading' })
+    const next = spyFrame(el)
+    next.receive({ type: 'ready' })
+    expect(next.sent().at(-1)).toEqual([{ type: 'intent', intent: { playing: false, restart: 0 } }, frameOrigin])
   })
 
-  // Upgrading existing markup also requests resets for an unchanged project; happy-dom does not follow that order.
+  it('runs the new project when asked to run right after the project changes', async () => {
+    const { el } = await mount()
+    el.setAttribute('name', 'other')
+    el.run()
+    await Promise.resolve()
+
+    expect(frameProject(el)).toEqual(['alice', 'other'])
+    const { sent, receive } = spyFrame(el)
+    receive({ type: 'ready' })
+    expect(sent().at(-1)).toEqual([{ type: 'intent', intent: { playing: true, restart: 0 } }, frameOrigin])
+  })
+
   it('keeps the frame when attributes are set to the same project', async () => {
-    const { el, states } = mount()
+    const { el, states } = await mount()
     const iframe = getIframe(el)
     el.setAttribute('owner', 'alice')
     el.setAttribute('name', 'demo')
@@ -173,22 +184,17 @@ describe('XBuilderRunnerElement', () => {
   })
 
   it('removes the frame when disconnected', async () => {
-    const { el } = mount()
+    const { el } = await mount()
     const iframe = getIframe(el)
-    const pending = el.run()
     el.remove()
     expect(iframe.isConnected).toBe(false)
-    await expect(pending).rejects.toThrow('disposed')
-    await expect(el.run()).rejects.toThrow('not connected')
+    expect(() => el.run()).not.toThrow()
   })
 
   it('fails when the frame is not ready in time', async () => {
     vi.useFakeTimers()
-    const { el } = mount()
-    const running = el.run()
-    const assertion = expect(running).rejects.toBeInstanceOf(XBuilderRunnerCommandError)
+    const { el } = await mount()
     await vi.advanceTimersByTimeAsync(30_000)
-    await assertion
     expect(el.state).toMatchObject({ type: 'failed', error: { message: { en: 'Failed to load the runner' } } })
   })
 })

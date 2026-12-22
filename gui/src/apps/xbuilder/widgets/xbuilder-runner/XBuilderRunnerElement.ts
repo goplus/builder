@@ -5,8 +5,7 @@ import {
   wrapMessage,
   type FrameMessage,
   type ParentMessage,
-  type XBuilderRunnerCommand,
-  type XBuilderRunnerError,
+  type XBuilderRunnerIntent,
   type XBuilderRunnerState
 } from './protocol'
 
@@ -14,60 +13,44 @@ import {
 const allowedFeatures = 'autoplay; fullscreen; gamepad; clipboard-write'
 const readyTimeout = 30_000
 
-export class XBuilderRunnerCommandError extends Error {
-  constructor(public readonly error: XBuilderRunnerError) {
-    super(error.message.en)
-    this.name = 'XBuilderRunnerCommandError'
-  }
-}
-
 function getDefaultFrameUrl() {
   // The frame page is served from the same origin as the widget script.
   return new URL(/* @vite-ignore */ '/widgets/xbuilder-runner-frame.html', import.meta.url)
 }
 
-type Pending = {
-  resolve(): void
-  reject(err: unknown): void
+type SessionHost = {
+  getFrameUrl(): URL
+  getIntent(): XBuilderRunnerIntent
+  getControls(): boolean
+  onState(state: XBuilderRunnerState): void
 }
 
 /** Connection to one runner frame. A new session is created when the project changes. */
 class Session {
-  readonly iframe: HTMLIFrameElement
+  readonly iframe = document.createElement('iframe')
   private readonly frameOrigin: string
-  private readonly ready: Promise<void>
-  private resolveReady!: () => void
-  private rejectReady!: (err: unknown) => void
   private readonly readyTimer: ReturnType<typeof setTimeout>
-  private readonly pending = new Map<number, Pending>()
-  private nextId = 1
+  private ready = false
   private disposed = false
 
-  constructor(
-    frameUrl: URL,
-    private readonly onState: (state: XBuilderRunnerState) => void
-  ) {
-    this.frameOrigin = frameUrl.origin
-    this.ready = new Promise<void>((resolve, reject) => {
-      this.resolveReady = resolve
-      this.rejectReady = reject
-    })
-    // Avoid unhandled rejections when no command is waiting for the frame.
-    this.ready.catch(() => {})
+  constructor(private readonly host: SessionHost) {
+    this.frameOrigin = host.getFrameUrl().origin
     this.readyTimer = setTimeout(() => {
-      const error: XBuilderRunnerError = {
-        message: { en: 'Failed to load the runner', zh: '加载运行器失败' },
-        detail: `runner frame was not ready in ${readyTimeout}ms`
-      }
-      this.rejectReady(new XBuilderRunnerCommandError(error))
-      this.onState({ type: 'failed', error })
+      host.onState({
+        type: 'failed',
+        error: {
+          message: { en: 'Failed to load the runner', zh: '加载运行器失败' },
+          detail: `runner frame was not ready in ${readyTimeout}ms`
+        }
+      })
     }, readyTimeout)
-
     window.addEventListener('message', this.handleMessage)
-    this.iframe = document.createElement('iframe')
     this.iframe.allow = allowedFeatures
     this.iframe.title = 'XBuilder Runner'
-    this.iframe.src = frameUrl.href
+    // Load later, so changes of `owner` and `name` made together load one frame, the last one.
+    queueMicrotask(() => {
+      if (!this.disposed) this.iframe.src = host.getFrameUrl().href
+    })
   }
 
   private handleMessage = (e: MessageEvent) => {
@@ -76,40 +59,20 @@ class Session {
     if (message == null) return
     switch (message.type) {
       case 'ready':
+        this.ready = true
         clearTimeout(this.readyTimer)
-        this.resolveReady()
+        this.post({ type: 'controls', visible: this.host.getControls() })
+        this.post({ type: 'intent', intent: this.host.getIntent() })
         break
       case 'state':
-        this.onState(message.state)
+        this.host.onState(message.state)
         break
-      case 'result': {
-        const pending = this.pending.get(message.id)
-        if (pending == null) return
-        this.pending.delete(message.id)
-        if (message.error == null) pending.resolve()
-        else pending.reject(new XBuilderRunnerCommandError(message.error))
-        break
-      }
     }
   }
 
-  private post(message: ParentMessage) {
-    this.iframe.contentWindow?.postMessage(wrapMessage(message), this.frameOrigin)
-  }
-
-  async send(command: XBuilderRunnerCommand) {
-    await this.ready
-    if (this.disposed) throw new Error('xbuilder-runner session disposed')
-    const id = this.nextId++
-    return new Promise<void>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject })
-      this.post({ type: 'command', id, command })
-    })
-  }
-
-  async setControls(visible: boolean) {
-    await this.ready
-    if (!this.disposed) this.post({ type: 'controls', visible })
+  /** Posts the message if the frame is ready. Otherwise the frame gets the latest values once it is ready. */
+  post(message: ParentMessage) {
+    if (this.ready && !this.disposed) this.iframe.contentWindow?.postMessage(wrapMessage(message), this.frameOrigin)
   }
 
   dispose() {
@@ -119,10 +82,6 @@ class Session {
     window.removeEventListener('message', this.handleMessage)
     // Removing the iframe tears down the game it runs.
     this.iframe.remove()
-    const err = new Error('xbuilder-runner session disposed')
-    this.rejectReady(err)
-    for (const pending of this.pending.values()) pending.reject(err)
-    this.pending.clear()
   }
 }
 
@@ -142,8 +101,8 @@ export class XBuilderRunnerElement extends HTMLElement {
   static frameUrl: URL | null = null
 
   private session: Session | null = null
-  private resetScheduled = false
   private _state: XBuilderRunnerState = { type: 'loading' }
+  private intent: XBuilderRunnerIntent = { playing: false, restart: 0 }
 
   constructor() {
     super()
@@ -160,19 +119,18 @@ export class XBuilderRunnerElement extends HTMLElement {
     return this._state
   }
 
+  /** Runs the game, unless it is running. If the project is loading, it runs once loaded. */
   run() {
-    // Focus synchronously so it still counts as part of the caller's user gesture.
-    this.session?.iframe.focus()
-    return this.send('run')
+    this.request({ ...this.intent, playing: true })
   }
 
   stop() {
-    return this.send('stop')
+    this.request({ ...this.intent, playing: false })
   }
 
+  /** Runs the game from the start, stopping it first if it is running. */
   rerun() {
-    this.session?.iframe.focus()
-    return this.send('rerun')
+    this.request({ playing: true, restart: this.intent.restart + 1 })
   }
 
   connectedCallback() {
@@ -184,23 +142,22 @@ export class XBuilderRunnerElement extends HTMLElement {
     this.session = null
   }
 
-  attributeChangedCallback(name: string) {
+  attributeChangedCallback(name: string, oldValue: string | null, newValue: string | null) {
+    if (oldValue === newValue) return
     if (name === 'controls') {
-      this.session?.setControls(this.hasAttribute('controls')).catch(() => {})
+      this.session?.post({ type: 'controls', visible: newValue != null })
       return
     }
-    if (!this.isConnected || this.resetScheduled) return
-    // Coalesce changes of `owner` and `name` made together.
-    this.resetScheduled = true
-    queueMicrotask(() => {
-      this.resetScheduled = false
-      if (this.isConnected) this.reset()
-    })
+    // Another project starts stopped, unless a run is requested after the change.
+    this.intent = { ...this.intent, playing: false }
+    if (this.isConnected) this.reset()
   }
 
-  private send(command: XBuilderRunnerCommand) {
-    if (this.session == null) return Promise.reject(new Error('xbuilder-runner is not connected'))
-    return this.session.send(command)
+  private request(intent: XBuilderRunnerIntent) {
+    this.intent = intent
+    // Focus synchronously so it still counts as part of the caller's user gesture.
+    if (intent.playing) this.session?.iframe.focus()
+    this.session?.post({ type: 'intent', intent })
   }
 
   private setState(state: XBuilderRunnerState) {
@@ -209,21 +166,24 @@ export class XBuilderRunnerElement extends HTMLElement {
     this.dispatchEvent(new CustomEvent('statechange', { detail: state }))
   }
 
-  private reset() {
+  private getFrameUrl() {
     const frameUrl = new URL(XBuilderRunnerElement.frameUrl ?? getDefaultFrameUrl())
     frameUrl.searchParams.set(frameQuery.owner, this.getAttribute('owner') ?? '')
     frameUrl.searchParams.set(frameQuery.name, this.getAttribute('name') ?? '')
     frameUrl.searchParams.set(frameQuery.parentOrigin, location.origin)
-    // When markup is upgraded, both attribute changes and connection request a reset for the same project.
-    if (this.session?.iframe.src === frameUrl.href) return
+    return frameUrl
+  }
 
+  private reset() {
     this.session?.dispose()
-    this.session = null
-
     this.setState({ type: 'loading' })
-    const session = new Session(frameUrl, (state) => this.setState(state))
+    const session = new Session({
+      getFrameUrl: () => this.getFrameUrl(),
+      getIntent: () => this.intent,
+      getControls: () => this.hasAttribute('controls'),
+      onState: (state) => this.setState(state)
+    })
     this.session = session
     this.shadowRoot!.append(session.iframe)
-    session.setControls(this.hasAttribute('controls')).catch(() => {})
   }
 }

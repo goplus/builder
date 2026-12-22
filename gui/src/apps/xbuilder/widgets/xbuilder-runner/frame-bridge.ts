@@ -5,8 +5,8 @@ import {
   wrapMessage,
   type FrameMessage,
   type ParentMessage,
-  type XBuilderRunnerCommand,
   type XBuilderRunnerError,
+  type XBuilderRunnerIntent,
   type XBuilderRunnerState
 } from './protocol'
 
@@ -28,13 +28,11 @@ export function parseOrigin(origin: string | null) {
   }
 }
 
-const commandFailedMessage: LocaleMessage = { en: 'Failed to control the project', zh: '控制项目失败' }
-
 /** Connects the runner frame to its embedding page. Messages from other origins are ignored. */
 export function connectFrameBridge(
   self: Window,
   parentOrigin: string,
-  handleCommand: (command: XBuilderRunnerCommand) => Promise<void>,
+  handleIntent: (intent: XBuilderRunnerIntent) => void,
   handleControls: (visible: boolean) => void
 ) {
   const parent = self.parent
@@ -43,19 +41,17 @@ export function connectFrameBridge(
     parent.postMessage(wrapMessage(message), parentOrigin)
   }
 
-  async function handleMessage(e: MessageEvent) {
+  function handleMessage(e: MessageEvent) {
     if (e.source !== parent || e.origin !== parentOrigin) return
     const message = unwrapMessage<ParentMessage>(e.data)
     if (message == null) return
-    if (message.type === 'controls') {
-      handleControls(message.visible)
-      return
-    }
-    try {
-      await handleCommand(message.command)
-      post({ type: 'result', id: message.id, error: null })
-    } catch (err) {
-      post({ type: 'result', id: message.id, error: toRunnerError(err, commandFailedMessage) })
+    switch (message.type) {
+      case 'intent':
+        handleIntent(message.intent)
+        break
+      case 'controls':
+        handleControls(message.visible)
+        break
     }
   }
 
