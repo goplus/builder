@@ -76,6 +76,16 @@ export default defineConfig(({ mode }) => {
             ]
           },
           {
+            // Let pages that enable COEP embed the runner frame.
+            source: '/widgets/xbuilder-runner-frame.html',
+            headers: [
+              {
+                key: 'Cross-Origin-Resource-Policy',
+                value: 'cross-origin'
+              }
+            ]
+          },
+          {
             source: '/assets/(.*)',
             headers: [
               {
@@ -161,9 +171,9 @@ export default defineConfig(({ mode }) => {
       headers: {
         'Cross-Origin-Embedder-Policy': 'require-corp',
         'Cross-Origin-Opener-Policy': 'same-origin',
-        // For the runner frame page. The COEP header above also applies to the widget dev page, which embeds the
-        // frame from another origin when opened on `[::1]`. With `require-corp`, the browser blocks that frame
-        // unless it sends this header.
+        // For the runner frame page, so pages that enable COEP can embed it, as in deployments. The COEP header
+        // above also applies to the widget dev page, which embeds the frame from another origin when opened on
+        // `[::1]`, so the browser would block the frame there without this header.
         'Cross-Origin-Resource-Policy': 'cross-origin'
       },
       proxy: (() => {
