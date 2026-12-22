@@ -158,12 +158,12 @@ function useTick(fn: () => void) {
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type Ref, type WatchSource } from 'vue'
-import { hasAudibleAudio } from '@/utils/audio'
+import { extractAudioClip } from '@/utils/audio'
 import { getCleanupSignal } from '@/utils/disposable'
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
 import { registerPlayer } from '@/utils/player-registry'
-import { untilNotNull } from '@/utils/utils'
+import { untilNotNull, useAsyncComputed } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
 import { UITooltip } from '@/components/ui'
@@ -195,25 +195,19 @@ const emit = defineEmits<{
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
 const videoReady = ref(false)
-const hasAudio = ref(false)
 
 watch(
   () => props.video,
-  async (video, _, onCleanup) => {
+  () => {
     videoReady.value = false
-    hasAudio.value = false
-    if (!props.soundEnabled) return
-    const signal = getCleanupSignal(onCleanup)
-    try {
-      const ab = await video.arrayBuffer(signal)
-      const audible = await hasAudibleAudio(ab)
-      if (!signal.aborted) hasAudio.value = audible
-    } catch {
-      if (!signal.aborted) hasAudio.value = false
-    }
-  },
-  { immediate: true }
+  }
 )
+
+const hasAudio = useAsyncComputed(async (onCleanup) => {
+  if (!props.soundEnabled) return false
+  const ab = await props.video.arrayBuffer(getCleanupSignal(onCleanup))
+  return (await extractAudioClip(ab)) != null
+})
 
 function handleReady() {
   videoReady.value = true
@@ -246,16 +240,12 @@ const playingRange = computed<PlayRange | null>(() => {
 
 const { isPlaying, duration: videoDurationRef, currentTime, seek, play, stop } = useVideoPlayer(videoRef, playingRange)
 
-const registeredPlayer = registerPlayer(stop)
+const soundPlayer = registerPlayer(stop)
 watch(
-  [isPlaying, muted, hasAudio],
-  ([playing, isMuted, audible]) => {
-    if (playing && !isMuted && audible) registeredPlayer.onStart()
-    else registeredPlayer.onStopped()
-  },
-  { immediate: true }
+  () => isPlaying.value && !muted.value && hasAudio.value,
+  (sounding) => (sounding ? soundPlayer.onStart() : soundPlayer.onStopped())
 )
-onScopeDispose(() => registeredPlayer.onStopped())
+onScopeDispose(soundPlayer.onStopped)
 
 const handlePlay = useMessageHandle(play, { en: 'Failed to play', zh: '播放失败' })
 

@@ -17,67 +17,30 @@ export async function toWav(ab: ArrayBuffer): Promise<ArrayBuffer> {
 }
 
 /** Peak amplitude below which audio is treated as silent, about -60 dBFS. */
-const silentClipPeak = 0.001
-/** Fade length in seconds at both ends of an audio clip, to avoid clicks at the cut points. */
-const clipFadeDuration = 0.005
+const silentPeak = 0.001
 
-/** Whether the media file contains a decodable audio track with audible sound. */
-export async function hasAudibleAudio(
-  /** Content of the media file */
-  source: ArrayBuffer
-): Promise<boolean> {
+/**
+ * Extract the audio of a media file, such as a video, from `startTime` to `endTime` (in seconds) as WAV.
+ * The part past the end of the audio track is filled with silence.
+ * @returns null if there is nothing to hear: no decodable audio track, or the range is silent
+ */
+export async function extractAudioClip(source: ArrayBuffer, startTime = 0, endTime?: number): Promise<Blob | null> {
   let audioBuffer: AudioBuffer
   try {
     // `decodeAudioData` detaches the given buffer, so decode a copy to keep the source usable.
     audioBuffer = await getAudioContext().decodeAudioData(source.slice(0))
   } catch {
-    return false
+    return null
   }
-  for (let channel = 0; channel < audioBuffer.numberOfChannels; channel++) {
-    const samples = audioBuffer.getChannelData(channel)
-    for (let i = 0; i < samples.length; i++) {
-      if (Math.abs(samples[i]) >= silentClipPeak) return true
-    }
-  }
-  return false
+  const clip = slice(audioBuffer, startTime, endTime ?? audioBuffer.duration)
+  if (!isAudible(clip)) return null
+  return new Blob([audioBufferToWav(clip)], { type: 'audio/wav' })
 }
 
-/**
- * Extract a clip of the audio track in a media file, such as a video, as WAV.
- * The clip lasts exactly `duration`. The part past the end of the audio track is filled with silence.
- * @returns null if the clip is silent
- * @throws if the browser cannot decode an audio track from the media
- */
-export async function extractAudioClip(
-  /** Content of the media file */
-  source: ArrayBuffer,
-  /** Start time of the clip in seconds */
-  startTime: number,
-  /** Duration of the clip in seconds */
-  duration: number
-): Promise<Blob | null> {
-  const ctx = getAudioContext()
-  // `decodeAudioData` detaches the given buffer, so decode a copy to keep the source usable.
-  const audioBuffer = await ctx.decodeAudioData(source.slice(0))
-  const { numberOfChannels, sampleRate } = audioBuffer
-  const startSample = Math.round(startTime * sampleRate)
-  const length = Math.round(duration * sampleRate)
-  if (startSample < 0 || length <= 0) throw new Error(`invalid clip range: start ${startTime}s, duration ${duration}s`)
-  const clip = ctx.createBuffer(numberOfChannels, length, sampleRate)
-  const fadeLength = Math.min(Math.round(clipFadeDuration * sampleRate), Math.floor(length / 2))
-  let peak = 0
-  for (let channel = 0; channel < numberOfChannels; channel++) {
-    const samples = clip.getChannelData(channel)
-    samples.set(audioBuffer.getChannelData(channel).subarray(startSample, startSample + length))
-    for (let i = 0; i < fadeLength; i++) {
-      const gain = i / fadeLength
-      samples[i] *= gain
-      samples[length - 1 - i] *= gain
-    }
-    for (let i = 0; i < length; i++) peak = Math.max(peak, Math.abs(samples[i]))
-  }
-  if (peak < silentClipPeak) return null
-  return new Blob([audioBufferToWav(clip)], { type: 'audio/wav' })
+function isAudible(audioBuffer: AudioBuffer) {
+  return Array.from({ length: audioBuffer.numberOfChannels }, (_, i) => audioBuffer.getChannelData(i)).some((samples) =>
+    samples.some((sample) => Math.abs(sample) >= silentPeak)
+  )
 }
 
 function audioBufferToWav(audioBuffer: AudioBuffer): ArrayBuffer {
@@ -178,26 +141,19 @@ function trim(audioBuffer: AudioBuffer, startRatio: number, endRatio: number): A
     return audioBuffer
   }
 
-  const startTime = audioBuffer.duration * startRatio
-  const endTime = audioBuffer.duration * endRatio
+  return slice(audioBuffer, audioBuffer.duration * startRatio, audioBuffer.duration * endRatio)
+}
 
-  const numChannels = audioBuffer.numberOfChannels
-  const sampleRate = audioBuffer.sampleRate
+/** Copy the samples between the two time points (in seconds), with silence past the end of the buffer. */
+function slice(audioBuffer: AudioBuffer, startTime: number, endTime: number): AudioBuffer {
+  const { numberOfChannels, sampleRate } = audioBuffer
   const startSample = Math.floor(startTime * sampleRate)
   const endSample = Math.floor(endTime * sampleRate)
-  const newLength = endSample - startSample
-
-  const trimmedBuffer = getAudioContext().createBuffer(numChannels, newLength, sampleRate)
-
-  for (let channel = 0; channel < numChannels; channel++) {
-    const oldChannelData = audioBuffer.getChannelData(channel)
-    const newChannelData = trimmedBuffer.getChannelData(channel)
-    for (let i = 0; i < newLength; i++) {
-      newChannelData[i] = oldChannelData[i + startSample]
-    }
+  const sliced = getAudioContext().createBuffer(numberOfChannels, endSample - startSample, sampleRate)
+  for (let channel = 0; channel < numberOfChannels; channel++) {
+    sliced.getChannelData(channel).set(audioBuffer.getChannelData(channel).subarray(startSample, endSample))
   }
-
-  return trimmedBuffer
+  return sliced
 }
 
 async function applyGain(audioBuffer: AudioBuffer, gainValue: number): Promise<AudioBuffer> {

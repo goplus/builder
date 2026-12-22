@@ -18,7 +18,7 @@ import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 const { extractAudioClip, useEditorCtx, invokeSoundModal, messageMock } = vi.hoisted(() => ({
   extractAudioClip: vi.fn<(...args: unknown[]) => Promise<Blob | null>>(),
   useEditorCtx: vi.fn(),
-  invokeSoundModal: vi.fn<() => Promise<boolean>>(),
+  invokeSoundModal: vi.fn<(props: unknown, options: { signal: AbortSignal }) => Promise<boolean>>(),
   messageMock: {
     error: vi.fn(),
     success: vi.fn(),
@@ -150,7 +150,7 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
         GenStateFailed: { template: '<div />' },
         CostumeSettingsInput: { template: '<div />' },
         AnimationSettingsInput: { template: '<div />' },
-        AnimationVideoPreview: { name: 'AnimationVideoPreview', props: ['soundEnabled'], template: '<div />' }
+        AnimationVideoPreview: { name: 'AnimationVideoPreview', props: { soundEnabled: Boolean }, template: '<div />' }
       }
     }
   })
@@ -165,100 +165,93 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
 }
 
 describe('SpriteContentGenDetail animation sound adoption', () => {
-  it('binds the extracted clip sound and supports atomic undo/redo when the user chooses to bind sound', async () => {
-    extractAudioClip.mockResolvedValue(new Blob(['wav-bytes'], { type: 'audio/wav' }))
-    invokeSoundModal.mockResolvedValue(true)
-    const { project, sprite, history, finish, clickApply } = setup(AnimationLoopMode.Loopable)
-
-    await clickApply()
-
-    expect(extractAudioClip).toHaveBeenCalledWith(expect.any(ArrayBuffer), 0.5, 1.2)
-    expect(invokeSoundModal).toHaveBeenCalledTimes(1)
-    expect(finish).toHaveBeenCalledTimes(1)
-    expect(project.sounds).toHaveLength(1)
-    const addedSound: Sound = project.sounds[0]
-    expect(addedSound.name).toBe('walk')
-    expect(sprite.animationGens).toHaveLength(0)
-    expect(sprite.animations).toHaveLength(1)
-    expect(sprite.animations[0].sound).toBe(addedSound.id)
-    expect(sprite.animations[0].soundPlayback).toBe(AnimationSoundPlayback.Loop)
-    expect(messageMock.success).toHaveBeenCalledWith('Animation applied')
-
-    await history.undo()
-    const restoredSprite = project.sprites[0]
-    expect(project.sounds).toHaveLength(0)
-    expect(restoredSprite.animations).toHaveLength(0)
-    expect(restoredSprite.animationGens).toHaveLength(1)
-
-    await history.redo()
-    const redoneSprite = project.sprites[0]
-    expect(project.sounds).toHaveLength(1)
-    expect(redoneSprite.animationGens).toHaveLength(0)
-    expect(redoneSprite.animations).toHaveLength(1)
-    expect(redoneSprite.animations[0].sound).toBe(project.sounds[0].id)
-    expect(redoneSprite.animations[0].soundPlayback).toBe(AnimationSoundPlayback.Loop)
-  })
+  const clip = new Blob(['wav-bytes'], { type: 'audio/wav' })
 
   it('enables sound in the video preview', () => {
     const { wrapper } = setup()
-    expect(wrapper.findComponent({ name: 'AnimationVideoPreview' }).props('soundEnabled')).not.toBe(false)
+    expect(wrapper.findComponent({ name: 'AnimationVideoPreview' }).props('soundEnabled')).toBe(true)
   })
 
-  it('sets soundPlayback to Once for non-loopable animations', async () => {
-    extractAudioClip.mockResolvedValue(new Blob(['wav-bytes'], { type: 'audio/wav' }))
+  it.each([
+    [AnimationLoopMode.Loopable, AnimationSoundPlayback.Loop],
+    [AnimationLoopMode.NonLoopable, AnimationSoundPlayback.Once]
+  ])('binds the sound of a %s animation in one undoable step', async (loopMode, playback) => {
+    extractAudioClip.mockResolvedValue(clip)
     invokeSoundModal.mockResolvedValue(true)
-    const { project, sprite, clickApply } = setup(AnimationLoopMode.NonLoopable)
+    const { project, history, clickApply } = setup(loopMode)
+    function expectBound() {
+      expect(project.sounds.map((s) => s.name)).toEqual(['walk'])
+      expect(project.sprites[0].animationGens).toHaveLength(0)
+      expect(project.sprites[0].animations).toHaveLength(1)
+      expect(project.sprites[0].animations[0].sound).toBe(project.sounds[0].id)
+      expect(project.sprites[0].animations[0].soundPlayback).toBe(playback)
+    }
 
     await clickApply()
 
-    expect(project.sounds).toHaveLength(1)
-    expect(sprite.animations[0].sound).toBe(project.sounds[0].id)
-    expect(sprite.animations[0].soundPlayback).toBe(AnimationSoundPlayback.Once)
+    expect(extractAudioClip).toHaveBeenCalledWith(expect.any(ArrayBuffer), 0.5, 1.7)
+    expectBound()
+
+    await history.undo()
+    expect(project.sounds).toHaveLength(0)
+    expect(project.sprites[0].animations).toHaveLength(0)
+    expect(project.sprites[0].animationGens).toHaveLength(1)
+
+    await history.redo()
+    expectBound()
   })
 
-  it('applies the animation muted without creating a sound when the user chooses Apply muted', async () => {
-    extractAudioClip.mockResolvedValue(new Blob(['wav-bytes'], { type: 'audio/wav' }))
+  it.each([
+    ['the user chooses Apply muted', clip, 1],
+    ['there is nothing to hear', null, 0]
+  ])('applies without creating a sound when %s', async (_, extracted, dialogs) => {
+    extractAudioClip.mockResolvedValue(extracted)
     invokeSoundModal.mockResolvedValue(false)
-    const { project, sprite, finish, clickApply } = setup()
+    const { project, sprite, clickApply } = setup()
 
     await clickApply()
 
-    expect(invokeSoundModal).toHaveBeenCalledTimes(1)
-    expect(finish).toHaveBeenCalledTimes(1)
+    expect(invokeSoundModal).toHaveBeenCalledTimes(dialogs)
     expect(project.sounds).toHaveLength(0)
     expect(sprite.animations).toHaveLength(1)
     expect(sprite.animations[0].sound).toBeNull()
   })
 
-  it('aborts applying before frame extraction when the user cancels the sound modal', async () => {
-    extractAudioClip.mockResolvedValue(new Blob(['wav-bytes'], { type: 'audio/wav' }))
+  it('applies nothing when the user dismisses the dialog', async () => {
+    extractAudioClip.mockResolvedValue(clip)
     invokeSoundModal.mockRejectedValue(new Cancelled('Modal dismissed'))
     const { project, sprite, finish, clickApply } = setup()
 
     await clickApply()
 
-    expect(invokeSoundModal).toHaveBeenCalledTimes(1)
     expect(finish).not.toHaveBeenCalled()
     expect(project.sounds).toHaveLength(0)
-    expect(sprite.animations).toHaveLength(0)
     expect(sprite.animationGens).toHaveLength(1)
     expect(messageMock.error).not.toHaveBeenCalled()
   })
 
-  it.each(['silent', 'no-audio-track'] as const)(
-    'skips the sound modal and applies muted when the clip is %s',
-    async (kind) => {
-      if (kind === 'silent') extractAudioClip.mockResolvedValue(null)
-      else extractAudioClip.mockRejectedValue(new Error('Unable to decode audio data'))
-      const { project, sprite, finish, clickApply } = setup()
+  it('applies nothing when the generation is removed while the dialog is open', async () => {
+    extractAudioClip.mockResolvedValue(clip)
+    const { project, sprite, gen, finish, clickApply } = setup()
+    invokeSoundModal.mockImplementation(async () => {
+      sprite.removeAnimationGen(gen.id)
+      return true
+    })
 
-      await clickApply()
+    await clickApply()
 
-      expect(invokeSoundModal).not.toHaveBeenCalled()
-      expect(finish).toHaveBeenCalledTimes(1)
-      expect(project.sounds).toHaveLength(0)
-      expect(sprite.animations).toHaveLength(1)
-      expect(sprite.animations[0].sound).toBeNull()
-    }
-  )
+    expect(finish).not.toHaveBeenCalled()
+    expect(project.sounds).toHaveLength(0)
+  })
+
+  it('cancels the dialog when unmounted', async () => {
+    extractAudioClip.mockResolvedValue(clip)
+    invokeSoundModal.mockReturnValue(new Promise(() => {}))
+    const { wrapper, clickApply } = setup()
+    await clickApply()
+
+    wrapper.unmount()
+
+    expect(invokeSoundModal.mock.calls[0][1].signal.aborted).toBe(true)
+  })
 })

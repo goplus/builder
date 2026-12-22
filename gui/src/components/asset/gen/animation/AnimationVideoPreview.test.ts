@@ -1,19 +1,19 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { registerPlayer } from '@/utils/player-registry'
 import { mockFile } from '@/models/common/test'
 import MuteSwitch from '@/components/editor/game/sprite/animation/MuteSwitch.vue'
 import AnimationVideoPreview from './AnimationVideoPreview.vue'
 
-const { hasAudibleAudio } = vi.hoisted(() => ({
-  hasAudibleAudio: vi.fn(async () => false)
+const { extractAudioClip } = vi.hoisted(() => ({
+  extractAudioClip: vi.fn<() => Promise<Blob | null>>()
 }))
 
 vi.mock('@/utils/audio', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/utils/audio')>()),
-  hasAudibleAudio
+  extractAudioClip
 }))
 
 vi.mock('@/utils/file', async (importOriginal) => ({
@@ -26,13 +26,8 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   useMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() })
 }))
 
-beforeEach(() => {
-  hasAudibleAudio.mockReset()
-  hasAudibleAudio.mockResolvedValue(false)
-})
-
 async function setup(duration = 5, audible = false, soundEnabled = true) {
-  hasAudibleAudio.mockResolvedValue(audible)
+  extractAudioClip.mockResolvedValue(audible ? new Blob() : null)
   const wrapper = shallowMount(AnimationVideoPreview, {
     props: { video: mockFile('animation.mp4'), framesConfig: null, soundEnabled },
     global: {
