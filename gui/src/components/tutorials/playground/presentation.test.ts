@@ -19,6 +19,7 @@ const globalOptions = {
       template: '<div v-if="visible"><slot /></div>'
     },
     UIButton: { template: '<button><slot /></button>' },
+    UITooltip: { name: 'UITooltip', template: '<div><slot name="trigger" /><slot /></div>' },
     UIError: { props: ['retry'], template: '<div><slot /><button @click="retry">Retry</button></div>' },
     UILoading: true,
     UIIcon: true
@@ -108,22 +109,22 @@ describe('Lesson presentation', () => {
     })
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    expect(wrapper.findAll('button').at(-1)!.text()).toBe('Start')
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    expect(wrapper.get('button[aria-label="Lesson continue"]').text()).toBe('Start')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
   it('keeps an ended video open for replay and resolves only on Continue', async () => {
     const { wrapper } = mountVideo()
     await flushPromises()
-    expect(wrapper.findAll('button').at(-1)!.text()).toBe('Continue')
+    expect(wrapper.get('button[aria-label="Lesson continue"]').text()).toBe('Continue')
     await wrapper.find('video').trigger('playing')
     await wrapper.find('video').trigger('ended')
     expect(wrapper.emitted('resolved')).toBeUndefined()
     await wrapper.find('button[aria-label="Play video"]').trigger('click')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
     expect(wrapper.emitted('resolved')).toBeUndefined()
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
     expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled()
   })
@@ -205,12 +206,33 @@ describe('Lesson presentation', () => {
     expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 
+  it.each([
+    { lang: 'en', on: 'Sound is on', off: 'Sound is off' },
+    { lang: 'zh', on: '声音已开启', off: '声音已关闭' }
+  ] as const)('keeps the $lang footer action before the sound toggle without interrupting playback', async (labels) => {
+    const { wrapper } = mountVideo(true, labels.lang)
+    await flushPromises()
+    const action = wrapper.get('button[aria-label="Lesson continue"]')
+    const sound = wrapper.get('button[aria-pressed]')
+    expect(action.element.compareDocumentPosition(sound.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(sound.text()).toBe('')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.on)
+    await wrapper.get('video').trigger('loadeddata')
+    await wrapper.get('video').trigger('playing')
+    await sound.trigger('click')
+    expect(wrapper.get('[role="tooltip"]').text()).toBe(labels.off)
+    expect(wrapper.get('video').element.muted).toBe(true)
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled()
+    expect(wrapper.emitted('resolved')).toBeUndefined()
+  })
+
   it('shows a media error while allowing the learner to close the video', async () => {
     const { wrapper } = mountVideo()
     await flushPromises()
     await wrapper.find('video').trigger('error')
     expect(wrapper.text()).toContain('Failed to play the Lesson video')
-    await wrapper.findAll('button').at(-1)!.trigger('click')
+    await wrapper.get('button[aria-label="Lesson continue"]').trigger('click')
     expect(wrapper.emitted('resolved')).toHaveLength(1)
   })
 
