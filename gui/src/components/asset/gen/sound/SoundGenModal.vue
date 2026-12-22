@@ -28,16 +28,14 @@ const gen = useWatchResult(
 
 const handleModalClose = useMessageHandle(
   async () => {
-    if (gen.value.hasUnsavedWork) {
-      await confirm({
-        title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
-        content: i18n.t({
-          zh: '当前内容不会被保存，确定要退出吗？',
-          en: 'Current progress will not be saved. Are you sure to exit?'
-        }),
-        confirmText: i18n.t({ zh: '退出', en: 'Exit' })
-      })
-    }
+    await confirm({
+      title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
+      content: i18n.t({
+        zh: '当前内容不会被保存，确定要退出吗？',
+        en: 'Current progress will not be saved. Are you sure to exit?'
+      }),
+      confirmText: i18n.t({ zh: '退出', en: 'Exit' })
+    })
     emit('cancelled')
   },
   { zh: '退出失败', en: 'Failed to exit modal' }

@@ -163,15 +163,6 @@ export class SoundGen extends Disposable {
     return this.soundIndex == null ? null : this.soundFiles[this.soundIndex]
   }
 
-  get hasUnsavedWork(): boolean {
-    return (
-      this.soundFiles.length > 0 ||
-      this.speechFile != null ||
-      this.soundSettings.description.trim() !== '' ||
-      this.speechSettings.text.trim() !== ''
-    )
-  }
-
   setSoundIndex(index: number | null) {
     this.soundIndex = index
   }
