@@ -161,7 +161,9 @@ export default defineConfig(({ mode }) => {
       headers: {
         'Cross-Origin-Embedder-Policy': 'require-corp',
         'Cross-Origin-Opener-Policy': 'same-origin',
-        // Allow the widget dev page to embed the runner frame from another origin.
+        // For the runner frame page. The COEP header above also applies to the widget dev page, which embeds the
+        // frame from another origin when opened on `[::1]`. With `require-corp`, the browser blocks that frame
+        // unless it sends this header.
         'Cross-Origin-Resource-Policy': 'cross-origin'
       },
       proxy: (() => {
