@@ -1,9 +1,11 @@
-import { mount } from '@vue/test-utils'
-import { defineComponent, h, nextTick, ref } from 'vue'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { defineComponent, h, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UIMessageProvider, { useMessageEvents } from './UIMessageProvider.vue'
 import { useMessage } from './index'
-import { provideRootContainer } from '../utils'
+import UIConfigProvider from '../UIConfigProvider.vue'
+
+enableAutoUnmount(afterEach)
 
 async function flushMessage() {
   await nextTick()
@@ -25,15 +27,6 @@ describe('ui message api regression', () => {
     const received: Array<{ type: 'info' | 'success' | 'warning' | 'error'; content: string }> = []
     let messageApi!: ReturnType<typeof useMessage>
 
-    const RootContainerProvider = defineComponent({
-      setup(_, { slots }) {
-        const rootContainer = ref(document.body as HTMLElement)
-        provideRootContainer(rootContainer)
-
-        return () => slots.default?.()
-      }
-    })
-
     const Harness = defineComponent({
       setup() {
         messageApi = useMessage()
@@ -45,22 +38,10 @@ describe('ui message api regression', () => {
       }
     })
 
-    const wrapper = mount(
-      defineComponent({
-        setup() {
-          return () =>
-            h(RootContainerProvider, null, {
-              default: () =>
-                h(UIMessageProvider, null, {
-                  default: () => h(Harness)
-                })
-            })
-        }
-      }),
-      {
-        attachTo: document.body
-      }
-    )
+    const wrapper = mount(UIConfigProvider, {
+      slots: { default: () => h(UIMessageProvider, null, { default: () => h(Harness) }) },
+      attachTo: document.body
+    })
 
     return {
       wrapper,

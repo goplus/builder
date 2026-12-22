@@ -7,7 +7,7 @@ import { computed } from 'vue'
 
 import type { LocaleMessage } from '@/utils/i18n'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
-import { UIButton, UIImg, UIModal } from '@/components/ui'
+import { UIButton, UIImg, UIModalDialog } from '@/components/ui'
 import LessonMarkdown from './LessonMarkdown.vue'
 
 import successImg from './images/success.svg'
@@ -31,7 +31,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="small"
     class="w-111!"
@@ -87,5 +87,5 @@ const emit = defineEmits<{
         </div>
       </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

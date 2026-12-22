@@ -42,10 +42,10 @@ export { default as UIButtonGroupItem } from './UIButtonGroupItem.vue'
 export { default as UIDropdownWithTooltip } from './UIDropdownWithTooltip.vue'
 export {
   cn,
-  isInPopupOrModal,
+  isInOverlay,
   provideRootContainer,
   providePopupContainer,
-  provideModalContainer,
+  provideOverlayContainer,
   useRootContainer,
   useLastClickEvent,
   type ClassValue

@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-sharing-link-modal', desc: 'Modal for sharing project links' }"
     :title="$t({ en: 'Project sharing link', zh: '项目分享链接' })"
     :visible="props.visible"
@@ -30,11 +30,11 @@
         {{ $t({ en: 'Copy link', zh: '复制链接' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 
 <script setup lang="ts">
-import { UIButton, UIFormModal, UITextInput } from '@/components/ui'
+import { UIButton, UIFormDialog, UITextInput } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { computed } from 'vue'
 import { getProjectShareRoute } from '@/apps/xbuilder/router'

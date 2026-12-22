@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { UIFormModal, UIPagination } from '@/components/ui'
+import { UIFormDialog, UIPagination } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
 import ProjectItem from '@/components/project/game/ProjectItem.vue'
 import { computed, shallowRef } from 'vue'
@@ -37,7 +37,7 @@ const queryRet = useQuery({
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-open-modal', desc: 'Modal for opening projects' }"
     :title="$t({ en: 'Open project', zh: '打开项目' })"
     :style="{ width: '1024px' }"
@@ -56,5 +56,5 @@ const queryRet = useQuery({
       </ul>
     </ListResultWrapper>
     <UIPagination v-show="pageTotal > 1" v-model:current="page" class="mt-8 mb-4 justify-center" :total="pageTotal" />
-  </UIFormModal>
+  </UIFormDialog>
 </template>

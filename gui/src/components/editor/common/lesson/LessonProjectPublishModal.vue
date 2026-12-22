@@ -5,7 +5,7 @@ import type { IProject } from '@/models/project'
 import ReleaseDescriptionField, {
   useReleaseDescriptionField
 } from '@/components/project/common/ReleaseDescriptionField.vue'
-import { UIButton, UIForm, UIFormModal, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormDialog, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -29,7 +29,7 @@ function cancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'lesson-publish-modal', desc: 'Publish a lesson release' }"
     :title="$t({ en: 'Publish lesson', zh: '发布这节课' })"
     :visible="visible"
@@ -65,5 +65,5 @@ function cancel() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

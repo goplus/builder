@@ -1,7 +1,7 @@
 <template>
   <Teleport v-if="attachTo != null" :to="attachTo">
-    <Transition name="ui-drawer" @before-enter="entering = true" @after-enter="entering = false">
-      <UIDialogMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
+    <Transition name="ui-modal-drawer" @before-enter="entering = true" @after-enter="entering = false">
+      <UIModalMask v-if="visible" :content-element="containerRef" @click="handleMaskClick">
         <div
           v-bind="surfaceAttrs"
           ref="containerRef"
@@ -9,7 +9,7 @@
           role="dialog"
           aria-modal="true"
           tabindex="-1"
-          class="ui-drawer-surface"
+          class="ui-modal-drawer-surface"
           :class="surfaceClass"
           @click.stop
         >
@@ -28,13 +28,13 @@
             </div>
           </template>
         </div>
-      </UIDialogMask>
+      </UIModalMask>
     </Transition>
   </Teleport>
 </template>
 
 <script lang="ts">
-export type DrawerSize = 'small' | 'medium' | 'large'
+export type ModalDrawerSize = 'small' | 'medium' | 'large'
 </script>
 
 <script setup lang="ts">
@@ -45,23 +45,23 @@ import {
   type ClassValue,
   providePopupContainer,
   providePopupReady,
-  useLayerRegistration,
-  useModalContainer
+  useOverlayRegistration,
+  useOverlayContainer
 } from '../utils'
 import UIDivider from '../UIDivider.vue'
 import UIModalClose from './UIModalClose.vue'
-import UIDialogMask from './UIDialogMask.vue'
-import { useDialogAutoFocus, useDialogEscape } from './dialog'
+import UIModalMask from './UIModalMask.vue'
+import { useModalAutoFocus, useModalEscape } from './modal'
 
 defineOptions({
-  // As with `UIModal`, fallthrough attrs belong on the drawer surface rather than the teleported backdrop.
+  // As with `UIModalDialog`, fallthrough attrs belong on the drawer surface rather than the teleported backdrop.
   inheritAttrs: false
 })
 
 const props = withDefaults(
   defineProps<{
     title: string
-    size?: DrawerSize
+    size?: ModalDrawerSize
     visible?: boolean
     /** Whether to focus the first focusable element inside the drawer. */
     autoFocus?: boolean
@@ -98,14 +98,14 @@ function handleMaskClick() {
   if (props.maskClosable) close()
 }
 
-const attachTo = useModalContainer()
+const attachTo = useOverlayContainer()
 const containerRef = ref<HTMLElement | undefined>(undefined)
 providePopupContainer(containerRef)
 
 const entering = ref(false)
 const popupReady = providePopupReady(computed(() => props.visible && !entering.value))
 
-const drawerRegistration = useLayerRegistration(computed(() => props.visible))
+const drawerRegistration = useOverlayRegistration(computed(() => props.visible))
 
 const surfaceAttrs = computed(() => mergeProps(drawerRegistration.rootAttrs, attrs))
 const surfaceClass = computed(() =>
@@ -120,35 +120,35 @@ const surfaceClass = computed(() =>
   )
 )
 
-useDialogAutoFocus(containerRef, popupReady, () => props.autoFocus)
-useDialogEscape(containerRef, drawerRegistration.isTopmost, close)
+useModalAutoFocus(containerRef, popupReady, () => props.autoFocus)
+useModalEscape(containerRef, drawerRegistration.isTopmost, close)
 </script>
 
 <style scoped>
 @layer components {
-  .ui-drawer-enter-active {
+  .ui-modal-drawer-enter-active {
     transition: opacity 0.25s cubic-bezier(0, 0, 0.2, 1);
   }
 
-  .ui-drawer-leave-active {
+  .ui-modal-drawer-leave-active {
     transition: opacity 0.25s cubic-bezier(0.4, 0, 1, 1);
   }
 
-  .ui-drawer-enter-from,
-  .ui-drawer-leave-to {
+  .ui-modal-drawer-enter-from,
+  .ui-modal-drawer-leave-to {
     opacity: 0;
   }
 
-  .ui-drawer-enter-active .ui-drawer-surface {
+  .ui-modal-drawer-enter-active .ui-modal-drawer-surface {
     transition: transform 0.25s cubic-bezier(0, 0, 0.2, 1);
   }
 
-  .ui-drawer-leave-active .ui-drawer-surface {
+  .ui-modal-drawer-leave-active .ui-modal-drawer-surface {
     transition: transform 0.25s cubic-bezier(0.4, 0, 1, 1);
   }
 
-  .ui-drawer-enter-from .ui-drawer-surface,
-  .ui-drawer-leave-to .ui-drawer-surface {
+  .ui-modal-drawer-enter-from .ui-modal-drawer-surface,
+  .ui-modal-drawer-leave-to .ui-modal-drawer-surface {
     transform: translateX(100%);
   }
 }

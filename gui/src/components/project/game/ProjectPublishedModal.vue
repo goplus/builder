@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIButton, UIFormModal, UITextInput, UILink } from '@/components/ui'
+import { UIButton, UIFormDialog, UITextInput, UILink } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
 import { GameProject } from '@/models/game/project'
@@ -26,7 +26,7 @@ const handleCopy = useMessageHandle(
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-published-modal', desc: 'Modal showing project published successfully' }"
     :title="$t({ en: `Project ${project.displayName} published`, zh: `项目 ${project.displayName} 发布成功` })"
     :visible="props.visible"
@@ -69,5 +69,5 @@ const handleCopy = useMessageHandle(
         {{ $t({ en: 'Copy link', zh: '复制链接' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

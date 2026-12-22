@@ -4,7 +4,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Cancelled } from '@/utils/exception'
 import { getFileMediaUrl } from '@/utils/media'
 import type { Video } from '@/models/playground-lesson/video'
-import { UIButton, UIError, UIIcon, UILoading, UIModal } from '@/components/ui'
+import { UIButton, UIError, UIIcon, UILoading, UIModalDialog } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="large"
     :style="{ width: 'fit-content', maxWidth: 'min(960px, 100%)' }"
@@ -150,5 +150,5 @@ onBeforeUnmount(() => {
         {{ buttonText ?? $t({ en: 'Continue', zh: '继续' }) }}
       </UIButton>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

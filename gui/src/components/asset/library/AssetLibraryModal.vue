@@ -45,7 +45,7 @@ import {
   UIChipRadioGroup,
   UIChipRadio,
   UIIcon,
-  UIModal,
+  UIModalDialog,
   UIModalClose,
   useConfirmDialog
 } from '@/components/ui'
@@ -293,7 +293,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -452,5 +452,5 @@ const title = computed(() => {
         </footer>
       </div>
     </template>
-  </UIModal>
+  </UIModalDialog>
 </template>

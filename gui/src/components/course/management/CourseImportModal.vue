@@ -10,7 +10,7 @@ import { Cancelled, capture, DefaultException, Exception } from '@/utils/excepti
 import { getCourse, listAllCourseLessons, type Course } from '@/apis/course'
 import { useLessonChangesInCourse, type CourseWithLessons } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UICheckbox, UIModal } from '@/components/ui'
+import { UIButton, UICheckbox, UIModalDialog } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
 import {
   importCourseFile,
@@ -266,7 +266,7 @@ const summary = computed<LocaleMessage | null>(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'course-import-modal', desc: 'Dialog showing the import of a course file' }"
     :visible="visible"
     :mask-closable="false"
@@ -390,5 +390,5 @@ const summary = computed<LocaleMessage | null>(() => {
         }}
       </p>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

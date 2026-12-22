@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { UIButton, UIModal } from '@/components/ui'
+import { UIButton, UIModalDialog } from '@/components/ui'
 
 import LessonMarkdown from './LessonMarkdown.vue'
 
@@ -33,7 +33,7 @@ async function advance() {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="small"
     class="w-111!"
@@ -64,5 +64,5 @@ async function advance() {
         }}
       </UIButton>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
