@@ -127,7 +127,11 @@ defineExpose({
 <template>
   <div
     ref="rootRef"
-    v-radar="{ name: 'project-runner-surface', label: project.displayName, desc: 'Container hosting project runner' }"
+    v-radar="{
+      name: 'project-runner-surface',
+      attrs: { name: project.displayName },
+      desc: 'Container hosting project runner'
+    }"
     class="project-runner-surface relative h-full w-full"
     :class="{ fullscreen }"
   >
