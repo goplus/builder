@@ -1,6 +1,7 @@
 import { computed, reactive, toRaw } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { type ProjectExtraSettings, ProjectType } from '@/apis/project'
+import type { MetadataSource } from './common/portable-layout'
 import type { File, Files } from './common/file'
 
 /**
@@ -33,6 +34,8 @@ export type ProjectMetadata = {
 export type ProjectSerialized = {
   metadata: ProjectMetadata
   files: Files
+  /** Retain the original portable files across edits and history, outside cloud metadata. */
+  metadataSource?: MetadataSource
 }
 
 export const defaultProjectMetadata: Readonly<ProjectMetadata> = {
@@ -137,6 +140,7 @@ export abstract class Project extends Disposable implements IProject {
     this.aiDescriptionHash = hash
   }
 
+  private metadataSource?: MetadataSource
   readonly export: () => ProjectSerialized
 
   protected constructor(readonly key: string | null = null) {
@@ -161,16 +165,18 @@ export abstract class Project extends Disposable implements IProject {
         aiDescription: project.aiDescription,
         aiDescriptionHash: project.aiDescriptionHash
       },
+      metadataSource: project.metadataSource,
       files: files.value
     }))
     return () => snapshot.value
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
+  async load({ metadata, files, metadataSource }: ProjectSerialized, signal?: AbortSignal) {
     signal?.throwIfAborted()
     if (metadata.type !== this.type) throw new Error(`Expected ${this.type} project, received ${metadata.type}`)
     // A metadata-only undo must preserve live sprites, media and editor selections.
     if (files !== this.export().files) await this.loadFiles(files, signal)
+    this.metadataSource = metadataSource
     this.setDisplayName(metadata.displayName)
     this.setDescription(metadata.description)
     this.setInstructions(metadata.instructions)

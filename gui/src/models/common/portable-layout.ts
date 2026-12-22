@@ -1,11 +1,12 @@
-import { pick } from 'lodash'
+import { isEqual, pick } from 'lodash'
 import { stripExt } from '@/utils/path'
 import { getExtFromMime } from '@/utils/file'
 import { DefaultException } from '@/utils/exception'
 import { isSupportedProjectType, type ProjectType } from '@/apis/project'
 import { defaultProjectMetadata, type ProjectMetadata, type ProjectSerialized } from '../project'
-import { fromConfig, toConfig, type File, type Files } from './file'
-import { createAIDescriptionFiles, extractAIDescription } from './'
+import type { Files } from './file'
+import { addFiles, readConfig, writeConfig, type ConfigFile } from './source'
+import { aiDescriptionFileName, aiDescriptionHashFileName, createAIDescriptionFiles, extractAIDescription } from './'
 
 const metadataFileName = 'builder-meta.json'
 const thumbnailFileName = 'builder-thumbnail'
@@ -14,10 +15,22 @@ const thumbnailFileName = 'builder-thumbnail'
 // Cloud identity, revision, visibility, and release state belong to the destination project.
 const portableFields = ['type', 'displayName', 'description', 'instructions', 'extraSettings'] as const
 
-/** Read the metadata file alone, for example when selecting an editor. */
-async function readPortableMetadata(file?: File, fallbackType?: ProjectType) {
-  const config = file == null ? null : ((await toConfig(file)) as Partial<ProjectMetadata> | null)
-  const metadata = pick(config ?? {}, portableFields)
+/** Original portable files for an XBP or embedded game. They never supply cloud identity. */
+export type MetadataSource = {
+  config: ConfigFile<Partial<ProjectMetadata>> | null
+  thumbnailPath: string | null
+  initial: Pick<ProjectMetadata, 'thumbnail' | 'aiDescription' | 'aiDescriptionHash'>
+  aiFiles: Files
+}
+
+/** Older XBP archives and embedded games may omit the project type. */
+export async function fromPortableLayout(input: Files, fallbackType?: ProjectType): Promise<ProjectSerialized> {
+  const files = { ...input }
+  const file = files[metadataFileName]
+  delete files[metadataFileName]
+  const source = file == null ? null : await readConfig<Partial<ProjectMetadata>>(file)
+  const raw = source?.config ?? {}
+  const metadata = pick(raw, portableFields)
   for (const field of portableFields) {
     if (metadata[field] == null) delete metadata[field]
   }
@@ -30,36 +43,70 @@ async function readPortableMetadata(file?: File, fallbackType?: ProjectType) {
       zh: `该项目类型暂不支持：${type}。`
     })
   }
-  return { ...metadata, type }
-}
-
-/** Older XBP archives and embedded games may omit the project type. */
-export async function fromPortableLayout(input: Files, fallbackType?: ProjectType) {
-  const files = { ...input }
-  const metadata = await readPortableMetadata(files[metadataFileName], fallbackType)
-  delete files[metadataFileName]
-  let thumbnail: File | null = null
-  for (const [path, file] of Object.entries(files)) {
-    if (stripExt(path) !== thumbnailFileName) continue
-    thumbnail = file ?? null
-    delete files[path]
-  }
+  const thumbnails = Object.keys(files).filter((path) => stripExt(path) === thumbnailFileName)
+  if (thumbnails.length > 1) throw new Error('Multiple project thumbnails')
+  const thumbnailPath = thumbnails[0] ?? null
+  const thumbnail = thumbnailPath == null ? null : files[thumbnailPath] ?? null
+  if (thumbnailPath != null) delete files[thumbnailPath]
+  const ai = await extractAIDescription(files)
+  const initial = { ...defaultProjectMetadata, ...metadata, type, thumbnail, ...ai }
+  // Exclude cloud fields from older archives even when no portable field changed.
+  const config =
+    source?.bind({
+      ...pick(raw, [
+        'owner',
+        'name',
+        'id',
+        'revision',
+        'visibility',
+        'createdAt',
+        'updatedAt',
+        'remixedFrom',
+        'latestRelease',
+        'releaseCount',
+        'likeCount',
+        'viewCount',
+        'remixCount',
+        'files',
+        'thumbnail',
+        'aiDescription',
+        'aiDescriptionHash'
+      ]),
+      ...pick(initial, portableFields)
+    }) ?? null
   return {
-    metadata: { ...defaultProjectMetadata, ...metadata, thumbnail, ...(await extractAIDescription(files)) },
-    files
+    metadata: initial,
+    files,
+    metadataSource: {
+      config,
+      thumbnailPath,
+      initial: { thumbnail, ...ai },
+      aiFiles: pick(input, [aiDescriptionFileName, aiDescriptionHashFileName])
+    }
   }
 }
 
 /** Encode one project root, without reading any file bytes. */
-export function toPortableLayout({ metadata, files }: ProjectSerialized): Files {
-  const layout: Files = {
-    ...files,
-    [metadataFileName]: fromConfig(metadataFileName, pick(metadata, portableFields)),
-    ...createAIDescriptionFiles(metadata)
+export function toPortableLayout({ metadata, files, metadataSource: source }: ProjectSerialized): Files {
+  const config = pick(metadata, portableFields)
+  const output = createAIDescriptionFiles(metadata)
+  // Keep a legacy embedded game without a metadata file until a field needs to be stored.
+  if (source == null || source.config != null || !isEqual(config, pick(defaultProjectMetadata, portableFields))) {
+    output[metadataFileName] = writeConfig<Partial<ProjectMetadata>>(metadataFileName, config, source?.config)
   }
   if (metadata.thumbnail != null) {
     const ext = getExtFromMime(metadata.thumbnail.type) ?? 'jpg'
-    layout[`${thumbnailFileName}.${ext}`] = metadata.thumbnail
+    const path =
+      source?.initial.thumbnail === metadata.thumbnail && source.thumbnailPath != null
+        ? source.thumbnailPath
+        : `${thumbnailFileName}.${ext}`
+    output[path] = metadata.thumbnail
   }
-  return layout
+  if (source != null) {
+    for (const [path, file] of Object.entries(source.aiFiles)) {
+      const key = path === aiDescriptionHashFileName ? 'aiDescriptionHash' : 'aiDescription'
+      if (metadata[key] === source.initial[key]) output[path] = file
+    }
+  }
+  return addFiles(output, files)
 }

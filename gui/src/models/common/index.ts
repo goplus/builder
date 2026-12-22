@@ -10,8 +10,8 @@ export function assign<T extends object>(instance: T, patches: Partial<T>) {
   Object.assign(instance, patches)
 }
 
-const aiDescriptionFileName = 'builder-ai-description.md'
-const aiDescriptionHashFileName = 'builder-ai-description.hash'
+export const aiDescriptionFileName = 'builder-ai-description.md'
+export const aiDescriptionHashFileName = 'builder-ai-description.hash'
 
 /** Create AI description files from metadata */
 export function createAIDescriptionFiles(metadata: ProjectMetadata): Files {

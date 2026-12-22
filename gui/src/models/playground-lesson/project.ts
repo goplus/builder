@@ -1,7 +1,8 @@
 import { computed, reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
+import { fromText, prefixFiles, toText, unprefixFiles, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
 import { fromPortableLayout, toPortableLayout } from '../common/portable-layout'
 import { Project } from '../project'
 import { GameProject } from '../game/project'
@@ -93,16 +94,17 @@ export class PlaygroundLessonProject extends Project {
     const lesson = reactive(this) as this
     const lessonFiles = computed(() => lesson.exportLessonFiles())
     const gameFiles = computed(() => toPortableLayout(lesson.project.export()))
-    this.exportFiles = () => ({
-      ...lessonFiles.value,
-      ...prefixFiles(gameFiles.value, lesson.config.project.root)
-    })
+    this.exportFiles = () => addFiles({}, lessonFiles.value, prefixFiles(gameFiles.value, lesson.config.project.root))
     this.addDisposer(() => {
       lesson.project.dispose()
       lesson.clearMedia()
     })
     return lesson
   }
+
+  private source: ConfigFile<PlaygroundLessonProjectConfig> | null = null
+  private script: TextSource | null = null
+  private supporting: Files = {}
 
   protected readonly exportFiles: () => Files
 
@@ -112,13 +114,13 @@ export class PlaygroundLessonProject extends Project {
     if (index == null) throw new Error(`file ${configFilePath} not found`)
     const lessonFile = files[mainLessonFilePath]
     if (lessonFile == null) throw new Error(`file ${mainLessonFilePath} not found`)
-    const [rawConfig, lessonCode, loadedVideos, loadedImages] = await Promise.all([
-      toConfig(index, signal),
+    const [source, lessonCode, loadedVideos, loadedImages] = await Promise.all([
+      readConfig<PlaygroundLessonProjectConfig>(index, signal),
       toText(lessonFile, signal),
       Video.loadAll(files, signal),
       Image.loadAll(files, signal)
     ])
-    const config = playgroundLessonProjectConfigSchema.parse(rawConfig)
+    const config = playgroundLessonProjectConfigSchema.parse(source.config)
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
@@ -140,6 +142,8 @@ export class PlaygroundLessonProject extends Project {
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
     this.config = config
+    this.source = source.bind(config)
+    this.script = new TextSource(lessonFile, lessonCode)
     this.setLessonCode(lessonCode)
     this.clearMedia()
     for (const video of videos) {
@@ -150,15 +154,18 @@ export class PlaygroundLessonProject extends Project {
       image.setProject(this)
       this.images.push(image)
     }
+    this.supporting = {}
+    this.supporting = supportingFiles(files, this.exportFiles())
   }
 
   private exportLessonFiles(): Files {
     const files: Files = {
-      [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode)
+      [configFilePath]: writeConfig(configFilePath, this.config, this.source),
+      [mainLessonFilePath]:
+        this.script?.export(mainLessonFilePath, this.lessonCode) ?? fromText(mainLessonFilePath, this.lessonCode)
     }
-    for (const video of this.videos) Object.assign(files, video.export())
-    for (const image of this.images) Object.assign(files, image.export())
-    return files
+    for (const video of this.videos) addFiles(files, video.export())
+    for (const image of this.images) addFiles(files, image.export())
+    return addFiles(files, this.supporting)
   }
 }

@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
+import { ConfigSource, mediaPath } from '../common/source'
 import { adaptImg } from '@/utils/spx'
 import { File, type Files } from '../common/file'
 import { ImageAsset } from './common/image-asset'
@@ -62,6 +63,7 @@ export type CostumeExportLoadOptions = {
 }
 
 export class Costume extends ImageAsset {
+  private source: ConfigSource<RawCostumeConfig> | null = null
   id: string
 
   parent: Sprite | Animation | null = null
@@ -107,12 +109,14 @@ export class Costume extends ImageAsset {
   }
 
   clone(preserveId = false) {
-    return new Costume(this.name, this.img, {
+    const copy = new Costume(this.name, this.img, {
       id: preserveId ? this.id : undefined,
       pivot: this.pivot,
       faceRight: this.faceRight,
       bitmapResolution: this.bitmapResolution
     })
+    if (preserveId) copy.source = this.source
+    return copy
   }
 
   /**
@@ -140,7 +144,12 @@ export class Costume extends ImageAsset {
   }
 
   static load(
-    {
+    original: RawCostumeConfig,
+    files: Files,
+    { basePath, includeId = true }: CostumeExportLoadOptions,
+    runtimeId?: string
+  ) {
+    const {
       builder_id: id,
       name,
       path,
@@ -150,10 +159,7 @@ export class Costume extends ImageAsset {
       imageWidth,
       imageHeight,
       ...inits
-    }: RawCostumeConfig,
-    files: Files,
-    { basePath, includeId }: CostumeExportLoadOptions
-  ) {
+    } = original
     if (name == null) throw new Error(`name expected for costume`)
     if (path == null) throw new Error(`path expected for costume ${name}`)
     const file = files[resolve(basePath, path)]
@@ -161,21 +167,32 @@ export class Costume extends ImageAsset {
     if (imageWidth != null && imageHeight != null && file.meta.imgSize == null) {
       file.meta.imgSize = { width: imageWidth, height: imageHeight }
     }
-    return new Costume(name, file, {
+    const model = new Costume(name, file, {
       ...inits,
       bitmapResolution,
       pivot: {
         x: x / bitmapResolution,
         y: y / bitmapResolution
       },
-      id: includeId ? id : undefined
+      id: includeId ? id ?? runtimeId : undefined
     })
+    if (includeId) {
+      model.source = new ConfigSource(original, model.export({ basePath, includeId })[0])
+    }
+    return model
+  }
+
+  /** Keep existing SPX frame names when an animation uses unprefixed costumes. */
+  exportName(prefix: string) {
+    return this.source?.original.name === this.name ? this.name : prefix + this.name
   }
 
   export({ basePath, includeId = true, namePrefix = '' }: CostumeExportLoadOptions): [RawCostumeConfig, Files] {
-    const name = namePrefix + this.name
+    const source = includeId ? this.source : null
+    const name = this.exportName(namePrefix)
     // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('costume-' + name + extname(this.img.name))
+    const fallback = encodeFilename('costume-' + name + extname(this.img.name))
+    const filename = mediaPath(source?.original.path, fallback)
     const config: RawCostumeConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
@@ -192,6 +209,6 @@ export class Costume extends ImageAsset {
     const files = {
       [resolve(basePath, filename)]: this.img
     }
-    return [config, files]
+    return [source?.update(config) ?? config, files]
   }
 }

@@ -18,29 +18,32 @@ export class XbpHelpers {
   load(file: globalThis.File): Promise<ProjectSerialized> {
     return load(file)
   }
-  save({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    return save(metadata, files, signal)
+  save(project: ProjectSerialized, signal?: AbortSignal) {
+    return saveProject(project, signal)
   }
 }
 
 export const xbpHelpers = new XbpHelpers()
 
 export async function load(xbpFile: File) {
-  const files: LazyFiles = {}
   const unzipped = await unzip(new Uint8Array(await xbpFile.arrayBuffer()))
-  for (const [path, bytes] of Object.entries(unzipped)) {
-    files[path] = new LazyFile(filename(path), async () => bytes.buffer)
-  }
+  const files: LazyFiles = Object.fromEntries(
+    Object.entries(unzipped).map(([path, bytes]) => [path, new LazyFile(filename(path), async () => bytes.buffer)])
+  )
   return fromPortableLayout(files, ProjectType.Game)
 }
 
 export async function save(metadata: ProjectMetadata, files: LazyFiles, signal?: AbortSignal) {
+  return saveProject({ metadata, files }, signal)
+}
+
+async function saveProject(project: ProjectSerialized, signal?: AbortSignal) {
   const zippable: Zippable = {}
   await Promise.all(
-    Object.entries(toPortableLayout({ metadata, files })).map(async ([path, file]) => {
+    Object.entries(toPortableLayout(project)).map(async ([path, file]) => {
       if (file != null) zippable[path] = new Uint8Array(await file.arrayBuffer(signal))
     })
   )
   const zipped = await zip(zippable, { level: 6, signal })
-  return new File([zipped], (metadata.displayName || 'Untitled') + '.xbp')
+  return new File([zipped], (project.metadata.displayName || 'Untitled') + '.xbp')
 }

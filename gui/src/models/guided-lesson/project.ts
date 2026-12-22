@@ -1,7 +1,9 @@
+import { isEqual } from 'lodash'
 import { reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, toConfig, toText, type Files } from '../common/file'
+import { fromText, toText, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
 import { Project } from '../project'
 
 const configFilePath = 'index.json'
@@ -33,23 +35,51 @@ export class GuidedLessonProject extends Project {
     return reactive(this) as this
   }
 
+  private source: ConfigFile<RawGuidedLessonConfig> | null = null
+  private script: TextSource | null = null
+  private supporting: Files = {}
+
   protected async loadFiles(files: Files, signal?: AbortSignal) {
     const index = files[configFilePath]
     const promptFile = files[promptFilePath]
     if (index == null || promptFile == null)
       throw new Error(`Guided lesson requires ${configFilePath} and ${promptFilePath}`)
-    const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
-    const { entrypoint } = rawGuidedLessonConfigSchema.parse(config)
+    const [source, prompt] = await Promise.all([
+      readConfig<RawGuidedLessonConfig>(index, signal),
+      toText(promptFile, signal)
+    ])
+    const { entrypoint } = rawGuidedLessonConfigSchema.parse(source.config)
+    const supporting = supportingFiles(files, { [configFilePath]: index, [promptFilePath]: promptFile })
+    // A metadata-only XBP import creates new File objects. Compare the two loaded documents
+    // byte for byte so formatting and unknown fields still count, without reading other files.
+    if (entrypoint === this.entrypoint && prompt === this.prompt) {
+      const current = this.export().files
+      if (
+        Object.keys(supporting).length === Object.keys(this.supporting).length &&
+        Object.keys(supporting).every((path) => supporting[path] === this.supporting[path]) &&
+        isEqual(await index.arrayBuffer(signal), await current[configFilePath]!.arrayBuffer(signal)) &&
+        isEqual(await promptFile.arrayBuffer(signal), await current[promptFilePath]!.arrayBuffer(signal))
+      ) {
+        signal?.throwIfAborted()
+        return
+      }
+    }
     signal?.throwIfAborted()
     this.setEntrypoint(entrypoint)
     this.setPrompt(prompt)
+    this.script = new TextSource(promptFile, prompt)
+    this.source = source.bind({ entrypoint })
+    this.supporting = supporting
   }
 
   protected exportFiles(): Files {
     const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
-    return {
-      [configFilePath]: fromConfig(configFilePath, config),
-      [promptFilePath]: fromText(promptFilePath, this.prompt)
-    }
+    return addFiles(
+      {
+        [configFilePath]: writeConfig(configFilePath, config, this.source),
+        [promptFilePath]: this.script?.export(promptFilePath, this.prompt) ?? fromText(promptFilePath, this.prompt)
+      },
+      this.supporting
+    )
   }
 }
