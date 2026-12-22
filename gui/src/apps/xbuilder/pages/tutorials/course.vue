@@ -148,7 +148,7 @@ const { fn: handleLessonClick } = useMessageHandle(
               }"
               class="flex-auto overflow-auto"
             >
-              <TextView :text="course.description" :placeholder="$t({ en: 'No description yet', zh: '暂无简介' })" />
+              <TextView :text="course.description" :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })" />
             </div>
           </template>
         </div>

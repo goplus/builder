@@ -397,7 +397,7 @@ describe('course management course page', () => {
     await writes[0].answer(false)
     await click(getByText('button', 'Delete'))
 
-    await vi.waitFor(() => expect(document.body.textContent).toContain('The units have changed. Please try again.'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('the units have changed, please try again'))
     expect(writes).toHaveLength(1)
     expect(getByText('h3', 'Arrival')).toBeDefined()
   })

@@ -76,7 +76,7 @@ const form = useForm({
       if (v.length > courseDescriptionMaxLength)
         return i18n.t({
           en: `Description too long (max ${courseDescriptionMaxLength} chars)`,
-          zh: `简介过长（最多 ${courseDescriptionMaxLength} 字符）`
+          zh: `描述过长（最多 ${courseDescriptionMaxLength} 字符）`
         })
       return null
     }
@@ -164,13 +164,13 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="description" :label="$t({ en: 'Description', zh: '简介' })">
+      <UIFormItem path="description" :label="$t({ en: 'Description', zh: '描述' })">
         <UITextInput
           v-model:value="form.value.description"
           v-radar="{ name: 'description-input', desc: 'Input for the course description' }"
           type="textarea"
           :rows="4"
-          :placeholder="$t({ en: 'Enter course description', zh: '请输入课程简介' })"
+          :placeholder="$t({ en: 'Enter course description', zh: '请输入课程描述' })"
         />
       </UIFormItem>
     </UIForm>

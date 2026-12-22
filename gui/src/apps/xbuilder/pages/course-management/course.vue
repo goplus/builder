@@ -205,8 +205,8 @@ async function writeUnits(course: Course, edited: CourseUnit[]) {
 /** The units changed while a dialog about them was open, as when an edit made before it failed. */
 function unitsChanged() {
   return new DefaultException({
-    en: 'The units have changed. Please try again.',
-    zh: '单元已发生变化，请重试。'
+    en: 'the units have changed, please try again',
+    zh: '单元已发生变化，请重试'
   })
 }
 
@@ -476,7 +476,7 @@ const handleRemoveCourse = useMessageHandle(
           </p>
           <div class="mt-auto flex flex-wrap gap-3">
             <UIButton
-              v-radar="{ name: 'edit-course-button', desc: 'Click to edit the title, thumbnail and description' }"
+              v-radar="{ name: 'edit-course-button', desc: 'Click to edit the title, cover and description' }"
               type="secondary"
               @click="handleEditCourse(course)"
             >

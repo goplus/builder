@@ -246,7 +246,7 @@ const changes = computed<LocaleMessage[]>(() => {
     sentences.push(
       {
         en: `The file will replace the title, description, cover, units, and lessons of “${target.value.course.title}”. The course will keep its current position.`,
-        zh: `文件中的标题、简介、封面、单元和课将替换“${target.value.course.title}”的对应内容。该课程在列表中的位置保留。`
+        zh: `文件中的标题、描述、封面、单元和课将替换“${target.value.course.title}”的对应内容。该课程在列表中的位置保留。`
       },
       { en: 'This cannot be undone.', zh: '此操作不可撤销。' }
     )
