@@ -33,7 +33,7 @@ import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
 import type { PhaseState } from '@/models/game/gen/common'
-import { maxSoundPromptLength, type SoundGen } from '@/models/game/gen/sound-gen'
+import { maxSoundDescriptionLength, maxSpeechTextLength, type SoundGen } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
@@ -264,7 +264,7 @@ defineExpose({
           }"
           :description="activeDescription"
           :placeholder="inputPlaceholder"
-          :maxlength="maxSoundPromptLength"
+          :maxlength="isSpeechMode ? maxSpeechTextLength : maxSoundDescriptionLength"
           :enrichable="!isSpeechMode"
           :enriching="!isSpeechMode && soundEnriching"
           :disabled="activeInputDisabled"

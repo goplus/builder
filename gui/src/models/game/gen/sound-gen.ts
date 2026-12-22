@@ -31,8 +31,10 @@ export const soundDurationPresetsByCategory: Record<SoundGenCategory, number[]> 
 
 export const defaultSpeechVoice = SpeechVoice.GentleFemale
 export const defaultSpeechSpeed = 1
-/** Backend limit for sound descriptions and speech text. */
-export const maxSoundPromptLength = 1000
+// Input limits are intentionally stricter than the backend's 1000. Descriptions keep headroom for enrichment,
+// which writes its result back into the input, while speech text is meant to be a line of game dialogue.
+export const maxSoundDescriptionLength = 500
+export const maxSpeechTextLength = 300
 
 export type SoundSettingsState = {
   /** Suggested name produced by enrichment. Stays empty when not enriched, and is cleared when the user later edits `description`. */
