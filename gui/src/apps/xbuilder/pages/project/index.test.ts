@@ -138,6 +138,24 @@ describe('community project', () => {
       expect(document.activeElement).not.toBe(button('Run').element)
     })
 
+    it('focuses the game canvas when entering fullscreen during a run', async () => {
+      const { surface, enter } = await mountPreview()
+      const runner = surface.getComponent(ProjectRunner)
+      const doc = runner.get('iframe').element.contentDocument!
+      const canvas = doc.createElement('canvas')
+      canvas.id = 'game-canvas'
+      canvas.tabIndex = 0
+      doc.body.append(canvas)
+      runner.vm.$.exposed!.state.value = { type: 'running' }
+      await flushPromises()
+      expect(doc.activeElement).not.toBe(canvas)
+
+      await enter.trigger('click')
+      await flushPromises()
+      expect(document.fullscreenElement).toBe(surface.element)
+      expect(doc.activeElement).toBe(canvas)
+    })
+
     it('renders toolbar tooltips inside the fullscreen preview', async () => {
       const { surface, enter, button } = await mountPreview()
       await enter.trigger('click', { detail: 1 })
