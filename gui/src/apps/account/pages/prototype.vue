@@ -37,15 +37,15 @@ type Account = 'jia' | 'rowan'
 type AuthenticationResult = 'bound' | 'unbound'
 
 const screens: { value: Screen; label: string }[] = [
-  { value: 'login', label: '01 · 登录入口' },
-  { value: 'choose', label: '10 · 创建或绑定账号' },
-  { value: 'profile', label: '11 · 创建账号资料' },
-  { value: 'verify', label: '21 · 验证已有账号' },
-  { value: 'link', label: '26 · 确认绑定' },
-  { value: 'methods', label: '32 · 账号与登录方式' },
-  { value: 'addMethod', label: '37 · 添加登录方式' },
-  { value: 'removeMethod', label: '43 · 确认移除' },
-  { value: 'consent', label: '50 · 确认授权' }
+  { value: 'login', label: 'H01 登录' },
+  { value: 'choose', label: 'H04 创建或绑定账号' },
+  { value: 'profile', label: 'H05 创建新账号' },
+  { value: 'verify', label: 'H07 验证账号' },
+  { value: 'link', label: 'H08 确认绑定' },
+  { value: 'methods', label: 'H09 已绑定的账号' },
+  { value: 'addMethod', label: 'H10 绑定第三方账号' },
+  { value: 'removeMethod', label: 'H11 确认解绑' },
+  { value: 'consent', label: 'H13 确认授权' }
 ]
 const providerNames: Record<ProviderName, string> = {
   wechat: '微信',
@@ -331,7 +331,9 @@ function resetDemo() {
       class="account-layout relative flex w-full max-w-250 flex-col items-stretch justify-center rounded-[16px] bg-white/80 py-16 tablet:h-150 tablet:flex-row tablet:py-18"
       style="box-shadow: 0 16px 32px -12px rgba(64, 186, 196, 0.18)"
     >
-      <h1 class="absolute left-6 top-6 m-0 text-[26px]/9 text-title tablet:left-15 tablet:top-8">登录</h1>
+      <h1 class="absolute left-6 top-6 m-0 text-[26px]/9 text-title tablet:left-15 tablet:top-8">
+        {{ screen === 'login' && !passwordMode ? '登录' : 'XBuilder 账号' }}
+      </h1>
       <div
         class="illustration hidden flex-1 border-r border-[#e0e7ef] bg-center bg-[length:472px] bg-no-repeat tablet:block"
         :style="{ backgroundImage: 'url(' + pcIllustrationUrl + ')' }"
@@ -373,7 +375,7 @@ function resetDemo() {
           </div>
           <template v-if="screen === 'login'">
             <div v-if="currentAccount != null" class="flex flex-col gap-5">
-              <PrototypeIdentity :name="accountName" :username="username" :initial="avatarInitial" />
+              <PrototypeIdentity centered :name="accountName" :initial="avatarInitial" />
               <UIFullWidthButton primary @click="enterConsent">继续使用当前账号</UIFullWidthButton>
               <UIFullWidthButton @click="signOutAndChoose">切换其它账号登录</UIFullWidthButton>
             </div>
@@ -465,19 +467,26 @@ function resetDemo() {
 
           <div v-else-if="screen === 'link'" class="flex flex-col gap-4">
             <h2 class="m-0 text-2xl font-semibold text-title">要绑定此登录方式吗？</h2>
-            <PrototypeIdentity
-              heading="待绑定身份"
-              :platform="providerNames[pendingProvider]"
-              name="Rowan"
-              initial="R"
-              tone="purple"
-            />
-            <PrototypeIdentity heading="要绑定的账号" name="Jia Lin" :username="simulatedAccountUsername" initial="J" />
+            <div class="flex flex-col gap-1">
+              <PrototypeIdentity
+                heading="待绑定身份"
+                :platform="providerNames[pendingProvider]"
+                name="Rowan"
+                initial="R"
+                tone="purple"
+              />
+              <PrototypeIdentity
+                heading="要绑定的账号"
+                name="Jia Lin"
+                :username="simulatedAccountUsername"
+                initial="J"
+              />
+            </div>
             <UIFullWidthButton primary @click="confirmLink">绑定并登录</UIFullWidthButton>
           </div>
 
           <div v-else-if="screen === 'consent'" class="flex flex-col gap-3">
-            <section class="px-4 py-3">
+            <section class="rounded-md bg-grey-300 px-4 py-3">
               <h2 class="m-0 mb-2 text-xl font-semibold text-title">XBuilder 请求以下权限：</h2>
               <PrototypePermissions :permissions="permissions" />
             </section>
