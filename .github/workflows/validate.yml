@@ -8,32 +8,33 @@ permissions:
   contents: read
 
 jobs:
-  gui-lint:
-    permissions:
-      contents: read
-      id-token: write
+  gui-check:
     runs-on: ubuntu-latest
-    defaults:
+    defaults: &gui-defaults
       run:
         working-directory: gui
     steps:
-      - uses: actions/checkout@v7
+      - &checkout
+        uses: actions/checkout@v7
 
-      - name: Enable Corepack
+      - &corepack
+        name: Enable Corepack
         run: corepack enable
 
-      - name: Set up Node.js
+      - &setup-node
+        name: Set up Node.js
         uses: actions/setup-node@v7
         with:
           node-version: 24.11.1
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install Node modules
+      - &install
+        name: Install Node modules
         run: pnpm install --frozen-lockfile
 
-      - name: Check GUI and tool types
-        run: pnpm run type-check
+      - name: Check tool types
+        run: pnpm run type-check:tools
 
       - name: Run ESLint
         run: pnpm run lint
@@ -41,7 +42,8 @@ jobs:
       - name: Run format check
         run: pnpm run format-check
 
-      - name: Setup Go
+      - &setup-go
+        name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: 1.26.x
@@ -54,8 +56,26 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
-      - name: Build WASM
+      - &build-wasm
+        name: Build WASM
         run: ./build-wasm.sh
+
+      - name: Check GUI types and build
+        run: pnpm run build
+
+  gui-test:
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    defaults: *gui-defaults
+    steps:
+      - *checkout
+      - *corepack
+      - *setup-node
+      - *install
+      - *setup-go
+      - *build-wasm
 
       - name: Test Host HTTP
         working-directory: tools/hosthttp
@@ -73,9 +93,6 @@ jobs:
           flags: gui
           disable_search: true
           fail_ci_if_error: true
-
-      - name: Build
-        run: pnpm run build
 
   project-spec-test:
     runs-on: ubuntu-latest

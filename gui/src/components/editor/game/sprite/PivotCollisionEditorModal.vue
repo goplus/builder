@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Sprite } from '@/models/game/sprite'
-import { UIFormModal } from '@/components/ui'
+import { UIFormDialog } from '@/components/ui'
 import PivotCollisionEditor from './pivot-collision-editor/PivotCollisionEditor.vue'
 
 defineProps<{
@@ -16,7 +16,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{
       name: collisionEditingEnabled ? 'sprite-pivot-collision-modal' : 'sprite-pivot-modal',
       desc: `Modal for editing sprite pivot${collisionEditingEnabled ? ' and collision ' : ' '}settings.`
@@ -37,5 +37,5 @@ const emit = defineEmits<{
       :collision-editing-enabled="collisionEditingEnabled"
       @update-success="emit('resolved')"
     />
-  </UIFormModal>
+  </UIFormDialog>
 </template>

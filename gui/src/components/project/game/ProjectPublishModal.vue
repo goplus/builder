@@ -8,7 +8,7 @@ import { createProjectRelease } from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
 import { generateReleaseName } from '@/models/project'
 import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
-import { UIImg, UIFormModal, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
+import { UIImg, UIFormDialog, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
 import type { Editing } from '@/components/editor/common/editing'
 import stageBg from '@/assets/images/stage-bg.svg'
 import ReleaseDescriptionField, { useReleaseDescriptionField } from '../common/ReleaseDescriptionField.vue'
@@ -86,7 +86,7 @@ const handleSubmit = useMessageHandle(
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'project-publish-modal', desc: 'Modal for publishing projects' }"
     :title="$t({ en: `Publish ${project.displayName}`, zh: `发布 ${project.displayName}` })"
     :style="{ width: '560px' }"
@@ -154,5 +154,5 @@ const handleSubmit = useMessageHandle(
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

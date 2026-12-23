@@ -69,7 +69,7 @@ COPY gui/build/nginx.conf /etc/nginx/conf.d/default.conf
 RUN nginx -t
 
 # Compress WASM files for gzip_static
-RUN find /usr/share/nginx/html -name "*.wasm" -exec gzip -9 -k {} \;
+RUN find /usr/share/nginx/html -name "*.wasm" -print0 | xargs -0 -r -P 4 -n 1 gzip -6 -k
 
 EXPOSE 80
 

@@ -2,7 +2,7 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import UIDropdown from './UIDropdown.vue'
-import { provideLayerStack, providePopupContainer, usePopupReady } from './utils'
+import { provideOverlayStack, providePopupContainer, usePopupReady } from './utils'
 
 const floatingMocks = vi.hoisted(() => {
   return {
@@ -31,7 +31,7 @@ const PopupProvider = defineComponent({
   setup(_, { slots }) {
     const popupContainer = ref<HTMLElement>()
     providePopupContainer(popupContainer)
-    provideLayerStack()
+    provideOverlayStack()
 
     return () => h('div', [slots.default?.(), h('div', { ref: popupContainer, 'data-test-id': 'popup-container' })])
   }

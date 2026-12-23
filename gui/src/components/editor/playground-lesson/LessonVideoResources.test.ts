@@ -13,7 +13,8 @@ const global = {
   mocks: { $t: (message: { en: string }) => message.en },
   directives: { radar: () => {} },
   stubs: {
-    UIModal: { name: 'UIModal', props: ['visible'], template: '<div v-if="visible"><slot /></div>' },
+    UIModalDialog: { name: 'UIModalDialog', props: ['visible'], template: '<div v-if="visible"><slot /></div>' },
+    UITooltip: { template: '<slot name="trigger" />' },
     UIModalClose: true,
     UIIcon: true,
     UIDropdown: true,
@@ -55,11 +56,11 @@ describe('Lesson video resources', () => {
       const ratio = dimensions == null ? 16 / 9 : dimensions.width / dimensions.height
       expect(parseFloat(preview.get('video').element.parentElement!.style.aspectRatio)).toBe(ratio)
       expect(parseFloat(player.get('video').element.parentElement!.style.aspectRatio)).toBe(ratio)
-      expect(preview.getComponent({ name: 'UIModal' }).vm.$attrs.style).toEqual({
+      expect(preview.getComponent({ name: 'UIModalDialog' }).vm.$attrs.style).toEqual({
         width: 'fit-content',
         maxWidth: 'min(960px, 100%)'
       })
-      expect(player.getComponent({ name: 'UIModal' }).vm.$attrs.style).toEqual({
+      expect(player.getComponent({ name: 'UIModalDialog' }).vm.$attrs.style).toEqual({
         width: 'fit-content',
         maxWidth: 'min(960px, 100%)'
       })

@@ -44,10 +44,10 @@ export function useMessage(): MessageApi {
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref } from 'vue'
-import { useRootContainer } from '../utils'
+import { useOverlayContainer } from '../utils'
 import UIMessageItem from './UIMessageItem.vue'
 
-const attachTo = useRootContainer()
+const attachTo = useOverlayContainer()
 const emitter: MessageEvents = new Emitter()
 const messages = ref<MessageRecord[]>([])
 const hideTimers = new Map<number, number>()

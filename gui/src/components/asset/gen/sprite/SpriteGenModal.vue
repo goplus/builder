@@ -6,7 +6,7 @@ import { useWatchResult } from '@/utils/utils'
 import type { Sprite } from '@/models/game/sprite'
 import { SpriteGen as SpriteGenModel } from '@/models/game/gen/sprite-gen'
 import type { GameProject } from '@/models/game/project'
-import { UIModal, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { initSpriteGen, type GenHelpers } from '../modal'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenComp from './SpriteGen.vue'
@@ -34,7 +34,7 @@ const gen = useWatchResult(
   }
 )
 
-const modalRef = ref<InstanceType<typeof UIModal> | null>(null)
+const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
 
 async function collapseGen() {
   const transformOrigin = await props.helpers.getPos(gen.value)
@@ -68,7 +68,7 @@ const handleModalClose = useMessageHandle(
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     ref="modalRef"
     :radar="{ name: 'sprite-generation-modal', desc: 'Modal for sprite generation' }"
     style="width: 1076px; max-width: calc(100vw - 32px); height: 800px; max-height: calc(100dvh - 32px)"
@@ -97,5 +97,5 @@ const handleModalClose = useMessageHandle(
       library-search-enabled
       @resolved="emit('resolved', $event)"
     />
-  </UIModal>
+  </UIModalDialog>
 </template>

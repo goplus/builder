@@ -64,7 +64,7 @@
 import { computed, ref } from 'vue'
 import { formatDuration } from '@/utils/audio'
 import type { Animation } from '@/models/game/animation'
-import { UIDropdown, UIIcon, isInPopupOrModal } from '@/components/ui'
+import { UIDropdown, UIIcon, isInOverlay } from '@/components/ui'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import DurationEditor from './DurationEditor.vue'
 import BoundStateEditor from './state/BoundStateEditor.vue'
@@ -104,9 +104,9 @@ const boundStateNum = computed(() => {
 })
 
 function handleClickOutside(e: MouseEvent) {
-  // There are popups (dropdown, modal, ...) in setting editor (e.g. "Record" in `SoundEditor`), we should not close the editor when user clicks in the popup content.
+  // Keep the editor open for clicks in teleported overlays, such as the recording dialog in SoundEditor.
   // TODO: There should be a systematical solution for this, something like event propagation along the component tree instead of DOM tree.
-  if (isInPopupOrModal(e.target as HTMLElement | null)) return
+  if (isInOverlay(e.target)) return
   activeSetting.value = null
 }
 

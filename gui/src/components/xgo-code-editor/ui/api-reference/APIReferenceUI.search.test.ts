@@ -7,7 +7,7 @@ import * as utils from '@/utils/utils'
 import { createAPIReferenceSearch } from '@/apis/api-reference'
 import { UIScrollArea } from '@/components/ui'
 import { UIMessageProvider } from '@/components/ui/message'
-import { providePopupReady, provideRootContainer } from '@/components/ui/utils'
+import { provideOverlayContainer, providePopupReady } from '@/components/ui/utils'
 import { SpxAPIReferenceProvider } from '@/components/editor/game/spx-code-editor/api-reference'
 import * as spxDefinitions from '@/components/editor/game/spx-code-editor/document-base'
 import { getTextDocumentId, type Action } from '../../common'
@@ -68,7 +68,7 @@ function setup(lang: 'en' | 'zh' = 'en', hasCopilotCommand = true) {
   })
   const Harness = defineComponent({
     setup() {
-      provideRootContainer(ref(document.body))
+      provideOverlayContainer(ref(document.body))
       return () =>
         h(UIMessageProvider, null, {
           default: () => h(APIReferenceUI, { controller: state as unknown as APIReferenceController })

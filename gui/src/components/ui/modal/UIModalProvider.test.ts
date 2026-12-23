@@ -2,9 +2,9 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, onUnmounted, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
-import { useProvideLastClickEvent } from '../utils'
-import { provideLayerStack } from '../utils/layer-stack'
-import UIModal from './UIModal.vue'
+import UIConfigProvider from '../UIConfigProvider.vue'
+import UIModalDrawer from './UIModalDrawer.vue'
+import UIModalDialog from './UIModalDialog.vue'
 import UIModalProvider, { useModal, useModalEvents } from './UIModalProvider.vue'
 
 async function flushModalProvider() {
@@ -26,16 +26,11 @@ async function clickByTestId(testId: string) {
 const mountedWrappers: VueWrapper[] = []
 
 function mountWithModalProvider(component: ReturnType<typeof defineComponent>) {
-  const wrapper = mount(
-    defineComponent({
-      setup() {
-        provideLayerStack()
-        useProvideLastClickEvent()
-        return () => h(component)
-      }
-    }),
-    { attachTo: document.body, global: { directives: { radar: () => null } } }
-  )
+  const wrapper = mount(UIConfigProvider, {
+    slots: { default: component },
+    attachTo: document.body,
+    global: { directives: { radar: () => null } }
+  })
   mountedWrappers.push(wrapper)
   return wrapper
 }
@@ -68,7 +63,7 @@ const ProgrammaticModal = defineComponent({
   setup(props, { emit }) {
     return () =>
       h(
-        UIModal,
+        UIModalDialog,
         {
           visible: props.visible,
           'data-test-id': props.label,
@@ -97,7 +92,7 @@ function mountCancellableModal() {
   const Consumer = defineComponent({
     setup() {
       openModal = useModal(ProgrammaticModal as any)
-      return () => null
+      return () => h('div', { 'data-test-id': 'preview' })
     }
   })
   mountWithModalProvider(
@@ -111,6 +106,58 @@ function mountCancellableModal() {
 }
 
 describe('UIModalProvider', () => {
+  it('renders a declarative drawer inside an already fullscreen preview', async () => {
+    const visible = ref(false)
+    const wrapper = mountWithModalProvider(
+      defineComponent({
+        setup() {
+          return () =>
+            h(UIModalProvider, null, {
+              default: () => [
+                h('div', { 'data-test-id': 'preview' }),
+                h(UIModalDrawer, { visible: visible.value, title: 'Details' })
+              ]
+            })
+        }
+      })
+    )
+    const preview = wrapper.get('[data-test-id="preview"]').element
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: preview })
+    try {
+      document.dispatchEvent(new Event('fullscreenchange'))
+      visible.value = true
+      await flushModalProvider()
+      expect(preview.querySelector('[role="dialog"]')?.textContent).toContain('Details')
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+    }
+  })
+
+  it('keeps an open modal usable across native fullscreen transitions', async () => {
+    let active: Element | null = null
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => active })
+    try {
+      const result = mountCancellableModal()(new AbortController().signal)
+      await flushModalProvider()
+      const preview = getByTestId('preview')!
+      const dialog = getByTestId('cancellable')
+      expect(document.activeElement).toBe(getByTestId('cancellable-resolve'))
+      expect(preview.contains(dialog)).toBe(false)
+      active = preview
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushModalProvider()
+      expect(preview.contains(dialog)).toBe(true)
+      active = null
+      document.dispatchEvent(new Event('fullscreenchange'))
+      await flushModalProvider()
+      expect(preview.contains(dialog)).toBe(false)
+      await clickByTestId('cancellable-resolve')
+      await expect(result).resolves.toBe('cancellable')
+    } finally {
+      Reflect.deleteProperty(document, 'fullscreenElement')
+    }
+  })
+
   it.each([false, true])('cancels before or after becoming visible (visible: %s)', async (visible) => {
     vi.useFakeTimers()
     const open = mountCancellableModal()
@@ -252,7 +299,7 @@ describe('UIModalProvider', () => {
           openModal = useModal(ProgrammaticModal as any)
           return () =>
             directVisible.value
-              ? h(UIModal, {
+              ? h(UIModalDialog, {
                   visible: true,
                   'data-test-id': 'direct',
                   'onUpdate:visible': () => (directVisible.value = false)
@@ -277,6 +324,9 @@ describe('UIModalProvider', () => {
         directVisible.value = true
       }
       await flushModalProvider()
+      const dialogs = wrapper.element.querySelectorAll('[role="dialog"]')
+      expect(Array.from(dialogs)).toEqual([getByTestId('alpha'), getByTestId(betaResult != null ? 'beta' : 'direct')])
+      if (betaResult != null) expect(document.activeElement).toBe(getByTestId('beta-resolve'))
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await flushModalProvider()
 

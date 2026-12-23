@@ -1,35 +1,32 @@
 <template>
   <slot></slot>
-  <div ref="modalContainer">
-    <template v-for="modal in currentModals" :key="modal.id">
-      <component
-        :is="modal.component"
-        v-bind="modal.props"
-        :visible="modal.visible"
-        @cancelled="(reason?: unknown) => handleCancelled(modal.id, reason)"
-        @resolved="(resolved?: unknown) => handleResolved(modal.id, resolved)"
-      />
-    </template>
-  </div>
+  <template v-for="modal in currentModals" :key="modal.id">
+    <component
+      :is="modal.component"
+      v-bind="modal.props"
+      :visible="modal.visible"
+      @cancelled="(reason?: unknown) => handleCancelled(modal.id, reason)"
+      @resolved="(resolved?: unknown) => handleResolved(modal.id, resolved)"
+    />
+  </template>
 </template>
 
 <script lang="ts">
 /**
- * UIModalProvider owns programmatic modal instances: creation, promise lifecycle,
- * delayed removal, and events.
+ * UIModalProvider manages programmatic dialogs and drawers, including their
+ * promises, delayed removal and events. Both use the shared overlay container.
  */
-import { type InjectionKey, inject, provide, shallowReactive, nextTick, onUnmounted, type Component, ref } from 'vue'
+import { type InjectionKey, inject, provide, shallowReactive, nextTick, onUnmounted, type Component } from 'vue'
 import type { ComponentDefinition, EmitsForComponent, PropsForComponent, Prettify } from '@/utils/types'
 import { Cancelled } from '@/utils/exception'
 import Emitter from '@/utils/emitter'
-import { provideModalContainer } from '../utils'
 
-// The Modal Component should provide Props as following:
+/** Props passed to a component opened through useModal(). */
 export type ModalComponentProps = {
   readonly visible: boolean
 }
 
-// The Modal Component should provide Emits as following:
+/** Events that settle a useModal() invocation. */
 export type ModalComponentEmits<Resolved> = {
   resolved: [resolved: Resolved]
   cancelled: []
@@ -83,7 +80,7 @@ const modalContextInjectKey: InjectionKey<ModalContext> = Symbol('modal-context'
 
 export function useModal<C extends ModalComponentDefinition>(component: C) {
   const ctx = inject(modalContextInjectKey)
-  if (ctx == null) throw new Error('useModal should be called inside of ModalProvider')
+  if (ctx == null) throw new Error('useModal should be called inside of UIModalProvider')
   return function invokeModal(extraProps: ExtraProps<C>, options?: ModalOptions) {
     return new Promise<ResolvedValue<EmitsForComponent<C>>>((resolve, reject) => {
       const handlers = { resolve, reject }
@@ -94,13 +91,12 @@ export function useModal<C extends ModalComponentDefinition>(component: C) {
 
 export function useModalEvents(): ModalEvents {
   const ctx = inject(modalContextInjectKey)
-  if (ctx == null) throw new Error('useModalEvents should be called inside of ModalProvider')
+  if (ctx == null) throw new Error('useModalEvents should be called inside of UIModalProvider')
   return ctx.events
 }
 </script>
 
 <script setup lang="ts">
-const modalContainer = ref<HTMLElement>()
 const currentModals = shallowReactive<ModalInfo[]>([])
 const emitter: ModalEvents = new Emitter()
 let nextModalId = 1
@@ -166,5 +162,4 @@ onUnmounted(() => {
 })
 
 provide(modalContextInjectKey, { add, events: emitter })
-provideModalContainer(modalContainer)
 </script>

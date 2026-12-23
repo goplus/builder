@@ -10,7 +10,7 @@ import { Cancelled, capture, DefaultException, Exception } from '@/utils/excepti
 import { getCourse, listAllCourseLessons, type Course } from '@/apis/course'
 import { useLessonChangesInCourse, type CourseWithLessons } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UICheckbox, UIModal } from '@/components/ui'
+import { UIButton, UICheckbox, UIModalDialog } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
 import {
   importCourseFile,
@@ -246,7 +246,7 @@ const changes = computed<LocaleMessage[]>(() => {
     sentences.push(
       {
         en: `The file will replace the title, description, cover, units, and lessons of “${target.value.course.title}”. The course will keep its current position.`,
-        zh: `文件中的标题、简介、封面、单元和课将替换“${target.value.course.title}”的对应内容。该课程在列表中的位置保留。`
+        zh: `文件中的标题、描述、封面、单元和课将替换“${target.value.course.title}”的对应内容。该课程在列表中的位置保留。`
       },
       { en: 'This cannot be undone.', zh: '此操作不可撤销。' }
     )
@@ -266,7 +266,7 @@ const summary = computed<LocaleMessage | null>(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :radar="{ name: 'course-import-modal', desc: 'Dialog showing the import of a course file' }"
     :visible="visible"
     :mask-closable="false"
@@ -314,8 +314,8 @@ const summary = computed<LocaleMessage | null>(() => {
             >
               {{
                 $t({
-                  en: 'Create an initial release for every imported lesson',
-                  zh: '为本次导入的每节课创建首次发布'
+                  en: 'Publish all lessons on import',
+                  zh: '导入时发布每一节课'
                 })
               }}
             </UICheckbox>
@@ -367,7 +367,7 @@ const summary = computed<LocaleMessage | null>(() => {
           type="primary"
           @click="handleImport"
         >
-          {{ $t({ en: 'Import', zh: '导入' }) }}
+          {{ target == null ? $t({ en: 'Import', zh: '导入' }) : $t({ en: 'Import and replace', zh: '导入并替换' }) }}
         </UIButton>
         <UIButton
           v-if="!running && phase !== 'confirming'"
@@ -390,5 +390,5 @@ const summary = computed<LocaleMessage | null>(() => {
         }}
       </p>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>

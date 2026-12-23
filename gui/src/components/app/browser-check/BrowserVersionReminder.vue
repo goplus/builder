@@ -1,5 +1,5 @@
 <template>
-  <UIDialog
+  <UIMessageDialog
     type="warning"
     size="small"
     :title="$t({ en: 'Browser Version Unsupported', zh: '浏览器版本不支持' })"
@@ -27,13 +27,13 @@
         {{ $t({ en: 'Got it', zh: '我知道了' }) }}
       </UIButton>
     </footer>
-  </UIDialog>
+  </UIMessageDialog>
 </template>
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { type LocaleMessage } from '@/utils/i18n'
-import { UIDialog, UIButton } from '@/components/ui'
+import { UIMessageDialog, UIButton } from '@/components/ui'
 import { checkBrowserVersion } from './browser-version'
 
 const fallbackMessage: LocaleMessage = {

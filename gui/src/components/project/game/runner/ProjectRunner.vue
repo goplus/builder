@@ -405,6 +405,15 @@ const startingProgress = computed(() => {
 })
 
 defineExpose({
+  state,
+  /** Focus the game canvas if the game is running. */
+  focus() {
+    if (state.value.type !== 'running') return
+    // SPX listens for keyboard input on the canvas inside the iframe.
+    // TODO: Use a focus API from SPX Runner once available to avoid depending on its internal canvas ID.
+    const canvas = runnerIframeRef.value?.contentDocument?.getElementById('game-canvas')
+    canvas?.focus({ preventScroll: true })
+  },
   async run() {
     const ctrl = getRunCtrl()
     const promise = runInternal(ctrl)
@@ -418,9 +427,9 @@ defineExpose({
     runCtrl?.abort(new Cancelled('stop'))
     if (promise != null) await promise.catch(() => {})
 
+    // A run stopped before the runner iframe is ready has nothing to stop in it, but its state still needs a reset.
     const iframeWindow = runnerIframeWindowRef.value
-    if (iframeWindow == null) return
-    await iframeWindow.stopGame()
+    if (iframeWindow != null) await iframeWindow.stopGame()
     state.value = { type: 'initial' }
   },
   async rerun() {
@@ -432,7 +441,13 @@ defineExpose({
 
 <template>
   <div class="relative h-full w-full flex items-center justify-center">
-    <iframe ref="runnerIframeRef" class="h-full w-full" frameborder="0" :src="runnerUrl" />
+    <iframe
+      ref="runnerIframeRef"
+      :tabindex="state.type === 'running' ? undefined : -1"
+      class="h-full w-full"
+      frameborder="0"
+      :src="runnerUrl"
+    />
     <UIImg
       v-show="state.type !== 'running'"
       class="absolute inset-0"

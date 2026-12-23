@@ -1,11 +1,11 @@
 import { Cancelled } from '@/utils/exception'
 import { useModal } from '../modal'
-import UIDialog from './UIDialog.vue'
+import UIMessageDialog from './UIMessageDialog.vue'
 import UIConfirmDialog, { type Props as UIConfirmDialogProps } from './UIConfirmDialog.vue'
 
-export { UIDialog, UIConfirmDialog }
+export { UIMessageDialog, UIConfirmDialog }
 
-export type ConfirmOptions = Omit<UIConfirmDialogProps, 'visible'>
+export type ConfirmDialogOptions = Omit<UIConfirmDialogProps, 'visible'>
 
 /**
  * Show a confirm dialog with the given options.
@@ -13,7 +13,7 @@ export type ConfirmOptions = Omit<UIConfirmDialogProps, 'visible'>
  */
 export function useConfirmDialog() {
   const openConfirmDialog = useModal(UIConfirmDialog)
-  return async function confirm(options: ConfirmOptions) {
+  return async function confirm(options: ConfirmDialogOptions) {
     await openConfirmDialog(options)
   }
 }
@@ -24,7 +24,7 @@ export function useConfirmDialog() {
  */
 export function useConfirmDialogWithResult() {
   const openConfirmDialog = useModal(UIConfirmDialog)
-  return function confirmWithResult(options: ConfirmOptions): Promise<boolean> {
+  return function confirmWithResult(options: ConfirmDialogOptions): Promise<boolean> {
     return openConfirmDialog(options).then(
       () => true,
       (e) => {

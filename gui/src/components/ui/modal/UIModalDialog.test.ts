@@ -2,14 +2,14 @@ import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, type Ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  UI_LAYER_ROOT_ATTR,
-  provideLayerStack,
-  provideModalContainer,
+  UI_OVERLAY_ROOT_ATTR,
+  provideOverlayStack,
+  provideOverlayContainer,
   usePopupContainer,
   useProvideLastClickEvent
 } from '../utils'
 import UIDropdown from '../UIDropdown.vue'
-import UIModal from './UIModal.vue'
+import UIModalDialog from './UIModalDialog.vue'
 
 async function flushModal() {
   await nextTick()
@@ -50,11 +50,11 @@ const mountedWrappers: VueWrapper[] = []
 
 const ModalTestProvider = defineComponent({
   setup(_, { slots }) {
-    const modalContainer = ref<HTMLElement>()
-    provideModalContainer(modalContainer)
-    provideLayerStack()
+    const overlayContainer = ref<HTMLElement>()
+    provideOverlayContainer(overlayContainer)
+    provideOverlayStack()
     useProvideLastClickEvent()
-    return () => h('div', { ref: modalContainer, 'data-test-id': 'modal-container' }, slots.default?.())
+    return () => h('div', { ref: overlayContainer, 'data-test-id': 'overlay-container' }, slots.default?.())
   }
 })
 
@@ -82,7 +82,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-describe('UIModal', () => {
+describe('UIModalDialog', () => {
   describe('rendering', () => {
     it('renders a teleported modal surface with the expected accessibility and size attributes', async () => {
       let popupContainerRef: Ref<HTMLElement | undefined> | null = null
@@ -100,7 +100,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () =>
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: true,
                       size: 'large'
@@ -114,8 +114,8 @@ describe('UIModal', () => {
 
       await flushModal()
 
-      const modalRoot = getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`) as HTMLElement
-      const surface = getLatestElement('.ui-modal-surface') as HTMLElement
+      const modalRoot = getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`) as HTMLElement
+      const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
       expect(modalRoot).toBeTruthy()
       expect(surface).toBeTruthy()
       expect(modalRoot).toBe(surface)
@@ -137,7 +137,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () =>
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: true,
                       class: 'external-modal-class w-[720px]',
@@ -153,8 +153,8 @@ describe('UIModal', () => {
 
       await flushModal()
 
-      const modalSurface = getLatestElement('.ui-modal-surface') as HTMLElement
-      const modalRoot = getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`) as HTMLElement
+      const modalSurface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
+      const modalRoot = getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`) as HTMLElement
 
       expect(modalSurface.dataset.testId).toBe('external-modal-root')
       expect(modalSurface.className).toContain('external-modal-class')
@@ -172,7 +172,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () =>
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: true
                     },
@@ -185,21 +185,21 @@ describe('UIModal', () => {
 
       await flushModal()
 
-      const modal = wrapper.findComponent(UIModal)
-      const surface = getLatestElement('.ui-modal-surface') as HTMLElement
+      const modal = wrapper.findComponent(UIModalDialog)
+      const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
       const backdrop = getLatestElement('.bg-overlay-modal') as HTMLElement | null
-      const rootVNode = findVNodeByAttr((modal.vm as { $?: { subTree?: unknown } }).$?.subTree, UI_LAYER_ROOT_ATTR)
+      const rootVNode = findVNodeByAttr((modal.vm as { $?: { subTree?: unknown } }).$?.subTree, UI_OVERLAY_ROOT_ATTR)
 
       expect(backdrop).toBeTruthy()
 
       await new DOMWrapper(surface).trigger('click')
       await flushModal()
       expect(modal.emitted('update:visible')).toBeUndefined()
-      expect(getLatestElement(`[${UI_LAYER_ROOT_ATTR}]`)).toBe(surface)
+      expect(getLatestElement(`[${UI_OVERLAY_ROOT_ATTR}]`)).toBe(surface)
 
       expect(rootVNode?.props).toMatchObject({
-        [UI_LAYER_ROOT_ATTR]: '',
-        class: expect.stringContaining('ui-modal-surface')
+        [UI_OVERLAY_ROOT_ATTR]: '',
+        class: expect.stringContaining('ui-modal-dialog-surface')
       })
       for (const type of ['pointerdown', 'pointerup', 'click']) {
         await new DOMWrapper(backdrop!).trigger(type)
@@ -213,7 +213,7 @@ describe('UIModal', () => {
         defineComponent({
           setup: () => () =>
             h(ModalTestProvider, null, {
-              default: () => h(UIModal, { visible: true, closeOnEsc: false, maskClosable: false })
+              default: () => h(UIModalDialog, { visible: true, closeOnEsc: false, maskClosable: false })
             })
         })
       )
@@ -223,7 +223,7 @@ describe('UIModal', () => {
         await new DOMWrapper(getLatestElement('.bg-overlay-modal')!).trigger(type)
       }
       await flushModal()
-      expect(wrapper.findComponent(UIModal).emitted('update:visible')).toBeUndefined()
+      expect(wrapper.findComponent(UIModalDialog).emitted('update:visible')).toBeUndefined()
     })
 
     it('closes on Escape when the key event originates from inside the modal', async () => {
@@ -234,7 +234,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () =>
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: true
                     },
@@ -247,7 +247,7 @@ describe('UIModal', () => {
 
       await flushModal()
 
-      const modal = wrapper.findComponent(UIModal)
+      const modal = wrapper.findComponent(UIModalDialog)
       ;(getLatestElement('[data-test-id="inside"]') as HTMLElement).dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
       )
@@ -264,7 +264,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () => [
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: true
                     },
@@ -279,7 +279,7 @@ describe('UIModal', () => {
 
       await flushModal()
 
-      const modal = wrapper.findComponent(UIModal)
+      const modal = wrapper.findComponent(UIModalDialog)
       ;(wrapper.get('[data-test-id="outside"]').element as HTMLElement).dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
       )
@@ -300,7 +300,7 @@ describe('UIModal', () => {
             return h(ModalTestProvider, null, {
               default: () => [
                 h(
-                  UIModal,
+                  UIModalDialog,
                   {
                     visible: this.firstVisible,
                     'onUpdate:visible': (visible: boolean) => (this.firstVisible = visible)
@@ -308,7 +308,7 @@ describe('UIModal', () => {
                   { default: () => h('div', 'First') }
                 ),
                 h(
-                  UIModal,
+                  UIModalDialog,
                   {
                     visible: this.secondVisible,
                     'onUpdate:visible': (visible: boolean) => (this.secondVisible = visible)
@@ -325,7 +325,7 @@ describe('UIModal', () => {
       ;(wrapper.vm as unknown as { secondVisible: boolean }).secondVisible = true
       await flushModal()
 
-      const [firstModal, secondModal] = wrapper.findAllComponents(UIModal)
+      const [firstModal, secondModal] = wrapper.findAllComponents(UIModalDialog)
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await flushModal()
 
@@ -348,7 +348,7 @@ describe('UIModal', () => {
               h(ModalTestProvider, null, {
                 default: () =>
                   h(
-                    UIModal,
+                    UIModalDialog,
                     {
                       visible: modalVisible.value,
                       'onUpdate:visible': (visible: boolean) => (modalVisible.value = visible)
@@ -382,7 +382,7 @@ describe('UIModal', () => {
       await flushModal()
       expect(popupVisible.value).toBe(false)
       expect(modalVisible.value).toBe(true)
-      expect(wrapper.findComponent(UIModal).emitted('update:visible')).toBeUndefined()
+      expect(wrapper.findComponent(UIModalDialog).emitted('update:visible')).toBeUndefined()
 
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       await flushModal()
@@ -393,24 +393,24 @@ describe('UIModal', () => {
   describe('animation', () => {
     it('applies click-based transform origin and supports imperative overrides', async () => {
       vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('ui-modal-surface') ? 10 : 0
+        return this.classList.contains('ui-modal-dialog-surface') ? 10 : 0
       })
       vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-        return this.classList.contains('ui-modal-surface') ? 20 : 0
+        return this.classList.contains('ui-modal-dialog-surface') ? 20 : 0
       })
 
       const wrapper = mountWithModalProvider(
         defineComponent({
           setup() {
             const visible = ref(false)
-            const modalRef = ref<InstanceType<typeof UIModal> | null>(null)
+            const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
             return { visible, modalRef }
           },
           render() {
             return h(ModalTestProvider, null, {
               default: () =>
                 h(
-                  UIModal,
+                  UIModalDialog,
                   {
                     ref: 'modalRef',
                     visible: this.visible,
@@ -428,16 +428,16 @@ describe('UIModal', () => {
       ;(wrapper.vm as unknown as { visible: boolean }).visible = true
       await flushModal()
 
-      const surface = getLatestElement('.ui-modal-surface') as HTMLElement
+      const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
 
-      expect(surface.style.transformOrigin).toBe('var(--ui-modal-transform-origin, center)')
-      expect(surface.style.getPropertyValue('--ui-modal-transform-origin')).toBe('40px 70px')
-      ;(wrapper.vm as unknown as { modalRef: InstanceType<typeof UIModal> | null }).modalRef?.setTransformOrigin({
+      expect(surface.style.transformOrigin).toBe('var(--ui-modal-dialog-transform-origin, center)')
+      expect(surface.style.getPropertyValue('--ui-modal-dialog-transform-origin')).toBe('40px 70px')
+      ;(wrapper.vm as unknown as { modalRef: InstanceType<typeof UIModalDialog> | null }).modalRef?.setTransformOrigin({
         x: 80,
         y: 120
       })
       await flushModal()
-      expect(surface.style.getPropertyValue('--ui-modal-transform-origin')).toBe('70px 100px')
+      expect(surface.style.getPropertyValue('--ui-modal-dialog-transform-origin')).toBe('70px 100px')
     })
   })
 
@@ -453,7 +453,7 @@ describe('UIModal', () => {
             return h(ModalTestProvider, null, {
               default: () =>
                 h(
-                  UIModal,
+                  UIModalDialog,
                   {
                     visible: this.visible,
                     'onUpdate:visible': (nextVisible: boolean) => (this.visible = nextVisible)
@@ -474,7 +474,7 @@ describe('UIModal', () => {
       ;(wrapper.vm as unknown as { visible: boolean }).visible = true
       await flushModal()
 
-      const surface = getLatestElement('.ui-modal-surface') as HTMLElement
+      const surface = getLatestElement('.ui-modal-dialog-surface') as HTMLElement
       const firstFocusable = getLatestElement('[data-test-id="first-focusable"]') as HTMLElement
 
       expect(surface.getAttribute('tabindex')).toBe('-1')

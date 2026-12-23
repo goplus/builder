@@ -5,7 +5,7 @@ import type { IProject } from '@/models/project'
 import ReleaseDescriptionField, {
   useReleaseDescriptionField
 } from '@/components/project/common/ReleaseDescriptionField.vue'
-import { UIButton, UIForm, UIFormModal, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormDialog, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -29,7 +29,7 @@ function cancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'lesson-publish-modal', desc: 'Publish a lesson release' }"
     :title="$t({ en: 'Publish lesson', zh: '发布这节课' })"
     :visible="visible"
@@ -41,12 +41,12 @@ function cancel() {
         {{
           project.metadata.visibility === Visibility.Private
             ? $t({
-                en: 'Publishing will make this private lesson public. Learners will see the version you publish.',
-                zh: '发布后，这节私有课将公开。学习者将看到本次发布的版本。'
+                en: 'Publishing will make this lesson public. Learners will see the version you publish.',
+                zh: '发布后，这节课将公开。学员将看到本次发布的版本。'
               })
             : $t({
                 en: 'Learners will see this version of the lesson. Later edits will stay in your draft until you publish again.',
-                zh: '学习者将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
+                zh: '学员将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
               })
         }}
       </p>
@@ -65,5 +65,5 @@ function cancel() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

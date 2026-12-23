@@ -9,6 +9,7 @@ import { getProject, ProjectType, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { EditingMode } from '@/components/editor/common/editing'
 import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { Tutorial } from '@/components/tutorials/tutorial'
 import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
 
 const projectPath = '/project/alice/lesson'
@@ -157,6 +158,24 @@ describe('lesson Playground', () => {
     expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(false)
     await wrapper.get('[aria-label="Lesson exit"]').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space?unit=2'))
+  })
+
+  it('reports a failed return to the course after completion', async () => {
+    await signIn()
+    await mockPlaygroundLesson()
+    vi.mocked(getProject).mockResolvedValue(makeLesson())
+    const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
+    const { wrapper } = await mountPages(projectPath + '/playground?course=space')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
+    vi.spyOn(Tutorial.prototype, 'endCurrentLesson').mockRejectedValueOnce(new Error('navigation failed'))
+    wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson exit"]').exists()).toBe(true))
+    expect(wrapper.text()).toContain('Restart lesson')
+    await wrapper.get('[aria-label="Lesson exit"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('You completed this lesson, but you couldn’t return to the course')
+    )
+    expect(document.body.textContent).not.toContain('the next action failed')
   })
 
   it('rechecks membership when the same Playground URL switches course context', async () => {

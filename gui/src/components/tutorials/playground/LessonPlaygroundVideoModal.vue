@@ -4,7 +4,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { Cancelled } from '@/utils/exception'
 import { getFileMediaUrl } from '@/utils/media'
 import type { Video } from '@/models/playground-lesson/video'
-import { UIButton, UIError, UIIcon, UILoading, UIModal } from '@/components/ui'
+import { UIButton, UIError, UIIcon, UILoading, UIModalDialog, UITooltip } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <UIModal
+  <UIModalDialog
     :visible="visible"
     size="large"
     :style="{ width: 'fit-content', maxWidth: 'min(960px, 100%)' }"
@@ -115,20 +115,6 @@ onBeforeUnmount(() => {
           @error="failed = true"
         ></video>
         <button
-          v-if="src != null && !failed"
-          v-radar="{
-            name: 'lesson-video-sound',
-            label: $t(muted ? { en: 'Turn sound on', zh: '打开声音' } : { en: 'Turn sound off', zh: '关闭声音' }),
-            desc: 'Turn the Lesson video sound on or off'
-          }"
-          type="button"
-          class="absolute right-3 top-3 flex size-8 appearance-none items-center justify-center rounded-full border border-solid border-grey-500 bg-grey-100 p-0 text-grey-800 hover:bg-grey-300"
-          :aria-pressed="!muted"
-          @click="muted = !muted"
-        >
-          <UIIcon :type="muted ? 'volumeOff' : 'volumeUp'" class="size-5" />
-        </button>
-        <button
           v-if="src != null && needsPlay && !failed && !loading"
           v-radar="{
             name: 'lesson-video-play',
@@ -142,13 +128,36 @@ onBeforeUnmount(() => {
           <UIIcon type="play" class="size-7" />
         </button>
       </div>
-      <UIButton
-        v-radar="{ name: 'lesson-continue', desc: 'Close the video and continue the Lesson' }"
-        size="large"
-        @click="dismiss"
-      >
-        {{ buttonText ?? $t({ en: 'Continue', zh: '继续' }) }}
-      </UIButton>
+      <div class="grid w-full min-w-48 grid-cols-[minmax(40px,1fr)_minmax(0,auto)_minmax(40px,1fr)] items-center gap-3">
+        <UIButton
+          v-radar="{ name: 'lesson-continue', desc: 'Close the video and continue the Lesson' }"
+          class="col-start-2 h-auto! min-h-10 min-w-0 max-w-full justify-self-center"
+          size="large"
+          @click="dismiss"
+        >
+          {{ buttonText ?? $t({ en: 'Continue', zh: '继续' }) }}
+        </UIButton>
+        <UITooltip v-if="src != null && !failed" placement="bottom">
+          <template #trigger>
+            <button
+              v-radar="{
+                name: 'lesson-video-sound',
+                label: $t(muted ? { en: 'Turn sound on', zh: '打开声音' } : { en: 'Turn sound off', zh: '关闭声音' }),
+                desc: 'Turn the Lesson video sound on or off'
+              }"
+              type="button"
+              class="col-start-3 flex size-10 shrink-0 cursor-pointer appearance-none items-center justify-center justify-self-end rounded-md border-0 bg-transparent p-0 text-grey-800 transition-colors hover:bg-grey-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-600"
+              :aria-pressed="!muted"
+              @click="muted = !muted"
+            >
+              <UIIcon :type="muted ? 'volumeOff' : 'volumeUp'" class="size-5" />
+            </button>
+          </template>
+          <span role="tooltip">
+            {{ $t(muted ? { en: 'Sound is off', zh: '声音已关闭' } : { en: 'Sound is on', zh: '声音已开启' }) }}
+          </span>
+        </UITooltip>
+      </div>
     </div>
-  </UIModal>
+  </UIModalDialog>
 </template>
