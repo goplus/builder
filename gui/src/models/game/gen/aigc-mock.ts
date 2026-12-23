@@ -2,7 +2,6 @@ import { vi } from 'vitest'
 import {
   AIGCAssetType,
   Facing,
-  SoundGenCategory,
   TaskEventType,
   TaskErrorReason,
   TaskStatus,
@@ -186,22 +185,9 @@ export class MockAigcApis {
     return this.enrichAssetSettings(AIGCAssetType.Sprite, input, settings) as SpriteSettings
   }
 
-  async enrichSoundSettings(
-    input: string,
-    settings?: SoundGenSettings,
-    _projectSettings?: ProjectSettings,
-    _lang?: aigcApis.Lang
-  ): Promise<SoundGenSettings> {
+  async enrichSoundSettings(input: string, settings?: SoundGenSettings): Promise<SoundGenSettings> {
     this.checkAndThrowError('enrichSoundSettings')
-    return {
-      name: settings?.name == null || settings.name.trim() === '' ? 'enriched-sound' : settings.name,
-      description: input.trim() !== '' ? `Enriched description for ${input}` : settings?.description ?? '',
-      category:
-        settings?.category == null || settings.category === SoundGenCategory.Unspecified
-          ? SoundGenCategory.Effect
-          : settings.category,
-      ...(settings?.duration != null ? { duration: settings.duration } : {})
-    }
+    return { ...settings, description: `Enriched description for ${input}` }
   }
 
   async generateSpriteContentSettings(settings: SpriteSettings, _lang?: aigcApis.Lang): Promise<SpriteContentSettings> {

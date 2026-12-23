@@ -12,6 +12,7 @@ import {
   getVoicePreviewUrl,
   type SpeechVoiceCategory
 } from './options'
+import SoundSelectorTrigger from './SoundSelectorTrigger.vue'
 
 const props = defineProps<{
   voice: SpeechVoice
@@ -26,7 +27,6 @@ const i18n = useI18n()
 const settingsInputCtx = inject(settingsInputCtxKey)
 if (settingsInputCtx == null) throw new Error('settingsInputCtxKey should be provided')
 const disabled = computed(() => settingsInputCtx.disabled || settingsInputCtx.readonly)
-const compact = computed(() => settingsInputCtx.iconOnly)
 
 const dropdownVisible = ref(false)
 
@@ -62,22 +62,15 @@ function handleSelectVoice(voice: SpeechVoice) {
     :disabled="disabled"
   >
     <template #trigger>
-      <button
+      <SoundSelectorTrigger
         v-radar="{
           name: 'voice-selector',
           desc: 'Click to select voice type and voice'
         }"
-        type="button"
-        class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
+        :label="{ zh: '音色', en: 'Voice' }"
+        :text="selectedVoice.label"
         :disabled="disabled"
-      >
-        <span class="inline-flex items-center whitespace-nowrap">
-          <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{
-            $t({ zh: '音色：', en: 'Voice:\u00a0' })
-          }}</span>
-          <span>{{ $t(selectedVoice.label) }}</span>
-        </span>
-      </button>
+      />
     </template>
 
     <div class="flex flex-row gap-2.5 p-3 select-none">

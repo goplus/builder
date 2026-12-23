@@ -4,6 +4,7 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { UIDropdownWithTooltip, UIIcon, UIMenu, UIMenuGroup, UIMenuItem } from '@/components/ui'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'
 import type { SoundSelectOption } from './options'
+import SoundSelectorTrigger from './SoundSelectorTrigger.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -25,7 +26,6 @@ const emit = defineEmits<{
 const settingsInputCtx = inject(settingsInputCtxKey)
 if (settingsInputCtx == null) throw new Error('settingsInputCtxKey should be provided')
 const disabled = computed(() => settingsInputCtx.disabled || settingsInputCtx.readonly)
-const compact = computed(() => settingsInputCtx.iconOnly)
 
 const selectedOption = computed(() => props.options.find((item) => item.value === props.value)!)
 
@@ -42,22 +42,15 @@ function optionKey(value: T): string {
 <template>
   <UIDropdownWithTooltip class="rounded-lg" placement="bottom-start" :disabled="disabled">
     <template #trigger>
-      <button
+      <SoundSelectorTrigger
         v-radar="{
           name: `${radarPrefix}-selector`,
           desc: `Click to select ${label.en.toLowerCase()}`
         }"
-        type="button"
-        class="group h-8 flex items-center justify-center rounded-md border border-grey-400 bg-grey-100 px-2.5 text-sm text-grey-1000 cursor-pointer hover:bg-grey-300 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-grey-600"
+        :label="label"
+        :text="selectedOption.label"
         :disabled="disabled"
-      >
-        <span class="inline-flex items-center whitespace-nowrap">
-          <span v-if="!compact" class="text-grey-700 group-disabled:text-grey-600">{{
-            $t({ zh: `${label.zh}：`, en: `${label.en}:\u00a0` })
-          }}</span>
-          <span>{{ $t(selectedOption.label) }}</span>
-        </span>
-      </button>
+      />
     </template>
 
     <template #tooltip-content>
