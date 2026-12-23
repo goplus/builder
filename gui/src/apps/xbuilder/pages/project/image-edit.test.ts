@@ -204,6 +204,41 @@ describe('in-place AI editing for costumes and backdrops', () => {
     expect(wrapper.text()).toContain('Version 1')
   })
 
+  it('leaves focus alone when a finished draft clears its point instructions', async () => {
+    const { wrapper, submit } = await openCostume()
+    const release = blockFirstTask(api, TaskType.EditCostume)
+    wrapper
+      .getComponent(ImageEditComments)
+      .vm.$emit('update:comments', [{ id: 'c1', x: 0.5, y: 0.5, content: 'Wings' }])
+    await submit('')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Generating...'))
+    const elsewhere = document.body.appendChild(document.createElement('input'))
+    elsewhere.focus()
+
+    release()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('1 local edit'))
+    await flushPromises()
+
+    expect(document.activeElement).toBe(elsewhere)
+    elsewhere.remove()
+  })
+
+  it('returns focus to Local edit when the user removes the last point instruction', async () => {
+    const { wrapper } = await openCostume()
+    const localEdit = wrapper.get('[aria-label="Local edit tool"]')
+    await localEdit.trigger('click')
+    const comments = wrapper.getComponent(ImageEditComments)
+    comments.vm.$emit('update:comments', [{ id: 'c1', x: 0.5, y: 0.5, content: 'Wings' }])
+    await flushPromises()
+
+    comments.vm.$emit('update:comments', [])
+    await flushPromises()
+
+    expect(document.activeElement).toBe(localEdit.element)
+    expect(localEdit.attributes('aria-pressed')).toBe('false')
+  })
+
   it('keeps point instructions when generation fails', async () => {
     const { wrapper, submit } = await openCostume()
     api.registerTaskHandler(TaskType.EditCostume, async function* () {

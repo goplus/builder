@@ -74,6 +74,8 @@ watch(
   async (count, previousCount) => {
     if (count !== 0 || previousCount === 0) return
     commentsVisible.value = false
+    // The parent leaves commenting mode itself when it clears comments; only a user removal may move focus.
+    if (!props.commenting) return
     emit('update:commenting', false)
     // Wait for dropdown teardown before returning focus to the local edit trigger button.
     await nextTick()
