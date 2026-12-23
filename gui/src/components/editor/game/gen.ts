@@ -882,15 +882,18 @@ export class GenState extends Disposable {
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
   }
 
-  /** The viewed draft, or the closest finished one before it when it failed. */
-  private getEditBaseImage(target: Costume | Backdrop): File {
+  /**
+   * The image a new edit starts from: the viewed draft, or the closest finished one before it when it failed.
+   * `null` while such a draft is still loading.
+   */
+  getEditBaseImage(target: Costume | Backdrop): File | null {
     const edit = target.edit
     if (edit == null) return target.img
     for (let i = edit.index; i >= 0; i -= 1) {
       const state = this.getEditStore(target).getState(edit.items[i].taskId)
       if (state.status === 'finished') return state.result
       // Still loading after a reload: falling back further would silently edit the wrong image.
-      if (state.status === 'initial') throw new Error('edit draft is still loading')
+      if (state.status === 'initial') return null
     }
     return target.img
   }
@@ -960,13 +963,19 @@ export class GenState extends Disposable {
     const instruction = input.instruction.trim()
     const points = toImageEditPoints(input.comments)
     const baseImg = this.getEditBaseImage(target)
+    if (baseImg == null) throw new Error('edit draft is still loading')
+    const baseTaskId = target.edit?.current?.taskId ?? null
     this.resetApplyState(target)
-    const assertTargetExists = () => {
-      if (this.findEditTarget(target.id) == null) throw new Cancelled('edit target removed')
+    // Undo or redo may remove the draft this one is made from, and appending it would then mix two histories.
+    const assertSourceCurrent = () => {
+      const live = this.findEditTarget(target.id)
+      if (live == null || (live.edit?.current?.taskId ?? null) !== baseTaskId) {
+        throw new Cancelled('edit source changed')
+      }
     }
     const { completion } = await this.runStartTask(
       editStartKey(target.id),
-      target.edit?.current?.taskId ?? null,
+      baseTaskId,
       () => this.getEditVersionState(this.findEditTarget(target.id) ?? target).status === 'failed',
       store,
       async (signal) => {
@@ -989,7 +998,7 @@ export class GenState extends Disposable {
           const live = this.findEditTarget(target.id)!
           if (live.edit == null) live.setEdit(new GenVersions())
           live.edit!.push({ ...input, taskId }, replaceCurrent)
-        }, assertTargetExists)
+        }, assertSourceCurrent)
     )
     completion.catch(() => {})
   }

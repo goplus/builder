@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
@@ -77,7 +77,12 @@ const canGoPrevious = computed(() => editorCtx.state.genState.canGoPreviousEditV
 const canGoNext = computed(() => editorCtx.state.genState.canGoNextEditVersion(props.target))
 const canApply = computed(() => !busy.value && media.value != null)
 
-const displayImage = computed(() => (loadingDraft.value ? null : media.value ?? props.target.img))
+const displayImage = computed(() => {
+  if (loadingDraft.value) return null
+  // After a failure, new points describe changes to the image that a retry starts from.
+  if (failedPhase.value != null) return editorCtx.state.genState.getEditBaseImage(props.target)
+  return media.value ?? props.target.img
+})
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => displayImage.value)
 
 const backToPreviousVersion = computed(() => (canGoPrevious.value ? handlePreviousVersion : null))
@@ -90,7 +95,8 @@ watch(
     const version = status === 'running' || status === 'failed' ? edit.value?.current ?? null : null
     instruction.value = version?.instruction ?? ''
     comments.value = version?.comments.map((c) => ({ ...c })) ?? []
-    commenting.value = comments.value.length > 0
+    // A failed draft shows its error until the user turns to the points.
+    commenting.value = false
     if (taskId == null) expanded.value = false
   },
   { immediate: true }
@@ -112,8 +118,10 @@ function handleNextVersion() {
   editorCtx.state.genState.nextEditVersion(props.target)
 }
 
-function handleSelectComment(comment: ImageEditComment) {
+async function handleSelectComment(comment: ImageEditComment) {
   commenting.value = true
+  // Wait for the point overlay to mount when it replaces the error of a failed draft.
+  await nextTick()
   commentsOverlayRef.value?.open(comment)
 }
 
@@ -121,6 +129,7 @@ const handleSubmit = useMessageHandle(async () => {
   const input = { instruction: instruction.value, comments: comments.value.map((c) => ({ ...c })) }
 
   await ensureSignedIn()
+  commenting.value = false
   const action = { name: copy.editAction(props.target.name) }
   try {
     await editorCtx.state.genState.startEdit(props.target, input, (commit, validate) =>
@@ -191,13 +200,17 @@ const handleDiscard = useMessageHandle(async () => {
     <div
       class="relative mx-auto mb-[152px] flex min-h-0 w-full max-w-160 flex-[1_1_0] items-center justify-center overflow-hidden rounded-sm"
     >
-      <GenStateFailed v-if="failedPhase != null" :state-failed="failedPhase" :back="backToPreviousVersion" />
+      <GenStateFailed
+        v-if="failedPhase != null && !commenting"
+        :state-failed="failedPhase"
+        :back="backToPreviousVersion"
+      />
       <template v-else>
         <UIImg
           class="h-full w-full"
           :class="media != null && 'bg-white'"
           :src="imgSrc"
-          :loading="imgLoading || loadingDraft"
+          :loading="imgLoading || displayImage == null"
         />
         <div
           v-if="media != null"

@@ -315,6 +315,95 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Not generated'))
   })
 
+  async function confirmDiscard(wrapper: Awaited<ReturnType<typeof openCostume>>['wrapper']) {
+    await wrapper.get('[aria-label="Discard results"]').trigger('click')
+    await vi.waitFor(() => {
+      const confirm = Array.from(document.body.querySelectorAll('button')).find(
+        (b) => b.textContent?.trim() === 'Discard changes'
+      )
+      expect(confirm).toBeDefined()
+      confirm!.click()
+    })
+  }
+
+  it('drops an edit whose source draft was undone away while it was being created', async () => {
+    const { wrapper, state, costume, submit } = await openCostume()
+    await submit('Add a hat')
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Finish generation"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    await confirmDiscard(wrapper)
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
+    await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
+    const creation = gate()
+    const createTask = vi.mocked(api.createTask).getMockImplementation()!
+    vi.mocked(api.createTask).mockImplementationOnce(async (...args) => {
+      await creation.opened
+      return createTask(...args)
+    })
+
+    await submit('Add wings')
+    await vi.waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(2))
+    await state.history.undo()
+    creation.open()
+    await vi.waitFor(() => expect(api.cancelTask).toHaveBeenCalledTimes(1))
+    await flushPromises()
+
+    const live = (state.project.sprites.at(-1) as Sprite).costumes[0]
+    expect(live.edit!.items.map((v) => v.instruction)).toEqual(['Add a hat'])
+  })
+
+  it('shows the point markers again when the user picks Local edit on a failed draft', async () => {
+    const { wrapper, costume, submit } = await openCostume()
+    await submit('Add a hat')
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Finish generation"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    const hatted = wrapper.getComponent(ImageEditComments).props('image')
+    api.registerTaskHandler(TaskType.EditCostume, async function* () {
+      yield {
+        type: TaskEventType.Failed,
+        data: { error: { reason: TaskErrorReason.GenerationFailed, message: 'generation error' } }
+      }
+    })
+    wrapper
+      .getComponent(ImageEditComments)
+      .vm.$emit('update:comments', [{ id: 'c1', x: 0.5, y: 0.5, content: 'Wings' }])
+    await submit('Add wings')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Generation failed'))
+
+    await wrapper.get('[aria-label="Local edit tool"]').trigger('click')
+
+    const overlay = wrapper.findComponent(ImageEditComments)
+    expect(overlay.exists()).toBe(true)
+    expect(overlay.props('visible')).toBe(true)
+    expect(hatted).not.toBe(costume.img)
+    expect(overlay.props('image')).toBe(hatted)
+  })
+
+  it('cancels the edit task of a costume removed by grouping it into an animation', async () => {
+    const { wrapper, costume, submit } = await openCostume()
+    const sprite = costume.parent as Sprite
+    sprite.addCostume(new Costume('walk', makeSvg('walk.svg', 100, 100)))
+    const release = blockFirstTask(api, TaskType.EditCostume)
+    await submit('Add a hat')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Generating...'))
+    const click = async (selector: string) => {
+      await vi.waitFor(() => expect(wrapper.find(selector).exists()).toBe(true))
+      await wrapper.get(selector).trigger('click')
+    }
+
+    await click('[aria-label="Animations tab"]')
+    await click('[aria-label="Add animation"]')
+    await click('[aria-label="Group costumes option"]')
+    await click('[aria-label="Group costumes modal"] [title="idle"]')
+    await click('[aria-label="Add animation button"]')
+
+    await vi.waitFor(() => expect(sprite.animations).toHaveLength(1))
+    expect(api.cancelTask).toHaveBeenCalledTimes(1)
+    release()
+  })
+
   it('offers Retry on the image when applying fails', async () => {
     const { wrapper, costume, submit } = await openCostume()
     await submit('Add a hat')
