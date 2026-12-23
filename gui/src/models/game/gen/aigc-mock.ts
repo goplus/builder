@@ -469,16 +469,11 @@ export class MockAigcApis {
           imageUrls: this.range(p.n).map((i) => this.url(`backdrop-${name}-${i + 1}.webp`))
         } as TaskResult<T>
       }
-      case TaskType.EditCostume: {
-        const p = params as TaskParams<TaskType.EditCostume>
-        return {
-          imageUrl: this.url(`edited-costume-${this.sanitize(p.instruction ?? 'local')}-${this.seq}.webp`)
-        } as TaskResult<T>
-      }
+      case TaskType.EditCostume:
       case TaskType.EditBackdrop: {
-        const p = params as TaskParams<TaskType.EditBackdrop>
+        const p = params as TaskParams<TaskType.EditCostume | TaskType.EditBackdrop>
         return {
-          imageUrl: this.url(`edited-backdrop-${this.sanitize(p.instruction ?? 'local')}-${this.seq}.webp`)
+          imageUrl: this.url(`${type}-${this.sanitize(p.instruction ?? 'local')}-${this.seq}.webp`)
         } as TaskResult<T>
       }
       default:

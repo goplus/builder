@@ -119,7 +119,6 @@ function handleSelectComment(comment: ImageEditComment) {
 
 const handleSubmit = useMessageHandle(async () => {
   const input = { instruction: instruction.value, comments: comments.value.map((c) => ({ ...c })) }
-  if (input.instruction.trim() === '' && input.comments.length === 0) return
 
   await ensureSignedIn()
   const action = { name: copy.editAction(props.target.name) }

@@ -9,11 +9,13 @@ export type ImageEditComment = {
   content: string
 }
 
-export type ImageEditVersion = {
-  taskId: string
+/** What the user asks to change in one edit. */
+export type ImageEditSubmitInput = {
   instruction: string
   comments: ImageEditComment[]
 }
+
+export type ImageEditVersion = ImageEditSubmitInput & { taskId: string }
 
 /** Unapplied AI edit drafts of a costume or backdrop. */
 export type ImageEdit = GenVersions<ImageEditVersion>

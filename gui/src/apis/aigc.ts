@@ -121,11 +121,7 @@ export type TaskResultGenerateBackdrop = {
   imageUrls: UniversalUrl[]
 }
 
-export type TaskResultEditCostume = {
-  imageUrl: UniversalUrl
-}
-
-export type TaskResultEditBackdrop = {
+export type TaskResultEditImage = {
   imageUrl: UniversalUrl
 }
 
@@ -135,8 +131,8 @@ export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.GenerateAnimationVideo]: TaskResultGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskResultExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskResultGenerateBackdrop
-  [TaskType.EditCostume]: TaskResultEditCostume
-  [TaskType.EditBackdrop]: TaskResultEditBackdrop
+  [TaskType.EditCostume]: TaskResultEditImage
+  [TaskType.EditBackdrop]: TaskResultEditImage
 }[T]
 
 export type Task<T extends TaskType = TaskType> = {
@@ -198,18 +194,14 @@ export type TaskParamsEditImage = {
   points?: ImageEditPoint[]
 }
 
-export type TaskParamsEditCostume = TaskParamsEditImage
-
-export type TaskParamsEditBackdrop = TaskParamsEditImage
-
 export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskParamsRemoveBackground
   [TaskType.GenerateCostume]: TaskParamsGenerateCostume
   [TaskType.GenerateAnimationVideo]: TaskParamsGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskParamsExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskParamsGenerateBackdrop
-  [TaskType.EditCostume]: TaskParamsEditCostume
-  [TaskType.EditBackdrop]: TaskParamsEditBackdrop
+  [TaskType.EditCostume]: TaskParamsEditImage
+  [TaskType.EditBackdrop]: TaskParamsEditImage
 }[T]
 
 export function createTask<T extends TaskType>(type: T, params: TaskParams<T>, signal?: AbortSignal): Promise<Task<T>> {

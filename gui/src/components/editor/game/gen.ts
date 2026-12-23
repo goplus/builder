@@ -33,7 +33,7 @@ import {
   type AnimationGenSubmitInput,
   type FramesConfig
 } from '@/models/game/gen/animation-gen'
-import { toImageEditPoints, type ImageEditComment } from '@/models/game/gen/image-edit'
+import { toImageEditPoints, type ImageEditSubmitInput } from '@/models/game/gen/image-edit'
 import { GenVersions } from '@/models/game/gen/versions'
 import {
   applyTaskEvent,
@@ -60,10 +60,6 @@ import type { SignedIn } from '@/stores/user'
 
 export type GenPos = { x: number; y: number }
 export type GenPosProvider<T extends AssetType> = (gen: AssetGenModel<T>) => Promise<GenPos | null>
-export type ImageEditSubmitInput = {
-  instruction: string
-  comments: ImageEditComment[]
-}
 type GenCommitRunner = (
   commit: () => void,
   /** Precondition to check under the history lock, before recording the action. */
@@ -85,7 +81,7 @@ function abortController(target: { controller: AbortController | null }, reason:
   target.controller = null
 }
 
-export function normalizePhaseState<R>(state: PhaseState<R>): PhaseState<R> {
+function normalizePhaseState<R>(state: PhaseState<R>): PhaseState<R> {
   return state.status === 'failed' && state.error instanceof Cancelled ? initialPhaseState : state
 }
 
@@ -867,7 +863,7 @@ export class GenState extends Disposable {
   }
 
   /** The costume or backdrop currently in the project; undo and redo replace the objects. */
-  findEditTarget(targetId: string): Costume | Backdrop | null {
+  private findEditTarget(targetId: string): Costume | Backdrop | null {
     return (
       this.project.stage.backdrops.find((b) => b.id === targetId) ??
       this.project.sprites.flatMap((s) => s.costumes).find((c) => c.id === targetId) ??
@@ -992,7 +988,7 @@ export class GenState extends Disposable {
         runCommit(() => {
           const live = this.findEditTarget(target.id)!
           if (live.edit == null) live.setEdit(new GenVersions())
-          live.edit!.push({ taskId, instruction: input.instruction, comments: input.comments }, replaceCurrent)
+          live.edit!.push({ ...input, taskId }, replaceCurrent)
         }, assertTargetExists)
     )
     completion.catch(() => {})

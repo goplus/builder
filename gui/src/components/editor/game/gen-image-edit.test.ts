@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
-import { TaskErrorReason, TaskEventType, TaskType, type TaskParamsEditCostume } from '@/apis/aigc'
+import { TaskErrorReason, TaskEventType, TaskType, type TaskParamsEditImage } from '@/apis/aigc'
 import * as imgUtils from '@/utils/img'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
@@ -59,7 +59,7 @@ describe('GenState image edit', () => {
       comments: [{ id: 'c1', x: 0.5, y: 0.1, content: 'Pointy blue hat' }]
     })
     await waitForStatus(costume, 'finished')
-    const params = vi.mocked(api.createTask).mock.calls[0][1] as TaskParamsEditCostume
+    const params = vi.mocked(api.createTask).mock.calls[0][1] as TaskParamsEditImage
     expect(params.points).toEqual([{ x: 500, y: 100, instruction: 'Pointy blue hat' }])
     const v1 = genState.getEditMedia(costume)
 

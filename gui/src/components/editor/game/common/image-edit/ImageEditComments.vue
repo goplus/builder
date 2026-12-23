@@ -104,18 +104,17 @@ async function close(restoreFocus = false) {
 function save() {
   if (draft.value == null || draft.value.content.trim() === '') return
   const comment: ImageEditComment = { ...draft.value, content: draft.value.content.trim() }
-  const next = props.comments.some((item) => item.id === comment.id)
-    ? props.comments.map((item) => (item.id === comment.id ? comment : item))
-    : [...props.comments, comment]
+  const next = isNew.value
+    ? [...props.comments, comment]
+    : props.comments.map((item) => (item.id === comment.id ? comment : item))
   emit('update:comments', next)
   void close(true)
 }
 
-function remove(id = draft.value?.id) {
-  if (id == null) return
+function remove() {
   emit(
     'update:comments',
-    props.comments.filter((comment) => comment.id !== id)
+    props.comments.filter((comment) => comment.id !== draft.value?.id)
   )
   void close(true)
 }

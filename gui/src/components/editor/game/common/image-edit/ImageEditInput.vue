@@ -161,84 +161,82 @@ function handleFocusIn(event: FocusEvent) {
       :inert="!expanded"
       :aria-hidden="!expanded ? true : undefined"
     >
-      <form class="relative w-full" @submit.prevent="emit('submit')">
-        <SettingsInput
-          v-radar="{
-            name: resourceType === 'backdrop' ? 'backdrop-edit-instructions' : 'costume-edit-instructions',
-            desc: 'Describe changes to the selected image'
-          }"
-          :description="instruction"
-          :placeholder="$t(placeholder)"
-          :enrichable="false"
-          :disabled="busy"
-          @update:description="emit('update:instruction', $event)"
-          @focusin="handleFocusIn"
-        >
-          <template #extra>
-            <UIDropdown v-model:visible="commentsVisible" trigger="manual" placement="top-start" :disabled="busy">
-              <template #trigger>
-                <UIButton
-                  ref="commentButtonRef"
-                  v-radar="{ name: 'local-edit-tool', desc: 'Select locations and describe changes to them' }"
-                  type="white"
-                  icon="position"
-                  class="gap-1.5 px-2 text-sm"
-                  :class="{ 'text-primary-main': commenting && !busy }"
-                  :aria-pressed="commenting"
-                  :aria-expanded="comments.length > 0 ? commentsVisible : undefined"
-                  :disabled="busy"
-                  @click="toggleCommenting"
+      <SettingsInput
+        v-radar="{
+          name: resourceType === 'backdrop' ? 'backdrop-edit-instructions' : 'costume-edit-instructions',
+          desc: 'Describe changes to the selected image'
+        }"
+        :description="instruction"
+        :placeholder="$t(placeholder)"
+        :enrichable="false"
+        :disabled="busy"
+        @update:description="emit('update:instruction', $event)"
+        @focusin="handleFocusIn"
+      >
+        <template #extra>
+          <UIDropdown v-model:visible="commentsVisible" trigger="manual" placement="top-start" :disabled="busy">
+            <template #trigger>
+              <UIButton
+                ref="commentButtonRef"
+                v-radar="{ name: 'local-edit-tool', desc: 'Select locations and describe changes to them' }"
+                type="white"
+                icon="position"
+                class="gap-1.5 px-2 text-sm"
+                :class="{ 'text-primary-main': commenting && !busy }"
+                :aria-pressed="commenting"
+                :aria-expanded="comments.length > 0 ? commentsVisible : undefined"
+                :disabled="busy"
+                @click="toggleCommenting"
+              >
+                {{
+                  $t(
+                    comments.length === 0
+                      ? { en: 'Local edit', zh: '局部修改' }
+                      : {
+                          en: `${comments.length} ${comments.length === 1 ? 'local edit' : 'local edits'}`,
+                          zh: `${comments.length} 处局部修改`
+                        }
+                  )
+                }}
+                <UIIcon v-if="comments.length > 0" type="arrowDown" class="h-3 w-3" />
+              </UIButton>
+            </template>
+            <ul class="max-h-64 w-72 overflow-y-auto p-2">
+              <li
+                v-for="(comment, index) in comments"
+                :key="comment.id"
+                class="flex items-center gap-2 rounded-sm px-2 py-1 text-sm text-grey-900 hover:bg-grey-300 focus-within:bg-grey-300"
+              >
+                <button
+                  v-radar="{
+                    name: 'edit-local-instruction',
+                    desc: 'Edit this instruction at its point in the image',
+                    attrs: { index: String(index + 1) }
+                  }"
+                  type="button"
+                  class="min-w-0 flex-1 cursor-pointer break-words border-none bg-transparent p-0 text-start text-sm text-text focus-visible:outline-2 focus-visible:outline-primary-main"
+                  @click="handleSelectComment(comment)"
                 >
-                  {{
-                    $t(
-                      comments.length === 0
-                        ? { en: 'Local edit', zh: '局部修改' }
-                        : {
-                            en: `${comments.length} ${comments.length === 1 ? 'local edit' : 'local edits'}`,
-                            zh: `${comments.length} 处局部修改`
-                          }
-                    )
-                  }}
-                  <UIIcon v-if="comments.length > 0" type="arrowDown" class="h-3 w-3" />
-                </UIButton>
-              </template>
-              <ul class="max-h-64 w-72 overflow-y-auto p-2">
-                <li
-                  v-for="(comment, index) in comments"
-                  :key="comment.id"
-                  class="flex items-center gap-2 rounded-sm px-2 py-1 text-sm text-grey-900 hover:bg-grey-300 focus-within:bg-grey-300"
+                  {{ comment.content }}
+                </button>
+                <button
+                  v-radar="{
+                    name: 'remove-local-instruction',
+                    desc: 'Remove the edit instruction at this point',
+                    attrs: { index: String(index + 1) }
+                  }"
+                  type="button"
+                  class="flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-sm border-none bg-transparent text-grey-900 hover:text-primary-main focus-visible:outline-2 focus-visible:outline-primary-main"
+                  :title="$t({ en: 'Remove instruction', zh: '移除这条指令' })"
+                  @click="handleRemoveComment(comment.id)"
                 >
-                  <button
-                    v-radar="{
-                      name: 'edit-local-instruction',
-                      desc: 'Edit this instruction at its point in the image',
-                      attrs: { index: String(index + 1) }
-                    }"
-                    type="button"
-                    class="min-w-0 flex-1 cursor-pointer break-words border-none bg-transparent p-0 text-start text-sm text-text focus-visible:outline-2 focus-visible:outline-primary-main"
-                    @click="handleSelectComment(comment)"
-                  >
-                    {{ comment.content }}
-                  </button>
-                  <button
-                    v-radar="{
-                      name: 'remove-local-instruction',
-                      desc: 'Remove the edit instruction at this point',
-                      attrs: { index: String(index + 1) }
-                    }"
-                    type="button"
-                    class="flex h-7 w-7 flex-none cursor-pointer items-center justify-center rounded-sm border-none bg-transparent text-grey-900 hover:text-primary-main focus-visible:outline-2 focus-visible:outline-primary-main"
-                    :title="$t({ en: 'Remove instruction', zh: '移除这条指令' })"
-                    @click="handleRemoveComment(comment.id)"
-                  >
-                    <UIIcon type="trash" class="h-4 w-4" />
-                  </button>
-                </li>
-              </ul>
-            </UIDropdown>
-          </template>
-        </SettingsInput>
-      </form>
+                  <UIIcon type="trash" class="h-4 w-4" />
+                </button>
+              </li>
+            </ul>
+          </UIDropdown>
+        </template>
+      </SettingsInput>
     </div>
     <div ref="submitRef" class="absolute right-4 bottom-3 z-10">
       <UIButton
