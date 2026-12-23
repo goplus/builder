@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import PrototypeButton from './PrototypeButton.vue'
 import PrototypeStatusIcon from './PrototypeStatusIcon.vue'
+import PrototypeTextButton from './PrototypeTextButton.vue'
+import PrototypeCheckResultButton from './PrototypeCheckResultButton.vue'
 import { computed } from 'vue'
 import { UIIcon } from '@/components/ui'
 import type { PrototypeModel } from './use-prototype'
@@ -66,35 +68,31 @@ const status = computed(() => {
     >
       {{ state.notice }}
     </p>
-    <section class="rounded-lg border border-grey-400 bg-grey-200 p-4">
-      <div class="flex items-center gap-3">
-        <img :src="provider.logo" alt="" class="h-8 w-8" /><strong class="text-base font-medium text-title">{{
-          provider.label
-        }}</strong>
-      </div>
-      <p class="m-0 mt-3 text-sm/6 text-hint-1">{{ purposeText }}</p>
-    </section>
     <p
       v-if="state.attempt === 'paired'"
       class="m-0 flex items-center gap-2 rounded-lg bg-turquoise-100 p-3 text-sm text-turquoise-700"
     >
       <UIIcon type="check" class="h-4 w-4 shrink-0" />已配对，等待完成验证
     </p>
+    <div class="flex flex-col items-start">
+      <section class="w-full rounded-lg border border-grey-400 bg-grey-200 p-4">
+        <div class="flex items-center gap-3">
+          <img :src="provider.logo" alt="" class="h-8 w-8" /><strong class="text-base font-medium text-title">{{
+            provider.label
+          }}</strong>
+        </div>
+        <p class="m-0 mt-3 text-sm/6 text-hint-1">{{ purposeText }}</p>
+      </section>
+      <PrototypeCheckResultButton v-if="state.attempt !== 'expired'" @click="model.checkResult" />
+    </div>
     <div class="flex flex-col gap-3">
-      <button
-        v-if="state.attempt !== 'expired'"
-        v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
-        type="button"
-        class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-800"
-        @click="model.checkResult"
-      >
-        <UIIcon type="reload" class="h-4 w-4" />检查结果
-      </button>
       <PrototypeButton :primary="state.attempt === 'expired'" :disabled="state.providerDisabled" @click="model.retry"
         >重新发起验证</PrototypeButton
       >
-      <PrototypeButton @click="model.cancel">{{ model.cancelText.value }}</PrototypeButton>
+      <PrototypeTextButton v-if="model.cancelText.value === '取消登录'" class="self-center" @click="model.cancel"
+        >取消登录</PrototypeTextButton
+      >
+      <PrototypeButton v-else @click="model.cancel">{{ model.cancelText.value }}</PrototypeButton>
     </div>
-    <p class="m-0 text-xs/5 text-hint-1">重新发起后，原链接和校验码将失效。</p>
   </div>
 </template>

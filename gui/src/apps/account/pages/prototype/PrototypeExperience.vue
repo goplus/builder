@@ -8,10 +8,13 @@ import PrototypeMethods from './PrototypeMethods.vue'
 import PrototypePermissions from './PrototypePermissions.vue'
 import PrototypeTextButton from './PrototypeTextButton.vue'
 import PrototypeStatusIcon from './PrototypeStatusIcon.vue'
+import PrototypeCheckResultButton from './PrototypeCheckResultButton.vue'
 import { getProvider, providers } from './data'
 import type { PrototypeModel } from './use-prototype'
 
-const props = defineProps<{ model: PrototypeModel }>()
+const props = withDefaults(defineProps<{ model: PrototypeModel; externalDestination?: boolean }>(), {
+  externalDestination: false
+})
 const { state, account, target, provider, pendingProvider, purposeText, cancelText, title, isMini } = props.model
 const moreVisible = ref(false)
 const usernameInput = ref<HTMLInputElement | null>(null)
@@ -27,9 +30,18 @@ const showBack = computed(
 )
 const showCancel = computed(
   () =>
-    !['consent', 'methods', 'settings', 'terminal', 'recover', 'destination', 'launch', 'waiting'].includes(
-      state.screen
-    )
+    ![
+      'consent',
+      'methods',
+      'settings',
+      'terminal',
+      'recover',
+      'destination',
+      'launch',
+      'waiting',
+      'result',
+      'link'
+    ].includes(state.screen)
 )
 const missingProfile = computed(() => state.pendingProvider === 'wechat' && isMini.value)
 const showPairingDetails = computed(
@@ -334,9 +346,6 @@ async function submitProfile() {
             </UIRadioGroup>
           </fieldset>
         </template>
-        <p v-if="state.account != null" class="m-0 rounded-lg bg-yellow-100 p-3 text-sm/6 text-yellow-700">
-          创建后将退出当前账号 @{{ account.username }}，并登录新账号。
-        </p>
         <PrototypeButton primary html-type="submit">创建账号并登录</PrototypeButton>
       </form>
     </template>
@@ -417,7 +426,7 @@ async function submitProfile() {
         <img :src="pendingProvider.logo" alt="" class="mx-auto h-12 w-12" />
         <div class="flex items-center gap-1 text-turquoise-600" aria-hidden="true">
           <span class="flex-1 border-t border-dashed border-grey-700"></span>
-          <svg class="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none">
+          <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none">
             <path
               d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"
               stroke="currentColor"
@@ -448,9 +457,24 @@ async function submitProfile() {
       >
         绑定后将退出 @{{ account.username }}，并切换到 @{{ target.username }}。
       </p>
-      <PrototypeButton primary @click="model.confirmLink">{{
-        state.operation === 'login' ? '绑定并登录' : '确认绑定'
-      }}</PrototypeButton>
+      <div class="flex flex-col gap-3">
+        <PrototypeButton primary @click="model.confirmLink">{{
+          state.operation === 'login' ? '绑定并登录' : '确认绑定'
+        }}</PrototypeButton>
+        <PrototypeTextButton
+          v-if="cancelText === '取消登录'"
+          v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
+          class="self-center"
+          @click="model.cancel"
+          >取消登录</PrototypeTextButton
+        >
+        <PrototypeButton
+          v-else
+          v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
+          @click="model.cancel"
+          >{{ cancelText }}</PrototypeButton
+        >
+      </div>
     </template>
 
     <template v-else-if="state.screen === 'consent'">
@@ -460,21 +484,19 @@ async function submitProfile() {
       </div>
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">{{ title }}</h2>
-        <p class="m-0 mt-2 text-sm/6 text-hint-1">
-          {{
-            state.existingGrant
-              ? '你已允许此应用访问所需资料，请确认使用的账号。'
-              : '请确认使用的账号和本次请求的权限。'
-          }}
+        <p v-if="state.existingGrant" class="m-0 mt-2 text-sm/6 text-hint-1">
+          你已允许此应用访问所需资料，请确认使用的账号。
         </p>
       </div>
-      <PrototypePermissions v-if="!state.existingGrant" :extra="state.extraScope" :product="state.product" />
-      <PrototypeIdentity
-        heading="当前账号"
-        :name="account.name"
-        :username="account.username"
-        :initial="account.initial"
-      />
+      <div class="flex flex-col gap-3">
+        <PrototypePermissions v-if="!state.existingGrant" :extra="state.extraScope" :product="state.product" />
+        <PrototypeIdentity
+          heading="当前账号"
+          :name="account.name"
+          :username="account.username"
+          :initial="account.initial"
+        />
+      </div>
       <section
         v-if="state.existingGrant"
         class="flex items-center gap-3 rounded-lg border border-grey-400 bg-grey-200 p-4"
@@ -491,10 +513,11 @@ async function submitProfile() {
       <div class="flex flex-col gap-3">
         <PrototypeButton primary @click="model.finish(true)">{{
           state.existingGrant ? `使用 @${account.username} 继续访问` : '允许访问'
-        }}</PrototypeButton
-        ><PrototypeButton @click="model.finish(false)">{{
-          state.existingGrant ? '取消登录' : '拒绝访问'
         }}</PrototypeButton>
+        <PrototypeTextButton v-if="state.existingGrant" class="self-center" @click="model.finish(false)"
+          >取消登录</PrototypeTextButton
+        >
+        <PrototypeButton v-else @click="model.finish(false)">拒绝访问</PrototypeButton>
       </div>
       <p v-if="state.committed !== ''" class="m-0 text-xs/5 text-hint-1">
         {{ state.committed }}拒绝本次授权不会撤销已完成的账号操作。
@@ -619,7 +642,7 @@ async function submitProfile() {
               : '复制链接到系统浏览器打开，核对请求并输入下方校验码。验证后请回到此页面。'
           }}
         </p>
-        <div class="flex flex-col items-center">
+        <div class="flex flex-col items-start">
           <div
             v-if="state.attempt === 'pending'"
             class="relative w-full rounded-lg border border-turquoise-300 bg-turquoise-100 px-4 py-5 text-center"
@@ -641,14 +664,7 @@ async function submitProfile() {
               state.attempt === 'succeeded' ? '验证已完成，请检查并核对结果。' : '已配对，请在协助入口继续验证。'
             }}
           </p>
-          <button
-            v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
-            type="button"
-            class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
-            @click="model.checkResult"
-          >
-            <UIIcon type="reload" class="h-4 w-4" />检查结果
-          </button>
+          <PrototypeCheckResultButton @click="model.checkResult" />
         </div>
       </template>
       <div class="flex flex-col gap-3">
@@ -665,22 +681,21 @@ async function submitProfile() {
           </PrototypeButton>
           <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">未能复制链接，请重试。</p>
         </template>
-        <button
+        <PrototypeCheckResultButton
           v-if="!showPairingDetails && state.attempt !== 'expired'"
-          v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
-          type="button"
-          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 self-center border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
+          class="self-start"
           @click="model.checkResult"
-        >
-          <UIIcon type="reload" class="h-4 w-4" />检查结果
-        </button>
+        />
         <PrototypeButton
           v-if="state.lostCode || ['expired', 'failed', 'cancelled'].includes(state.attempt)"
           :disabled="state.providerDisabled"
           @click="model.retry"
           >重新发起验证</PrototypeButton
         >
-        <PrototypeButton @click="model.cancel">{{ cancelText }}</PrototypeButton>
+        <PrototypeTextButton v-if="cancelText === '取消登录'" class="self-center" @click="model.cancel"
+          >取消登录</PrototypeTextButton
+        >
+        <PrototypeButton v-else @click="model.cancel">{{ cancelText }}</PrototypeButton>
       </div>
     </template>
 
@@ -708,7 +723,22 @@ async function submitProfile() {
         </div>
       </section>
       <p class="m-0 text-sm/6 text-hint-1">{{ purposeText }}</p>
-      <PrototypeButton primary :disabled="state.providerDisabled" @click="model.useResult">确认使用</PrototypeButton>
+      <div class="flex flex-col gap-3">
+        <PrototypeButton primary :disabled="state.providerDisabled" @click="model.useResult">确认使用</PrototypeButton>
+        <PrototypeTextButton
+          v-if="cancelText === '取消登录'"
+          v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
+          class="self-center"
+          @click="model.cancel"
+          >取消登录</PrototypeTextButton
+        >
+        <PrototypeButton
+          v-else
+          v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
+          @click="model.cancel"
+          >{{ cancelText }}</PrototypeButton
+        >
+      </div>
     </template>
 
     <template v-else-if="state.screen === 'recover'">
@@ -726,9 +756,8 @@ async function submitProfile() {
           state.linkExpired
             ? '原授权链接已过期，需要从原应用重新发起登录。'
             : '请从原应用继续同一次登录请求，恢复后再确认授权。'
-        }}
+        }}已完成的账号操作会保留。
       </p>
-      <p class="m-0 text-xs/5 text-hint-1">已完成的账号操作会保留。</p>
     </template>
 
     <template v-else-if="state.screen === 'terminal'">
@@ -764,7 +793,9 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'destination'">
-      <div class="mb-2 self-start rounded bg-purple-100 px-2 py-1 text-xs text-purple-700">产品返回示意 · Demo</div>
+      <div v-if="externalDestination" class="mb-2 self-start rounded bg-purple-100 px-2 py-1 text-xs text-purple-700">
+        外部页面 · {{ state.product }}（模拟）
+      </div>
       <img :src="logoUrl" alt="XBuilder" class="h-16 w-16" />
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">
@@ -796,11 +827,14 @@ async function submitProfile() {
       <PrototypeButton primary @click="model.selectScene(state.scene)">重新体验</PrototypeButton>
     </template>
 
-    <div v-if="showCancel" class="mt-1 flex justify-center border-t border-grey-400 pt-3">
-      <PrototypeTextButton v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }" @click="model.cancel">
-        {{ cancelText }}
-      </PrototypeTextButton>
-    </div>
+    <PrototypeTextButton
+      v-if="showCancel"
+      v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
+      class="self-center"
+      @click="model.cancel"
+    >
+      {{ cancelText }}
+    </PrototypeTextButton>
     <PrototypeButton v-if="state.screen === 'recover'" @click="model.cancel">取消本次操作</PrototypeButton>
   </div>
 </template>

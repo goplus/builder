@@ -2,9 +2,17 @@
 import { UIIcon } from '@/components/ui'
 import illustrationUrl from '@/components/account/sign-in/illustration.svg'
 
-withDefaults(defineProps<{ container: 'mini' | 'half' | 'browser' | 'desktop' | 'native'; title?: string }>(), {
-  title: 'XBuilder 账号'
-})
+withDefaults(
+  defineProps<{
+    container: 'mini' | 'half' | 'browser' | 'desktop' | 'native'
+    title?: string
+    chromeLabel?: string
+  }>(),
+  {
+    title: 'XBuilder 账号',
+    chromeLabel: undefined
+  }
+)
 defineEmits<{ close: [] }>()
 </script>
 
@@ -18,7 +26,7 @@ defineEmits<{ close: [] }>()
       class="device-chrome flex min-h-12 shrink-0 items-center justify-between gap-2 border-b border-grey-400 bg-white px-4 py-2.5"
     >
       <span class="text-xs font-medium text-grey-900">{{
-        container === 'mini' || container === 'half' ? 'XBuilder' : 'account.xbuilder.com'
+        chromeLabel ?? (container === 'mini' || container === 'half' ? 'XBuilder' : 'account.xbuilder.com')
       }}</span>
       <div
         v-if="container === 'mini' || container === 'half'"

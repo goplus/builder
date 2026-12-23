@@ -12,6 +12,7 @@ import PrototypeDevice from './prototype/PrototypeDevice.vue'
 import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
 import PrototypeFlowchart from './prototype/PrototypeFlowchart.vue'
 import PrototypeButton from './prototype/PrototypeButton.vue'
+import PrototypeTextButton from './prototype/PrototypeTextButton.vue'
 import { corePages, corePageSections, getCorePage, type CorePageCode } from './prototype/core-pages'
 import {
   environments,
@@ -45,7 +46,11 @@ const sections = corePageSections.map((section) => ({
 }))
 const hasAssistance = computed(() => state.assistant != null && !state.localAttempt)
 const showCaller = computed(() => state.screen === 'recover')
+const externalDestination = computed(
+  () => state.screen === 'destination' && state.isOAuth && state.product !== 'XBuilder 产品模块'
+)
 const originContainer = computed(() => {
+  if (externalDestination.value) return 'browser'
   if (state.environment === 'desktop') return 'desktop'
   if (state.environment === 'native') return 'native'
   if (state.environment === 'half') return 'half'
@@ -369,23 +374,29 @@ function setLayout(environment: Environment) {
               v-if="!standaloneAssistant"
               ref="originPanel"
               class="demo-panel"
-              aria-label="发起入口"
+              :aria-label="externalDestination ? '外部应用页面（模拟）' : '发起入口'"
               @pointerdown.capture="focusOrigin"
               @focusin.capture="focusOrigin"
             >
               <header class="mb-2 flex min-h-7 items-center justify-between gap-2 px-1">
                 <strong class="text-xs font-medium text-grey-900">{{
-                  isMini ? 'XBuilder 主小程序' : 'Account Web'
+                  externalDestination ? state.product : isMini ? 'XBuilder 主小程序' : 'Account Web'
                 }}</strong
-                ><span class="text-[11px] text-grey-800">发起入口</span>
+                ><span class="text-[11px] text-grey-800">{{
+                  externalDestination ? '外部页面 · 模拟' : '发起入口'
+                }}</span>
               </header>
               <PrototypeDevice
                 :container="originContainer"
+                :chrome-label="externalDestination ? `${state.product} · 外部页面（模拟）` : undefined"
                 :title="state.screen === 'login' ? '登录' : 'XBuilder 账号'"
                 @close="closeSystemWindow"
                 ><PrototypeWaiting
                   v-if="state.screen === 'waiting' && hasAssistance"
-                  :model="originModel" /><PrototypeExperience v-else :model="originModel"
+                  :model="originModel" /><PrototypeExperience
+                  v-else
+                  :model="originModel"
+                  :external-destination="externalDestination"
               /></PrototypeDevice>
             </section>
             <section
@@ -456,10 +467,11 @@ function setLayout(environment: Environment) {
                     v-radar="{ name: 'restart-authorization-button', label: '重新发起登录', desc: '' }"
                     @click="restartAuthorization"
                     >重新发起登录</PrototypeButton
-                  ><PrototypeButton
-                    v-radar="{ name: 'cancel-caller-button', label: '取消本次登录', desc: '' }"
+                  ><PrototypeTextButton
+                    v-radar="{ name: 'cancel-caller-button', label: '取消登录', desc: '' }"
+                    class="self-center"
                     @click="cancelAtCaller"
-                    >取消本次登录</PrototypeButton
+                    >取消登录</PrototypeTextButton
                   >
                 </div></PrototypeDevice
               >
