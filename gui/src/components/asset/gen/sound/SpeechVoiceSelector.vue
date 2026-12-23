@@ -23,9 +23,10 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 
-const settingsInputCtx = inject(settingsInputCtxKey, null)
-const disabled = computed(() => settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
-const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
+const settingsInputCtx = inject(settingsInputCtxKey)
+if (settingsInputCtx == null) throw new Error('settingsInputCtxKey should be provided')
+const disabled = computed(() => settingsInputCtx.disabled || settingsInputCtx.readonly)
+const compact = computed(() => settingsInputCtx.iconOnly)
 
 const dropdownVisible = ref(false)
 

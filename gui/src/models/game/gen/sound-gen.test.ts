@@ -197,7 +197,7 @@ describe('SoundGen', () => {
     expect(gen.speechGenState.status).toBe('finished')
     expect(gen.speechFile).toBe(file)
 
-    expect(gen.speechResultVoice).toBe(SpeechVoice.DeepMale)
+    expect(gen.speechSnapshot?.voice).toBe(SpeechVoice.DeepMale)
     const sound = await gen.finish(`${gen.getSpeechTitle('角色配音')} 磁性男声`)
     expect(sound.name).toBe('出发吧 磁性男声')
     expect(sound.file).toBe(file)

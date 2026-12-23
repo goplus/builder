@@ -22,11 +22,12 @@ const emit = defineEmits<{
   'update:value': [T]
 }>()
 
-const settingsInputCtx = inject(settingsInputCtxKey, null)
-const disabled = computed(() => settingsInputCtx != null && (settingsInputCtx.disabled || settingsInputCtx.readonly))
-const compact = computed(() => settingsInputCtx?.iconOnly ?? false)
+const settingsInputCtx = inject(settingsInputCtxKey)
+if (settingsInputCtx == null) throw new Error('settingsInputCtxKey should be provided')
+const disabled = computed(() => settingsInputCtx.disabled || settingsInputCtx.readonly)
+const compact = computed(() => settingsInputCtx.iconOnly)
 
-const selectedOption = computed(() => props.options.find((item) => item.value === props.value) ?? props.options[0])
+const selectedOption = computed(() => props.options.find((item) => item.value === props.value)!)
 
 const tooltipText = computed<LocaleMessage>(() => ({
   zh: `${props.label.zh}：${selectedOption.value.label.zh}`,

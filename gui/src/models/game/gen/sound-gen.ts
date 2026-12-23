@@ -29,8 +29,6 @@ export const soundDurationPresetsByCategory: Record<SoundGenCategory, number[]> 
   [SoundGenCategory.Music]: [10000, 20000, 30000]
 }
 
-export const defaultSpeechVoice = SpeechVoice.GentleFemale
-export const defaultSpeechSpeed = 1
 // Input limits are intentionally stricter than the backend's 1000. Descriptions keep headroom for enrichment,
 // which writes its result back into the input, while speech text is meant to be a line of game dialogue.
 export const maxSoundDescriptionLength = 500
@@ -107,8 +105,8 @@ export class SoundGen extends Disposable {
     }
     this.speechSettings = {
       text: '',
-      voice: defaultSpeechVoice,
-      speed: defaultSpeechSpeed,
+      voice: SpeechVoice.GentleFemale,
+      speed: 1,
       tone: null,
       ...inits.speechSettings
     }
@@ -151,11 +149,6 @@ export class SoundGen extends Disposable {
 
   get speechFile(): File | null {
     return this.speechGeneratePhase.state.result ?? null
-  }
-
-  /** Voice actor of the current voiceover, or the selected one before the first generation. */
-  get speechResultVoice(): SpeechVoice {
-    return this.speechSnapshot?.voice ?? this.speechSettings.voice
   }
 
   get selectedFile(): File | null {

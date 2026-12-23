@@ -115,7 +115,7 @@ const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: 'è§’è‰
 
 function finishGenerated() {
   const nameBase = isSpeechMode.value
-    ? `${speechResultTitle.value} ${t(findSpeechVoice(props.gen.speechResultVoice).label)}`
+    ? `${speechResultTitle.value} ${t(findSpeechVoice(props.gen.speechSnapshot?.voice ?? props.gen.speechSettings.voice).label)}`
     : soundResultTitle.value
   return props.gen.finish(nameBase)
 }
