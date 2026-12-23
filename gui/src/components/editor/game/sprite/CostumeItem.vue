@@ -15,11 +15,13 @@ const props = withDefaults(
     costume: Costume
     selectable?: false | { selected: boolean }
     operable?: boolean
+    loading?: boolean
   }>(),
   {
     selectable: false,
     selected: false,
-    operable: false
+    operable: false,
+    loading: false
   }
 )
 
@@ -61,8 +63,6 @@ const { fn: handleDuplicate } = useMessageHandle(
     zh: '复制造型失败'
   }
 )
-
-const loading = computed(() => editorCtx.state.genState.isEditBusy(props.costume))
 
 const handleRemove = useMessageHandle(
   async () => {

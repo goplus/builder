@@ -20,10 +20,12 @@ const props = withDefaults(
     selectable?: false | { selected: boolean }
     /** `operable: true` means the backdrop can be published & removed */
     operable?: boolean
+    loading?: boolean
   }>(),
   {
     selectable: false,
-    operable: false
+    operable: false,
+    loading: false
   }
 )
 
@@ -58,8 +60,6 @@ const { fn: handleDuplicate } = useMessageHandle(
     zh: '复制背景失败'
   }
 )
-
-const loading = computed(() => editorCtx.state.genState.isEditBusy(props.backdrop))
 
 const handleRemove = useMessageHandle(
   async () => {

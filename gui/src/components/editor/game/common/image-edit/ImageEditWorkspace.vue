@@ -1,39 +1,16 @@
-<script lang="ts">
-import { adaptImg } from '@/utils/spx'
-import { getImageSize, type File } from '@/models/common/file'
-import { Backdrop } from '@/models/game/backdrop'
-import type { Costume } from '@/models/game/costume'
-
-/** Adapts an edited image so the costume or backdrop keeps its display size and alignment on stage. */
-async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
-  const img = await adaptImg(image)
-  const [sourceSize, rawSize] = await Promise.all([target.getSize(), getImageSize(img)])
-  // A dimensionless SVG has no display size to keep, so treat the result like a newly added image.
-  if (sourceSize.width === 0 || sourceSize.height === 0) {
-    return { img, bitmapResolution: 2, pivot: { x: rawSize.width / 4, y: rawSize.height / 4 } }
-  }
-  const bitmapResolution = Math.max(rawSize.width / sourceSize.width, rawSize.height / sourceSize.height)
-  const pivot = {
-    x: (target.pivot.x / sourceSize.width) * (rawSize.width / bitmapResolution),
-    y: (target.pivot.y / sourceSize.height) * (rawSize.height / bitmapResolution)
-  }
-  return { img, bitmapResolution, pivot }
-}
-</script>
-
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Cancelled, useMessageHandle } from '@/utils/exception'
+import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useEnsureSignedIn } from '@/utils/user'
-import { Phase } from '@/models/game/gen/common'
+import { Backdrop } from '@/models/game/backdrop'
+import type { Costume } from '@/models/game/costume'
 import type { ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIError, UIImg, useConfirmDialog, useMessage } from '@/components/ui'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import { useEditorCtx } from '../../EditorContextProvider.vue'
-import { normalizePhaseState } from '../../gen'
 import EditorItemDetail from '../EditorItemDetail.vue'
 import VersionBar from '../VersionBar.vue'
 import ImageEditComments from './ImageEditComments.vue'
@@ -62,7 +39,6 @@ const copy =
         saving: { en: 'Saving backdrop...', zh: '正在保存背景...' },
         applied: { en: 'Backdrop applied', zh: '背景已采用' },
         editFailed: { en: 'Failed to edit backdrop', zh: '修改背景失败' },
-        applyName: { en: 'apply backdrop', zh: '采用背景' },
         editAction: (name: string) => ({ en: `Edit backdrop ${name}`, zh: `修改背景 ${name}` }),
         applyAction: (name: string) => ({ en: `Apply backdrop edit ${name}`, zh: `采用背景修改 ${name}` }),
         discardAction: (name: string) => ({ en: `Discard backdrop edit ${name}`, zh: `放弃背景修改 ${name}` })
@@ -72,7 +48,6 @@ const copy =
         saving: { en: 'Saving costume...', zh: '正在保存造型...' },
         applied: { en: 'Costume applied', zh: '造型已采用' },
         editFailed: { en: 'Failed to edit costume', zh: '修改造型失败' },
-        applyName: { en: 'apply costume', zh: '采用造型' },
         editAction: (name: string) => ({ en: `Edit costume ${name}`, zh: `修改造型 ${name}` }),
         applyAction: (name: string) => ({ en: `Apply costume edit ${name}`, zh: `采用造型修改 ${name}` }),
         discardAction: (name: string) => ({ en: `Discard costume edit ${name}`, zh: `放弃造型修改 ${name}` })
@@ -83,7 +58,6 @@ const instruction = ref('')
 const comments = ref<ImageEditComment[]>([])
 const commenting = ref(false)
 const expanded = ref(false)
-const applyPhase = new Phase<void>(copy.applyName)
 
 const edit = computed(() => props.target.edit)
 const phase = computed(() => editorCtx.state.genState.getEditState(props.target))
@@ -91,7 +65,7 @@ const versionState = computed(() => editorCtx.state.genState.getEditVersionState
 const media = computed(() => editorCtx.state.genState.getEditMedia(props.target))
 const generating = computed(() => phase.value.status === 'running')
 const failedPhase = computed(() => (phase.value.status === 'failed' ? phase.value : null))
-const applyState = computed(() => normalizePhaseState(applyPhase.state))
+const applyState = computed(() => editorCtx.state.genState.getApplyState(props.target))
 const applying = computed(() => applyState.value.status === 'running')
 const failedApply = computed(() => (applyState.value.status === 'failed' ? applyState.value : null))
 // After a reload the viewed draft is probed first; until then neither it nor the original should show.
@@ -113,7 +87,6 @@ const backToPreviousVersion = computed(() => (canGoPrevious.value ? handlePrevio
 watch(
   [() => edit.value?.current?.taskId ?? null, () => versionState.value.status],
   ([taskId, status]) => {
-    applyPhase.reset()
     const version = status === 'running' || status === 'failed' ? edit.value?.current ?? null : null
     instruction.value = version?.instruction ?? ''
     comments.value = version?.comments.map((c) => ({ ...c })) ?? []
@@ -144,17 +117,11 @@ function handleSelectComment(comment: ImageEditComment) {
   commentsOverlayRef.value?.open(comment)
 }
 
-/** Undo and redo replace model objects; skip the action rather than write to a detached one. */
-function assertStillCurrent(target: Costume | Backdrop) {
-  if (editorCtx.state.genState.findEditTarget(target.id) !== target) throw new Cancelled('edit target changed')
-}
-
 const handleSubmit = useMessageHandle(async () => {
   const input = { instruction: instruction.value, comments: comments.value.map((c) => ({ ...c })) }
   if (input.instruction.trim() === '' && input.comments.length === 0) return
 
   await ensureSignedIn()
-  applyPhase.reset()
   const action = { name: copy.editAction(props.target.name) }
   try {
     await editorCtx.state.genState.startEdit(props.target, input, (commit, validate) =>
@@ -168,26 +135,12 @@ const handleSubmit = useMessageHandle(async () => {
 
 const handleApply = useMessageHandle(async () => {
   const target = props.target
-  const image = media.value
-  if (image == null) return
-
   try {
-    await applyPhase.run(async () => {
-      // Measure outside the history lock so undo stays responsive while the image loads.
-      const applied = await prepareAppliedImage(target, image)
-      await editorCtx.state.history.doAction(
-        { name: copy.applyAction(target.name) },
-        () => {
-          target.setImg(applied.img)
-          target.setBitmapResolution(applied.bitmapResolution)
-          target.setPivot(applied.pivot)
-          target.setEdit(null)
-        },
-        () => assertStillCurrent(target)
-      )
-    })
+    await editorCtx.state.genState.applyEdit(target, (commit, validate) =>
+      editorCtx.state.history.doAction({ name: copy.applyAction(target.name) }, commit, validate)
+    )
   } catch {
-    // `applyPhase` renders the failure inline with Retry and Back.
+    // `failedApply` renders the failure inline with Retry and Back.
     return
   }
   message.success(t(copy.applied))
@@ -211,7 +164,7 @@ const handleDiscard = useMessageHandle(async () => {
       void editorCtx.state.genState.cancelEdit(target)
       target.setEdit(null)
     },
-    () => assertStillCurrent(target)
+    () => editorCtx.state.genState.assertEditTargetCurrent(target)
   )
 }).fn
 </script>
@@ -264,7 +217,12 @@ const handleDiscard = useMessageHandle(async () => {
         <GenLoading v-if="applying" cover>
           {{ $t(copy.saving) }}
         </GenLoading>
-        <UIError v-else-if="failedApply != null" cover :retry="handleApply" :back="() => applyPhase.reset()">
+        <UIError
+          v-else-if="failedApply != null"
+          cover
+          :retry="handleApply"
+          :back="() => editorCtx.state.genState.resetApplyState(target)"
+        >
           {{ $t(failedApply.error.userMessage) }}
         </UIError>
       </template>

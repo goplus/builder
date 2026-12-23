@@ -11,6 +11,7 @@
       :costume="costume"
       operable
       :selectable="{ selected: state.selected?.id === costume.id }"
+      :loading="editorCtx.state.genState.isEditBusy(costume)"
       @click="handleSelect(costume)"
     />
     <template v-if="sprite.costumeGens.length > 0" #gens>

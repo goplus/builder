@@ -2,6 +2,7 @@ import { effectScope, shallowReactive, watch } from 'vue'
 import { Disposable, mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
+import { adaptImg } from '@/utils/spx'
 import { AssetType } from '@/apis/asset'
 import {
   createTask,
@@ -16,7 +17,7 @@ import {
   type TaskResult
 } from '@/apis/aigc'
 import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
-import type { File } from '@/models/common/file'
+import { getImageSize, type File } from '@/models/common/file'
 import type { AssetGenModel } from '@/models/game/common/asset'
 import { Backdrop } from '@/models/game/backdrop'
 import type { GameProject } from '@/models/game/project'
@@ -274,6 +275,24 @@ const generateCostumeActionName = { en: 'generate costume image', zh: '生成造
 const generateVideoActionName = { en: 'generate animation video', zh: '生成动画视频' }
 const editCostumeActionName = { en: 'edit costume image', zh: '编辑造型图片' }
 const editBackdropActionName = { en: 'edit backdrop image', zh: '编辑背景图片' }
+const applyCostumeActionName = { en: 'apply costume', zh: '采用造型' }
+const applyBackdropActionName = { en: 'apply backdrop', zh: '采用背景' }
+
+/** Adapts an edited image so the costume or backdrop keeps its display size and alignment on stage. */
+async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
+  const img = await adaptImg(image)
+  const [sourceSize, rawSize] = await Promise.all([target.getSize(), getImageSize(img)])
+  // A dimensionless SVG has no display size to keep, so treat the result like a newly added image.
+  if (sourceSize.width === 0 || sourceSize.height === 0) {
+    return { img, bitmapResolution: 2, pivot: { x: rawSize.width / 4, y: rawSize.height / 4 } }
+  }
+  const bitmapResolution = Math.max(rawSize.width / sourceSize.width, rawSize.height / sourceSize.height)
+  const pivot = {
+    x: (target.pivot.x / sourceSize.width) * (rawSize.width / bitmapResolution),
+    y: (target.pivot.y / sourceSize.height) * (rawSize.height / bitmapResolution)
+  }
+  return { img, bitmapResolution, pivot }
+}
 
 async function uploadCostumeReferenceImage(
   sprite: Sprite | null,
@@ -334,6 +353,8 @@ export class GenState extends Disposable {
   )
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
+  /** Keyed by the applied draft's task id, so a failure shows only while that draft is viewed. */
+  private applyingMap = shallowReactive(new Map<string, Phase<void>>())
 
   constructor(
     private project: GameProject,
@@ -457,6 +478,7 @@ export class GenState extends Disposable {
       entry.extractTask?.dispose()
     }
     this.finishingMap.clear()
+    this.applyingMap.clear()
     this.costumeTasks.clear()
     this.animationTasks.clear()
     this.costumeEditTasks.clear()
@@ -891,8 +913,22 @@ export class GenState extends Disposable {
     return state.status === 'finished' ? state.result : null
   }
 
+  getApplyState(target: Costume | Backdrop): PhaseState<void> {
+    const phase = this.applyingMap.get(target.edit?.current?.taskId ?? '')
+    return phase == null ? initialPhaseState : normalizePhaseState(phase.state)
+  }
+
+  resetApplyState(target: Costume | Backdrop) {
+    this.applyingMap.delete(target.edit?.current?.taskId ?? '')
+  }
+
   isEditBusy(target: Costume | Backdrop): boolean {
-    return this.getEditState(target).status === 'running'
+    return this.getEditState(target).status === 'running' || this.getApplyState(target).status === 'running'
+  }
+
+  /** Undo and redo replace model objects; cancel the action rather than write to a detached one. */
+  assertEditTargetCurrent(target: Costume | Backdrop) {
+    if (this.findEditTarget(target.id) !== target) throw new Cancelled('edit target changed')
   }
 
   canGoPreviousEditVersion(target: Costume | Backdrop): boolean {
@@ -908,11 +944,13 @@ export class GenState extends Disposable {
 
   /** Goes back one draft, or just dismisses a failed start attempt. */
   previousEditVersion(target: Costume | Backdrop) {
+    this.resetApplyState(target)
     if (this.isEditStartFailed(target)) this.startingMap.delete(editStartKey(target.id))
     else target.edit?.previous()
   }
 
   nextEditVersion(target: Costume | Backdrop) {
+    this.resetApplyState(target)
     if (target.edit?.next() != null) this.startingMap.delete(editStartKey(target.id))
   }
 
@@ -926,6 +964,7 @@ export class GenState extends Disposable {
     const instruction = input.instruction.trim()
     const points = toImageEditPoints(input.comments)
     const baseImg = this.getEditBaseImage(target)
+    this.resetApplyState(target)
     const assertTargetExists = () => {
       if (this.findEditTarget(target.id) == null) throw new Cancelled('edit target removed')
     }
@@ -963,6 +1002,28 @@ export class GenState extends Disposable {
     return target instanceof Costume
       ? this.startImageEdit(target, TaskType.EditCostume, this.costumeEditTasks, input, runCommit)
       : this.startImageEdit(target, TaskType.EditBackdrop, this.backdropEditTasks, input, runCommit)
+  }
+
+  /** Replaces the image with the viewed draft and ends the editing session. */
+  async applyEdit(target: Costume | Backdrop, runCommit: GenCommitRunner = runImmediately) {
+    const taskId = target.edit?.current?.taskId
+    const image = this.getEditMedia(target)
+    if (taskId == null || image == null) throw new Error('edited image not ready')
+    const phase = new Phase<void>(target instanceof Costume ? applyCostumeActionName : applyBackdropActionName)
+    this.applyingMap.set(taskId, phase)
+    await phase.run(async () => {
+      // Measure outside the history lock so undo stays responsive while the image loads.
+      const applied = await prepareAppliedImage(target, image)
+      await runCommit(
+        () => {
+          target.setImg(applied.img)
+          target.setBitmapResolution(applied.bitmapResolution)
+          target.setPivot(applied.pivot)
+          target.setEdit(null)
+        },
+        () => this.assertEditTargetCurrent(target)
+      )
+    })
   }
 
   async cancelEdit(target: Costume | Backdrop) {

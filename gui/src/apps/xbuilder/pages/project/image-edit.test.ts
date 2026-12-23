@@ -295,6 +295,68 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(costume.edit).toBeNull())
   })
 
+  async function openDraftWithSibling() {
+    const opened = await openCostume()
+    const { wrapper, state, costume, submit } = opened
+    const sprite = costume.parent as Sprite
+    const sibling = new Costume('walk', makeSvg('walk.svg', 100, 100))
+    sprite.addCostume(sibling)
+    await submit('Add a hat')
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Finish generation"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    const switchAway = async () => {
+      state.selectCostume(sprite.id, sibling.id)
+      await flushPromises()
+    }
+    const switchBack = async () => {
+      state.selectCostume(sprite.id, costume.id)
+      await flushPromises()
+    }
+    const loadingItems = () =>
+      wrapper.findAll('[aria-label="Costumes management"] .ui-block-item-loading').map((item) => item.text())
+    return { ...opened, switchAway, switchBack, loadingItems }
+  }
+
+  it('keeps applying while the user looks at another costume', async () => {
+    const { wrapper, costume, switchAway, switchBack, loadingItems } = await openDraftWithSibling()
+    const measuring = gate()
+    const getSize = costume.getSize.bind(costume)
+    vi.spyOn(costume, 'getSize').mockImplementationOnce(async () => {
+      await measuring.opened
+      return getSize()
+    })
+    await wrapper.get('[aria-label="Finish generation"]').trigger('click')
+
+    await switchAway()
+    await switchBack()
+
+    expect((wrapper.get('[aria-label="Discard results"]').element as HTMLButtonElement).disabled).toBe(true)
+    expect(loadingItems()).toEqual([costume.name])
+    measuring.open()
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
+    expect(loadingItems()).toEqual([])
+  })
+
+  it('shows an apply failure that happened while the user was away', async () => {
+    const { wrapper, costume, switchAway, switchBack } = await openDraftWithSibling()
+    const measuring = gate()
+    vi.spyOn(costume, 'getSize').mockImplementationOnce(async () => {
+      await measuring.opened
+      throw new Error('broken image')
+    })
+    await wrapper.get('[aria-label="Finish generation"]').trigger('click')
+
+    await switchAway()
+    measuring.open()
+    await flushPromises()
+    await switchBack()
+
+    expect(wrapper.text()).toContain('Failed to apply costume')
+    await findButton(wrapper, 'Retry')!.trigger('click')
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
+  })
+
   it('drops the apply failure once the user generates again', async () => {
     const { wrapper, costume, submit } = await openCostume()
     await submit('Add a hat')
