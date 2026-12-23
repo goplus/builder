@@ -13,6 +13,11 @@ const { state, account, target, provider, pendingProvider, purposeText, cancelTe
 const moreVisible = ref(false)
 const usernameInput = ref<HTMLInputElement | null>(null)
 const displayNameInput = ref<HTMLInputElement | null>(null)
+const backLabel = computed(() => {
+  if (['launch', 'waiting', 'result'].includes(state.screen)) return '其他验证方式'
+  if (state.screen === 'password' && state.purpose === 'login') return '返回登录首页'
+  return '返回上一步'
+})
 const showBack = computed(
   () => !['login', 'consent', 'methods', 'terminal', 'settings', 'recover', 'destination'].includes(state.screen)
 )
@@ -90,16 +95,30 @@ async function submitProfile() {
       <button
         v-radar="{
           name: 'back-button',
-          label: ['launch', 'waiting', 'result'].includes(state.screen) ? '其他验证方式' : '返回上一步',
+          label: backLabel,
           desc: ''
         }"
         type="button"
-        class="back-link inline-flex min-h-9 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm text-grey-800 hover:text-turquoise-700"
+        class="back-link inline-flex min-h-9 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-lg/6 text-grey-800 hover:text-turquoise-700"
         @click="['launch', 'waiting', 'result'].includes(state.screen) ? model.changeMethod() : model.back()"
       >
-        <UIIcon type="arrowRightSmall" class="h-4 w-4 rotate-180" />{{
-          ['launch', 'waiting', 'result'].includes(state.screen) ? '其他验证方式' : '返回上一步'
-        }}
+        <svg
+          class="h-4 w-4 rotate-180"
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M6.33325 4L10.3333 8L6.33325 12"
+            stroke="currentColor"
+            stroke-width="1.07"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >{{ backLabel }}
       </button>
       <UIDropdown v-model:visible="moreVisible" trigger="click" placement="bottom-end">
         <template #trigger
@@ -547,17 +566,6 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'launch' || state.screen === 'waiting'">
-      <span class="flex h-14 w-14 items-center justify-center rounded-full bg-turquoise-100 text-turquoise-700"
-        ><UIIcon
-          :type="
-            state.attempt === 'expired'
-              ? 'clock'
-              : state.lostCode || ['failed', 'cancelled'].includes(state.attempt)
-                ? 'warning'
-                : 'exchange'
-          "
-          class="h-7 w-7"
-      /></span>
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">{{ title }}</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">
@@ -665,9 +673,6 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'recover'">
-      <span class="flex h-14 w-14 items-center justify-center rounded-full bg-yellow-100 text-yellow-700"
-        ><UIIcon type="warning" class="h-7 w-7"
-      /></span>
       <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ title }}</h2>
       <PrototypeIdentity
         v-if="state.account != null"
@@ -687,9 +692,6 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'terminal'">
-      <span class="flex h-16 w-16 items-center justify-center rounded-full bg-grey-300 text-grey-800"
-        ><UIIcon :type="state.terminalTitle.includes('取消') ? 'info' : 'warning'" class="h-8 w-8"
-      /></span>
       <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ state.terminalTitle }}</h2>
       <p class="m-0 text-sm/6 text-hint-1">{{ state.terminalDescription }}</p>
       <UIFullWidthButton v-if="state.canReturn" class="h-auto! min-h-12 px-3! py-3!" primary @click="model.cancel"

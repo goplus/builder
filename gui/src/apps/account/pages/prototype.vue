@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { UIButton, UIIcon } from '@/components/ui'
+import { UIButton } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import logoUrl from '@/components/account/sign-in/logo.svg'
 import backgroundUrl from '@/components/account/sign-in/bg.svg'
@@ -401,10 +401,6 @@ function setLayout(environment: Environment) {
               <PrototypeDevice :container="state.provider === 'wechat' ? 'mini' : 'browser'"
                 ><PrototypeAssistant v-if="assistantOpened || standaloneAssistant" :model="model" />
                 <div v-else class="flex min-h-100 flex-col items-center justify-center gap-5 text-center">
-                  <span
-                    class="flex h-16 w-16 items-center justify-center rounded-full bg-turquoise-200 text-turquoise-700"
-                    ><UIIcon type="exchange" class="h-8 w-8"
-                  /></span>
                   <div>
                     <h2 class="m-0 text-lg font-semibold text-title">{{ helperName }}</h2>
                     <p class="m-0 mt-2 text-sm/6 text-hint-1">尚未打开认证链接</p>

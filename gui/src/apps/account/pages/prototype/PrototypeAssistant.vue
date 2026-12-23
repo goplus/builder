@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIButton, UIFullWidthButton, UIIcon } from '@/components/ui'
+import { UIButton, UIFullWidthButton } from '@/components/ui'
 import type { PrototypeModel } from './use-prototype'
 
 const props = defineProps<{ model: PrototypeModel }>()
@@ -9,37 +9,31 @@ const status = computed(() => {
   if (state.helperInvalid)
     return {
       title: '认证链接不可用',
-      description: '这个链接已在其他入口配对，请回到原协助入口继续，或在发起入口重新发起验证。',
-      icon: 'warning' as const
+      description: '这个链接已在其他入口配对，请回到原协助入口继续，或在发起入口重新发起验证。'
     }
   const options = {
     succeeded: {
       title: '已完成验证',
-      description: `请回到${originName.value}，继续原来的操作。`,
-      icon: 'success' as const
+      description: `请回到${originName.value}，继续原来的操作。`
     },
     cancelled: {
       title: '已取消验证',
-      description: `请回到${originName.value}，重新选择验证方式。`,
-      icon: 'info' as const
+      description: `请回到${originName.value}，重新选择验证方式。`
     },
     failed: {
       title: '验证未完成',
-      description: `请回到${originName.value}重试或改用其他方式。`,
-      icon: 'warning' as const
+      description: `请回到${originName.value}重试或改用其他方式。`
     },
     expired: {
       title: '认证链接已失效',
-      description: `请回到${originName.value}重新发起验证。`,
-      icon: 'clock' as const
+      description: `请回到${originName.value}重新发起验证。`
     },
     processing: {
       title: '正在验证',
-      description: `正在处理验证结果，请稍后回到${originName.value}检查进度。`,
-      icon: 'loading' as const
+      description: `正在处理验证结果，请稍后回到${originName.value}检查进度。`
     },
-    paired: { title: '继续验证', description: '已配对，无需再次输入校验码。', icon: 'info' as const },
-    pending: { title: '等待验证', description: '请在原页面输入校验码，继续验证。', icon: 'clock' as const }
+    paired: { title: '继续验证', description: '已配对，无需再次输入校验码。' },
+    pending: { title: '等待验证', description: '请在原页面输入校验码，继续验证。' }
   }
   return options[state.attempt]
 })
@@ -47,9 +41,6 @@ const status = computed(() => {
 
 <template>
   <div v-if="state.unsupported" class="flex flex-col gap-5">
-    <span class="flex h-14 w-14 items-center justify-center rounded-full bg-yellow-100 text-yellow-700"
-      ><UIIcon type="warning" class="h-7 w-7"
-    /></span>
     <h2 class="m-0 text-2xl font-semibold text-title">请在系统浏览器中验证</h2>
     <p class="m-0 text-sm/6 text-hint-1">
       当前浏览器不支持 {{ provider.label }} 验证。请在系统浏览器打开原链接，并输入原页面的校验码。
@@ -60,11 +51,6 @@ const status = computed(() => {
     class="flex flex-col items-center gap-5 py-10 text-center"
     role="status"
   >
-    <span
-      class="flex h-16 w-16 items-center justify-center rounded-full"
-      :class="state.attempt === 'succeeded' ? 'bg-turquoise-200 text-turquoise-700' : 'bg-grey-300 text-grey-800'"
-      ><UIIcon :type="status.icon" class="h-8 w-8"
-    /></span>
     <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
     <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
   </div>

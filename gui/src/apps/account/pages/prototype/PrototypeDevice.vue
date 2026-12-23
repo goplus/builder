@@ -52,9 +52,6 @@ defineEmits<{ close: [] }>()
       </div>
       <div class="account-scroll" tabindex="0">
         <div class="account-content">
-          <p v-if="container !== 'desktop'" class="m-0 mb-5 flex items-center gap-2 text-xs font-medium text-grey-800">
-            <span class="inline-block h-1.5 w-1.5 rounded-full bg-turquoise-500"></span>XBuilder 账号
-          </p>
           <slot></slot>
         </div>
       </div>

@@ -9,23 +9,17 @@ const status = computed(() => {
   if (state.lostCode)
     return {
       title: '需要重新发起验证',
-      description: '页面重新加载后无法再次显示原校验码。如果已经输入校验码，可以先检查结果。',
-      icon: 'warning' as const
+      description: '页面重新加载后无法再次显示原校验码。如果已经输入校验码，可以先检查结果。'
     }
-  if (state.attempt === 'succeeded')
-    return { title: '验证已完成', description: '可以检查并核对本次验证结果。', icon: 'success' as const }
+  if (state.attempt === 'succeeded') return { title: '验证已完成', description: '可以检查并核对本次验证结果。' }
   if (state.attempt === 'expired')
-    return { title: '本次验证已过期', description: '请重新发起验证，或改用其他验证方式。', icon: 'clock' as const }
-  if (state.attempt === 'failed')
-    return { title: '验证未完成', description: '请重试或改用其他验证方式。', icon: 'warning' as const }
-  if (state.attempt === 'cancelled')
-    return { title: '已取消验证', description: '可以重新发起验证，或改用其他方式。', icon: 'info' as const }
-  if (state.attempt === 'processing')
-    return { title: '正在处理验证结果', description: '请稍后检查验证结果。', icon: 'clock' as const }
+    return { title: '本次验证已过期', description: '请重新发起验证，或改用其他验证方式。' }
+  if (state.attempt === 'failed') return { title: '验证未完成', description: '请重试或改用其他验证方式。' }
+  if (state.attempt === 'cancelled') return { title: '已取消验证', description: '可以重新发起验证，或改用其他方式。' }
+  if (state.attempt === 'processing') return { title: '正在处理验证结果', description: '请稍后检查验证结果。' }
   return {
     title: '等待完成验证',
-    description: `请在${helperName.value}中完成 ${provider.value.label} 验证，然后回到此页面。`,
-    icon: 'clock' as const
+    description: `请在${helperName.value}中完成 ${provider.value.label} 验证，然后回到此页面。`
   }
 })
 </script>
@@ -36,15 +30,28 @@ const status = computed(() => {
       <button
         v-radar="{ name: 'other-verification-button', label: '其他验证方式', desc: '' }"
         type="button"
-        class="inline-flex min-h-9 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-sm text-grey-800 hover:text-turquoise-700"
+        class="inline-flex min-h-9 cursor-pointer items-center gap-1 border-0 bg-transparent p-0 text-lg/6 text-grey-800 hover:text-turquoise-700"
         @click="model.changeMethod"
       >
-        <UIIcon type="arrowRightSmall" class="h-4 w-4 rotate-180" />其他验证方式
+        <svg
+          class="h-4 w-4 rotate-180"
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          aria-hidden="true"
+        >
+          <path
+            d="M6.33325 4L10.3333 8L6.33325 12"
+            stroke="currentColor"
+            stroke-width="1.07"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          /></svg
+        >其他验证方式
       </button>
     </div>
-    <span class="flex h-14 w-14 items-center justify-center rounded-full bg-turquoise-100 text-turquoise-700"
-      ><UIIcon :type="status.icon" class="h-7 w-7"
-    /></span>
     <div>
       <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
       <p class="m-0 mt-2 text-sm/6 text-hint-1">{{ status.description }}</p>
