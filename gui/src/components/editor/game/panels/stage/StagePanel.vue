@@ -63,13 +63,13 @@
 import { computed } from 'vue'
 import { UIImg, UIDivider, UICardHeader, UIScrollArea } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import type { SelectedType } from '../../stage/StageEditor.vue'
 import widgetSvg from './widget.svg?raw'
 import soundSvg from './sound.svg?raw'
 import backdropSvg from './backdrop.svg?raw'
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const active = computed(() => editorCtx.state.selected?.type === 'stage')
 

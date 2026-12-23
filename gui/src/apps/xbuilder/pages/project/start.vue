@@ -36,7 +36,7 @@ const query = useQueryV2({
 
 <template>
   <EditorPageLayout class="h-full">
-    <EditorNavbar :project="null" :state="null">
+    <EditorNavbar :project="null" :context="null">
       <template #project-menu />
     </EditorNavbar>
     <main class="flex min-w-0 flex-[1_1_0] items-center justify-center">

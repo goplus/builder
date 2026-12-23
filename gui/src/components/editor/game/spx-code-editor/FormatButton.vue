@@ -13,17 +13,17 @@
 import { UIButton } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { getTextDocumentId, useCodeEditor } from '@/components/xgo-code-editor'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 const props = defineProps<{
   codeFilePath: string
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 const codeEditor = useCodeEditor()
 const handleFormat = useMessageHandle(
   () =>
-    editorCtx.state.history.doAction({ name: { en: 'Format code', zh: '格式化代码' } }, () =>
+    editorCtx.history.doAction({ name: { en: 'Format code', zh: '格式化代码' } }, () =>
       codeEditor.formatTextDocument(getTextDocumentId(props.codeFilePath))
     ),
   {

@@ -2,7 +2,7 @@
 import { type GameProject } from '@/models/game/project'
 import { type Sprite } from '@/models/game/sprite'
 import { wrapUpdateHandler } from '../utils'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 import { UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
 
@@ -11,11 +11,11 @@ const props = defineProps<{
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 
 const spriteContext = () => ({
   sprite: props.sprite,
-  history: editorCtx.state.history
+  history: editorCtx.history
 })
 
 const handleVisibleUpdate = wrapUpdateHandler(

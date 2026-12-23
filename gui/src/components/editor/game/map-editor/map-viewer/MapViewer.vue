@@ -27,7 +27,7 @@ import QuickConfigWrapper, {
 import SpriteQuickConfig from '@/components/editor/game/common/viewer/quick-config/SpriteQuickConfig.vue'
 import { SpriteLocalConfig } from '@/components/editor/game/common/viewer/quick-config/utils'
 import type { TransformOp } from '@/components/editor/game/common/viewer/custom-transformer'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 const props = defineProps<{
   project: GameProject
@@ -38,7 +38,7 @@ const emit = defineEmits<{
   'update:selectedSprite': [sprite: Sprite | null]
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 
 const container = ref<HTMLElement | null>(null)
 const containerSizeRef = useContentSize(container)
@@ -340,7 +340,7 @@ const visibleSpriteLocalConfigs = computed(() => {
   return zorder
     .map((id) => sprites.find((s) => s.id === id))
     .filter(Boolean)
-    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.state.history)) as SpriteLocalConfig[]
+    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.history)) as SpriteLocalConfig[]
 })
 
 let cameraEdgeScrollCheckTimer: ReturnType<typeof setInterval> | null = null

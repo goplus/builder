@@ -31,14 +31,14 @@ import {
   useAddSoundByRecording,
   useAddSoundFromLocalFile
 } from '@/components/asset'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import type { SoundsEditorState } from './sounds-editor-state'
 
 const props = defineProps<{
   state: SoundsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const addFromLocalFile = useAddSoundFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(

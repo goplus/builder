@@ -1,0 +1,281 @@
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import {
+  setupPageTests,
+  mountPages,
+  makeFeedback,
+  makeProject,
+  signIn,
+  askCopilot,
+  findCopilotButton
+} from '@/apps/xbuilder/pages/test'
+import { getProject, ProjectType } from '@/apis/project'
+import CopilotInput from '@/components/copilot/CopilotInput.vue'
+import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import CodeEditorProvider from '@/components/editor/game/spx-code-editor/CodeEditorProvider.vue'
+import { getTextDocumentId } from '@/components/xgo-code-editor'
+import { EditMode } from '@/components/editor/game/editor-state'
+import * as copilotApis from '@/apis/copilot'
+import { Sprite } from '@/models/game/sprite'
+import * as feedbackApis from '@/apis/feedback'
+import { saveProjectSnapshot } from '@/components/feedback/project-snapshot'
+
+vi.mock('@/components/feedback/project-snapshot', { spy: true })
+
+async function fillFeedbackForm(wrapper: VueWrapper) {
+  await vi.waitFor(() => expect(wrapper.find('[aria-label="Profile menu"]').exists()).toBe(true))
+  await wrapper.get('[aria-label="Profile menu"]').trigger('click')
+  await vi.waitFor(() =>
+    expect(wrapper.findAll('.ui-menu-item').some((item) => item.text() === 'Send feedback...')).toBe(true)
+  )
+  await wrapper
+    .findAll('.ui-menu-item')
+    .find((item) => item.text() === 'Send feedback...')!
+    .trigger('click')
+  await vi.waitFor(() => expect(wrapper.find('[aria-label="Feedback modal"]').exists()).toBe(true))
+  const modal = wrapper.get('[aria-label="Feedback modal"]')
+  await modal.get('[aria-label="Feedback title input"] input').setValue(' Sprite stops moving ')
+  await modal.get('[aria-label="Feedback description input"] textarea').setValue('It no longer moves.')
+  return modal
+}
+
+async function sendFeedback(wrapper: VueWrapper) {
+  const modal = await fillFeedbackForm(wrapper)
+  await modal.get('form').trigger('submit')
+  await vi.waitFor(() => expect(feedbackApis.createFeedback).toHaveBeenCalledTimes(1))
+  await vi.waitFor(() => expect(wrapper.find('[aria-label="Feedback modal"]').exists()).toBe(false))
+  return vi.mocked(feedbackApis.createFeedback).mock.calls[0][0]
+}
+
+const data = (text: string) => 'data:text/plain,' + encodeURIComponent(text)
+const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '', copilotContext: '' }
+const original = 'println "original"\n'
+const replacement = 'println "replacement"\n'
+const edited = 'println "edited"\n'
+async function openCard() {
+  vi.mocked(getProject).mockImplementation(async (owner, name) => ({
+    ...makeProject(name),
+    owner,
+    files: { 'main.spx': data(name === 'A' ? original : edited) }
+  }))
+  vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
+    yield {
+      type: 'text_delta',
+      data: { text: '<code-change file="main.spx" line="1" remove-line-count="1">\n' + replacement + '</code-change>' }
+    }
+    yield { type: 'done', data: { finishReason: 'stop' } }
+  })
+  const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
+  const get = () => wrapper.getComponent(EditorContextProvider).props('context')
+  const button = () => findCopilotButton(wrapper, 'Apply')
+  await vi.waitFor(() => expect(get().project.stage.code).toBe(original), { timeout: 4000 })
+  await askCopilot(wrapper, 'Please modify the first line')
+  await vi.waitFor(() => expect(button()).toBeDefined(), { timeout: 4000 })
+  return { wrapper, router, get, button }
+}
+
+describe('Editor bindings', () => {
+  setupPageTests()
+
+  it.each(['', '/program', '/project/stage/code'])(
+    'captures the entire lesson in Feedback from view %s',
+    async (suffix) => {
+      await signIn()
+      vi.mocked(getProject).mockResolvedValue({
+        ...makeProject('lesson'),
+        type: ProjectType.PlaygroundLesson,
+        files: {
+          'index.json': data(JSON.stringify(config)),
+          'main_lesson.gox': data('onStart => {}'),
+          'practice/assets/index.json': data('{}'),
+          'practice/main.spx': data(original)
+        }
+      })
+      vi.mocked(feedbackApis.createFeedback).mockImplementation(async (params) => makeFeedback(params))
+      vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
+      const { wrapper } = await mountPages('/editor/alice/lesson' + suffix)
+      await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson editor"]').exists()).toBe(true), {
+        timeout: 4000
+      })
+      const embedded = suffix.startsWith('/project')
+      if (embedded)
+        await vi.waitFor(() =>
+          expect(wrapper.getComponent(EditorContextProvider).props('context').project.stage.code).toBe(original)
+        )
+      const { context } = await sendFeedback(wrapper)
+      expect(context?.projectSnapshotUrl).toContain('project-snapshot.json')
+      const { metadata, files } = vi.mocked(saveProjectSnapshot).mock.calls[0][0]
+      expect(metadata.type).toBe(ProjectType.PlaygroundLesson)
+      expect(files['practice/main.spx']).toBeDefined()
+      expect(files['main_lesson.gox']).toBeDefined()
+    }
+  )
+  it('applies a live card using the editor history', async () => {
+    const { get, button } = await openCard()
+    await button()!.trigger('click')
+    await vi.waitFor(() => expect(get().project.stage.code).toBe(replacement))
+    await get().history.undo()
+    expect(get().project.stage.code).toBe(original)
+  })
+
+  it('restores the suggestion without restoring permission to apply it, even in the same editor', async () => {
+    const { wrapper, get, button } = await openCard()
+    const copilot = wrapper.getComponent(CopilotInput).props('copilot')
+    const session = copilot.exportCurrentSession()!
+    copilot.endCurrentSession()
+    await flushPromises()
+    copilot.restoreSession(JSON.parse(JSON.stringify(session)))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('replacement'))
+    expect(button()).toBeUndefined()
+    expect(get().project.stage.code).toBe(original)
+    expect(get().history.getUndoAction()).toBeNull()
+  })
+
+  it.each(['A', 'B'])('disables the previous card after leaving A then opening %s', async (name) => {
+    const { wrapper, router, get, button } = await openCard()
+    const first = get()
+    await router.push('/explore')
+    await vi.waitFor(() => expect(first.state.isDisposed).toBe(true))
+    await router.push('/editor/alice/' + name + '/stage/code')
+    await vi.waitFor(() => expect(get().project.name).toBe(name))
+    const second = get()
+    expect(second).not.toBe(first)
+    expect(second.project.stage.code).toBe(name === 'A' ? original : edited)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('replacement'))
+    expect(button()).toBeUndefined()
+    expect(second.history.getUndoAction()).toBeNull()
+  })
+
+  it('keeps unrelated edits outside the suggested replacement', async () => {
+    const { wrapper, get, button } = await openCard()
+    const editor = wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
+    editor.getTextDocument(getTextDocumentId('main.spx'))!.setValue(original + edited)
+    await button()!.trigger('click')
+    await vi.waitFor(() => expect(get().project.stage.code).toBe(replacement + edited))
+  })
+
+  it('rejects source changes after the click but before the history lock is acquired', async () => {
+    const { wrapper, get, button } = await openCard()
+    const editor = wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
+    const doc = editor.getTextDocument(getTextDocumentId('main.spx'))!
+    const state = get()
+    const unlock = await state.project.mutex.lock()
+    try {
+      await button()!.trigger('click')
+      doc.setValue(edited)
+      expect(state.project.stage.code).toBe(edited)
+    } finally {
+      unlock()
+    }
+    await state.project.mutex.runExclusive(() => {})
+    expect(state.history.getUndoAction()).toBeNull()
+    expect(state.project.stage.code).toBe(edited)
+  })
+  it('disables an existing card in read-only mode', async () => {
+    const { wrapper, get, button } = await openCard()
+    const state = get().state
+    const sprite = new Sprite('Bird')
+    state.project.addSprite(sprite)
+    state.selectSprite(sprite.id)
+    state.selectEditMode(EditMode.Simple)
+    state.runtime.setRunning({ mode: 'debug', initializing: true })
+    await vi.waitFor(() => expect(state.codeReadOnly).toBe(true))
+    await vi.waitFor(() =>
+      expect(wrapper.find('[aria-label="Simple code editor"] .copilot-trigger').exists()).toBe(true)
+    )
+    await wrapper.get('[aria-label="Simple code editor"] .copilot-trigger').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('replacement'))
+    expect(button()).toBeUndefined()
+  })
+})
+
+describe('switching while work is in flight', () => {
+  setupPageTests()
+  it('cancels pending tool calls when leaving their project', async () => {
+    vi.mocked(getProject).mockImplementation(async (owner, name) => ({
+      ...makeProject(name),
+      owner,
+      files: { 'main.spx': data(name === 'A' ? original : edited) }
+    }))
+    let start!: () => void
+    let proceed!: () => void
+    const started = new Promise<void>((resolve) => {
+      start = resolve
+    })
+    const resumed = new Promise<void>((resolve) => {
+      proceed = resolve
+    })
+    let roundTrip = 0
+    const generate = vi.mocked(copilotApis.generateCopilotMessage)
+    generate.mockImplementation(async function* (messages, options) {
+      if (roundTrip++ === 0) {
+        start()
+        await resumed
+        options?.signal?.throwIfAborted()
+        yield {
+          type: 'tool_call_delta',
+          data: { index: 0, id: 'check', function: { name: 'get_project_code', arguments: '{"file":"main.spx"}' } }
+        }
+        yield { type: 'done', data: { finishReason: 'tool_calls' } }
+      } else {
+        yield { type: 'text_delta', data: { text: 'Done' } }
+        yield { type: 'done', data: { finishReason: 'stop' } }
+      }
+    })
+    const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
+    const get = () => wrapper.getComponent(EditorContextProvider).props('context')
+    await vi.waitFor(() => expect(get().project.stage.code).toBe(original), { timeout: 4000 })
+    await askCopilot(wrapper, 'Read line one')
+    await started
+    const a = get()
+    await router.push('/editor/alice/B/stage/code')
+    await vi.waitFor(() => expect(get().project.stage.code).toBe(edited))
+    expect(a.state.isDisposed).toBe(true)
+    proceed()
+    await flushPromises()
+    expect(generate.mock.calls[0][1]?.signal?.aborted).toBe(true)
+    expect(generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes Feedback when the owning project is disposed', async () => {
+    await signIn()
+    vi.mocked(feedbackApis.createFeedback).mockImplementation(async (params) => makeFeedback(params))
+    vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
+    const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
+    const get = () => wrapper.getComponent(EditorContextProvider).props('context')
+    await vi.waitFor(() => expect(get().project.name).toBe('A'), { timeout: 4000 })
+    await fillFeedbackForm(wrapper)
+    const first = get()
+    await router.push('/editor/alice/B/stage/code')
+    await vi.waitFor(() => expect(get().project.name).toBe('B'))
+    expect(first.state.isDisposed).toBe(true)
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Feedback modal"]').exists()).toBe(false))
+    expect(feedbackApis.createFeedback).not.toHaveBeenCalled()
+  })
+
+  it('Project → Program → Project keeps state and history, but disposes and replaces the game code editor', async () => {
+    vi.mocked(getProject).mockResolvedValue({
+      ...makeProject('lesson'),
+      type: ProjectType.PlaygroundLesson,
+      files: {
+        'index.json': data(JSON.stringify(config)),
+        'main_lesson.gox': data('onStart => {}'),
+        'practice/assets/index.json': data('{}'),
+        'practice/main.spx': data(original)
+      }
+    })
+    const { wrapper, router } = await mountPages('/editor/alice/lesson/project/stage/code')
+    const get = () => wrapper.getComponent(EditorContextProvider).props('context')
+    const editor = () => wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
+    await vi.waitFor(() => expect(editor()?.history).toBe(get().history), { timeout: 4000 })
+    const a = get(),
+      originalEditor = editor()
+    await router.push('/editor/alice/lesson/program')
+    await vi.waitFor(() => expect(originalEditor.isDisposed).toBe(true))
+    expect(a.state.isDisposed).toBe(false)
+    await router.push('/editor/alice/lesson/project/stage/code')
+    await vi.waitFor(() => expect(editor()?.history).toBe(a.history))
+    expect(get()).toBe(a)
+    expect(editor()).not.toBe(originalEditor)
+  })
+})

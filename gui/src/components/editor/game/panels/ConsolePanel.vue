@@ -5,11 +5,11 @@ import { useBottomSticky } from '@/utils/dom'
 import { useI18n } from '@/utils/i18n'
 import { UICard, UICardHeader, UIEmpty } from '@/components/ui'
 import type { RuntimeOutput } from '@/components/editor/game/runtime'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 import { CodeLink, textDocumentId2CodeFileName } from '../spx-code-editor'
 
 const i18n = useI18n()
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const runtime = computed(() => editorCtx.state.runtime)
 const outputs = computed(() => runtime.value.outputSnapshot)
 

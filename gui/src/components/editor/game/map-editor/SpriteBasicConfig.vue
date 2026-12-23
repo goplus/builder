@@ -10,6 +10,7 @@ import SpriteDirection from '@/components/editor/game/common/config/sprite/Sprit
 import SpriteVisible from '@/components/editor/game/common/config/sprite/SpriteVisible.vue'
 import SpritePhysics from '@/components/editor/game/common/config/sprite/SpritePhysics.vue'
 import { UIButton, UIIcon, UITooltip, useModal } from '@/components/ui'
+import { useEditorContext } from '../../common/context'
 import PivotCollisionEditorModal from '../sprite/PivotCollisionEditorModal.vue'
 import { useRenameSprite } from '@/components/asset'
 import AssetName from '@/components/asset/AssetName.vue'
@@ -35,13 +36,14 @@ const isCollisionEditingEnabled = computed(() => {
   return true
 })
 
+const { history, editing } = useEditorContext()
 const editPivotCollision = useModal(PivotCollisionEditorModal)
 const handleEditPivotCollision = useMessageHandle(
   () =>
-    editPivotCollision({
-      sprite: props.sprite,
-      collisionEditingEnabled: true
-    }),
+    editPivotCollision(
+      { history, sprite: props.sprite, collisionEditingEnabled: true },
+      { signal: editing.getSignal() }
+    ),
   {
     en: 'Failed to update sprite pivot or collision',
     zh: '更新精灵参考点或碰撞体失败'
@@ -49,10 +51,10 @@ const handleEditPivotCollision = useMessageHandle(
 ).fn
 const handleEditPivot = useMessageHandle(
   () =>
-    editPivotCollision({
-      sprite: props.sprite,
-      collisionEditingEnabled: false
-    }),
+    editPivotCollision(
+      { history, sprite: props.sprite, collisionEditingEnabled: false },
+      { signal: editing.getSignal() }
+    ),
   {
     en: 'Failed to update sprite pivot',
     zh: '更新精灵参考点失败'

@@ -18,7 +18,7 @@ import CodeEditorInitializer from './CodeEditorInitializer.vue'
 
 const editorContext = vi.hoisted(() => ({ state: null as unknown }))
 
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx: () => editorContext }))
+vi.mock('../EditorContextProvider.vue', () => ({ useGameEditorContext: () => editorContext }))
 vi.mock('./resource', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./resource')>()),
   useResourceSelectorHelpers: () => ({}),

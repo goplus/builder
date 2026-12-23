@@ -4,10 +4,10 @@ import { useI18n } from '@/utils/i18n'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import EditorContextProvider from './EditorContextProvider.vue'
 import GameEditorView from './GameEditorView.vue'
-import type { EditorState } from './editor-state'
+import type { GameEditorContext } from './editor-state'
 import { CodeEditorProvider, loadMonaco } from './spx-code-editor'
 
-defineProps<{ state: EditorState | null }>()
+defineProps<{ context: GameEditorContext | null }>()
 const i18n = useI18n()
 const monacoQuery = useQueryV2({
   queryFn: ({ reporter, signal }) => {
@@ -28,7 +28,11 @@ defineExpose({ initQuery })
 </script>
 
 <template>
-  <EditorContextProvider v-if="state != null && monacoQuery.data.value != null" :project="state.project" :state="state">
+  <EditorContextProvider
+    v-if="context != null && monacoQuery.data.value != null"
+    :key="context.state.key"
+    :context="context"
+  >
     <CodeEditorProvider ref="codeEditorProvider" :monaco="monacoQuery.data.value">
       <GameEditorView />
     </CodeEditorProvider>

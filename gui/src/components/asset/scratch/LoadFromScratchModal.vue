@@ -7,6 +7,8 @@
     @update:visible="emit('cancelled')"
   >
     <LoadFromScratch
+      :history="history"
+      :signal="signal"
       :project="project"
       :scratch-assets="exportedScratchAssets"
       @imported="(imported) => emit('resolved', imported)"
@@ -14,18 +16,21 @@
   </UIFormDialog>
 </template>
 <script setup lang="ts">
+import type { History } from '@/components/editor/common/history'
 import type { GameProject } from '@/models/game/project'
-import { UIFormDialog } from '@/components/ui'
+import { useModalSignal, UIFormDialog } from '@/components/ui'
 import type { ExportedScratchAssets } from '@/utils/scratch'
 import type { AssetModel } from '@/models/game/common/asset'
 import LoadFromScratch from './LoadFromScratch.vue'
 
-defineProps<{
+const props = defineProps<{
+  history: History
   project: GameProject
   exportedScratchAssets: ExportedScratchAssets
   visible: boolean
 }>()
 
+const signal = useModalSignal(props)
 const emit = defineEmits<{
   cancelled: []
   resolved: [AssetModel[]]

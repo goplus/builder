@@ -6,14 +6,14 @@ import ConfigItem from '../common/ConfigItem.vue'
 import ZorderConfigDropdown, { moveActionNames, type MoveAction } from '../common/ZorderConfigDropdown.vue'
 import type { SpriteLocalConfig } from '../utils'
 import { useQuickConfigContext } from '../QuickConfigWrapper.vue'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 const props = defineProps<{
   localConfig: SpriteLocalConfig
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 const { updateConfigType } = useQuickConfigContext()
 
 function handleOpenSubPanel(configType: 'pos' | 'rotation' | 'size') {
@@ -21,7 +21,7 @@ function handleOpenSubPanel(configType: 'pos' | 'rotation' | 'size') {
 }
 
 async function moveZorder(direction: MoveAction) {
-  await editorCtx.state.history.doAction({ name: moveActionNames[direction] }, () => {
+  await editorCtx.history.doAction({ name: moveActionNames[direction] }, () => {
     const { localConfig, project } = props
     if (direction === 'up') {
       project.upSpriteZorder(localConfig.id)

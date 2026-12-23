@@ -44,10 +44,10 @@ import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettingsInput.vue'
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 
 const props = defineProps<{ gen: CostumeGen | AnimationGen }>()
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
@@ -153,7 +153,7 @@ function handleGenerate(input: CostumeGenSubmitInput | AnimationGenSubmitInput) 
         : { en: 'Generate animation', zh: '生成动画' }
   }
   return editorCtx.state.genState.startGenerate(current, input, (commit) =>
-    editorCtx.state.history.doAction(action, commit, () => assertGenActive(spriteId, current))
+    editorCtx.history.doAction(action, commit, () => assertGenActive(spriteId, current))
   )
 }
 
@@ -168,7 +168,7 @@ const handleUpdateFramesConfig = useMessageHandle(
     const current = props.gen
     if (!(current instanceof AnimationGen)) return
     const spriteId = current.parent instanceof Sprite ? current.parent.id : null
-    return editorCtx.state.history.doAction(
+    return editorCtx.history.doAction(
       updateFramesConfigAction,
       () => current.setFramesConfig(config),
       () => assertGenActive(spriteId, current)
@@ -212,7 +212,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       name:
         resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' }
     }
-    return await editorCtx.state.history.doAction(
+    return await editorCtx.history.doAction(
       action,
       () => {
         const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
@@ -291,7 +291,7 @@ const discard = useMessageHandle(async () => {
         ? { en: 'Discard generated costume', zh: '放弃生成的造型' }
         : { en: 'Discard generated animation', zh: '放弃生成的动画' }
   }
-  await editorCtx.state.history.doAction(
+  await editorCtx.history.doAction(
     action,
     () => editorCtx.state.genState.discard(current),
     () => assertGenActive(spriteId, current)

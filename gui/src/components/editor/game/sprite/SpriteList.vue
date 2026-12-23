@@ -8,10 +8,10 @@ import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty, UIScrollArea } from '@/components/ui'
 import { useAddSpriteByGen } from '@/components/asset'
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const sprites = computed(() => editorCtx.project.sprites)
 const selectedSprite = computed(() => editorCtx.state.selectedSprite)
 
@@ -64,7 +64,7 @@ const handleSorted = useMessageHandle(
   // sprites are always before spriteGens, so the index is correct theoretically
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update sprite order', zh: '更新精灵顺序' } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.moveSprite(oldIdx, newIdx))
+    await editorCtx.history.doAction(action, () => editorCtx.project.moveSprite(oldIdx, newIdx))
   },
   {
     en: 'Failed to update sprite order',

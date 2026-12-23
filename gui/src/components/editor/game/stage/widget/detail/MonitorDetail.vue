@@ -125,7 +125,7 @@ import { debounce } from 'lodash'
 import { capture, useMessageHandle } from '@/utils/exception'
 import type { Monitor } from '@/models/game/widget/monitor'
 import { useRenameWidget } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import { filterOwnProperties, useCodeEditor } from '@/components/editor/game/spx-code-editor'
 import EditorItemDetail from '../../../common/EditorItemDetail.vue'
 import mntIcon from '../monitor.svg?raw'
@@ -134,7 +134,7 @@ const props = defineProps<{
   monitor: Monitor
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const codeEditor = useCodeEditor()
 const renameWidget = useRenameWidget()
 const handleRename = useMessageHandle(() => renameWidget(props.monitor), {
@@ -199,7 +199,7 @@ function wrapUpdateHandler<Args extends any[]>(
 ): (...args: Args) => void {
   const name = props.monitor.name
   const action = { name: { en: `Configure widget ${name}`, zh: `修改控件 ${name} 配置` } }
-  const wrapped = (...args: Args) => editorCtx.state.history.doAction(action, () => handler(...args))
+  const wrapped = (...args: Args) => editorCtx.history.doAction(action, () => handler(...args))
   return withDebounce ? debounce(wrapped, 300) : wrapped
 }
 </script>

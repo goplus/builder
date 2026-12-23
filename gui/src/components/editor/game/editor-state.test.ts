@@ -115,21 +115,24 @@ function makeRouter() {
   } satisfies IScopedRouter
 }
 
-function makeEditorState(
+function makeEditorContext(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
-): EditorState {
+) {
   const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
     confirmOpenTargetWithAnotherInCache: vi.fn(),
     confirmDiscardStaleCache: vi.fn(),
     openProject: vi.fn()
   })
-  const state = new EditorState(project, projectEditing, new History(project))
+  const state = new EditorState(project, projectEditing.signedIn)
   state.addDisposable(projectEditing)
-  return state
+  return { state, editing: projectEditing }
+}
+function makeEditorState(...args: Parameters<typeof makeEditorContext>) {
+  return makeEditorContext(...args).state
 }
 
 describe('EditorState', () => {
@@ -293,23 +296,24 @@ describe('EditorState', () => {
     it('should select correctly with undo/redo', async () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
+      const history = new History(project)
 
       editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[0].id)
       await flushPromises()
 
-      await editorState.history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
+      await history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
         editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[1].id)
       )
       await flushPromises()
 
       expect(editorState.selectedCostume?.name).toBe(project.sprites[0].costumes[1].name)
 
-      await editorState.history.undo()
+      await history.undo()
       await flushPromises()
 
       expect(editorState.selectedCostume?.name).toBe(project.sprites[0].costumes[0].name)
 
-      await editorState.history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
+      await history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
         editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[1].id)
       )
       await flushPromises()
@@ -735,6 +739,7 @@ describe('EditorState', () => {
     it('preserves costume generation selection through router-synced finish, undo and redo', async () => {
       const project = makeProjectWithResources()
       const editor = makeEditorState(project)
+      const history = new History(project)
       const router = {
         currentPath: ref<string[]>([]),
         push: vi.fn(async (path: string[]) => {
@@ -752,7 +757,7 @@ describe('EditorState', () => {
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
 
         const finished = new Costume(gen.name, mockFile('cape.png'), { id: gen.id })
-        await editor.history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
+        await history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
           sprite.removeCostumeGen(gen.id)
           sprite.addCostume(finished)
           sprite.setDefaultCostume(finished.id)
@@ -761,12 +766,12 @@ describe('EditorState', () => {
         expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
         expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', finished.name])
 
-        await editor.history.undo()
+        await history.undo()
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
         expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', gen.name])
 
-        await editor.history.redo()
+        await history.redo()
         await flushPromises()
         expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
         expect(editor.spriteState?.costumesState.selectedGen).toBeNull()
@@ -807,17 +812,18 @@ describe('EditorState', () => {
             }),
             save: vi.fn()
           }
-          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
+          const context = makeEditorContext(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
+          editor = context.state
           const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await editor.editing.loadProject(cloudData, {
+          await context.editing.loadProject(cloudData, {
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })
-          editor.editing.startEditing()
+          context.editing.startEditing()
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
           await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
-          expect(editor.editing.dirty).toBe(false)
+          expect(context.editing.dirty).toBe(false)
 
           await editor.genState.generate(restored)
           expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
@@ -1184,13 +1190,10 @@ describe('EditorState', () => {
       const editorState = makeEditorState(project)
       editorState.selectAnimation(project.sprites[0].id, project.sprites[0].animations[0].id)
 
-      // Ensure runtime and editing are created
       expect(editorState.runtime).toBeDefined()
-      expect(editorState.editing).toBeDefined()
 
       // Mock dispose methods to verify they're called
       const runtimeDispose = vi.spyOn(editorState.runtime, 'dispose')
-      const editingDispose = vi.spyOn(editorState.editing, 'dispose')
       const stageStateDispose = vi.spyOn(editorState.stageState, 'dispose')
       const spriteStateDispose = vi.spyOn(editorState.spriteState!, 'dispose')
       const animationsStateDispose = vi.spyOn(editorState.spriteState!.animationsState, 'dispose')
@@ -1198,7 +1201,6 @@ describe('EditorState', () => {
       editorState.dispose()
 
       expect(runtimeDispose).toHaveBeenCalled()
-      expect(editingDispose).toHaveBeenCalled()
       expect(stageStateDispose).toHaveBeenCalled()
       expect(spriteStateDispose).toHaveBeenCalled()
       expect(animationsStateDispose).toHaveBeenCalled()

@@ -131,7 +131,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
     expect(state.value).toBe(editor)
     expect(state.value?.selectedEditMode).toBe(EditMode.Default)
     wrapper.unmount()
-    expect(editor?.editing.isDisposed).toBe(true)
+    expect(editor?.isDisposed).toBe(true)
   })
 
   it('uses explicit history paths after another view is opened', async () => {

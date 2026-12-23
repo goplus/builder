@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { roundKey } from './context'
+import { computed, provide } from 'vue'
 import { RoundState, type Round } from './copilot'
 import MarkdownView from './MarkdownView.vue'
 import BaseFailed from './feedback/BaseFailed.vue'
@@ -12,6 +13,8 @@ const props = defineProps<{
   round: Round
   isLastRound: boolean
 }>()
+
+provide(roundKey, () => props.round)
 
 const feedbackProps = computed(() => ({
   round: props.round,

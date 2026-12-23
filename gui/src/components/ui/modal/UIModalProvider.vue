@@ -16,7 +16,17 @@
  * UIModalProvider manages programmatic dialogs and drawers, including their
  * promises, delayed removal and events. Both use the shared overlay container.
  */
-import { type InjectionKey, inject, provide, shallowReactive, nextTick, onUnmounted, type Component } from 'vue'
+import {
+  type InjectionKey,
+  inject,
+  provide,
+  watch,
+  onScopeDispose,
+  shallowReactive,
+  nextTick,
+  onUnmounted,
+  type Component
+} from 'vue'
 import type { ComponentDefinition, EmitsForComponent, PropsForComponent, Prettify } from '@/utils/types'
 import { Cancelled } from '@/utils/exception'
 import Emitter from '@/utils/emitter'
@@ -89,6 +99,20 @@ export function useModal<C extends ModalComponentDefinition>(component: C) {
   }
 }
 
+// A programmatic modal starts hidden and stays mounted during its exit transition.
+export function useModalSignal(props: ModalComponentProps) {
+  const controller = new AbortController()
+  const abort = () => controller.abort(new Cancelled())
+  watch(
+    () => props.visible,
+    (visible) => {
+      if (!visible) abort()
+    }
+  )
+  onScopeDispose(abort)
+  return controller.signal
+}
+
 export function useModalEvents(): ModalEvents {
   const ctx = inject(modalContextInjectKey)
   if (ctx == null) throw new Error('useModalEvents should be called inside of UIModalProvider')
@@ -103,6 +127,7 @@ let nextModalId = 1
 
 async function add({ component, props, handlers }: ModalInput, options?: ModalOptions) {
   const signal = options?.signal
+  if (signal?.aborted) return handlers.reject(new Cancelled(signal.reason))
   const id = nextModalId
   nextModalId += 1
   const currentModal = shallowReactive<ModalInfo>({

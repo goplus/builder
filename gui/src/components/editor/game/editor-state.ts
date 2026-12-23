@@ -15,7 +15,9 @@ import { Animation } from '@/models/game/animation'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
+import { useSignedIn, type SignedIn } from '@/stores/user'
+import type { EditorContext } from '../common/context'
+import { useCreateEditing, type ILocalCache } from '../common/editing'
 import { History } from '../common/history'
 import { GenState } from './gen'
 
@@ -39,11 +41,10 @@ export enum EditMode {
 }
 
 export class EditorState extends Disposable {
+  readonly key = Symbol()
   constructor(
     readonly project: GameProject,
-    readonly editing: Editing,
-    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
-    readonly history: History,
+    signedIn: Pick<SignedIn, 'username'>,
     /**
      * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
      * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
@@ -55,7 +56,7 @@ export class EditorState extends Disposable {
     if (genState != null) {
       this.genState = genState
     } else {
-      this.genState = new GenState(project, editing.signedIn)
+      this.genState = new GenState(project, signedIn)
       this.addDisposable(this.genState)
     }
     this.addDisposable(
@@ -358,15 +359,20 @@ export class EditorState extends Disposable {
   }
 }
 
-export function useCreateGameEditorState(localCache?: ILocalCache) {
+export interface GameEditorContext extends EditorContext {
+  project: GameProject
+  state: EditorState
+}
+
+export function useCreateGameEditorContext(localCache?: ILocalCache) {
+  const signedIn = useSignedIn()
   const createEditing = useCreateEditing(localCache)
   return (
     project: GameProject,
     { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
-  ) => {
+  ): GameEditorContext => {
     const editing = createEditing(project)
-    const state = new EditorState(project, editing, history, genState)
-    state.addDisposable(editing)
-    return state
+    const state = new EditorState(project, signedIn, genState)
+    return { project, state, editing, history }
   }
 }

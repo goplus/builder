@@ -4,7 +4,7 @@ import { composeQuery, useQueryV2 } from '@/utils/query'
 import { untilNotNull } from '@/utils/utils'
 import { useCopilot } from '@/components/copilot/context'
 import { type Monaco, CodeEditor, DocumentBase, XGoLSPClient, useProvideCodeEditor } from '@/components/xgo-code-editor'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 import * as spxDefinitionsByName from './document-base'
 import './document-base/helpers'
 import { keys as spxKeyDefinitions } from './document-base/key'
@@ -16,18 +16,17 @@ const props = defineProps<{
 }>()
 
 const copilot = useCopilot()
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const codeEditorQuery = useQueryV2({
   queryFn: async ({ signal }) => {
     const monaco = props.monaco
-    const state = editorCtx.state
+    const { project: spxProject, history } = editorCtx
     // Defer construction until after the query has tracked its inputs.
     await nextTick()
     signal.throwIfAborted()
 
     initializedEditor.value = null
-    const { project: spxProject, history } = state
     const project = new SpxCodeEditorProject(spxProject, history)
     const lspClient = new XGoLSPClient(project)
     lspClient.disposeOnSignal(signal)

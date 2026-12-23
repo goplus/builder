@@ -1,5 +1,5 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, inject, nextTick, provide, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue'
+import { defineComponent, h, nextTick, ref, shallowReactive, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import saveAs from 'file-saver'
@@ -13,7 +13,7 @@ import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
-import { useEditorCtx, type EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import type { PlaygroundLessonProgramOptions } from './program'
 import type { PlaygroundLessonSessionOptions } from './session'
 import LessonPlayground from './LessonPlayground.vue'
@@ -43,44 +43,34 @@ vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) 
 vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
 vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
-  useCreateGameEditorState: () => () =>
+  useCreateGameEditorContext: () => () =>
     shallowReactive({
       editing: shallowReactive({
+        disposeOnSignal: vi.fn(),
         dirty: false,
         startEditing: vi.fn(),
         resetDirty() {
           this.dirty = false
         }
       }),
-      apiWhitelist: null as string[] | null,
-      setAPIWhitelist(apis: string[] | null) {
-        this.apiWhitelist = apis
-      },
-      rulerEnabled: false,
-      setRulerEnabled(enabled: boolean) {
-        this.rulerEnabled = enabled
-      },
-      disposeOnSignal: vi.fn(),
-      syncWithRouter: vi.fn()
+      state: shallowReactive({
+        apiWhitelist: null as string[] | null,
+        setAPIWhitelist(apis: string[] | null) {
+          this.apiWhitelist = apis
+        },
+        rulerEnabled: false,
+        setRulerEnabled(enabled: boolean) {
+          this.rulerEnabled = enabled
+        },
+        disposeOnSignal: vi.fn(),
+        syncWithRouter: vi.fn()
+      })
     })
 }))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => {
-  const key: InjectionKey<EditorCtx> = Symbol('editor-context')
-  return {
-    useEditorCtx: () => inject(key)!,
-    default: defineComponent({
-      props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
-      setup(props, { slots }) {
-        provide(key, props as EditorCtx)
-        return () => slots.default?.()
-      }
-    })
-  }
-})
 vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
-    props: { project: { type: Object, default: null }, state: { type: Object, default: null } },
+    props: { project: { type: Object, default: null }, context: { type: Object, default: null } },
     setup:
       (_, { slots }) =>
       () =>
@@ -111,7 +101,7 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
     setup(_, { slots, expose }) {
-      const editorCtx = useEditorCtx()
+      const editorCtx = useGameEditorContext()
       const ready = ref(false)
       mocks.editors.push(ready)
       useRegisterLoading(() => !ready.value)
@@ -124,7 +114,7 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: defineComponent({
     setup() {
-      const editorCtx = useEditorCtx()
+      const editorCtx = useGameEditorContext()
       return () =>
         h(
           'div',
@@ -365,7 +355,7 @@ describe('Playground startup rendering', () => {
     expect(wrapper.find('header').attributes('inert')).toBeUndefined()
     expect(wrapper.find('[role="status"]').element.parentElement).toBe(wrapper.find('main').element)
     expect(navbar.props('project')).toBeNull()
-    expect(navbar.props('state')).toBeNull()
+    expect(navbar.props('context')).toBeNull()
     await flushPromises()
     expect(wrapper.find('.editor').exists()).toBe(false)
     expect(wrapper.find('header nav').exists()).toBe(true)
@@ -388,8 +378,8 @@ describe('Playground startup rendering', () => {
     expect(session.program.started).toBe(true)
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
 
-    session.editorState.setAPIWhitelist(['stepTo'])
-    session.editorState.setRulerEnabled(true)
+    session.context.state.setAPIWhitelist(['stepTo'])
+    session.context.state.setRulerEnabled(true)
     // A registered UI prerequisite can become pending before startup is acknowledged.
     mocks.editors[0].value = false
     const uncovered = session.program.options.onStarted(session.program.getSignal())
@@ -409,7 +399,7 @@ describe('Playground startup rendering', () => {
     const session = mocks.sessions[0]
     mocks.editors[0].value = true
     await flushPromises()
-    session.editorState.setAPIWhitelist(['stepTo'])
+    session.context.state.setAPIWhitelist(['stepTo'])
     mocks.editors[0].value = false
     session.program.complete()
     await flushPromises()
@@ -512,12 +502,12 @@ describe('Playground lesson progress', () => {
     const session = mocks.sessions[0]
     mocks.editors[0].value = true
     await flushPromises()
-    session.editorState.editing.dirty = true
+    session.context.editing.dirty = true
     await nextTick()
     expect(wrapper.emitted('lessonProgressed')).toBeUndefined()
 
     await session.program.options.onStarted(session.program.getSignal())
-    session.editorState.editing.dirty = true
+    session.context.editing.dirty = true
     await nextTick()
     expect(wrapper.emitted('lessonProgressed')).toEqual([[]])
   })

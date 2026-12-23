@@ -1,18 +1,20 @@
 <script setup lang="ts">
+import type { GenState } from '@/components/editor/game/gen'
 import { useI18n } from '@/utils/i18n'
-import { computedShallowReactive, useComputedDisposable } from '@/utils/utils'
+import { onScopeDispose } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIButton } from '@/components/ui'
 import type { ILocalCache } from '@/components/editor/common/editing'
-import { provideLocalEditorCtx, useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
+import { provideGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useCreateGameEditorContext } from '@/components/editor/game/editor-state'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 
 const props = defineProps<{
+  genState: GenState
   gen: SpriteGen
   project: GameProject
   descriptionPlaceholder?: string | null
@@ -35,20 +37,17 @@ const localCache: ILocalCache = {
   save: () => Promise.reject(new Error('Not implemented')),
   clear: () => Promise.reject(new Error('Not implemented'))
 }
-const editorCtx = useEditorCtx()
+
 // Override the state to avoid history operations caused by animation / costume changes within sprite gen,
 // while borrowing the parent editor's genState so background tasks survive modal collapse.
 // Requires `props.gen` to be persisted in `props.project.spriteGens` so the parent genState keeps its tasks active.
-const createEditorState = useCreateGameEditorState(localCache)
-const editorStateInGen = useComputedDisposable(() =>
-  createEditorState(props.gen.previewProject, { genState: editorCtx.state.genState })
-)
-const editorCtxInGen = computedShallowReactive(() => ({
-  project: props.gen.previewProject,
-  state: editorStateInGen.value
-}))
-
-provideLocalEditorCtx(editorCtxInGen)
+const createEditorContext = useCreateGameEditorContext(localCache)
+const context = createEditorContext(props.gen.previewProject, { genState: props.genState })
+onScopeDispose(() => {
+  context.state.dispose()
+  context.editing.dispose()
+})
+provideGameEditorContext(context)
 </script>
 
 <template>

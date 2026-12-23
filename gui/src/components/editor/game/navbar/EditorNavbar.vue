@@ -18,10 +18,10 @@
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null">
               <NavbarImportProjectItem
-                v-if="project != null && state != null"
+                v-if="project != null && context != null"
                 :project="project"
-                :editing="state.editing"
-                :history="state.history"
+                :editing="context.editing"
+                :history="context.history"
               />
               <UIMenuItem class="p-2" :disabled="!isOnline" @click="handleImportFromScratch">
                 <template #icon><img :src="importScratchSvg" /></template>
@@ -36,7 +36,7 @@
               </UIMenuItem>
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null">
-              <NavbarSaveProjectAsItem v-if="project != null && !isOwnProject" :state="state" />
+              <NavbarSaveProjectAsItem v-if="project != null && !isOwnProject" :context="context" />
               <NavbarExportProjectItem :project="project" />
             </UIMenuGroup>
             <UIMenuGroup :disabled="project == null || !isOnline">
@@ -45,9 +45,9 @@
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <NavbarUnpublishProjectItem
-                v-if="isOwnProject && project?.visibility === Visibility.Public && state != null"
+                v-if="isOwnProject && project?.visibility === Visibility.Public && context != null"
                 :project="project"
-                :editing="state.editing"
+                :editing="context.editing"
               />
               <NavbarOpenProjectDetailsItem v-if="project != null" :project="project" />
               <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
@@ -65,20 +65,25 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials />
+      <NavbarTutorials :editing="context?.editing" />
 
-      <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
+      <EditorHistoryButtons v-if="context != null && !context.state.codeReadOnly" :history="context.history" />
     </template>
     <template #center>
       <div v-if="project != null" class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
-        <EditorAutoSaveStateIcon v-if="state != null" :editing="state.editing" />
-        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="context?.editing ?? null" />
+        <EditorAutoSaveStateIcon v-if="context != null" :editing="context.editing" />
+        <EditorCheckoutReleaseButton
+          v-if="isDeveloperMode && isOwnProject"
+          :key="context?.state.key"
+          :project="project"
+          :context="context"
+        />
       </div>
     </template>
     <template #right>
-      <EditorModeSwitch v-if="state != null" :state="state" />
+      <EditorModeSwitch v-if="context != null" :state="context.state" />
       <UIButton
         v-if="isOwnProject"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
@@ -123,7 +128,7 @@ import EditorProjectDisplayName from '../../common/navbar/EditorProjectDisplayNa
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
 import EditorHistoryButtons from '../../common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '../../common/navbar/EditorModeSwitch.vue'
-import type { EditorState } from '../editor-state'
+import type { GameEditorContext } from '../editor-state'
 import NavbarImportProjectItem from '../../common/navbar/NavbarImportProjectItem.vue'
 import NavbarExportProjectItem from '../../common/navbar/NavbarExportProjectItem.vue'
 import NavbarUnpublishProjectItem from '../../common/navbar/NavbarUnpublishProjectItem.vue'
@@ -137,7 +142,7 @@ import publishSvg from './icons/publish.svg'
 
 const props = defineProps<{
   project: GameProject | null
-  state: EditorState | null
+  context: GameEditorContext | null
   title?: string
 }>()
 
@@ -158,10 +163,10 @@ const m = useMessage()
 const loadFromScratchModal = useLoadFromScratchModal()
 const handleImportAssetsFromScratch = useMessageHandle(
   async () => {
-    const { state, project } = props
-    if (state == null || project == null) throw new Error('Editor state or project is not available')
-    const added = await loadFromScratchModal(project)
-    state.selectResource(added[0])
+    const { context, project } = props
+    if (context == null || project == null) throw new Error('Editor context or project is not available')
+    const added = await loadFromScratchModal(context)
+    context.state.selectResource(added[0])
   },
   {
     en: 'Failed to import assets from the Scratch project file',
@@ -172,9 +177,9 @@ const handleImportAssetsFromScratch = useMessageHandle(
 const importScratchMessage = { en: 'Import Scratch project file', zh: '导入 Scratch 项目文件' }
 const handleImportFromScratch = useMessageHandle(
   async () => {
-    const { project, state } = props
+    const { project, context } = props
     if (project == null) throw new Error('project is not available')
-    if (state == null) throw new Error('Editor state is not available')
+    if (context == null) throw new Error('Editor context is not available')
 
     // Start downloading WASM while the user picks a file.
     void prefetchScratchConverter()
@@ -194,10 +199,15 @@ const handleImportFromScratch = useMessageHandle(
 
     const action = { name: importScratchMessage }
     await m.withLoading(
-      state.history.doAction(action, async () => {
-        const serialized = await xbpHelpers.load(xbpFile)
-        await project.load(serialized)
-      }),
+      context.history.doAction(
+        action,
+        async () => {
+          const serialized = await xbpHelpers.load(xbpFile)
+          context.editing.getSignal().throwIfAborted()
+          await project.load(serialized)
+        },
+        () => context.editing.getSignal().throwIfAborted()
+      ),
       i18n.t({ en: 'Importing the converted project file', zh: '正在导入已转换的项目文件' })
     )
   },
@@ -205,7 +215,7 @@ const handleImportFromScratch = useMessageHandle(
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.state!.editing), {
+const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.context!.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
@@ -213,10 +223,10 @@ const handlePublishProject = useMessageHandle(() => publishProject(props.project
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
-    const { project, state } = props
-    if (project == null || state == null) return
+    const { project, context } = props
+    if (project == null || context == null) return
     const previousName = project.name
-    await modifyProjectName(project, state.editing)
+    await modifyProjectName(project, context.editing)
     const renamed = toProjectIdentifier(project.owner, project.name)
     if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },

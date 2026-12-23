@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { getProjectEditorRouteParams, isSameProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
-import { ProjectType } from '@/apis/project'
+import { getProjectEditorPageComponent } from '@/components/editor/project-editor'
 import { cloudHelpers } from '@/models/common/cloud'
 import { useSignedIn } from '@/stores/user'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
@@ -45,19 +45,6 @@ const projectData = projectQuery.data
 watch([projectData, () => props.inEditorPath], ([project]) => {
   if (project != null) void syncProjectRoute(project.metadata)
 })
-
-async function getProjectEditorPageComponent(type: ProjectType) {
-  switch (type) {
-    case ProjectType.Game:
-      return (await import('@/components/editor/game/GameProjectEditorPage.vue')).default
-    case ProjectType.GuidedLesson:
-      return (await import('@/components/editor/guided-lesson/GuidedLessonProjectEditorPage.vue')).default
-    case ProjectType.PlaygroundLesson:
-      return (await import('@/components/editor/playground-lesson/PlaygroundLessonProjectEditorPage.vue')).default
-    default:
-      throw new Error(`Unsupported project type: ${type}`)
-  }
-}
 
 const editorPageComponentQuery = useQueryV2({
   queryFn: async (ctx) => {

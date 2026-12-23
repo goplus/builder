@@ -9,9 +9,6 @@ import { Costume } from '@/models/game/costume'
 import { CollisionShapeType, Sprite } from '@/models/game/sprite'
 import PivotCollisionEditor from './PivotCollisionEditor.vue'
 
-vi.mock('../../EditorContextProvider.vue', () => ({
-  useEditorCtx: () => ({ state: { history: { doAction: async (_: unknown, fn: () => void) => fn() } } })
-}))
 const messages = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -53,7 +50,17 @@ function makeEditor(type: CollisionShapeType, params: number[], collisionEditing
     )
   )
   const wrapper = mount(
-    defineComponent({ setup: () => () => h(PivotCollisionEditor, { sprite, collisionEditingEnabled }) }),
+    defineComponent({
+      setup: () => () =>
+        h(PivotCollisionEditor, {
+          sprite,
+          collisionEditingEnabled,
+          signal: sprite.getSignal(),
+          history: {
+            doAction: async (_: unknown, fn: () => void) => fn()
+          } as unknown as import('../../../common/history').History
+        })
+    }),
     {
       global: {
         plugins: [createI18n({ lang: 'en' })],

@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
-import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
 import { DiagnosticSeverity, type CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { captureFeedbackContext } from './context'
@@ -21,10 +20,8 @@ function makeProject({ saved = true } = {}) {
 function makeEditorCtx(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
   return {
     project,
-    state: {
-      runtime: { outputSnapshot: outputs }
-    }
-  } as unknown as EditorCtx
+    outputs
+  }
 }
 
 function makeCodeEditor(diagnosticWorkspace: () => Promise<unknown>) {
@@ -177,7 +174,7 @@ describe('captureFeedbackContext', () => {
     sprite.setCode('v1')
     project.addSprite(sprite)
     let uploadedCode: string | null = null
-    vi.mocked(saveProjectSnapshot).mockImplementation(async (files) => {
+    vi.mocked(saveProjectSnapshot).mockImplementation(async ({ files }) => {
       // The user keeps editing while the snapshot uploads.
       sprite.setCode('v2')
       const codeFile = Object.entries(files).find(([path]) => path.endsWith('Rocket.spx'))![1]!

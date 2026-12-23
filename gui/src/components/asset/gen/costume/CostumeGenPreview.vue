@@ -4,7 +4,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIImg, UIButton, UIError } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import CostumeDetail from '@/components/editor/game/sprite/CostumeDetail.vue'
 import { useRenameCostumeGen } from '../..'
 import GenLoading from '../common/GenLoading.vue'
@@ -15,7 +15,7 @@ const props = defineProps<{
   gen: CostumeGen
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
 const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
 const image = computed(() => editorCtx.state.genState.getMedia(props.gen))

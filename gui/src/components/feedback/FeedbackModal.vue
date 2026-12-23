@@ -7,7 +7,6 @@ export type FeedbackDraft = Pick<Feedback, 'title' | 'description'>
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import {
@@ -26,13 +25,14 @@ import {
   UITooltip,
   useForm
 } from '@/components/ui'
-import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
-import { useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
+import type { FeedbackProvider } from './index'
 import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
 
 const props = defineProps<{
   source: FeedbackSource
   draft: FeedbackDraft | null
+  path: string
+  provider: FeedbackProvider | null
   visible: boolean
 }>()
 
@@ -42,9 +42,6 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
-const route = useRoute()
-const editorCtxRef = useEditorCtxRef()
-const codeEditorRef = useCodeEditorRef()
 
 const form = useForm({
   title: [props.draft?.title ?? '', validateTitle],
@@ -80,17 +77,21 @@ const handleSubmit = useMessageHandle(
   async () => {
     const title = form.value.title.trim()
     const description = form.value.description.trim()
+    props.provider?.signal.throwIfAborted()
+    const editor = form.value.shareContext ? props.provider?.collect() : null
     const context = form.value.shareContext
       ? await captureFeedbackContext({
+          signal: props.provider?.signal,
           source: props.source,
-          path: route.fullPath,
+          path: props.path,
           language: i18n.lang.value,
-          editorCtx: editorCtxRef.value ?? null,
-          codeEditor: codeEditorRef.value,
+          editorCtx: editor ?? null,
+          codeEditor: editor?.codeEditor ?? null,
           // Context may use what the rest of the request leaves of the body size limit.
           maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })
         })
       : undefined
+    props.provider?.signal.throwIfAborted()
     const feedback = await createFeedback({ title, description, context })
     emit('resolved', feedback)
   },

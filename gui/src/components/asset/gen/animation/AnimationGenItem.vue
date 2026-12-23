@@ -5,7 +5,7 @@ import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIBlockItemTitle, UIImg } from '@/components/ui'
 import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
@@ -25,7 +25,7 @@ const emit = defineEmits<{
 
 const wrapperRef = ref<InstanceType<typeof GenItem>>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.result?.costumes[0].img)
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 

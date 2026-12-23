@@ -66,12 +66,12 @@ describe('project snapshot', () => {
     sprite.setCode('onStart => { say "hi" }')
     project.addSprite(sprite)
 
-    const url = await saveProjectSnapshot(project.exportFiles())
+    const url = await saveProjectSnapshot({ metadata: { type: project.type }, files: project.exportFiles() })
 
     expect(url).toBe('kodo://test/files/project-snapshot.json')
     expect([...objects.keys()]).toEqual(['files/project-snapshot.json'])
     const loaded = new GameProject()
-    await loaded.loadFiles(await loadProjectSnapshot(url))
+    await loaded.load(await loadProjectSnapshot(url))
     expect(loaded.sprites.map((sprite) => sprite.name)).toEqual(['Rocket'])
     expect(loaded.sprites[0].code).toBe('onStart => { say "hi" }')
   })

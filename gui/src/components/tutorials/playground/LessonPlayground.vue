@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRegisterFeedbackContextProvider } from '@/components/feedback'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import type { SpotlightOptions } from '@xbuilder/tutorial'
 
@@ -11,8 +12,8 @@ import { useSpotlight } from '@/utils/spotlight'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCopilot } from '@/components/copilot/context'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
-import type { ILocalCache } from '@/components/editor/common/editing'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
+import { noLocalCache } from '@/components/editor/common/editing'
+import { useCreateGameEditorContext } from '@/components/editor/game/editor-state'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
@@ -63,15 +64,7 @@ const presentation = {
   }
 }
 
-const noLocalCache: ILocalCache = {
-  async load() {
-    return null
-  },
-  async save() {},
-  async clear() {}
-}
-
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorContext = useCreateGameEditorContext(noLocalCache)
 const readiness = useProvideReadiness()
 // TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
 // and following their query-based initialization and state management patterns.
@@ -92,13 +85,14 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
     startProgressReporter.report(0)
     const project = await composeQuery(ctx, props.projectQueryRet)
     ctx.signal.throwIfAborted()
-    const editorState = createEditorState(project.project)
-    editorState.disposeOnSignal(ctx.signal)
-    editorState.editing.startEditing()
-    editorState.syncWithRouter(props.router)
+    const context = createEditorContext(project.project)
+    context.state.disposeOnSignal(ctx.signal)
+    context.editing.disposeOnSignal(ctx.signal)
+    context.editing.startEditing()
+    context.state.syncWithRouter(props.router)
     const session = new PlaygroundLessonSession({
       project,
-      editorState,
+      context,
       copilot,
       presentation,
       readiness,
@@ -120,6 +114,19 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
 const session = sessionQueryRet.data
 const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
 const editorQuery = followQuery(() => gameEditor.value?.initQuery)
+useRegisterFeedbackContextProvider(() => {
+  const current = session.value
+  if (current == null) return null
+  const editor = current.context
+  return {
+    signal: current.getSignal(),
+    collect: () => ({
+      project: editor.project,
+      outputs: editor.state.runtime.outputSnapshot,
+      codeEditor: editorQuery.data.value
+    })
+  }
+})
 watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
@@ -157,12 +164,12 @@ useRegisterLoading(loading)
     <header class="flex-none">
       <EditorNavbar
         :project="session?.project.project ?? null"
-        :state="session?.editorState ?? null"
+        :context="session?.context ?? null"
         :title="session == null ? undefined : session.project.metadata.displayName ?? ''"
       >
         <template #project-menu>
           <UIMenuGroup :disabled="session == null">
-            <NavbarSaveProjectAsItem :state="session?.editorState ?? null" />
+            <NavbarSaveProjectAsItem :context="session?.context ?? null" />
             <NavbarExportProjectItem :project="session?.project.project ?? null" />
           </UIMenuGroup>
         </template>
@@ -170,7 +177,7 @@ useRegisterLoading(loading)
     </header>
     <main class="relative flex-[1_1_0] flex p-4 pt-2">
       <div class="flex flex-1 min-w-0 gap-xl" :inert="covered">
-        <GameEditor ref="gameEditor" :state="session?.editorState ?? null" />
+        <GameEditor ref="gameEditor" :context="session?.context ?? null" />
       </div>
       <div
         v-if="covered"

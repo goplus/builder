@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { UIEditorBackdropItem } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { Backdrop } from '@/models/game/backdrop'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import CornerMenu from '../../common/CornerMenu.vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useRenameBackdrop } from '@/components/asset'
@@ -27,7 +27,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.backdrop.img)
 
 const radarNodeMeta = computed(() => {
@@ -46,7 +46,7 @@ const { fn: handleDuplicate } = useMessageHandle(
   async () => {
     const backdrop = props.backdrop
     const action = { name: { en: `duplicate backdrop ${backdrop.name}`, zh: `复制背景 ${backdrop.name}` } }
-    await editorCtx.state.history.doAction(action, () => {
+    await editorCtx.history.doAction(action, () => {
       const stage = stageRef.value
       const newBackdrop = backdrop.clone()
       stage.addBackdropAfter(newBackdrop, backdrop.id)
@@ -63,7 +63,7 @@ const handleRemove = useMessageHandle(
   async () => {
     const name = props.backdrop.name
     const action = { name: { en: `Remove backdrop ${name}`, zh: `删除背景 ${name}` } }
-    await editorCtx.state.history.doAction(action, () => stageRef.value.removeBackdrop(props.backdrop.id))
+    await editorCtx.history.doAction(action, () => stageRef.value.removeBackdrop(props.backdrop.id))
   },
   {
     en: 'Failed to remove backdrop',

@@ -70,13 +70,16 @@ describe('editor project selection', () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.params).toMatchObject({ ownerNameInput: owner, projectNameInput: 'sample' })
     )
-    await vi.waitFor(() => expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe(code), {
-      timeout: 6000
-    })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    await vi.waitFor(
+      () => expect(wrapper.getComponent(EditorContextProvider).props('context').project.stage.code).toBe(code),
+      {
+        timeout: 6000
+      }
+    )
+    const { project, editing } = wrapper.getComponent(EditorContextProvider).props('context')
     expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
     expect(project.revision).toBe(sample.revision)
-    expect(state.editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
+    expect(editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
   })
 
   it('disposes a dirty release session before the project owner can autosave in the same tab', async () => {
@@ -110,7 +113,7 @@ describe('editor project selection', () => {
       }
     })
     const { wrapper } = await mountPages('/editor/alice/sample/stage/code')
-    const getState = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getState = () => wrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(getState().project.stage.code).toBe('released game'), { timeout: 6000 })
     const visitor = getState()
     expect(visitor.editing.mode).toBe(EditingMode.EffectFree)
@@ -121,7 +124,7 @@ describe('editor project selection', () => {
       // The sign-in helper writes credentials and dispatches the same storage event as a sign-in from another tab.
       await signIn()
       await vi.waitFor(() => expect(getProject).toHaveBeenCalledTimes(2))
-      await vi.waitFor(() => expect(visitor.isDisposed).toBe(true))
+      await vi.waitFor(() => expect(visitor.state.isDisposed).toBe(true))
       expect(save).not.toHaveBeenCalled()
     } finally {
       finishOwnerLoad(project)
@@ -150,7 +153,7 @@ describe('editor project selection', () => {
     let finishNavigation!: () => void
     const navigation = new Promise<void>((resolve) => (finishNavigation = resolve))
     const removeGuard = router.beforeEach(() => navigation)
-    const getState = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getState = () => wrapper.getComponent(EditorContextProvider).props('context')
 
     let initialState: ReturnType<typeof getState>
     try {
@@ -167,7 +170,7 @@ describe('editor project selection', () => {
       expect(router.currentRoute.value.fullPath).toBe('/editor/alice/sample/stage/code?source=test#anchor')
     )
     await vi.waitFor(() => expect(getState()).not.toBe(initialState))
-    expect(initialState.isDisposed).toBe(true)
+    expect(initialState.state.isDisposed).toBe(true)
   })
 
   it('retries a failed project load from the startup overlay', async () => {
@@ -178,7 +181,7 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load project'))
     await wrapper.getComponent(UIError).get('button').trigger('click')
     await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
-    expect(wrapper.getComponent(EditorContextProvider).props('project').name).toBe('game')
+    expect(wrapper.getComponent(EditorContextProvider).props('context').project.name).toBe('game')
   })
 
   it('shows Game code editor errors in the startup overlay and retries without reloading the project', async () => {
@@ -760,7 +763,7 @@ describe('editor project selection', () => {
     })
     await replace()!.trigger('click')
     const editor = wrapper.getComponent(EditorContextProvider)
-    await vi.waitFor(() => expect(editor.props('state').editing.saving).not.toBeNull())
+    await vi.waitFor(() => expect(editor.props('context').editing.saving).not.toBeNull())
     await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2]).toMatchObject({
@@ -770,7 +773,7 @@ describe('editor project selection', () => {
       extraSettings: {},
       expectedRevision: project.revision
     })
-    expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('Imported')
+    expect(wrapper.getComponent(EditorContextProvider).props('context').project.stage.code).toBe('Imported')
   })
 
   it.each([ProjectType.GuidedLesson, ProjectType.PlaygroundLesson] as const)(

@@ -13,9 +13,9 @@ import { Sprite } from '@/models/game/sprite'
 import { History } from '../../common/history'
 import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 
-const { extractAudioClip, useEditorCtx } = vi.hoisted(() => ({
+const { extractAudioClip, useGameEditorContext } = vi.hoisted(() => ({
   extractAudioClip: vi.fn<(...args: unknown[]) => Promise<Blob | null>>(),
-  useEditorCtx: vi.fn()
+  useGameEditorContext: vi.fn()
 }))
 
 vi.mock('@/utils/audio', async (importOriginal) => ({
@@ -32,7 +32,7 @@ vi.mock('@/utils/img-rendering', () => ({
   useRenderableImage: () => [ref(null), ref(false)]
 }))
 
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+vi.mock('../EditorContextProvider.vue', () => ({ useGameEditorContext }))
 
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
@@ -91,9 +91,10 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
     finish
   }
 
-  useEditorCtx.mockReturnValue({
+  useGameEditorContext.mockReturnValue({
     project,
-    state: { history, genState }
+    history,
+    state: { genState }
   })
 
   // Wrap in a host component so `@vue/test-utils` does not walk cyclic reactive `gen.parent` via `options.props`.

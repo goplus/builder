@@ -152,7 +152,7 @@ import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import {
   useCodeEditor,
   DiagnosticSeverity,
@@ -180,7 +180,7 @@ const simpleMode = computed(() => props.simpleMode)
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const codeEditor = useCodeEditor()
 
 const runtime = computed(() => editorCtx.state.runtime)

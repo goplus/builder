@@ -3,18 +3,20 @@ import { z } from 'zod'
 import { onScopeDispose, watch } from 'vue'
 import { useCopilot } from '@/components/copilot/context'
 import { codeFilePathSchema, parseProjectIdentifier, projectIdentifierSchema } from '@/components/copilot/common'
-import { type ICopilotContextProvider, type ToolDefinition } from '@/components/copilot/copilot'
+import { type CodeOperations, type ICopilotContextProvider, type ToolDefinition } from '@/components/copilot/copilot'
 import { skillSpxProject, skillXgoLanguage } from '@/components/copilot/skills/built-in'
 import { cloudHelpers, type CloudHelpers } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
+import { ActionException, Cancelled } from '@/utils/exception'
 import { Disposable } from '@/utils/disposable'
 import type { Position, Selection } from '@/components/xgo-code-editor/common'
-import { useEditorCtx, type EditorCtx } from '../EditorContextProvider.vue'
-import { EditMode } from '../editor-state'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
+import { EditMode, type GameEditorContext } from '../editor-state'
 import {
   CodeEditor,
   getCodeFilePath,
+  getTextDocumentId,
   isSelectionEmpty,
   textDocumentId2CodeFileName,
   useCodeEditor
@@ -25,7 +27,7 @@ import CodeBlock from './CodeBlock.vue'
 
 class Retriever {
   constructor(
-    private editorCtx: EditorCtx,
+    private editorCtx: GameEditorContext,
     private helpers: CloudHelpers
   ) {}
 
@@ -212,7 +214,7 @@ ${getProjectContent(project)}`
 }
 
 class ProjectContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: EditorCtx) {}
+  constructor(private editorCtx: GameEditorContext) {}
 
   provideContext(): string {
     return getProjectContext(this.editorCtx.project)
@@ -220,7 +222,7 @@ class ProjectContextProvider implements ICopilotContextProvider {
 }
 
 class SpriteContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: EditorCtx) {}
+  constructor(private editorCtx: GameEditorContext) {}
 
   provideContext(): string {
     const sprite = this.editorCtx.state.selectedSprite
@@ -272,7 +274,7 @@ export function getCodeContext({ codeFilePath, code, cursorPosition, selection, 
 
 class CodeContextProvider implements ICopilotContextProvider {
   constructor(
-    private editorCtx: EditorCtx,
+    private editorCtx: GameEditorContext,
     private codeEditor: CodeEditor
   ) {}
 
@@ -292,7 +294,7 @@ class CodeContextProvider implements ICopilotContextProvider {
 }
 
 class RuntimeContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: EditorCtx) {}
+  constructor(private editorCtx: GameEditorContext) {}
 
   provideContext(): string {
     const runtime = this.editorCtx.state.runtime
@@ -315,15 +317,106 @@ ${outputsStr}`
   }
 }
 
+function useCodeOperations(ctx: GameEditorContext, editor: CodeEditor, signal: AbortSignal): CodeOperations {
+  const { state } = ctx
+  const copilot = useCopilot()
+  const writable = () =>
+    !signal.aborted && !state.codeReadOnly && copilot.currentSession?.topic.codeHelperEnabled !== false
+  function visible() {
+    if (state.selectedEditMode === EditMode.Simple) return state.selectedSprite != null
+    if (state.selectedEditMode !== EditMode.Default) return false
+    const selected = state.selected
+    return (selected.type === 'stage' ? selected.stageSelected : selected.spriteSelected)?.type === 'code'
+  }
+  return {
+    signal,
+    get canInsert() {
+      return writable() && visible()
+    },
+    async insert(code) {
+      const ui = editor.getAttachedUI()
+      const doc = ui?.activeTextDocument
+      if (ui == null || doc == null) throw new Cancelled()
+      const source = doc.getValue()
+      const owner = editor.project.getCodeOwner(getCodeFilePath(doc.id.uri))
+      await editor.history.doAction(
+        { name: { en: 'Insert code', zh: '插入代码' } },
+        () => ui.insertBlockText(code),
+        () => {
+          if (
+            !this.canInsert ||
+            editor.getAttachedUI() !== ui ||
+            ui.activeTextDocument !== doc ||
+            owner?.getCode() !== source ||
+            doc.getValue() !== source
+          )
+            throw new Cancelled()
+        }
+      )
+    },
+    bind() {
+      // A card can mount long after the response, or remount when the panel reopens.
+      const files = new Map<string, { id: string; source: string }>()
+      for (const path of editor.project.getCodeFiles()) {
+        const owner = editor.project.getCodeOwner(path)
+        if (owner != null) files.set(path, { id: owner.id, source: owner.getCode() })
+      }
+      return {
+        get writable() {
+          return writable()
+        },
+        open(file, location) {
+          const original = files.get(file)
+          if (signal.aborted || original == null || original.id !== editor.project.getCodeOwner(file)?.id) return
+          editor.getAttachedUI()?.open(getTextDocumentId(file), location)
+        },
+        change(file, line, count) {
+          const base = files.get(file)
+          if (base == null || !Number.isInteger(line) || !Number.isInteger(count) || line < 1 || count < 0) return null
+          const lines = base.source.split('\n')
+          if (line + count > lines.length + 1) return null
+          const range = { start: { line, column: 1 }, end: { line: line + count, column: 1 } }
+          const id = getTextDocumentId(file)
+          const removed = lines.slice(line - 1, line - 1 + count).join('\n')
+          const original = count > 0 && line + count <= lines.length ? removed + '\n' : removed
+          return {
+            original,
+            async apply(code) {
+              const doc = editor.getTextDocument(id)
+              if (doc == null) throw new Cancelled()
+              await editor.history.doAction(
+                { name: { en: 'Apply code change', zh: '应用代码更改' } },
+                () => doc.pushEdits([{ range, newText: code }]),
+                () => {
+                  if (!writable() || editor.getTextDocument(id) !== doc) throw new Cancelled()
+                  const owner = editor.project.getCodeOwner(file)
+                  const source = doc.getValue()
+                  // A pure insertion has no original text to compare at its position.
+                  const changed = original === '' ? source !== base.source : doc.getValueInRange(range) !== original
+                  if (owner?.id !== base.id || owner.getCode() !== source || changed)
+                    throw new ActionException(null, { en: 'The original code has changed', zh: '原代码已被更改' })
+                }
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 /** Set up Copilot for SPX Editor, including registering tools and context providers. */
 export function useSpxEditorCopilot(): void {
   const d = new Disposable()
   onScopeDispose(() => d.dispose())
 
   const copilot = useCopilot()
-  const editorCtx = useEditorCtx()
+  const editorCtx = useGameEditorContext()
   const codeEditor = useCodeEditor()
   const retriever = new Retriever(editorCtx, cloudHelpers)
+  d.disposeOnSignal(codeEditor.getSignal())
+  d.disposeOnSignal(editorCtx.editing.getSignal())
+  copilot.registerCodeOperations(useCodeOperations(editorCtx, codeEditor, d.getSignal()))
 
   d.addDisposer(copilot.registerMarkdownElements({ codeBlock: CodeBlock }))
   d.addDisposer(copilot.registerTool(new GetProjectMetadataTool(retriever)))

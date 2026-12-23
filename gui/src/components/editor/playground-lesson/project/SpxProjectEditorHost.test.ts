@@ -8,7 +8,7 @@ import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
 import type { GameProject } from '@/models/game/project'
 import type { History } from '@/components/editor/common/history'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorContext } from '@/components/editor/game/editor-state'
 import { loadMonaco } from '@/components/editor/game/spx-code-editor'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
@@ -28,11 +28,12 @@ const { FakeEditorState } = vi.hoisted(() => ({
 }))
 vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
-  useCreateGameEditorState: vi.fn(
-    () =>
-      (project: GameProject, { history }: { history: History }) =>
-        new FakeEditorState(project, history)
-  )
+  useCreateGameEditorContext: vi.fn(() => (project: GameProject, { history }: { history: History }) => ({
+    state: new FakeEditorState(project, history),
+    editing: { startEditing: vi.fn(), dispose: vi.fn() },
+    history,
+    project
+  }))
 }))
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
@@ -132,8 +133,8 @@ it('releases readiness when the embedded game editor fails to load', async () =>
 })
 
 it('retries state construction and publishes the recovered state', async () => {
-  const create = vi.mocked(useCreateGameEditorState).getMockImplementation()!()
-  vi.mocked(useCreateGameEditorState).mockReturnValueOnce(
+  const create = vi.mocked(useCreateGameEditorContext).getMockImplementation()!()
+  vi.mocked(useCreateGameEditorContext).mockReturnValueOnce(
     vi.fn(create).mockImplementationOnce(() => {
       throw new Error('State creation failed')
     })

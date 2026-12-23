@@ -53,14 +53,14 @@
 </template>
 <script setup lang="ts">
 import { UITooltip, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import { MapMode } from '@/models/game/stage'
 
 const handleUpdateMapMode = (mode: MapMode) => {
-  editorCtx.state.history.doAction({ name: { en: 'Update backdrop mode', zh: '修改背景模式' } }, () => {
+  editorCtx.history.doAction({ name: { en: 'Update backdrop mode', zh: '修改背景模式' } }, () => {
     editorCtx.project.stage.setMapMode(mode)
   })
 }
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 </script>

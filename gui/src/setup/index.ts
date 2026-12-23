@@ -5,7 +5,6 @@ import { VueQueryPlugin } from '@tanstack/vue-query'
 import { setWasmUrl as setDotLottieWasmUrl } from '@lottiefiles/dotlottie-vue'
 
 import { CustomTransformer } from '@/components/editor/game/common/viewer/custom-transformer'
-import { createAppState } from '@/utils/app-state'
 import { initDeveloperMode } from '@/utils/developer-mode'
 import { createRadar } from '@/utils/radar'
 import { createSpotlight } from '@/utils/spotlight'
@@ -53,5 +52,4 @@ export function configureApp(app: VueApp, router: Router | undefined, config: Ap
   })
   app.use(createRadar())
   app.use(createSpotlight())
-  app.use(createAppState())
 }

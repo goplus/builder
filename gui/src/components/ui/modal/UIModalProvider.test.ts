@@ -5,7 +5,7 @@ import { Cancelled } from '@/utils/exception'
 import UIConfigProvider from '../UIConfigProvider.vue'
 import UIModalDrawer from './UIModalDrawer.vue'
 import UIModalDialog from './UIModalDialog.vue'
-import UIModalProvider, { useModal, useModalEvents } from './UIModalProvider.vue'
+import UIModalProvider, { useModal, useModalSignal, useModalEvents } from './UIModalProvider.vue'
 
 async function flushModalProvider() {
   await nextTick()
@@ -106,6 +106,34 @@ function mountCancellableModal() {
 }
 
 describe('UIModalProvider', () => {
+  it('rejects a modal opened after the owner has been disposed', async () => {
+    const open = mountCancellableModal()
+    const ctrl = new AbortController()
+    ctrl.abort()
+    await expect(open(ctrl.signal)).rejects.toBeInstanceOf(Cancelled)
+    await flushModalProvider()
+    expect(getByTestId('cancellable')).toBeNull()
+  })
+  it('cancels work on hide before unmounting and also on direct disposal', async () => {
+    const modal = defineComponent({
+      props: { visible: { type: Boolean, required: true } },
+      setup(props) {
+        return { signal: useModalSignal(props) }
+      },
+      render: () => null
+    })
+    const wrapper = mount(modal, { props: { visible: false } })
+    await wrapper.setProps({ visible: true })
+    expect(wrapper.vm.signal.aborted).toBe(false)
+    await wrapper.setProps({ visible: false })
+    expect(wrapper.vm.signal.aborted).toBe(true)
+    wrapper.unmount()
+    const other = mount(modal, { props: { visible: true } })
+    const signal = other.vm.signal
+    other.unmount()
+    expect(signal.aborted).toBe(true)
+  })
+
   it('renders a declarative drawer inside an already fullscreen preview', async () => {
     const visible = ref(false)
     const wrapper = mountWithModalProvider(

@@ -20,7 +20,7 @@
     </template>
 
     <template #dropdown-content>
-      <TutorialControlPanel />
+      <TutorialControlPanel :editing="editing" />
     </template>
 
     <template #tooltip-content>
@@ -48,6 +48,7 @@
 </template>
 
 <script setup lang="ts">
+import type { Editing } from '@/components/editor/common/editing'
 import { computed } from 'vue'
 
 import { useQuery } from '@/utils/query'
@@ -68,4 +69,5 @@ const { data: lessonTitle } = useQuery({
   },
   failureSummaryMessage: { en: 'Failed to load lesson', zh: '加载这节课失败' }
 })
+defineProps<{ editing?: Editing | null }>()
 </script>

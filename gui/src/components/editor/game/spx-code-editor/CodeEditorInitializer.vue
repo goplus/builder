@@ -13,7 +13,7 @@ import { SpxExecutionLocationProvider } from './execution-location'
 import { SpxResourceAdapter, useResourceRenameHelpers, useResourceSelectorHelpers } from './resource'
 import { SpxInputHelperProvider } from './input-helper'
 import { SpxSnippetVariablesProvider } from './snippet-variables'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 
 const props = defineProps<{
   codeEditor: CodeEditor
@@ -21,7 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const resourceSelectorHelpers = useResourceSelectorHelpers()
 const resourceRenameHelpers = useResourceRenameHelpers()
 

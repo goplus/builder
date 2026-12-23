@@ -121,7 +121,7 @@ import { untilTaskScheduled, until, untilNotNull } from '@/utils/utils'
 import { getCleanupSignal } from '@/utils/disposable'
 import { fromBlob } from '@/models/common/file'
 import { MapMode } from '@/models/game/stage'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import { useCodeEditor } from '@/components/editor/game/spx-code-editor'
 import NodeTransformer from '@/components/editor/game/common/viewer/NodeTransformer.vue'
 import { getNodeId, toMapPosition } from '@/components/editor/game/common/viewer/common'
@@ -152,7 +152,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const codeEditor = useCodeEditor()
 const container = ref<HTMLDivElement | null>(null)
 const containerSizeRef = useContentSize(container)
@@ -323,7 +323,7 @@ watch(
 
     // Set camera follow sprite
     if (project.cameraFollowSprite?.id !== selectedSpriteId) {
-      editorCtx.state.history.doAction({ name: { en: 'Set camera follow', zh: '设置相机跟随' } }, () =>
+      editorCtx.history.doAction({ name: { en: 'Set camera follow', zh: '设置相机跟随' } }, () =>
         project.setCameraFollowSprite(selectedSpriteId ?? null)
       )
     }
@@ -453,14 +453,14 @@ const visibleSpriteLocalConfigs = computed(() => {
   return zorder
     .map((id) => sprites.find((s) => s.id === id))
     .filter(Boolean)
-    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.state.history)) as SpriteLocalConfig[]
+    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.history)) as SpriteLocalConfig[]
 })
 
 const handleSpriteNameClick = useMessageHandle(
   (spriteName: string) => {
     const ui = codeEditor.getAttachedUI()
     if (ui == null) return
-    return editorCtx.state.history.doAction({ name: { en: 'Insert code', zh: '插入代码' } }, () =>
+    return editorCtx.history.doAction({ name: { en: 'Insert code', zh: '插入代码' } }, () =>
       ui.insertInlineText(spriteName)
     )
   },
@@ -472,7 +472,7 @@ const visibleWidgetLocalConfigs = computed(() => {
   return widgetsZorder
     .map((id) => widgets.find((w) => w.id === id))
     .filter(Boolean)
-    .map((widget) => new WidgetLocalConfig(widget!, editorCtx.state.history)) as WidgetLocalConfig[]
+    .map((widget) => new WidgetLocalConfig(widget!, editorCtx.history)) as WidgetLocalConfig[]
 })
 
 let cameraEdgeScrollCheckTimer: ReturnType<typeof setInterval> | null = null

@@ -105,7 +105,7 @@ import {
   UISelectOption,
   UITooltip
 } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import SoundItem from '@/components/editor/game/stage/sound/SoundItem.vue'
 import {
   useAddAssetFromLibrary,
@@ -124,7 +124,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const actionName = { en: 'Select sound', zh: '选择声音' }
 const selected = ref(props.animation.sound)
@@ -180,7 +180,7 @@ const handleGenerate = useMessageHandle(
 ).fn
 
 async function handleConfirm() {
-  await editorCtx.state.history.doAction({ name: actionName }, () => {
+  await editorCtx.history.doAction({ name: actionName }, () => {
     props.animation.setSound(selected.value)
     props.animation.setSoundPlayback(selectedPlayback.value)
   })

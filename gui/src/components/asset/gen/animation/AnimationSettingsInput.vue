@@ -7,7 +7,7 @@ import { getProjectSettings, getSpriteSettings } from '@/models/game/gen/common'
 import type { AnimationGen, AnimationGenSubmitInput } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
@@ -29,7 +29,7 @@ const props = withDefaults(
 )
 
 const i18n = useI18n()
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const {
   draft,

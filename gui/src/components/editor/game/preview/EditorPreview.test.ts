@@ -7,8 +7,8 @@ import type { SpxLog } from '@/components/project/game/runner/spx-log'
 import { Runtime, type RunningState } from '../runtime'
 import EditorPreview from './EditorPreview.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+const { useGameEditorContext } = vi.hoisted(() => ({ useGameEditorContext: vi.fn() }))
+vi.mock('../EditorContextProvider.vue', () => ({ useGameEditorContext }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (msg: { en: string }) => msg.en }) }))
 vi.mock('@/utils/exception', async (importOriginal) => {
   const { ref } = await import('vue')
@@ -43,7 +43,7 @@ function mountPreview() {
   const project = new GameProject()
   const runtime = new Runtime(project)
   const state = shallowReactive({ runtime, rulerEnabled: false })
-  useEditorCtx.mockReturnValue({ project, state })
+  useGameEditorContext.mockReturnValue({ project, state })
   const run = vi.fn(async function (this: RunnerStub) {
     this.$emit('start')
     return 'files-hash'

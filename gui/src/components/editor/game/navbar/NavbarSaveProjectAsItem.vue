@@ -1,5 +1,5 @@
 <template>
-  <UIMenuItem :disabled="state == null || !isOnline" @click="handleSaveAs">
+  <UIMenuItem :disabled="context == null || !isOnline" @click="handleSaveAs">
     <template #icon><img :src="saveAsProjectSvg" alt="" /></template>
     {{ $t({ en: 'Save as my project...', zh: '另存为我的项目...' }) }}
   </UIMenuItem>
@@ -15,10 +15,10 @@ import { useEnsureSignedIn } from '@/utils/user'
 import { useSaveProjectAs } from '@/components/project/game'
 import { UIMenuItem } from '@/components/ui'
 import { EditingMode } from '../../common/editing'
-import type { EditorState } from '../editor-state'
+import type { GameEditorContext } from '../editor-state'
 import saveAsProjectSvg from './icons/save-as-project.svg'
 
-const props = defineProps<{ state: EditorState | null }>()
+const props = defineProps<{ context: GameEditorContext | null }>()
 const router = useRouter()
 const { t } = useI18n()
 const { isOnline } = useNetwork()
@@ -27,10 +27,10 @@ const saveProjectAs = useSaveProjectAs()
 
 const handleSaveAs = useMessageHandle(
   async () => {
-    const state = props.state
-    if (state == null) return
+    const context = props.context
+    if (context == null) return
     await ensureSignedIn()
-    const snapshot = await state.project.export(state.project.getSignal())
+    const snapshot = await context.project.export(context.project.getSignal())
     const name = await saveProjectAs(
       snapshot,
       t({
@@ -39,7 +39,7 @@ const handleSaveAs = useMessageHandle(
       })
     )
     // The copy preserves these edits, so opening it should skip the discard confirmation.
-    if (state.editing.mode === EditingMode.EffectFree) state.editing.resetDirty()
+    if (context.editing.mode === EditingMode.EffectFree) context.editing.resetDirty()
     await router.push(getOwnProjectEditorRoute(name))
   },
   { en: 'Failed to save project', zh: '保存项目失败' }

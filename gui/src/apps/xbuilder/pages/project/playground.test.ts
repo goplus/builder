@@ -71,7 +71,7 @@ describe('lesson Playground', () => {
       expect(run).toHaveBeenLastCalledWith({ 'main_lesson.gox': `showMessage "${version}"` })
       expect(router.currentRoute.value.path).toBe(projectPath + '/playground/stage/code')
       const editor = wrapper.getComponent(EditorContextProvider)
-      expect(editor.props('project').stage.code).toBe(`println "${version}"`)
+      expect(editor.props('context').project.stage.code).toBe(`println "${version}"`)
     }
 
     await checkSession(1, 'A')
@@ -108,14 +108,14 @@ describe('lesson Playground', () => {
     const first = await mountPages(path)
     await vi.waitFor(() => expect(first.wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     const firstEditor = first.wrapper.getComponent(EditorContextProvider)
-    const exercise = firstEditor.props('project')
-    expect(firstEditor.props('state').editing.mode).toBe(EditingMode.EffectFree)
+    const exercise = firstEditor.props('context').project
+    expect(firstEditor.props('context').editing.mode).toBe(EditingMode.EffectFree)
     exercise.stage.setCode('println "my answer"')
 
     const second = await mountPages(path)
     await vi.waitFor(() => expect(second.wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
     expect(second.router.currentRoute.value.fullPath).toBe(path)
-    expect(second.wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('println "A"')
+    expect(second.wrapper.getComponent(EditorContextProvider).props('context').project.stage.code).toBe('println "A"')
     expect(exercise.stage.code).toBe('println "my answer"')
     expect(lesson.files['practice/main.spx']).toBe(stringifyDataUrl('text/plain', 'println "A"'))
   })

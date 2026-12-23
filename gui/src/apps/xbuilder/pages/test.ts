@@ -4,7 +4,6 @@ import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-rout
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { enableAutoUnmount, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeAll, beforeEach, expect, vi } from 'vitest'
-import { createAppState } from '@/utils/app-state'
 import { createI18n } from '@/utils/i18n'
 import { createRadar } from '@/utils/radar'
 import { createSpotlight } from '@/utils/spotlight'
@@ -220,7 +219,6 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
         plugins: [
           router,
           createI18n({ lang: 'en' }),
-          createAppState(),
           createRadar(),
           createSpotlight(),
           [VueQueryPlugin, { queryClient }],

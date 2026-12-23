@@ -12,7 +12,7 @@ import { computed, ref, watch } from 'vue'
 import { type GameProject } from '@/models/game/project'
 import { PhysicsMode, type Sprite } from '@/models/game/sprite'
 import { wrapUpdateHandler } from '../utils'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 import { UICheckbox, UICheckboxGroup, UITooltip } from '@/components/ui'
 import { isEmpty, xor } from 'lodash'
@@ -22,7 +22,7 @@ const props = defineProps<{
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 
 function isGravity(checkedList: string[] = checkedPhysicsFlags.value) {
   return checkedList.includes(PhysicsFlag.Gravity)
@@ -54,7 +54,7 @@ watch(
 
 const applyPhysicsModeToSprite = wrapUpdateHandler(
   (physicsMode: PhysicsMode) => props.sprite.setPhysicsMode(physicsMode),
-  () => ({ history: editorCtx.state.history, sprite: props.sprite }),
+  () => ({ history: editorCtx.history, sprite: props.sprite }),
   false
 )
 

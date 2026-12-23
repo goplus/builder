@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import GameEditorView from './GameEditorView.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
-vi.mock('./EditorContextProvider.vue', () => ({ useEditorCtx }))
+const { useGameEditorContext } = vi.hoisted(() => ({ useGameEditorContext: vi.fn() }))
+vi.mock('./EditorContextProvider.vue', () => ({ useGameEditorContext }))
 vi.mock('./copilot', () => ({ useSpxEditorCopilot: vi.fn() }))
 vi.mock('./spx-code-editor', () => ({
   CodeEditorUI: {
@@ -32,7 +32,7 @@ function mountEditor(mode = 'simple') {
     codeReadOnly: false,
     codeReadOnlyReason: { en: 'Read-only reason', zh: '只读原因' }
   })
-  useEditorCtx.mockReturnValue({ project, state })
+  useGameEditorContext.mockReturnValue({ project, state })
   const wrapper = shallowMount(GameEditorView, { global: { directives: { radar: {} }, renderStubDefaultSlot: true } })
   disposers.push(() => wrapper.unmount())
   return { wrapper, state }

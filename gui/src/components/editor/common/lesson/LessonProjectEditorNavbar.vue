@@ -91,19 +91,28 @@ const signedIn = useSignedIn()
 const openThumbnailModal = useModal(LessonProjectThumbnailModal)
 const openPublishModal = useModal(LessonProjectPublishModal)
 
-const changeCover = useMessageHandle(() =>
-  openThumbnailModal({
-    thumbnail: props.project.metadata.thumbnail ?? null,
-    save: (thumbnail) => updateLessonThumbnail(props.project, props.editing, thumbnail)
-  })
-)
+const changeCover = useMessageHandle(() => {
+  const { project, editing } = props
+  return openThumbnailModal(
+    {
+      thumbnail: project.metadata.thumbnail ?? null,
+      save: (thumbnail) => updateLessonThumbnail(project, editing, thumbnail)
+    },
+    { signal: editing.getSignal() }
+  )
+})
 
 const publish = useMessageHandle(
-  () =>
-    openPublishModal({
-      project: props.project,
-      publish: (description) => publishLesson(props.project, props.editing, description)
-    }),
+  () => {
+    const { project, editing } = props
+    return openPublishModal(
+      {
+        project,
+        publish: (description) => publishLesson(project, editing, description)
+      },
+      { signal: editing.getSignal() }
+    )
+  },
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
 )

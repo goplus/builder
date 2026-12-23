@@ -8,6 +8,7 @@ import type { ComponentDefinition } from '@/utils/types'
 import type { GameProject } from '@/models/game/project'
 import type { PlaygroundLessonProjectConfig } from '@/models/playground-lesson/project'
 import type { EditorState } from '@/components/editor/game/editor-state'
+import type { CodeEditor } from '@/components/xgo-code-editor'
 import type { History } from '@/components/editor/common/history'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
@@ -30,6 +31,7 @@ export type ProjectEditorHostProps = {
 /** Exposed by each embedded project editor host. */
 export type ProjectEditorHost = {
   initQuery: QueryRet<EditorState>
+  editorQuery: QueryRet<CodeEditor>
 }
 
 type ProjectEditorHostComponent = ComponentDefinition<ProjectEditorHostProps, {}, ProjectEditorHost>

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { UIImg, UIEditorSpriteItem } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { Costume } from '@/models/game/costume'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 import { useMessageHandle } from '@/utils/exception'
 import { Sprite } from '@/models/game/sprite'
 import CornerMenu from '../common/CornerMenu.vue'
@@ -23,7 +23,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.costume.img)
 
 const radarNodeMeta = computed(() => {
@@ -50,7 +50,7 @@ const { fn: handleDuplicate } = useMessageHandle(
       throw new Error('Only costumes whose parent is Sprite can be duplicated')
     }
     const action = { name: { en: `Duplicate costume ${costume.name}`, zh: `复制造型 ${costume.name}` } }
-    await editorCtx.state.history.doAction(action, async () => {
+    await editorCtx.history.doAction(action, async () => {
       const newCostume = costume.clone()
       parent.addCostumeAfter(newCostume, costume.id)
       editorCtx.state.selectCostume(parent.id, newCostume.id)
@@ -66,7 +66,7 @@ const handleRemove = useMessageHandle(
   async () => {
     const name = props.costume.name
     const action = { name: { en: `Remove costume ${name}`, zh: `删除造型 ${name}` } }
-    await editorCtx.state.history.doAction(action, () => {
+    await editorCtx.history.doAction(action, () => {
       if (parent.value instanceof Sprite) {
         parent.value.removeCostume(props.costume.id)
         return

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { GenState } from '@/components/editor/game/gen'
 import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
@@ -15,6 +16,7 @@ const props = defineProps<{
   visible: boolean
   project: GameProject
   gen?: SpriteGenModel | null
+  genState: GenState
   helpers: GenHelpers
 }>()
 
@@ -83,6 +85,8 @@ const handleModalClose = useMessageHandle(
 
     <SpriteGenComp
       v-if="props.gen != null"
+      :key="gen.id"
+      :gen-state="genState"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       :project="project"

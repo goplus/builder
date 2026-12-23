@@ -15,7 +15,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Animation } from '@/models/game/animation'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import EditorItemDetail from '../common/EditorItemDetail.vue'
 import AnimationPlayer from './animation/AnimationPlayer.vue'
 import AnimationSettings from './animation/AnimationSettings.vue'
@@ -35,6 +35,6 @@ const emit = defineEmits<{
   rename: []
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const sound = computed(() => editorCtx.project.sounds.find((sound) => sound.id === props.animation.sound) ?? null)
 </script>

@@ -81,8 +81,6 @@ export function useLessonCodeEditor(
     mode: QueryMode.BlockingRefresh
   })
   useRegisterLoading(query.isLoading)
-  // Keep the Lesson program editor local; app-wide consumers still depend on the embedded SPX editor.
-  // Track migration to explicit workspace dependencies: https://github.com/goplus/builder/issues/3635
-  useProvideCodeEditor(query.data, { appWide: false })
+  useProvideCodeEditor(query.data)
   return query
 }

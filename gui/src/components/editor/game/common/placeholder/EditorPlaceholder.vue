@@ -35,9 +35,9 @@ import { UIEmpty, UIButton } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddSpriteFromLocalFile } from '@/components/asset'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const addFromLocalFile = useAddSpriteFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(editorCtx.project), {

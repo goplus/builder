@@ -59,7 +59,7 @@ describe('sprite generation', () => {
     await modal.get('[aria-label="Sprite image item"]').trigger('click')
     await modal.get('[aria-label="Add sprite"]').trigger('click')
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const { project, state } = wrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     expect(state.spriteState?.selected.type).toBe('costumes')
     const [sprite] = project.sprites
@@ -115,7 +115,7 @@ describe('sprite generation', () => {
     await modal.get('[title="Spaceship"]').trigger('click')
     await modal.get('[aria-label="Use"]').trigger('click')
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const { project, state } = wrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     expect(project.sprites[0].name).toBe('Spaceship')
     expect(state.spriteState?.selected.type).toBe('code')
@@ -126,9 +126,9 @@ describe('sprite generation', () => {
   async function openSecondAnimationGen() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const { project, state, history } = wrapper.getComponent(EditorContextProvider).props('context')
     const sprite = makeFoxSprite()
-    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
+    await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     state.selectSprite(sprite.id)
     const gens = [
       new AnimationGen({ settings: { name: 'animation1' }, referenceCostumeId: sprite.defaultCostume?.id }),
@@ -140,7 +140,7 @@ describe('sprite generation', () => {
       gen.setFramesConfig({ startTime: 0, duration: 400, interval: 100 })
     }
     const firstAnimation = await state.genState.finish(gens[0], { id: gens[0].id })
-    await state.history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
+    await history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
       sprite.removeAnimationGen(gens[0].id)
       sprite.addAnimation(firstAnimation)
     })
@@ -171,7 +171,7 @@ describe('sprite generation', () => {
   it('resumes a saved legacy sprite in the original modal and prepares its costumes there', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project } = wrapper.getComponent(EditorContextProvider).props()
+    const { project } = wrapper.getComponent(EditorContextProvider).props('context')
     const legacy = new SpriteGen(project, {
       settings: { name: 'Fox', description: 'A fox' }
     })

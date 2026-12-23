@@ -12,6 +12,7 @@ const acceptedExts = {
 </script>
 
 <script setup lang="ts">
+import { Cancelled } from '@/utils/exception'
 /**
  * The page of one resource type of the lesson (its videos or its pictures), as a grid of cards. Each file the author
  * adds becomes a resource named after the file.
@@ -87,39 +88,53 @@ const handleAdd = useMessageHandle(
   { en: 'Failed to add files', zh: '添加文件失败' }
 )
 
-const handlePreview = useMessageHandle((resource: Video | Image) => openPreview({ resource }))
+const handlePreview = useMessageHandle((resource: Video | Image) =>
+  openPreview({ resource }, { signal: props.project.getSignal() })
+)
 
 const handleRename = useMessageHandle(
-  (resource: Video | Image) =>
-    openRename({
-      target: {
-        name: resource.name,
-        validateName: (name) =>
-          resource instanceof Video
-            ? validateVideoName(name.trim(), props.project)
-            : validateImageName(name.trim(), props.project),
-        applyName: async (name) => {
-          const action = {
-            name:
-              resource instanceof Video
-                ? { en: 'Rename video', zh: '重命名视频' }
-                : { en: 'Rename image', zh: '重命名图片' }
-          }
-          await props.history.doAction(action, () => resource.setName(name.trim()))
-        },
-        inputTip:
-          props.view === 'videos'
-            ? { en: 'The lesson program plays the video by this name', zh: '程序按这个名字播放视频' }
-            : { en: 'The name the picture is kept under in the lesson', zh: '图片在本课中的名称' },
-        warning:
-          props.view === 'videos'
-            ? {
-                en: 'The lesson program refers to videos by name: after renaming, update it to use the new name.',
-                zh: '程序按名字引用视频：改名之后，请在程序里改用新名字。'
+  (resource: Video | Image) => {
+    const { project, history } = props
+    return openRename(
+      {
+        target: {
+          name: resource.name,
+          validateName: (name) =>
+            resource instanceof Video
+              ? validateVideoName(name.trim(), project)
+              : validateImageName(name.trim(), project),
+          applyName: async (name) => {
+            const action = {
+              name:
+                resource instanceof Video
+                  ? { en: 'Rename video', zh: '重命名视频' }
+                  : { en: 'Rename image', zh: '重命名图片' }
+            }
+            await history.doAction(
+              action,
+              () => resource.setName(name.trim()),
+              () => {
+                project.getSignal().throwIfAborted()
+                if (resource._project !== project) throw new Cancelled()
               }
-            : null
-      }
-    }),
+            )
+          },
+          inputTip:
+            props.view === 'videos'
+              ? { en: 'The lesson program plays the video by this name', zh: '程序按这个名字播放视频' }
+              : { en: 'The name the picture is kept under in the lesson', zh: '图片在本课中的名称' },
+          warning:
+            props.view === 'videos'
+              ? {
+                  en: 'The lesson program refers to videos by name: after renaming, update it to use the new name.',
+                  zh: '程序按名字引用视频：改名之后，请在程序里改用新名字。'
+                }
+              : null
+        }
+      },
+      { signal: project.getSignal() }
+    )
+  },
   { en: 'Failed to rename', zh: '重命名失败' }
 )
 

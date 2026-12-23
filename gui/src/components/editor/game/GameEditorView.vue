@@ -76,13 +76,13 @@ import StageEditor from './stage/StageEditor.vue'
 import EditorPreview from './preview/EditorPreview.vue'
 import EditorPanels from './panels/EditorPanels.vue'
 import EditorPlaceholder from './common/placeholder/EditorPlaceholder.vue'
-import { useEditorCtx } from './EditorContextProvider.vue'
+import { useGameEditorContext } from './EditorContextProvider.vue'
 import { EditMode } from './editor-state'
 import MapEditor from './map-editor/MapEditor.vue'
 import { useSpxEditorCopilot } from './copilot'
 import { CodeEditorUI } from './spx-code-editor'
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const project = computed(() => editorCtx.project)
 const selected = computed(() => editorCtx.state.selected)
 const mode = computed(() => editorCtx.state.selectedEditMode)

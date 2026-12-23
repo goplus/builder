@@ -85,7 +85,7 @@ import type { Stage } from '@/models/game/stage'
 import { Backdrop } from '@/models/game/backdrop'
 import { useAddAssetFromLibrary, useAddBackdropByGen, useAddBackdropFromLocalFile } from '@/components/asset'
 import { AssetType } from '@/apis/asset'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import EditorList from '../../common/EditorList.vue'
 import BackdropItem from './BackdropItem.vue'
 import BackdropDetail from './BackdropDetail.vue'
@@ -94,12 +94,12 @@ const props = defineProps<{
   state: BackdropsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const stage = computed(() => editorCtx.project.stage)
 
 function handleSelect(backdrop: Backdrop) {
   const action = { name: { en: 'Set default backdrop', zh: '设置默认背景' } }
-  editorCtx.state.history.doAction(action, () => stage.value.setDefaultBackdrop(backdrop.id))
+  editorCtx.history.doAction(action, () => stage.value.setDefaultBackdrop(backdrop.id))
 }
 
 const addBackdropFromLocalFile = useAddBackdropFromLocalFile()
@@ -143,7 +143,7 @@ const handleGenerate = useMessageHandle(
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update backdrop order', zh: '更新背景顺序' } }
-    await editorCtx.state.history.doAction(action, () => stage.value.moveBackdrop(oldIdx, newIdx))
+    await editorCtx.history.doAction(action, () => stage.value.moveBackdrop(oldIdx, newIdx))
   },
   {
     en: 'Failed to update backdrop order',

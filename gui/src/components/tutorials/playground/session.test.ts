@@ -16,7 +16,7 @@ import type { Copilot } from '@/components/copilot/copilot'
 
 import { getPlaygroundCopilotTopic } from './copilot-topic'
 import type { PlaygroundLessonPresentationOptions } from './program'
-import { PlaygroundLessonSession } from './session'
+import { PlaygroundLessonSession, type PlaygroundLessonSessionOptions } from './session'
 
 const executorMocks = vi.hoisted(() => ({
   instances: [] as Array<{
@@ -121,7 +121,7 @@ function makeHarness() {
   const untilReady = vi.spyOn(readiness, 'untilReady').mockResolvedValue(undefined)
   const lessonSession = new PlaygroundLessonSession({
     project,
-    editorState,
+    context: { state: editorState, editing } as unknown as PlaygroundLessonSessionOptions['context'],
     copilot: copilot as unknown as Copilot,
     presentation,
     readiness,
@@ -344,7 +344,7 @@ describe('PlaygroundLessonSession', () => {
     harness.lessonSession.dispose()
     const replacement = new PlaygroundLessonSession({
       project: harness.project,
-      editorState: harness.editorState,
+      context: harness.lessonSession.context,
       copilot: harness.copilot as unknown as Copilot,
       presentation: harness.presentation,
       readiness: harness.readiness,

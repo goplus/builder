@@ -7,8 +7,8 @@ import { getNodeId } from '@/components/editor/game/common/viewer/common'
 import SpriteNode from '@/components/editor/game/common/viewer/SpriteNode.vue'
 import StageViewer from './StageViewer.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({ useEditorCtx }))
+const { useGameEditorContext } = vi.hoisted(() => ({ useGameEditorContext: vi.fn() }))
+vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({ useGameEditorContext }))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({ useCodeEditor: () => ({}) }))
 vi.mock('@/utils/exception', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -26,7 +26,7 @@ describe('Stage Viewer thumbnail capture', () => {
       capture = taker
       return () => {}
     })
-    useEditorCtx.mockReturnValue({ project, state: { selectedSprite: sprite, selectedWidget: null } })
+    useGameEditorContext.mockReturnValue({ project, state: { selectedSprite: sprite, selectedWidget: null } })
     const toBlob = vi.fn<() => Promise<Blob>>()
     const withHidden = vi.fn((fn: () => Promise<Blob>) => fn())
     const wrapper = shallowMount(StageViewer, {

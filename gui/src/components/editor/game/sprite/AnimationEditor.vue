@@ -137,7 +137,7 @@ import type { Sprite } from '@/models/game/sprite'
 import { UIEmpty, UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddAnimationByGroupingCostumes, useRenameAnimation, useRenameAnimationGen } from '@/components/asset'
 import AnimationGenItem from '@/components/asset/gen/animation/AnimationGenItem.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorContext } from '../EditorContextProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import AnimationDetail from './AnimationDetail.vue'
 import AnimationItem from './AnimationItem.vue'
@@ -148,7 +148,7 @@ const props = defineProps<{
   state: AnimationsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
@@ -161,7 +161,7 @@ const handleAddGen = useMessageHandle(
       referenceCostumeId: props.sprite.defaultCostume?.id
     })
     const action = { name: { en: 'Add animation', zh: '添加动画' } }
-    await editorCtx.state.history.doAction(action, () => props.sprite.addAnimationGen(gen))
+    await editorCtx.history.doAction(action, () => props.sprite.addAnimationGen(gen))
     props.state.select(gen.id)
   },
   { en: 'Failed to add animation', zh: '添加动画失败' }
@@ -173,7 +173,7 @@ const handleRenameGen = useMessageHandle(useRenameAnimationGen(), {
 const handleRemoveGen = useMessageHandle(
   async (gen: AnimationGen) => {
     const action = { name: { en: 'Remove animation', zh: '删除动画' } }
-    await editorCtx.state.history.doAction(action, () => {
+    await editorCtx.history.doAction(action, () => {
       void editorCtx.state.genState.cancel(gen)
       props.sprite.removeAnimationGen(gen.id)
     })
@@ -197,7 +197,7 @@ const handleGroupCostumes = useMessageHandle(
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update animation order', zh: '更新动画顺序' } }
-    await editorCtx.state.history.doAction(action, () => props.sprite.moveAnimation(oldIdx, newIdx))
+    await editorCtx.history.doAction(action, () => props.sprite.moveAnimation(oldIdx, newIdx))
   },
   {
     en: 'Failed to update animation order',

@@ -40,11 +40,11 @@ import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import SpriteList from '@/components/editor/game/sprite/SpriteList.vue'
 import PanelHeader from '../common/PanelHeader.vue'
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const selectedSprite = computed(() => editorCtx.state.selectedSprite)
 

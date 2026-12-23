@@ -21,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+import { provideFeedback } from '@/components/feedback'
 import { computed, defineAsyncComponent } from 'vue'
 import { UIConfigProvider, UIModalProvider, UIMessageProvider, type Config } from '@/components/ui'
 import BrowserVersionReminder from '@/components/app/browser-check/BrowserVersionReminder.vue'
@@ -34,6 +35,7 @@ import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
 import { isMobile } from '@/utils/ua'
 import { getUIConfig } from '@/setup'
 
+provideFeedback()
 const MobileReminder = defineAsyncComponent(() => import('@/components/app/device-check/MobileReminder.vue'))
 
 const showMobileReminder = isMobile()

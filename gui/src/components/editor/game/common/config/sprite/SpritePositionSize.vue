@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { type GameProject } from '@/models/game/project'
 import { type Sprite } from '@/models/game/sprite'
 import { wrapUpdateHandler } from '../utils'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 
 import { round } from '@/utils/utils'
 
@@ -15,11 +15,11 @@ const props = defineProps<{
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 
 const spriteContext = () => ({
   sprite: props.sprite,
-  history: editorCtx.state.history
+  history: editorCtx.history
 })
 
 // use `round` to avoid `0.07 * 100 = 7.000000000000001`

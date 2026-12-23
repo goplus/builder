@@ -3,6 +3,7 @@ import { zodToJsonSchema, type JsonSchema7Type } from 'zod-to-json-schema'
 import { debounce, throttle, uniq } from 'lodash'
 import { shallowRef, ref, shallowReactive, type Component, watch } from 'vue'
 import { localStorageRef } from '@/utils/utils'
+import type { Position, Range } from '@/components/xgo-code-editor/common'
 import type { LocaleMessage } from '@/utils/i18n'
 import { mergeSignals, type Disposer } from '@/utils/disposable'
 import Emitter from '@/utils/emitter'
@@ -175,7 +176,23 @@ type RoundExported = {
   apiExceptionMeta?: unknown | null
 }
 
+export interface CodeOperations {
+  signal: AbortSignal
+  readonly canInsert: boolean
+  insert(code: string): Promise<void>
+  bind(): BoundCodeOperations
+}
+
+export interface BoundCodeOperations {
+  readonly writable: boolean
+  open(file: string, position: Position | Range): void
+  change(file: string, line: number, count: number): { original: string; apply(code: string): Promise<void> } | null
+}
+
 export class Round {
+  // Never serialized. A restored message cannot act on a newly opened project.
+  readonly code = shallowRef<BoundCodeOperations | null>(null)
+
   resultMessages: Array<CopilotMessage | ToolMessage> = shallowReactive([])
   private inProgressCopilotMessageContentRef = ref<string | null>(null)
   get inProgressCopilotMessageContent() {
@@ -307,7 +324,7 @@ export class Round {
     this.setState(RoundState.Failed)
   }
 
-  private async handleCopilotMessage(message: CopilotMessage) {
+  private async handleCopilotMessage(message: CopilotMessage, signal: AbortSignal) {
     this.resultMessages.push(message)
     const toolExecutionInputs = (message.toolCalls ?? []).map((c) => ({
       id: c.id,
@@ -320,7 +337,8 @@ export class Round {
     }
     const toolMessages = await Promise.all(
       toolExecutionInputs.map(async (calling) => {
-        await this.copilot.executor.execute(calling)
+        await this.copilot.executor.execute(calling, signal)
+        signal.throwIfAborted()
         const execution = this.copilot.executor.getExecution(calling.id)
         if (execution == null) throw new Error(`Tool execution with ID ${calling.id} not found`)
         return {
@@ -330,23 +348,27 @@ export class Round {
         } satisfies ToolMessage
       })
     )
+    signal.throwIfAborted()
     this.resultMessages.push(...toolMessages)
-    this.generateCopilotMessage()
+    await this.generateCopilotMessage()
   }
 
   private async generateCopilotMessage() {
+    const { signal } = this.ctrl
     try {
       const messages = this.session.rounds.flatMap((round) => [round.userMessage, ...round.resultMessages])
       messages.push(await this.copilot.getContextMessage())
+      signal.throwIfAborted()
       const apiMessages = messages.map(toApiMessage)
       // TODO: history summarization with LLM instead of truncation
       const sampledApiMessages = sampleApiMessages(apiMessages)
       const toolCalls: Array<ToolCallDraft | null> = []
       const result = this.copilot.generator.generateCopilotMessage(sampledApiMessages, {
-        signal: this.ctrl.signal,
+        signal,
         tools: this.copilot.getTools().map(toApiTool)
       })
       for await (const event of result) {
+        signal.throwIfAborted()
         switch (event.type) {
           case 'text_delta':
             if (this.state === RoundState.Loading) this.setState(RoundState.InProgress)
@@ -365,10 +387,11 @@ export class Round {
             throw new Error(event.data.message)
         }
       }
+      signal.throwIfAborted()
       const message = this.sealInProgressCopilotMessage(toolCalls)
-      this.handleCopilotMessage(message)
+      await this.handleCopilotMessage(message, signal)
     } catch (err) {
-      this.handleResponseError(err)
+      if (signal === this.ctrl.signal) this.handleResponseError(err)
     }
   }
 
@@ -380,6 +403,7 @@ export class Round {
     this.apiExceptionMeta = null
     this.setState(RoundState.Loading)
     this.ctrl = new AbortController()
+    this.code.value = this.copilot.codeOperations?.bind() ?? null
     this.generateCopilotMessage()
   }
 
@@ -448,6 +472,7 @@ export class Session {
   }
 
   abortCurrentRound() {
+    this.startCurrentRoundWithDelay.cancel()
     this.currentRound?.abort()
   }
 
@@ -586,6 +611,32 @@ const defaultTopic: Topic = {
 }
 
 export class Copilot extends Emitter<{ roundComplete: CopilotRound }> {
+  private codeOperationsRef = shallowRef<CodeOperations | null>(null)
+  get codeOperations() {
+    return this.codeOperationsRef.value
+  }
+
+  registerCodeOperations(operations: CodeOperations) {
+    operations.signal.throwIfAborted()
+    if (this.codeOperations != null) this.detachCodeOperations()
+    this.codeOperationsRef.value = operations
+    operations.signal.addEventListener(
+      'abort',
+      () => {
+        if (this.codeOperations === operations) this.detachCodeOperations()
+      },
+      { once: true }
+    )
+  }
+
+  private detachCodeOperations() {
+    this.codeOperationsRef.value = null
+    const session = this.currentSession
+    if (session == null) return
+    session.abortCurrentRound()
+    for (const round of session.rounds) round.code.value = null
+  }
+
   private contextProviders: ICopilotContextProvider[] = shallowReactive([])
   private quickInputProviders: IQuickInputProvider[] = shallowReactive([])
   private customElementMap = new Map<string, CustomElementDefinition>()

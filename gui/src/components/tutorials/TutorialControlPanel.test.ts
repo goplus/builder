@@ -44,13 +44,6 @@ vi.mock('./tutorial', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tutorial')>()),
   useTutorial: () => mocks.tutorial
 }))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
-  useEditorCtxRef: () => ({
-    get value() {
-      return mocks.editorCtx
-    }
-  })
-}))
 vi.mock('@/components/ui/UIDropdown.vue', () => ({ useDropdown: () => ({ setVisible: mocks.setVisible }) }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (message: { en: string }) => message.en }) }))
 vi.mock('@/utils/exception', async (importOriginal) => ({
@@ -73,7 +66,7 @@ function makeLesson(id: string): ProjectData {
 
 function mountPanel(editingLesson: LessonIdentifier | null = null) {
   return mount(TutorialControlPanel, {
-    props: { editingLesson },
+    props: { editingLesson, editing: mocks.editorCtx.editing },
     global: {
       mocks: { $t: (message: { en: string }) => message.en },
       directives: { radar: {} }
@@ -120,7 +113,7 @@ describe('tutorial course dropdown', () => {
       endCurrentLesson: vi.fn(),
       isCurrentLessonInInitialState: vi.fn().mockReturnValue(false)
     })
-    mocks.editorCtx = { state: { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } } }
+    mocks.editorCtx = { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } }
     mocks.confirm.mockResolvedValue(true)
     mocks.push.mockResolvedValue(undefined)
   })
@@ -396,7 +389,7 @@ describe('tutorial course dropdown', () => {
       await action.trigger(wrapper)
       await flushPromises()
       expect(mocks.confirm).not.toHaveBeenCalled()
-      expect(mocks.editorCtx.state.editing.resetDirty).not.toHaveBeenCalled()
+      expect(mocks.editorCtx.editing.resetDirty).not.toHaveBeenCalled()
       action.done()
     }
   )
@@ -411,13 +404,13 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
-    expect(mocks.editorCtx.state.editing.resetDirty).not.toHaveBeenCalled()
+    expect(mocks.editorCtx.editing.resetDirty).not.toHaveBeenCalled()
 
     mocks.confirm.mockResolvedValue(true)
     await action.trigger(wrapper)
     await flushPromises()
     action.done()
-    expect(mocks.editorCtx.state.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
+    expect(mocks.editorCtx.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
   })
 
   it('keeps the lesson when leaving for its course page is blocked', async () => {

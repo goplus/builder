@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { AnimationGen, FramesConfig } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
@@ -17,7 +17,7 @@ const props = defineProps<{
   gen: AnimationGen
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
 const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
 const video = computed(() => editorCtx.state.genState.getMedia(props.gen))

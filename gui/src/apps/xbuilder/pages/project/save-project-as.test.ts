@@ -14,7 +14,7 @@ describe('saving edits to another user’s project', () => {
     await vi.waitFor(() => expect(navbar().props('project')?.owner).toBe('bob'), { timeout: 4000 })
     const source = navbar().props('project')!
     source.stage.setCode('println "my edit"')
-    await vi.waitFor(() => expect(navbar().props('state')!.editing.dirty).toBe(true))
+    await vi.waitFor(() => expect(navbar().props('context')!.editing.dirty).toBe(true))
     return { ...page, navbar }
   }
 

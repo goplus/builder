@@ -37,7 +37,7 @@ describe('editor', () => {
   it('keeps only sprite cards in the sortable list when an empty panel gains sprites', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Click + to add sprite'), { timeout: 4000 })
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     for (const name of ['Cat', 'Dog', 'Bird']) project.addSprite(new Sprite(name))
 
     const cards = () => wrapper.findAll('[aria-label^="Sprite item "]')
@@ -73,7 +73,7 @@ describe('editor', () => {
     await signIn()
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(true))
-    const state = wrapper.getComponent(EditorContextProvider).props('state')
+    const state = wrapper.getComponent(EditorContextProvider).props('context').state
     state.selectEditMode(EditMode.Simple)
     await vi.waitFor(() => expect(wrapper.find('nav [aria-label="Editor mode menu"]').exists()).toBe(false))
     expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
@@ -102,7 +102,7 @@ describe('editor', () => {
     })
 
     const { wrapper, router } = await mountPages('/editor/alice/First%20flight')
-    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
     const code = 'onStart => {\n  println("during rename")\n}\n'
@@ -170,7 +170,7 @@ describe('editor', () => {
     })
 
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
-    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getEditor = () => wrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
 
@@ -236,7 +236,7 @@ describe('editor', () => {
     })
     await signIn({}, 'bob')
     const { wrapper: viewerWrapper } = await mountPages('/editor/alice/First%20flight')
-    const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('state')
+    const getViewerEditor = () => viewerWrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() =>
       expect(viewerWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true)
     )
@@ -256,7 +256,7 @@ describe('editor', () => {
     })
     localStorage.removeItem('builder-user')
     const { wrapper: guestWrapper } = await mountPages('/editor/alice/First%20flight')
-    const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('state')
+    const getGuestEditor = () => guestWrapper.getComponent(EditorContextProvider).props('context')
     await vi.waitFor(() => expect(guestWrapper.find('[aria-label="Sprites panel"] [title="Hero"]').exists()).toBe(true))
     await vi.waitFor(() => expect(getGuestEditor().project.spriteGens[0].imagesGenState.status).toBe('failed'))
     expect(getGuestEditor().project.spriteGens[0].imagesGenState.error?.userMessage?.en).toBe(
@@ -276,7 +276,7 @@ describe('editor', () => {
     await wrapper.get('[aria-label="Add monitor button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Label input"] input').exists()).toBe(true))
     await wrapper.get('[aria-label="Label input"] input').setValue('Score')
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     await vi.waitFor(() => expect(project.stage.widgets[0].label).toBe('Score'))
     await wrapper.get('[aria-label="Widgets management"] [aria-label="Options button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Visibility control"]').exists()).toBe(true))
@@ -357,7 +357,7 @@ describe('editor', () => {
       .trigger('click')
     await modal.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset library modal"]').exists()).toBe(false))
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toContain('Grassland')
     await wrapper.get('[aria-label="Backdrops management"] [aria-label="Options button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Rename"]').exists()).toBe(true))
@@ -415,7 +415,7 @@ describe('editor', () => {
     await library.get('[title="Spaceship"]').trigger('click')
     await library.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Costumes tab"]').exists()).toBe(true))
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     expect(project.sprites[0].name).toBe('Spaceship')
     await wrapper.get('[aria-label="Costumes tab"]').trigger('click')
     await wrapper.get('[aria-label="Costumes management"]').get('[title="Flying"]').trigger('click')
@@ -511,7 +511,7 @@ describe('editor', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true), { timeout: 4000 })
     await wrapper.get('[aria-label="Map edit mode"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Map viewer"]').exists()).toBe(true))
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     await wrapper.get('[aria-label="Width input"] input').setValue('960')
     await vi.waitFor(() => expect(project.stage.mapWidth).toBe(960))
     await wrapper.get('[aria-label="Height input"] input').setValue('720')
@@ -565,7 +565,7 @@ describe('editor', () => {
     await vi.waitFor(() => expect(library.text()).toContain('Beep'))
     await library.get('[title="Beep"]').trigger('click')
     await library.get('[aria-label="Add"]').trigger('click')
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(EditorContextProvider).props('context').project
     await vi.waitFor(() => expect(project.sounds.map((sound) => sound.name)).toEqual(['Beep']))
     await vi.waitFor(() => expect(wrapper.find('.volume-slider').exists()).toBe(true))
     await wrapper.get('.volume-slider input').setValue('0.5')
@@ -601,10 +601,10 @@ describe('editor', () => {
     const undo = () => wrapper.find('[aria-label="Undo button"]').exists()
     const modes = () => wrapper.find('[aria-label="Editor mode menu"]').exists()
     await vi.waitFor(
-      () => expect(wrapper.getComponent(EditorContextProvider).props('state').selectedEditMode).toBe('simple'),
+      () => expect(wrapper.getComponent(EditorContextProvider).props('context').state.selectedEditMode).toBe('simple'),
       { timeout: 4000 }
     )
-    const { state } = wrapper.getComponent(EditorContextProvider).props()
+    const { state } = wrapper.getComponent(EditorContextProvider).props('context')
     expect(modes()).toBe(false)
     expect(undo()).toBe(true)
     state.runtime.setRunning({ mode: 'debug', initializing: true })

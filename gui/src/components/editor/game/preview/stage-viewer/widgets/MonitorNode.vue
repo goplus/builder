@@ -25,7 +25,7 @@ import type { ShapeConfig } from 'konva/lib/Shape'
 import type { Size } from '@/models/common'
 import { round } from '@/utils/utils'
 import { useUIVariables } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
 import type { WidgetLocalConfig } from '@/components/editor/game/common/viewer/quick-config/utils'
 import type { TransformOp } from '@/components/editor/game/common/viewer/custom-transformer'
@@ -49,7 +49,7 @@ const emits = defineEmits<{
 }>()
 
 const uiVariables = useUIVariables()
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const nodeId = computed(() => getNodeId(props.localConfig))
 const groupNodeRef = ref<KonvaNodeInstance<Group>>()

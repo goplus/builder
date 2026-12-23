@@ -5,10 +5,9 @@ import { capture } from '@/utils/exception'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import type { UniversalUrl } from '@/apis/common'
-import { fullName, type GameProject } from '@/models/game/project'
-import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import type { IProject } from '@/models/project'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
-import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/editor/game/spx-code-editor'
+import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/xgo-code-editor'
 import { projectSnapshotUrlSchema, saveProjectSnapshot } from './project-snapshot'
 
 const feedbackSourceSchema = z.enum(['profileMenu', 'copilotReply', 'copilotQuotaExceeded'])
@@ -89,15 +88,15 @@ function fitContextSize(context: FeedbackContext, maxSize: number) {
   }
 }
 
-function getProjectContext(project: GameProject): ProjectContext {
+function getProjectContext(project: IProject): ProjectContext {
   return {
-    identifier: project.owner != null && project.name != null ? fullName(project.owner, project.name) : null,
-    displayName: project.displayName
+    identifier: project.owner != null && project.name != null ? `${project.owner}/${project.name}` : null,
+    displayName: project.metadata.displayName ?? project.name ?? ''
   }
 }
 
-async function getDiagnosticsContext(codeEditor: CodeEditor): Promise<DiagnosticContext[]> {
-  const { items } = await withTimeout(diagnosticsTimeout, (signal) => codeEditor.diagnosticWorkspace(signal))
+async function getDiagnosticsContext(codeEditor: CodeEditor, owner?: AbortSignal): Promise<DiagnosticContext[]> {
+  const { items } = await withTimeout(diagnosticsTimeout, (signal) => codeEditor.diagnosticWorkspace(signal), owner)
   return items
     .flatMap((item) =>
       item.diagnostics.map((diagnostic) => ({
@@ -110,11 +109,15 @@ async function getDiagnosticsContext(codeEditor: CodeEditor): Promise<Diagnostic
     .slice(0, maxDiagnostics)
 }
 
-async function captureProjectSnapshot(project: GameProject): Promise<UniversalUrl | null> {
+async function captureProjectSnapshot(project: IProject, owner?: AbortSignal): Promise<UniversalUrl | null> {
   try {
     // Export without waiting for in-progress edits (`project.mutex`), so the snapshot matches what the user sees when submitting.
     const files = project.exportFiles()
-    return await withTimeout(projectSnapshotTimeout, (signal) => saveProjectSnapshot(files, signal))
+    return await withTimeout(
+      projectSnapshotTimeout,
+      (signal) => saveProjectSnapshot({ metadata: { type: project.type }, files }, signal),
+      owner
+    )
   } catch (e) {
     // Project Snapshot is optional, Feedback can still be submitted without it.
     capture(e, 'failed to capture project snapshot for feedback')
@@ -133,6 +136,7 @@ function getRuntimeOutputsContext(outputs: readonly RuntimeOutput[]): RuntimeOut
 }
 
 export async function captureFeedbackContext({
+  signal,
   source,
   path,
   language,
@@ -140,12 +144,13 @@ export async function captureFeedbackContext({
   codeEditor,
   maxSize
 }: {
+  signal?: AbortSignal
   source: FeedbackSource
   /** Full path of the current page */
   path: string
   language: Lang
   /** Context of the editor, null when Feedback is opened outside of the editor */
-  editorCtx: EditorCtx | null
+  editorCtx: { project: IProject; outputs?: readonly RuntimeOutput[] } | null
   codeEditor: CodeEditor | null
   /** Maximum size of the JSON-encoded Context in bytes */
   maxSize: number
@@ -155,15 +160,15 @@ export async function captureFeedbackContext({
     page: { path, language }
   }
   // Start saving the snapshot first, so it runs in parallel with collecting diagnostics.
-  const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project) : null
+  const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project, signal) : null
   if (editorCtx != null) {
     context.project = getProjectContext(editorCtx.project)
-    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.state.runtime.outputSnapshot)
+    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.outputs ?? [])
     if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
   }
   if (codeEditor != null) {
     try {
-      const diagnostics = await getDiagnosticsContext(codeEditor)
+      const diagnostics = await getDiagnosticsContext(codeEditor, signal)
       if (diagnostics.length > 0) context.diagnostics = diagnostics
     } catch (e) {
       // Diagnostics are optional, Feedback can still be submitted without them.

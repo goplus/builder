@@ -1,6 +1,6 @@
 export { default as UIFormDialog } from './UIFormDialog.vue'
 export { default as UISearchableDialog } from './UISearchableDialog.vue'
-export { default as UIModalProvider, useModal, useModalEvents } from './UIModalProvider.vue'
+export { default as UIModalProvider, useModal, useModalSignal, useModalEvents } from './UIModalProvider.vue'
 export type { ModalOptions } from './UIModalProvider.vue'
 export { default as UIModalClose } from './UIModalClose.vue'
 export { default as UIModalDialog } from './UIModalDialog.vue'

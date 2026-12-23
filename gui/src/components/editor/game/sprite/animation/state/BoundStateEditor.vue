@@ -51,7 +51,7 @@ import { ref } from 'vue'
 import type { Animation } from '@/models/game/animation'
 import { State } from '@/models/game/sprite'
 import { UIDropdownForm, UICornerIcon, UIBlockItem } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useEditorContext } from '@/components/editor/common/context'
 import iconStateDefault from './default.svg?raw'
 import iconStateStep from './step.svg?raw'
 import iconStateDie from './die.svg?raw'
@@ -64,7 +64,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useEditorContext()
 const actionName = { en: 'Bind state', zh: '绑定状态' }
 const boundStates = ref(props.animation.sprite?.getAnimationBoundStates(props.animation.id) ?? [])
 
@@ -79,7 +79,7 @@ function handleStateItemClick(state: State) {
 }
 
 async function handleConfirm() {
-  await editorCtx.state.history.doAction({ name: actionName }, () => {
+  await editorCtx.history.doAction({ name: actionName }, () => {
     const sprite = props.animation.sprite
     if (sprite == null) throw new Error('Animation has no associated sprite')
     sprite.setAnimationBoundStates(props.animation.id, boundStates.value)

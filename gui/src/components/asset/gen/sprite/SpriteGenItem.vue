@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIBlockItemTitle } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import GenItem from '../common/GenItem.vue'
 import spriteSVG from '../common/sprite.svg?raw'
 const props = defineProps<{
   gen: SpriteGen
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const isLoading = computed(() => {
   const { costumes, animations } = props.gen

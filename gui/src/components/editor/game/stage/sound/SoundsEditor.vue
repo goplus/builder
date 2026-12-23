@@ -42,7 +42,7 @@
 import { computed } from 'vue'
 import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import { SoundsEditorState } from './sounds-editor-state'
 import EditorList from '../../common/EditorList.vue'
 import SoundItem from './SoundItem.vue'
@@ -53,13 +53,13 @@ defineProps<{
   state: SoundsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 const sounds = computed(() => editorCtx.project.sounds)
 
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update sound order', zh: '更新声音顺序' } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.moveSound(oldIdx, newIdx))
+    await editorCtx.history.doAction(action, () => editorCtx.project.moveSound(oldIdx, newIdx))
   },
   {
     en: 'Failed to update sound order',

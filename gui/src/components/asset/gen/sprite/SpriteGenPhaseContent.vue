@@ -13,7 +13,7 @@ import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIButton, UITooltip, useConfirmDialog, type ConfirmDialogOptions } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
 import { useRenameAnimationGen, useRenameCostumeGen } from '../..'
 import CostumeSettingInput from '../costume/CostumeSettingsInput.vue'
 import AnimationSettingInput from '../animation/AnimationSettingsInput.vue'
@@ -75,7 +75,7 @@ const handleRenameCostume = useMessageHandle(renameCostume, {
   zh: '重命名造型失败'
 }).fn
 
-const editorCtx = useEditorCtx()
+const editorCtx = useGameEditorContext()
 
 const handleRemoveCostume = useMessageHandle(
   (costumeGen: CostumeGen) => {

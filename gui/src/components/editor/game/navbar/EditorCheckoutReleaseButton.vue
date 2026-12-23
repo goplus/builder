@@ -10,14 +10,14 @@ import type { GameProject } from '@/models/game/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useConfirmDialogWithResult, useMessage } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
-import type { EditorState } from '../editor-state'
+import type { GameEditorContext } from '../editor-state'
 import EditorReleaseSelectorModal from './EditorReleaseSelectorModal.vue'
 import EditorReleaseDiffModal from './EditorReleaseDiffModal.vue'
 import type { DiffResource } from './EditorReleaseDiffModal.vue'
 
 const props = defineProps<{
   project: GameProject
-  state: EditorState | null
+  context: GameEditorContext | null
 }>()
 
 const { t } = useI18n()
@@ -116,15 +116,19 @@ function buildDiffResources(release: ProjectRelease): DiffResource[] {
 }
 
 async function performCheckout(release: ProjectRelease) {
-  const { state } = props
-  if (state == null) throw new Error('Editor state expected')
+  const { context } = props
+  if (context == null) throw new Error('Editor context expected')
 
   const checkoutAction = { name: { en: 'Restore from a release', zh: '从发布版本恢复' } }
   await m.withLoading(
-    state.history.doAction(checkoutAction, async () => {
-      const releaseFiles = getFiles(release.files)
-      await props.project.loadFiles(releaseFiles)
-    }),
+    context.history.doAction(
+      checkoutAction,
+      async () => {
+        const releaseFiles = getFiles(release.files)
+        await context.project.loadFiles(releaseFiles)
+      },
+      () => context.editing.getSignal().throwIfAborted()
+    ),
     t({ en: 'Restoring the project from this release', zh: '正在从此发布版本恢复项目' })
   )
   m.success(t({ en: 'Project restored from the release', zh: '已从发布版本恢复项目' }))
@@ -134,7 +138,7 @@ const handleSelectorAction = useMessageHandle(
   async (release: ProjectRelease, action: 'diff' | 'checkout') => {
     if (action === 'checkout') {
       // Ask for secondary confirmation if there are unsaved changes
-      if (props.state?.editing?.dirty) {
+      if (props.context?.editing?.dirty) {
         const confirmed = await confirmWithResult({
           title: t({ en: 'Unsaved changes', zh: '存在未保存的更改' }),
           content: t({
@@ -169,7 +173,7 @@ const handleDiffConfirmed = useMessageHandle(
     const release = pendingRelease.value
     if (release == null) return
 
-    if (props.state?.editing?.dirty) {
+    if (props.context?.editing?.dirty) {
       const confirmed = await confirmWithResult({
         title: t({ en: 'Unsaved changes', zh: '存在未保存的更改' }),
         content: t({
