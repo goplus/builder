@@ -172,7 +172,10 @@ async function submitProfile() {
     </div>
 
     <template v-if="state.screen === 'login'">
-      <div class="mb-3 flex flex-col items-center pt-16 text-center">
+      <div
+        class="mb-3 flex flex-col items-center text-center"
+        :class="state.environment === 'desktop' ? 'pt-16' : 'pt-42'"
+      >
         <img :src="logoUrl" alt="" class="mb-3 h-16 w-16" />
         <h2 class="m-0 text-2xl font-semibold text-title">XBuilder</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">

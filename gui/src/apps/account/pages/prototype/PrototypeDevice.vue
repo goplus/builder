@@ -1,25 +1,38 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { UIIcon } from '@/components/ui'
 import illustrationUrl from '@/components/account/sign-in/illustration.svg'
+import mobileIllustrationUrl from '@/components/account/sign-in/illustration-mobile.svg'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     container: 'mini' | 'half' | 'browser' | 'desktop' | 'native'
     title?: string
     chromeLabel?: string
+    loginBackground?: boolean
+    fullSize?: boolean
   }>(),
   {
     title: 'XBuilder 账号',
-    chromeLabel: undefined
+    chromeLabel: undefined,
+    loginBackground: false,
+    fullSize: false
   }
 )
 defineEmits<{ close: [] }>()
+const mobileLogin = computed(() => props.loginBackground && props.container !== 'desktop')
+const mobileLoginStyle = {
+  backgroundImage: `url("${mobileIllustrationUrl}")`
+}
 </script>
 
 <template>
   <div
     class="demo-device"
-    :class="[container === 'desktop' ? 'desktop-device' : 'phone-device', container === 'half' ? 'half-device' : null]"
+    :class="[
+      container === 'desktop' ? 'desktop-device' : 'phone-device',
+      { 'half-device': container === 'half', 'full-size-device': fullSize }
+    ]"
   >
     <div
       v-if="container !== 'desktop'"
@@ -50,7 +63,11 @@ defineEmits<{ close: [] }>()
       <span class="text-2xl font-semibold text-purple-700">XAtom</span
       ><span class="mt-2 text-xs text-grey-800">等待登录结果</span>
     </div>
-    <div class="account-surface" :class="container === 'desktop' ? 'desktop-surface' : 'phone-surface'">
+    <div
+      class="account-surface"
+      :class="[container === 'desktop' ? 'desktop-surface' : 'phone-surface', { 'mobile-login-surface': mobileLogin }]"
+      :style="mobileLogin ? mobileLoginStyle : null"
+    >
       <div
         v-if="container === 'desktop'"
         class="account-illustration relative hidden border-r border-grey-400 tablet:block"
@@ -97,6 +114,15 @@ defineEmits<{ close: [] }>()
 .phone-surface {
   display: flex;
 }
+.mobile-login-surface {
+  background-color: var(--ui-color-grey-100);
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+}
+.mobile-login-surface .account-content {
+  padding-bottom: 8px;
+}
 .account-scroll {
   min-width: 0;
   min-height: 0;
@@ -136,7 +162,7 @@ defineEmits<{ close: [] }>()
   overflow: hidden;
   border-top: 1px solid var(--ui-color-grey-400);
   border-radius: 20px 20px 0 0;
-  background: var(--ui-color-grey-100);
+  background-color: var(--ui-color-grey-100);
 }
 .host-preview {
   background: linear-gradient(135deg, var(--ui-color-purple-100), var(--ui-color-blue-100));
@@ -157,5 +183,18 @@ defineEmits<{ close: [] }>()
     border-width: 3px;
     border-radius: 18px;
   }
+}
+.full-size-device {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.full-size-device .desktop-surface {
+  min-height: 0;
+}
+.full-size-device .desktop-surface .account-scroll {
+  max-height: none;
 }
 </style>

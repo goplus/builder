@@ -358,8 +358,10 @@ export function usePrototype() {
   async function copyLink(demoId: string | null = null) {
     try {
       const link = new URL(window.location.href)
+      const demoOnly = link.searchParams.get('view') === 'demo'
       link.search = ''
       link.searchParams.set('page', 'F05')
+      if (demoOnly) link.searchParams.set('view', 'demo')
       link.searchParams.set('assist', '1')
       link.searchParams.set('attempt', String(state.generation))
       link.searchParams.set('provider', state.provider)
