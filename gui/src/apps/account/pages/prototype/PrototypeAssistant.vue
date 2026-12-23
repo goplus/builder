@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import PrototypeButton from './PrototypeButton.vue'
+import PrototypeStatusIcon from './PrototypeStatusIcon.vue'
 import { computed } from 'vue'
-import { UIFullWidthButton, UIIcon } from '@/components/ui'
 import type { PrototypeModel } from './use-prototype'
 
 const props = defineProps<{ model: PrototypeModel }>()
@@ -51,13 +52,8 @@ const status = computed(() => {
     class="flex flex-col items-center gap-5 py-10 text-center"
     role="status"
   >
-    <div class="flex items-center justify-center gap-3">
-      <span
-        v-if="state.attempt === 'succeeded'"
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-turquoise-500 text-white"
-      >
-        <UIIcon type="check" class="h-5 w-5" />
-      </span>
+    <div class="flex items-center justify-center gap-2">
+      <PrototypeStatusIcon v-if="state.attempt === 'succeeded'" />
       <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
     </div>
     <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
@@ -113,7 +109,7 @@ const status = computed(() => {
         <p v-if="state.codeError !== ''" id="pairing-error" class="m-0 text-sm text-red-600" role="alert">
           {{ state.codeError }}
         </p>
-        <UIFullWidthButton primary html-type="submit"><span class="text-base">确认并验证</span></UIFullWidthButton>
+        <PrototypeButton primary html-type="submit">确认并验证</PrototypeButton>
       </form>
     </template>
     <template v-else>
@@ -124,12 +120,12 @@ const status = computed(() => {
             : '已配对，无需再次输入校验码。点击后继续完成第三方验证。'
         }}
       </p>
-      <UIFullWidthButton v-if="state.attempt !== 'processing'" primary @click="model.resumeAssistant"
-        ><span class="text-base">继续验证</span></UIFullWidthButton
-      >
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancelAssistant"
-        ><span class="text-base">取消本次验证</span></UIFullWidthButton
-      >
+      <div class="flex flex-col gap-3">
+        <PrototypeButton v-if="state.attempt !== 'processing'" primary @click="model.resumeAssistant"
+          >继续验证</PrototypeButton
+        >
+        <PrototypeButton @click="model.cancelAssistant">取消本次验证</PrototypeButton>
+      </div>
     </template>
   </div>
 </template>

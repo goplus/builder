@@ -30,8 +30,8 @@ const props = withDefaults(
 </script>
 
 <template>
-  <section class="m-0 w-full px-0 py-2">
-    <h3 v-if="heading != null" class="m-0 mb-2 text-xs font-normal text-grey-800">{{ heading }}</h3>
+  <section class="m-0 w-full rounded-lg border border-grey-400 bg-grey-200 p-4">
+    <h3 v-if="heading != null" class="m-0 mb-3 text-xs font-normal text-hint-1">{{ heading }}</h3>
     <div class="flex min-w-0 items-center gap-3" :class="centered ? 'justify-center' : null">
       <div
         class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl"

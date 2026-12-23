@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import PrototypeButton from './PrototypeButton.vue'
 import { computed, ref, watch } from 'vue'
-import { UIButton, UIFullWidthButton, UIIcon, UIModalClose, UIModalDialog } from '@/components/ui'
+import { UIButton, UIIcon, UIModalClose, UIModalDialog } from '@/components/ui'
 import { getProvider, type ProviderName, type ProviderResult, type Purpose } from './data'
 
 const props = withDefaults(
@@ -79,9 +80,7 @@ const results = computed<{ value: ProviderResult; title: string; description: st
           <UIIcon v-if="selected === option.value" type="check" class="h-5 w-5 text-turquoise-700" />
         </button>
       </div>
-      <UIFullWidthButton primary @click="emit('continue', selected)"
-        ><span class="text-base">继续</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="emit('continue', selected)">继续</PrototypeButton>
       <div class="flex justify-center gap-6">
         <UIButton type="white" size="small" @click="emit('cancel')">模拟取消</UIButton
         ><UIButton type="white" size="small" @click="emit('fail')">模拟验证失败</UIButton>

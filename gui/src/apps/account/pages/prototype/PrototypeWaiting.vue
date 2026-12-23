@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import PrototypeButton from './PrototypeButton.vue'
+import PrototypeStatusIcon from './PrototypeStatusIcon.vue'
 import { computed } from 'vue'
-import { UIFullWidthButton, UIIcon } from '@/components/ui'
+import { UIIcon } from '@/components/ui'
 import type { PrototypeModel } from './use-prototype'
 
 const props = defineProps<{ model: PrototypeModel }>()
@@ -52,13 +54,8 @@ const status = computed(() => {
         >其他验证方式
       </button>
     </div>
-    <div class="flex items-center gap-3">
-      <span
-        v-if="state.attempt === 'succeeded'"
-        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-turquoise-500 text-white"
-      >
-        <UIIcon type="check" class="h-5 w-5" />
-      </span>
+    <div class="flex items-center gap-2">
+      <PrototypeStatusIcon v-if="state.attempt === 'succeeded'" />
       <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
     </div>
     <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
@@ -93,16 +90,10 @@ const status = computed(() => {
       >
         <UIIcon type="reload" class="h-4 w-4" />检查结果
       </button>
-      <UIFullWidthButton
-        class="h-auto! min-h-12 px-3! py-3!"
-        :primary="state.attempt === 'expired'"
-        :disabled="state.providerDisabled"
-        @click="model.retry"
-        ><span class="text-base">重新发起验证</span></UIFullWidthButton
+      <PrototypeButton :primary="state.attempt === 'expired'" :disabled="state.providerDisabled" @click="model.retry"
+        >重新发起验证</PrototypeButton
       >
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
-        ><span class="text-base">{{ model.cancelText.value }}</span></UIFullWidthButton
-      >
+      <PrototypeButton @click="model.cancel">{{ model.cancelText.value }}</PrototypeButton>
     </div>
     <p class="m-0 text-xs/5 text-hint-1">重新发起后，原链接和校验码将失效。</p>
   </div>

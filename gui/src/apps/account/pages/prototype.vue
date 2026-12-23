@@ -11,6 +11,7 @@ import PrototypeWaiting from './prototype/PrototypeWaiting.vue'
 import PrototypeDevice from './prototype/PrototypeDevice.vue'
 import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
 import PrototypeFlowchart from './prototype/PrototypeFlowchart.vue'
+import PrototypeButton from './prototype/PrototypeButton.vue'
 import { corePages, corePageSections, getCorePage, type CorePageCode } from './prototype/core-pages'
 import {
   environments,
@@ -413,16 +414,16 @@ function setLayout(environment: Environment) {
                     <h2 class="m-0 text-lg font-semibold text-title">{{ helperName }}</h2>
                     <p class="m-0 mt-2 text-sm/6 text-hint-1">尚未打开认证链接</p>
                   </div>
-                  <UIButton
+                  <PrototypeButton
                     v-radar="{
                       name: 'open-copied-link',
                       label: '打开已复制的链接',
                       desc: '在此体验协助入口的验证流程'
                     }"
-                    type="primary"
+                    primary
                     :disabled="!state.copied && !state.copyFailed"
                     @click="openAssistance"
-                    >{{ state.copyFailed ? '在此打开协助入口' : '打开已复制的链接' }}</UIButton
+                    >{{ state.copyFailed ? '在此打开协助入口' : '打开已复制的链接' }}</PrototypeButton
                   >
                 </div></PrototypeDevice
               >
@@ -434,7 +435,7 @@ function setLayout(environment: Environment) {
               </header>
               <PrototypeDevice container="browser"
                 ><div class="flex flex-col gap-3">
-                  <div class="mb-5 flex flex-col items-center pt-8 text-center">
+                  <div class="mb-5 flex flex-col items-center pt-16 text-center">
                     <img :src="logoUrl" alt="XBuilder" class="mb-3 h-16 w-16" />
                     <h2 class="m-0 text-2xl font-semibold text-title">继续登录 {{ state.product }}</h2>
                     <p class="m-0 mt-2 text-sm/6 text-hint-1">
@@ -445,25 +446,20 @@ function setLayout(environment: Environment) {
                       }}
                     </p>
                   </div>
-                  <UIButton
+                  <PrototypeButton
                     v-if="!state.linkExpired"
                     v-radar="{ name: 'restore-caller-button', label: '继续原请求', desc: '' }"
-                    type="primary"
-                    class="h-auto! min-h-12 px-3! py-3!"
+                    primary
                     @click="restoreCaller"
-                    >继续原请求</UIButton
-                  ><UIButton
+                    >继续原请求</PrototypeButton
+                  ><PrototypeButton
                     v-radar="{ name: 'restart-authorization-button', label: '重新发起登录', desc: '' }"
-                    type="white"
-                    class="h-auto! min-h-12 px-3! py-3!"
                     @click="restartAuthorization"
-                    >重新发起登录</UIButton
-                  ><UIButton
+                    >重新发起登录</PrototypeButton
+                  ><PrototypeButton
                     v-radar="{ name: 'cancel-caller-button', label: '取消本次登录', desc: '' }"
-                    type="white"
-                    class="h-auto! min-h-12 px-3! py-3!"
                     @click="cancelAtCaller"
-                    >取消本次登录</UIButton
+                    >取消本次登录</PrototypeButton
                   >
                 </div></PrototypeDevice
               >

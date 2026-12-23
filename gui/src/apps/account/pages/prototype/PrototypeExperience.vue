@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import PrototypeButton from './PrototypeButton.vue'
 import { computed, nextTick, ref } from 'vue'
-import { UIButton, UIDropdown, UIFullWidthButton, UIIcon } from '@/components/ui'
+import { UIButton, UIDropdown, UIIcon, UIRadio, UIRadioGroup } from '@/components/ui'
 import logoUrl from '@/components/account/sign-in/logo.svg'
 import PrototypeIdentity from './PrototypeIdentity.vue'
 import PrototypeMethods from './PrototypeMethods.vue'
 import PrototypePermissions from './PrototypePermissions.vue'
+import PrototypeTextButton from './PrototypeTextButton.vue'
+import PrototypeStatusIcon from './PrototypeStatusIcon.vue'
 import { getProvider, providers } from './data'
 import type { PrototypeModel } from './use-prototype'
 
@@ -157,7 +160,7 @@ async function submitProfile() {
     </div>
 
     <template v-if="state.screen === 'login'">
-      <div class="mb-3 flex flex-col items-center pt-8 text-center">
+      <div class="mb-3 flex flex-col items-center pt-16 text-center">
         <img :src="logoUrl" alt="" class="mb-3 h-16 w-16" />
         <h2 class="m-0 text-2xl font-semibold text-title">XBuilder</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">
@@ -166,12 +169,10 @@ async function submitProfile() {
       </div>
       <template v-if="state.account != null && !state.chooseOtherAccount">
         <PrototypeIdentity centered :name="account.name" :username="account.username" :initial="account.initial" />
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.continueAccount"
-          ><span class="text-base">使用当前账号继续</span></UIFullWidthButton
-        >
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="chooseOther"
-          ><span class="text-base">使用其他账号</span></UIFullWidthButton
-        >
+        <div class="flex flex-col gap-3">
+          <PrototypeButton primary @click="model.continueAccount">使用当前账号继续</PrototypeButton>
+          <PrototypeButton @click="chooseOther">使用其他账号</PrototypeButton>
+        </div>
       </template>
       <PrototypeMethods v-else :mini="isMini" @select="model.startProvider" @password="model.openPassword" />
     </template>
@@ -225,9 +226,9 @@ async function submitProfile() {
         <p v-if="state.passwordError !== ''" id="password-error" class="m-0 text-sm text-red-600" role="alert">
           {{ state.passwordError }}
         </p>
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary html-type="submit"
-          ><span class="text-base">{{ state.purpose === 'login' ? '登录' : '验证账号' }}</span></UIFullWidthButton
-        >
+        <PrototypeButton primary html-type="submit">{{
+          state.purpose === 'login' ? '登录' : '验证账号'
+        }}</PrototypeButton>
       </form>
     </template>
 
@@ -248,25 +249,21 @@ async function submitProfile() {
         第一次使用可以创建账号。已有 XBuilder 账号？验证后绑定，继续使用原来的账号。
       </p>
       <div class="flex flex-col gap-3">
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="create"
-          ><span class="text-base">创建新账号</span></UIFullWidthButton
-        ><UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.bindExisting()"
-          ><span class="text-base">绑定到已有账号</span></UIFullWidthButton
-        >
+        <PrototypeButton primary @click="create">创建新账号</PrototypeButton
+        ><PrototypeButton @click="model.bindExisting()">绑定到已有账号</PrototypeButton>
       </div>
     </template>
 
     <template v-else-if="state.screen === 'create'">
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">创建新账号</h2>
-        <p class="m-0 mt-2 text-sm/6 text-hint-1">{{ pendingProvider.label }}账号将绑定到新创建的 XBuilder 账号。</p>
+        <p class="m-0 mt-2 text-sm/6 text-hint-1">默认使用你的头像和昵称信息</p>
       </div>
       <PrototypeIdentity
         :name="state.displayName || 'Rowan'"
         :username="state.username || 'rowan'"
-        :initial="(state.displayName || 'R').charAt(0).toUpperCase()"
+        :initial="state.avatar === 'default' ? '?' : (state.displayName || 'R').charAt(0).toUpperCase()"
         :tone="state.avatar === 'default' ? 'turquoise' : 'purple'"
-        detail="新账号的初始资料"
       />
       <button
         v-radar="{ name: 'customize-profile', label: state.customize ? '收起自定义信息' : '自定义账号信息', desc: '' }"
@@ -310,23 +307,37 @@ async function submitProfile() {
               state.displayNameError
             }}</span></label
           >
-          <fieldset class="m-0 flex flex-wrap gap-3 border-0 p-0">
-            <legend class="mb-2 text-sm text-title">头像</legend>
-            <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-grey-400 p-3 text-sm"
-              ><input v-model="state.avatar" type="radio" value="default" name="avatar" />默认头像</label
-            ><label
-              v-if="!missingProfile"
-              class="flex cursor-pointer items-center gap-2 rounded-lg border border-grey-400 p-3 text-sm"
-              ><input v-model="state.avatar" type="radio" value="provider" name="avatar" />第三方头像</label
+          <fieldset class="m-0 border-0 p-0">
+            <legend id="prototype-avatar-label" class="mb-2 text-sm text-title">头像</legend>
+            <UIRadioGroup
+              :value="state.avatar"
+              class="flex flex-wrap gap-6"
+              aria-labelledby="prototype-avatar-label"
+              @update:value="state.avatar = $event ?? 'default'"
             >
+              <UIRadio value="default">
+                <span class="flex items-center gap-2">
+                  <span
+                    class="flex h-10 w-10 items-center justify-center rounded-full bg-turquoise-300 text-xl text-turquoise-700"
+                    aria-hidden="true"
+                    >?</span
+                  >
+                  <span>默认头像</span>
+                </span>
+              </UIRadio>
+              <UIRadio v-if="!missingProfile" value="provider">
+                <span class="flex items-center gap-2">
+                  <img :src="pendingProvider.logo" alt="" class="h-10 w-10 rounded-full" />
+                  <span>第三方头像</span>
+                </span>
+              </UIRadio>
+            </UIRadioGroup>
           </fieldset>
         </template>
         <p v-if="state.account != null" class="m-0 rounded-lg bg-yellow-100 p-3 text-sm/6 text-yellow-700">
           创建后将退出当前账号 @{{ account.username }}，并登录新账号。
         </p>
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary html-type="submit"
-          ><span class="text-base">创建账号并登录</span></UIFullWidthButton
-        >
+        <PrototypeButton primary html-type="submit">创建账号并登录</PrototypeButton>
       </form>
     </template>
 
@@ -341,12 +352,10 @@ async function submitProfile() {
         :username="account.username"
         :initial="account.initial"
       />
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.bindExisting(true)"
-        ><span class="text-base">绑定到当前账号</span></UIFullWidthButton
-      >
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="verifyOther"
-        ><span class="text-base">验证其他已有账号</span></UIFullWidthButton
-      >
+      <div class="flex flex-col gap-3">
+        <PrototypeButton primary @click="model.bindExisting(true)">绑定到当前账号</PrototypeButton>
+        <PrototypeButton @click="verifyOther">验证其他已有账号</PrototypeButton>
+      </div>
     </template>
 
     <template v-else-if="state.screen === 'verify'">
@@ -386,9 +395,7 @@ async function submitProfile() {
         :initial="account.initial"
         tone="yellow"
       />
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="confirmSwitch"
-        ><span class="text-base">切换到 @{{ target.username }}</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="confirmSwitch">切换到 @{{ target.username }}</PrototypeButton>
       <button
         type="button"
         class="min-h-10 cursor-pointer border-0 bg-transparent text-sm text-grey-800 hover:text-turquoise-700"
@@ -404,27 +411,35 @@ async function submitProfile() {
         <p class="m-0 mt-2 text-sm/6 text-hint-1">请核对待绑定的第三方账号与目标 XBuilder 账号。</p>
       </div>
       <section
-        class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-lg border border-grey-400 bg-grey-200 p-4 text-center"
+        class="grid grid-cols-[minmax(0,1fr)_minmax(56px,0.7fr)_minmax(0,1fr)] items-center gap-y-3 rounded-lg border border-grey-400 bg-grey-200 p-4 text-center"
         aria-label="账号绑定关系"
       >
-        <p class="m-0 text-xs text-hint-1">待绑定的第三方账号</p>
-        <p class="col-start-3 m-0 text-xs text-hint-1">目标 XBuilder 账号</p>
-        <img :src="pendingProvider.logo" alt="" class="row-start-2 mx-auto h-12 w-12" />
-        <UIIcon type="plus" class="col-start-2 row-start-2 h-5 w-5 text-grey-700" />
+        <img :src="pendingProvider.logo" alt="" class="mx-auto h-12 w-12" />
+        <div class="flex items-center gap-1 text-turquoise-600" aria-hidden="true">
+          <span class="flex-1 border-t border-dashed border-grey-700"></span>
+          <svg class="h-6 w-6 shrink-0" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M10 13a5 5 0 0 0 7.1 0l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7M14 11a5 5 0 0 0-7.1 0l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="flex-1 border-t border-dashed border-grey-700"></span>
+        </div>
         <div
-          class="col-start-3 row-start-2 mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-turquoise-300 text-xl text-turquoise-700"
+          class="col-start-3 mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-turquoise-300 text-xl text-turquoise-700"
         >
           {{ target.initial }}
         </div>
-        <div class="row-start-3 min-w-0 self-start">
+        <div class="row-start-2 min-w-0 self-start">
           <strong class="text-sm font-medium text-title">{{ pendingProvider.label }}</strong>
-          <p class="m-0 mt-1 break-words text-xs/5 text-hint-1">
-            {{ missingProfile ? '已在 XBuilder 主小程序中验证' : pendingProvider.identity }}
-          </p>
+          <p class="m-0 mt-1 break-words text-xs/5 text-hint-1">第三方账号</p>
         </div>
-        <div class="col-start-3 row-start-3 min-w-0 self-start">
+        <div class="col-start-3 row-start-2 min-w-0 self-start">
           <strong class="break-words text-sm font-medium text-title">{{ target.name }}</strong>
-          <p class="m-0 mt-1 break-all text-xs/5 text-hint-1">@{{ target.username }}</p>
+          <p class="m-0 mt-1 text-xs/5 text-hint-1">XBuilder 账号</p>
         </div>
       </section>
       <p
@@ -433,9 +448,9 @@ async function submitProfile() {
       >
         绑定后将退出 @{{ account.username }}，并切换到 @{{ target.username }}。
       </p>
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.confirmLink"
-        ><span class="text-base">{{ state.operation === 'login' ? '绑定并登录' : '确认绑定' }}</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="model.confirmLink">{{
+        state.operation === 'login' ? '绑定并登录' : '确认绑定'
+      }}</PrototypeButton>
     </template>
 
     <template v-else-if="state.screen === 'consent'">
@@ -474,13 +489,12 @@ async function submitProfile() {
         </div>
       </section>
       <div class="flex flex-col gap-3">
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.finish(true)"
-          ><span class="text-base">{{
-            state.existingGrant ? `使用 @${account.username} 继续访问` : '允许访问'
-          }}</span></UIFullWidthButton
-        ><UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.finish(false)"
-          ><span class="text-base">{{ state.existingGrant ? '取消登录' : '拒绝访问' }}</span></UIFullWidthButton
-        >
+        <PrototypeButton primary @click="model.finish(true)">{{
+          state.existingGrant ? `使用 @${account.username} 继续访问` : '允许访问'
+        }}</PrototypeButton
+        ><PrototypeButton @click="model.finish(false)">{{
+          state.existingGrant ? '取消登录' : '拒绝访问'
+        }}</PrototypeButton>
       </div>
       <p v-if="state.committed !== ''" class="m-0 text-xs/5 text-hint-1">
         {{ state.committed }}拒绝本次授权不会撤销已完成的账号操作。
@@ -524,9 +538,7 @@ async function submitProfile() {
           >
         </div>
       </div>
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.addMethod"
-        ><span class="text-base">＋ 绑定第三方账号</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="model.addMethod">＋ 绑定第三方账号</PrototypeButton>
       <p class="m-0 text-xs/5 text-hint-1">解绑后需要保留至少一个可用于登录的第三方账号。</p>
     </template>
 
@@ -536,17 +548,16 @@ async function submitProfile() {
         <p class="m-0 mt-2 text-sm/6 text-hint-1">选择要绑定到 @{{ account.username }} 的第三方账号。</p>
       </div>
       <div class="grid grid-cols-2 gap-3">
-        <button
+        <PrototypeButton
           v-for="item in providers"
           :key="item.name"
           v-radar="{ name: 'bind-provider-button', label: `绑定${item.label}`, desc: '', attrs: { name: item.name } }"
-          type="button"
-          class="flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border border-grey-500 bg-white px-4 text-sm text-title transition-colors hover:border-turquoise-400 hover:bg-turquoise-100 disabled:cursor-not-allowed disabled:opacity-50"
+          :img-src="item.logo"
           :disabled="state.providerDisabled && item.name === 'wechat'"
           @click="model.startProvider(item.name)"
         >
-          <img :src="item.logo" alt="" class="h-6 w-6" />{{ item.label }}
-        </button>
+          {{ item.label }}
+        </PrototypeButton>
       </div>
     </template>
 
@@ -579,9 +590,7 @@ async function submitProfile() {
         </div>
       </div>
       <p class="m-0 text-xs/5 text-hint-1">解绑不会退出已登录的应用，也不会撤销已有授权。</p>
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.confirmUnlink"
-        ><span class="text-base">解除绑定</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="model.confirmUnlink">解除绑定</PrototypeButton>
     </template>
 
     <template v-else-if="state.screen === 'launch' || state.screen === 'waiting'">
@@ -600,9 +609,8 @@ async function submitProfile() {
       <p v-if="state.localAttempt" class="m-0 text-sm/6 text-hint-1">请完成微信验证后返回，或检查当前验证进度。</p>
       <template v-if="showPairingDetails">
         <div class="flex items-center gap-3">
-          <img :src="provider.logo" alt="" class="h-8 w-8" /><span class="text-base font-medium text-title">{{
-            provider.label
-          }}</span>
+          <img :src="provider.logo" alt="" class="h-8 w-8" />
+          <span class="text-base font-medium text-title">{{ provider.label }}</span>
         </div>
         <p class="m-0 text-sm/6 text-hint-1">
           {{
@@ -611,52 +619,52 @@ async function submitProfile() {
               : '复制链接到系统浏览器打开，核对请求并输入下方校验码。验证后请回到此页面。'
           }}
         </p>
-        <div
-          v-if="state.attempt === 'pending'"
-          class="relative rounded-lg border border-turquoise-300 bg-turquoise-100 px-4 py-5 text-center"
-        >
-          <button
-            v-radar="{ name: 'copy-pairing-code', label: '复制校验码', desc: '复制发起入口显示的校验码' }"
-            type="button"
-            class="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-turquoise-700 hover:text-turquoise-600"
-            :title="state.codeCopied ? '校验码已复制' : '复制校验码'"
-            @click="model.copyCode"
+        <div class="flex flex-col items-center">
+          <div
+            v-if="state.attempt === 'pending'"
+            class="relative w-full rounded-lg border border-turquoise-300 bg-turquoise-100 px-4 py-5 text-center"
           >
-            <UIIcon :type="state.codeCopied ? 'check' : 'copy'" class="h-4 w-4" />
+            <button
+              v-radar="{ name: 'copy-pairing-code', label: '复制校验码', desc: '复制发起入口显示的校验码' }"
+              type="button"
+              class="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-turquoise-700 hover:text-turquoise-600"
+              :title="state.codeCopied ? '校验码已复制' : '复制校验码'"
+              @click="model.copyCode"
+            >
+              <UIIcon :type="state.codeCopied ? 'check' : 'copy'" class="h-4 w-4" />
+            </button>
+            <p class="m-0 text-xs text-turquoise-700">校验码</p>
+            <p class="m-0 mt-2 font-mono text-[28px]/10 font-semibold tracking-[0.12em] text-title">{{ state.code }}</p>
+          </div>
+          <p v-else class="m-0 flex w-full items-center gap-2 rounded-lg bg-grey-300 p-3 text-sm text-grey-900">
+            <UIIcon type="check" class="h-4 w-4" />{{
+              state.attempt === 'succeeded' ? '验证已完成，请检查并核对结果。' : '已配对，请在协助入口继续验证。'
+            }}
+          </p>
+          <button
+            v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
+            type="button"
+            class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
+            @click="model.checkResult"
+          >
+            <UIIcon type="reload" class="h-4 w-4" />检查结果
           </button>
-          <p class="m-0 text-xs text-turquoise-700">校验码</p>
-          <p class="m-0 mt-2 font-mono text-[28px]/10 font-semibold tracking-[0.12em] text-title">{{ state.code }}</p>
         </div>
-        <p v-else class="m-0 flex items-center gap-2 rounded-lg bg-grey-300 p-3 text-sm text-grey-900">
-          <UIIcon type="check" class="h-4 w-4" />{{
-            state.attempt === 'succeeded' ? '验证已完成，请检查并核对结果。' : '已配对，请在协助入口继续验证。'
-          }}
-        </p>
-        <button
-          v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
-          type="button"
-          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 self-center border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
-          @click="model.checkResult"
-        >
-          <UIIcon type="reload" class="h-4 w-4" />检查结果
-        </button>
-        <UIFullWidthButton
-          v-if="state.provider === 'wechat'"
-          class="h-auto! min-h-12 px-3! py-3!"
-          primary
-          @click="model.showAssistant"
-          ><span class="text-base">打开 XBuilder 主小程序</span></UIFullWidthButton
-        >
-        <UIFullWidthButton v-else class="h-auto! min-h-12 px-3! py-3!" primary @click="model.copyLink"
-          ><span class="inline-flex items-center gap-2 text-base"
-            ><UIIcon :type="state.copied ? 'check' : 'copy'" class="h-4 w-4" />{{
-              state.copied ? '认证链接已复制' : '复制认证链接'
-            }}</span
-          ></UIFullWidthButton
-        >
-        <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">未能复制链接，请重试。</p>
       </template>
       <div class="flex flex-col gap-3">
+        <template v-if="showPairingDetails">
+          <PrototypeButton v-if="state.provider === 'wechat'" primary @click="model.showAssistant"
+            >打开 XBuilder 主小程序</PrototypeButton
+          >
+          <PrototypeButton v-else primary @click="model.copyLink">
+            <span class="inline-flex items-center gap-2">
+              <UIIcon :type="state.copied ? 'check' : 'copy'" class="h-4 w-4" />{{
+                state.copied ? '认证链接已复制' : '复制认证链接'
+              }}
+            </span>
+          </PrototypeButton>
+          <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">未能复制链接，请重试。</p>
+        </template>
         <button
           v-if="!showPairingDetails && state.attempt !== 'expired'"
           v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
@@ -666,17 +674,13 @@ async function submitProfile() {
         >
           <UIIcon type="reload" class="h-4 w-4" />检查结果
         </button>
-        <UIButton
+        <PrototypeButton
           v-if="state.lostCode || ['expired', 'failed', 'cancelled'].includes(state.attempt)"
-          type="white"
-          class="h-auto! min-h-12 w-full! px-3! py-3!"
           :disabled="state.providerDisabled"
           @click="model.retry"
-          ><span class="text-base">重新发起验证</span></UIButton
+          >重新发起验证</PrototypeButton
         >
-        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
-          ><span class="text-base">{{ cancelText }}</span></UIFullWidthButton
-        >
+        <PrototypeButton @click="model.cancel">{{ cancelText }}</PrototypeButton>
       </div>
     </template>
 
@@ -704,13 +708,7 @@ async function submitProfile() {
         </div>
       </section>
       <p class="m-0 text-sm/6 text-hint-1">{{ purposeText }}</p>
-      <UIFullWidthButton
-        class="h-auto! min-h-12 px-3! py-3!"
-        primary
-        :disabled="state.providerDisabled"
-        @click="model.useResult"
-        ><span class="text-base">确认使用</span></UIFullWidthButton
-      >
+      <PrototypeButton primary :disabled="state.providerDisabled" @click="model.useResult">确认使用</PrototypeButton>
     </template>
 
     <template v-else-if="state.screen === 'recover'">
@@ -734,16 +732,14 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'terminal'">
-      <div class="flex items-center gap-3">
-        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-yellow-700">
-          <UIIcon type="clock" class="h-6 w-6" />
-        </span>
+      <div class="flex items-center gap-2">
+        <PrototypeStatusIcon status="expired" />
         <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ state.terminalTitle }}</h2>
       </div>
       <p class="m-0 text-sm/6 text-hint-1">{{ state.terminalDescription }}</p>
-      <UIFullWidthButton v-if="state.canReturn" class="h-auto! min-h-12 px-3! py-3!" primary @click="model.cancel"
-        ><span class="text-base">{{ state.isOAuth ? `返回 ${state.product}` : '返回账号页' }}</span></UIFullWidthButton
-      >
+      <PrototypeButton v-if="state.canReturn" primary @click="model.cancel">{{
+        state.isOAuth ? `返回 ${state.product}` : '返回账号页'
+      }}</PrototypeButton>
     </template>
 
     <template v-else-if="state.screen === 'settings'">
@@ -759,16 +755,12 @@ async function submitProfile() {
       <p class="m-0 text-sm/6 text-hint-1">
         仅退出此小程序中的 XBuilder 账号，不会退出已登录的应用，也不会撤销已有授权。
       </p>
-      <UIFullWidthButton
-        v-if="state.account != null"
-        class="h-auto! min-h-12 px-3! py-3!"
-        primary
-        @click="state.account = null"
-        ><span class="text-base">退出 XBuilder 账号</span></UIFullWidthButton
-      >
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="returnProduct"
-        ><span class="text-base">返回产品模块</span></UIFullWidthButton
-      >
+      <div class="flex flex-col gap-3">
+        <PrototypeButton v-if="state.account != null" primary @click="state.account = null"
+          >退出 XBuilder 账号</PrototypeButton
+        >
+        <PrototypeButton @click="returnProduct">返回产品模块</PrototypeButton>
+      </div>
     </template>
 
     <template v-else-if="state.screen === 'destination'">
@@ -801,23 +793,14 @@ async function submitProfile() {
       <p v-if="state.committed !== ''" class="m-0 rounded-lg bg-turquoise-100 p-3 text-sm/6 text-turquoise-700">
         {{ state.committed }}本次授权决定不会撤销已完成的账号操作。
       </p>
-      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" primary @click="model.selectScene(state.scene)"
-        ><span class="text-base">重新体验</span></UIFullWidthButton
-      >
+      <PrototypeButton primary @click="model.selectScene(state.scene)">重新体验</PrototypeButton>
     </template>
 
     <div v-if="showCancel" class="mt-1 flex justify-center border-t border-grey-400 pt-3">
-      <button
-        v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
-        type="button"
-        class="inline-flex min-h-10 w-fit cursor-pointer items-center justify-center rounded-md border-0 bg-transparent px-3 text-sm text-grey-800 transition-colors hover:bg-grey-300 hover:text-title"
-        @click="model.cancel"
-      >
+      <PrototypeTextButton v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }" @click="model.cancel">
         {{ cancelText }}
-      </button>
+      </PrototypeTextButton>
     </div>
-    <UIFullWidthButton v-if="state.screen === 'recover'" class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
-      ><span class="text-base">取消本次操作</span></UIFullWidthButton
-    >
+    <PrototypeButton v-if="state.screen === 'recover'" @click="model.cancel">取消本次操作</PrototypeButton>
   </div>
 </template>
