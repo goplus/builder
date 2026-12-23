@@ -10,7 +10,7 @@ const props = defineProps<{
   page: 'choose' | 'create' | 'link' | 'switch'
   en: boolean
   signedIn: boolean
-  managing?: boolean
+  verifiedWith: string
   account: Account
   accounts: Account[]
   candidate: Account
@@ -25,6 +25,7 @@ const emit = defineEmits<{
   register: []
   create: [username: string, displayName: string, custom: boolean]
   link: []
+  skipLink: []
   keep: []
   switchAccount: []
 }>()
@@ -46,9 +47,13 @@ const t = (zh: string, en: string) => (props.en ? en : zh)
           <UIIcon type="gamepad" class="size-6" />
         </span>
         <span class="min-w-0 flex-1 text-xl text-title">
-          {{ signedIn ? t('使用其他账号', 'Use another account') : t('继续以前的作品', 'Continue my projects') }}
+          {{
+            signedIn
+              ? t('使用其他账号', 'Use another account')
+              : t('用原来的账号登录', 'Sign in to my existing account')
+          }}
           <small class="mt-1 block text-sm text-balance text-text">{{
-            t('用原来的账号登录。', 'Sign in to your existing account.')
+            t('以前的作品还在原来的账号里。', 'Your projects are in your original account.')
           }}</small>
         </span>
         <UIIcon type="arrowRightSmall" class="shrink-0" />
@@ -74,8 +79,8 @@ const t = (zh: string, en: string) => (props.en ? en : zh)
     <p v-else-if="signedIn" class="text-center text-balance">
       {{
         t(
-          '创建后将退出 @' + account.username + '，登录新账号。',
-          'You’ll sign out of @' + account.username + ' and into the new account.'
+          '创建后将退出 @' + account.username + '，再确认是否登录新账号。',
+          'You’ll sign out of @' + account.username + ' and choose whether to sign in to the new account.'
         )
       }}
     </p>
@@ -83,7 +88,6 @@ const t = (zh: string, en: string) => (props.en ? en : zh)
       <AccountProfile
         v-if="page === 'create'"
         :provider="provider"
-        :icon="icon"
         :en="en"
         :suggested-username="pending.nickname ? 'rowan' : 'builder_207'"
         :suggested-name="pending.nickname"
@@ -110,61 +114,56 @@ const t = (zh: string, en: string) => (props.en ? en : zh)
         </div>
       </div>
     </div>
-    <p v-if="signedIn && account.username !== target.username" class="text-center text-balance">
-      {{
-        t(
-          '确认后将退出 @' + account.username + '，登录 @' + target.username + '。',
-          'You’ll switch from @' + account.username + ' to @' + target.username + ' after linking.'
-        )
-      }}
-    </p>
-    <p v-else class="text-center text-balance">
-      {{
-        t(
-          managing ? spacingTextZh('用' + provider + '登录也能看到以前的作品。') : '取消登录不会移除已添加的登录方式。',
-          managing
-            ? 'You’ll see the same projects with either sign-in method.'
-            : 'This method stays linked even if you cancel sign-in next.'
-        )
-      }}
-    </p>
-    <AccountButton primary @click="emit('link')">{{
-      t(spacingTextZh('确认添加' + provider), 'Link ' + provider)
-    }}</AccountButton>
-  </template>
-  <template v-else-if="page === 'switch'">
-    <div
-      v-for="(user, i) in [account, candidate]"
-      :key="user.username"
-      class="flex min-w-0 items-center gap-3 rounded-md bg-grey-300 p-4"
-    >
-      <AccountAvatar :src="user.avatar" class="size-10" />
-      <div class="min-w-0">
-        <p>
-          {{
-            i === 0
-              ? t('当前账号', 'Current account')
-              : t(spacingTextZh('刚刚通过' + provider + '验证'), 'Verified with ' + provider)
-          }}
-        </p>
-        {{ user.displayName }} @{{ user.username }}
-      </div>
-    </div>
     <p class="text-center text-balance">
       {{
         t(
-          '切换账号后，将退出 @' + account.username + '。',
-          'Switching accounts will sign you out of @' + account.username + '.'
+          spacingTextZh('添加后，用' + provider + '也能打开') + ' ' + target.displayName + ' 的作品。',
+          'After linking, you can also use ' + provider + ' to open ' + target.displayName + '’s projects.'
         )
       }}
+      <span v-if="signedIn && account.username !== target.username" class="block">
+        {{
+          t('继续后将退出 @' + account.username + '。', 'Continuing will sign you out of @' + account.username + '.')
+        }}
+      </span>
     </p>
-    <div class="flex flex-col gap-5">
-      <AccountButton primary @click="emit('keep')"
-        >{{ t('继续使用', 'Continue as') }} @{{ account.username }}</AccountButton
+    <div class="flex flex-col gap-3">
+      <AccountButton v-if="verifiedWith" primary @click="emit('skipLink')">{{
+        verifiedWith === 'password'
+          ? t('用密码继续', 'Use my password this time')
+          : t(spacingTextZh('用' + verifiedWith + '继续'), 'Use ' + verifiedWith + ' this time')
+      }}</AccountButton>
+      <AccountButton :primary="!verifiedWith" @click="emit('link')">{{
+        t(spacingTextZh('确认添加' + provider), 'Link ' + provider)
+      }}</AccountButton>
+    </div>
+  </template>
+  <template v-else-if="page === 'switch'">
+    <p class="text-center text-balance">
+      {{ t('切换后将退出 @' + account.username + '。', 'Switching will sign you out of @' + account.username + '.') }}
+    </p>
+    <div class="flex flex-col gap-3">
+      <UIButton
+        v-for="(user, i) in [candidate, account]"
+        :key="user.username"
+        type="white"
+        size="large"
+        class="h-auto w-full gap-3 border-grey-500 px-3 py-4 text-left tablet:gap-4 tablet:px-5"
+        @click="i === 0 ? emit('switchAccount') : emit('keep')"
       >
-      <AccountButton @click="emit('switchAccount')"
-        >{{ t('切换到', 'Switch to') }} @{{ candidate.username }}</AccountButton
-      >
+        <AccountAvatar :src="user.avatar" class="size-10" />
+        <span class="min-w-0 flex-1 text-xl text-title">
+          {{ i === 0 ? t('切换到', 'Switch to') : t('继续使用', 'Keep using') }} {{ user.displayName }}
+          <small class="mt-1 flex flex-wrap items-center gap-2 text-sm text-text">
+            <span class="min-w-0 wrap-anywhere">@{{ user.username }}</span>
+            <span v-if="i === 0">· {{ provider }}</span>
+            <span v-else class="rounded-sm bg-primary-100 px-1.5 text-primary-700">{{
+              t('当前账号', 'Current account')
+            }}</span>
+          </small>
+        </span>
+        <UIIcon type="arrowRightSmall" class="shrink-0" />
+      </UIButton>
     </div>
   </template>
 </template>

@@ -12,7 +12,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ more: []; back: [] }>()
 
-const showAll = computed(() => props.providers.length <= (props.mode === 'add' ? 4 : 2))
+const showAll = computed(() => props.mode === 'verify' || props.providers.length <= (props.mode === 'add' ? 4 : 2))
 const visible = computed(() => {
   if (showAll.value) return props.providers
   return props.secondary ? props.providers.slice(2) : props.providers.slice(0, 2)
@@ -21,7 +21,7 @@ const visible = computed(() => {
 
 <template>
   <div class="flex flex-col gap-3">
-    <ul class="m-0 flex list-none flex-col gap-5 p-0">
+    <ul class="m-0 flex list-none flex-col p-0" :class="mode === 'verify' || mode === 'add' ? 'gap-3' : 'gap-5'">
       <li v-for="(provider, index) in visible" :key="provider.name">
         <slot :provider="provider" :index="index" />
       </li>
@@ -37,11 +37,7 @@ const visible = computed(() => {
       class="link-boring flex min-h-10 w-full cursor-pointer items-center justify-center gap-1 border-none bg-transparent p-0 text-base enabled:not-hover:not-active:text-text disabled:cursor-not-allowed disabled:text-disabled-text"
       @click="$emit('more')"
     >
-      {{
-        mode === 'verify'
-          ? $t({ zh: '更多验证方式', en: 'More verification options' })
-          : $t({ zh: '更多登录方式', en: 'More sign-in options' })
-      }}
+      {{ $t({ zh: '更多登录方式', en: 'More sign-in options' }) }}
       <UIIcon type="arrowRightSmall" />
     </button>
   </div>

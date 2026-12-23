@@ -28,7 +28,7 @@ const signInMessage = computed(() => {
 </script>
 
 <template>
-  <AccountButton sign-in :primary="primary" :disabled="disabled" @click="$emit('click')">
+  <AccountButton :primary="primary" :disabled="disabled" @click="$emit('click')">
     <img
       v-if="logo"
       :src="logo"

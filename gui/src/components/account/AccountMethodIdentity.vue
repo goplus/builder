@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 
 import user from '@/components/account/sign-in/password-section/user.svg'
 
+import AccountName from './AccountName.vue'
 import type { AccountMethod } from './account-method'
 
 const props = defineProps<{
@@ -13,7 +14,6 @@ const props = defineProps<{
   retained?: boolean
 }>()
 
-const failedAvatar = ref<string | null>(null)
 const provider = computed(() => (props.en && props.method.provider === '微信' ? 'WeChat' : props.method.provider))
 const status = computed(() => {
   if (!props.method.enabled) return props.en ? 'Disabled' : '已停用'
@@ -34,19 +34,12 @@ const dateLabel = computed(() => {
 <template>
   <div class="flex items-center gap-3 text-left text-text">
     <span class="flex size-10 flex-none items-center justify-center">
-      <img
-        v-if="method.avatar && method.avatar !== failedAvatar"
-        :src="method.avatar"
-        alt=""
-        class="size-8 rounded-full object-cover"
-        @error="failedAvatar = method.avatar"
-      />
-      <img v-else :src="icon || user" alt="" class="size-6 object-contain" />
+      <img :src="icon || user" alt="" class="size-6 object-contain" />
     </span>
     <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
       <div class="flex flex-wrap items-baseline gap-x-2">
         <span class="text-base text-title">{{ provider }}</span>
-        <span v-if="method.nickname" class="text-sm">{{ method.nickname }}</span>
+        <AccountName v-if="method.nickname" class="max-w-full text-sm" :text="method.nickname" />
         <span
           v-if="status != null"
           class="rounded-sm px-1.5 text-xs"

@@ -10,7 +10,6 @@ function mountProfile(suggestedName: string | null, avatarUrl: string | null = n
     props: {
       en: false,
       provider: 'GitHub',
-      icon: '',
       suggestedUsername: 'Ada_1',
       suggestedName,
       avatarUrl,

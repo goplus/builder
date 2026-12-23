@@ -19,10 +19,10 @@ defineEmits<{ continue: []; switchAccount: [] }>()
     </div>
   </div>
   <div class="flex flex-col gap-3">
-    <AccountButton sign-in primary :disabled="switching" @click="$emit('continue')">
+    <AccountButton primary :disabled="switching" @click="$emit('continue')">
       {{ $t({ en: 'Continue to XBuilder', zh: '继续登录 XBuilder' }) }}
     </AccountButton>
-    <AccountButton sign-in :disabled="switching" @click="$emit('switchAccount')">
+    <AccountButton :disabled="switching" @click="$emit('switchAccount')">
       {{
         signOutOnSwitch
           ? $t({ en: 'Sign out and switch accounts', zh: '退出并切换账号' })

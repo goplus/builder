@@ -11,6 +11,7 @@ import AccountLayout from '@/components/account/sign-in/AccountLayout.vue'
 import CurrentAccount from '@/components/account/sign-in/CurrentAccount.vue'
 import MethodOptions from '@/components/account/sign-in/MethodOptions.vue'
 import SignInMethods from '@/components/account/sign-in/SignInMethods.vue'
+import passwordIcon from '@/components/account/sign-in/password-section/user.svg'
 import PasswordForm from '@/components/account/sign-in/password-section/PasswordForm.vue'
 import { providerIcons, signInProviders } from '@/components/account/sign-in/provider-button/provider'
 import logo from '@/components/account/sign-in/logo.svg'
@@ -18,6 +19,7 @@ import { UIIcon, UILoading, UISelect, UISelectOption } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { spacingTextZh } from '@/utils/utils'
 
+import { savePreviewUser } from '../preview-user'
 import { firstStep, initialState, sceneKeys, scenes, type Scene, type Step } from './account-preview'
 import { identity, previewProviders } from './account-fixtures'
 import AccountChoice from './AccountChoice.vue'
@@ -37,6 +39,10 @@ const projectPath =
     : null
 const launchedFromBuilder = fromHome || projectPath != null
 function returnToBuilder() {
+  if (page.value === 'done') {
+    const { displayName, avatar } = account.value
+    savePreviewUser({ displayName, avatar, lang: i18n.lang.value })
+  }
   location.replace(projectPath ?? '/')
 }
 const domestic = params.get('region') !== 'global'
@@ -56,7 +62,7 @@ const state = ref<ReturnType<typeof initialState>>(
   snapshot?.state ?? initialState(sceneKeys.includes(initial) ? initial : 'login')
 )
 i18n.setLang(snapshot?.lang ?? (params.get('lang') === 'en' ? 'en' : 'zh'))
-// A return to the project unloads the preview. Carry only a method ID into the next visit in this tab.
+// Remember the last successful method independently of the simulated community profile.
 if (launchedFromBuilder) {
   const key = 'xbuilder-account-preview-last-method'
   try {
@@ -79,27 +85,12 @@ if (launchedFromBuilder) {
 }
 const page = computed(() => state.value.step)
 const otherLogin = computed(() => page.value === 'login' && state.value.more)
-const otherMethods = computed(() => ['verify', 'add'].includes(page.value) && state.value.otherMethods)
+const otherMethods = computed(() => page.value === 'add' && state.value.otherMethods)
 const reviewScene = computed(() => {
   if (otherLogin.value) return 'other'
   const scene = state.value.scene
   return firstStep(scene) === page.value ? scene : page.value
 })
-watch(
-  [state, i18n.lang],
-  ([data, lang]) => {
-    const url = new URL(location.href)
-    if (reviewScene.value === 'login') url.searchParams.delete('scene')
-    else url.searchParams.set('scene', reviewScene.value)
-    if (lang === 'en' || url.searchParams.has('lang')) url.searchParams.set('lang', lang)
-    history.replaceState(
-      { ...history.state, accountPreview: { state: JSON.parse(JSON.stringify(data)), lang } },
-      '',
-      url.protocol === 'file:' ? null : url
-    )
-  },
-  { deep: true, immediate: true }
-)
 const account = computed(() => state.value.accounts[Math.max(0, state.value.active)])
 const target = computed(() => state.value.accounts[state.value.target])
 const candidate = computed(() => state.value.accounts[state.value.candidate])
@@ -110,19 +101,15 @@ const identityLabel = computed(() => {
 })
 const canReselect = computed(() => state.value.purpose === 'login')
 const verificationHint = computed(() => {
-  if (!target.value)
-    return t('选择上次登录的方式，找到以前的作品。', 'Choose how you signed in last time to find your projects.')
+  if (!target.value) return null
   const username = '@' + target.value.username
   const name = identityLabel.value
   if (state.value.purpose === 'remove')
     return t(
-      '请先验证 ' + username + '，再移除「' + name + '」。',
+      '请先验证 ' + username + '，再移除“' + name + '”。',
       'Verify ' + username + ' before removing ' + name + '.'
     )
-  return t(
-    '请先验证 ' + username + '，再添加「' + name + '」。',
-    'Verify ' + username + ' before linking ' + name + '.'
-  )
+  return t('请先验证 ' + username + '，再添加“' + name + '”。', 'Verify ' + username + ' before linking ' + name + '.')
 })
 const managing = computed(() => state.value.purpose !== 'login')
 const appName = 'XBuilder'
@@ -161,16 +148,16 @@ const permissions = computed(() => {
     list.push({ label: t('修改你的昵称和头像', 'Change your name and picture'), added: grantMode.value === 'expanded' })
   return list
 })
+const createdPaused = computed(() => page.value === 'cancelled' && state.value.notice === 'created')
+const lastProvider = computed(() => previewProviders.find((p) => p.name === state.value.lastMethod))
 const title = computed(() => {
-  if (otherMethods.value)
-    return page.value === 'verify'
-      ? t('其他验证方式', 'Other ways to verify')
-      : t('其他登录方式', 'Other sign-in options')
+  if (createdPaused.value) return t('账号已创建', 'Account created')
+  if (otherMethods.value) return t('其他登录方式', 'Other sign-in options')
   if (page.value === 'verify' && target.value) return t('验证账号', 'Verify your account')
   if (page.value === 'link')
     return t(
-      spacingTextZh('以后也用' + label(pending.value.provider) + '登录？'),
-      'Sign in with ' + label(pending.value.provider) + ' too?'
+      spacingTextZh('要添加' + label(pending.value.provider) + '登录方式吗？'),
+      'Add ' + label(pending.value.provider) + ' as a sign-in method?'
     )
   return scenes[page.value][en.value ? 1 : 0]
 })
@@ -180,22 +167,29 @@ const notice = computed(() => {
     case 'created':
       return t('账号已创建。', 'Account created.')
     case 'linked':
-      return t(spacingTextZh(provider + '已绑定。'), provider + ' linked.')
+      return t(spacingTextZh('已添加' + provider + '登录方式。'), provider + ' sign-in added.')
     case 'removed':
-      return t('已移除「' + identityLabel.value + '」。', identityLabel.value + ' removed.')
+      return t('已移除“' + identityLabel.value + '”。', identityLabel.value + ' removed.')
     case 'already':
-      return t(spacingTextZh('这个' + provider + '账号已绑定。'), 'This ' + provider + ' account is already linked.')
+      return t(spacingTextZh('这个' + provider + '账号已添加。'), 'This ' + provider + ' account is already linked.')
     default:
       return null
   }
 })
 const consentNotice = computed(() => {
+  if (state.value.notice === 'same') {
+    const method = label(state.value.verifiedWith)
+    return t(
+      spacingTextZh('用' + method + '登录的也是') + ' ' + account.value.displayName + '。',
+      method + ' also signs you in as ' + account.value.displayName + '.'
+    )
+  }
   if (state.value.notice === 'created')
     return t('账号已创建，取消登录也不会删除账号。', 'Your new account will stay even if you cancel sign-in.')
   if (state.value.notice === 'linked') {
     const provider = label(pending.value.provider)
     return t(
-      spacingTextZh('已添加' + provider) + '，取消登录也会保留。',
+      spacingTextZh('已添加' + provider + '登录方式，取消登录也会保留。'),
       'You can still sign in with ' + provider + ' if you cancel.'
     )
   }
@@ -211,8 +205,10 @@ const error = computed(() => {
         : t('用户名或密码有误，请重试。', 'Incorrect username or password. Try again.')
     case 'occupied':
       return t(
-        spacingTextZh('这个' + label(pending.value.provider) + '账号已绑定其他账号，请换一个。'),
-        'This ' + label(pending.value.provider) + ' account is linked elsewhere. Try another one.'
+        spacingTextZh('这个' + label(pending.value.provider) + '账号已关联其他 XBuilder 账号。请换个账号或登录方式。'),
+        'This ' +
+          label(pending.value.provider) +
+          ' account is linked to another XBuilder account. Try a different account or sign-in method.'
       )
     case 'interrupted':
       return t('已取消验证。你可以重试或选择其他方式。', 'Verification canceled. Try again or choose another method.')
@@ -233,8 +229,9 @@ const back = computed<Step | null>(() => {
       return 'choose'
     case 'verify':
       return state.value.purpose === 'add' ? 'add' : managing.value ? 'manage' : 'choose'
-    case 'proof':
     case 'link':
+      return state.value.recovered ? 'done' : 'verify'
+    case 'proof':
     case 'remove':
       return 'verify'
     case 'add':
@@ -244,6 +241,7 @@ const back = computed<Step | null>(() => {
   }
 })
 const cancelLabel = computed(() => {
+  if (page.value === 'link' && state.value.recovered) return null
   if (managing.value) {
     if (back.value === 'manage' && !otherMethods.value) return null
     return t('取消操作', 'Cancel')
@@ -268,6 +266,52 @@ const cancelLabel = computed(() => {
   return null
 })
 
+// Only reversible steps belong to the browser's Back stack. New scenarios and completed
+// actions start a fresh trail so going back cannot undo a link, removal or sign-out.
+let trail = snapshot?.trail ?? Date.now()
+let depth = snapshot?.depth ?? 0
+let restoring = false
+const screen = computed(() => (otherMethods.value ? 'otherMethods' : reviewScene.value))
+watch(
+  [state, i18n.lang, screen],
+  ([data, lang, current], [, , previous]) => {
+    const url = new URL(location.href)
+    if (reviewScene.value === 'login') url.searchParams.delete('scene')
+    else url.searchParams.set('scene', reviewScene.value)
+    if (lang === 'en' || url.searchParams.has('lang')) url.searchParams.set('lang', lang)
+    const changed = previous != null && current !== previous && !restoring
+    const push = changed && (otherLogin.value || otherMethods.value || back.value != null)
+    if (push) depth++
+    else if (changed) {
+      trail++
+      depth = 0
+    }
+    restoring = false
+    const accountPreview = { state: JSON.parse(JSON.stringify(data)), lang, depth, trail }
+    const entry = { ...history.state, accountPreview }
+    const href = onlinePreview ? url : null
+    if (push) history.pushState(entry, '', href)
+    else history.replaceState(entry, '', href)
+  },
+  { deep: true, immediate: true }
+)
+function restoreStep(event: PopStateEvent) {
+  const saved = event.state?.accountPreview
+  if (!saved) return
+  stopPreview()
+  if (saved.trail !== trail) {
+    // Keep the current result on refresh even if this tab has no earlier document.
+    state.value = { ...state.value }
+    history.go(-saved.depth - 1)
+    return
+  }
+  restoring = true
+  depth = saved.depth
+  state.value = saved.state
+}
+window.addEventListener('popstate', restoreStep)
+onBeforeUnmount(() => window.removeEventListener('popstate', restoreStep))
+
 const authenticating = ref<string | null>(null)
 let previewTimer: number | null = null
 function stopPreview() {
@@ -278,12 +322,16 @@ function stopPreview() {
 onBeforeUnmount(stopPreview)
 function start(scene: Scene) {
   stopPreview()
+  trail++
+  depth = 0
+  restoring = true
   state.value = initialState(scene)
 }
 function go(step: Step) {
   stopPreview()
   const s = state.value
   if (!(step === 'proof' || (step === 'verify' && s.step === 'proof'))) s.otherMethods = false
+  if (!['consent', 'done', 'link'].includes(step)) s.recovered = false
   s.step = step
   s.issue = null
   if (step === 'login' || step === 'manage' || step === 'current') {
@@ -302,33 +350,38 @@ function showOtherMethods() {
 function goBack() {
   if (authenticating.value) {
     stopPreview()
+    if (page.value !== 'add') return
+  }
+  if (page.value === 'link' && canReselect.value && !state.value.recovered) {
+    retryVerification()
     return
   }
+  if (depth > 0) {
+    history.back()
+    return
+  }
+  // A direct scene link has no previous entry. Replace it instead of pushing a reverse path.
+  restoring = true
   if (otherLogin.value) state.value.more = false
   else if (otherMethods.value) {
     state.value.otherMethods = false
     state.value.issue = null
-  } else if (page.value === 'link' && canReselect.value) retryVerification()
-  else if (back.value) go(back.value)
+  } else if (back.value) go(back.value)
 }
 
 function retryVerification() {
+  if (page.value === 'consent') state.value.active = -1
   if (canReselect.value) state.value.target = -1
   state.value.otherMethods = false
   go('verify')
 }
 
 function cancel() {
-  if (!managing.value && launchedFromBuilder) {
-    returnToBuilder()
-    return
-  }
   go(managing.value ? 'manage' : 'cancelled')
 }
 
 function finishSignIn() {
-  if (launchedFromBuilder) returnToBuilder()
-  else go('done')
+  go('done')
 }
 
 function signIn(index: number, provider?: string) {
@@ -352,17 +405,29 @@ function bindCurrent() {
   go('verify')
 }
 function logout() {
+  savePreviewUser(null)
   state.value.active = -1
   state.value.lastMethod = ''
+  useAnother()
+}
+function restartLogin() {
+  state.value.active = -1
   useAnother()
 }
 function useAnother() {
   state.value.more = false
   go('login')
 }
+function addStatus(provider: string) {
+  if (page.value !== 'add') return null
+  const count = account.value.methods.filter((m) => m.provider === provider).length
+  if (!count) return null
+  return provider === 'GitHub' && count === 1 ? 'another' : 'linked'
+}
 function chooseProvider(provider: string) {
   if (authenticating.value) return
   state.value.issue = null
+  state.value.notice = null
   authenticating.value = provider
   // A local fixture stands in for the provider round trip. Never open a live provider from /design.
   previewTimer = window.setTimeout(() => {
@@ -379,7 +444,7 @@ function returned(provider: string) {
       s.issue = 'verification'
       return
     }
-    verified(index)
+    verified(index, provider)
     return
   }
   if (page.value === 'add') {
@@ -389,9 +454,8 @@ function returned(provider: string) {
       s.issue = 'occupied'
       return
     }
-    if (existing.length && (provider !== 'GitHub' || existing.length >= 2)) {
+    if (addStatus(provider) === 'linked') {
       s.pending = existing[0]
-      go('manage')
       s.notice = 'already'
       return
     }
@@ -404,15 +468,26 @@ function returned(provider: string) {
   if (owner < 0) {
     s.pending = identity(provider, provider, 'Rowan', '2026-12-19')
     go('choose')
-  } else if (s.active >= 0 && owner !== s.active) {
-    s.candidate = owner
-    s.pending = s.accounts[owner].methods.find((m) => m.provider === provider)!
-    go('switch')
-  } else signIn(owner, provider)
+  } else selectAccount(owner, provider)
 }
-function verified(index: number) {
+function selectAccount(owner: number, provider: string) {
+  const s = state.value
+  s.verifiedWith = provider
+  if (s.active >= 0 && owner !== s.active) {
+    s.candidate = owner
+    go('switch')
+  } else {
+    if (owner === s.active && provider !== 'password') s.notice = 'same'
+    signIn(owner, provider)
+  }
+}
+function verified(index: number, method: string) {
+  state.value.verifiedWith = method
   state.value.target = index
-  go(state.value.purpose === 'remove' ? 'remove' : 'link')
+  if (canReselect.value) {
+    state.value.recovered = true
+    signIn(index, method)
+  } else go(state.value.purpose === 'remove' ? 'remove' : 'link')
 }
 function submitPassword({ username, password }: PasswordSignInPayload) {
   const index = state.value.accounts.findIndex((a) => a.username.toLowerCase() === username.toLowerCase())
@@ -420,8 +495,8 @@ function submitPassword({ username, password }: PasswordSignInPayload) {
     state.value.issue = 'password'
     return
   }
-  if (page.value === 'proof') verified(index)
-  else signIn(index, 'password')
+  if (page.value === 'proof') verified(index, 'password')
+  else selectAccount(index, 'password')
 }
 function create(username: string, displayName: string, custom: boolean) {
   const index =
@@ -443,7 +518,10 @@ function add() {
 function link() {
   if (page.value !== 'link' || !target.value) return
   target.value.methods.push(pending.value)
-  if (managing.value) go('manage')
+  if (state.value.recovered) {
+    state.value.recovered = false
+    go('done')
+  } else if (managing.value) go('manage')
   else signIn(state.value.target, pending.value.provider)
   state.value.notice = 'linked'
 }
@@ -468,11 +546,12 @@ function remove() {
 
 <template>
   <AccountLayout
-    :step="authenticating ? 'redirect' : otherLogin ? 'other' : otherMethods ? 'otherMethods' : page"
+    :step="authenticating && page !== 'add' ? 'redirect' : otherLogin ? 'other' : otherMethods ? 'otherMethods' : page"
+    :hide-illustration="page !== 'login' || otherLogin || !!authenticating"
     :management="page === 'manage' || managing"
     :back="!!authenticating || (!otherLogin && !otherMethods && back != null)"
     :back-label="
-      page === 'link' && canReselect && !authenticating
+      page === 'link' && canReselect && !state.recovered && !authenticating
         ? t('换一个 XBuilder 账号', 'Choose another XBuilder account')
         : undefined
     "
@@ -480,7 +559,11 @@ function remove() {
     @back="goBack"
     @cancel="cancel"
   >
-    <div v-if="authenticating" class="flex min-h-45 flex-col items-center justify-center gap-5" role="status">
+    <div
+      v-if="authenticating && page !== 'add'"
+      class="flex min-h-45 flex-col items-center justify-center gap-5"
+      role="status"
+    >
       <UILoading />
       <p>
         {{
@@ -510,15 +593,26 @@ function remove() {
       <PasswordForm
         :is-submitting="false"
         :retry-after="null"
-        :verify="page === 'proof'"
+        :verify="page === 'proof' && !!target"
         :target-username="page === 'proof' ? target?.username ?? null : null"
         @submit="submitPassword"
-      />
+        @edit="state.issue = null"
+      >
+        <template #feedback>
+          <p v-if="error" class="text-center text-balance text-danger-600" role="alert">{{ error }}</p>
+          <p v-if="page === 'password' && lastProvider" class="text-center text-sm">
+            {{
+              t(
+                spacingTextZh('上次使用' + label(lastProvider.displayName) + '登录'),
+                'Last used: ' + label(lastProvider.displayName)
+              )
+            }}
+          </p>
+        </template>
+      </PasswordForm>
       <div v-if="error" class="flex flex-col gap-3">
-        <p class="text-center text-balance text-danger-600" role="alert">{{ error }}</p>
         <AccountButton
           v-if="page !== 'proof' || providers.length"
-          :sign-in="page === 'password'"
           @click="page === 'proof' ? retryVerification() : useAnother()"
         >
           {{
@@ -542,17 +636,26 @@ function remove() {
       allow-switch
       @approve="approve"
       @decline="go(grantMode !== 'expanded' ? 'cancelled' : 'denied')"
-      @switch-account="useAnother"
+      @switch-account="state.recovered ? retryVerification() : useAnother()"
     />
     <template v-else>
       <UIIcon v-if="page === 'done'" type="success" class="size-16 self-center text-success-main" />
       <div class="text-center">
         <h1 class="m-0 text-2xl">{{ title }}</h1>
-        <p v-if="page === 'verify'" class="mt-2 text-balance">{{ verificationHint }}</p>
+        <p v-if="page === 'create'" class="mt-2 flex items-center justify-center gap-2">
+          <img :src="icons[pending.provider]" class="size-5 shrink-0" alt="" />
+          {{
+            t(
+              spacingTextZh('创建后可用' + label(pending.provider) + '登录。'),
+              'You can sign in with ' + label(pending.provider) + '.'
+            )
+          }}
+        </p>
+        <p v-else-if="page === 'verify' && verificationHint" class="mt-2 text-balance">{{ verificationHint }}</p>
         <p v-else-if="page === 'choose'" class="mt-2 text-balance">
           {{
             t(
-              '「' + identityLabel + '」还没绑定 XBuilder 账号。',
+              '“' + identityLabel + '”还没有关联 XBuilder 账号。',
               identityLabel + ' isn’t linked to an XBuilder account yet.'
             )
           }}
@@ -567,22 +670,50 @@ function remove() {
         {{ notice }}
       </p>
       <p v-if="error" role="alert" class="text-center text-balance text-danger-600">{{ error }}</p>
+      <p v-else-if="page === 'add' && notice" role="status" class="text-center text-balance">{{ notice }}</p>
       <MethodOptions
         v-if="page === 'add' || page === 'verify'"
         :providers="providers"
         :secondary="otherMethods"
         :mode="page"
+        :disabled="!!authenticating"
         @more="showOtherMethods"
         @back="goBack"
       >
         <template #default="{ provider }">
-          <AccountButton @click="chooseProvider(provider.displayName)">
-            <img :src="icons[provider.displayName]" class="size-5 shrink-0" alt="" />{{ label(provider.displayName) }}
+          <AccountButton
+            :disabled="!!authenticating || addStatus(provider.displayName) === 'linked'"
+            class="disabled:cursor-default"
+            @click="chooseProvider(provider.displayName)"
+          >
+            <template v-if="authenticating === provider.displayName">
+              <UIIcon type="loading" class="size-6 shrink-0" aria-hidden="true" />
+              <span role="status">{{
+                t(spacingTextZh('正在验证' + label(authenticating) + '…'), 'Verifying ' + label(authenticating) + '…')
+              }}</span>
+            </template>
+            <template v-else>
+              <img :src="icons[provider.displayName]" class="size-6 shrink-0" alt="" />
+              {{
+                addStatus(provider.displayName) === 'another'
+                  ? t('添加另一个 GitHub 账号', 'Add another GitHub account')
+                  : label(provider.displayName)
+              }}
+              <span v-if="addStatus(provider.displayName) === 'linked'" class="text-sm text-grey-900">{{
+                t('已添加', 'Added')
+              }}</span>
+            </template>
           </AccountButton>
         </template>
         <template v-if="page === 'verify'" #password>
           <AccountButton :primary="!providers.length" @click="go('proof')">
-            {{ t('密码验证', 'Verify with a password') }}
+            <img
+              :src="passwordIcon"
+              alt=""
+              class="size-6 shrink-0"
+              :class="{ 'brightness-0 invert': !providers.length }"
+            />
+            {{ target ? t('密码验证', 'Verify with a password') : t('使用密码登录', 'Sign in with a password') }}
           </AccountButton>
         </template>
       </MethodOptions>
@@ -591,21 +722,28 @@ function remove() {
         :page="page"
         :en="en"
         :signed-in="state.active >= 0"
-        :managing="managing"
+        :verified-with="managing || state.recovered ? '' : label(state.verifiedWith)"
         :account="account"
         :accounts="state.accounts"
         :candidate="candidate"
         :target="target"
         :pending="pending"
-        :provider="label(pending.provider)"
+        :provider="
+          page === 'switch' && state.verifiedWith
+            ? state.verifiedWith === 'password'
+              ? t('密码', 'Password')
+              : label(state.verifiedWith)
+            : label(pending.provider)
+        "
         :icon="icons[pending.provider]"
         @bind-current="bindCurrent"
         @verify="go('verify')"
         @register="go('create')"
         @create="create"
         @link="link"
+        @skip-link="signIn(state.target, state.verifiedWith)"
         @keep="signIn(state.active)"
-        @switch-account="signIn(state.candidate, pending.provider)"
+        @switch-account="signIn(state.candidate, state.verifiedWith || pending.provider)"
       />
       <AccountMethods
         v-else-if="page === 'manage'"
@@ -638,7 +776,7 @@ function remove() {
         <p class="text-center text-balance">
           {{
             t(
-              '请重新验证 @' + target?.username + '，再继续绑定。',
+              '请重新验证 @' + target?.username + '，再添加登录方式。',
               'Verify @' + target?.username + ' again to finish linking.'
             )
           }}
@@ -658,32 +796,54 @@ function remove() {
         </AccountButton>
       </template>
       <template v-else>
-        <div v-if="page === 'done'" class="text-center">
-          <p class="text-xl">{{ account.displayName }}</p>
-          <p class="text-sm">@{{ account.username }}</p>
-        </div>
-        <p v-else class="text-center">
+        <dl v-if="page === 'done'" class="m-0 flex flex-wrap justify-center gap-x-5 gap-y-2">
+          <div class="flex min-w-0 items-baseline gap-2">
+            <dt class="shrink-0 text-sm">{{ t('昵称', 'Display name') }}</dt>
+            <dd class="m-0 min-w-0 wrap-anywhere text-title">{{ account.displayName }}</dd>
+          </div>
+          <div class="flex min-w-0 items-baseline gap-2">
+            <dt class="shrink-0 text-sm">{{ t('用户名', 'Username') }}</dt>
+            <dd class="m-0 min-w-0 wrap-anywhere text-title">@{{ account.username }}</dd>
+          </div>
+        </dl>
+        <p v-else-if="createdPaused" class="text-center text-balance">
+          {{
+            t(
+              '这次没有登录 XBuilder。' + spacingTextZh('下次可以用' + label(pending.provider) + '登录。'),
+              'You haven’t signed in to XBuilder. Next time, use ' + label(pending.provider) + '.'
+            )
+          }}
+        </p>
+        <p v-else class="text-center text-balance">
           {{
             grantMode === 'covered' || grantMode === 'expanded'
               ? t(
                   '这次没有登录 ' + appName + '，原来的权限仍然有效。',
                   'You didn’t sign in to ' + appName + '. Existing permissions are unchanged.'
                 )
-              : t(
-                  '这次没有登录 ' + appName + '，也没有授予新权限。',
-                  'You didn’t sign in to ' + appName + ' or grant new permissions.'
-                )
+              : t('这次没有登录 ' + appName + '。', 'You didn’t sign in to ' + appName + ' or grant new permissions.')
           }}
         </p>
-        <p v-if="notice && page !== 'done'" class="text-center" role="status">{{ notice }}</p>
+        <p v-if="notice && !createdPaused && state.notice === 'linked'" class="text-center" role="status">
+          {{ notice }}
+        </p>
         <div class="flex flex-col gap-5">
-          <AccountButton v-if="onlinePreview" primary @click="returnToBuilder">
+          <AccountButton v-if="createdPaused" primary @click="go('consent')">{{
+            t('继续登录', 'Continue sign-in')
+          }}</AccountButton>
+          <AccountButton v-if="onlinePreview" :primary="!createdPaused" @click="returnToBuilder">
             {{ projectPath ? t('返回作品', 'Back to project') : t('返回 XBuilder', 'Return to XBuilder') }}
           </AccountButton>
-          <AccountButton v-if="page !== 'done'" @click="useAnother">
+          <AccountButton v-if="page !== 'done' && !createdPaused" @click="restartLogin">
             {{ t('重新登录', 'Try signing in again') }}
           </AccountButton>
-          <AccountButton v-else-if="state.active >= 0" @click="go('manage')">
+          <AccountButton v-if="page === 'done' && state.recovered" @click="go('link')">{{
+            t(
+              spacingTextZh('添加' + label(pending.provider) + '登录方式'),
+              'Add ' + label(pending.provider) + ' sign-in'
+            )
+          }}</AccountButton>
+          <AccountButton v-if="page === 'done' && state.active >= 0" @click="go('manage')">
             {{ t('管理登录方式', 'Manage sign-in methods') }}
           </AccountButton>
         </div>
@@ -696,7 +856,7 @@ function remove() {
           >{{ t('设计评审', 'Design review') }}
           <UISelect
             :key="String(en)"
-            class="w-52"
+            class="w-40 tablet:w-52"
             :value="reviewScene"
             @update:value="(value) => value && start(value as Scene)"
           >

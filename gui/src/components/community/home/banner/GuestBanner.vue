@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useGuestSignIn } from '@/apps/xbuilder/guest-sign-in'
+import { previewUser, useGuestSignIn } from '@/apps/xbuilder/guest-sign-in'
 import { UIButton, UICard } from '@/components/ui'
 import bgImg from './bg.png'
 
@@ -7,7 +7,7 @@ const handleJoin = useGuestSignIn()
 </script>
 
 <template>
-  <UICard class="p-3">
+  <UICard v-if="!previewUser" class="p-3">
     <div
       class="relative rounded-md bg-[#f0faff] bg-no-repeat px-13 pt-12 pb-12.5 text-[#073156]"
       :style="{

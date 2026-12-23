@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
-import { spacingTextZh } from '@/utils/utils'
 import { userDisplayNameMaxLength, usernameMaxLength } from '@/apis/user'
 import { UIButton, UIForm, UIFormItem, UIRadio, UIRadioGroup, UITextInput, useForm } from '@/components/ui'
 import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
@@ -10,7 +9,6 @@ import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 const props = defineProps<{
   en: boolean
   provider: string
-  icon: string
   suggestedUsername: string
   suggestedName: string | null
   avatarUrl: string | null
@@ -22,7 +20,9 @@ function checkUsername(input: string) {
   const value = input.trim()
   if (!value) return props.en ? 'Enter a username.' : '请输入用户名。'
   if (!/^[\w-]+$/.test(value)) {
-    return props.en ? 'Try a username like panda_123.' : '试试 panda_123 这样的用户名。'
+    return props.en
+      ? 'Use only English letters, numbers, underscores and hyphens.'
+      : '用户名只能用英文字母、数字、下划线和短横线。'
   }
   if (value.length > usernameMaxLength) {
     return props.en ? `Use up to ${usernameMaxLength} characters.` : `用户名不能超过 ${usernameMaxLength} 个字符。`
@@ -53,9 +53,21 @@ const form = useForm({
   name: [followUsername ? props.suggestedUsername : name, checkName]
 })
 
+const suggestion = computed(() => {
+  const value = form.value.username.trim().toLowerCase()
+  if (!form.validated.username?.hasError || !props.usernameTaken(value)) return null
+  const base = value.slice(0, usernameMaxLength - 6)
+  for (let i = 1; i <= 100; i++) {
+    const candidate = base + '_' + i
+    if (!checkUsername(candidate)) return candidate
+  }
+  return null
+})
+
 function updateUsername(value: string) {
   form.value.username = value
   if (followUsername) form.value.name = value.trim()
+  if (form.validated.username?.hasError) void form.validateWithPath('username')
 }
 
 function updateName(value: string) {
@@ -106,21 +118,15 @@ function create() {
 </script>
 
 <template>
-  <UIForm :form="form" class="flex flex-col gap-3 text-base text-title" @submit="create">
-    <p class="flex items-center gap-2 text-text">
-      <img v-if="icon" class="size-5 shrink-0" :src="icon" alt="" />
-      <span class="wrap-anywhere">{{
-        en ? `You can sign in with ${provider}.` : spacingTextZh(`创建后可用${provider}登录。`)
-      }}</span>
-    </p>
+  <UIForm :form="form" class="flex flex-col gap-3 text-base text-title tablet:gap-6" @submit="create">
     <UIFormItem v-if="previewUrl && preview !== 'failed'" :label="en ? 'Profile picture' : '头像'">
-      <UIRadioGroup v-model:value="avatar" class="flex-wrap gap-x-5 gap-y-2">
+      <UIRadioGroup v-model:value="avatar" class="flex-wrap gap-x-3 gap-y-2 tablet:gap-x-5">
         <UIRadio value="provider" class="max-w-full wrap-anywhere">
-          <span class="flex items-center gap-2">
+          <span class="flex items-center gap-1 tablet:gap-2">
             <img
               :key="previewUrl"
               :src="previewUrl"
-              class="size-10 shrink-0 rounded-full bg-grey-300 object-cover"
+              class="size-8 shrink-0 tablet:size-10 rounded-full bg-grey-300 object-cover"
               alt=""
               @load="preview = 'ready'"
               @error="previewFailed"
@@ -129,15 +135,15 @@ function create() {
           </span>
         </UIRadio>
         <UIRadio value="default">
-          <span class="flex items-center gap-2">
-            <AccountAvatar class="size-10" />
-            {{ en ? 'Default' : '默认头像' }}
+          <span class="flex items-center gap-1 tablet:gap-2">
+            <AccountAvatar class="size-8 tablet:size-10" />
+            {{ en ? 'Default' : '默认' }}
           </span>
         </UIRadio>
       </UIRadioGroup>
     </UIFormItem>
     <div v-else class="flex items-center gap-2 text-text">
-      <AccountAvatar class="size-10" />
+      <AccountAvatar class="size-8 tablet:size-10" />
       <template v-if="preview === 'failed'">
         <span role="status">{{
           en ? 'Preview failed. Using the default picture.' : '头像预览失败，已使用默认头像。'
@@ -148,21 +154,20 @@ function create() {
       </template>
       <span v-else>{{ en ? 'Default profile picture' : '默认头像' }}</span>
     </div>
-    <UIFormItem path="name" :label="en ? 'Display name' : '昵称'" class="mt-0!">
+    <UIFormItem path="name" :label="en ? 'Name on your projects' : '作品上的昵称'" class="mt-0!">
       <UITextInput
         :value="form.value.name"
         :maxlength="userDisplayNameMaxLength"
         size="large"
         @update:value="updateName"
       />
-      <template #tip>{{ en ? 'This name appears on your projects.' : '作品上会显示这个名字。' }}</template>
     </UIFormItem>
-    <div v-if="!editingUsername" class="flex items-center justify-between gap-2 text-text">
+    <div v-if="!editingUsername" class="flex items-center justify-between gap-2 text-sm text-grey-900">
       <span class="min-w-0 wrap-anywhere">{{ en ? 'Username' : '用户名' }} @{{ form.value.username }}</span>
       <UIButton
         type="neutral"
         size="small"
-        class="shrink-0"
+        class="min-h-10 shrink-0 tablet:min-h-0"
         :aria-label="en ? 'Edit username' : '修改用户名'"
         @click="editingUsername = true"
         >{{ en ? 'Edit' : '修改' }}</UIButton
@@ -178,11 +183,23 @@ function create() {
       >
         <template #prefix>@</template>
       </UITextInput>
-      <template #tip>{{ en ? 'Use letters, numbers, _ or -.' : '可用英文字母、数字、_ 和 -。' }}</template>
+      <template #tip>
+        <button
+          v-if="suggestion"
+          type="button"
+          class="link-boring min-h-8 cursor-pointer border-none bg-transparent p-0 text-sm wrap-anywhere underline underline-offset-4 not-hover:not-active:text-primary-700"
+          @click="updateUsername(suggestion)"
+        >
+          {{ en ? 'Use @' : '使用 @' }}{{ suggestion }}
+        </button>
+        <span v-else-if="!form.validated.username?.hasError">{{
+          en ? 'Use this name to sign in with a password.' : '用密码登录时需要这个用户名。'
+        }}</span>
+      </template>
     </UIFormItem>
     <AccountButton
       primary
-      class="mt-2"
+      class="mt-1 tablet:mt-2"
       html-type="submit"
       :disabled="waitingForAvatar || !form.value.username.trim() || !form.value.name.trim()"
     >

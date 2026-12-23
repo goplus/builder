@@ -45,7 +45,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
       </SignInProvider>
     </template>
     <template #password>
-      <AccountButton sign-in :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
+      <AccountButton :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
         <img :src="user" alt="" class="size-6 shrink-0" :class="{ 'brightness-0 invert': options.length === 0 }" />
         <span>{{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}</span>
         <span

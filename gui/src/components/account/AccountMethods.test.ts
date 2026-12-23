@@ -44,21 +44,19 @@ describe('AccountMethods', () => {
     expect(disabled.text()).toContain('已停用')
     await disabled.get('button').trigger('click')
     expect(wrapper.emitted('remove')).toEqual([['b']])
-    expect(wrapper.text()).toContain('至少要保留')
+    expect(wrapper.text()).toContain('至少保留一种可用的第三方登录方式。')
     expect(wrapper.text()).not.toContain('添加登录方式')
     await wrapper.setProps({ en: true })
     expect(active.text()).toContain('WeChat')
     expect(disabled.text()).toContain('Disabled')
   })
 
-  it('uses the provider icon if the preview fails and never invents missing metadata', async () => {
+  it('uses the provider icon even with a profile picture and never invents missing metadata', async () => {
     const methods = [method('a', { nickname: 'A'.repeat(80), avatar: '/preview', boundAt: '' })]
     const wrapper = mount(AccountMethods, { props: { ...account, methods, en: true } })
     const row = wrapper.get('li')
     expect(row.text()).toContain('A'.repeat(80))
     expect(row.text()).toContain('Link date unavailable')
-    expect(row.get('img').attributes('src')).toBe('/preview')
-    await row.get('img').trigger('error')
     expect(row.get('img').attributes('src')).toBe(icons.GitHub)
   })
 

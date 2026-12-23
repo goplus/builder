@@ -3,10 +3,11 @@ import { computed } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
 import { spacingTextZh } from '@/utils/utils'
-import { UIButton } from '@/components/ui'
+import { UIButton, UIIcon } from '@/components/ui'
 import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 
 import { canRemove, type AccountMethod } from './account-method'
+import AccountName from './AccountName.vue'
 import AccountMethodIdentity from './AccountMethodIdentity.vue'
 
 const props = withDefaults(
@@ -31,10 +32,12 @@ const enabledCount = computed(() => props.methods.filter((method) => method.enab
     <div class="flex items-center gap-3 rounded-md bg-primary-100 p-3 tablet:p-4">
       <AccountAvatar :src="avatarUrl" class="size-10" />
       <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <div class="text-xl text-title">{{ name }}</div>
-        <div class="text-sm text-grey-900">@{{ username }}</div>
+        <AccountName class="text-xl text-title" :text="name" />
+        <AccountName class="text-sm text-grey-900" :text="'@' + username" />
       </div>
-      <UIButton type="neutral" class="flex-none" @click="emit('logout')">{{ en ? 'Sign out' : '退出登录' }}</UIButton>
+      <UIButton type="neutral" class="min-h-10 flex-none px-3 tablet:min-h-8 tablet:px-4" @click="emit('logout')">{{
+        en ? 'Sign out' : '退出登录'
+      }}</UIButton>
     </div>
 
     <p v-if="!methods.length" class="m-0 text-center text-base">
@@ -50,7 +53,7 @@ const enabledCount = computed(() => props.methods.filter((method) => method.enab
           <AccountMethodIdentity v-slot="{ label }" :method="method" :en="en" :icon="icons[method.provider]">
             <UIButton
               type="neutral"
-              class="flex-none"
+              class="min-h-10 flex-none px-3 tablet:min-h-8 tablet:px-4"
               :disabled="!canRemove(methods, method.id)"
               :aria-label="en ? 'Remove ' + label : spacingTextZh('移除' + label)"
               @click="emit('remove', method.id)"
@@ -63,11 +66,12 @@ const enabledCount = computed(() => props.methods.filter((method) => method.enab
         {{
           en
             ? 'You need to keep at least one active third-party sign-in method.'
-            : '至少要保留一种可用的第三方登录方式。'
+            : '请至少保留一种可用的第三方登录方式。'
         }}
       </p>
     </template>
-    <AccountButton v-if="canAdd" primary icon="plus" @click="emit('add')">
+    <AccountButton v-if="canAdd" primary @click="emit('add')">
+      <UIIcon type="plus" class="size-5 shrink-0" />
       <span :class="en ? '-translate-y-px' : 'translate-y-px'">{{ en ? 'Add a sign-in method' : '添加登录方式' }}</span>
     </AccountButton>
   </div>

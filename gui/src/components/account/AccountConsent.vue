@@ -53,7 +53,13 @@ const status = computed(() => {
         <p class="text-xl text-title">{{ name }}</p>
         <p class="text-sm text-grey-900">@{{ username }}</p>
       </div>
-      <UIButton v-if="allowSwitch" type="white" size="small" class="flex-none" @click="emit('switchAccount')">
+      <UIButton
+        v-if="allowSwitch"
+        type="white"
+        size="small"
+        class="min-h-10 flex-none tablet:min-h-8"
+        @click="emit('switchAccount')"
+      >
         {{ en ? 'Switch account' : '切换账号' }}
       </UIButton>
     </div>

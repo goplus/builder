@@ -7,9 +7,9 @@ export const scenes = {
   switch: ['选择 XBuilder 账号', 'Choose an XBuilder account'],
   choose: ['以前在这里做过作品吗？', 'Have you made projects here before?'],
   create: ['创建 XBuilder 账号', 'Create an XBuilder account'],
-  verify: ['找到你原来的账号', 'Find your existing account'],
+  verify: ['你以前是怎么登录的？', 'How did you sign in before?'],
   proof: ['使用密码验证', 'Verify with a password'],
-  link: ['确认绑定登录方式', 'Link this sign-in method?'],
+  link: ['确认添加登录方式', 'Link this sign-in method?'],
   manage: ['登录方式', 'Sign-in methods'],
   add: ['添加登录方式', 'Add a sign-in method'],
   remove: ['移除登录方式？', 'Remove this sign-in method?'],
@@ -64,7 +64,7 @@ export function firstStep(scene: Scene): Step {
 
 export function initialState(scene: Scene) {
   const { wechat, github, google, main, alex } = exampleAccounts()
-  if (['covered', 'expanded', 'done'].includes(scene)) main.grant = 'read'
+  if (['covered', 'expanded', 'done', 'link'].includes(scene)) main.grant = 'read'
   const step = firstStep(scene)
   if (step === 'remove' || ['already', 'multi', 'long'].includes(scene)) main.methods.push(github)
   if (scene === 'multi') main.methods.push(identity('GitHub', 'gh2', 'jia-dev', '2026-08-18'))
@@ -80,7 +80,8 @@ export function initialState(scene: Scene) {
     github.nickname = null
   }
   const adding = step === 'add' || scene === 'known'
-  const signedIn = adding || ['current', 'switch', 'manage', 'remove', 'consent', 'done', 'denied'].includes(step)
+  const signedIn =
+    adding || scene === 'link' || ['current', 'switch', 'manage', 'remove', 'consent', 'done', 'denied'].includes(step)
   return {
     scene,
     step,
@@ -91,7 +92,7 @@ export function initialState(scene: Scene) {
     pending: scene === 'occupied' || step === 'switch' ? google : github,
     selectedId: github.id,
     purpose: (adding ? 'add' : step === 'remove' ? 'remove' : 'login') as 'add' | 'remove' | 'login',
-    notice: (scene === 'already' ? 'already' : null) as 'already' | 'linked' | 'created' | 'removed' | null,
+    notice: (scene === 'already' ? 'already' : null) as 'already' | 'same' | 'linked' | 'created' | 'removed' | null,
     issue: (scene === 'occupied' || scene === 'interrupted' ? scene : null) as
       | 'occupied'
       | 'interrupted'
@@ -100,6 +101,8 @@ export function initialState(scene: Scene) {
       | null,
     lastMethod: '',
     signInMethod: '',
+    recovered: scene === 'link',
+    verifiedWith: step === 'link' ? '微信' : '',
     more: scene === 'other' || scene === 'password',
     otherMethods: false
   }

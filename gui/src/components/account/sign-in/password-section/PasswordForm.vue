@@ -18,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  edit: []
   submit: [payload: PasswordSignInPayload]
 }>()
 
@@ -65,13 +66,13 @@ function validateUsername(value: string) {
   const trimmedValue = value.trim()
   if (trimmedValue === '')
     return t({
-      en: 'Enter your username',
-      zh: '请输入用户名'
+      en: 'Enter your username.',
+      zh: '请输入用户名。'
     })
   if (/\s/.test(value))
     return t({
-      en: 'Username cannot contain spaces',
-      zh: '用户名不能包含空格'
+      en: 'Username cannot contain spaces.',
+      zh: '用户名不能包含空格。'
     })
   return ''
 }
@@ -79,8 +80,8 @@ function validateUsername(value: string) {
 function validatePassword(value: string) {
   if (value === '')
     return t({
-      en: 'Enter your password',
-      zh: '请输入密码'
+      en: 'Enter your password.',
+      zh: '请输入密码。'
     })
   return ''
 }
@@ -106,7 +107,7 @@ function handleSubmit() {
     </h1>
     <p v-if="targetUsername" class="mt-2 text-text">@{{ targetUsername }}</p>
   </div>
-  <UIForm :form="form" class="flex flex-col gap-4" @submit="handleSubmit">
+  <UIForm :form="form" class="flex flex-col gap-4" @input="emit('edit')" @submit="handleSubmit">
     <UIFormItem v-if="!targetUsername" path="username" :label="$t({ en: 'Username', zh: '用户名' })">
       <UITextInput v-model:value="form.value.username" size="large" />
     </UIFormItem>
@@ -128,7 +129,8 @@ function handleSubmit() {
         </template>
       </UITextInput>
     </UIFormItem>
-    <AccountButton :sign-in="!verify" primary html-type="submit" class="mt-1" :disabled="isSubmitDisabled">
+    <slot name="feedback" />
+    <AccountButton primary html-type="submit" class="mt-1" :disabled="isSubmitDisabled">
       <UIIcon v-if="isSubmitting" type="loading" class="shrink-0" :class="verify ? 'size-5' : 'size-6'" />
       {{ submitText }}
     </AccountButton>

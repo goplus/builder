@@ -20,14 +20,24 @@ const props = defineProps<{
   backDisabled?: boolean
   cancelLabel?: string | null
   management?: boolean
+  hideIllustration?: boolean
 }>()
 defineEmits<{ back: []; cancel: [] }>()
 const i18n = useI18n()
 const { lang } = i18n
 const narrow = useResponsive('mobile')
 const mobile = computed(() => isMobile() || narrow.value)
-const mobileBackground = `url("${mobileArt}"), url("${mobileBg}")`
-const split = computed(() => !mobile.value && !props.management)
+const backgroundImage = computed(() => {
+  if (!mobile.value) return `url("${bg}")`
+  return props.hideIllustration ? `url("${mobileBg}")` : `url("${mobileArt}"), url("${mobileBg}")`
+})
+const split = computed(() => !mobile.value && !props.management && (!props.hideIllustration || props.step === 'other'))
+const cardSize = computed(() => {
+  if (mobile.value) return props.management ? 'max-w-250' : 'max-w-96'
+  if (split.value) return 'max-w-250 min-h-150'
+  if (props.step === 'verify') return 'max-w-128'
+  return props.step === 'manage' ? 'max-w-184 min-h-120' : 'max-w-128 min-h-120'
+})
 const entry = computed(() => props.step === 'login' || props.step === 'current')
 const showLogo = computed(() => entry.value || props.step === 'other' || (split.value && props.step === 'password'))
 const contentWidth = computed(() => {
@@ -59,8 +69,8 @@ watch(
   <main
     :lang="lang"
     class="flex min-h-screen min-h-dvh flex-col bg-[#eff3fd] bg-no-repeat text-base text-title [overflow-wrap:anywhere]"
-    :class="mobile ? 'mobile-background' : 'bg-cover bg-center'"
-    :style="{ backgroundImage: mobile ? mobileBackground : 'url(' + bg + ')' }"
+    :class="mobile && !hideIllustration ? 'mobile-background' : 'bg-cover bg-center'"
+    :style="{ backgroundImage }"
   >
     <header class="flex items-center justify-end px-4 py-2 tablet:px-8 tablet:py-0">
       <div v-if="management" class="mr-auto flex items-center gap-2.5 text-xl">
@@ -70,11 +80,15 @@ watch(
         <template #trigger>
           <button
             type="button"
-            class="flex h-12 cursor-pointer items-center border-none bg-transparent px-3 py-0 hover:bg-grey-400"
+            class="flex h-12 cursor-pointer items-center border-none bg-transparent px-3 py-0 text-title transition-colors hover:text-primary-700"
             :aria-label="lang === 'en' ? '简体中文' : 'English'"
             @click="i18n.setLang(lang === 'en' ? 'zh' : 'en')"
           >
-            <img :src="lang === 'en' ? enIcon : zhIcon" class="size-5" alt="" />
+            <span
+              aria-hidden="true"
+              class="size-5 bg-current"
+              :style="{ maskImage: `url(&quot;${lang === 'en' ? enIcon : zhIcon}&quot;)` }"
+            />
           </button>
         </template>
         {{ $t({ zh: '中文 / English', en: 'English / 中文' }) }}
@@ -87,10 +101,11 @@ watch(
       <UICard
         class="relative w-full"
         :class="[
+          cardSize,
           mobile && !management
-            ? 'max-w-96 bg-transparent shadow-none'
-            : 'max-w-250 rounded-[16px] bg-white/80 shadow-[0_16px_32px_-12px_rgba(64,186,196,0.18)]',
-          { 'min-h-150': !mobile, 'grid grid-cols-2': split, 'flex items-center': !split }
+            ? 'bg-transparent shadow-none'
+            : 'rounded-[16px] bg-white shadow-[0_16px_32px_-12px_rgba(64,186,196,0.18)]',
+          split ? 'grid grid-cols-2' : 'flex items-center'
         ]"
       >
         <div v-if="split" class="my-18 flex items-center justify-center border-r border-[#e0e7ef]">
@@ -104,7 +119,7 @@ watch(
           class="mx-auto flex w-full min-w-0 flex-col justify-center"
           :class="[
             mobile ? 'px-5 pb-7' : 'px-6 pb-8',
-            mobile || entry ? 'gap-5' : 'gap-6',
+            mobile && step === 'create' ? 'gap-3' : (mobile && step !== 'add') || entry ? 'gap-5' : 'gap-6',
             !showLogo && cancelLabel && mobile ? 'pt-14' : mobile ? 'pt-7' : 'pt-8',
             contentWidth
           ]"
