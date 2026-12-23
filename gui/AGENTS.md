@@ -50,6 +50,10 @@ Keep import statements in order:
 2. Internal libraries: from base to specific, e.g., from `utils` to `models` to `components`
 3. Local files: relative paths starting with `./` or `../`
 
+### Third-Party Dependencies
+
+* For dependency bugs, check for an upstream fix first and prefer a compatible upgrade over a local workaround.
+
 ### Component Initialization
 
 For asynchronous component state and cross-component readiness, see [Initializing GUI components with queries](../docs/develop/gui-component-initialization.md).
@@ -127,6 +131,8 @@ When working with backend unique string identifiers such as `username`, project 
 ## TypeScript Testing
 
 * Use `describe` to group related tests.
+* When a test needs time to pass, prefer fake timers scoped to that test or suite. Restore real timers during cleanup.
+* For asynchronous work, await completion or an observable state change instead of sleeping for a fixed duration. When testing races, control the order in which promises settle.
 * Check `src/utils/test.ts` for general utility functions.
 * Use `MockProject` from `src/models/common/test.ts` for project models and `makeProject` from `src/apis/project-test.ts` for project API data.
 * If test cases fail due to minor issues, fix them in the source code.
@@ -146,7 +152,7 @@ When working with backend unique string identifiers such as `username`, project 
 ## Vue Component Development
 
 * For shared UI components and overlay APIs, follow the [UI library naming and usage guide](src/components/ui/README.md#overlays). Keep that guide in sync when changing overlay terminology or provider responsibilities.
-* Add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
+* In non-test code, add a comment for every `await nextTick()` explaining which Vue render or DOM update it waits for.
 * Generate accessibility info for interactive elements using `v-radar` directive. It sets `aria-label` from `name`, so do not add a separate `aria-label` to the same element.
 * Before adding Radar metadata, read `src/utils/radar/README.md` for its naming and accessibility conventions.
 * Keep Vue SFC sections in this logical order when applicable: optional `<script>`, `<script setup>`, `<template>`, then optional `<style>`.

@@ -140,6 +140,7 @@ export default defineConfig(({ mode }) => {
       include: [`monaco-editor/esm/vs/editor/editor.worker`]
     },
     test: {
+      pool: 'threads',
       environment: 'happy-dom',
       // By default, Vitest lets Node load vue-konva, so its internal import of 'konva' bypasses Vite's alias.
       // Inlining vue-konva lets Vite resolve that import to Konva's browser entry using the alias below.
