@@ -29,6 +29,16 @@ export const soundDurationPresetsByCategory: Record<SoundGenCategory, number[]> 
   [SoundGenCategory.Music]: [10000, 20000, 30000]
 }
 
+/**
+ * Duration applied when none is chosen, `null` for automatic. Music has no automatic duration: without a target
+ * length the model produces clips too long to finish within the backend's request timeout.
+ */
+export const defaultSoundDurationByCategory: Record<SoundGenCategory, number | null> = {
+  [SoundGenCategory.Unspecified]: null,
+  [SoundGenCategory.Effect]: null,
+  [SoundGenCategory.Music]: 20000
+}
+
 // Input limits are intentionally stricter than the backend's 1000. Descriptions keep headroom for enrichment,
 // which writes its result back into the input, while speech text is meant to be a line of game dialogue.
 export const maxSoundDescriptionLength = 500
@@ -41,7 +51,7 @@ export type SoundSettingsState = {
   description: string
   /** Sound generation category (`Unspecified` means automatic detection). */
   category: SoundGenCategory
-  /** Target duration preset in milliseconds (see `soundDurationPresetsByCategory`), or `null` for automatic duration. */
+  /** Target duration preset in milliseconds (see `soundDurationPresetsByCategory`), or `null` where automatic is offered. */
   duration: number | null
 }
 
@@ -100,9 +110,9 @@ export class SoundGen extends Disposable {
       name: '',
       description: '',
       category: SoundGenCategory.Unspecified,
-      duration: null,
-      ...inits.soundSettings
+      duration: null
     }
+    this.setSoundSettings(inits.soundSettings ?? {})
     this.speechSettings = {
       text: '',
       voice: SpeechVoice.GentleFemale,
@@ -122,8 +132,8 @@ export class SoundGen extends Disposable {
     if (updates.description != null && updates.name == null) updates = { ...updates, name: '' }
     Object.assign(this.soundSettings, updates)
     const { category, duration } = this.soundSettings
-    if (duration != null && !soundDurationPresetsByCategory[category].includes(duration)) {
-      this.soundSettings.duration = null
+    if (duration == null || !soundDurationPresetsByCategory[category].includes(duration)) {
+      this.soundSettings.duration = defaultSoundDurationByCategory[category]
     }
   }
 

@@ -1,6 +1,6 @@
 import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { SoundGenCategory, SpeechTone, SpeechVoice } from '@/apis/aigc'
-import { soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
+import { defaultSoundDurationByCategory, soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
 
 export type SoundSelectOption<T> = {
   value: T
@@ -20,16 +20,14 @@ const AUTO_DURATION_OPTION: SoundSelectOption<number | null> = {
 }
 
 export function getSoundDurationOptions(category: SoundGenCategory): SoundSelectOption<number | null>[] {
-  return [
-    AUTO_DURATION_OPTION,
-    ...soundDurationPresetsByCategory[category].map((ms) => {
-      const seconds = ms / 1000
-      return {
-        value: ms,
-        label: { zh: `${seconds}s`, en: `${seconds}s` }
-      }
-    })
-  ]
+  const presets = soundDurationPresetsByCategory[category].map((ms) => {
+    const seconds = ms / 1000
+    return {
+      value: ms,
+      label: { zh: `${seconds}s`, en: `${seconds}s` }
+    }
+  })
+  return defaultSoundDurationByCategory[category] == null ? [AUTO_DURATION_OPTION, ...presets] : presets
 }
 
 export const SPEECH_TONE_OPTIONS: SoundSelectOption<SpeechTone | null>[] = [

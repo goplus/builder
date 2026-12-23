@@ -82,6 +82,23 @@ describe('SoundGen', () => {
     gen.dispose()
   })
 
+  it('gives background music a default duration and keeps a chosen one', async () => {
+    const project = makeGameProject()
+    const gen = new SoundGen({ soundSettings: { description: '森林配乐' } })
+    const enriched = { name: '森林配乐', description: '欢快的森林背景乐', category: SoundGenCategory.Music }
+
+    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce(enriched)
+    await gen.enrichSound(project, 'zh')
+    expect(gen.soundSettings.duration).toBe(20000)
+
+    gen.setSoundSettings({ duration: 10000 })
+    vi.mocked(aigcMock.enrichSoundSettings).mockResolvedValueOnce(enriched)
+    await gen.enrichSound(project, 'zh')
+    expect(gen.soundSettings.duration).toBe(10000)
+
+    gen.dispose()
+  })
+
   it('resets unsupported duration when switching category', () => {
     const gen = new SoundGen({
       soundSettings: { category: SoundGenCategory.Music, duration: 20000 }
