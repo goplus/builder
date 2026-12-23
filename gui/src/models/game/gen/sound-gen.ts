@@ -201,6 +201,8 @@ export class SoundGen extends Disposable {
     const prevFiles = this.soundGeneratePhase.state.result
     const prevIndex = this.soundIndex
     this.soundIndex = null
+    this.soundGenerateTask?.tryCancel()
+    this.soundGenerateTask?.dispose()
     const task = new Task(TaskType.GenerateSound)
     this.addDisposable(task)
     this.soundGenerateTask = task
@@ -232,6 +234,8 @@ export class SoundGen extends Disposable {
       tone: tone ?? undefined
     }
     const prevFile = this.speechGeneratePhase.state.result
+    this.speechGenerateTask?.tryCancel()
+    this.speechGenerateTask?.dispose()
     const task = new Task(TaskType.GenerateSpeech)
     this.addDisposable(task)
     this.speechGenerateTask = task

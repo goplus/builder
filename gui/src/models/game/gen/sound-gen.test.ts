@@ -222,6 +222,26 @@ describe('SoundGen', () => {
     gen.dispose()
   })
 
+  it('cancels the previous backend task when regenerating after a lost event stream', async () => {
+    const gen = new SoundGen({ soundSettings: { description: '海浪声' }, speechSettings: { text: '出发吧' } })
+    const cases = [
+      { type: TaskType.GenerateSound, generate: () => gen.genSounds() },
+      { type: TaskType.GenerateSpeech, generate: () => gen.genSpeech() }
+    ]
+
+    for (const { type, generate } of cases) {
+      const unblock = blockFirstTask(aigcMock, type)
+      aigcMock.injectErrorOnce('subscribeTaskEvents', new Error('network error'))
+      await expect(generate()).rejects.toThrow('network error')
+      await generate()
+
+      const [first] = [...aigcMock.tasks.values()].filter((record) => record.task.type === type)
+      expect(first.task.status).toBe(TaskStatus.Cancelled)
+      unblock()
+    }
+    gen.dispose()
+  })
+
   it('cancels in-flight tasks when cancel() is called', async () => {
     const gen = new SoundGen({ soundSettings: { description: '海浪声' } })
     const unblock = blockFirstTask(aigcMock, TaskType.GenerateSound)
