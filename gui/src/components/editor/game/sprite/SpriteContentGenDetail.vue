@@ -20,12 +20,22 @@ function alignPivot(content: Costume | Animation, reference: Costume, referenceS
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { AnimationLoopMode } from '@/apis/common'
+import { extractAudioClip } from '@/utils/audio'
 import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
-import { AnimationGen, type AnimationGenSubmitInput, type FramesConfig } from '@/models/game/gen/animation-gen'
+import { fromBlob } from '@/models/common/file'
+import { AnimationSoundPlayback } from '@/models/game/animation'
+import {
+  AnimationGen,
+  getFramesDuration,
+  type AnimationGenSubmitInput,
+  type FramesConfig
+} from '@/models/game/gen/animation-gen'
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
+import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
@@ -58,11 +68,13 @@ const [image, loadingImage] = useRenderableImage(() => {
 })
 const videoReady = ref(false)
 const defaultFramesConfig = ref<FramesConfig | null>(null)
+const keepSound = ref(true)
 watch(
   () => (props.gen instanceof CostumeGen ? null : media.value),
   () => {
     videoReady.value = false
     defaultFramesConfig.value = null
+    keepSound.value = true
   }
 )
 const animationLoadingMounted = ref(false)
@@ -165,12 +177,28 @@ const handleUpdateFramesConfig = useMessageHandle(
   { en: 'Failed to update animation frames', zh: '调整动画帧范围失败' }
 ).fn
 
+/** The sound of the range that the animation frames are extracted from, if the user keeps it. */
+async function createAnimationSound(target: AnimationGen, framesConfig: FramesConfig | null) {
+  const video = editorCtx.state.genState.getMedia(target)
+  if (!keepSound.value || video == null || framesConfig == null) return null
+  const startTime = (framesConfig.startTime ?? 0) / 1000
+  const endTime = startTime + getFramesDuration(framesConfig) / 1000
+  const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
+  if (clip == null) return null
+  const { loopMode } = target.currentVersion?.settings ?? target.settings
+  return {
+    sound: await Sound.create(target.settings.name, fromBlob(`${target.settings.name}.wav`, clip)),
+    playback: loopMode === AnimationLoopMode.Loopable ? AnimationSoundPlayback.Loop : AnimationSoundPlayback.Once
+  }
+}
+
 async function finishGen(target: CostumeGen | AnimationGen) {
   if (!(target.parent instanceof Sprite)) throw new Cancelled('Generation removed')
   const spriteId = target.parent.id
   const id = target.id
   const reference = target.versionReferenceCostume
   const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
+  const animationSound = target instanceof AnimationGen ? await createAnimationSound(target, framesConfig) : null
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource =
     target.result ??
@@ -199,6 +227,11 @@ async function finishGen(target: CostumeGen | AnimationGen) {
           currentSprite.setDefaultCostume(resource.id)
         } else {
           const boundStates = target instanceof AnimationGen ? [...target.boundStates] : []
+          if (animationSound != null) {
+            editorCtx.project.addSound(animationSound.sound)
+            resource.setSound(animationSound.sound.id)
+            resource.setSoundPlayback(animationSound.playback)
+          }
           currentSprite.removeAnimationGen(id)
           currentSprite.addAnimation(resource)
           currentSprite.setAnimationBoundStates(resource.id, boundStates, false)
@@ -368,6 +401,7 @@ const backToPreviousVersion = computed(() =>
           <AnimationVideoPreview
             v-else-if="!(gen instanceof CostumeGen) && media != null"
             :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
+            v-model:keep-sound="keepSound"
             controls-below
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"

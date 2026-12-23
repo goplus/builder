@@ -25,7 +25,12 @@ import { Animation } from '@/models/game/animation'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
-import { AnimationGen, type AnimationGenSubmitInput, type FramesConfig } from '@/models/game/gen/animation-gen'
+import {
+  AnimationGen,
+  getFramesDuration,
+  type AnimationGenSubmitInput,
+  type FramesConfig
+} from '@/models/game/gen/animation-gen'
 import {
   applyTaskEvent,
   cancelTaskBestEffort,
@@ -710,15 +715,10 @@ export class GenState extends Disposable {
     const animation = await phase.run(async (reporter) => {
       const videoUrl = await saveFile(video, { signal })
       signal.throwIfAborted()
-      const duration = framesConfig.duration > 0 ? Math.max(100, Math.floor(framesConfig.duration / 100) * 100) : 0
+      const duration = getFramesDuration(framesConfig)
       await extractTask.start({ videoUrl, ...framesConfig, duration })
       const { frameUrls } = await extractTask.untilCompleted(reporter)
-      const created = await createAnimationFromFrames(
-        gen.settings.name,
-        frameUrls,
-        framesConfig.duration,
-        options?.id ?? undefined
-      )
+      const created = await createAnimationFromFrames(gen.settings.name, frameUrls, duration, options?.id ?? undefined)
       if (signal.aborted) {
         created.dispose()
         signal.throwIfAborted()

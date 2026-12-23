@@ -155,12 +155,15 @@ function useTick(fn: () => void) {
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, toValue, watch, type Ref, type WatchSource } from 'vue'
+import { extractAudioClip } from '@/utils/audio'
+import { getCleanupSignal } from '@/utils/disposable'
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
-import { untilNotNull } from '@/utils/utils'
+import { registerPlayer } from '@/utils/player-registry'
+import { untilNotNull, useAsyncComputed } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
-import { UITooltip } from '@/components/ui'
+import { UIButton, UITooltip } from '@/components/ui'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
 
 const props = withDefaults(
@@ -169,10 +172,13 @@ const props = withDefaults(
     framesConfig: FramesConfig | null
     controlsBelow?: boolean
     showControls?: boolean
+    /** Whether adopting the video keeps its sound. `null` where sound cannot be kept. */
+    keepSound?: boolean | null
   }>(),
   {
     controlsBelow: false,
-    showControls: true
+    showControls: true,
+    keepSound: null
   }
 )
 
@@ -180,7 +186,11 @@ const emit = defineEmits<{
   ready: []
   defaultFramesConfig: [FramesConfig]
   'update:framesConfig': [FramesConfig]
+  'update:keepSound': [boolean]
 }>()
+
+/** The preview plays exactly what will be adopted. */
+const muted = computed(() => props.keepSound !== true)
 
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -192,6 +202,11 @@ watch(
     videoReady.value = false
   }
 )
+
+const hasAudio = useAsyncComputed(async (onCleanup) => {
+  const ab = await props.video.arrayBuffer(getCleanupSignal(onCleanup))
+  return (await extractAudioClip(ab)) != null
+})
 
 function handleReady() {
   videoReady.value = true
@@ -223,6 +238,13 @@ const playingRange = computed<PlayRange | null>(() => {
 })
 
 const { isPlaying, duration: videoDurationRef, currentTime, seek, play, stop } = useVideoPlayer(videoRef, playingRange)
+
+const soundPlayer = registerPlayer(stop)
+watch(
+  () => isPlaying.value && !muted.value && hasAudio.value,
+  (sounding) => (sounding ? soundPlayer.onStart() : soundPlayer.onStopped())
+)
+onScopeDispose(soundPlayer.onStopped)
 
 const handlePlay = useMessageHandle(play, { en: 'Failed to play', zh: '播放失败' })
 
@@ -520,11 +542,37 @@ function formatTime(timeInMs: number) {
         :src="videoSrc ?? undefined"
         playsinline
         preload="auto"
-        muted
+        :muted="muted"
         loop
         @loadeddata="handleReady"
         @error="handleReady"
       />
+      <UITooltip v-if="keepSound != null && showControls && videoReady && hasAudio">
+        {{
+          $t({
+            en: 'If kept, the original sound is added to your project and plays with this animation.',
+            zh: '保留原声时，声音会添加到项目中，随这个动画播放。'
+          })
+        }}
+        <template #trigger>
+          <UIButton
+            v-radar="{ name: 'keep-video-sound-button', desc: 'Keep or drop the original sound of the video' }"
+            type="white"
+            class="absolute top-3 right-3 z-10 rounded-full"
+            :icon="muted ? 'volumeOff' : 'volumeUp'"
+            :aria-pressed="!muted"
+            @click="emit('update:keepSound', muted)"
+          >
+            {{
+              $t(
+                muted
+                  ? { en: 'Without original sound', zh: '不保留原声' }
+                  : { en: 'With original sound', zh: '保留原声' }
+              )
+            }}
+          </UIButton>
+        </template>
+      </UITooltip>
       <div
         v-if="controlsBelow"
         aria-hidden="true"
