@@ -74,8 +74,7 @@ export type SoundGenInits = {
 
 export function derivePromptBaseName(prompt: string, defaultBaseName: string): string {
   const firstClause = prompt.trim().split(/[，。！？,.!?\n]/)[0]
-  const sanitized = firstClause.replace(/[\\/:*?"<>|]/g, '').trim()
-  return unicodeSafeSlice(sanitized, 0, 18).trim() || defaultBaseName
+  return unicodeSafeSlice(firstClause, 0, 18).trim() || defaultBaseName
 }
 
 function nearestDurationPreset(category: SoundGenCategory, duration: number): number {

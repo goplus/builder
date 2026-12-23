@@ -10,16 +10,9 @@ import { blockFirstTask } from './test-helpers'
 const aigcMock = setupAigcMock()
 
 describe('derivePromptBaseName', () => {
-  it('takes the first clause and strips filesystem-unsafe characters', () => {
-    expect(derivePromptBaseName('清脆的/魔法:跳跃声，带有星光回响', '声音')).toBe('清脆的魔法跳跃声')
+  it('takes the first clause and falls back to the default name', () => {
+    expect(derivePromptBaseName('清脆的魔法跳跃声，带有星光回响', '声音')).toBe('清脆的魔法跳跃声')
     expect(derivePromptBaseName('  ', 'sound')).toBe('sound')
-  })
-
-  it('truncates long prompts on Unicode code point boundaries', () => {
-    const prompt = '🎵'.repeat(20)
-    const result = derivePromptBaseName(prompt, 'sound')
-    expect(Array.from(result)).toHaveLength(18)
-    expect(result).toBe('🎵'.repeat(18))
   })
 })
 

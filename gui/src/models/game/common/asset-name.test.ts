@@ -79,6 +79,11 @@ describe('getSoundName', () => {
     expect(getSoundName(project, 'Foo  bar')).toBe('foo  bar')
   })
 
+  it('should drop path separators from base', () => {
+    const project = new GameProject()
+    expect(getSoundName(project, '风声/雨声')).toBe('风声雨声')
+  })
+
   it('should increment numeric suffix instead of appending to it', () => {
     const project = new GameProject()
     project.addSound(new Sound('sound2', mockFile()))

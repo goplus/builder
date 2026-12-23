@@ -197,7 +197,7 @@ export function ensureValidAnimationName(name: string, parent: AnimationLikePare
 }
 
 export function getSoundName(parent: SoundLikeParent | null, base: string) {
-  base = normalizeAssetName(base, 'camel') || 'sound1'
+  base = normalizeAssetName(base.replaceAll('/', ''), 'camel') || 'sound1'
   return getValidName(base, (n) => validateSoundName(n, parent) == null)
 }
 
