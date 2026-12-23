@@ -43,7 +43,6 @@ import GenStateFailed from '../common/GenStateFailed.vue'
 import ImageSelector from '../common/ImageSelector.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import SettingsInput from '../common/SettingsInput.vue'
-import { humanizeTimeLeft } from '../common/time-left'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import {
   SOUND_CATEGORY_OPTIONS,
@@ -352,9 +351,6 @@ const submitText = computed(() => {
             <p class="text-center text-xs text-hint-2">
               <span v-if="gen.speechGenState.status === 'running'" role="status">
                 {{ $t({ zh: '正在合成角色配音...', en: 'Synthesizing voiceover...' }) }}
-                <template v-if="gen.speechGenState.timeLeft != null">
-                  {{ ' ' }}{{ $t(humanizeTimeLeft(gen.speechGenState.timeLeft)) }}
-                </template>
               </span>
               <template v-else>
                 {{
@@ -391,9 +387,6 @@ const submitText = computed(() => {
           <template #tip>
             <span v-if="gen.soundGenState.status === 'running'" role="status">
               {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
-              <template v-if="gen.soundGenState.timeLeft != null">
-                {{ ' ' }}{{ $t(humanizeTimeLeft(gen.soundGenState.timeLeft)) }}
-              </template>
             </span>
             <template v-else-if="gen.soundGenState.status === 'finished'">
               {{
