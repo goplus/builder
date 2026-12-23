@@ -163,7 +163,7 @@ import { registerPlayer } from '@/utils/player-registry'
 import { untilNotNull, useAsyncComputed } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import type { FramesConfig } from '@/models/game/gen/animation-gen'
-import { UISwitch, UITooltip } from '@/components/ui'
+import { UIButton, UITooltip } from '@/components/ui'
 import PlayControl from '@/components/editor/game/common/PlayControl.vue'
 
 const props = withDefaults(
@@ -173,12 +173,12 @@ const props = withDefaults(
     controlsBelow?: boolean
     showControls?: boolean
     /** Whether adopting the video keeps its sound. `null` where sound cannot be kept. */
-    withSound?: boolean | null
+    keepSound?: boolean | null
   }>(),
   {
     controlsBelow: false,
     showControls: true,
-    withSound: null
+    keepSound: null
   }
 )
 
@@ -186,12 +186,11 @@ const emit = defineEmits<{
   ready: []
   defaultFramesConfig: [FramesConfig]
   'update:framesConfig': [FramesConfig]
-  'update:withSound': [boolean]
+  'update:keepSound': [boolean]
 }>()
 
 /** The preview plays exactly what will be adopted. */
-const muted = computed(() => props.withSound !== true)
-const soundSupported = computed(() => props.withSound != null)
+const muted = computed(() => props.keepSound !== true)
 
 const [videoSrc] = useFileUrl(() => props.video)
 const videoRef = ref<HTMLVideoElement | null>(null)
@@ -205,7 +204,6 @@ watch(
 )
 
 const hasAudio = useAsyncComputed(async (onCleanup) => {
-  if (!soundSupported.value) return false
   const ab = await props.video.arrayBuffer(getCleanupSignal(onCleanup))
   return (await extractAudioClip(ab)) != null
 })
@@ -549,26 +547,32 @@ function formatTime(timeInMs: number) {
         @loadeddata="handleReady"
         @error="handleReady"
       />
-      <div v-if="showControls && videoReady && hasAudio" class="absolute top-3 right-3 z-10">
-        <UITooltip>
-          {{
-            $t({
-              en: 'When on, the sound is added to your project and plays with this animation.',
-              zh: '打开后，声音会添加到项目中，随这个动画播放。'
-            })
-          }}
-          <template #trigger>
-            <label class="flex cursor-pointer items-center gap-2 rounded-full bg-grey-100 px-3 py-1 text-sm">
-              {{ $t({ en: 'Use video sound', zh: '采用视频声音' }) }}
-              <UISwitch
-                v-radar="{ name: 'use-video-sound-switch', desc: 'Use the video sound for the applied animation' }"
-                :value="withSound === true"
-                @update:value="emit('update:withSound', $event)"
-              />
-            </label>
-          </template>
-        </UITooltip>
-      </div>
+      <UITooltip v-if="keepSound != null && showControls && videoReady && hasAudio">
+        {{
+          $t({
+            en: 'If kept, the original sound is added to your project and plays with this animation.',
+            zh: '保留原声时，声音会添加到项目中，随这个动画播放。'
+          })
+        }}
+        <template #trigger>
+          <UIButton
+            v-radar="{ name: 'keep-video-sound-button', desc: 'Keep or drop the original sound of the video' }"
+            type="white"
+            class="absolute top-3 right-3 z-10 rounded-full"
+            :icon="muted ? 'volumeOff' : 'volumeUp'"
+            :aria-pressed="!muted"
+            @click="emit('update:keepSound', muted)"
+          >
+            {{
+              $t(
+                muted
+                  ? { en: 'Without original sound', zh: '不保留原声' }
+                  : { en: 'With original sound', zh: '保留原声' }
+              )
+            }}
+          </UIButton>
+        </template>
+      </UITooltip>
       <div
         v-if="controlsBelow"
         aria-hidden="true"

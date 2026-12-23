@@ -4,7 +4,6 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { registerPlayer } from '@/utils/player-registry'
 import { mockFile } from '@/models/common/test'
-import { UISwitch } from '@/components/ui'
 import AnimationVideoPreview from './AnimationVideoPreview.vue'
 
 const { extractAudioClip } = vi.hoisted(() => ({
@@ -26,19 +25,19 @@ vi.mock('@/components/ui', async (importOriginal) => ({
   useMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() })
 }))
 
-async function setup(duration = 5, audible = false, withSound: boolean | null = true) {
+async function setup(duration = 5, audible = false, keepSound: boolean | null = true) {
   extractAudioClip.mockResolvedValue(audible ? new Blob() : null)
   const wrapper: VueWrapper = shallowMount(AnimationVideoPreview, {
     props: {
       video: mockFile('animation.mp4'),
       framesConfig: null,
-      withSound,
-      'onUpdate:withSound': (value: boolean) => wrapper.setProps({ withSound: value })
+      keepSound,
+      'onUpdate:keepSound': (value: boolean) => wrapper.setProps({ keepSound: value })
     },
     global: {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: () => {} },
-      stubs: { UITooltip: { template: '<div><slot /><slot name="trigger" /></div>' } }
+      stubs: { UIButton: false, UITooltip: { template: '<div><slot /><slot name="trigger" /></div>' } }
     }
   })
   onTestFinished(() => wrapper.unmount())
@@ -125,19 +124,19 @@ describe('Animation trim dragging', () => {
   })
 })
 
-describe('Animation video sound toggle', () => {
+describe('Animation video sound button', () => {
   async function ready(wrapper: Awaited<ReturnType<typeof setup>>['wrapper']) {
     await wrapper.get('video').trigger('loadeddata')
     await flushPromises()
     return wrapper.get('video').element
   }
 
-  it('plays with sound and hides the toggle when the video has no audible audio', async () => {
+  it('plays with sound and hides the sound button when the video has no audible audio', async () => {
     const { wrapper } = await setup(5, false)
     const video = await ready(wrapper)
 
     expect(video.muted).toBe(false)
-    expect(wrapper.findComponent(UISwitch).exists()).toBe(false)
+    expect(wrapper.find('button[aria-pressed]').exists()).toBe(false)
   })
 
   it('plays only what will be adopted, and coordinates with other players', async () => {
@@ -145,13 +144,14 @@ describe('Animation video sound toggle', () => {
     const video = await ready(wrapper)
     vi.spyOn(video, 'play').mockResolvedValue()
     vi.spyOn(video, 'pause').mockImplementation(() => {})
-    const toggle = wrapper.getComponent(UISwitch)
-    expect(toggle.props('value')).toBe(true)
+    const toggle = wrapper.get('button[aria-pressed]')
+    expect(toggle.attributes('aria-pressed')).toBe('true')
+    expect(toggle.text()).toBe('With original sound')
 
-    toggle.vm.$emit('update:value', false)
-    await nextTick()
+    await toggle.trigger('click')
     expect(video.muted).toBe(true)
-    expect(toggle.props('value')).toBe(false)
+    expect(toggle.attributes('aria-pressed')).toBe('false')
+    expect(toggle.text()).toBe('Without original sound')
 
     const otherPlayerStopped = vi.fn()
     const otherPlayer = registerPlayer(otherPlayerStopped)
@@ -163,8 +163,7 @@ describe('Animation video sound toggle', () => {
     await nextTick()
     expect(otherPlayerStopped).not.toHaveBeenCalled()
 
-    toggle.vm.$emit('update:value', true)
-    await nextTick()
+    await toggle.trigger('click')
     expect(video.muted).toBe(false)
     expect(otherPlayerStopped).toHaveBeenCalledTimes(1)
 
@@ -173,11 +172,11 @@ describe('Animation video sound toggle', () => {
     expect(video.pause).toHaveBeenCalled()
   })
 
-  it('stays muted without a toggle where sound cannot be kept', async () => {
+  it('stays muted without a sound button where sound cannot be kept', async () => {
     const { wrapper } = await setup(5, true, null)
     const video = await ready(wrapper)
 
     expect(video.muted).toBe(true)
-    expect(wrapper.findComponent(UISwitch).exists()).toBe(false)
+    expect(wrapper.find('button[aria-pressed]').exists()).toBe(false)
   })
 })

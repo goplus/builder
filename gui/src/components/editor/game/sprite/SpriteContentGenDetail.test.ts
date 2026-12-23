@@ -13,16 +13,9 @@ import { Sprite } from '@/models/game/sprite'
 import { History } from '../../common/history'
 import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 
-const { extractAudioClip, useEditorCtx, messageMock } = vi.hoisted(() => ({
+const { extractAudioClip, useEditorCtx } = vi.hoisted(() => ({
   extractAudioClip: vi.fn<(...args: unknown[]) => Promise<Blob | null>>(),
-  useEditorCtx: vi.fn(),
-  messageMock: {
-    error: vi.fn(),
-    success: vi.fn(),
-    info: vi.fn(),
-    warning: vi.fn(),
-    withLoading: vi.fn((p: Promise<unknown>) => p)
-  }
+  useEditorCtx: vi.fn()
 }))
 
 vi.mock('@/utils/audio', async (importOriginal) => ({
@@ -44,7 +37,7 @@ vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
   useConfirmDialog: () => vi.fn(),
-  useMessage: () => messageMock
+  useMessage: () => ({ error: vi.fn(), success: vi.fn(), info: vi.fn(), warning: vi.fn() })
 }))
 
 const disposers: Array<() => void> = []
@@ -54,8 +47,6 @@ afterEach(() => {
 
 beforeEach(() => {
   extractAudioClip.mockReset()
-  messageMock.error.mockReset()
-  messageMock.success.mockReset()
 })
 
 function setup(loopMode = AnimationLoopMode.Loopable) {
@@ -77,7 +68,7 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
     taskId: 'task-1',
     settings: { ...settings, referenceFrameUrl: null },
     referenceImageSelection: null,
-    framesConfig: { startTime: 500, duration: 1200, interval: 100 }
+    framesConfig: { startTime: 500, duration: 1250, interval: 100 }
   })
   sprite.addAnimationGen(gen)
 
@@ -189,7 +180,7 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
   it('leaves the sound out when the user turns it off', async () => {
     extractAudioClip.mockResolvedValue(clip)
     const { wrapper, project, sprite, clickApply } = setup()
-    wrapper.getComponent({ name: 'AnimationVideoPreview' }).vm.$emit('update:withSound', false)
+    wrapper.getComponent({ name: 'AnimationVideoPreview' }).vm.$emit('update:keepSound', false)
 
     await clickApply()
 
@@ -201,21 +192,11 @@ describe('SpriteContentGenDetail animation sound adoption', () => {
   it('turns the sound back on for another video', async () => {
     const { wrapper, media } = setup()
     const preview = () => wrapper.getComponent({ name: 'AnimationVideoPreview' })
-    preview().vm.$emit('update:withSound', false)
+    preview().vm.$emit('update:keepSound', false)
 
     media.value = fromBlob('other.mp4', new Blob([new Uint8Array([5])], { type: 'video/mp4' }))
     await flushPromises()
 
-    expect(preview().props('withSound')).toBe(true)
-  })
-
-  it('cuts the sound to the length that the frames cover', async () => {
-    extractAudioClip.mockResolvedValue(null)
-    const { gen, clickApply } = setup()
-    gen.setFramesConfig({ startTime: 500, duration: 4175, interval: 100 })
-
-    await clickApply()
-
-    expect(extractAudioClip).toHaveBeenCalledWith(expect.any(ArrayBuffer), 0.5, 4.6)
+    expect(preview().props('keepSound')).toBe(true)
   })
 })

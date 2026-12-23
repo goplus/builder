@@ -68,13 +68,13 @@ const [image, loadingImage] = useRenderableImage(() => {
 })
 const videoReady = ref(false)
 const defaultFramesConfig = ref<FramesConfig | null>(null)
-const useVideoSound = ref(true)
+const keepSound = ref(true)
 watch(
   () => (props.gen instanceof CostumeGen ? null : media.value),
   () => {
     videoReady.value = false
     defaultFramesConfig.value = null
-    useVideoSound.value = true
+    keepSound.value = true
   }
 )
 const animationLoadingMounted = ref(false)
@@ -180,7 +180,7 @@ const handleUpdateFramesConfig = useMessageHandle(
 /** The sound of the range that the animation frames are extracted from, if the user keeps it. */
 async function createAnimationSound(target: AnimationGen, framesConfig: FramesConfig | null) {
   const video = editorCtx.state.genState.getMedia(target)
-  if (!useVideoSound.value || video == null || framesConfig == null) return null
+  if (!keepSound.value || video == null || framesConfig == null) return null
   const startTime = (framesConfig.startTime ?? 0) / 1000
   const endTime = startTime + getFramesDuration(framesConfig) / 1000
   const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
@@ -401,7 +401,7 @@ const backToPreviousVersion = computed(() =>
           <AnimationVideoPreview
             v-else-if="!(gen instanceof CostumeGen) && media != null"
             :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
-            v-model:with-sound="useVideoSound"
+            v-model:keep-sound="keepSound"
             controls-below
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"
