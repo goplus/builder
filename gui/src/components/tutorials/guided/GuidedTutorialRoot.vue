@@ -1,5 +1,7 @@
 <script lang="ts" setup>
-import { watch } from 'vue'
+import { onMounted, watch } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
+import { takeLocalTrial } from './local-trial'
 
 import { useI18n } from '@/utils/i18n'
 
@@ -80,6 +82,14 @@ watch(
 )
 
 provideGuidedTutorial(props.guidedTutorial)
+const trial = useMessageHandle(
+  async () => {
+    const data = takeLocalTrial()
+    if (data) await props.guidedTutorial.startLocalTrial(data)
+  },
+  { en: 'Failed to preview lesson', zh: '无法预览这节课' }
+)
+onMounted(() => trial.fn())
 </script>
 
 <template>

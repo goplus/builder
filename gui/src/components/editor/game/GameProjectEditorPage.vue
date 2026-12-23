@@ -1,7 +1,7 @@
 <template>
   <GameEditorPageLayout v-if="state != null" :state="state">
     <template #navbar>
-      <EditorNavbar @project-renamed="emit('projectRenamed', $event)" />
+      <EditorNavbar :directory="directory" @project-renamed="emit('projectRenamed', $event)" />
     </template>
     <GameEditor ref="gameEditor" />
   </GameEditorPageLayout>
@@ -18,15 +18,15 @@ import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import { useRegisterFeedbackContextCollector } from '@/components/feedback'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { usePublishProject } from '@/components/project/game'
-import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
+import { GameEditorState } from './editor-state'
+import { useEditorProject } from '../common/use-editor-project'
 
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  projectData: ProjectSerialized<Metadata> | null
   ownerNameInput: string
   projectNameInput: string
   inEditorPath: string | string[]
@@ -38,19 +38,14 @@ const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.
 
 usePrefetchMonaco()
 
-const createEditorState = useCreateGameEditorState()
+const { directory, projectQuery } = useEditorProject(props, GameProject)
 const stateQueryRet = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
   queryFn: async (ctx) => {
-    const { signal } = ctx
-    signal.throwIfAborted()
-    const project = new GameProject()
-    project.disposeOnSignal(signal)
+    const { project, editing, history } = await composeQuery(ctx, projectQuery)
+    ctx.signal.throwIfAborted()
     ;(window as any).project = project // for debug purpose, TODO: remove me
-    const state = createEditorState(project)
-    project.addDisposable(state)
-    await state.editing.loadProject(props.projectData, ctx)
-    state.editing.startEditing()
+    const state = new GameEditorState(project, editing, history)
+    state.disposeOnSignal(ctx.signal)
     state.syncWithRouter(inEditorRouter)
     return state
   },
@@ -58,7 +53,6 @@ const stateQueryRet = useQueryV2({
 })
 
 const state = stateQueryRet.data
-useEditorPageNavigationGuard(() => state.value?.editing ?? null)
 usePageTitle(() => {
   const displayName = state.value?.project.displayName ?? props.projectNameInput
   return {
@@ -96,7 +90,7 @@ onMounted(async () => {
   const currentRoute = router.currentRoute.value
   const { publish, ...restQuery } = currentRoute.query
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
-  if (shouldPublish) {
+  if (!directory && shouldPublish) {
     const s = await untilNotNull(state)
     publishProject(s.project, s.editing).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query

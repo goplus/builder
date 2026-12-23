@@ -24,7 +24,6 @@ import { useSignedIn } from '@/stores/user'
 import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
 import type { SessionExported } from '@/components/copilot/copilot'
-import { History } from '@/components/editor/common/history'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '@/components/editor/common/navbar/EditorModeSwitch.vue'
 import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
@@ -41,40 +40,22 @@ import { getProjectEditorHost, type ProjectEditorHost } from './project'
 import { getViewPath, resolveView, type LessonView } from './lesson-views'
 import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
-import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
-import { useCreateEditing } from '../common/editing'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
+import { useEditorProject } from '../common/use-editor-project'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  projectData: ProjectSerialized<Metadata> | null
   inEditorPath: string | string[]
 }>()
 const previewPathPrefix = 'preview'
 const router = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const signedIn = useSignedIn()
-const createEditing = useCreateEditing()
-const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
-  queryFn: async (ctx) => {
-    const { signal } = ctx
-    signal.throwIfAborted()
-    const project = new PlaygroundLessonProject()
-    project.disposeOnSignal(signal)
-    const editing = createEditing(project)
-    editing.disposeOnSignal(signal)
-    await editing.loadProject(props.projectData, ctx)
-    editing.startEditing()
-    // Record edits to the lesson and its embedded project in one history.
-    return { project, editing, history: new History(project) }
-  },
-  failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
-})
-useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
+const { directory, projectQuery } = useEditorProject(props, PlaygroundLessonProject)
 useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
 const courseID = useRouteQueryParamStr('course', '')
-const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
+const courseQuery = useCourse(() => (directory ? null : courseID.value || null), { mode: QueryMode.Snapshot })
 const stateQueryRet = useQueryV2({
   queryFn: async (ctx) => {
     const [projectState, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
@@ -93,7 +74,11 @@ const codeEditorQuery = useLessonCodeEditor(state)
 
 const isPreviewRoute = computed(() => router.currentPath.value[0] === previewPathPrefix)
 usePageTitle(() => {
-  const title = projectQuery.data.value?.project.metadata.displayName ?? props.projectData.metadata.displayName
+  const title =
+    projectQuery.data.value?.project.metadata.displayName ??
+    props.projectData?.metadata.displayName ??
+    directory?.name ??
+    ''
   const page = isPreviewRoute.value
     ? { en: 'Lesson preview', zh: '预览这节课' }
     : { en: 'Lesson editor', zh: '编辑这节课' }
@@ -190,6 +175,7 @@ async function startPreviewedLesson(lessonName: string | null, fromStart = true)
   preview.value = null
   const snapshot = new PlaygroundLessonProject()
   try {
+    await directory?.sync()
     const selected =
       lessonName == null || lessonName === workingLessonName.value ? null : parseProjectFullName(lessonName)
     const serialized =
@@ -202,6 +188,7 @@ async function startPreviewedLesson(lessonName: string | null, fromStart = true)
             signal
           )
     await snapshot.load(serialized, signal)
+    if (directory) snapshot.project.setMetadata(current.project.project.metadata)
     signal.throwIfAborted()
     if (fromStart || inPreviewRouter.currentPath.value.length === 0) {
       await inPreviewRouter.push(path2PathSegments(snapshot.config.inEditorPath), { replace: true })

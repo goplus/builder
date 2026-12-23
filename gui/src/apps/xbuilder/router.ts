@@ -11,6 +11,10 @@ export function getProjectEditorRoute(ownerName: string, projectName: string, pu
   return publish ? `/editor/${ownerName}/${projectName}?publish` : `/editor/${ownerName}/${projectName}`
 }
 
+export function getLocalProjectEditorRoute() {
+  return '/local-editor'
+}
+
 export function getOwnProjectEditorRoute(projectName: string, publish = false) {
   projectName = encodeURIComponent(projectName)
   return publish ? `/editor/${projectName}?publish` : `/editor/${projectName}`
@@ -132,6 +136,11 @@ const routes: Array<RouteRecordRaw> = [
         props: true
       }
     ]
+  },
+  {
+    path: `${getLocalProjectEditorRoute()}/:inEditorPath*`,
+    component: () => import('./pages/project/local.vue'),
+    props: true
   },
   {
     path: '/editor',

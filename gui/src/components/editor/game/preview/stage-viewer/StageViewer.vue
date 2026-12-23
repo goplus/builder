@@ -122,6 +122,7 @@ import { MapMode } from '@/models/game/stage'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UILoading } from '@/components/ui'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import { useDirectory } from '@/components/editor/local/context'
 import { useCodeEditor } from '@/components/editor/game/spx-code-editor'
 import NodeTransformer from '@/components/editor/game/common/viewer/NodeTransformer.vue'
 import { getNodeId, toMapPosition } from '@/components/editor/game/common/viewer/common'
@@ -613,8 +614,9 @@ async function takeScreenshot(name: string, signal?: AbortSignal) {
   return fromBlob(`${name}.jpg`, blob)
 }
 
+const directory = useDirectory()
 watchEffect((onCleanup) => {
-  if (!canTakeScreenshot.value) return
+  if (directory || !canTakeScreenshot.value) return
   const unbind = editorState.project.bindScreenshotTaker(takeScreenshot)
   onCleanup(unbind)
 })

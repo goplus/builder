@@ -48,6 +48,15 @@ async function loadProject() {
 }
 
 describe('PlaygroundLessonProject', () => {
+  it('upgrades legacy embedded content to a game and rejects a nested lesson', async () => {
+    const lesson = await loadProject()
+    expect(await toConfig(lesson.exportFiles()['project/builder-meta.json']!)).toMatchObject({ type: ProjectType.Game })
+    const files = makeFiles()
+    files['project/builder-meta.json'] = fromConfig('builder-meta.json', { type: ProjectType.GuidedLesson })
+    await expect(lesson.loadFiles(files)).rejects.toThrow('Expected game')
+    lesson.dispose()
+  })
+
   it('loads lesson metadata, code, project, videos and images', async () => {
     const tutorial = await loadProject()
 

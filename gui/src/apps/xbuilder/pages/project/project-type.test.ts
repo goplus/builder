@@ -679,7 +679,7 @@ describe('editor project selection', () => {
     const { wrapper } = await mountPages('/editor/alice/lesson')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Prompt for Copilot'))
     expect(wrapper.text()).toContain('Publish')
-    expect(wrapper.findComponent(EditorHistoryButtons).exists()).toBe(false)
+    expect(wrapper.findComponent(EditorHistoryButtons).exists()).toBe(true)
     const entrypoint = wrapper.get<HTMLInputElement>('[aria-label="Entrypoint input"] input')
     await entrypoint.setValue('')
     expect(wrapper.text()).toContain('Enter a starting path')
@@ -691,6 +691,12 @@ describe('editor project selection', () => {
       await entrypoint.setValue(path)
       expect(wrapper.text()).not.toContain('Enter an XBuilder path starting with /')
     }
+    const prompt = wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea')
+    await prompt.setValue('Updated instructions')
+    await wrapper.get('[aria-label="Undo button"]').trigger('click')
+    await vi.waitFor(() => expect(prompt.element.value).toBe('Explore'))
+    await wrapper.get('[aria-label="Redo button"]').trigger('click')
+    await vi.waitFor(() => expect(prompt.element.value).toBe('Updated instructions'))
   })
 
   it('undoes a Playground field edit from the standalone toolbar', async () => {
@@ -855,10 +861,16 @@ describe('editor project selection', () => {
       expect(wrapper.get<HTMLInputElement | HTMLTextAreaElement>(field).element.value).toBe(
         guided ? 'New lesson instructions' : '/sprites/Lita/code'
       )
-      if (!guided) {
-        await wrapper.get('[aria-label="Undo button"]').trigger('click')
-        await vi.waitFor(() => expect(wrapper.get<HTMLInputElement>(field).element.value).toBe('/stage'))
-      }
+      await wrapper.get('[aria-label="Undo button"]').trigger('click')
+      await vi.waitFor(() =>
+        expect(wrapper.get<HTMLInputElement | HTMLTextAreaElement>(field).element.value).toBe('/stage')
+      )
+      await wrapper.get('[aria-label="Redo button"]').trigger('click')
+      await vi.waitFor(() =>
+        expect(wrapper.get<HTMLInputElement | HTMLTextAreaElement>(field).element.value).toBe(
+          guided ? 'New lesson instructions' : '/sprites/Lita/code'
+        )
+      )
     }
   )
 })
