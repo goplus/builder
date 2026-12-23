@@ -10,6 +10,7 @@ import PrototypeAssistant from './prototype/PrototypeAssistant.vue'
 import PrototypeWaiting from './prototype/PrototypeWaiting.vue'
 import PrototypeDevice from './prototype/PrototypeDevice.vue'
 import PrototypeProviderModal from './prototype/PrototypeProviderModal.vue'
+import PrototypeFlowchart from './prototype/PrototypeFlowchart.vue'
 import { corePages, corePageSections, getCorePage, type CorePageCode } from './prototype/core-pages'
 import {
   environments,
@@ -27,6 +28,7 @@ const route = useRoute()
 const model = usePrototype()
 const { state, isMini, helperName } = model
 const sidebarOpen = ref(false)
+const flowchartVisible = ref(false)
 const assistantOpened = ref(false)
 const originPanel = ref<HTMLElement | null>(null)
 const assistantPanel = ref<HTMLElement | null>(null)
@@ -254,6 +256,13 @@ function setLayout(environment: Environment) {
           @click="openAccountPage"
           >账号页</UIButton
         ><UIButton
+          v-radar="{ name: 'flowchart-button', label: '查看交互流程图', desc: '查看核心页面之间的交互关系' }"
+          type="white"
+          size="small"
+          icon="list"
+          @click="flowchartVisible = true"
+          >流程图</UIButton
+        ><UIButton
           v-radar="{ name: 'restart-demo', label: '重新开始', desc: '重新开始当前核心流程' }"
           type="primary"
           size="small"
@@ -425,15 +434,17 @@ function setLayout(environment: Environment) {
               </header>
               <PrototypeDevice container="browser"
                 ><div class="flex flex-col gap-3">
-                  <img :src="logoUrl" alt="XBuilder" class="h-14 w-14 rounded-xl" />
-                  <h2 class="m-0 text-2xl font-semibold text-title">继续登录 {{ state.product }}</h2>
-                  <p class="m-0 text-sm/6 text-hint-1">
-                    {{
-                      state.linkExpired
-                        ? '原请求已无法恢复，请重新发起登录。'
-                        : '原应用正在等待登录结果，可以继续原请求。'
-                    }}
-                  </p>
+                  <div class="mb-5 flex flex-col items-center pt-8 text-center">
+                    <img :src="logoUrl" alt="XBuilder" class="mb-3 h-16 w-16" />
+                    <h2 class="m-0 text-2xl font-semibold text-title">继续登录 {{ state.product }}</h2>
+                    <p class="m-0 mt-2 text-sm/6 text-hint-1">
+                      {{
+                        state.linkExpired
+                          ? '原请求已无法恢复，请重新发起登录。'
+                          : '原应用正在等待登录结果，可以继续原请求。'
+                      }}
+                    </p>
+                  </div>
                   <UIButton
                     v-if="!state.linkExpired"
                     v-radar="{ name: 'restore-caller-button', label: '继续原请求', desc: '' }"
@@ -471,6 +482,7 @@ function setLayout(environment: Environment) {
       @cancel="model.cancelProvider()"
       @fail="model.cancelProvider(true)"
     />
+    <PrototypeFlowchart :visible="flowchartVisible" @close="flowchartVisible = false" />
   </div>
 </template>
 

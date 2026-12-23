@@ -51,13 +51,15 @@ const status = computed(() => {
     class="flex flex-col items-center gap-5 py-10 text-center"
     role="status"
   >
-    <span
-      v-if="state.attempt === 'succeeded'"
-      class="flex h-12 w-12 items-center justify-center rounded-full bg-turquoise-100 text-turquoise-700"
-    >
-      <UIIcon type="check" class="h-6 w-6" />
-    </span>
-    <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
+    <div class="flex items-center justify-center gap-3">
+      <span
+        v-if="state.attempt === 'succeeded'"
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-turquoise-500 text-white"
+      >
+        <UIIcon type="check" class="h-5 w-5" />
+      </span>
+      <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
+    </div>
     <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
   </div>
   <div v-else class="flex flex-col gap-5">

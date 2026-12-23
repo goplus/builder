@@ -52,10 +52,16 @@ const status = computed(() => {
         >其他验证方式
       </button>
     </div>
-    <div>
+    <div class="flex items-center gap-3">
+      <span
+        v-if="state.attempt === 'succeeded'"
+        class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-turquoise-500 text-white"
+      >
+        <UIIcon type="check" class="h-5 w-5" />
+      </span>
       <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
-      <p class="m-0 mt-2 text-sm/6 text-hint-1">{{ status.description }}</p>
     </div>
+    <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
     <p
       v-if="state.notice !== ''"
       class="m-0 rounded-lg bg-turquoise-100 p-3 text-sm/6 text-turquoise-700"

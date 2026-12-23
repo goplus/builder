@@ -29,6 +29,9 @@ const showCancel = computed(
     )
 )
 const missingProfile = computed(() => state.pendingProvider === 'wechat' && isMini.value)
+const showPairingDetails = computed(
+  () => !state.localAttempt && !state.lostCode && ['pending', 'paired', 'succeeded'].includes(state.attempt)
+)
 const fieldClass =
   'h-12 w-full min-w-0 rounded-lg border border-grey-500 bg-white px-3 text-base text-title focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turquoise-600'
 function chooseOther() {
@@ -400,25 +403,30 @@ async function submitProfile() {
         <h2 class="m-0 text-2xl font-semibold text-title">要绑定这个{{ pendingProvider.label }}账号吗？</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">请核对待绑定的第三方账号与目标 XBuilder 账号。</p>
       </div>
-      <section class="rounded-lg border border-grey-400 bg-grey-200 p-4">
-        <p class="m-0 mb-3 text-xs text-hint-1">待绑定的第三方账号</p>
-        <div class="flex items-center gap-3">
-          <img :src="pendingProvider.logo" alt="" class="h-9 w-9" />
-          <div>
-            <strong class="text-sm font-medium text-title">{{ pendingProvider.label }}</strong>
-            <p class="m-0 mt-1 text-sm text-hint-1">
-              {{ missingProfile ? '已在 XBuilder 主小程序中验证' : pendingProvider.identity }}
-            </p>
-          </div>
+      <section
+        class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-3 rounded-lg border border-grey-400 bg-grey-200 p-4 text-center"
+        aria-label="账号绑定关系"
+      >
+        <p class="m-0 text-xs text-hint-1">待绑定的第三方账号</p>
+        <p class="col-start-3 m-0 text-xs text-hint-1">目标 XBuilder 账号</p>
+        <img :src="pendingProvider.logo" alt="" class="row-start-2 mx-auto h-12 w-12" />
+        <UIIcon type="plus" class="col-start-2 row-start-2 h-5 w-5 text-grey-700" />
+        <div
+          class="col-start-3 row-start-2 mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-turquoise-300 text-xl text-turquoise-700"
+        >
+          {{ target.initial }}
+        </div>
+        <div class="row-start-3 min-w-0 self-start">
+          <strong class="text-sm font-medium text-title">{{ pendingProvider.label }}</strong>
+          <p class="m-0 mt-1 break-words text-xs/5 text-hint-1">
+            {{ missingProfile ? '已在 XBuilder 主小程序中验证' : pendingProvider.identity }}
+          </p>
+        </div>
+        <div class="col-start-3 row-start-3 min-w-0 self-start">
+          <strong class="break-words text-sm font-medium text-title">{{ target.name }}</strong>
+          <p class="m-0 mt-1 break-all text-xs/5 text-hint-1">@{{ target.username }}</p>
         </div>
       </section>
-      <div class="flex justify-center text-grey-700"><UIIcon type="plus" class="h-5 w-5" /></div>
-      <PrototypeIdentity
-        heading="将绑定到的 XBuilder 账号"
-        :name="target.name"
-        :username="target.username"
-        :initial="target.initial"
-      />
       <p
         v-if="state.account != null && state.account !== state.target"
         class="m-0 rounded-lg bg-yellow-100 p-3 text-sm/6 text-yellow-700"
@@ -590,9 +598,7 @@ async function submitProfile() {
         </p>
       </div>
       <p v-if="state.localAttempt" class="m-0 text-sm/6 text-hint-1">请完成微信验证后返回，或检查当前验证进度。</p>
-      <template
-        v-if="!state.localAttempt && !state.lostCode && ['pending', 'paired', 'succeeded'].includes(state.attempt)"
-      >
+      <template v-if="showPairingDetails">
         <div class="flex items-center gap-3">
           <img :src="provider.logo" alt="" class="h-8 w-8" /><span class="text-base font-medium text-title">{{
             provider.label
@@ -612,7 +618,7 @@ async function submitProfile() {
           <button
             v-radar="{ name: 'copy-pairing-code', label: '复制校验码', desc: '复制发起入口显示的校验码' }"
             type="button"
-            class="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-white/70 text-turquoise-700 hover:bg-white"
+            class="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-transparent text-turquoise-700 hover:text-turquoise-600"
             :title="state.codeCopied ? '校验码已复制' : '复制校验码'"
             @click="model.copyCode"
           >
@@ -626,6 +632,14 @@ async function submitProfile() {
             state.attempt === 'succeeded' ? '验证已完成，请检查并核对结果。' : '已配对，请在协助入口继续验证。'
           }}
         </p>
+        <button
+          v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
+          type="button"
+          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 self-center border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
+          @click="model.checkResult"
+        >
+          <UIIcon type="reload" class="h-4 w-4" />检查结果
+        </button>
         <UIFullWidthButton
           v-if="state.provider === 'wechat'"
           class="h-auto! min-h-12 px-3! py-3!"
@@ -644,10 +658,10 @@ async function submitProfile() {
       </template>
       <div class="flex flex-col gap-3">
         <button
-          v-if="state.attempt !== 'expired'"
+          v-if="!showPairingDetails && state.attempt !== 'expired'"
           v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
           type="button"
-          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-800"
+          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 self-center border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-600"
           @click="model.checkResult"
         >
           <UIIcon type="reload" class="h-4 w-4" />检查结果
@@ -703,6 +717,7 @@ async function submitProfile() {
       <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ title }}</h2>
       <PrototypeIdentity
         v-if="state.account != null"
+        heading="当前账号"
         :name="account.name"
         :username="account.username"
         :initial="account.initial"
@@ -719,12 +734,12 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'terminal'">
-      <div class="flex flex-col items-center gap-4 text-center">
-        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-yellow-100 text-yellow-700">
+      <div class="flex items-center gap-3">
+        <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-yellow-100 text-yellow-700">
           <UIIcon type="clock" class="h-6 w-6" />
         </span>
+        <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ state.terminalTitle }}</h2>
       </div>
-      <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ state.terminalTitle }}</h2>
       <p class="m-0 text-sm/6 text-hint-1">{{ state.terminalDescription }}</p>
       <UIFullWidthButton v-if="state.canReturn" class="h-auto! min-h-12 px-3! py-3!" primary @click="model.cancel"
         ><span class="text-base">{{ state.isOAuth ? `返回 ${state.product}` : '返回账号页' }}</span></UIFullWidthButton
@@ -758,10 +773,7 @@ async function submitProfile() {
 
     <template v-else-if="state.screen === 'destination'">
       <div class="mb-2 self-start rounded bg-purple-100 px-2 py-1 text-xs text-purple-700">产品返回示意 · Demo</div>
-      <span
-        class="flex h-16 w-16 items-center justify-center rounded-2xl bg-purple-200 text-3xl font-semibold text-purple-700"
-        >X</span
-      >
+      <img :src="logoUrl" alt="XBuilder" class="h-16 w-16" />
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">
           {{
@@ -794,11 +806,11 @@ async function submitProfile() {
       >
     </template>
 
-    <div v-if="showCancel" class="mt-1 border-t border-grey-400 pt-3">
+    <div v-if="showCancel" class="mt-1 flex justify-center border-t border-grey-400 pt-3">
       <button
         v-radar="{ name: 'cancel-button', label: cancelText, desc: '' }"
         type="button"
-        class="min-h-10 w-full cursor-pointer rounded-md border-0 bg-transparent px-3 text-sm text-grey-800 transition-colors hover:bg-grey-300 hover:text-title"
+        class="inline-flex min-h-10 w-fit cursor-pointer items-center justify-center rounded-md border-0 bg-transparent px-3 text-sm text-grey-800 transition-colors hover:bg-grey-300 hover:text-title"
         @click="model.cancel"
       >
         {{ cancelText }}

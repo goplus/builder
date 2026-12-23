@@ -1,4 +1,4 @@
-import { computed, reactive } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, reactive } from 'vue'
 import {
   environments,
   getProvider,
@@ -83,6 +83,13 @@ function initialState() {
 
 export function usePrototype() {
   const state = reactive(initialState())
+  let codeCopiedTimer: ReturnType<typeof setTimeout> | undefined
+  function clearCodeCopyFeedback() {
+    if (codeCopiedTimer != null) clearTimeout(codeCopiedTimer)
+    codeCopiedTimer = undefined
+    state.codeCopied = false
+  }
+  if (getCurrentScope() != null) onScopeDispose(clearCodeCopyFeedback)
   const isMini = computed(() => state.environment === 'mini' || state.environment === 'half')
   const isDesktop = computed(() => state.environment === 'desktop')
   const provider = computed(() => getProvider(state.provider))
@@ -169,6 +176,7 @@ export function usePrototype() {
     state.dialogVisible = false
   }
   function reset() {
+    clearCodeCopyFeedback()
     Object.assign(state, initialState())
   }
   function chooseEnvironment(environment: Environment) {
@@ -181,6 +189,7 @@ export function usePrototype() {
     return state.environment === 'wechat' && name === 'google'
   }
   function startProvider(name: ProviderName) {
+    clearCodeCopyFeedback()
     state.generation += 1
     state.code = ['VFKQ WXRP', 'HKMT JNPS', 'BRYN KWXT'][state.generation % 3]
     state.copied = false
@@ -325,6 +334,7 @@ export function usePrototype() {
     consumeResult(state.providerResult)
   }
   function retry() {
+    clearCodeCopyFeedback()
     if (state.localAttempt) {
       state.dialogActor = 'origin'
       state.dialogVisible = true
@@ -366,9 +376,11 @@ export function usePrototype() {
     }
   }
   async function copyCode() {
+    clearCodeCopyFeedback()
     try {
       await navigator.clipboard.writeText(state.code)
       state.codeCopied = true
+      codeCopiedTimer = setTimeout(clearCodeCopyFeedback, 1600)
     } catch {
       state.codeCopied = false
     }

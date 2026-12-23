@@ -25,7 +25,7 @@ defineEmits<{ select: [provider: ProviderName]; password: [] }>()
       :primary="provider.name === 'wechat'"
       :img-src="provider.name === 'wechat' ? wechatMonochrome : provider.logo"
       :disabled="disabledProvider === provider.name"
-      class="px-3!"
+      :class="[provider.name === 'wechat' ? 'mb-2' : null, 'px-3!']"
       @click="$emit('select', provider.name)"
     >
       <span class="text-base">使用{{ provider.label }}{{ verify ? '验证' : '登录' }}</span>
