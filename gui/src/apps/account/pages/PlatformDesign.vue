@@ -5,6 +5,7 @@ import AccountButton from '@/components/account/AccountButton.vue'
 import type { PasswordSignInPayload } from '@/apis/account'
 import AccountConsent from '@/components/account/AccountConsent.vue'
 import AccountLayout from '@/components/account/sign-in/AccountLayout.vue'
+import logo from '@/components/account/sign-in/logo.svg'
 import MethodOptions from '@/components/account/sign-in/MethodOptions.vue'
 import SignInMethods from '@/components/account/sign-in/SignInMethods.vue'
 import PasswordForm from '@/components/account/sign-in/password-section/PasswordForm.vue'
@@ -19,12 +20,11 @@ import AccountAssist from './AccountAssist.vue'
 
 const params = new URLSearchParams(location.search)
 const scenes = {
-  platforms: ['跨平台登录', 'Cross-platform sign-in'],
   wechat: ['微信小程序登录', 'WeChat mini program sign-in'],
   ios: ['iOS 应用登录', 'iOS app sign-in'],
   android: ['Android 应用登录', 'Android app sign-in'],
   assist: ['小程序协助验证', 'Cross-device verification'],
-  login: ['登录 XBuilder', 'Sign in to XBuilder'],
+  login: ['网页登录', 'Web sign-in'],
   password: ['使用密码登录', 'Sign in with a password'],
   switch: ['选择 XBuilder 账号', 'Choose an XBuilder account'],
   choose: ['以前在这里做过作品吗？', 'Have you made projects here before?'],
@@ -37,21 +37,26 @@ const scenes = {
   denied: ['已拒绝访问', 'Access declined'],
   cancelled: ['已取消登录', 'Sign-in canceled']
 }
-const sceneKeys = ['platforms', 'wechat', 'ios', 'android', 'assist'] as const
+const sceneKeys = ['login', 'wechat', 'ios', 'android', 'assist'] as const
 type Scene = (typeof sceneKeys)[number]
-type Step = keyof typeof scenes
+type Step = Exclude<keyof typeof scenes, 'wechat'>
 
 function initialState(scene: Scene) {
   const { wechat, qq, github, main, alex } = exampleAccounts()
   const mini = scene === 'wechat' || scene === 'assist'
-  if (mini) main.methods = [{ ...github, nickname: 'jia-dev' }, qq]
+  if (mini) {
+    main.methods = [{ ...github, nickname: 'jia-dev' }, qq, identity('Google', 'go2', 'Jia', '')]
+    alex.methods.push(identity('QQ', 'qq2', 'Alex', ''), identity('GitHub', 'gh2', 'alex-dev', ''))
+  }
   return {
     scene,
-    step: scene as Step,
-    route: null as 'system' | 'app' | null,
+    step: (scene === 'wechat' ? 'login' : scene) as Step,
     handoff: 'active' as 'active' | 'paused' | 'expired' | 'returned',
     assistStage: 'start' as 'start' | 'browser' | 'verified' | 'review',
     assistCode: 'VFKQ WXRP',
+    assistProvider: 'GitHub',
+    assistBinding: true,
+    assistIndex: 0,
     accounts: [main, alex],
     active: -1,
     target: -1,
@@ -77,22 +82,25 @@ const icons: Record<string, string> = Object.fromEntries(
 const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | null
 const snapshot = navigation?.type === 'navigate' ? null : history.state?.platformPreview
 const state = ref<ReturnType<typeof initialState>>(
-  snapshot?.state ?? initialState(sceneKeys.includes(initial) ? initial : 'platforms')
+  sceneKeys.includes(snapshot?.state?.scene) && snapshot.state.step !== 'wechat' && snapshot.state.assistProvider
+    ? snapshot.state
+    : initialState(sceneKeys.includes(initial) ? initial : 'login')
 )
 i18n.setLang(snapshot?.lang ?? (params.get('lang') === 'en' ? 'en' : 'zh'))
 const page = computed(() => state.value.step)
 const otherLogin = computed(() => page.value === 'login' && state.value.more)
 const otherMethods = computed(() => page.value === 'verify' && state.value.otherMethods)
 const mini = computed(() => state.value.scene === 'assist' || state.value.scene === 'wechat')
+const browserHint = computed(() => (mini.value ? t('需在浏览器中验证', 'Browser verification required') : undefined))
 const native = computed(() => state.value.scene === 'ios' || state.value.scene === 'android')
 const crossPlatform = computed(() => mini.value || native.value)
 const platform = computed(() => (state.value.scene === 'ios' ? 'iOS' : 'Android'))
+const atLaunch = computed(() => page.value === 'ios' || page.value === 'android')
 const inCaller = computed(() => crossPlatform.value && state.value.handoff !== 'active')
 const result = computed(() => ['done', 'denied', 'cancelled'].includes(page.value))
 const platformContext = computed(() => {
-  if (inCaller.value || page.value === 'wechat' || (native.value && !state.value.route)) return 'XAtom'
+  if (inCaller.value) return 'XAtom'
   if (mini.value) return t('XBuilder 小程序', 'XBuilder mini program')
-  if (state.value.route === 'app') return 'XBuilder App'
   return state.value.scene === 'ios' ? t('系统认证窗口', 'System sign-in window') : t('系统浏览器', 'System browser')
 })
 watch(
@@ -113,11 +121,25 @@ const account = computed(() => state.value.accounts[Math.max(0, state.value.acti
 const target = computed(() => state.value.accounts[state.value.target])
 const candidate = computed(() => state.value.accounts[state.value.candidate])
 const pending = computed(() => state.value.pending)
+const assistProvider = computed(() => state.value.assistProvider)
+const assistAccounts = computed(() => {
+  const s = state.value
+  const indices = assistProvider.value === 'Google' ? [1, 0] : [0, 1]
+  return indices.map((index, i) => {
+    const user = s.accounts[index]
+    const method = user.methods.find((m) => m.enabled && m.provider === assistProvider.value)
+    return {
+      index: method ? index : -1,
+      nickname: method?.nickname ?? (i === 0 ? 'Rowan' : 'Sky'),
+      account: method ? user.displayName + ' @' + user.username : null
+    }
+  })
+})
+const selectedAssist = computed(() => assistAccounts.value[state.value.assistIndex])
 const identityLabel = computed(() => {
   const { provider, nickname, boundAt } = pending.value
   return [label(provider), nickname || boundAt].filter(Boolean).join(' · ')
 })
-const canReselect = computed(() => !mini.value)
 const verificationHint = computed(() =>
   target.value
     ? t(
@@ -129,7 +151,11 @@ const verificationHint = computed(() =>
 const providers = computed(() => {
   const choices = signInProviders(previewProviders, domestic).filter((p) => {
     if (!['verify', 'proof'].includes(page.value)) return true
-    if (mini.value) return p.name === 'github'
+    if (mini.value)
+      return (
+        p.displayName !== pending.value.provider &&
+        state.value.accounts.some((a) => a.methods.some((m) => m.enabled && m.provider === p.displayName))
+      )
     if (!target.value) return p.displayName !== pending.value.provider
     return target.value.methods.some((m) => m.enabled && m.provider === p.displayName)
   })
@@ -182,10 +208,6 @@ const error = computed(() => {
 })
 const back = computed<Step | null>(() => {
   switch (page.value) {
-    case 'wechat':
-    case 'ios':
-    case 'android':
-      return 'platforms'
     case 'login':
       if (native.value && state.value.active >= 0) return 'consent'
       return null
@@ -193,11 +215,11 @@ const back = computed<Step | null>(() => {
     case 'switch':
       return 'login'
     case 'choose':
-      return mini.value ? 'wechat' : 'login'
+      return 'login'
     case 'create':
       return 'choose'
     case 'assist':
-      return 'verify'
+      return state.value.assistBinding ? 'verify' : 'login'
     case 'verify':
       return 'choose'
     case 'proof':
@@ -208,9 +230,10 @@ const back = computed<Step | null>(() => {
   }
 })
 const cancelLabel = computed(() => {
+  if (state.value.scene === 'login') return t('关闭', 'Close')
   if (inCaller.value) return state.value.handoff === 'paused' && !result.value ? t('取消登录', 'Cancel sign-in') : null
-  if (!result.value && (state.value.route || (mini.value && page.value !== 'wechat')))
-    return t('取消登录', 'Cancel sign-in')
+  if (page.value === 'assist') return null
+  if (!result.value && !atLaunch.value) return t('取消登录', 'Cancel sign-in')
   return null
 })
 
@@ -222,22 +245,17 @@ function stopPreview() {
   authenticating.value = null
 }
 onBeforeUnmount(stopPreview)
+const reviewKey = ref(0)
 function start(scene: Scene) {
+  reviewKey.value++
   stopPreview()
   state.value = initialState(scene)
-}
-function openAccount(route: 'system' | 'app') {
-  state.value.route = route
-  // The system browser and XBuilder app have independent example sessions.
-  state.value.active = route === 'system' ? 0 : 1
-  go('consent')
 }
 function pauseSignIn() {
   stopPreview()
   state.value.handoff = 'paused'
 }
 function go(step: Step) {
-  if (step === 'platforms') return start(step)
   stopPreview()
   const s = state.value
   if (!(step === 'proof' || (step === 'verify' && s.step === 'proof'))) s.otherMethods = false
@@ -262,24 +280,25 @@ function goBack() {
   else if (otherMethods.value) {
     state.value.otherMethods = false
     state.value.issue = null
-  } else if (page.value === 'link' && canReselect.value) retryVerification()
+  } else if (page.value === 'link') retryVerification()
   else if (back.value) go(back.value)
 }
 
 function retryVerification() {
-  if (canReselect.value) state.value.target = -1
+  state.value.target = -1
   state.value.otherMethods = false
   go('verify')
 }
 
 function cancel() {
+  if (state.value.scene === 'login') return location.replace(domestic ? '/' : '/?region=global')
   if (inCaller.value) state.value.handoff = 'returned'
   go('cancelled')
 }
 
 function signIn(index: number) {
   state.value.active = index
-  go('consent')
+  go(state.value.scene === 'login' ? 'done' : 'consent')
 }
 function bindCurrent() {
   state.value.target = state.value.active
@@ -291,7 +310,10 @@ function useAnother() {
 }
 function chooseProvider(provider: string) {
   if (authenticating.value) return
-  if (mini.value && provider === 'GitHub') {
+  if (mini.value && provider !== '微信') {
+    state.value.assistBinding = page.value === 'verify'
+    state.value.assistProvider = provider
+    state.value.assistIndex = 0
     state.value.assistStage = 'start'
     go('assist')
     return
@@ -303,6 +325,16 @@ function chooseProvider(provider: string) {
     stopPreview()
     returned(provider)
   }, 600)
+}
+function confirmAssist() {
+  const { index, nickname } = selectedAssist.value
+  if (state.value.assistBinding) {
+    if (index >= 0) link(index)
+  } else if (index >= 0) signIn(index)
+  else {
+    state.value.pending = identity(assistProvider.value, assistProvider.value, nickname, '2026-12-19')
+    go('choose')
+  }
 }
 function returned(provider: string) {
   const s = state.value
@@ -317,7 +349,10 @@ function returned(provider: string) {
     return
   }
   if (owner < 0) {
-    s.pending = identity(provider, provider, 'Rowan', '2026-12-19')
+    s.pending =
+      mini.value && provider === '微信'
+        ? identity(provider, 'wx1', null, '')
+        : identity(provider, provider, 'Rowan', '2026-12-19')
     go('choose')
   } else if (s.active >= 0 && owner !== s.active) {
     s.candidate = owner
@@ -350,16 +385,17 @@ function create(username: string, displayName: string, custom: boolean) {
   signIn(index)
   state.value.notice = 'created'
 }
-function link() {
-  if (page.value !== 'link' || !target.value) return
-  target.value.methods.push(pending.value)
-  signIn(state.value.target)
+function link(index: number) {
+  state.value.accounts[index].methods.push(pending.value)
+  signIn(index)
   state.value.notice = 'linked'
 }
 </script>
 
 <template>
   <AccountLayout
+    :key="reviewKey"
+    :mobile-preview="crossPlatform"
     :step="
       inCaller
         ? state.handoff
@@ -373,26 +409,25 @@ function link() {
     "
     :back="!inCaller && (!!authenticating || (!otherLogin && !otherMethods && page !== 'assist' && back != null))"
     :back-label="
-      page === 'link' && canReselect && !authenticating
-        ? t('换一个 XBuilder 账号', 'Choose another XBuilder account')
-        : undefined
+      page === 'link' && !authenticating ? t('换一个 XBuilder 账号', 'Choose another XBuilder account') : undefined
     "
     :cancel-label="cancelLabel"
     @back="goBack"
     @cancel="cancel"
   >
-    <p v-if="crossPlatform && (page !== 'assist' || inCaller)" class="text-center text-sm text-grey-900">
+    <template v-if="mini" #entryTitle>
+      <template v-if="en">Sign in to XAtom with your XBuilder account</template>
+      <template v-else
+        ><span class="inline-block">使用 XBuilder 账号</span><span class="inline-block">登录 XAtom</span></template
+      >
+    </template>
+    <p
+      v-if="crossPlatform && !atLaunch && (inCaller || (page !== 'assist' && !(mini && page === 'login')))"
+      class="text-center text-sm text-grey-900"
+    >
       {{ mini ? t('微信', 'WeChat') : platform }} · {{ platformContext }}
     </p>
-    <template v-if="page === 'platforms'">
-      <h1 class="m-0 text-center text-2xl">{{ title }}</h1>
-      <div class="flex flex-col gap-4">
-        <AccountButton @click="start('wechat')">{{ t('微信小程序', 'WeChat mini program') }}</AccountButton>
-        <AccountButton @click="start('ios')">iOS</AccountButton>
-        <AccountButton @click="start('android')">Android</AccountButton>
-      </div>
-    </template>
-    <template v-else-if="state.handoff === 'paused' || state.handoff === 'expired'">
+    <template v-if="state.handoff === 'paused' || state.handoff === 'expired'">
       <h1 class="m-0 text-center text-2xl">
         {{
           state.handoff === 'expired'
@@ -414,36 +449,22 @@ function link() {
         {{ t('重新登录', 'Start again') }}
       </AccountButton>
     </template>
-    <template v-else-if="page === 'wechat'">
-      <h1 class="m-0 text-center text-2xl">{{ t('登录 XAtom', 'Sign in to XAtom') }}</h1>
-      <p class="text-center text-balance">
-        {{
-          t(
-            '前往 XBuilder 小程序确认账号，完成后回到 XAtom。',
-            'Choose your account in the XBuilder mini program, then return to XAtom.'
-          )
-        }}
-      </p>
-      <AccountButton primary @click="go('choose')">{{ t('使用微信登录', 'Sign in with WeChat') }}</AccountButton>
-    </template>
-    <template v-else-if="page === 'ios' || page === 'android'">
-      <h1 class="m-0 text-center text-2xl">{{ t('登录 XAtom', 'Sign in to XAtom') }}</h1>
-      <p class="text-center text-balance">
-        {{ t('用 XBuilder 账号登录，完成后回到 XAtom。', 'Use your XBuilder account, then return to XAtom.') }}
-      </p>
-      <div class="flex flex-col gap-4">
-        <AccountButton primary @click="openAccount('system')">
+    <div v-else-if="atLaunch" class="mx-auto flex w-full max-w-[295px] flex-col items-center gap-10">
+      <h1 class="m-0 text-center text-[24px]/7 font-semibold">{{ t('登录 XAtom', 'Sign in to XAtom') }}</h1>
+      <div class="flex w-full flex-col gap-3">
+        <AccountButton sign-in primary @click="signIn(0)">
+          <img :src="logo" alt="" class="size-6 shrink-0" />
+          <span>{{ t('使用 XBuilder 账号登录', 'Sign in with your XBuilder account') }}</span>
+        </AccountButton>
+        <p class="text-center text-sm text-balance text-grey-900">
           {{
             page === 'ios'
-              ? t('在系统认证窗口登录', 'Use the system sign-in window')
-              : t('在系统浏览器登录', 'Use the system browser')
+              ? t('将在系统认证窗口中继续', 'Continue in the system sign-in window')
+              : t('将在系统浏览器中继续', 'Continue in your browser')
           }}
-        </AccountButton>
-        <AccountButton @click="openAccount('app')">{{
-          t('打开 XBuilder App 登录', 'Open the XBuilder app')
-        }}</AccountButton>
+        </p>
       </div>
-    </template>
+    </div>
     <template v-else-if="crossPlatform && result">
       <h1 class="m-0 text-center text-2xl">
         {{
@@ -473,7 +494,12 @@ function link() {
       <UILoading />
       <p>
         {{
-          t(spacingTextZh('正在跳转至' + label(authenticating) + '…'), 'Redirecting to ' + label(authenticating) + '…')
+          mini
+            ? t('正在验证当前微信账号…', 'Verifying your WeChat account…')
+            : t(
+                spacingTextZh('正在跳转至' + label(authenticating) + '…'),
+                'Redirecting to ' + label(authenticating) + '…'
+              )
         }}
       </p>
     </div>
@@ -482,6 +508,7 @@ function link() {
       :secondary="state.more"
       :providers="providers"
       :domestic="domestic"
+      :browser-hint="browserHint"
       @more="state.more = true"
       @back="goBack"
       @provider="(p) => chooseProvider(p.displayName)"
@@ -512,12 +539,18 @@ function link() {
       v-else-if="page === 'consent'"
       :en="en"
       app-name="XAtom"
+      first-party
       :app-logo="null"
       :username="account.username"
       :name="account.displayName"
       :avatar-url="account.avatar"
       :permissions="[
-        { label: t('查看你的昵称、头像等账号资料', 'View your profile, including your name and picture') }
+        {
+          label: t(
+            '登录后，XAtom 可以查看你的昵称、头像等账号资料。',
+            'XAtom will be able to see your profile, including your name and picture.'
+          )
+        }
       ]"
       :notice="consentNotice"
       mode="first"
@@ -530,10 +563,15 @@ function link() {
       v-else-if="page === 'assist'"
       v-model:stage="state.assistStage"
       v-model:code="state.assistCode"
+      v-model:account-index="state.assistIndex"
       :en="en"
-      :icon="icons.GitHub"
+      :provider="assistProvider"
+      :accounts="assistAccounts"
+      :binding-provider="state.assistBinding ? label(pending.provider) : null"
+      :binding-nickname="pending.nickname"
+      :icon="icons[assistProvider]"
       @back="goBack"
-      @confirm="verified(0)"
+      @confirm="confirmAssist"
     />
     <template v-else>
       <UIIcon v-if="page === 'done'" type="success" class="size-16 self-center text-success-main" />
@@ -562,8 +600,11 @@ function link() {
           <AccountButton @click="chooseProvider(provider.displayName)">
             <img :src="icons[provider.displayName]" class="size-5 shrink-0" alt="" />{{ label(provider.displayName) }}
           </AccountButton>
+          <p v-if="browserHint && provider.name !== 'wechat'" class="mt-1.5 text-center text-sm text-grey-900">
+            {{ browserHint }}
+          </p>
         </template>
-        <template v-if="page === 'verify' && !mini" #password>
+        <template #password>
           <AccountButton :primary="!providers.length" @click="go('proof')">
             {{ t('密码验证', 'Verify with a password') }}
           </AccountButton>
@@ -585,7 +626,7 @@ function link() {
         @verify="go('verify')"
         @register="go('create')"
         @create="create"
-        @link="link"
+        @link="link(state.target)"
         @keep="signIn(state.active)"
         @switch-account="signIn(state.candidate)"
       />
@@ -609,17 +650,12 @@ function link() {
         <button
           type="button"
           class="link-boring min-h-8 cursor-pointer border-none bg-transparent p-0 text-base not-hover:not-active:text-text"
-          @click="start('platforms')"
+          @click="start(state.scene)"
         >
           {{ t('重置', 'Reset') }}
         </button>
         <template v-if="crossPlatform">
-          <UIButton
-            v-if="!inCaller && page !== 'wechat' && (mini || state.route)"
-            type="white"
-            size="medium"
-            @click="pauseSignIn"
-          >
+          <UIButton v-if="!inCaller && !atLaunch" type="white" size="medium" @click="pauseSignIn">
             {{ t('模拟中断', 'Simulate interruption') }}
           </UIButton>
           <UIButton
@@ -630,13 +666,6 @@ function link() {
           >
             {{ t('模拟过期', 'Simulate expiry') }}
           </UIButton>
-          <UIButton
-            v-if="state.route || (mini && page !== 'wechat')"
-            type="white"
-            size="medium"
-            @click="start('platforms')"
-            >{{ t('切换平台', 'Change platform') }}</UIButton
-          >
         </template>
       </footer>
     </template>

@@ -39,15 +39,15 @@ export default defineConfig(({ mode }) => {
     input['widget-dev'] = resolve('src/apps/xbuilder/widgets/dev.html')
   }
 
-  if (
-    process.env.VERCEL_ENV === 'preview' &&
-    process.env.VERCEL_GIT_COMMIT_REF === 'codex/account-cross-platform-preview'
-  ) {
+  const platformPreview =
+    process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_GIT_COMMIT_REF === 'codex/account-cross-platform-preview'
+  if (platformPreview) {
     input['platform-preview'] = resolve('platform-preview.html')
   }
 
   return {
     envDir: xbuilderEnvDir,
+    define: { 'import.meta.env.PLATFORM_PREVIEW': platformPreview },
     plugins: [
       createAppHtmlEntryPlugin(resolve('src/apps/xbuilder/index.html')),
       createHtmlPublicPathPlugin(widgetPages),

@@ -1,26 +1,42 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { spacingTextZh } from '@/utils/utils'
 
 import AccountButton from '@/components/account/AccountButton.vue'
 import AccountBack from '@/components/account/sign-in/AccountBack.vue'
-import { UIButton, UITextInput } from '@/components/ui'
+import { UIIcon, UITextInput } from '@/components/ui'
 
-const props = defineProps<{ en: boolean; icon: string }>()
+const props = defineProps<{
+  en: boolean
+  icon: string
+  provider: string
+  accounts: { nickname: string; account: string | null }[]
+  bindingProvider: string | null
+  bindingNickname: string | null
+}>()
 const emit = defineEmits<{ confirm: []; back: [] }>()
 const t = (zh: string, en: string) => (props.en ? en : zh)
 const stage = defineModel<'start' | 'browser' | 'verified' | 'review'>('stage', { required: true })
 const code = defineModel<string>('code', { required: true })
+const accountIndex = defineModel<number>('accountIndex', { required: true })
+const selected = computed(() => props.accounts[accountIndex.value])
+const switching = ref(false)
 const input = ref('')
 const mismatch = ref(false)
-const copyState = ref<'idle' | 'copied' | 'failed'>('idle')
+const copyState = ref<'idle' | 'copying' | 'failed'>('idle')
 
-async function copyCode() {
-  try {
-    await navigator.clipboard.writeText(code.value)
-    copyState.value = 'copied'
-  } catch {
-    copyState.value = 'failed'
+async function openBrowser() {
+  if (copyState.value === 'idle') {
+    copyState.value = 'copying'
+    try {
+      await navigator.clipboard.writeText(code.value)
+      copyState.value = 'idle'
+    } catch {
+      copyState.value = 'failed'
+      return
+    }
   }
+  stage.value = 'browser'
 }
 
 function restart() {
@@ -31,11 +47,18 @@ function restart() {
   stage.value = 'start'
 }
 
+function switchAccount() {
+  switching.value = true
+  accountIndex.value = accountIndex.value === 0 ? 1 : 0
+  restart()
+}
+
 function back() {
-  if (stage.value === 'start') emit('back')
-  else if (stage.value === 'browser') stage.value = 'start'
-  else if (stage.value === 'verified') stage.value = 'browser'
-  else stage.value = 'verified'
+  if (stage.value !== 'browser') return emit('back')
+  copyState.value = 'idle'
+  input.value = ''
+  mismatch.value = false
+  stage.value = 'start'
 }
 
 function verify() {
@@ -45,87 +68,133 @@ function verify() {
 </script>
 
 <template>
-  <section class="flex flex-col gap-4 text-base text-text" aria-live="polite">
-    <div class="flex items-center gap-2 text-sm text-primary-700">
+  <section class="flex flex-col gap-5 text-center text-base text-text" aria-live="polite">
+    <div class="flex items-center justify-center gap-2 text-sm text-primary-700">
       <img class="size-5" :src="icon" alt="" />
       <span v-if="stage === 'start'">{{ t('第 1 步 · XBuilder 小程序', 'Step 1 · XBuilder mini program') }}</span>
       <span v-else-if="stage === 'review'">{{ t('第 3 步 · XBuilder 小程序', 'Step 3 · XBuilder mini program') }}</span>
       <span v-else>{{ t('第 2 步 · 浏览器', 'Step 2 · Browser') }}</span>
     </div>
     <template v-if="stage === 'start'">
-      <h1 class="m-0 text-2xl text-title">{{ t('复制或记下这 8 个字母', 'Copy or note these 8 letters') }}</h1>
-      <p class="m-0">
+      <h1 class="m-0 text-[24px]/8 font-semibold text-balance text-title">
+        {{ switching ? t('验证另一个账号', 'Verify another account') : t('验证你的账号', 'Verify your account') }}
+      </h1>
+      <p v-if="copyState === 'failed'" class="m-0 -mt-2 mb-3 text-balance leading-6" role="status">
         {{
           t(
-            '你正在登录 XAtom。请在浏览器中输入校验码，用 GitHub 验证原来的账号。',
-            'To sign in to XAtom, enter this code in your browser and verify your account with GitHub.'
+            '没能复制。请记下这 8 个字母，再到浏览器中输入。',
+            'Couldn’t copy the code. Write down the 8 letters and enter them in your browser.'
           )
         }}
       </p>
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-md bg-primary-100 p-4">
-        <strong class="select-all font-code text-2xl text-title">{{ code }}</strong>
-        <UIButton type="neutral" size="medium" @click="copyCode">
-          {{ copyState === 'copied' ? t('已复制', 'Copied') : t('复制', 'Copy') }}
-        </UIButton>
+      <p v-else class="m-0 -mt-2 mb-3 text-balance leading-6">
+        {{
+          t(
+            `在浏览器中粘贴校验码，使用 ${provider} 完成验证。`,
+            `Paste the code in your browser and verify with ${provider}.`
+          )
+        }}
+      </p>
+      <div class="flex flex-wrap items-center justify-evenly gap-1 rounded-md bg-primary-100 px-2 py-1">
+        <strong class="select-all whitespace-nowrap font-code text-2xl text-title">{{ code }}</strong>
+        <button
+          type="button"
+          class="flex min-h-11 cursor-pointer items-center gap-1 border-none bg-transparent px-1 text-sm text-primary-700"
+          :disabled="copyState === 'copying'"
+          @click="restart"
+        >
+          <UIIcon type="reload" class="size-4" />{{ t('换一个', 'New code') }}
+        </button>
       </div>
-      <p v-if="copyState === 'failed'" role="status">
-        {{ t('没能复制，请复制或记下这 8 个字母。', 'Couldn’t copy. Write down the 8 letters instead.') }}
-      </p>
-      <AccountButton primary @click="stage = 'browser'">{{ t('在浏览器中打开', 'Open in browser') }}</AccountButton>
-      <button
-        class="link-boring cursor-pointer border-none bg-transparent py-2 text-base not-hover:not-active:text-text"
-        @click="restart"
-      >
-        {{ t('换一个校验码', 'Get a new code') }}
-      </button>
+      <AccountButton sign-in primary :disabled="copyState === 'copying'" @click="openBrowser">
+        {{ copyState === 'failed' ? t('打开浏览器', 'Open browser') : t('复制并打开浏览器', 'Copy and open browser') }}
+      </AccountButton>
     </template>
-    <form v-else-if="stage === 'browser'" class="flex flex-col gap-4" @submit.prevent="verify">
-      <h1 class="m-0 text-2xl text-title">{{ t('确认是你在登录 XAtom', 'Confirm your XAtom sign-in') }}</h1>
-      <p class="m-0">
+    <form v-else-if="stage === 'browser'" class="flex flex-col gap-5" @submit.prevent="verify">
+      <h1 class="m-0 text-[24px]/8 font-semibold text-balance text-title">
         {{
-          t(
-            '只输入你自己在 XBuilder 小程序里看到的校验码。如果不是你在登录，请关闭页面。',
-            'Only enter the code from your own XBuilder mini program. Close this page if you didn’t start this sign-in.'
-          )
+          copyState === 'failed'
+            ? t('输入刚才记下的校验码', 'Enter the code you wrote down')
+            : t('粘贴刚才复制的校验码', 'Paste the code you just copied')
         }}
+      </h1>
+      <p class="m-0 -mt-2 mb-3 text-balance leading-6">
+        {{ t('只用你在 XBuilder 小程序里看到的校验码。', 'Only use the code from your own XBuilder mini program.') }}
+        <span class="block">{{
+          t('如果不是你在登录，请关闭页面。', 'Close this page if you didn’t start this sign-in.')
+        }}</span>
       </p>
-      <label class="flex flex-col gap-2 text-title">
-        {{ t('输入或粘贴 8 个字母', 'Type or paste the 8 letters') }}
+      <label class="text-left">
+        <span class="sr-only">{{ t('校验码', 'Verification code') }}</span>
         <UITextInput v-model:value="input" size="large" placeholder="XXXX XXXX" @update:value="mismatch = false" />
       </label>
-      <span v-if="mismatch" role="alert" class="text-danger-600">{{
+      <span v-if="mismatch" role="alert" class="-mt-3 text-left text-sm text-danger-600">{{
         t('校验码不匹配，请点「返回」核对。', 'The code doesn’t match. Go back to check it.')
       }}</span>
-      <AccountButton primary html-type="submit">{{ t('使用 GitHub 验证', 'Verify with GitHub') }}</AccountButton>
+      <label v-if="switching" class="flex items-center justify-between gap-2 text-sm">
+        {{ t(`选择 ${provider} 账号`, `Choose a ${provider} account`) }}
+        <select
+          v-model="accountIndex"
+          class="min-h-10 rounded-md border border-grey-500 bg-white px-3 text-base text-title"
+        >
+          <option v-for="(item, i) in accounts" :key="i" :value="i">{{ item.nickname }}</option>
+        </select>
+      </label>
+      <AccountButton sign-in primary html-type="submit">{{
+        t(`使用 ${provider} 验证`, `Verify with ${provider}`)
+      }}</AccountButton>
     </form>
     <template v-else-if="stage === 'verified'">
-      <h1 class="m-0 text-2xl text-title">
-        {{ t('GitHub 验证成功', 'GitHub account verified') }}
+      <h1 class="m-0 text-[24px]/8 font-semibold text-balance text-title">
+        {{ t(`${provider} 验证成功`, `${provider} account verified`) }}
       </h1>
-      <p class="m-0">
-        {{ t('回到小程序，看看是不是你要用的账号。', 'Return to the mini program and check the account.') }}
+      <p class="m-0 -mt-2 mb-3 text-balance leading-6">
+        {{ t('回到 XBuilder 小程序，确认你的账号。', 'Return to the XBuilder mini program to check your account.') }}
       </p>
-      <AccountButton primary @click="stage = 'review'">{{ t('返回小程序', 'Return to mini program') }}</AccountButton>
+      <AccountButton sign-in primary @click="stage = 'review'">{{
+        t('返回 XBuilder 小程序', 'Return to XBuilder mini program')
+      }}</AccountButton>
     </template>
     <template v-else>
-      <h1 class="m-0 text-2xl text-title">
-        {{ t('使用这个 GitHub 账号吗？', 'Use this GitHub account?') }}
+      <h1 class="m-0 text-[24px]/8 font-semibold text-balance text-title">
+        {{
+          bindingProvider
+            ? t('这是你以前的账号吗？', 'Is this your previous account?')
+            : t(`使用这个 ${provider} 账号吗？`, `Use this ${provider} account?`)
+        }}
       </h1>
-      <div class="flex items-center gap-3 rounded-md bg-grey-200 p-4 text-title">
-        <img :src="icon" alt="GitHub" class="size-8" />
-        <strong>jia-dev</strong>
+      <div class="flex flex-col gap-2 rounded-md bg-grey-200 p-4 text-title">
+        <div class="flex items-center justify-center gap-2">
+          <img :src="icon" alt="" class="size-6" />
+          <strong>{{ provider }} · {{ selected.nickname }}</strong>
+        </div>
+        <p v-if="selected.account" class="m-0 text-sm">XBuilder · {{ selected.account }}</p>
+        <p v-if="bindingProvider && bindingNickname" class="m-0 border-t border-grey-500 pt-2 text-sm">
+          {{ t('将添加的登录方式', 'Sign-in method to add') }} · {{ bindingProvider }} · {{ bindingNickname }}
+        </p>
       </div>
-      <p class="m-0">
-        {{ t('下一步，确认以后是否也用微信登录。', 'Next, decide whether to sign in with WeChat too.') }}
+      <p v-if="bindingProvider" class="m-0 text-balance">
+        {{
+          t(
+            spacingTextZh(`以后用${bindingProvider}登录，也能看到以前的作品。取消这次登录不会撤销添加。`),
+            `Link ${bindingProvider} to open your projects next time. Canceling sign-in won’t undo this.`
+          )
+        }}
       </p>
-      <AccountButton primary @click="emit('confirm')">{{ t('确认使用', 'Use this account') }}</AccountButton>
+      <AccountButton sign-in primary @click="emit('confirm')">
+        {{
+          bindingProvider
+            ? t(spacingTextZh(`确认添加${bindingProvider}`), `Link ${bindingProvider}`)
+            : t('确认使用', 'Use this account')
+        }}
+      </AccountButton>
       <button
         class="link-boring cursor-pointer border-none bg-transparent py-2 text-base not-hover:not-active:text-text"
-        @click="restart"
+        @click="switchAccount"
       >
         {{ t('换一个账号', 'Choose another account') }}
       </button>
     </template>
-    <AccountBack @click="back" />
+    <AccountBack v-if="stage !== 'verified'" @click="back" />
   </section>
 </template>

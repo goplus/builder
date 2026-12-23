@@ -13,6 +13,7 @@ const props = defineProps<{
   domestic: boolean
   disabled?: boolean
   secondary: boolean
+  browserHint?: string
   lastMethod?: string
 }>()
 defineEmits<{ provider: [provider: IdentityProvider]; password: []; more: []; back: [] }>()
@@ -43,6 +44,9 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
           >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
         >
       </SignInProvider>
+      <p v-if="browserHint && provider.name !== 'wechat'" class="mt-1.5 text-center text-sm text-balance text-grey-900">
+        {{ browserHint }}
+      </p>
     </template>
     <template #password>
       <AccountButton sign-in :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
