@@ -42,6 +42,7 @@ function initialState() {
     attemptsRemaining: 3,
     generation: 0,
     copied: false,
+    codeCopied: false,
     copyFailed: false,
     localAttempt: false,
     lostCode: false,
@@ -183,6 +184,7 @@ export function usePrototype() {
     state.generation += 1
     state.code = ['VFKQ WXRP', 'HKMT JNPS', 'BRYN KWXT'][state.generation % 3]
     state.copied = false
+    state.codeCopied = false
     state.copyFailed = false
     state.attemptsRemaining = 3
     state.localAttempt = false
@@ -334,6 +336,7 @@ export function usePrototype() {
     state.codeError = ''
     state.attemptsRemaining = 3
     state.copied = false
+    state.codeCopied = false
     state.copyFailed = false
     state.lostCode = false
     state.attempt = 'pending'
@@ -360,6 +363,14 @@ export function usePrototype() {
       state.copyFailed = false
     } catch {
       state.copyFailed = true
+    }
+  }
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(state.code)
+      state.codeCopied = true
+    } catch {
+      state.codeCopied = false
     }
   }
   function bindExisting(fixed = false) {
@@ -911,6 +922,7 @@ export function usePrototype() {
     useResult,
     retry,
     copyLink,
+    copyCode,
     bindExisting,
     confirmLink,
     createAccount,

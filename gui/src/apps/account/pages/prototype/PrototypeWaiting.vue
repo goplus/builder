@@ -78,30 +78,26 @@ const status = computed(() => {
       <UIIcon type="check" class="h-4 w-4 shrink-0" />已配对，等待完成验证
     </p>
     <div class="flex flex-col gap-3">
-      <UIFullWidthButton
+      <button
         v-if="state.attempt !== 'expired'"
-        primary
-        class="h-auto! min-h-12 px-3! py-3!"
+        v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
+        type="button"
+        class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-800"
         @click="model.checkResult"
-        ><span class="text-base">检查结果</span></UIFullWidthButton
-      ><UIFullWidthButton
+      >
+        <UIIcon type="reload" class="h-4 w-4" />检查结果
+      </button>
+      <UIFullWidthButton
         class="h-auto! min-h-12 px-3! py-3!"
         :primary="state.attempt === 'expired'"
         :disabled="state.providerDisabled"
         @click="model.retry"
         ><span class="text-base">重新发起验证</span></UIFullWidthButton
       >
+      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
+        ><span class="text-base">{{ model.cancelText.value }}</span></UIFullWidthButton
+      >
     </div>
     <p class="m-0 text-xs/5 text-hint-1">重新发起后，原链接和校验码将失效。</p>
-    <div class="border-t border-grey-400 pt-3">
-      <button
-        v-radar="{ name: 'cancel-verification-flow', label: model.cancelText.value, desc: '' }"
-        type="button"
-        class="min-h-10 w-full cursor-pointer rounded-md border-0 bg-transparent px-3 text-sm text-grey-800 hover:bg-grey-300"
-        @click="model.cancel"
-      >
-        {{ model.cancelText.value }}
-      </button>
-    </div>
   </div>
 </template>

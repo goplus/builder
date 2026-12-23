@@ -74,7 +74,6 @@ watch(
 function initialize() {
   initializing = true
   model.selectReference(entry.value.reference)
-  if (entry.value.code === 'F02') state.extraScope = false
   if (entry.value.code === 'F12') state.product = 'XBuilder 产品模块'
   if (state.assistant != null) {
     if (state.attempt === 'paired') state.assistant = 'resume'
@@ -425,11 +424,8 @@ function setLayout(environment: Environment) {
                 ><span class="text-[11px] text-grey-800">原应用 · Demo</span>
               </header>
               <PrototypeDevice container="browser"
-                ><div class="flex flex-col gap-5">
-                  <span
-                    class="flex h-14 w-14 items-center justify-center rounded-xl bg-purple-200 text-2xl font-semibold text-purple-700"
-                    >X</span
-                  >
+                ><div class="flex flex-col gap-3">
+                  <img :src="logoUrl" alt="XBuilder" class="h-14 w-14 rounded-xl" />
                   <h2 class="m-0 text-2xl font-semibold text-title">继续登录 {{ state.product }}</h2>
                   <p class="m-0 text-sm/6 text-hint-1">
                     {{
@@ -442,16 +438,19 @@ function setLayout(environment: Environment) {
                     v-if="!state.linkExpired"
                     v-radar="{ name: 'restore-caller-button', label: '继续原请求', desc: '' }"
                     type="primary"
+                    class="h-auto! min-h-12 px-3! py-3!"
                     @click="restoreCaller"
                     >继续原请求</UIButton
                   ><UIButton
                     v-radar="{ name: 'restart-authorization-button', label: '重新发起登录', desc: '' }"
                     type="white"
+                    class="h-auto! min-h-12 px-3! py-3!"
                     @click="restartAuthorization"
                     >重新发起登录</UIButton
                   ><UIButton
                     v-radar="{ name: 'cancel-caller-button', label: '取消本次登录', desc: '' }"
                     type="white"
+                    class="h-auto! min-h-12 px-3! py-3!"
                     @click="cancelAtCaller"
                     >取消本次登录</UIButton
                   >

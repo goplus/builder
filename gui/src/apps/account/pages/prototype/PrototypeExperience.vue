@@ -16,13 +16,17 @@ const displayNameInput = ref<HTMLInputElement | null>(null)
 const backLabel = computed(() => {
   if (['launch', 'waiting', 'result'].includes(state.screen)) return '其他验证方式'
   if (state.screen === 'password' && state.purpose === 'login') return '返回登录首页'
+  if (state.screen === 'consent' && state.operation === 'login') return '返回登录首页'
   return '返回上一步'
 })
 const showBack = computed(
-  () => !['login', 'consent', 'methods', 'terminal', 'settings', 'recover', 'destination'].includes(state.screen)
+  () => !['login', 'methods', 'terminal', 'settings', 'recover', 'destination'].includes(state.screen)
 )
 const showCancel = computed(
-  () => !['consent', 'methods', 'settings', 'terminal', 'recover', 'destination'].includes(state.screen)
+  () =>
+    !['consent', 'methods', 'settings', 'terminal', 'recover', 'destination', 'launch', 'waiting'].includes(
+      state.screen
+    )
 )
 const missingProfile = computed(() => state.pendingProvider === 'wechat' && isMini.value)
 const fieldClass =
@@ -150,7 +154,7 @@ async function submitProfile() {
     </div>
 
     <template v-if="state.screen === 'login'">
-      <div class="mb-3 flex flex-col items-center text-center">
+      <div class="mb-3 flex flex-col items-center pt-8 text-center">
         <img :src="logoUrl" alt="" class="mb-3 h-16 w-16" />
         <h2 class="m-0 text-2xl font-semibold text-title">XBuilder</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">
@@ -427,6 +431,10 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'consent'">
+      <div class="flex items-center gap-3">
+        <img :src="logoUrl" alt="" class="h-10 w-10" />
+        <strong class="text-base font-semibold text-title">XBuilder 账号</strong>
+      </div>
       <div>
         <h2 class="m-0 text-2xl font-semibold text-title">{{ title }}</h2>
         <p class="m-0 mt-2 text-sm/6 text-hint-1">
@@ -437,14 +445,17 @@ async function submitProfile() {
           }}
         </p>
       </div>
+      <PrototypePermissions v-if="!state.existingGrant" :extra="state.extraScope" :product="state.product" />
       <PrototypeIdentity
-        heading="使用这个 XBuilder 账号"
+        heading="当前账号"
         :name="account.name"
         :username="account.username"
         :initial="account.initial"
       />
-      <PrototypePermissions v-if="!state.existingGrant" :extra="state.extraScope" :product="state.product" />
-      <section v-else class="flex items-center gap-3 rounded-lg border border-grey-400 bg-grey-200 p-4">
+      <section
+        v-if="state.existingGrant"
+        class="flex items-center gap-3 rounded-lg border border-grey-400 bg-grey-200 p-4"
+      >
         <span
           class="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-200 text-lg font-semibold text-purple-700"
           >X</span
@@ -596,8 +607,17 @@ async function submitProfile() {
         </p>
         <div
           v-if="state.attempt === 'pending'"
-          class="rounded-lg border border-turquoise-300 bg-turquoise-100 px-4 py-5 text-center"
+          class="relative rounded-lg border border-turquoise-300 bg-turquoise-100 px-4 py-5 text-center"
         >
+          <button
+            v-radar="{ name: 'copy-pairing-code', label: '复制校验码', desc: '复制发起入口显示的校验码' }"
+            type="button"
+            class="absolute top-3 right-3 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border-0 bg-white/70 text-turquoise-700 hover:bg-white"
+            :title="state.codeCopied ? '校验码已复制' : '复制校验码'"
+            @click="model.copyCode"
+          >
+            <UIIcon :type="state.codeCopied ? 'check' : 'copy'" class="h-4 w-4" />
+          </button>
           <p class="m-0 text-xs text-turquoise-700">校验码</p>
           <p class="m-0 mt-2 font-mono text-[28px]/10 font-semibold tracking-[0.12em] text-title">{{ state.code }}</p>
         </div>
@@ -623,18 +643,25 @@ async function submitProfile() {
         <p v-if="state.copyFailed" class="m-0 text-xs/5 text-red-600" role="alert">未能复制链接，请重试。</p>
       </template>
       <div class="flex flex-col gap-3">
-        <UIFullWidthButton
-          class="h-auto! min-h-12 px-3! py-3!"
-          :primary="state.lostCode || state.attempt !== 'pending'"
+        <button
+          v-if="state.attempt !== 'expired'"
+          v-radar="{ name: 'check-verification-result', label: '检查结果', desc: '刷新当前验证进度' }"
+          type="button"
+          class="inline-flex min-h-9 w-fit cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-sm text-turquoise-700 hover:text-turquoise-800"
           @click="model.checkResult"
-          ><span class="text-base">检查结果</span></UIFullWidthButton
-        ><UIButton
+        >
+          <UIIcon type="reload" class="h-4 w-4" />检查结果
+        </button>
+        <UIButton
           v-if="state.lostCode || ['expired', 'failed', 'cancelled'].includes(state.attempt)"
           type="white"
-          class="w-full!"
+          class="h-auto! min-h-12 w-full! px-3! py-3!"
           :disabled="state.providerDisabled"
           @click="model.retry"
-          >重新发起验证</UIButton
+          ><span class="text-base">重新发起验证</span></UIButton
+        >
+        <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
+          ><span class="text-base">{{ cancelText }}</span></UIFullWidthButton
         >
       </div>
     </template>
@@ -646,11 +673,11 @@ async function submitProfile() {
       </div>
       <section class="rounded-lg border border-grey-400 bg-grey-200 p-4">
         <p class="m-0 mb-3 text-xs text-hint-1">刚刚验证的第三方账号</p>
-        <div class="flex items-center gap-3">
+        <div class="flex min-w-0 items-center gap-3">
           <img :src="provider.logo" alt="" class="h-9 w-9" />
-          <div>
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <strong class="text-base font-medium text-title">{{ provider.label }}</strong>
-            <p class="m-0 mt-1 text-sm text-hint-1">
+            <span class="text-sm text-hint-1">
               {{
                 state.provider === 'wechat'
                   ? '已在 XBuilder 主小程序中验证'
@@ -658,7 +685,7 @@ async function submitProfile() {
                     ? 'alex-dev'
                     : provider.identity
               }}
-            </p>
+            </span>
           </div>
         </div>
       </section>
@@ -692,6 +719,11 @@ async function submitProfile() {
     </template>
 
     <template v-else-if="state.screen === 'terminal'">
+      <div class="flex flex-col items-center gap-4 text-center">
+        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-yellow-100 text-yellow-700">
+          <UIIcon type="clock" class="h-6 w-6" />
+        </span>
+      </div>
       <h2 class="m-0 text-2xl/9 font-semibold text-title">{{ state.terminalTitle }}</h2>
       <p class="m-0 text-sm/6 text-hint-1">{{ state.terminalDescription }}</p>
       <UIFullWidthButton v-if="state.canReturn" class="h-auto! min-h-12 px-3! py-3!" primary @click="model.cancel"
@@ -772,8 +804,8 @@ async function submitProfile() {
         {{ cancelText }}
       </button>
     </div>
-    <UIButton v-if="state.screen === 'recover'" type="white" class="w-full!" @click="model.cancel"
-      >取消本次操作</UIButton
+    <UIFullWidthButton v-if="state.screen === 'recover'" class="h-auto! min-h-12 px-3! py-3!" @click="model.cancel"
+      ><span class="text-base">取消本次操作</span></UIFullWidthButton
     >
   </div>
 </template>

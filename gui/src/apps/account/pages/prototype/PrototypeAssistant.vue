@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIButton, UIFullWidthButton } from '@/components/ui'
+import { UIFullWidthButton, UIIcon } from '@/components/ui'
 import type { PrototypeModel } from './use-prototype'
 
 const props = defineProps<{ model: PrototypeModel }>()
@@ -51,6 +51,12 @@ const status = computed(() => {
     class="flex flex-col items-center gap-5 py-10 text-center"
     role="status"
   >
+    <span
+      v-if="state.attempt === 'succeeded'"
+      class="flex h-12 w-12 items-center justify-center rounded-full bg-turquoise-100 text-turquoise-700"
+    >
+      <UIIcon type="check" class="h-6 w-6" />
+    </span>
     <h2 class="m-0 text-2xl font-semibold text-title">{{ status.title }}</h2>
     <p class="m-0 text-sm/6 text-hint-1">{{ status.description }}</p>
   </div>
@@ -119,7 +125,9 @@ const status = computed(() => {
       <UIFullWidthButton v-if="state.attempt !== 'processing'" primary @click="model.resumeAssistant"
         ><span class="text-base">继续验证</span></UIFullWidthButton
       >
-      <UIButton type="white" class="w-full!" @click="model.cancelAssistant">取消本次验证</UIButton>
+      <UIFullWidthButton class="h-auto! min-h-12 px-3! py-3!" @click="model.cancelAssistant"
+        ><span class="text-base">取消本次验证</span></UIFullWidthButton
+      >
     </template>
   </div>
 </template>
