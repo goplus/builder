@@ -84,7 +84,7 @@ function abortController(target: { controller: AbortController | null }, reason:
   target.controller = null
 }
 
-function normalizePhaseState<R>(state: PhaseState<R>): PhaseState<R> {
+export function normalizePhaseState<R>(state: PhaseState<R>): PhaseState<R> {
   return state.status === 'failed' && state.error instanceof Cancelled ? initialPhaseState : state
 }
 
@@ -902,7 +902,7 @@ export class GenState extends Disposable {
 
   canGoNextEditVersion(target: Costume | Backdrop): boolean {
     const edit = target.edit
-    if (edit == null || this.isEditBusy(target) || this.isEditStartFailed(target)) return false
+    if (edit == null || this.isEditBusy(target)) return false
     return edit.index < edit.items.length - 1
   }
 
@@ -913,7 +913,7 @@ export class GenState extends Disposable {
   }
 
   nextEditVersion(target: Costume | Backdrop) {
-    target.edit?.next()
+    if (target.edit?.next() != null) this.startingMap.delete(editStartKey(target.id))
   }
 
   private async startImageEdit<T extends TaskType.EditCostume | TaskType.EditBackdrop>(

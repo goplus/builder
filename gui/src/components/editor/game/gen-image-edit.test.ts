@@ -87,6 +87,24 @@ describe('GenState image edit', () => {
     expect(genState.getEditState(costume).status).toBe('initial')
   })
 
+  it('lets Next leave a failed start attempt made on an earlier draft', async () => {
+    const { project, costume } = makeProject()
+    genState = new GenState(project)
+    await genState.startEdit(costume, { instruction: 'v1', comments: [] })
+    await waitForStatus(costume, 'finished')
+    await genState.startEdit(costume, { instruction: 'v2', comments: [] })
+    await waitForStatus(costume, 'finished')
+    const v2 = genState.getEditMedia(costume)
+    genState.previousEditVersion(costume)
+    vi.mocked(api.createTask).mockRejectedValueOnce(new Error('backend unavailable'))
+    await expect(genState.startEdit(costume, { instruction: 'v3', comments: [] })).rejects.toThrow()
+
+    expect(genState.canGoNextEditVersion(costume)).toBe(true)
+    genState.nextEditVersion(costume)
+
+    expect(genState.getEditMedia(costume)).toBe(v2)
+  })
+
   it('after a reload, retrying a failed draft replaces it and edits the last finished one', async () => {
     const { project, costume } = makeProject()
     genState = new GenState(project)

@@ -14,7 +14,9 @@ const props = defineProps<{
   expanded: boolean
   busy: boolean
   generating: boolean
-  canReview: boolean
+  /** Whether there are drafts or an attempt in progress, which keeps the input expanded. */
+  hasSession: boolean
+  submitType: 'primary' | 'secondary'
 }>()
 
 const emit = defineEmits<{
@@ -45,7 +47,7 @@ const canSubmit = computed(
 )
 
 const canCollapse = computed(
-  () => props.expanded && !props.busy && !props.commenting && props.comments.length === 0 && !props.canReview
+  () => props.expanded && !props.busy && !props.commenting && props.comments.length === 0 && !props.hasSession
 )
 
 watch([shellRef, canCollapse], ([element, collapsible], _, onCleanup) => {
@@ -242,7 +244,7 @@ function handleFocusIn(event: FocusEvent) {
           name: resourceType === 'backdrop' ? 'edit-backdrop-submit' : 'edit-costume-submit',
           desc: 'Apply the instructions to the selected image with AI'
         }"
-        :type="canReview ? 'secondary' : 'primary'"
+        :type="submitType"
         :title="$t({ en: 'Generate changes', zh: '生成修改' })"
         :disabled="!canSubmit"
         :loading="generating"
