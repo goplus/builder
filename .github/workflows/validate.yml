@@ -85,6 +85,10 @@ jobs:
       - *setup-rust
       - *build-wasm
 
+      - name: Test Resvg binding
+        working-directory: tools/resvg-wasm
+        run: cargo test --locked
+
       - name: Test Host HTTP
         working-directory: tools/hosthttp
         run: pnpm test

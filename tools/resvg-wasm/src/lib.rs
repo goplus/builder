@@ -117,7 +117,49 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::render_size;
+    use super::{RenderOptions, Renderer, render_size};
+
+    fn preview(text: &str) -> Vec<u8> {
+        let mut renderer = Renderer::default();
+        for (alias, filename) in [("Latin", "default"), ("Chinese", "basic-chinese")] {
+            let path = format!("../../gui/src/assets/fonts/{filename}/{filename}.ttf");
+            renderer
+                .add_font(alias.into(), std::fs::read(path).unwrap())
+                .unwrap();
+        }
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="240" height="48">
+                <text y="32" font-size="24">{text}</text>
+            </svg>"#
+        );
+        renderer.render(&svg, &RenderOptions::new(256)).unwrap()
+    }
+
+    #[test]
+    fn fallback_is_scoped_to_each_span() {
+        let mixed = preview(
+            r#"<tspan font-family="Latin, Chinese">中</tspan><tspan font-family="Latin">中</tspan>"#,
+        );
+        let explicit = preview(
+            r#"<tspan font-family="Chinese">中</tspan><tspan font-family="Latin">中</tspan>"#,
+        );
+        assert!(mixed == explicit);
+        assert!(mixed != preview(r#"<tspan font-family="Latin">中中</tspan>"#));
+        assert!(mixed != preview(r#"<tspan font-family="Chinese">中中</tspan>"#));
+    }
+
+    #[test]
+    fn fallback_continues_after_complex_clusters() {
+        for prefix in ["A❤️B", "👩‍💻", "Cafe\u{301}"] {
+            let mixed = preview(&format!(
+                r#"<tspan font-family="Latin, Missing, Chinese">{prefix}中文</tspan>"#
+            ));
+            let explicit = preview(&format!(
+                r#"<tspan font-family="Latin, Missing, Chinese">{prefix}</tspan><tspan font-family="Chinese">中文</tspan>"#
+            ));
+            assert!(mixed == explicit, "fallback failed after {prefix}");
+        }
+    }
 
     #[test]
     fn render_size_preserves_a_small_svg() {
