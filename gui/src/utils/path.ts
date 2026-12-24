@@ -49,6 +49,13 @@ export function validatePathSegment(value: string) {
   if (value.includes('\0')) return { en: 'The value contains an unsupported character', zh: '包含不支持的字符' }
 }
 
+/** Normalize a value into one POSIX-style path segment, or `''` if nothing valid remains. */
+export function normalizePathSegment(value: string) {
+  const normalized = value.replaceAll('/', '').replaceAll('\0', '')
+  if (normalized === '.' || normalized === '..') return ''
+  return normalized
+}
+
 /** Encode a non-empty value as one POSIX-style path segment. */
 export function encodePathSegment(value: string) {
   if (value === '.') return '%2E'

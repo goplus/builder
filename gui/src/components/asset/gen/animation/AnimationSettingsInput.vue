@@ -8,7 +8,7 @@ import type { AnimationGen, AnimationGenSubmitInput } from '@/models/game/gen/an
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
 import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import SettingsInput from '../common/SettingsInput.vue'
+import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
@@ -88,7 +88,7 @@ const {
 </script>
 
 <template>
-  <SettingsInput
+  <EnrichableSettingsInput
     v-radar="{
       name: 'animation-generation-settings',
       desc: 'Enter an animation description, or enrich details to generate an animation'
@@ -125,5 +125,5 @@ const {
         {{ $t(submitText) }}
       </UIButton>
     </template>
-  </SettingsInput>
+  </EnrichableSettingsInput>
 </template>

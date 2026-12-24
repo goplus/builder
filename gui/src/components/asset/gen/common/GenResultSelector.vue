@@ -3,18 +3,18 @@ import { inject } from 'vue'
 import type { ComputedRef, InjectionKey } from 'vue'
 import GenStateFailed from './GenStateFailed.vue'
 
-const imageSelectorCompactKey: InjectionKey<ComputedRef<boolean>> = Symbol('image-selector-compact')
-const imageSelectorDisabledKey: InjectionKey<ComputedRef<boolean>> = Symbol('image-selector-disabled')
+const genResultSelectorCompactKey: InjectionKey<ComputedRef<boolean>> = Symbol('gen-result-selector-compact')
+const genResultSelectorDisabledKey: InjectionKey<ComputedRef<boolean>> = Symbol('gen-result-selector-disabled')
 
-export function useImageSelectorCompact(): ComputedRef<boolean> {
-  const compact = inject(imageSelectorCompactKey, null)
-  if (compact == null) throw new Error('imageSelectorCompactKey should be provided')
+export function useGenResultSelectorCompact(): ComputedRef<boolean> {
+  const compact = inject(genResultSelectorCompactKey, null)
+  if (compact == null) throw new Error('genResultSelectorCompactKey should be provided')
   return compact
 }
 
-export function useImageSelectorDisabled(): ComputedRef<boolean> {
-  const disabled = inject(imageSelectorDisabledKey, null)
-  if (disabled == null) throw new Error('imageSelectorDisabledKey should be provided')
+export function useGenResultSelectorDisabled(): ComputedRef<boolean> {
+  const disabled = inject(genResultSelectorDisabledKey, null)
+  if (disabled == null) throw new Error('genResultSelectorDisabledKey should be provided')
   return disabled
 }
 </script>
@@ -50,9 +50,9 @@ const compact = computed(() => {
   return width < compactThreshold
 })
 
-provide(imageSelectorCompactKey, compact)
+provide(genResultSelectorCompactKey, compact)
 provide(
-  imageSelectorDisabledKey,
+  genResultSelectorDisabledKey,
   computed(() => props.disabled)
 )
 
@@ -66,7 +66,7 @@ function handleSelect(index: number) {
   <div
     v-if="state.status !== 'initial'"
     ref="wrapperRef"
-    v-radar="{ name: 'image-selector', desc: 'Selector for choosing from generated images' }"
+    v-radar="{ name: 'gen-result-selector', desc: 'Selector for choosing from generated results' }"
     class="flex flex-col items-center gap-3"
   >
     <ul class="m-0 list-none flex flex-nowrap items-center content-center justify-center gap-2 p-0">
@@ -78,7 +78,13 @@ function handleSelect(index: number) {
       <GenStateFailed v-else-if="state.status === 'failed'" :state-failed="state"></GenStateFailed>
       <template v-else>
         <template v-for="(option, idx) in state.result ?? []" :key="idx">
-          <slot name="item" :file="option" :active="selected === idx" :on-click="() => handleSelect(idx)"></slot>
+          <slot
+            name="item"
+            :file="option"
+            :index="idx"
+            :active="selected === idx"
+            :on-click="() => handleSelect(idx)"
+          ></slot>
         </template>
       </template>
     </ul>

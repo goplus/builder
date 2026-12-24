@@ -16,7 +16,7 @@ import { UIButton } from '@/components/ui'
 import SpriteItem from '@/components/asset/library/SpriteItem.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
-import ImageSelector from '../common/ImageSelector.vue'
+import GenResultSelector from '../common/GenResultSelector.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import SpriteSettingsInput from './SpriteSettingsInput.vue'
@@ -114,7 +114,7 @@ const handleUseAsset = useMessageHandle(
             <SpriteItem :asset="asset" :selected="selected" @click="onClick" />
           </template>
         </AssetSuggestions>
-        <ImageSelector
+        <GenResultSelector
           :state="gen.imagesGenState"
           :selected="gen.imageIndex"
           :disabled="handleSubmit.isLoading.value || gen.contentPreparingState.status === 'running'"
@@ -139,7 +139,7 @@ const handleUseAsset = useMessageHandle(
               }}
             </template>
           </template>
-        </ImageSelector>
+        </GenResultSelector>
       </div>
 
       <template #preview>

@@ -22,7 +22,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { UIIcon, UILoading } from '@/components/ui'
 
-export type Size = 'medium' | 'large'
+export type Size = 'small' | 'medium' | 'large'
 
 export type Playing = {
   /** Progress percentage, number in range `[0, 1]` */
@@ -87,6 +87,11 @@ const playCssVars = computed(() => ({
   position: relative;
 }
 
+.play-control--small {
+  width: 24px;
+  height: 24px;
+}
+
 .play-control--medium {
   width: 36px;
   height: 36px;
@@ -134,6 +139,15 @@ const playCssVars = computed(() => ({
 .play-control-icon {
   width: 16px;
   height: 16px;
+}
+
+.play-control--small .play-control-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.play-control--small .progress {
+  --stroke-width: 3px;
 }
 
 .play-control--large .play-control-icon {
