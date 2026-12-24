@@ -25,7 +25,7 @@ export function provideFeedback() {
   provide(key, shallowRef<FeedbackContextCollector | null>(null))
 }
 
-/** Only the page that owns the project registers a collector. Embedded editors never replace it. */
+/** Registers the editor context collector for feedback until the calling scope is disposed. */
 export function useRegisterFeedbackContextCollector(collector: FeedbackContextCollector) {
   const collectorRef = useFeedbackContextCollector()
   if (collectorRef == null) return

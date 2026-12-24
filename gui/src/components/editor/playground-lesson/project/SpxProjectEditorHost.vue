@@ -10,13 +10,10 @@ import { useRegisterLoading } from '@/utils/readiness'
 import { noLocalCache } from '@/components/editor/common/editing'
 import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
-import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
 import type { ProjectEditorHostProps } from '.'
 
 const props = defineProps<ProjectEditorHostProps>()
-
-usePrefetchMonaco()
 
 const createEditorState = useCreateGameEditorState(noLocalCache)
 

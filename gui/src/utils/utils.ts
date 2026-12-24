@@ -17,7 +17,7 @@ import {
   onScopeDispose
 } from 'vue'
 import { useI18n, type LocaleMessage } from './i18n'
-import type { Disposable, OnCleanup } from './disposable'
+import type { OnCleanup } from './disposable'
 import { Cancelled, capture } from './exception'
 
 export const isImage = (url: string): boolean => {
@@ -108,17 +108,6 @@ export function computedShallowReactive<T extends object>(getter: () => T) {
     { immediate: true }
   )
   return r
-}
-
-/** Like `computed`, while dispose the value properly */
-export function useComputedDisposable<T extends Disposable | null>(getter: () => T) {
-  const r = shallowRef<T>()
-  watchEffect((onCleanup) => {
-    const value = getter()
-    onCleanup(() => value?.dispose())
-    r.value = value
-  })
-  return r as ShallowRef<T>
 }
 
 const lsSyncer = shallowReactive(new Map<string, number>())

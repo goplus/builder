@@ -264,52 +264,6 @@ describe('Editor bindings', () => {
 
 describe('switching while work is in flight', () => {
   setupPageTests()
-  it('cancels pending tool calls when leaving their project', async () => {
-    vi.mocked(getProject).mockImplementation(async (owner, name) => ({
-      ...makeProject(name),
-      owner,
-      files: { 'main.spx': data(name === 'A' ? original : edited) }
-    }))
-    let start!: () => void
-    let proceed!: () => void
-    const started = new Promise<void>((resolve) => {
-      start = resolve
-    })
-    const resumed = new Promise<void>((resolve) => {
-      proceed = resolve
-    })
-    let roundTrip = 0
-    const generate = vi.mocked(copilotApis.generateCopilotMessage)
-    generate.mockImplementation(async function* (messages, options) {
-      if (roundTrip++ === 0) {
-        start()
-        await resumed
-        options?.signal?.throwIfAborted()
-        yield {
-          type: 'tool_call_delta',
-          data: { index: 0, id: 'check', function: { name: 'get_project_code', arguments: '{"file":"main.spx"}' } }
-        }
-        yield { type: 'done', data: { finishReason: 'tool_calls' } }
-      } else {
-        yield { type: 'text_delta', data: { text: 'Done' } }
-        yield { type: 'done', data: { finishReason: 'stop' } }
-      }
-    })
-    const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
-    const get = () => wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(get().project.stage.code).toBe(original), { timeout: 4000 })
-    await askCopilot(wrapper, 'Read line one')
-    await started
-    const a = get()
-    await router.push('/editor/alice/B/stage/code')
-    await vi.waitFor(() => expect(get().project.stage.code).toBe(edited))
-    expect(a.isDisposed).toBe(true)
-    proceed()
-    await flushPromises()
-    expect(generate.mock.calls[0][1]?.signal?.aborted).toBe(true)
-    expect(generate).toHaveBeenCalledTimes(1)
-  })
-
   it.each(['/editor/alice/B/stage/code', '/explore'])('closes Feedback when navigating to %s', async (path) => {
     await signIn()
     vi.mocked(feedbackApis.createFeedback).mockImplementation(async (params) => makeFeedback(params))
@@ -325,7 +279,7 @@ describe('switching while work is in flight', () => {
     expect(feedbackApis.createFeedback).not.toHaveBeenCalled()
   })
 
-  it('Project → Program → Project keeps state and history, but disposes and replaces the game code editor', async () => {
+  function mockPlaygroundLesson() {
     vi.mocked(getProject).mockResolvedValue({
       ...makeProject('lesson'),
       type: ProjectType.PlaygroundLesson,
@@ -336,6 +290,37 @@ describe('switching while work is in flight', () => {
         'practice/main.spx': data(original)
       }
     })
+  }
+
+  it('keeps a lesson Copilot request running across Program → Project → Program', async () => {
+    mockPlaygroundLesson()
+    const { wrapper, router } = await mountPages('/editor/alice/lesson/program')
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const generate = vi.mocked(copilotApis.generateCopilotMessage)
+    generate.mockImplementation(async function* () {
+      await pending
+      yield { type: 'text_delta', data: { text: 'Lesson reply' } }
+      yield { type: 'done', data: { finishReason: 'stop' } }
+    })
+    await askCopilot(wrapper, 'Read my lesson program')
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled())
+    const signal = generate.mock.calls[0][1]?.signal
+    await router.push('/editor/alice/lesson/project/stage/code')
+    const editor = () => wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
+    await vi.waitFor(() => expect(editor()).toBeTruthy(), { timeout: 4000 })
+    const gameEditor = editor()
+    await router.push('/editor/alice/lesson/program')
+    await vi.waitFor(() => expect(gameEditor.isDisposed).toBe(true))
+    finish()
+    await flushPromises()
+    expect(signal?.aborted).toBe(false)
+  })
+
+  it('Project → Program → Project keeps state and history, but disposes and replaces the game code editor', async () => {
+    mockPlaygroundLesson()
     const { wrapper, router } = await mountPages('/editor/alice/lesson/project/stage/code')
     const get = () => wrapper.getComponent(GameEditorStateProvider).props('state')
     const editor = () => wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!

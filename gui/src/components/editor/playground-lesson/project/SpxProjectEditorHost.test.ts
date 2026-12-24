@@ -44,8 +44,7 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
       })
     }),
     render: () => null
-  },
-  usePrefetchMonaco: vi.fn()
+  }
 }))
 enableAutoUnmount(afterEach)
 

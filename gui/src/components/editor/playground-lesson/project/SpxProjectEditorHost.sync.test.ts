@@ -31,8 +31,7 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
     render(this: { $slots: { default?: () => unknown } }) {
       return this.$slots.default?.()
     }
-  },
-  usePrefetchMonaco: vi.fn()
+  }
 }))
 vi.mock('@/utils/network', async () => {
   const { ref } = await import('vue')

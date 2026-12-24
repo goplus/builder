@@ -283,7 +283,11 @@ export class Round {
   }
 
   private handleResponseError(err: unknown) {
-    this.ctrl.abort(err)
+    if (this.ctrl.signal.aborted) {
+      err = this.ctrl.signal.reason
+    } else {
+      this.ctrl.abort(err)
+    }
     if (err instanceof Cancelled) {
       this.setState(RoundState.Cancelled)
       return
@@ -304,7 +308,6 @@ export class Round {
   }
 
   private async handleCopilotMessage(message: CopilotMessage) {
-    const { signal } = this.ctrl
     this.resultMessages.push(message)
     const toolExecutionInputs = (message.toolCalls ?? []).map((c) => ({
       id: c.id,
@@ -317,7 +320,7 @@ export class Round {
     }
     const toolMessages = await Promise.all(
       toolExecutionInputs.map(async (calling) => {
-        await this.copilot.executor.execute(calling, signal)
+        await this.copilot.executor.execute(calling)
         const execution = this.copilot.executor.getExecution(calling.id)
         if (execution == null) throw new Error(`Tool execution with ID ${calling.id} not found`)
         return {
@@ -327,27 +330,23 @@ export class Round {
         } satisfies ToolMessage
       })
     )
-    if (signal.aborted) return
     this.resultMessages.push(...toolMessages)
     this.generateCopilotMessage()
   }
 
   private async generateCopilotMessage() {
-    const { signal } = this.ctrl
     try {
       const messages = this.session.rounds.flatMap((round) => [round.userMessage, ...round.resultMessages])
       messages.push(await this.copilot.getContextMessage())
-      if (signal.aborted) return
       const apiMessages = messages.map(toApiMessage)
       // TODO: history summarization with LLM instead of truncation
       const sampledApiMessages = sampleApiMessages(apiMessages)
       const toolCalls: Array<ToolCallDraft | null> = []
       const result = this.copilot.generator.generateCopilotMessage(sampledApiMessages, {
-        signal,
+        signal: this.ctrl.signal,
         tools: this.copilot.getTools().map(toApiTool)
       })
       for await (const event of result) {
-        if (signal.aborted) return
         switch (event.type) {
           case 'text_delta':
             if (this.state === RoundState.Loading) this.setState(RoundState.InProgress)
@@ -366,11 +365,10 @@ export class Round {
             throw new Error(event.data.message)
         }
       }
-      if (signal.aborted) return
       const message = this.sealInProgressCopilotMessage(toolCalls)
       this.handleCopilotMessage(message)
     } catch (err) {
-      if (!signal.aborted) this.handleResponseError(err)
+      this.handleResponseError(err)
     }
   }
 
@@ -387,7 +385,7 @@ export class Round {
 
   abort() {
     if (this.state === RoundState.Loading || this.state === RoundState.InProgress) {
-      this.handleResponseError(new Cancelled())
+      this.ctrl.abort(new Cancelled())
     }
   }
 
@@ -450,7 +448,6 @@ export class Session {
   }
 
   abortCurrentRound() {
-    this.startCurrentRoundWithDelay.cancel()
     this.currentRound?.abort()
   }
 

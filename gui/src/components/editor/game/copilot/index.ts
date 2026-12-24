@@ -329,8 +329,6 @@ export function useSpxEditorCopilot(): void {
   d.disposeOnSignal(editorState.editing.getSignal())
   if (d.isDisposed) return
 
-  d.addDisposer(() => copilot.currentSession?.abortCurrentRound())
-
   function withEditor(component: Component) {
     return defineComponent({
       // Markdown uses the component's props to allow attributes on custom elements.
