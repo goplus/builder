@@ -4,18 +4,15 @@ import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
-import type { GameProject } from '@/models/game/project'
+import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
 import { UIImg, UIFormDialog, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
-import type { CloudEditing } from '@/components/editor/common/editing'
-import type { History } from '@/components/editor/common/history'
+import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import stageBg from '@/assets/images/stage-bg.svg'
 import ReleaseDescriptionField, { useReleaseDescriptionField } from '../common/ReleaseDescriptionField.vue'
 import { publishProjectDraft } from '../common/write'
 
 const props = defineProps<{
-  project: GameProject
-  editing: CloudEditing
-  history: History
+  editor: CloudEditorState<GameProject>
   visible: boolean
 }>()
 
@@ -25,18 +22,13 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => props.project.thumbnail)
+const { project, editing, history } = props.editor
+const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => project.thumbnail)
 
 const form = useForm({
-  releaseDescription: useReleaseDescriptionField(props.editing.requireRecord().releaseCount === 0),
-  projectDescription: [
-    props.project.description ?? '',
-    (val: string) => validateText(val, projectDescriptionMaxLength)
-  ],
-  projectInstructions: [
-    props.project.instructions ?? '',
-    (val: string) => validateText(val, projectInstructionsMaxLength)
-  ]
+  releaseDescription: useReleaseDescriptionField(editing.requireRecord().releaseCount === 0),
+  projectDescription: [project.description ?? '', (val: string) => validateText(val, projectDescriptionMaxLength)],
+  projectInstructions: [project.instructions ?? '', (val: string) => validateText(val, projectInstructionsMaxLength)]
 })
 
 function validateText(val: string, maxLength: number) {
@@ -54,17 +46,16 @@ function handleCancel() {
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const { project, editing } = props
     const { projectDescription: description, projectInstructions: instructions, releaseDescription } = form.value
     if (description !== (project.description ?? '') || instructions !== (project.instructions ?? '')) {
-      await props.history.doAction({ name: { en: 'Edit project details', zh: '编辑项目介绍' } }, () => {
+      await history.doAction({ name: { en: 'Edit project details', zh: '编辑项目介绍' } }, () => {
         project.setMetadata({ description, instructions })
       })
     }
-    await editing.mutex.runExclusive(() =>
-      project.prepareExport(editing.getSignal(), { ensureAIDescription: 'refresh' })
-    )
-    await publishProjectDraft(editing, releaseDescription)
+    await editing.mutex.runExclusive(async () => {
+      if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, editing.getSignal())
+    })
+    await publishProjectDraft(props.editor, releaseDescription)
     emit('resolved')
   },
   { en: 'Failed to publish the project', zh: '发布项目失败' }

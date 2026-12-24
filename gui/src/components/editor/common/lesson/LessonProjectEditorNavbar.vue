@@ -2,15 +2,15 @@
 import { Visibility } from '@/apis/project'
 import type { File } from '@/models/common/file'
 import { publishProjectDraft } from '@/components/project/common/write'
-import { EditingMode, type CloudEditing } from '@/components/editor/common/editing'
-import type { History } from '@/components/editor/common/history'
+import { EditingMode } from '@/components/editor/common/editing'
+import type { CloudEditorState } from '../EditorStateProvider.vue'
 
-export async function updateLessonThumbnail(editing: CloudEditing, history: History, thumbnail: File | null) {
-  const { project } = editing
+export async function updateLessonThumbnail(editor: CloudEditorState, thumbnail: File | null) {
+  const { project, history } = editor
   if (thumbnail !== (project.metadata.thumbnail ?? null)) {
     await history.doAction({ name: { en: 'Change cover', zh: '更换封面' } }, () => project.setMetadata({ thumbnail }))
   }
-  await editing.flushSaving()
+  await editor.flushSaving()
 }
 </script>
 
@@ -34,7 +34,8 @@ import { useLessonEditorState } from './LessonEditorStateProvider.vue'
 import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
-const { project, editing, history, course } = useLessonEditorState()
+const editor = useLessonEditorState()
+const { project, editing, course } = editor
 const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
@@ -45,7 +46,7 @@ const openPublishModal = useModal(LessonProjectPublishModal)
 const changeCover = useMessageHandle(() =>
   openThumbnailModal({
     thumbnail: project.metadata.thumbnail ?? null,
-    save: (thumbnail) => updateLessonThumbnail(editing, history, thumbnail)
+    save: (thumbnail) => updateLessonThumbnail(editor, thumbnail)
   })
 )
 
@@ -53,7 +54,7 @@ const publish = useMessageHandle(
   () =>
     openPublishModal({
       record: editing.requireRecord(),
-      publish: (description) => publishProjectDraft(editing, description)
+      publish: (description) => publishProjectDraft(editor, description)
     }),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
@@ -124,7 +125,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
             <NavbarUnpublishProjectItem
               v-if="canSave && editing.record?.visibility === Visibility.Public"
               ref="unpublishProjectItem"
-              :editing="editing"
+              :editor="editor"
             />
             <NavbarOpenProjectDetailsItem v-if="editing.record" :record="editing.record" />
           </UIMenuGroup>
@@ -134,11 +135,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
     </template>
     <template #center>
       <div class="flex items-center justify-center gap-2">
-        <EditorProjectDisplayName
-          :history="history"
-          :project="project"
-          :project-editing="canSave && !infoDisabled ? editing : null"
-        />
+        <EditorProjectDisplayName :editor="editor" :disabled="infoDisabled" />
         <EditorAutoSaveStateIcon />
       </div>
     </template>

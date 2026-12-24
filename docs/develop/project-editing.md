@@ -45,8 +45,14 @@ The standalone code editor widget can use History with its default mutex.
 
 Models never acquire the session lock, so a lesson transaction can read or
 load its game without re-entering it.
-Hold the lock through export preparation and capture, then release it before
-uploading files or waiting for a cloud commit.
+An editor's `flushEdits()` waits for queued transactions and releases the
+mutex before waiting for pending cover captures. When a Game lacks a cover,
+the editor requests one if a viewer is available. Leaving an untouched draft
+can therefore save a new cover. A failed screenshot does not prevent saving.
+A Playground Lesson also checks its video dimensions and applies the same
+cover policy to its embedded Game.
+Take the mutex again for a consistent read. Release it before uploading
+files or waiting for a cloud commit.
 
 User edits such as changing a title, choosing a lesson cover or importing an XBP
 are actions. Submitting a changed description and instructions records a single
@@ -55,7 +61,13 @@ participate in snapshots and saving without introducing undo steps.
 
 ## Saving and publishing
 
-History, dirty tracking and autosave use the same snapshot boundary. A flush
+History, dirty tracking and autosave use the same snapshot boundary.
+Autosave can write while a screenshot is pending. A completed cover triggers
+another save. Explicit saves use `editor.flushSaving()` to finish edits first,
+then call `editing.flushSaving()`. Route changes do this even for a clean
+autosaving draft because a pending cover can still make it dirty.
+
+The storage flush
 waits for preceding edits and saves pending work even in the same turn as a
 change. If a write of A commits after an edit to B, only the record advances.
 B stays dirty and is saved with A's returned revision. A failed write leaves
@@ -80,7 +92,7 @@ has nothing left to change.
    an effect-free session.
 3. Use `history.doAction(action, fn)` for edits and `editing.mutex.runExclusive(fn)`
    for consistent reads. Inside either callback, call the model directly.
-   Call `editing.flushSaving()` outside the callback so it can take the lock.
+   Call `editor.flushSaving()` outside the callback so it can take the lock.
 4. Use `project.snapshot()` to observe changes. For a portable copy, call
    `writePortableProject(serialized)` on the result of `project.export()`.
 

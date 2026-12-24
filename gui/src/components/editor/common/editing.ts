@@ -91,7 +91,7 @@ class CloudSaving extends Disposable implements Saving {
       this.errorRef.value = null
       this.stateRef.value = SavingState.InProgress
       const { project, mutex } = this.editing
-      const serialized = await mutex.runExclusive(() => project.export(signal))
+      const serialized = await mutex.runExclusive(() => project.export(signal, { updateThumbnail: false }))
       signal.throwIfAborted()
       const record = await this.cloudHelper.save(serialized, { ...this.editing.requireRecord() }, signal)
       if (this.editing.isDisposed) return

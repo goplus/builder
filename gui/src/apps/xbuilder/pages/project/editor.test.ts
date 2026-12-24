@@ -12,6 +12,8 @@ import { getProject, isProjectNameTaken, ProjectType, updateProject, Visibility 
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
+import { mockRecord } from '@/models/common/cloud-test'
+import { mockFile } from '@/models/common/test'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
@@ -80,6 +82,35 @@ describe('editor', () => {
     state.runtime.setRunning({ mode: 'debug', initializing: false }, 'test-files-hash')
     await wrapper.vm.$nextTick()
     expect(wrapper.get('nav [aria-label="Publish button"]').element).toHaveProperty('disabled', false)
+  })
+
+  it('fills a missing cover when leaving an untouched draft', async () => {
+    await signIn()
+    const { wrapper, router } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.findComponent(EditorPreview).exists()).toBe(true))
+    const editor = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const cover = mockFile('cover.png')
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => (finish = resolve))
+    const capture = vi.fn(async () => {
+      await pending
+      return cover
+    })
+    expect(editor.project.thumbnail).toBeNull()
+    editor.project.bindScreenshotTaker(capture)
+    const save = vi
+      .spyOn(cloudHelpers, 'save')
+      .mockResolvedValue(mockRecord({ owner: 'alice', name: 'First flight', revision: 2 }))
+    expect(editor.editing.dirty).toBe(false)
+    const leaving = router.push('/explore')
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledOnce())
+    expect(editor.isDisposed).toBe(false)
+    expect(save).not.toHaveBeenCalled()
+    finish()
+    await leaving
+    expect(save).toHaveBeenCalledOnce()
+    expect(save.mock.calls[0][0].metadata.thumbnail).toBe(cover)
+    expect(router.currentRoute.value.path).toBe('/explore')
   })
 
   it('saves edits made during a rename before loading the new project route', async () => {

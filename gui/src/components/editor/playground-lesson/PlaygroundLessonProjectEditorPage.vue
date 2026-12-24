@@ -41,6 +41,7 @@ import { getProjectEditorHost, type ProjectEditorHost } from './project'
 import { getViewPath, resolveView, type LessonView } from './lesson-views'
 import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
+import { createEditorFlush } from '../common/flush'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
@@ -69,11 +70,21 @@ const projectQuery = useQueryV2({
     await editing.loadProject(ctx)
     editing.startEditing()
     // Record edits to the lesson and its embedded project in one history.
-    return { project, editing, history }
+    return {
+      project,
+      editing,
+      history,
+      ...createEditorFlush(editing, async () => {
+        await Promise.all([
+          project.project.flushThumbnail(),
+          ...project.videos.map((video) => video.ensureDimensions(signal))
+        ])
+      })
+    }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
-useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
+useEditorPageNavigationGuard(() => projectQuery.data.value ?? null)
 useInvalidateCourseLessons(() => projectQuery.data.value?.editing.record ?? null)
 const courseID = useRouteQueryParamStr('course', '')
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })

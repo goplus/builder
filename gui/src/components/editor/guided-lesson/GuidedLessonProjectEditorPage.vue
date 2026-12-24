@@ -13,6 +13,7 @@ import { UIButton, UICard, UITextInput } from '@/components/ui'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
+import { createEditorFlush } from '../common/flush'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
 import { History } from '../common/history'
@@ -36,11 +37,11 @@ const projectQuery = useQueryV2({
     editing.disposeOnSignal(signal)
     await editing.loadProject(ctx)
     editing.startEditing()
-    return { project, editing, history }
+    return { project, editing, history, ...createEditorFlush(editing) }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
-useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
+useEditorPageNavigationGuard(() => projectQuery.data.value ?? null)
 const courseID = useRouteQueryParamStr('course', '')
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const stateQueryRet = useQueryV2({

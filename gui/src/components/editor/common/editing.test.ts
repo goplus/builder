@@ -1,3 +1,4 @@
+import { createEditorFlush } from '@/components/editor/common/flush'
 import { mockRecord } from '@/models/common/cloud-test'
 import { ref, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
@@ -163,7 +164,7 @@ describe('Editing', () => {
     unbind()
     project.bindScreenshotTaker(take)
     await history.doAction({ name: { en: 'Edit', zh: '编辑' } }, () => project.stage.setCode('println "changed"'))
-    await editing.flushSaving()
+    await createEditorFlush(editing, () => project.flushThumbnail()).flushSaving()
     expect(project.thumbnail).toBe(updated)
     await vi.advanceTimersByTimeAsync(5000)
     expect(take).toHaveBeenCalledOnce()
@@ -174,6 +175,92 @@ describe('Editing', () => {
     await vi.advanceTimersByTimeAsync(2000)
     expect(project.thumbnail).toBe(original)
     expect(history.getUndoAction()).toBeNull()
+    expect(editing.dirty).toBe(false)
+    editing.dispose()
+    project.dispose()
+  })
+
+  it('shares an in-flight capture for a missing cover and leaves the finished cover alone', async () => {
+    const project = new GameProject()
+    const cloudHelpers = makeCloudHelpers()
+    const editing = makeEditing({ project, cloudHelpers })
+    editing.startEditing()
+    const editor = createEditorFlush(editing, () => project.flushThumbnail())
+    const cover = mockFile('cover.png')
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => (finish = resolve))
+    const take = vi.fn(async () => {
+      await pending
+      return cover
+    })
+    project.bindScreenshotTaker(take)
+    const first = editor.flushEdits()
+    const second = editor.flushEdits()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(take).toHaveBeenCalledOnce()
+    finish()
+    await Promise.all([first, second])
+    expect(project.thumbnail).toBe(cover)
+    expect(editing.dirty).toBe(true)
+    expect(cloudHelpers.save).not.toHaveBeenCalled()
+    await editor.flushSaving()
+    expect(take).toHaveBeenCalledOnce()
+    expect(cloudHelpers.save).toHaveBeenCalledOnce()
+    editing.dispose()
+    project.dispose()
+  })
+
+  it('saves edits without a viewer or when a missing cover cannot be generated', async () => {
+    const project = new GameProject()
+    const cloudHelpers = makeCloudHelpers()
+    const editing = makeEditing({ project, cloudHelpers })
+    editing.startEditing()
+    const editor = createEditorFlush(editing, () => project.flushThumbnail())
+    project.setDisplayName('Without viewer')
+    await editor.flushSaving()
+    expect(cloudHelpers.save).toHaveBeenCalledOnce()
+    const take = vi.fn().mockRejectedValue(new Error('No screenshot available'))
+    project.bindScreenshotTaker(take)
+    project.setDisplayName('Unavailable cover')
+    await editor.flushSaving()
+    expect(take).toHaveBeenCalledOnce()
+    expect(cloudHelpers.save).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(cloudHelpers.save).mock.lastCall?.[0].metadata).toMatchObject({
+      displayName: 'Unavailable cover',
+      thumbnail: null
+    })
+    expect(editing.dirty).toBe(false)
+    editing.dispose()
+    project.dispose()
+  })
+
+  it('autosaves while the editor waits for a screenshot, then saves the cover', async () => {
+    const project = new GameProject()
+    const cloudHelpers = makeCloudHelpers()
+    const editing = makeEditing({ project, cloudHelpers })
+    editing.startEditing()
+    const editor = createEditorFlush(editing, () => project.flushThumbnail())
+    const cover = mockFile('cover.png')
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => (finish = resolve))
+    const capture = vi.fn(async () => {
+      await pending
+      return cover
+    })
+    project.bindScreenshotTaker(capture)
+    project.stage.setCode('println "edit"')
+    const saving = editor.flushSaving()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(capture).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1500)
+    const save = vi.mocked(cloudHelpers.save)
+    expect(save).toHaveBeenCalledOnce()
+    expect(save.mock.calls[0][0].metadata.thumbnail).toBeNull()
+    expect(editing.dirty).toBe(false)
+    finish()
+    await saving
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1][0].metadata.thumbnail).toBe(cover)
     expect(editing.dirty).toBe(false)
     editing.dispose()
     project.dispose()

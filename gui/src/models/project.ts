@@ -37,8 +37,7 @@ export function projectMetadata(type: ProjectType, metadata: PartialMetadata): P
 
 export type ProjectExportOptions = {
   updateThumbnail?: boolean
-  /** Publication also refreshes a previously generated description when the game changed. */
-  ensureAIDescription?: boolean | 'refresh'
+  ensureAIDescription?: boolean
 }
 
 export interface IProject {

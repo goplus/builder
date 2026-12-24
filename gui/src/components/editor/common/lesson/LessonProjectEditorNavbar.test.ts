@@ -1,3 +1,4 @@
+import { createEditorFlush } from '@/components/editor/common/flush'
 import { mockRecord } from '@/models/common/cloud-test'
 import { projectMetadata } from '@/models/project'
 import { mount } from '@vue/test-utils'
@@ -95,10 +96,13 @@ describe('lesson draft persistence', () => {
     project.setMetadata({ displayName: 'Lesson' })
     const scope = effectScope()
     const editing = openDraft(project, scope, visibility)
+    const history = new History(project, editing.mutex)
+    const editor = { project, editing, history, ...createEditorFlush(editing) }
     return {
+      editor,
       project,
       editing,
-      history: new History(project, editing.mutex),
+      history,
       dispose: () => {
         scope.stop()
         project.dispose()
@@ -144,7 +148,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('saves and publishes a Guided draft with an empty entrypoint', async () => {
-    const { project, editing, dispose } = setup(Visibility.Private)
+    const { project, editing, editor, dispose } = setup(Visibility.Private)
     try {
       project.setEntrypoint('')
       vi.mocked(updateProject).mockResolvedValue({
@@ -158,7 +162,7 @@ describe('lesson draft persistence', () => {
       expect(editing.dirty).toBe(false)
       expect(updateProject).toHaveBeenCalledOnce()
       vi.mocked(updateProject).mockResolvedValueOnce({ visibility: Visibility.Public, revision: 3 } as ProjectData)
-      await publishProjectDraft(editing, 'New instructions')
+      await publishProjectDraft(editor, 'New instructions')
       expect(createProjectRelease).toHaveBeenCalledWith(
         'alice',
         'lesson',
@@ -171,7 +175,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('publishes the edited snapshot even when an older autosave is in flight', async () => {
-    const { project, editing, dispose } = setup(Visibility.Public)
+    const { project, editing, editor, dispose } = setup(Visibility.Public)
     try {
       let finishAutosave!: (value: ProjectData) => void
       vi.mocked(updateProject)
@@ -192,7 +196,7 @@ describe('lesson draft persistence', () => {
       const saving = editing.flushSaving()
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce())
       project.setPrompt('draft B')
-      const publishing = publishProjectDraft(editing, 'Explain the landing step')
+      const publishing = publishProjectDraft(editor, 'Explain the landing step')
       expect(createProjectRelease).not.toHaveBeenCalled()
       finishAutosave({ owner: 'alice', name: 'lesson', visibility: Visibility.Public, revision: 2 } as ProjectData)
       await Promise.all([saving, publishing])
@@ -212,11 +216,11 @@ describe('lesson draft persistence', () => {
   })
 
   it('retains a failed draft and only creates a release after saving it publicly', async () => {
-    const { project, editing, dispose } = setup(Visibility.Private)
+    const { project, editing, editor, dispose } = setup(Visibility.Private)
     try {
       project.setPrompt('unpublished draft')
       vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
-      await expect(publishProjectDraft(editing, 'New instructions')).rejects.toThrow('offline')
+      await expect(publishProjectDraft(editor, 'New instructions')).rejects.toThrow('offline')
       expect(createProjectRelease).not.toHaveBeenCalled()
       expect(editing.dirty).toBe(true)
       expect(editing.saving?.state).toBe(SavingState.Failed)
@@ -227,7 +231,7 @@ describe('lesson draft persistence', () => {
         revision: 2
       } as ProjectData)
       vi.mocked(updateProject).mockResolvedValueOnce({ visibility: Visibility.Public, revision: 3 } as ProjectData)
-      await publishProjectDraft(editing, 'New instructions')
+      await publishProjectDraft(editor, 'New instructions')
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
@@ -246,7 +250,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('retains a failed cover edit, retries it with pending files and undoes it independently', async () => {
-    const { project, editing, history, dispose } = setup(Visibility.Private)
+    const { project, editing, history, editor, dispose } = setup(Visibility.Private)
     try {
       const oldThumbnail = cloud.createFileWithUniversalUrl('kodo://bucket/old.png')
       const thumbnail = cloud.createFileWithUniversalUrl('kodo://bucket/new.webp')
@@ -254,7 +258,7 @@ describe('lesson draft persistence', () => {
       project.setPrompt('Unfinished edits')
       const editedFiles = project.exportFiles()
       vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
-      await expect(updateLessonThumbnail(editing, history, thumbnail)).rejects.toThrow('offline')
+      await expect(updateLessonThumbnail(editor, thumbnail)).rejects.toThrow('offline')
       expect(project.metadata.thumbnail).toBe(thumbnail)
       expect(editing.record?.revision).toBe(1)
       expect(editing.dirty).toBe(true)
@@ -264,7 +268,7 @@ describe('lesson draft persistence', () => {
         revision: 2,
         thumbnail: 'kodo://bucket/new.webp'
       } as ProjectData)
-      await updateLessonThumbnail(editing, history, thumbnail)
+      await updateLessonThumbnail(editor, thumbnail)
       expect(vi.mocked(updateProject).mock.lastCall?.[2]).toMatchObject({
         thumbnail: 'kodo://bucket/new.webp',
         expectedRevision: 1,
@@ -278,7 +282,7 @@ describe('lesson draft persistence', () => {
       expect(history.getUndoAction()).toBeNull()
       expect(editing.dirty).toBe(true)
       vi.mocked(updateProject).mockResolvedValueOnce({ revision: 3 } as ProjectData)
-      await updateLessonThumbnail(editing, history, null)
+      await updateLessonThumbnail(editor, null)
       expect(project.metadata.thumbnail).toBeNull()
       expect(vi.mocked(updateProject).mock.lastCall?.[2]).toMatchObject({ thumbnail: '', expectedRevision: 2 })
     } finally {
@@ -366,9 +370,9 @@ describe('lesson draft persistence', () => {
   })
 
   it('saves a title after an in-flight file save and publishes the resulting revision', async () => {
-    const { project, editing, history, dispose } = setup(Visibility.Public)
+    const { project, editing, editor, dispose } = setup(Visibility.Public)
     const title = mount(EditorProjectDisplayName, {
-      props: { project, projectEditing: editing, history },
+      props: { editor },
       global: { directives: { radar: {} } }
     })
     try {
@@ -395,7 +399,7 @@ describe('lesson draft persistence', () => {
       await title.get('[role="button"]').trigger('click')
       await title.get('input').setValue('Landing')
       await title.get('form').trigger('submit')
-      const publishing = publishProjectDraft(editing, 'Updated lesson')
+      const publishing = publishProjectDraft(editor, 'Updated lesson')
       expect(updateProject).toHaveBeenCalledOnce()
       expect(createProjectRelease).not.toHaveBeenCalled()
       finishSave(saved)
@@ -418,7 +422,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('saves pending edits before making the project private and retries a failed visibility change', async () => {
-    const { project, editing, dispose } = setup(Visibility.Public)
+    const { project, editing, editor, dispose } = setup(Visibility.Public)
     try {
       project.setPrompt('Work in progress')
       vi.mocked(updateProject)
@@ -426,7 +430,7 @@ describe('lesson draft persistence', () => {
         .mockRejectedValueOnce(new Error('offline'))
         .mockResolvedValueOnce({ visibility: Visibility.Private, revision: 3, releaseCount: 4 } as ProjectData)
 
-      await expect(unpublishProject(editing)).rejects.toThrow('offline')
+      await expect(unpublishProject(editor)).rejects.toThrow('offline')
       expect(vi.mocked(updateProject).mock.calls[0]?.[2]).toMatchObject({
         files: expect.any(Object),
         expectedRevision: 1
@@ -434,7 +438,7 @@ describe('lesson draft persistence', () => {
       expect(editing.record).toMatchObject({ visibility: Visibility.Public, revision: 2 })
       expect(editing.dirty).toBe(false)
 
-      await unpublishProject(editing)
+      await unpublishProject(editor)
       expect(updateProject).toHaveBeenCalledTimes(3)
       expect(updateProject).toHaveBeenLastCalledWith('alice', 'lesson', {
         visibility: Visibility.Private,
@@ -447,7 +451,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('waits for the release before applying a requested visibility change', async () => {
-    const { editing, dispose } = setup(Visibility.Public)
+    const { editing, editor, dispose } = setup(Visibility.Public)
     try {
       let finishRelease!: () => void
       const release = new Promise<void>((resolve) => {
@@ -462,9 +466,9 @@ describe('lesson draft persistence', () => {
         revision: 3,
         releaseCount: 1
       } as ProjectData)
-      const publishing = publishProjectDraft(editing, 'First release')
+      const publishing = publishProjectDraft(editor, 'First release')
       await vi.waitFor(() => expect(createProjectRelease).toHaveBeenCalledOnce())
-      const makingPrivate = unpublishProject(editing)
+      const makingPrivate = unpublishProject(editor)
       expect(updateProject).not.toHaveBeenCalled()
       expect(editing.record?.releaseCount).toBe(0)
       finishRelease()
@@ -477,7 +481,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('stops cloud writes when a concurrent edit prevents the first release', async () => {
-    const { editing, dispose } = setup(Visibility.Private)
+    const { editing, editor, dispose } = setup(Visibility.Private)
     try {
       vi.mocked(updateProject).mockResolvedValueOnce({
         owner: 'alice',
@@ -490,8 +494,8 @@ describe('lesson draft persistence', () => {
         req: new Request('https://example.test/projects/alice/lesson/releases')
       })
       vi.mocked(createProjectRelease).mockRejectedValueOnce(stale)
-      await expect(publishProjectDraft(editing, 'First release')).rejects.toBe(stale)
-      await expect(unpublishProject(editing)).rejects.toBe(stale)
+      await expect(publishProjectDraft(editor, 'First release')).rejects.toBe(stale)
+      await expect(unpublishProject(editor)).rejects.toBe(stale)
       expect(updateProject).toHaveBeenCalledOnce()
       expect(editing.record).toMatchObject({ revision: 2, releaseCount: 0, visibility: Visibility.Public })
       expect(editing.conflict).toBe(stale)
@@ -501,7 +505,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('keeps the saved revision public and reuses it if release creation needs a retry', async () => {
-    const { editing, dispose } = setup(Visibility.Private)
+    const { editing, editor, dispose } = setup(Visibility.Private)
     try {
       vi.mocked(updateProject).mockResolvedValueOnce({
         owner: 'alice',
@@ -511,11 +515,11 @@ describe('lesson draft persistence', () => {
         releaseCount: 0
       } as ProjectData)
       vi.mocked(createProjectRelease).mockRejectedValueOnce(new Error('service unavailable'))
-      await expect(publishProjectDraft(editing, 'New instructions')).rejects.toThrow('the lesson is public')
+      await expect(publishProjectDraft(editor, 'New instructions')).rejects.toThrow('the lesson is public')
       expect(editing.record?.visibility).toBe(Visibility.Public)
       expect(editing.record?.revision).toBe(8)
       expect(editing.record?.releaseCount).toBe(0)
-      await publishProjectDraft(editing, 'Updated instructions after retry')
+      await publishProjectDraft(editor, 'Updated instructions after retry')
       expect(updateProject).toHaveBeenCalledOnce()
       expect(createProjectRelease).toHaveBeenLastCalledWith(
         'alice',

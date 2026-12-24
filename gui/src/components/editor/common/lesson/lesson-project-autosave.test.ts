@@ -1,3 +1,4 @@
+import { createEditorFlush } from '@/components/editor/common/flush'
 import { mockRecord } from '@/models/common/cloud-test'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
@@ -41,7 +42,7 @@ function setup() {
         )
         editing.disposeOnSignal(project.getSignal())
         editing.startEditing()
-        const state = { project, editing, history: new History(project, editing.mutex) }
+        const state = { project, editing, ...createEditorFlush(editing), history: new History(project, editing.mutex) }
         return () => h(EditorStateProvider, { state }, () => h(EditorAutoSaveStateIcon))
       }
     }),

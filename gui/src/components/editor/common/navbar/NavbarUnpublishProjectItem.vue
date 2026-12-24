@@ -2,14 +2,14 @@
 import { useMessageHandle } from '@/utils/exception'
 import { UIMenuItem } from '@/components/ui'
 import { useUnpublishProject } from '@/components/project/common'
-import type { CloudEditing } from '../editing'
+import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import makePrivateIcon from './icons/unpublish.svg'
 
-const props = defineProps<{ editing: CloudEditing }>()
+const props = defineProps<{ editor: CloudEditorState }>()
 const unpublishProject = useUnpublishProject()
 
 const unpublish = useMessageHandle(
-  () => unpublishProject(props.editing),
+  () => unpublishProject(props.editor),
   { en: 'Failed to unpublish project', zh: '取消发布失败' },
   { en: 'Project unpublished', zh: '已取消发布' }
 )

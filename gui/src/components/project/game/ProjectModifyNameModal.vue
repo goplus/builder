@@ -12,11 +12,11 @@ import {
 import { isProjectNameTaken, projectNameMaxLength } from '@/apis/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { CloudEditing } from '@/components/editor/common/editing'
+import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import { updateCloudRecord } from '../common/write'
 
 const props = defineProps<{
-  editing: CloudEditing
+  editor: CloudEditorState
   visible: boolean
 }>()
 
@@ -26,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const currentName = computed(() => props.editing.requireRecord().name)
+const currentName = computed(() => props.editor.editing.requireRecord().name)
 
 const form = useForm({
   name: [currentName.value, validateName]
@@ -40,7 +40,7 @@ const handleSubmit = useMessageHandle(
   async () => {
     const nextName = form.value.name.trim()
     if (nextName !== currentName.value) {
-      await updateCloudRecord(props.editing, { name: nextName })
+      await updateCloudRecord(props.editor, { name: nextName })
     }
     emit('resolved')
   },
@@ -66,7 +66,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 
   if (name.toLowerCase() === currentName.value.toLowerCase()) return
 
-  const owner = props.editing.requireRecord().owner
+  const owner = props.editor.editing.requireRecord().owner
   if (await isProjectNameTaken(owner, name))
     return t({
       en: `Project ${name} already exists.`,

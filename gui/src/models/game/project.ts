@@ -381,9 +381,11 @@ export class GameProject extends Disposable implements IProject {
 
   private screenshotTaker: ScreenshotTaker | null = null
 
+  private activeCaptures = 0
   private updateThumbnail = debounce(async (signal?: AbortSignal) => {
+    const reactiveThis = reactive(this) as this
+    reactiveThis.activeCaptures++
     try {
-      const reactiveThis = reactive(this) as this
       const screenshotTaker = reactiveThis.screenshotTaker
       if (screenshotTaker == null) return
       const previous = reactiveThis.thumbnail
@@ -399,8 +401,17 @@ export class GameProject extends Disposable implements IProject {
       }
     } catch (e) {
       capture(e, 'failed to update thumbnail')
+    } finally {
+      reactiveThis.activeCaptures--
     }
   }, 300)
+
+  /** Finish scheduled work or request a missing cover, even for an otherwise clean draft. */
+  async flushThumbnail() {
+    if (this.screenshotTaker == null) return
+    if (this.thumbnail == null && this.activeCaptures === 0) this.updateThumbnail()
+    await this.updateThumbnail.flush()
+  }
 
   bindScreenshotTaker(st: ScreenshotTaker) {
     if (this.screenshotTaker != null) throw new Error('screenshotTaker already bound')
@@ -644,24 +655,17 @@ export class GameProject extends Disposable implements IProject {
     this.setMetadata(metadata)
   }
 
-  /** Prepare the preview and description before capturing the files for storage. */
-  async prepareExport(signal?: AbortSignal, options?: ProjectExportOptions) {
+  async export(signal?: AbortSignal, options?: ProjectExportOptions): Promise<ProjectSerialized> {
     this.getSignal().throwIfAborted()
     signal?.throwIfAborted()
     if (options?.updateThumbnail !== false) {
-      // Binding a viewer alone must not dirty an opened draft.
-      if (this.thumbnail == null && this.screenshotTaker != null) this.updateThumbnail()
-      await this.updateThumbnail.flush()
+      await this.flushThumbnail()
       signal?.throwIfAborted()
     }
     if (options?.ensureAIDescription !== false && isProjectUsingAIInteraction(this)) {
-      await this.ensureAIDescription(options?.ensureAIDescription === 'refresh', signal)
+      await this.ensureAIDescription(false, signal)
     }
     signal?.throwIfAborted()
-  }
-
-  async export(signal?: AbortSignal, options?: ProjectExportOptions): Promise<ProjectSerialized> {
-    await this.prepareExport(signal, options)
     return serializeProject(this)
   }
 

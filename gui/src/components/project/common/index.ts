@@ -2,7 +2,7 @@ import { useI18n } from '@/utils/i18n'
 import { deleteProject, Visibility } from '@/apis/project'
 import type { CloudProjectRecord } from '@/models/common/cloud'
 import { useModal, useConfirmDialog } from '@/components/ui'
-import type { CloudEditing } from '@/components/editor/common/editing'
+import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
 import { updateCloudRecord } from './write'
 
@@ -39,7 +39,7 @@ export function useUnpublishProject() {
   const { t } = useI18n()
   const withConfirm = useConfirmDialog()
 
-  return async function unpublishProject(target: CloudProjectRecord | CloudEditing) {
+  return async function unpublishProject(target: CloudProjectRecord | CloudEditorState) {
     return withConfirm({
       title: t({ en: 'Unpublish project', zh: '取消发布项目' }),
       content: t({

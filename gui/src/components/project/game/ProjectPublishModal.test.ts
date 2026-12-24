@@ -1,3 +1,4 @@
+import { createEditorFlush } from '@/components/editor/common/flush'
 import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -121,9 +122,7 @@ function mountModal(
 ) {
   const wrapper = mount(ProjectPublishModal, {
     props: {
-      project,
-      editing,
-      history,
+      editor: { project, editing, history, ...createEditorFlush(editing, () => project.flushThumbnail()) },
       visible: true
     },
     global: {

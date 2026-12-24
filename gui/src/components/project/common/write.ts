@@ -4,15 +4,18 @@ import { ProjectType, updateProject, Visibility, type UpdateProjectParams } from
 import { createProjectRelease } from '@/apis/project-release'
 import { generateReleaseName } from '@/models/project'
 import type { CloudProjectRecord } from '@/models/common/cloud'
-import type { CloudEditing } from '@/components/editor/common/editing'
+import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 type RecordUpdates = Pick<UpdateProjectParams, 'name' | 'visibility'>
 
 /** A details page has a record only. An editor must first flush its draft and serialize writes. */
-export async function updateCloudRecord(target: CloudEditing | CloudProjectRecord, updates: RecordUpdates) {
-  if ('writeToCloud' in target) {
+export async function updateCloudRecord(target: CloudEditorState | CloudProjectRecord, updates: RecordUpdates) {
+  if ('editing' in target) {
     await target.flushSaving()
-    await target.writeToCloud(async () => target.applyWriteMetadata(await patchRecord(target.requireRecord(), updates)))
+    const { editing } = target
+    await editing.writeToCloud(async () =>
+      editing.applyWriteMetadata(await patchRecord(editing.requireRecord(), updates))
+    )
   } else {
     Object.assign(target, await patchRecord(target, updates))
   }
@@ -33,10 +36,10 @@ async function patchRecord(record: CloudProjectRecord, updates: RecordUpdates) {
 }
 
 /** Flush the editable draft before starting the serialized visibility and release writes. */
-export async function publishProjectDraft(editing: CloudEditing, description: string) {
-  const { project } = editing
+export async function publishProjectDraft(editor: CloudEditorState, description: string) {
+  const { editing, project } = editor
   const signal = editing.getSignal()
-  await editing.flushSaving()
+  await editor.flushSaving()
   await editing.writeToCloud(async () => {
     const record = editing.requireRecord()
     const { owner, name, visibility } = record

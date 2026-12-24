@@ -1,7 +1,7 @@
 <script lang="ts">
 import { inject, provide, type InjectionKey } from 'vue'
 import type { IProject } from '@/models/project'
-import type { Editing } from './editing'
+import type { CloudEditing, Editing } from './editing'
 import type { History } from './history'
 
 /** Represents a single project editing session through the state common to all project types. */
@@ -12,6 +12,15 @@ export interface IEditorState {
   readonly editing: Editing
   /** Records edits made in this editor and supports undo and redo. */
   readonly history: History
+  /** Finish pending edits before taking a copy of the project. */
+  flushEdits(): Promise<void>
+  /** Finish edits and persist the resulting draft. */
+  flushSaving(): Promise<void>
+}
+
+export interface CloudEditorState<P extends IProject = IProject> extends IEditorState {
+  readonly project: P
+  readonly editing: CloudEditing
 }
 
 const key: InjectionKey<() => IEditorState> = Symbol('editor-state')

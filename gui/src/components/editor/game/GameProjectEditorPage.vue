@@ -64,7 +64,7 @@ const stateQueryRet = useQueryV2({
 })
 
 const state = stateQueryRet.data
-useEditorPageNavigationGuard(() => state.value?.editing ?? null)
+useEditorPageNavigationGuard(() => state.value ?? null)
 usePageTitle(() => {
   const displayName = state.value?.project.displayName ?? props.projectNameInput
   return {
@@ -106,7 +106,7 @@ onMounted(async () => {
   if (shouldPublish) {
     const s = await untilNotNull(state)
     try {
-      if (s.editing.mode === EditingMode.AutoSave) await publishProject(s.project, s.editing, s.history)
+      if (s.editing.mode === EditingMode.AutoSave) await publishProject(s)
     } finally {
       router.replace({ query: restQuery }) // Remove `publish` from query
     }

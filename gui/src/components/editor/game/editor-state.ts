@@ -16,6 +16,7 @@ import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
+import { createEditorFlush } from '../common/flush'
 import type { IEditorState } from '../common/EditorStateProvider.vue'
 import { CloudEditing, type Editing } from '../common/editing'
 import type { History } from '../common/history'
@@ -41,6 +42,9 @@ export enum EditMode {
 }
 
 export class GameEditorState<E extends Editing = Editing> extends Disposable implements IEditorState {
+  readonly flushEdits: () => Promise<void>
+  readonly flushSaving: () => Promise<void>
+
   get cloudRecord() {
     return this.editing instanceof CloudEditing && this.editing.project === this.project ? this.editing.record : null
   }
@@ -57,6 +61,9 @@ export class GameEditorState<E extends Editing = Editing> extends Disposable imp
     genState?: GenState
   ) {
     super()
+    const flush = createEditorFlush(editing, () => project.flushThumbnail())
+    this.flushEdits = flush.flushEdits
+    this.flushSaving = flush.flushSaving
     this.addDisposable((this.runtime = new Runtime(project)))
     if (genState != null) {
       this.genState = genState
