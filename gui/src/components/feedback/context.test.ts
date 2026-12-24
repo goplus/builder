@@ -1,238 +1,152 @@
+import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { toText } from '@/models/common/file'
-import { GameProject } from '@/models/game/project'
-import { Sprite } from '@/models/game/sprite'
-import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
-import { DiagnosticSeverity, type CodeEditor } from '@/components/editor/game/spx-code-editor'
-import { captureFeedbackContext } from './context'
+import { defineComponent, h } from 'vue'
+import { routeLocationKey } from 'vue-router'
+import { createI18n } from '@/utils/i18n'
+import { fromText } from '@/models/common/file'
+import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { DiagnosticSeverity } from '@/components/xgo-code-editor'
+import { provideFeedback, useRegisterFeedbackContextCollector, useSendFeedback } from './index'
+import {
+  feedbackContextSchema,
+  type FeedbackContext,
+  type FeedbackContextCollector,
+  type FeedbackContextInput
+} from './context'
 import { saveProjectSnapshot } from './project-snapshot'
 
 vi.mock('./project-snapshot', { spy: true })
 
-const snapshotUrl = 'kodo://test/files/project-snapshot.json'
+const openModal = vi.fn<(props: { prepareContext: (size: number) => Promise<FeedbackContext> }) => void>()
+vi.mock('@/components/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/ui')>()),
+  useModal: () => openModal
+}))
+vi.mock('./FeedbackModal.vue', () => ({ default: {} }))
 
-function makeProject({ saved = true } = {}) {
-  const project = saved ? new GameProject('alice', 'space') : new GameProject()
-  project.setMetadata({ displayName: 'Space' })
-  return project
+async function openFeedback(
+  collector: FeedbackContextCollector | null,
+  path = '/editor/alice/space',
+  language: 'en' | 'zh' = 'en'
+) {
+  let send!: ReturnType<typeof useSendFeedback>
+  const Entry = defineComponent({
+    setup() {
+      if (collector != null) useRegisterFeedbackContextCollector(collector)
+      send = useSendFeedback()
+      return () => null
+    }
+  })
+  const wrapper = mount(
+    {
+      setup() {
+        provideFeedback()
+        return () => h(Entry)
+      }
+    },
+    { global: { plugins: [createI18n({ lang: language })], provide: { [routeLocationKey]: { fullPath: path } } } }
+  )
+  await send('profileMenu')
+  wrapper.unmount()
+  return openModal.mock.calls[0][0].prepareContext
 }
 
-function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
+const snapshotUrl = 'kodo://test/files/project-snapshot.json'
+
+function makeInput(): FeedbackContextInput {
   return {
-    project,
-    outputs,
-    codeEditor: null
+    project: { identifier: 'alice/space', displayName: 'Space' },
+    files: { 'main.spx': fromText('main.spx', 'println 1') }
   }
 }
 
-function makeCodeEditor(diagnosticWorkspace: () => Promise<unknown>) {
-  return {
-    diagnosticWorkspace
-  } as unknown as CodeEditor
-}
-
-describe('captureFeedbackContext', () => {
+describe('useSendFeedback', () => {
   beforeEach(() => {
+    openModal.mockClear()
     vi.mocked(saveProjectSnapshot).mockReset().mockResolvedValue(snapshotUrl)
   })
 
   it('captures only page information outside of the editor', async () => {
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/explore?tab=hot',
-      language: 'zh',
-      editorCtx: null,
-      maxSize: Infinity
-    })
+    const prepareContext = await openFeedback(null, '/explore?tab=hot', 'zh')
+    const context = await prepareContext(Infinity)
     expect(context).toEqual({
       source: 'profileMenu',
       page: { path: '/explore?tab=hot', language: 'zh' }
     })
   })
 
-  it('captures editor state with limits applied', async () => {
-    const outputs = Array.from({ length: 60 }, (_, i) => ({
-      id: i,
-      kind: RuntimeOutputKind.Log,
-      time: Date.UTC(2026, 0, 1, 0, 0, i),
-      message: `log ${i}`
-    }))
-    outputs.push({
-      id: 60,
-      kind: RuntimeOutputKind.Error,
-      time: Date.UTC(2026, 0, 1, 0, 1),
-      message: 'x'.repeat(600),
-      source: {
-        textDocument: { uri: 'file:///Rocket.spx' },
-        range: { start: { line: 7, column: 1 }, end: { line: 7, column: 2 } }
-      }
-    } as RuntimeOutput)
-    const codeEditor = makeCodeEditor(async () => ({
-      items: [
-        {
-          textDocument: { uri: 'file:///Rocket.spx' },
-          diagnostics: [
-            {
-              range: { start: { line: 3, column: 1 }, end: { line: 3, column: 4 } },
-              severity: DiagnosticSeverity.Error,
-              message: 'undefined: foo'
-            }
-          ]
-        }
-      ]
-    }))
-
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: { ...makeEditorContext(outputs), codeEditor },
-      maxSize: Infinity
-    })
-
-    expect(context.project).toEqual({
-      identifier: 'alice/space',
-      displayName: 'Space'
-    })
-    expect(context.projectSnapshotUrl).toBe(snapshotUrl)
-    expect(context.diagnostics).toEqual([
-      { file: 'Rocket.spx', severity: DiagnosticSeverity.Error, line: 3, message: 'undefined: foo' }
-    ])
-    expect(context.runtimeOutputs).toHaveLength(50)
-    expect(context.runtimeOutputs?.[0]).toEqual({
-      time: '2026-01-01T00:00:11.000Z',
-      kind: RuntimeOutputKind.Log,
-      file: null,
-      line: null,
-      message: 'log 11'
-    })
-    expect(context.runtimeOutputs?.[49]).toEqual({
-      time: '2026-01-01T00:01:00.000Z',
-      kind: RuntimeOutputKind.Error,
-      file: 'Rocket.spx',
-      line: 7,
-      message: 'x'.repeat(500)
+  it('uploads only on submission and includes diagnostics and runtime outputs in the stored format', async () => {
+    const input = makeInput()
+    let finish!: (input: FeedbackContextInput) => void
+    const collect = vi.fn(
+      () =>
+        new Promise<FeedbackContextInput>((resolve) => {
+          finish = resolve
+        })
+    )
+    const diagnostics = [{ file: 'main.spx', severity: DiagnosticSeverity.Warning, line: 1, message: 'warning' }]
+    input.diagnostics = diagnostics
+    input.runtimeOutputs = [
+      { time: new Date(0).toISOString(), kind: RuntimeOutputKind.Error, file: null, line: null, message: 'failed' }
+    ]
+    const prepareContext = await openFeedback({ collect })
+    expect(collect).toHaveBeenCalledOnce()
+    expect(prepareContext).toBeTypeOf('function')
+    finish(input)
+    await Promise.resolve()
+    expect(saveProjectSnapshot).not.toHaveBeenCalled()
+    const context = await prepareContext(Infinity)
+    expect(context).not.toHaveProperty('files')
+    expect(saveProjectSnapshot).toHaveBeenCalledWith(input.files, expect.any(AbortSignal))
+    expect(feedbackContextSchema.parse(context)).toMatchObject({
+      project: input.project,
+      diagnostics,
+      runtimeOutputs: input.runtimeOutputs,
+      projectSnapshotUrl: snapshotUrl
     })
   })
 
-  it('captures a null identifier for unsaved projects', async () => {
-    const context = await captureFeedbackContext({
+  it('still provides page information when collection fails', async () => {
+    const prepareContext = await openFeedback(
+      { collect: vi.fn().mockRejectedValue(new Error('collection failed')) },
+      '/explore'
+    )
+    expect(await prepareContext(Infinity)).toEqual({
       source: 'profileMenu',
-      path: '/editor',
-      language: 'en',
-      editorCtx: makeEditorContext([], { saved: false }),
-      maxSize: Infinity
+      page: { path: '/explore', language: 'en' }
     })
-
-    expect(context.project).toEqual({ identifier: null, displayName: 'Space' })
-  })
-
-  it('omits diagnostics when they are unavailable', async () => {
-    const codeEditor = makeCodeEditor(() => Promise.reject(new Error('language server not ready')))
-
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: { ...makeEditorContext(), codeEditor },
-      maxSize: Infinity
-    })
-
-    expect(context.diagnostics).toBeUndefined()
-    expect(context.runtimeOutputs).toBeUndefined()
+    expect(saveProjectSnapshot).not.toHaveBeenCalled()
   })
 
   it('drops the largest items when Context exceeds the size limit', async () => {
-    const outputs = Array.from({ length: 20 }, (_, i) => ({
-      id: i,
+    const outputs = Array.from({ length: 20 }, () => ({
       kind: RuntimeOutputKind.Log,
-      time: Date.UTC(2026, 0, 1, 0, 0, i),
+      file: null,
+      line: null,
+      time: new Date(0).toISOString(),
       message: 'x'.repeat(100)
     }))
-    const codeEditor = makeCodeEditor(async () => ({ items: [] }))
 
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: { ...makeEditorContext(outputs), codeEditor },
-      maxSize: 512
-    })
+    const prepareContext = await openFeedback({ collect: async () => ({ ...makeInput(), runtimeOutputs: outputs }) })
+    const context = await prepareContext(512)
 
     expect(context.runtimeOutputs).toBeUndefined()
     expect(context.project).toBeDefined()
     expect(new TextEncoder().encode(JSON.stringify(context)).length).toBeLessThanOrEqual(512)
-  })
 
-  it('captures the project as it is on submitting, without waiting for in-progress edits', async () => {
-    const project = makeProject()
-    const sprite = new Sprite('Rocket')
-    sprite.setCode('v1')
-    project.addSprite(sprite)
-    let uploadedCode: string | null = null
-    vi.mocked(saveProjectSnapshot).mockImplementation(async (files) => {
-      // The user keeps editing while the snapshot uploads.
-      sprite.setCode('v2')
-      const codeFile = Object.entries(files).find(([path]) => path.endsWith('Rocket.spx'))![1]!
-      uploadedCode = await toText(codeFile)
-      return snapshotUrl
-    })
-
-    const unlock = await project.mutex.lock()
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: makeEditorContext([], { project }),
-      maxSize: Infinity
-    })
-    unlock()
-
-    expect(context.projectSnapshotUrl).toBe(snapshotUrl)
-    expect(uploadedCode).toBe('v1')
+    const retried = await prepareContext(Infinity)
+    expect(retried.runtimeOutputs).toHaveLength(outputs.length)
   })
 
   it('omits the project snapshot when it cannot be saved', async () => {
     vi.mocked(saveProjectSnapshot).mockRejectedValue(new Error('upload failed'))
 
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: makeEditorContext(),
-      maxSize: Infinity
-    })
+    const prepareContext = await openFeedback({ collect: async () => makeInput() })
+    const context = await prepareContext(Infinity)
 
     expect(context.project).toBeDefined()
+    expect(context.diagnostics).toBeUndefined()
+    expect(context.runtimeOutputs).toBeUndefined()
     expect(context.projectSnapshotUrl).toBeUndefined()
-  })
-
-  it('removes NUL characters from captured text', async () => {
-    const outputs = [{ id: 0, kind: RuntimeOutputKind.Log, time: Date.UTC(2026, 0, 1), message: 'a\0b' }]
-    const codeEditor = makeCodeEditor(async () => ({
-      items: [
-        {
-          textDocument: { uri: 'file:///Rocket.spx' },
-          diagnostics: [
-            {
-              range: { start: { line: 1, column: 1 }, end: { line: 1, column: 2 } },
-              severity: DiagnosticSeverity.Error,
-              message: 'c\0d'
-            }
-          ]
-        }
-      ]
-    }))
-
-    const context = await captureFeedbackContext({
-      source: 'profileMenu',
-      path: '/editor/alice/space',
-      language: 'en',
-      editorCtx: { ...makeEditorContext(outputs), codeEditor },
-      maxSize: Infinity
-    })
-
-    expect(context.diagnostics?.[0].message).toBe('cd')
-    expect(context.runtimeOutputs?.[0].message).toBe('ab')
   })
 })

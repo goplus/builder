@@ -213,9 +213,13 @@ export function useAddSoundFromLocalFile() {
 }
 
 export function useAddSoundByRecording() {
+  const { project, history } = useGameEditorState()
   const invokeSoundRecorderModal = useModal(SoundRecorderModal)
   return async function addSoundFromRecording(): Promise<Sound> {
-    return invokeSoundRecorderModal({})
+    const sound = await invokeSoundRecorderModal({})
+    const action = { name: { en: 'Add recording', zh: '添加录音' } }
+    await history.doAction(action, () => project.addSound(sound))
+    return sound
   }
 }
 

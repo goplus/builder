@@ -35,7 +35,7 @@
               <NavbarExportProjectItem :project="project" />
             </UIMenuGroup>
             <UIMenuGroup :disabled="!isOnline">
-              <UIMenuItem v-if="isOwnProject" @click="handlePublishProject">
+              <UIMenuItem v-if="isOwnProject" @click="state.requestPublish()">
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
@@ -81,7 +81,7 @@
         type="white"
         icon="publish"
         :disabled="!isOnline"
-        @click="handlePublishProject"
+        @click="state.requestPublish()"
       >
         {{ $t({ en: 'Publish', zh: '发布' }) }}
       </UIButton>
@@ -105,7 +105,7 @@ import { xbpHelpers } from '@/models/common/xbp'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useMessage, UITag } from '@/components/ui'
 import { useRemoveProject } from '@/components/project/common'
-import { useModifyProjectName, usePublishProject } from '@/components/project/game'
+import { useModifyProjectName } from '@/components/project/game'
 import { useLoadFromScratchModal } from '@/components/asset'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
@@ -191,12 +191,6 @@ const handleImportFromScratch = useMessageHandle(
   },
   { en: 'Failed to import Scratch project file', zh: '导入 Scratch 项目文件失败' }
 ).fn
-
-const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(project, state.editing), {
-  en: 'Failed to publish project',
-  zh: '发布项目失败'
-}).fn
 
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(

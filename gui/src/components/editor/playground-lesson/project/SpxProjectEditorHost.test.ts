@@ -34,9 +34,8 @@ vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOri
         new FakeEditorState(project, history)
   )
 }))
-vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))
-vi.mock('@/components/editor/game/spx-code-editor', () => ({
-  CodeEditorProvider: {
+vi.mock('@/components/editor/game/GameEditor.vue', () => ({
+  default: {
     setup: () => ({
       initQuery: useQueryV2({
         queryFn: initializeEditor,

@@ -86,6 +86,18 @@ export class GameEditorState extends Disposable implements IEditorState {
   stageState: StageEditorState
   spriteState: SpriteEditorState | null = null
 
+  private publishRequestedRef = ref(false)
+  /** A publish request can arrive before GameEditor mounts. */
+  get publishRequested() {
+    return this.publishRequestedRef.value
+  }
+  requestPublish() {
+    this.publishRequestedRef.value = true
+  }
+  clearPublishRequest() {
+    this.publishRequestedRef.value = false
+  }
+
   private apiWhitelistRef = shallowRef<string[] | null>(null)
   /** API filter set by the lesson program. `null` applies no lesson filter, and `[]` allows no APIs. */
   get apiWhitelist() {

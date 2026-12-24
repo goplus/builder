@@ -7,7 +7,6 @@ export type FeedbackDraft = Pick<Feedback, 'title' | 'description'>
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import {
@@ -26,11 +25,10 @@ import {
   UITooltip,
   useForm
 } from '@/components/ui'
-import { useFeedbackContextCollector } from './index'
-import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
+import { getEncodedSize, type FeedbackContext } from './context'
 
 const props = defineProps<{
-  source: FeedbackSource
+  prepareContext: (maxSize: number) => Promise<FeedbackContext>
   draft: FeedbackDraft | null
   visible: boolean
 }>()
@@ -41,8 +39,6 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
-const route = useRoute()
-const collectorRef = useFeedbackContextCollector()
 
 const form = useForm({
   title: [props.draft?.title ?? '', validateTitle],
@@ -79,14 +75,7 @@ const handleSubmit = useMessageHandle(
     const title = form.value.title.trim()
     const description = form.value.description.trim()
     const context = form.value.shareContext
-      ? await captureFeedbackContext({
-          source: props.source,
-          path: route.fullPath,
-          language: i18n.lang.value,
-          editorCtx: collectorRef?.value?.collect() ?? null,
-          // Context may use what the rest of the request leaves of the body size limit.
-          maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })
-        })
+      ? await props.prepareContext(feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null }))
       : undefined
     const feedback = await createFeedback({ title, description, context })
     emit('resolved', feedback)
