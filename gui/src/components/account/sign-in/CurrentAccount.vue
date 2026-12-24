@@ -1,46 +1,33 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import type { AccountUser } from '@/apis/account'
+import AccountButton from '../AccountButton.vue'
+import AccountAvatar from './AccountAvatar.vue'
 
-import type { CurrentAccountSession } from '@/apis/account'
-import { UIFullWidthButton } from '@/components/ui'
-
-const props = defineProps<{
-  session: CurrentAccountSession
+defineProps<{
+  user: Pick<AccountUser, 'username' | 'displayName' | 'avatar'>
   switching: boolean
+  signOutOnSwitch?: boolean
 }>()
-
-defineEmits<{
-  continue: []
-  switchAccount: []
-}>()
-
-const avatarFallbackText = computed(() => props.session.user.displayName.trim().charAt(0).toUpperCase() || '?')
+defineEmits<{ continue: []; switchAccount: [] }>()
 </script>
-
 <template>
-  <div class="self-stretch flex flex-col items-center gap-5">
-    <div class="flex items-center gap-3">
-      <div
-        class="w-10 h-10 rounded-full bg-turquoise-200 overflow-hidden flex items-center justify-center text-2xl font-semibold text-turquoise-600"
-      >
-        <img
-          v-if="session.user.avatar != null"
-          crossorigin="anonymous"
-          :src="session.user.avatar"
-          :alt="session.user.displayName"
-          class="h-full w-full object-cover"
-        />
-        <span v-else>{{ avatarFallbackText }}</span>
-      </div>
-      <div class="text-text text-xl">{{ session.user.displayName }}</div>
+  <div class="flex items-center justify-center gap-3">
+    <AccountAvatar :src="user.avatar" class="size-10" />
+    <div class="min-w-0">
+      <div class="text-xl text-title">{{ user.displayName }}</div>
+      <div class="text-sm text-text">@{{ user.username }}</div>
     </div>
-    <div class="self-stretch flex flex-col gap-3">
-      <UIFullWidthButton primary :disabled="switching" @click="$emit('continue')">
-        {{ $t({ en: 'Continue with this account', zh: '继续使用当前账号' }) }}
-      </UIFullWidthButton>
-      <UIFullWidthButton :disabled="switching" @click="$emit('switchAccount')">
-        {{ $t({ en: 'Use another account', zh: '切换其它账号登录' }) }}
-      </UIFullWidthButton>
-    </div>
+  </div>
+  <div class="flex flex-col gap-3">
+    <AccountButton primary :disabled="switching" @click="$emit('continue')">
+      {{ $t({ en: 'Continue to XBuilder', zh: '继续登录 XBuilder' }) }}
+    </AccountButton>
+    <AccountButton :disabled="switching" @click="$emit('switchAccount')">
+      {{
+        signOutOnSwitch
+          ? $t({ en: 'Sign out and switch accounts', zh: '退出并切换账号' })
+          : $t({ en: 'Use another account', zh: '使用其他账号' })
+      }}
+    </AccountButton>
   </div>
 </template>

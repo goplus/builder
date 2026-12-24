@@ -25,18 +25,7 @@
       </div>
 
       <div v-else class="mt-6 flex items-center gap-4">
-        <div
-          class="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-turquoise-200 text-3xl font-semibold text-turquoise-600"
-        >
-          <img
-            v-if="session.user.avatar != null"
-            crossorigin="anonymous"
-            :src="session.user.avatar"
-            :alt="session.user.displayName"
-            class="h-full w-full object-cover"
-          />
-          <span v-else>{{ initial }}</span>
-        </div>
+        <AccountAvatar :src="session.user.avatar" class="size-16" />
         <div class="min-w-0">
           <div class="truncate text-xl font-semibold text-title">{{ session.user.displayName }}</div>
           <div class="mt-1 truncate text-grey-800">@{{ session.user.username }}</div>
@@ -48,9 +37,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-
 import { getSession } from '@/apis/account'
+import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 import { UIError, UILoading } from '@/components/ui'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
@@ -67,10 +55,6 @@ const {
     zh: '无法加载登录状态'
   }
 })
-
-const initial = computed(() =>
-  session.value == null ? '?' : session.value.user.displayName.trim().charAt(0).toUpperCase() || '?'
-)
 
 usePageTitle({ en: 'XBuilder Account', zh: 'XBuilder 账号' })
 </script>

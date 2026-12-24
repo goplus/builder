@@ -4,9 +4,11 @@ import { useRouter } from 'vue-router'
 import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
+import { previewUser, signOutPreview, useGuestSignIn } from '@/apps/xbuilder/guest-sign-in'
 import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
 import { AssetType } from '@/apis/asset'
 import { useSignedIn } from '@/stores/user'
+import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 import { UIButton, UIDropdown, UIMenu, UIMenuGroup, UIMenuItem, UITooltip } from '@/components/ui'
 import { useAssetLibraryManagement } from '@/components/asset'
 import { useSendFeedback } from '@/components/feedback'
@@ -17,6 +19,8 @@ const { isOnline } = useNetwork()
 const router = useRouter()
 const i18n = useI18n()
 const signedIn = useSignedIn()
+const handleSignIn = useGuestSignIn()
+if (previewUser.value && !signedIn.isSignedIn) i18n.setLang(previewUser.value.lang)
 const canUseAdminConsole = computed(() => signedIn.canUseAdminConsole === true)
 
 const langContent = computed(() => (i18n.lang.value === 'en' ? enSvg : zhSvg))
@@ -55,12 +59,26 @@ async function handleSignOut() {
 
 <!-- eslint-disable vue/no-v-html -->
 <template>
-  <div v-if="!signedIn.isSignedIn" class="h-full flex items-center px-3 whitespace-nowrap">
+  <UIDropdown v-if="!signedIn.isSignedIn && previewUser" trigger="click" placement="bottom-end">
+    <template #trigger>
+      <button
+        type="button"
+        class="flex h-full cursor-pointer items-center gap-2 border-none bg-transparent px-3 hover:bg-grey-400"
+      >
+        <AccountAvatar :src="previewUser.avatar" class="size-8" />
+        <span class="max-w-28 truncate text-base text-title">{{ previewUser.displayName }}</span>
+      </button>
+    </template>
+    <UIMenu>
+      <UIMenuItem @click="signOutPreview">{{ $t({ zh: '退出登录', en: 'Sign out' }) }}</UIMenuItem>
+    </UIMenu>
+  </UIDropdown>
+  <div v-else-if="!signedIn.isSignedIn" class="h-full flex items-center px-3 whitespace-nowrap">
     <UIButton
       v-radar="{ name: 'sign-in-button', desc: 'Click to sign in' }"
       type="secondary"
       :disabled="!isOnline"
-      @click="signedIn.signIn()"
+      @click="handleSignIn"
       >{{ $t({ en: 'Sign in', zh: '登录' }) }}</UIButton
     >
   </div>
