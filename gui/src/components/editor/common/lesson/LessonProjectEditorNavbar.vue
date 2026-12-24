@@ -61,7 +61,6 @@ export async function updateLessonThumbnail(project: IProject, editing: Editing,
 import { computed, useId, useTemplateRef } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
-import type { Course } from '@/apis/course'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UIDropdownWithTooltip, UIIcon, UIMenu, UIMenuGroup, UIMenuItem, useModal } from '@/components/ui'
 import EditorProjectDisplayName from '@/components/editor/common/navbar/EditorProjectDisplayName.vue'
@@ -74,14 +73,11 @@ import editInfoIcon from '@/components/editor/common/navbar/icons/modify-project
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
+import { useLessonEditorState } from './LessonEditorStateProvider.vue'
 import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
-const props = defineProps<{
-  project: IProject
-  editing: Editing
-  course?: Course | null
-}>()
+const { project, editing, course } = useLessonEditorState()
 const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
@@ -91,23 +87,23 @@ const openPublishModal = useModal(LessonProjectPublishModal)
 
 const changeCover = useMessageHandle(() =>
   openThumbnailModal({
-    thumbnail: props.project.metadata.thumbnail ?? null,
-    save: (thumbnail) => updateLessonThumbnail(props.project, props.editing, thumbnail)
+    thumbnail: project.metadata.thumbnail ?? null,
+    save: (thumbnail) => updateLessonThumbnail(project, editing, thumbnail)
   })
 )
 
 const publish = useMessageHandle(
   () =>
     openPublishModal({
-      project: props.project,
-      publish: (description) => publishLesson(props.project, props.editing, description)
+      project,
+      publish: (description) => publishLesson(project, editing, description)
     }),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
 )
 const unpublishProjectItem = useTemplateRef<InstanceType<typeof NavbarUnpublishProjectItem>>('unpublishProjectItem')
 const makingPrivate = computed(() => unpublishProjectItem.value?.isLoading ?? false)
-const canSave = computed(() => props.editing.mode === EditingMode.AutoSave)
+const canSave = computed(() => editing.mode === EditingMode.AutoSave)
 const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value || makingPrivate.value)
 </script>
 

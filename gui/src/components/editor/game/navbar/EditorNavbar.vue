@@ -42,7 +42,7 @@
               <NavbarUnpublishProjectItem
                 v-if="isOwnProject && project.visibility === Visibility.Public"
                 :project="project"
-                :editing="editorState.editing"
+                :editing="state.editing"
               />
               <NavbarOpenProjectDetailsItem :project="project" />
               <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
@@ -60,20 +60,20 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials :editing="editorState.editing" />
+      <NavbarTutorials />
 
-      <EditorHistoryButtons v-if="!editorState.codeReadOnly" />
+      <EditorHistoryButtons v-if="!state.codeReadOnly" />
     </template>
     <template #center>
       <div class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="editorState.editing" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="state.editing" />
         <EditorAutoSaveStateIcon />
         <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" />
       </div>
     </template>
     <template #right>
-      <EditorModeSwitch :state="editorState" />
+      <EditorModeSwitch :state="state" />
       <UIButton
         v-if="isOwnProject"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
@@ -133,8 +133,8 @@ defineProps<{
   title?: string
 }>()
 
-const editorState = useGameEditorState()
-const { project } = editorState
+const state = useGameEditorState()
+const { project } = state
 const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
 
 const { isOnline } = useNetwork()
@@ -153,7 +153,7 @@ const loadFromScratchModal = useLoadFromScratchModal()
 const handleImportAssetsFromScratch = useMessageHandle(
   async () => {
     const added = await loadFromScratchModal()
-    editorState.selectResource(added[0])
+    state.selectResource(added[0])
   },
   {
     en: 'Failed to import assets from the Scratch project file',
@@ -182,7 +182,7 @@ const handleImportFromScratch = useMessageHandle(
 
     const action = { name: importScratchMessage }
     await m.withLoading(
-      editorState.history.doAction(action, async () => {
+      state.history.doAction(action, async () => {
         const serialized = await xbpHelpers.load(xbpFile)
         await project.load(serialized)
       }),
@@ -193,7 +193,7 @@ const handleImportFromScratch = useMessageHandle(
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(project, editorState.editing), {
+const handlePublishProject = useMessageHandle(() => publishProject(project, state.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
@@ -202,7 +202,7 @@ const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
     const previousName = project.name
-    await modifyProjectName(project, editorState.editing)
+    await modifyProjectName(project, state.editing)
     const renamed = toProjectIdentifier(project.owner, project.name)
     if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },

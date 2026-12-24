@@ -1,8 +1,4 @@
 <script lang="ts">
-// Restored code suggestions are still readable outside a Game editor.
-const savedChange = defineAsyncComponent(() => import('../editor/game/copilot/CodeChange.vue'))
-const savedLink = defineAsyncComponent(() => import('../editor/game/copilot/CodeLink'))
-
 function getComponents(copilot: Copilot): Components {
   const customComponents: Record<string, Component> = {}
   const customRawComponents: Record<string, Component> = {}
@@ -14,8 +10,6 @@ function getComponents(copilot: Copilot): Components {
     }
     customComponents[tool.tagName] = tool.component
   })
-  customRawComponents['code-change'] ??= savedChange
-  customComponents['code-link'] ??= savedLink
   return {
     codeBlock: copilot.markdownElements.codeBlock ?? CodeBlock,
     custom: customComponents,
@@ -30,7 +24,7 @@ export function findCustomComponentUsages(value: string, copilot: Copilot) {
 </script>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, type Component } from 'vue'
+import { computed, type Component } from 'vue'
 import MarkdownView, {
   findCustomComponentUsages as fccu,
   type Components

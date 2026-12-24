@@ -1,4 +1,5 @@
-import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { defineComponent, h, markRaw, onUnmounted } from 'vue'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import {
   setupPageTests,
@@ -14,13 +15,42 @@ import * as copilotApis from '@/apis/copilot'
 import * as feedbackApis from '@/apis/feedback'
 import { Sprite } from '@/models/game/sprite'
 import CopilotInput from '@/components/copilot/CopilotInput.vue'
-import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
+import EditorStateProvider, {
+  useEditorState,
+  type IEditorState
+} from '@/components/editor/common/EditorStateProvider.vue'
+import GameEditorStateProvider, { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import CodeEditorProvider from '@/components/editor/game/spx-code-editor/CodeEditorProvider.vue'
 import { getTextDocumentId } from '@/components/xgo-code-editor'
-import { EditMode } from '@/components/editor/game/editor-state'
+import { EditMode, GameEditorState } from '@/components/editor/game/editor-state'
 import { saveProjectSnapshot } from '@/components/feedback/project-snapshot'
 
 vi.mock('@/components/feedback/project-snapshot', { spy: true })
+
+it('remounts consumers only when the editor state instance changes', async () => {
+  const first = markRaw(Object.create(GameEditorState.prototype) as GameEditorState)
+  const second = markRaw(Object.create(GameEditorState.prototype) as GameEditorState)
+  const setup = vi.fn()
+  const dispose = vi.fn()
+  const Consumer = defineComponent({
+    setup() {
+      const state = useEditorState()
+      expect(useGameEditorState()).toBe(state)
+      setup(state)
+      onUnmounted(dispose)
+      return () => null
+    }
+  })
+  const wrapper = mount(GameEditorStateProvider, { props: { state: first }, slots: { default: () => h(Consumer) } })
+  await wrapper.setProps({ state: first })
+  expect(setup).toHaveBeenCalledTimes(1)
+  expect(setup.mock.calls[0][0]).toBe(first)
+  await wrapper.setProps({ state: second })
+  expect(dispose).toHaveBeenCalledTimes(1)
+  expect(setup).toHaveBeenCalledTimes(2)
+  expect(setup.mock.calls[1][0]).toBe(second)
+  wrapper.unmount()
+})
 
 async function fillFeedbackForm(wrapper: VueWrapper) {
   await vi.waitFor(() => expect(wrapper.find('[aria-label="Profile menu"]').exists()).toBe(true))
@@ -52,7 +82,7 @@ const config = { project: { type: 'spx', root: 'practice' }, inEditorPath: '', c
 const original = 'println "original"\n'
 const replacement = 'println "replacement"\n'
 const edited = 'println "edited"\n'
-async function openCard() {
+async function openCard(prefix = '') {
   vi.mocked(getProject).mockImplementation(async (owner, name) => ({
     ...makeProject(name),
     owner,
@@ -61,7 +91,9 @@ async function openCard() {
   vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
     yield {
       type: 'text_delta',
-      data: { text: '<code-change file="main.spx" line="1" remove-line-count="1">\n' + replacement + '</code-change>' }
+      data: {
+        text: prefix + '<code-change file="main.spx" line="1" remove-line-count="1">\n' + replacement + '</code-change>'
+      }
     }
     yield { type: 'done', data: { finishReason: 'stop' } }
   })
@@ -120,6 +152,33 @@ describe('Editor bindings', () => {
     expect(context?.runtimeOutputs).toBeUndefined()
     expect(saveProjectSnapshot).not.toHaveBeenCalled()
   })
+  it('routes code links and block insertion to the attached editor UI', async () => {
+    const { wrapper } = await openCard(
+      '<code-link file="main.spx" position="1,2">jump</code-link>\n\n~~~go\nmove 10\n~~~\n\n'
+    )
+    const editor = wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
+    const open = vi.fn()
+    const insert = vi.fn()
+    editor.attachUI({
+      open,
+      insertBlockText: insert,
+      insertInlineText: vi.fn(),
+      executeCommand: vi.fn(),
+      registerCommand: vi.fn(),
+      dispose: vi.fn(),
+      activeTextDocument: null,
+      cursorPosition: null,
+      selection: null
+    })
+    await wrapper
+      .findAll('.copilot-panel a')
+      .find((a) => a.text() === 'jump')!
+      .trigger('click')
+    expect(open).toHaveBeenCalledWith(getTextDocumentId('main.spx'), { line: 1, column: 2 })
+    await findCopilotButton(wrapper, 'Insert')!.trigger('click')
+    await vi.waitFor(() => expect(insert).toHaveBeenCalledWith(expect.stringContaining('move 10')))
+  })
+
   it('applies a live card using the editor history', async () => {
     const { get, button } = await openCard()
     await button()!.trigger('click')
@@ -128,7 +187,7 @@ describe('Editor bindings', () => {
     expect(get().project.stage.code).toBe(original)
   })
 
-  it('restores the suggestion without restoring permission to apply it, even in the same editor', async () => {
+  it('resolves a restored suggestion against the current editor', async () => {
     const { wrapper, get, button } = await openCard()
     const copilot = wrapper.getComponent(CopilotInput).props('copilot')
     const session = copilot.exportCurrentSession()!
@@ -136,12 +195,11 @@ describe('Editor bindings', () => {
     await flushPromises()
     copilot.restoreSession(JSON.parse(JSON.stringify(session)))
     await vi.waitFor(() => expect(wrapper.text()).toContain('replacement'))
-    expect(button()).toBeUndefined()
-    expect(get().project.stage.code).toBe(original)
-    expect(get().history.getUndoAction()).toBeNull()
+    await button()!.trigger('click')
+    await vi.waitFor(() => expect(get().project.stage.code).toBe(replacement))
   })
 
-  it.each(['A', 'B'])('disables the previous card after leaving A then opening %s', async (name) => {
+  it.each(['A', 'B'])('renders the card against the active document after leaving A then opening %s', async (name) => {
     const { wrapper, router, get, button } = await openCard()
     const first = get()
     await router.push('/explore')
@@ -153,8 +211,12 @@ describe('Editor bindings', () => {
     expect(second).not.toBe(first)
     expect(second.project.stage.code).toBe(name === 'A' ? original : edited)
     await vi.waitFor(() => expect(wrapper.text()).toContain('replacement'))
-    expect(button()).toBeUndefined()
-    expect(second.history.getUndoAction()).toBeNull()
+    await vi.waitFor(() => expect(button()).toBeDefined())
+    await button()!.trigger('click')
+    await vi.waitFor(() => expect(second.project.stage.code).toBe(replacement))
+    expect(first.project.stage.code).toBe(original)
+    await second.history.undo()
+    expect(second.project.stage.code).toBe(name === 'A' ? original : edited)
   })
 
   it('keeps unrelated edits outside the suggested replacement', async () => {
@@ -248,7 +310,7 @@ describe('switching while work is in flight', () => {
     expect(generate).toHaveBeenCalledTimes(1)
   })
 
-  it('closes Feedback when the owning project is disposed', async () => {
+  it.each(['/editor/alice/B/stage/code', '/explore'])('closes Feedback when navigating to %s', async (path) => {
     await signIn()
     vi.mocked(feedbackApis.createFeedback).mockImplementation(async (params) => makeFeedback(params))
     vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
@@ -257,9 +319,8 @@ describe('switching while work is in flight', () => {
     await vi.waitFor(() => expect(get().project.name).toBe('A'), { timeout: 4000 })
     await fillFeedbackForm(wrapper)
     const first = get()
-    await router.push('/editor/alice/B/stage/code')
-    await vi.waitFor(() => expect(get().project.name).toBe('B'))
-    expect(first.isDisposed).toBe(true)
+    await router.push(path)
+    await vi.waitFor(() => expect(first.isDisposed).toBe(true))
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Feedback modal"]').exists()).toBe(false))
     expect(feedbackApis.createFeedback).not.toHaveBeenCalled()
   })
@@ -289,4 +350,21 @@ describe('switching while work is in flight', () => {
     expect(get()).toBe(a)
     expect(editor()).not.toBe(originalEditor)
   })
+})
+
+it('does not read past an inner non-game editor', () => {
+  const outer = markRaw(Object.create(GameEditorState.prototype) as GameEditorState)
+  const inner = markRaw({} as IEditorState)
+  const Probe = defineComponent({
+    setup() {
+      expect(useEditorState()).toBe(inner)
+      expect(() => useGameEditorState()).toThrow('Expected Game editor state')
+      return () => null
+    }
+  })
+  const wrapper = mount(GameEditorStateProvider, {
+    props: { state: outer },
+    slots: { default: () => h(EditorStateProvider, { state: inner }, () => h(Probe)) }
+  })
+  wrapper.unmount()
 })

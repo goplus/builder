@@ -2,17 +2,17 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { computed, defineComponent, h, markRaw, shallowRef } from 'vue'
 
-import { createResolvedQueryRet } from '@/utils/query'
+import { useQueryV2 } from '@/utils/query'
 import { createReadinessScope, useProvideReadiness } from '@/utils/readiness'
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
 import type { GameProject } from '@/models/game/project'
 import type { History } from '@/components/editor/common/history'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
-import { loadMonaco } from '@/components/editor/game/spx-code-editor'
+import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
-const { FakeEditorState } = vi.hoisted(() => ({
+const { FakeEditorState, initializeEditor } = vi.hoisted(() => ({
+  initializeEditor: vi.fn(async () => ({})),
   FakeEditorState: class {
     router: IScopedRouter | null = null
     syncWithRouter(router: IScopedRouter) {
@@ -26,8 +26,8 @@ const { FakeEditorState } = vi.hoisted(() => ({
     ) {}
   }
 }))
-vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
+vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/editor/game/GameEditorStateProvider.vue')>()),
   useCreateGameEditorState: vi.fn(
     () =>
       (project: GameProject, { history }: { history: History }) =>
@@ -37,10 +37,15 @@ vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
   CodeEditorProvider: {
-    setup: () => ({ initQuery: createResolvedQueryRet(shallowRef({})) }),
+    setup: () => ({
+      initQuery: useQueryV2({
+        queryFn: initializeEditor,
+        failureSummaryMessage: { en: 'Failed to initialize code editor', zh: '初始化代码编辑器失败' }
+      })
+    }),
     render: () => null
   },
-  loadMonaco: vi.fn(async () => ({}))
+  usePrefetchMonaco: vi.fn()
 }))
 enableAutoUnmount(afterEach)
 
@@ -124,9 +129,9 @@ describe('SpxProjectEditorHost retained navigation', () => {
 })
 
 it('releases readiness when the embedded game editor fails to load', async () => {
-  vi.mocked(loadMonaco).mockRejectedValueOnce(new Error('Monaco unavailable'))
+  initializeEditor.mockRejectedValueOnce(new Error('Monaco unavailable'))
   const { wrapper, readiness, state } = await mountHost(['project'])
-  expect(wrapper.text()).toContain('Failed to load code editor')
+  expect(wrapper.text()).toContain('Failed to initialize code editor')
   expect(state.value).toBeNull()
   expect(readiness.ready.value).toBe(true)
 })

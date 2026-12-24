@@ -7,6 +7,7 @@ export type FeedbackDraft = Pick<Feedback, 'title' | 'description'>
 
 <script lang="ts" setup>
 import { ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import {
@@ -25,14 +26,12 @@ import {
   UITooltip,
   useForm
 } from '@/components/ui'
-import type { FeedbackProvider } from './index'
+import { useFeedbackContextCollector } from './index'
 import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
 
 const props = defineProps<{
   source: FeedbackSource
   draft: FeedbackDraft | null
-  path: string
-  provider: FeedbackProvider | null
   visible: boolean
 }>()
 
@@ -42,6 +41,8 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
+const route = useRoute()
+const collectorRef = useFeedbackContextCollector()
 
 const form = useForm({
   title: [props.draft?.title ?? '', validateTitle],
@@ -77,21 +78,16 @@ const handleSubmit = useMessageHandle(
   async () => {
     const title = form.value.title.trim()
     const description = form.value.description.trim()
-    props.provider?.signal.throwIfAborted()
-    const editor = form.value.shareContext ? props.provider?.collect() : null
     const context = form.value.shareContext
       ? await captureFeedbackContext({
-          signal: props.provider?.signal,
           source: props.source,
-          path: props.path,
+          path: route.fullPath,
           language: i18n.lang.value,
-          editorState: editor ?? null,
-          codeEditor: editor?.codeEditor ?? null,
+          editorCtx: collectorRef?.value?.collect() ?? null,
           // Context may use what the rest of the request leaves of the body size limit.
           maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })
         })
       : undefined
-    props.provider?.signal.throwIfAborted()
     const feedback = await createFeedback({ title, description, context })
     emit('resolved', feedback)
   },

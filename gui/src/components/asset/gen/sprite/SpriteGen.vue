@@ -7,8 +7,10 @@ import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIButton } from '@/components/ui'
 import { noLocalCache } from '@/components/editor/common/editing'
-import GameEditorStateProvider, { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
+import GameEditorStateProvider, {
+  useCreateGameEditorState,
+  useGameEditorState
+} from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpriteGenPhaseSettings from './SpriteGenPhaseSettings.vue'
 import SpriteGenPhaseContent from './SpriteGenPhaseContent.vue'
 

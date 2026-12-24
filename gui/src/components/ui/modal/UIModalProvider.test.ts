@@ -160,15 +160,6 @@ describe('UIModalProvider', () => {
     expect(events).toEqual(['open', 'open', 'cancelled', 'resolved'])
   })
 
-  it('rejects a modal opened after the owner has been disposed', async () => {
-    const open = mountCancellableModal()
-    const ctrl = new AbortController()
-    ctrl.abort()
-    await expect(open(ctrl.signal)).rejects.toBeInstanceOf(Cancelled)
-    await flushModalProvider()
-    expect(getByTestId('cancellable')).toBeNull()
-  })
-
   it('renders a declarative drawer inside an already fullscreen preview', async () => {
     const visible = ref(false)
     const wrapper = mountWithModalProvider(

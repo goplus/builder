@@ -121,13 +121,15 @@ function makeEditorState(
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
-) {
+): GameEditorState {
   const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
     confirmOpenTargetWithAnotherInCache: vi.fn(),
     confirmDiscardStaleCache: vi.fn(),
     openProject: vi.fn()
   })
-  return new GameEditorState(project, projectEditing)
+  const state = new GameEditorState(project, projectEditing, new History(project))
+  state.addDisposable(projectEditing)
+  return state
 }
 
 describe('GameEditorState', () => {
@@ -291,24 +293,23 @@ describe('GameEditorState', () => {
     it('should select correctly with undo/redo', async () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
-      const history = new History(project)
 
       editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[0].id)
       await flushPromises()
 
-      await history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
+      await editorState.history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
         editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[1].id)
       )
       await flushPromises()
 
       expect(editorState.selectedCostume?.name).toBe(project.sprites[0].costumes[1].name)
 
-      await history.undo()
+      await editorState.history.undo()
       await flushPromises()
 
       expect(editorState.selectedCostume?.name).toBe(project.sprites[0].costumes[0].name)
 
-      await history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
+      await editorState.history.doAction({ name: { en: 'test', zh: '测试' } }, () =>
         editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[1].id)
       )
       await flushPromises()
@@ -734,7 +735,6 @@ describe('GameEditorState', () => {
     it('preserves costume generation selection through router-synced finish, undo and redo', async () => {
       const project = makeProjectWithResources()
       const editor = makeEditorState(project)
-      const history = new History(project)
       const router = {
         currentPath: ref<string[]>([]),
         push: vi.fn(async (path: string[]) => {
@@ -752,7 +752,7 @@ describe('GameEditorState', () => {
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
 
         const finished = new Costume(gen.name, mockFile('cape.png'), { id: gen.id })
-        await history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
+        await editor.history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
           sprite.removeCostumeGen(gen.id)
           sprite.addCostume(finished)
           sprite.setDefaultCostume(finished.id)
@@ -761,12 +761,12 @@ describe('GameEditorState', () => {
         expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
         expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', finished.name])
 
-        await history.undo()
+        await editor.history.undo()
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
         expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', gen.name])
 
-        await history.redo()
+        await editor.history.redo()
         await flushPromises()
         expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
         expect(editor.spriteState?.costumesState.selectedGen).toBeNull()
@@ -1184,10 +1184,13 @@ describe('GameEditorState', () => {
       const editorState = makeEditorState(project)
       editorState.selectAnimation(project.sprites[0].id, project.sprites[0].animations[0].id)
 
+      // Ensure runtime and editing are created
       expect(editorState.runtime).toBeDefined()
+      expect(editorState.editing).toBeDefined()
 
       // Mock dispose methods to verify they're called
       const runtimeDispose = vi.spyOn(editorState.runtime, 'dispose')
+      const editingDispose = vi.spyOn(editorState.editing, 'dispose')
       const stageStateDispose = vi.spyOn(editorState.stageState, 'dispose')
       const spriteStateDispose = vi.spyOn(editorState.spriteState!, 'dispose')
       const animationsStateDispose = vi.spyOn(editorState.spriteState!.animationsState, 'dispose')
@@ -1195,6 +1198,7 @@ describe('GameEditorState', () => {
       editorState.dispose()
 
       expect(runtimeDispose).toHaveBeenCalled()
+      expect(editingDispose).toHaveBeenCalled()
       expect(stageStateDispose).toHaveBeenCalled()
       expect(spriteStateDispose).toHaveBeenCalled()
       expect(animationsStateDispose).toHaveBeenCalled()

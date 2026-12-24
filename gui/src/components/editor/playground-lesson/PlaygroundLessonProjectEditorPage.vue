@@ -22,7 +22,6 @@ import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
-import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useCopilot } from '@/components/copilot/context'
 import type { SessionExported } from '@/components/copilot/copilot'
 import { History } from '@/components/editor/common/history'
@@ -32,7 +31,6 @@ import LessonPlayground from '@/components/tutorials/playground/LessonPlayground
 import LessonPlaygroundCompletionModal from '@/components/tutorials/playground/LessonPlaygroundCompletionModal.vue'
 import type { PlaygroundLessonCompletion } from '@/components/tutorials/playground/program'
 import { getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
-import EditorStateProvider from '../common/EditorStateProvider.vue'
 import LessonProjectActivityBar from './LessonProjectActivityBar.vue'
 import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 import LessonProjectResourceGrid from './LessonProjectResourceGrid.vue'
@@ -41,6 +39,7 @@ import { useLessonCodeEditor } from './code-editor'
 import { useLessonEditorCopilot } from './copilot'
 import { getProjectEditorHost, type ProjectEditorHost } from './project'
 import { getViewPath, resolveView, type LessonView } from './lesson-views'
+import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
@@ -68,7 +67,7 @@ const projectQuery = useQueryV2({
     await editing.loadProject(props.projectData, ctx)
     editing.startEditing()
     // Record edits to the lesson and its embedded project in one history.
-    return { project, editing, history: new History(project), key: Symbol() }
+    return { project, editing, history: new History(project) }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
@@ -76,21 +75,21 @@ useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
 useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
 const courseID = useRouteQueryParamStr('course', '')
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
-const sessionQuery = useQueryV2({
+const stateQueryRet = useQueryV2({
   queryFn: async (ctx) => {
-    const [session, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
-    return { ...session, course }
+    const [projectState, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
+    return { ...projectState, course }
   }
 })
-defineExpose({ initQuery: sessionQuery })
-const session = sessionQuery.data
-const course = computed(() => session.value?.course)
+defineExpose({ initQuery: stateQueryRet })
+const state = stateQueryRet.data
+const course = computed(() => state.value?.course)
 const route = useRoute()
 
 const openCompletion = useModal(LessonPlaygroundCompletionModal)
 const copilot = useCopilot()
 
-const codeEditorQuery = useLessonCodeEditor(session)
+const codeEditorQuery = useLessonCodeEditor(state)
 
 const isPreviewRoute = computed(() => router.currentPath.value[0] === previewPathPrefix)
 usePageTitle(() => {
@@ -130,9 +129,9 @@ function exitPreview() {
 
 // Silent while previewing: there the Copilot belongs to the learner's session and must see what a learner's would.
 useLessonEditorCopilot(
-  () => session.value!.project,
+  () => state.value!.project,
   open,
-  () => session.value != null && !isPreviewRoute.value
+  () => state.value != null && !isPreviewRoute.value
 )
 
 function openView(view: LessonView) {
@@ -144,7 +143,7 @@ function openView(view: LessonView) {
 // to the playground.
 watch(
   () =>
-    session.value == null || isPreviewRoute.value || isEqual(resolved.value.path, router.currentPath.value)
+    state.value == null || isPreviewRoute.value || isEqual(resolved.value.path, router.currentPath.value)
       ? null
       : resolved.value.path,
   (target) => {
@@ -169,7 +168,7 @@ const previewError = shallowRef<ActionException | null>(null)
 
 // Only the lesson being edited has a working copy; its neighbors are loaded from their saved projects.
 const workingLessonName = computed(() => {
-  const { owner, name } = session.value?.project.metadata ?? {}
+  const { owner, name } = state.value?.project.metadata ?? {}
   return owner == null || name == null ? null : stringifyProjectFullName(owner, name)
 })
 const previewLessonName = ref<string | null>(null)
@@ -181,7 +180,7 @@ const next = computed(() => (position.value >= 0 ? course.value?.lessons[positio
 let previewController: AbortController | null = null
 
 async function startPreviewedLesson(lessonName: string | null, fromStart = true) {
-  const current = session.value
+  const current = state.value
   if (current == null) return
   previewController?.abort()
   previewController = new AbortController()
@@ -245,7 +244,7 @@ function restoreAuthorCopilot() {
 
 // `immediate` covers landing directly on the preview URL.
 watch(
-  [session, isPreviewRoute],
+  [state, isPreviewRoute],
   ([current, isPreview]) => {
     if (current == null || !isPreview) {
       previewController?.abort()
@@ -255,7 +254,7 @@ watch(
         // The route can change again before RouterView passes the new path to this editor.
         const path = route.params.inEditorPath
         const firstSegment = Array.isArray(path) ? path[0] : path
-        if (session.value == null || firstSegment !== previewPathPrefix) restoreAuthorCopilot()
+        if (state.value == null || firstSegment !== previewPathPrefix) restoreAuthorCopilot()
       })
       return
     }
@@ -296,128 +295,118 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <EditorStateProvider v-if="session != null" :key="session.key" :state="session"
-    ><EditorPageLayout class="h-full min-h-0">
-      <LessonProjectEditorNavbar
-        v-if="!isPreviewRoute"
-        :project="session.project"
-        :editing="session.editing"
-        :course="course"
-      >
-        <template #history>
-          <EditorHistoryButtons v-if="!activeEditorState?.codeReadOnly" />
-        </template>
-        <template #actions>
-          <EditorModeSwitch v-if="activeEditorState != null" :state="activeEditorState" />
-          <UIButton
-            v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
-            class="mr-3"
-            size="small"
-            type="secondary"
-            :loading="isOpeningPreview"
-            @click="openPreview"
-            >{{ $t({ en: 'Preview', zh: '预览' }) }}</UIButton
-          >
-        </template>
-      </LessonProjectEditorNavbar>
-      <div
+  <LessonEditorPageLayout v-if="state != null" :state="state">
+    <LessonProjectEditorNavbar v-if="!isPreviewRoute">
+      <template #history>
+        <EditorHistoryButtons v-if="!activeEditorState?.codeReadOnly" />
+      </template>
+      <template #actions>
+        <EditorModeSwitch v-if="activeEditorState != null" :state="activeEditorState" />
+        <UIButton
+          v-radar="{ name: 'preview-button', desc: 'Preview the current draft as a learner' }"
+          class="mr-3"
+          size="small"
+          type="secondary"
+          :loading="isOpeningPreview"
+          @click="openPreview"
+          >{{ $t({ en: 'Preview', zh: '预览' }) }}</UIButton
+        >
+      </template>
+    </LessonProjectEditorNavbar>
+    <div
+      v-radar="{
+        name: 'lesson-editor',
+        desc: 'Editor for a Playground Lesson: its views, the open one and the preview'
+      }"
+      class="relative min-h-0 w-full flex flex-1 flex-col bg-grey-300"
+    >
+      <header
+        v-if="isPreviewRoute"
         v-radar="{
-          name: 'lesson-editor',
-          desc: 'Editor for a Playground Lesson: its views, the open one and the preview'
+          name: 'preview-banner',
+          desc: 'Shows that the lesson is being previewed, with a button to go back to the editor'
         }"
-        class="relative min-h-0 w-full flex flex-1 flex-col bg-grey-300"
+        class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
       >
-        <header
-          v-if="isPreviewRoute"
-          v-radar="{
-            name: 'preview-banner',
-            desc: 'Shows that the lesson is being previewed, with a button to go back to the editor'
-          }"
-          class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
+        <span class="flex-1 truncate"
+          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} ·
+          {{ preview?.metadata.displayName || preview?.name }}</span
         >
-          <span class="flex-1 truncate"
-            >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} ·
-            {{ preview?.metadata.displayName || preview?.name }}</span
+        <template v-if="course != null">
+          <RouterLink
+            :to="
+              course.owner === signedIn.username ? getCourseManagementRoute(course.id) : getCoursePageRoute(course.id)
+            "
+            >{{ course.title }}</RouterLink
           >
-          <template v-if="course != null">
-            <RouterLink
-              :to="
-                course.owner === signedIn.username ? getCourseManagementRoute(course.id) : getCoursePageRoute(course.id)
-              "
-              >{{ course.title }}</RouterLink
-            >
-            <UIButton v-if="previous != null" type="secondary" size="small" @click="startPreviewedLesson(previous)">{{
-              $t({ en: 'Previous lesson', zh: '上一课' })
-            }}</UIButton>
-            <UIButton v-if="next != null" type="secondary" size="small" @click="startPreviewedLesson(next)">{{
-              $t({ en: 'Next lesson', zh: '下一课' })
-            }}</UIButton>
-          </template>
-          <UIButton
-            v-radar="{ name: 'back-to-editor-button', desc: 'Stop previewing and return to the lesson editor' }"
-            type="secondary"
-            size="small"
-            @click="exitPreview"
-          >
-            {{ $t({ en: 'Back to editor', zh: '返回编辑器' }) }}
-          </UIButton>
-        </header>
-        <!-- No left padding when editing, so the activity bar meets the window's edge. -->
-        <div
-          :role="isPreviewRoute ? undefined : 'main'"
-          class="flex min-w-0 flex-[1_1_0]"
-          :class="isPreviewRoute ? 'flex-col' : 'gap-xl p-4 pt-2 pl-0'"
+          <UIButton v-if="previous != null" type="secondary" size="small" @click="startPreviewedLesson(previous)">{{
+            $t({ en: 'Previous lesson', zh: '上一课' })
+          }}</UIButton>
+          <UIButton v-if="next != null" type="secondary" size="small" @click="startPreviewedLesson(next)">{{
+            $t({ en: 'Next lesson', zh: '下一课' })
+          }}</UIButton>
+        </template>
+        <UIButton
+          v-radar="{ name: 'back-to-editor-button', desc: 'Stop previewing and return to the lesson editor' }"
+          type="secondary"
+          size="small"
+          @click="exitPreview"
         >
-          <LessonProjectActivityBar v-if="!isPreviewRoute" :open="open.view" @select="openView" />
-          <template v-if="isPreviewRoute">
-            <UIError v-if="previewError != null" class="flex-1" :retry="restartPreview">
-              {{ $t(previewError.userMessage) }}
-            </UIError>
-            <LessonPlayground
-              v-else-if="preview != null"
-              class="flex-1"
-              :project-query-ret="previewProjectQueryRet"
-              :router="inPreviewRouter"
-              @lesson-completed="handlePreviewCompleted"
-              @lesson-restart="restartPreview"
-            />
-            <UIDetailedLoading v-else class="flex-1" :percentage="0">
-              <span>{{ $t({ en: 'Preparing preview...', zh: '准备预览中...' }) }}</span>
-            </UIDetailedLoading>
-          </template>
-          <UICard v-else-if="open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
-            <LessonProjectConfigDoc
-              v-if="open.view === 'lesson'"
-              :project="session.project"
-              :history="session.history"
-            />
-            <!-- Keyed so each page starts fresh. -->
-            <LessonProjectResourceGrid
-              v-else-if="open.view === 'videos' || open.view === 'images'"
-              :key="open.view"
-              :project="session.project"
-              :view="open.view"
-              :history="session.history"
-            />
-            <template v-else>
-              <UILoading v-if="codeEditorQuery.isLoading.value" />
-              <UIError v-else-if="codeEditorQuery.error.value != null" :retry="codeEditorQuery.refetch">
-                {{ $t(codeEditorQuery.error.value.userMessage) }}
-              </UIError>
-              <LessonProjectProgramDoc v-else-if="codeEditorQuery.data.value != null" />
-            </template>
-          </UICard>
-          <!-- Always mounted, so the author's editor state outlives view switches and the preview; the host renders the
-             Project Editor UI only while `active`. -->
-          <component
-            :is="getProjectEditorHost(session.project.config.project.type)"
-            ref="projectEditorHost"
-            :project="session.project.project"
-            :router="inProjectEditorRouter"
-            :history="session.history"
-            :active="!isPreviewRoute && open.view === 'project'"
+          {{ $t({ en: 'Back to editor', zh: '返回编辑器' }) }}
+        </UIButton>
+      </header>
+      <!-- No left padding when editing, so the activity bar meets the window's edge. -->
+      <div
+        :role="isPreviewRoute ? undefined : 'main'"
+        class="flex min-w-0 flex-[1_1_0]"
+        :class="isPreviewRoute ? 'flex-col' : 'gap-xl p-4 pt-2 pl-0'"
+      >
+        <LessonProjectActivityBar v-if="!isPreviewRoute" :open="open.view" @select="openView" />
+        <template v-if="isPreviewRoute">
+          <UIError v-if="previewError != null" class="flex-1" :retry="restartPreview">
+            {{ $t(previewError.userMessage) }}
+          </UIError>
+          <LessonPlayground
+            v-else-if="preview != null"
+            class="flex-1"
+            :project-query-ret="previewProjectQueryRet"
+            :router="inPreviewRouter"
+            @lesson-completed="handlePreviewCompleted"
+            @lesson-restart="restartPreview"
           />
-        </div>
-      </div> </EditorPageLayout
-  ></EditorStateProvider>
+          <UIDetailedLoading v-else class="flex-1" :percentage="0">
+            <span>{{ $t({ en: 'Preparing preview...', zh: '准备预览中...' }) }}</span>
+          </UIDetailedLoading>
+        </template>
+        <UICard v-else-if="open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
+          <LessonProjectConfigDoc v-if="open.view === 'lesson'" :project="state.project" :history="state.history" />
+          <!-- Keyed so each page starts fresh. -->
+          <LessonProjectResourceGrid
+            v-else-if="open.view === 'videos' || open.view === 'images'"
+            :key="open.view"
+            :project="state.project"
+            :view="open.view"
+            :history="state.history"
+          />
+          <template v-else>
+            <UILoading v-if="codeEditorQuery.isLoading.value" />
+            <UIError v-else-if="codeEditorQuery.error.value != null" :retry="codeEditorQuery.refetch">
+              {{ $t(codeEditorQuery.error.value.userMessage) }}
+            </UIError>
+            <LessonProjectProgramDoc v-else-if="codeEditorQuery.data.value != null" />
+          </template>
+        </UICard>
+        <!-- Always mounted, so the author's editor state outlives view switches and the preview; the host renders the
+             Project Editor UI only while `active`. -->
+        <component
+          :is="getProjectEditorHost(state.project.config.project.type)"
+          ref="projectEditorHost"
+          :project="state.project.project"
+          :router="inProjectEditorRouter"
+          :history="state.history"
+          :active="!isPreviewRoute && open.view === 'project'"
+        />
+      </div>
+    </div>
+  </LessonEditorPageLayout>
 </template>

@@ -15,9 +15,9 @@ import { Animation } from '@/models/game/animation'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import type { EditorState } from '../common/EditorStateProvider.vue'
-import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
-import { History } from '../common/history'
+import type { IEditorState } from '../common/EditorStateProvider.vue'
+import type { Editing } from '../common/editing'
+import type { History } from '../common/history'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -39,12 +39,12 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class GameEditorState extends Disposable implements EditorState {
-  readonly key = Symbol()
+export class GameEditorState extends Disposable implements IEditorState {
   constructor(
     readonly project: GameProject,
     readonly editing: Editing,
-    readonly history = new History(project),
+    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
+    readonly history: History,
     /**
      * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
      * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
@@ -52,7 +52,6 @@ export class GameEditorState extends Disposable implements EditorState {
     genState?: GenState
   ) {
     super()
-    this.addDisposable(editing)
     this.addDisposable((this.runtime = new Runtime(project)))
     if (genState != null) {
       this.genState = genState
@@ -358,10 +357,4 @@ export class GameEditorState extends Disposable implements EditorState {
       )
     )
   }
-}
-
-export function useCreateGameEditorState(localCache?: ILocalCache) {
-  const createEditing = useCreateEditing(localCache)
-  return (project: GameProject, { history, genState }: { history?: History; genState?: GenState } = {}) =>
-    new GameEditorState(project, createEditing(project), history, genState)
 }

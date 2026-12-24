@@ -1,20 +1,33 @@
 <script lang="ts">
-import { inject, provide, type InjectionKey } from 'vue'
-import EditorStateProvider from '../common/EditorStateProvider.vue'
-import type { GameEditorState } from './editor-state'
+import type { GameProject } from '@/models/game/project'
+import EditorStateProvider, { useEditorState } from '../common/EditorStateProvider.vue'
+import { useCreateEditing, type ILocalCache } from '../common/editing'
+import { History } from '../common/history'
+import { GameEditorState } from './editor-state'
+import type { GenState } from './gen'
 
-const key: InjectionKey<GameEditorState> = Symbol('game-editor-state')
+export function useCreateGameEditorState(localCache?: ILocalCache) {
+  const createEditing = useCreateEditing(localCache)
+  return (
+    project: GameProject,
+    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
+  ) => {
+    const editing = createEditing(project)
+    const state = new GameEditorState(project, editing, history, genState)
+    state.addDisposable(editing)
+    return state
+  }
+}
 
 export function useGameEditorState() {
-  const state = inject(key)
-  if (state == null) throw new Error('Missing Game editor state')
+  const state = useEditorState()
+  if (!(state instanceof GameEditorState)) throw new Error('Expected Game editor state')
   return state
 }
 </script>
 
 <script setup lang="ts">
-const props = defineProps<{ state: GameEditorState }>()
-provide(key, props.state)
+defineProps<{ state: GameEditorState }>()
 </script>
 
 <template>

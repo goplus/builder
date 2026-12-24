@@ -95,8 +95,8 @@ function getProjectContext(project: GameProject): ProjectContext {
   }
 }
 
-async function getDiagnosticsContext(codeEditor: CodeEditor, owner?: AbortSignal): Promise<DiagnosticContext[]> {
-  const { items } = await withTimeout(diagnosticsTimeout, (signal) => codeEditor.diagnosticWorkspace(signal), owner)
+async function getDiagnosticsContext(codeEditor: CodeEditor): Promise<DiagnosticContext[]> {
+  const { items } = await withTimeout(diagnosticsTimeout, (signal) => codeEditor.diagnosticWorkspace(signal))
   return items
     .flatMap((item) =>
       item.diagnostics.map((diagnostic) => ({
@@ -109,11 +109,11 @@ async function getDiagnosticsContext(codeEditor: CodeEditor, owner?: AbortSignal
     .slice(0, maxDiagnostics)
 }
 
-async function captureProjectSnapshot(project: GameProject, owner?: AbortSignal): Promise<UniversalUrl | null> {
+async function captureProjectSnapshot(project: GameProject): Promise<UniversalUrl | null> {
   try {
     // Export without waiting for in-progress edits (`project.mutex`), so the snapshot matches what the user sees when submitting.
     const files = project.exportFiles()
-    return await withTimeout(projectSnapshotTimeout, (signal) => saveProjectSnapshot(files, signal), owner)
+    return await withTimeout(projectSnapshotTimeout, (signal) => saveProjectSnapshot(files, signal))
   } catch (e) {
     // Project Snapshot is optional, Feedback can still be submitted without it.
     capture(e, 'failed to capture project snapshot for feedback')
@@ -131,23 +131,25 @@ function getRuntimeOutputsContext(outputs: readonly RuntimeOutput[]): RuntimeOut
   }))
 }
 
+export interface FeedbackEditorContext {
+  project: GameProject
+  outputs: readonly RuntimeOutput[]
+  codeEditor: CodeEditor | null
+}
+
 export async function captureFeedbackContext({
-  signal,
   source,
   path,
   language,
-  editorState,
-  codeEditor,
+  editorCtx,
   maxSize
 }: {
-  signal?: AbortSignal
   source: FeedbackSource
   /** Full path of the current page */
   path: string
   language: Lang
-  /** Context of the editor, null when Feedback is opened outside of the editor */
-  editorState: { project: GameProject; outputs: readonly RuntimeOutput[] } | null
-  codeEditor: CodeEditor | null
+  /** Editor information to include in feedback, or null if unavailable. */
+  editorCtx: FeedbackEditorContext | null
   /** Maximum size of the JSON-encoded Context in bytes */
   maxSize: number
 }): Promise<FeedbackContext> {
@@ -156,15 +158,15 @@ export async function captureFeedbackContext({
     page: { path, language }
   }
   // Start saving the snapshot first, so it runs in parallel with collecting diagnostics.
-  const projectSnapshotUrlPromise = editorState != null ? captureProjectSnapshot(editorState.project, signal) : null
-  if (editorState != null) {
-    context.project = getProjectContext(editorState.project)
-    const runtimeOutputs = getRuntimeOutputsContext(editorState.outputs)
+  const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project) : null
+  if (editorCtx != null) {
+    context.project = getProjectContext(editorCtx.project)
+    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.outputs)
     if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
   }
-  if (codeEditor != null) {
+  if (editorCtx?.codeEditor != null) {
     try {
-      const diagnostics = await getDiagnosticsContext(codeEditor, signal)
+      const diagnostics = await getDiagnosticsContext(editorCtx.codeEditor)
       if (diagnostics.length > 0) context.diagnostics = diagnostics
     } catch (e) {
       // Diagnostics are optional, Feedback can still be submitted without them.

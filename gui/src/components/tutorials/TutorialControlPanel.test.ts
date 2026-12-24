@@ -44,6 +44,9 @@ vi.mock('./tutorial', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tutorial')>()),
   useTutorial: () => mocks.tutorial
 }))
+vi.mock('@/components/editor/common/EditorStateProvider.vue', () => ({
+  useOptionalEditorState: () => mocks.editorState
+}))
 vi.mock('@/components/ui/UIDropdown.vue', () => ({ useDropdown: () => ({ setVisible: mocks.setVisible }) }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (message: { en: string }) => message.en }) }))
 vi.mock('@/utils/exception', async (importOriginal) => ({
@@ -66,7 +69,7 @@ function makeLesson(id: string): ProjectData {
 
 function mountPanel(editingLesson: LessonIdentifier | null = null) {
   return mount(TutorialControlPanel, {
-    props: { editingLesson, editing: mocks.editorState.editing },
+    props: { editingLesson },
     global: {
       mocks: { $t: (message: { en: string }) => message.en },
       directives: { radar: {} }
@@ -236,18 +239,22 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
   })
 
-  it.each(['Exit lesson', 'Back to course'])('%s does not need course metadata to end the lesson', async (action) => {
-    mocks.course.data.value = null
-    mocks.course.isLoading.value = true
-    const wrapper = mountPanel()
-    const button = wrapper.findAll('button').find((button) => button.text() === action)!
-    await button.trigger('click')
-    await flushPromises()
-    expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledExactlyOnceWith()
-    if (action === 'Back to course') {
-      expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/course#lesson-alice/project-b')
+  it.each(['Exit lesson', 'Back to course'])(
+    '%s does not need course metadata or an editor to end the lesson',
+    async (action) => {
+      mocks.editorState = null
+      mocks.course.data.value = null
+      mocks.course.isLoading.value = true
+      const wrapper = mountPanel()
+      const button = wrapper.findAll('button').find((button) => button.text() === action)!
+      await button.trigger('click')
+      await flushPromises()
+      expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledExactlyOnceWith()
+      if (action === 'Back to course') {
+        expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/course#lesson-alice/project-b')
+      }
     }
-  })
+  )
 
   it('keeps a course without units as one lesson list', () => {
     mocks.course.data.value.course = { ...mocks.course.data.value.course, units: [] }

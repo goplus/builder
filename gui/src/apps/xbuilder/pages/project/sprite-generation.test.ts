@@ -129,9 +129,9 @@ describe('sprite generation', () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
     const state = wrapper.getComponent(GameEditorStateProvider).props('state')
-    const { project, history } = state
+    const { project } = state
     const sprite = makeFoxSprite()
-    await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
+    await state.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     state.selectSprite(sprite.id)
     const gens = [
       new AnimationGen({ settings: { name: 'animation1' }, referenceCostumeId: sprite.defaultCostume?.id }),
@@ -143,7 +143,7 @@ describe('sprite generation', () => {
       gen.setFramesConfig({ startTime: 0, duration: 400, interval: 100 })
     }
     const firstAnimation = await state.genState.finish(gens[0], { id: gens[0].id })
-    await history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
+    await state.history.doAction({ name: { en: 'Add animation', zh: '添加动画' } }, () => {
       sprite.removeAnimationGen(gens[0].id)
       sprite.addAnimation(firstAnimation)
     })

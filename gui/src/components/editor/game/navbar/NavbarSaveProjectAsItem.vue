@@ -18,7 +18,7 @@ import { EditingMode } from '../../common/editing'
 import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import saveAsProjectSvg from './icons/save-as-project.svg'
 
-const editorState = useGameEditorState()
+const state = useGameEditorState()
 const router = useRouter()
 const { t } = useI18n()
 const { isOnline } = useNetwork()
@@ -28,7 +28,7 @@ const saveProjectAs = useSaveProjectAs()
 const handleSaveAs = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    const snapshot = await editorState.project.export(editorState.project.getSignal())
+    const snapshot = await state.project.export(state.project.getSignal())
     const name = await saveProjectAs(
       snapshot,
       t({
@@ -37,7 +37,7 @@ const handleSaveAs = useMessageHandle(
       })
     )
     // The copy preserves these edits, so opening it should skip the discard confirmation.
-    if (editorState.editing.mode === EditingMode.EffectFree) editorState.editing.resetDirty()
+    if (state.editing.mode === EditingMode.EffectFree) state.editing.resetDirty()
     await router.push(getOwnProjectEditorRoute(name))
   },
   { en: 'Failed to save project', zh: '保存项目失败' }

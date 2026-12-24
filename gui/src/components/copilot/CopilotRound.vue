@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { computed, provide } from 'vue'
-import { ApiExceptionCode } from '@/apis/common/exception'
-import { roundKey } from './context'
+import { computed } from 'vue'
 import { RoundState, type Round } from './copilot'
 import MarkdownView from './MarkdownView.vue'
 import BaseFailed from './feedback/BaseFailed.vue'
 import BaseCancelled from './feedback/BaseCancelled.vue'
+import { ApiExceptionCode } from '@/apis/common/exception'
 import SignInTip from './feedback/api-exception/SignInTip.vue'
 import QuotaExceeded from './feedback/api-exception/QuotaExceeded.vue'
 
@@ -13,8 +12,6 @@ const props = defineProps<{
   round: Round
   isLastRound: boolean
 }>()
-
-provide(roundKey, () => props.round)
 
 const feedbackProps = computed(() => ({
   round: props.round,

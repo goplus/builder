@@ -83,6 +83,11 @@ export function useWatchResult<T, P>(source: WatchSource<T>, getterWithEffect: (
   return r as ShallowRef<P>
 }
 
+/** Returns a fresh Vue key whenever the watched value changes, so the keyed subtree remounts. */
+export function useRemountKey<T>(source: WatchSource<T>) {
+  return useWatchResult(source, () => Symbol())
+}
+
 /** Do math round with given decimal places */
 export function round(num: number, decimalPlaceNum = 0) {
   const factor = 10 ** decimalPlaceNum

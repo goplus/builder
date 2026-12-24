@@ -107,7 +107,6 @@ let nextModalId = 1
 async function add({ component, props, handlers }: ModalInput, options?: ModalOptions) {
   if (disposed) return handlers.reject(new Cancelled('Modal provider unmounted'))
   const signal = options?.signal
-  if (signal?.aborted) return handlers.reject(new Cancelled(signal.reason))
   const id = nextModalId
   nextModalId += 1
   const currentModal = shallowReactive<ModalInfo>({

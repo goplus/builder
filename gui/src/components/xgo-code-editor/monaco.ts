@@ -1,5 +1,7 @@
 import { shikiToMonaco } from '@shikijs/monaco'
 import type * as monaco from 'monaco-editor'
+import { useI18n } from '@/utils/i18n'
+import { memoizeAsync } from '@/utils/utils'
 import { getHighlighter } from '@/utils/xgo/highlighter'
 import rawXgoLanguageConfiguration from '@/utils/xgo/language-configuration.json'
 
@@ -64,10 +66,16 @@ const xgoLanguageConfiguration: monaco.languages.LanguageConfiguration = {
  * Loads Monaco editor together with the syntax highlighter, registers the xgo language,
  * wires Shiki highlighting, and applies the language configuration. Returns the Monaco instance.
  */
-export async function loadMonaco(lang: Lang): Promise<Monaco> {
+export const loadMonaco = memoizeAsync(async (lang: Lang): Promise<Monaco> => {
   const [monacoInstance, highlighter] = await Promise.all([getMonaco(lang), getHighlighter()])
   monacoInstance.languages.register({ id: 'xgo' })
   shikiToMonaco(highlighter, monacoInstance)
   monacoInstance.languages.setLanguageConfiguration('xgo', xgoLanguageConfiguration)
   return monacoInstance
+})
+
+export function usePrefetchMonaco() {
+  const { lang } = useI18n()
+  // A failed prefetch is evicted so the editor can retry on demand.
+  void loadMonaco(lang.value).catch(() => {})
 }

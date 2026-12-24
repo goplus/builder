@@ -1,9 +1,9 @@
-import { onScopeDispose, toValue, watch, type WatchSource } from 'vue'
+import { onScopeDispose, toValue, type WatchSource } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCopilot } from '@/components/copilot/context'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialLesson } from '@/components/copilot/skills/built-in'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { OpenView } from '../lesson-views'
 
 /**
@@ -94,14 +94,6 @@ export function useLessonEditorCopilot(
   onScopeDispose(() => d.dispose())
 
   const copilot = useCopilot()
-  // The authoring page stays mounted while the learner previews the lesson.
-  watch(
-    () => (toValue(isAuthoring) ? toValue(project) : null),
-    (owner, _, onCleanup) => {
-      if (owner != null) onCleanup(() => copilot.currentSession?.abortCurrentRound())
-    },
-    { immediate: true, flush: 'sync' }
-  )
 
   for (const provider of [
     new LessonContextProvider(project),

@@ -10,7 +10,8 @@ import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { useCourseWithLessons } from '@/stores/course'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
-import { EditingMode, type Editing } from '@/components/editor/common/editing'
+import { useOptionalEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+import { EditingMode } from '@/components/editor/common/editing'
 import { getLessonEditorRoute, getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
 
 import { useTutorial, type LessonIdentifier } from './tutorial'
@@ -19,16 +20,16 @@ import { getUnitHeading, resolveCourseUnits } from './units'
 
 const props = withDefaults(
   defineProps<{
-    editing?: Editing | null
     /** The lesson the author is editing; when omitted, use the current learning session. */
     editingLesson?: (LessonIdentifier & { canManageCourse?: boolean }) | null
   }>(),
-  { editingLesson: null, editing: null }
+  { editingLesson: null }
 )
 
 const router = useRouter()
 const tutorial = useTutorial()
 const dropdown = useDropdown()
+const editorState = useOptionalEditorState()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeLesson = computed(() => props.editingLesson ?? tutorial.currentLesson)
@@ -80,7 +81,7 @@ async function confirmLessonAction(
 
 function resetEditorDirtyBeforeLeaving() {
   if (tutorial.currentLesson?.kind !== 'guided') return
-  const editing = props.editing
+  const editing = editorState?.editing
   // Edits to an effect-free project opened for a Guided lesson are part of its learning state.
   // Once the learner confirms discarding that state, reset dirty to skip the editor's route-leave confirmation.
   if (editing?.mode === EditingMode.EffectFree) editing.resetDirty()

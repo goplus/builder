@@ -958,6 +958,41 @@ describe('Copilot', () => {
     ])
   })
 
+  it('cancels immediately and ignores tool results that arrive after a retry', async () => {
+    const generator = new MockBatchedMessageEventGenerator([
+      [
+        createToolCallDeltaEvent({ index: 0, id: 'slow', function: { name: 'slow', arguments: '{}' } }),
+        createDoneEvent('tool_calls')
+      ],
+      createTextStreamBatch('Retried')
+    ])
+    const copilot = new Copilot(createTestSkillRegistry(), generator)
+    let toolSignal: AbortSignal | undefined
+    copilot.registerTool({
+      name: 'slow',
+      description: 'Return a late result',
+      parameters: z.object({}),
+      implementation: async (_, signal) => {
+        toolSignal = signal
+        await timeout(2000)
+        return 'late'
+      }
+    })
+    await copilot.startSession(createBasicTopic())
+    copilot.addUserTextMessage('Run the tool')
+    await waitForCompletion()
+    const round = copilot.currentSession!.currentRound!
+    expect(toolSignal?.aborted).toBe(false)
+    round.abort()
+    expect(round.state).toBe(RoundState.Cancelled)
+    expect(toolSignal?.aborted).toBe(true)
+    round.retry()
+    await vi.advanceTimersByTimeAsync(2500)
+    expect(round.state).toBe(RoundState.Completed)
+    expect(round.resultMessages).toMatchObject([{ role: 'copilot', content: 'Retried' }])
+    expect(generator.calls).toHaveLength(2)
+  })
+
   it('should finalize streamed assistant responses with text and tool calls in the same turn', async () => {
     const generator = new MockBatchedMessageEventGenerator([
       [

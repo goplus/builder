@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from 'vue'
+import { computed, shallowRef, useTemplateRef, watch } from 'vue'
 import type { SpotlightOptions } from '@xbuilder/tutorial'
 
 import { ProgressCollector, type Progress } from '@/utils/progress'
-import { composeQuery, useQueryV2, type QueryRet } from '@/utils/query'
+import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
 import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
@@ -11,14 +11,15 @@ import { useSpotlight } from '@/utils/spotlight'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
-import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
-import GameEditor, { useGameEditor } from '@/components/editor/game/GameEditor.vue'
+import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import GameEditor from '@/components/editor/game/GameEditor.vue'
+import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { noLocalCache } from '@/components/editor/common/editing'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
-import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
+import { useRegisterFeedbackContextCollector } from '@/components/feedback'
+import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 
 import type { PlaygroundLessonCompletion, PlaygroundLessonPresentationOptions } from './program'
 import LessonPlaygroundMessageModal from './LessonPlaygroundMessageModal.vue'
@@ -64,6 +65,8 @@ const presentation = {
     spotlight.reveal(node.getElement(), { tip, ...options })
   }
 }
+
+usePrefetchMonaco()
 
 const createEditorState = useCreateGameEditorState(noLocalCache)
 const readiness = useProvideReadiness()
@@ -112,8 +115,20 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
 })
 
 const session = sessionQueryRet.data
-const { monaco, initQuery: editorQuery } = useGameEditor('gameEditor')
+const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
+const editorQuery = followQuery(() => gameEditor.value?.initQuery)
 watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
+useRegisterFeedbackContextCollector({
+  collect() {
+    const current = session.value
+    if (current == null) return null
+    return {
+      project: current.editorState.project,
+      outputs: current.editorState.runtime.outputSnapshot,
+      codeEditor: current.codeEditor
+    }
+  }
+})
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
@@ -123,16 +138,9 @@ const preparedQueryRet = useQueryV2({
 })
 watch(preparedQueryRet.progress, (value) => preparationReporter.report(value), { immediate: true })
 
-function retryEditor() {
-  sessionQueryRet.refetch()
-  editorQuery.refetch({ failedOnly: true })
-}
-
 const error = computed(() => {
-  if (sessionQueryRet.error.value != null) {
-    return { exception: sessionQueryRet.error.value, retry: sessionQueryRet.refetch }
-  }
-  if (editorQuery.error.value != null) return { exception: editorQuery.error.value, retry: retryEditor }
+  const preparationError = sessionQueryRet.error.value ?? editorQuery.error.value
+  if (preparationError != null) return { exception: preparationError, retry: sessionQueryRet.refetch }
   if (session.value?.error != null) {
     return { exception: session.value.error, retry: () => emit('lessonRestart') }
   }
@@ -147,7 +155,7 @@ useRegisterLoading(loading)
 
 <template>
   <section class="min-h-full w-full grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-grey-300">
-    <GameEditorStateProvider v-if="session != null" :key="session.editorState.key" :state="session.editorState">
+    <GameEditorStateProvider v-if="session != null" :state="session.editorState">
       <header>
         <EditorNavbar :title="session.project.metadata.displayName ?? ''">
           <template #project-menu>
@@ -160,7 +168,7 @@ useRegisterLoading(loading)
       </header>
       <main class="col-start-1 row-start-2 flex min-w-0 p-4 pt-2">
         <div class="flex flex-1 min-w-0 gap-xl" :inert="covered">
-          <GameEditor ref="gameEditor" :monaco="monaco" />
+          <GameEditor ref="gameEditor" />
         </div>
       </main>
     </GameEditorStateProvider>

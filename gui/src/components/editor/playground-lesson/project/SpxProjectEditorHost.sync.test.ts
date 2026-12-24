@@ -24,25 +24,15 @@ import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: { name: 'GameEditorView', render: () => null }
 }))
-vi.mock('@/components/editor/game/GameEditorStateProvider.vue', () => ({
-  default: {
-    name: 'GameEditorStateProvider',
-    props: ['project', 'state'],
-    render(this: { $slots: { default?: () => unknown } }) {
-      return this.$slots.default?.()
-    }
-  }
-}))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
   CodeEditorProvider: {
     name: 'CodeEditorProvider',
     setup: () => ({ initQuery: createResolvedQueryRet(shallowRef({})) }),
-    props: ['monaco'],
     render(this: { $slots: { default?: () => unknown } }) {
       return this.$slots.default?.()
     }
   },
-  loadMonaco: () => Promise.resolve({})
+  usePrefetchMonaco: vi.fn()
 }))
 vi.mock('@/utils/network', async () => {
   const { ref } = await import('vue')
@@ -132,7 +122,7 @@ describe('SpxProjectEditorHost with a real editor state', () => {
     expect(state.value).toBe(editor)
     expect(state.value?.selectedEditMode).toBe(EditMode.Default)
     wrapper.unmount()
-    expect(editor?.isDisposed).toBe(true)
+    expect(editor?.editing.isDisposed).toBe(true)
   })
 
   it('uses explicit history paths after another view is opened', async () => {

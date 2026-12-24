@@ -8,7 +8,7 @@ import { updateProject, Visibility, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
-import { provideEditorState } from '../EditorStateProvider.vue'
+import EditorStateProvider from '../EditorStateProvider.vue'
 import { History } from '../history'
 import { Editing } from '../editing'
 
@@ -43,8 +43,8 @@ function setup() {
         )
         editing.disposeOnSignal(project.getSignal())
         editing.startEditing()
-        provideEditorState({ project, editing, history: new History(project) })
-        return () => h(EditorAutoSaveStateIcon)
+        const state = { project, editing, history: new History(project) }
+        return () => h(EditorStateProvider, { state }, () => h(EditorAutoSaveStateIcon))
       }
     }),
     {

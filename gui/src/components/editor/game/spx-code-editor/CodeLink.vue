@@ -6,7 +6,6 @@ import { type Range, type Position, type TextDocumentIdentifier, useCodeEditorRe
 import { textDocumentId2CodeFileName } from './common'
 
 const props = defineProps<{
-  openLocation?: (location: Position | Range) => void
   file: TextDocumentIdentifier
   position?: Position
   range?: Range
@@ -52,7 +51,6 @@ const defaultText = computed(() => {
 
 const handleClick = useMessageHandle(
   () => {
-    if (props.openLocation != null) return props.openLocation(positionOrRangeComputed.value.value)
     const codeEditor = codeEditorRef.value
     if (codeEditor == null) throw new Error('CodeEditor is not available')
     const ui = codeEditor.getAttachedUI()

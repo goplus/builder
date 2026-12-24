@@ -28,14 +28,14 @@ export const attributes = z.object({
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useSlotText } from '@/utils/vnode'
-import { useMessageHandle } from '@/utils/exception'
-import { useRoundCode } from '@/components/copilot/context'
+import { useMessageHandle, ActionException } from '@/utils/exception'
+import { useCopilot } from '@/components/copilot/context'
 import CodeView from '@/components/common/CodeView.vue'
-import CodeBlock from '@/components/copilot/markdown-elements/CodeBlock.vue'
 import BlockWrapper from '@/components/copilot/markdown-elements/common/BlockWrapper.vue'
 import BlockFooter from '@/components/copilot/markdown-elements/common/BlockFooter.vue'
 import BlockActionBtn from '@/components/copilot/markdown-elements/common/BlockActionBtn.vue'
-import CodeLink from './CodeLink'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
+import { CodeLink, getTextDocumentId, type Range, useCodeEditor } from '../spx-code-editor'
 
 const props = defineProps<{
   /** Code file path, e.g., `NiuXiaoQi.spx` */
@@ -46,7 +46,10 @@ const props = defineProps<{
   removeLineCount?: string
 }>()
 
-const code = useRoundCode()
+const editorState = useGameEditorState()
+const codeEditor = useCodeEditor()
+const copilot = useCopilot()
+const codeHelperEnabled = computed(() => copilot.currentSession?.topic.codeHelperEnabled !== false)
 
 const childrenText = useSlotText()
 const codeToAdd = computed(() => {
@@ -57,36 +60,69 @@ const codeToAdd = computed(() => {
   return code
 })
 
-const endLine = computed(() => Number(props.line) + Number(props.removeLineCount ?? 0))
-const target = computed(() => code()?.change(props.file, Number(props.line), Number(props.removeLineCount ?? 0)))
+const target = computed(() => {
+  const textDocument = codeEditor.getTextDocument(getTextDocumentId(props.file))
+  if (textDocument == null) return null
+  const startLine = parseInt(props.line, 10)
+  const removeLineCount = props.removeLineCount == null ? 0 : parseInt(props.removeLineCount, 10)
+  if (isNaN(startLine) || isNaN(removeLineCount)) return null
+  const endLine = startLine + removeLineCount
+  const range: Range = {
+    start: { line: startLine, column: 1 },
+    end: { line: endLine, column: 1 }
+  }
+  return { textDocument, range }
+})
+
+// We don't want `codeToDelete` to change when text-document edited.
+// So we are not using `computed` here.
+const codeToDelete = (() => {
+  if (target.value == null) return ''
+  const { textDocument, range } = target.value
+  return textDocument.getValueInRange(range)
+})()
+
 const handleApply = useMessageHandle(
   async () => {
-    await target.value?.apply(codeToAdd.value)
+    if (target.value == null) throw new Error('Target is not available')
+    const { textDocument, range } = target.value
+    await editorState.history.doAction(
+      { name: { en: 'Apply code change', zh: '应用代码更改' } },
+      () => textDocument.pushEdits([{ range, newText: codeToAdd.value }]),
+      () => {
+        if (textDocument.getValueInRange(range) !== codeToDelete)
+          throw new ActionException(null, {
+            en: 'The original code has changed',
+            zh: '原代码已被更改'
+          })
+      }
+    )
   },
   { en: 'Failed to apply code change', zh: '应用代码更改失败' }
 ).fn
 </script>
 
 <template>
-  <BlockWrapper v-if="target != null">
-    <div class="p-2">
-      <CodeLink :file="file" :range="`${line},1-${endLine},1`" />
-    </div>
-    <div class="min-w-0 overflow-x-auto pb-2 pl-2">
-      <div class="min-w-fit">
-        <!-- TODO: Consider using [transformerNotationDiff](https://shiki.style/packages/transformers#transformernotationdiff) instead -->
-        <CodeView class="pr-2" mode="block" deletion>{{ target.original }}</CodeView>
-        <CodeView class="pr-2" mode="block" addition>{{ codeToAdd }}</CodeView>
+  <BlockWrapper>
+    <template v-if="target != null">
+      <div class="p-2">
+        <CodeLink :file="target.textDocument.id" :range="target.range" />
       </div>
+      <div class="min-w-0 overflow-x-auto pb-2 pl-2">
+        <div class="min-w-fit">
+          <!-- TODO: Consider using [transformerNotationDiff](https://shiki.style/packages/transformers#transformernotationdiff) instead -->
+          <CodeView class="pr-2" mode="block" deletion>{{ codeToDelete }}</CodeView>
+          <CodeView class="pr-2" mode="block" addition>{{ codeToAdd }}</CodeView>
+        </div>
+      </div>
+      <BlockFooter>
+        <BlockActionBtn v-if="codeHelperEnabled && !editorState.codeReadOnly" icon="apply" @click="handleApply">
+          {{ $t({ en: 'Apply', zh: '应用' }) }}
+        </BlockActionBtn>
+      </BlockFooter>
+    </template>
+    <div v-else class="p-2 text-center text-hint-2">
+      <p>{{ $t({ en: 'Invalid code change', zh: '无效的代码变更' }) }}</p>
     </div>
-    <BlockFooter>
-      <BlockActionBtn v-if="code()?.writable" icon="apply" @click="handleApply">
-        {{ $t({ en: 'Apply', zh: '应用' }) }}
-      </BlockActionBtn>
-    </BlockFooter>
   </BlockWrapper>
-  <div v-else>
-    <span>{{ file }}:{{ line }}</span>
-    <CodeBlock>{{ codeToAdd }}</CodeBlock>
-  </div>
 </template>

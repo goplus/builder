@@ -6,7 +6,6 @@ import {
   getTextDocumentId,
   CodeLink as RawCodeLink
 } from '@/components/editor/game/spx-code-editor'
-import { useRoundCode } from '@/components/copilot/context'
 import { codeFilePathSchema } from '@/components/copilot/common'
 
 export const tagName = 'code-link'
@@ -40,16 +39,12 @@ export type Props = {
 
 export default defineComponent<Props>(
   (props, { slots }) => {
-    const code = useRoundCode()
     return function render() {
-      const target = code()
-      if (target == null) return h('span', slots.default?.() ?? props.file)
       // We use render function to define `CodeLink` to properly pass `slots` to `RawCodeLink`
       return h(
         RawCodeLink,
         {
           file: getTextDocumentId(props.file),
-          openLocation: (location: Position | Range) => target.open(props.file, location),
           position: parsePosition(props.position),
           range: parseRange(props.range)
         },

@@ -20,7 +20,7 @@
     </template>
 
     <template #dropdown-content>
-      <TutorialControlPanel :editing="editing" />
+      <TutorialControlPanel />
     </template>
 
     <template #tooltip-content>
@@ -53,7 +53,6 @@ import { computed } from 'vue'
 import { useQuery } from '@/utils/query'
 import { getProject } from '@/apis/project'
 import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
-import type { Editing } from '@/components/editor/common/editing'
 import { useCommunityConfig } from '@/components/community/config'
 import { LessonState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
@@ -69,5 +68,4 @@ const { data: lessonTitle } = useQuery({
   },
   failureSummaryMessage: { en: 'Failed to load lesson', zh: '加载这节课失败' }
 })
-defineProps<{ editing?: Editing | null }>()
 </script>

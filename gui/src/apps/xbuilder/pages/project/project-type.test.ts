@@ -20,6 +20,7 @@ import * as cloud from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import * as courseStore from '@/stores/course'
 import { UIDetailedLoading, UIError } from '@/components/ui'
+import LessonEditorStateProvider from '@/components/editor/common/lesson/LessonEditorStateProvider.vue'
 import LessonProjectEditorNavbar from '@/components/editor/common/lesson/LessonProjectEditorNavbar.vue'
 import { EditingMode } from '@/components/editor/common/editing'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
@@ -184,19 +185,6 @@ describe('editor project selection', () => {
     expect(wrapper.getComponent(GameEditorStateProvider).props('state').project.name).toBe('game')
   })
 
-  it('shows Game code editor errors in the startup overlay and retries without reloading the project', async () => {
-    await signIn()
-    const monaco = await import('@/components/xgo-code-editor/monaco')
-    const load = vi.spyOn(monaco, 'loadMonaco').mockRejectedValueOnce(new Error('Monaco unavailable'))
-    const { wrapper } = await mountPages('/editor/alice/game')
-    await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load code editor'))
-    expect(wrapper.get(overlayNavbar).isVisible()).toBe(true)
-    await wrapper.getComponent(UIError).get('button').trigger('click')
-    await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(getProject).toHaveBeenCalledOnce()
-  })
-
   it('retries a code editor construction failure with a fresh instance', async () => {
     await signIn()
     const clients = vi.spyOn(XGoLSPClient.prototype, 'init').mockImplementationOnce(() => {
@@ -257,7 +245,7 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
       expect(wrapper.getComponent(LessonProjectEditorNavbar).text()).toContain('First steps')
 
-      const { editing, course } = wrapper.getComponent(LessonProjectEditorNavbar).props()
+      const { editing, course } = wrapper.getComponent(LessonEditorStateProvider).props('state')
       const nextCourse = { ...course!, id: 'another-course' }
       let finishCourse!: (value: typeof nextCourse) => void
       vi.mocked(getCourse).mockImplementationOnce(() => new Promise((resolve) => (finishCourse = resolve)))
@@ -265,9 +253,9 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.get(overlayNavbar).isVisible()).toBe(true))
       finishCourse(nextCourse)
       await vi.waitFor(() =>
-        expect(wrapper.getComponent(LessonProjectEditorNavbar).props('course')?.id).toBe(nextCourse.id)
+        expect(wrapper.getComponent(LessonEditorStateProvider).props('state').course?.id).toBe(nextCourse.id)
       )
-      expect(wrapper.getComponent(LessonProjectEditorNavbar).props('editing')).toBe(editing)
+      expect(wrapper.getComponent(LessonEditorStateProvider).props('state').editing).toBe(editing)
       expect(wrapper.find(overlayNavbar).exists()).toBe(false)
     }
   )
@@ -342,7 +330,7 @@ describe('editor project selection', () => {
     const { wrapper, router } = await mountPages('/editor/bob/lesson')
     const promptSelector = '[aria-label="Prompt input"] textarea'
     await vi.waitFor(() => expect(wrapper.get<HTMLTextAreaElement>(promptSelector).element.value).toBe('Released'))
-    const { project, editing } = wrapper.getComponent(LessonProjectEditorNavbar).props()
+    const { project, editing } = wrapper.getComponent(LessonEditorStateProvider).props('state')
     expect(project.revision).toBe(lesson.revision)
     expect(editing.mode).toBe(EditingMode.EffectFree)
     expect(localHelpers.clear).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT')

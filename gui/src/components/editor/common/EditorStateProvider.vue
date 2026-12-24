@@ -4,33 +4,42 @@ import type { IProject } from '@/models/project'
 import type { Editing } from './editing'
 import type { History } from './history'
 
-export interface EditorState {
+/** Represents a single project editing session through the state common to all project types. */
+export interface IEditorState {
+  /** The project being edited here, which may be embedded in another project. */
   readonly project: IProject
+  /** Manages loading, dirty tracking and saving for this project. */
   readonly editing: Editing
-  /** An embedded editor shares the host's history even when editing a different project. */
+  /** Records edits made in this editor and supports undo and redo. */
   readonly history: History
 }
 
-const key: InjectionKey<EditorState> = Symbol('editor-state')
+const key: InjectionKey<() => IEditorState> = Symbol('editor-state')
 
-export function provideEditorState(state: EditorState) {
-  provide(key, state)
+/** For components used both inside and outside an editor. Returns null when no editor state is provided. */
+export function useOptionalEditorState() {
+  return inject(key, null)?.() ?? null
 }
 
+/** For components that require an editor. Throws when no editor state is provided. */
 export function useEditorState() {
-  const state = inject(key)
+  const state = useOptionalEditorState()
   if (state == null) throw new Error('Missing editor state')
   return state
 }
 </script>
 
 <script setup lang="ts">
+import { useRemountKey } from '@/utils/utils'
 import { UIModalProvider } from '@/components/ui/modal'
 
-const props = defineProps<{ state: EditorState }>()
-provideEditorState(props.state)
+const props = defineProps<{ state: IEditorState }>()
+provide(key, () => props.state)
+
+// Consumers capture the state during setup. Remount them and their modals when it changes.
+const subtreeKey = useRemountKey(() => props.state)
 </script>
 
 <template>
-  <UIModalProvider><slot /></UIModalProvider>
+  <UIModalProvider :key="subtreeKey"><slot /></UIModalProvider>
 </template>

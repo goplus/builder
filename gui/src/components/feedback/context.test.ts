@@ -17,10 +17,11 @@ function makeProject({ saved = true } = {}) {
   return project
 }
 
-function makeEditorState(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
+function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
   return {
     project,
-    outputs
+    outputs,
+    codeEditor: null
   }
 }
 
@@ -40,8 +41,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/explore?tab=hot',
       language: 'zh',
-      editorState: null,
-      codeEditor: null,
+      editorCtx: null,
       maxSize: Infinity
     })
     expect(context).toEqual({
@@ -86,8 +86,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: Infinity
     })
 
@@ -121,8 +120,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor',
       language: 'en',
-      editorState: makeEditorState([], { saved: false }),
-      codeEditor: null,
+      editorCtx: makeEditorContext([], { saved: false }),
       maxSize: Infinity
     })
 
@@ -136,8 +134,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState(),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(), codeEditor },
       maxSize: Infinity
     })
 
@@ -158,8 +155,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: 512
     })
 
@@ -187,8 +183,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState([], { project }),
-      codeEditor: null,
+      editorCtx: makeEditorContext([], { project }),
       maxSize: Infinity
     })
     unlock()
@@ -204,8 +199,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState(),
-      codeEditor: null,
+      editorCtx: makeEditorContext(),
       maxSize: Infinity
     })
 
@@ -234,8 +228,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorState: makeEditorState(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: Infinity
     })
 
