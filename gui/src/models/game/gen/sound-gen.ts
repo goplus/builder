@@ -3,7 +3,7 @@ import { Disposable } from '@/utils/disposable'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import { SoundCategory, SpeechTone, SpeechVoice } from '@/apis/common'
-import type { AssetExtraSettings } from '@/apis/asset'
+import type { SoundAssetExtraSettings } from '@/apis/asset'
 import {
   enrichSoundSettings,
   SoundGenCategory,
@@ -277,7 +277,7 @@ export class SoundGen extends Disposable {
   private buildAssetMetadata(): AssetMetadata {
     if (this.mode === 'speech') {
       const snapshot = this.speechSnapshot
-      const extraSettings: AssetExtraSettings = { category: SoundCategory.Speech }
+      const extraSettings: SoundAssetExtraSettings = { category: SoundCategory.Speech }
       if (snapshot?.voice != null) extraSettings.voice = snapshot.voice
       if (snapshot?.speed != null) extraSettings.speed = snapshot.speed
       if (snapshot?.tone != null) extraSettings.tone = snapshot.tone
