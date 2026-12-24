@@ -21,3 +21,12 @@ cp ../tools/ispx/ispx-imports.json src/assets/wasm/ispx-imports.json
 ( cd ../tools/xgoexec-bundle && ./build.sh )
 cp ../tools/xgoexec-bundle/xgoexec.wasm src/assets/wasm/xgoexec.wasm
 cp ../tools/xgoexec-bundle/xgoexec-imports.json src/assets/wasm/xgoexec-imports.json
+
+# Build and copy Resvg WebAssembly renderer.
+# The Docker build prebuilds this in its Rust stage and sets RESVG_WASM_SKIP_BUILD to avoid recompiling it.
+if [[ "${RESVG_WASM_SKIP_BUILD:-}" != "1" ]]; then
+  ( cd ../tools/resvg-wasm && ./build.sh )
+fi
+cp ../tools/resvg-wasm/pkg/resvg.js src/assets/wasm/resvg.js
+cp ../tools/resvg-wasm/pkg/resvg.d.ts src/assets/wasm/resvg.d.ts
+cp ../tools/resvg-wasm/pkg/resvg_bg.wasm src/assets/wasm/resvg_bg.wasm

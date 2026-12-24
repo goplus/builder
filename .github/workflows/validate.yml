@@ -56,6 +56,13 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
+      - &setup-rust
+        name: Setup Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.96.0
+          targets: wasm32-unknown-unknown
+
       - &build-wasm
         name: Build WASM
         run: ./build-wasm.sh
@@ -75,6 +82,7 @@ jobs:
       - *setup-node
       - *install
       - *setup-go
+      - *setup-rust
       - *build-wasm
 
       - name: Test Host HTTP

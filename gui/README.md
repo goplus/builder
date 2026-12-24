@@ -5,6 +5,9 @@
 - **Node.js**: ^24.11.1
 - **pnpm**: ^11.9.0
 - **Go**: >= 1.26.5
+- **Rust**: >= 1.96 with the `wasm32-unknown-unknown` target
+
+The development build automatically installs the required `wasm-bindgen-cli` version.
 
 ## Install Dependencies
 
