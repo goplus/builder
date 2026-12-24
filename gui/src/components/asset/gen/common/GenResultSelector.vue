@@ -3,18 +3,18 @@ import { inject } from 'vue'
 import type { ComputedRef, InjectionKey } from 'vue'
 import GenStateFailed from './GenStateFailed.vue'
 
-const imageSelectorCompactKey: InjectionKey<ComputedRef<boolean>> = Symbol('image-selector-compact')
-const imageSelectorDisabledKey: InjectionKey<ComputedRef<boolean>> = Symbol('image-selector-disabled')
+const genResultSelectorCompactKey: InjectionKey<ComputedRef<boolean>> = Symbol('gen-result-selector-compact')
+const genResultSelectorDisabledKey: InjectionKey<ComputedRef<boolean>> = Symbol('gen-result-selector-disabled')
 
-export function useImageSelectorCompact(): ComputedRef<boolean> {
-  const compact = inject(imageSelectorCompactKey, null)
-  if (compact == null) throw new Error('imageSelectorCompactKey should be provided')
+export function useGenResultSelectorCompact(): ComputedRef<boolean> {
+  const compact = inject(genResultSelectorCompactKey, null)
+  if (compact == null) throw new Error('genResultSelectorCompactKey should be provided')
   return compact
 }
 
-export function useImageSelectorDisabled(): ComputedRef<boolean> {
-  const disabled = inject(imageSelectorDisabledKey, null)
-  if (disabled == null) throw new Error('imageSelectorDisabledKey should be provided')
+export function useGenResultSelectorDisabled(): ComputedRef<boolean> {
+  const disabled = inject(genResultSelectorDisabledKey, null)
+  if (disabled == null) throw new Error('genResultSelectorDisabledKey should be provided')
   return disabled
 }
 </script>
@@ -22,7 +22,6 @@ export function useImageSelectorDisabled(): ComputedRef<boolean> {
 <script setup lang="ts">
 import { computed, provide, ref } from 'vue'
 import { useContentSize } from '@/utils/dom'
-import type { RadarNodeMeta } from '@/utils/radar'
 import type { File } from '@/models/common/file'
 import type { PhaseState } from '@/models/game/gen/common'
 
@@ -31,11 +30,9 @@ const props = withDefaults(
     state: PhaseState<File[]>
     selected: number | null
     disabled?: boolean
-    radar?: RadarNodeMeta
   }>(),
   {
-    disabled: false,
-    radar: () => ({ name: 'image-selector', desc: 'Selector for choosing from generated images' })
+    disabled: false
   }
 )
 
@@ -53,9 +50,9 @@ const compact = computed(() => {
   return width < compactThreshold
 })
 
-provide(imageSelectorCompactKey, compact)
+provide(genResultSelectorCompactKey, compact)
 provide(
-  imageSelectorDisabledKey,
+  genResultSelectorDisabledKey,
   computed(() => props.disabled)
 )
 
@@ -66,7 +63,12 @@ function handleSelect(index: number) {
 </script>
 
 <template>
-  <div v-if="state.status !== 'initial'" ref="wrapperRef" v-radar="radar" class="flex flex-col items-center gap-3">
+  <div
+    v-if="state.status !== 'initial'"
+    ref="wrapperRef"
+    v-radar="{ name: 'gen-result-selector', desc: 'Selector for choosing from generated results' }"
+    class="flex flex-col items-center gap-3"
+  >
     <ul class="m-0 list-none flex flex-nowrap items-center content-center justify-center gap-2 p-0">
       <template v-if="state.status === 'running'">
         <template v-for="idx in 4" :key="idx">

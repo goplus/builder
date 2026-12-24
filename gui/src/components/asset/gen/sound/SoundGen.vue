@@ -1,7 +1,8 @@
 <script lang="ts">
 import type { LocaleMessage } from '@/utils/i18n'
-import type { Type as IconType } from '@/components/ui/icons/UIIcon.vue'
+import type { PhaseState } from '@/models/game/gen/common'
 import type { SoundGenMode } from '@/models/game/gen/sound-gen'
+import type { Type as IconType } from '@/components/ui/icons/UIIcon.vue'
 
 const MODE_TABS: Array<{
   value: SoundGenMode
@@ -22,6 +23,10 @@ const MODE_TABS: Array<{
     radar: { name: 'mode-speech', desc: 'Synthesize character voiceover from lines' }
   }
 ]
+
+function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
+  return state.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
+}
 </script>
 
 <script setup lang="ts">
@@ -31,16 +36,16 @@ import { useI18n } from '@/utils/i18n'
 import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
-import type { PhaseState } from '@/models/game/gen/common'
 import { maxSoundDescriptionLength, maxSpeechTextLength, type SoundGen } from '@/models/game/gen/sound-gen'
 import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
+import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
+import GenResultSelector from '../common/GenResultSelector.vue'
 import GenStateFailed from '../common/GenStateFailed.vue'
-import ImageSelector from '../common/ImageSelector.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import SettingsInput from '../common/SettingsInput.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
@@ -75,30 +80,27 @@ const i18n = useI18n()
 const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
 
-const settingsInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
+const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
+const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
 
 function focusInput() {
-  settingsInputRef.value?.focus()
+  if (props.gen.mode === 'speech') speechInputRef.value?.focus()
+  else soundInputRef.value?.focus()
 }
 
 onMounted(() => {
   focusInput()
 })
 
-const isSpeechMode = computed(() => props.gen.mode === 'speech')
 const soundEnriching = computed(() => props.gen.soundEnrichState.status === 'running')
 const soundEnriched = computed(() => props.gen.soundEnrichState.status === 'finished')
 const soundGenerating = computed(() => props.gen.soundGenState.status === 'running')
 const speechGenerating = computed(() => props.gen.speechGenState.status === 'running')
 
-const activeDescription = computed(() =>
-  isSpeechMode.value ? props.gen.speechSettings.text : props.gen.soundSettings.description
-)
-const activeGenerating = computed(() => (isSpeechMode.value ? speechGenerating.value : soundGenerating.value))
 const durationOptions = computed(() => getSoundDurationOptions(props.gen.soundSettings.category))
 
 const isLibrarySearchEnabled = computed(
-  () => props.librarySearchEnabled && !isSpeechMode.value && props.gen.soundGenState.status === 'initial'
+  () => props.librarySearchEnabled && props.gen.mode === 'sound' && props.gen.soundGenState.status === 'initial'
 )
 
 const {
@@ -113,9 +115,10 @@ const soundResultTitle = computed(() => props.gen.getSoundTitle(t({ zh: '声音'
 const speechResultTitle = computed(() => props.gen.getSpeechTitle(t({ zh: '角色配音', en: 'voiceover' })))
 
 function finishGenerated() {
-  const nameBase = isSpeechMode.value
-    ? `${speechResultTitle.value} ${t(findSpeechVoice(props.gen.speechSnapshot?.voice ?? props.gen.speechSettings.voice).label)}`
-    : soundResultTitle.value
+  const nameBase =
+    props.gen.mode === 'speech'
+      ? `${speechResultTitle.value} ${t(findSpeechVoice(props.gen.speechSnapshot?.voice ?? props.gen.speechSettings.voice).label)}`
+      : soundResultTitle.value
   return props.gen.finish(nameBase)
 }
 
@@ -128,40 +131,19 @@ const { fn: adopt, isLoading: adopting } = useMessageHandle(
   { zh: '采用声音失败', en: 'Failed to use sound' }
 )
 
-const activeInputDisabled = computed(() => activeGenerating.value || adopting.value)
+const soundInputDisabled = computed(() => soundGenerating.value || adopting.value)
+const speechInputDisabled = computed(() => speechGenerating.value || adopting.value)
+const modeSwitchDisabled = computed(() => soundGenerating.value || speechGenerating.value || adopting.value)
 const soundSubmitDisabled = computed(
-  () =>
-    soundGenerating.value || adopting.value || soundEnriching.value || props.gen.soundSettings.description.trim() === ''
+  () => soundInputDisabled.value || soundEnriching.value || props.gen.soundSettings.description.trim() === ''
 )
-const speechSubmitDisabled = computed(
-  () => speechGenerating.value || adopting.value || props.gen.speechSettings.text.trim() === ''
-)
-
-const inputPlaceholder = computed(() =>
-  isSpeechMode.value
-    ? t({
-        zh: '输入角色要说的话，例如：出发吧，一起去森林探险！',
-        en: 'Enter lines for the character to say, e.g. Let’s go explore the forest!'
-      })
-    : t({
-        zh: '描述你想生成的音效或配乐，例如：清脆的魔法跳跃声、欢快的森林背景乐',
-        en: 'Describe the sound effect or music, e.g. crisp magic jump sound, upbeat forest BGM'
-      })
-)
+const speechSubmitDisabled = computed(() => speechInputDisabled.value || props.gen.speechSettings.text.trim() === '')
 
 async function handleSelectMode(nextMode: string) {
   props.gen.setMode(nextMode as SoundGenMode)
-  // Wait for the switched mode's controls to update before restoring focus to the textarea.
+  // Wait for the switched mode's input component to mount before focusing its textarea.
   await nextTick()
   focusInput()
-}
-
-function handleUpdateDescription(nextValue: string) {
-  if (isSpeechMode.value) {
-    props.gen.setSpeechSettings({ text: nextValue })
-    return
-  }
-  props.gen.setSoundSettings({ description: nextValue })
 }
 
 const handleEnrich = useMessageHandle(
@@ -199,11 +181,6 @@ const generateSpeech = useGenerate(
   () => props.gen.speechGenState,
   { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
 )
-
-const submitText = computed(() => {
-  const state = isSpeechMode.value ? props.gen.speechGenState : props.gen.soundGenState
-  return state.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
-})
 </script>
 
 <template>
@@ -218,9 +195,9 @@ const submitText = computed(() => {
           variant="secondary"
           type="text"
           :value="gen.mode"
-          :inert="activeInputDisabled"
+          :inert="modeSwitchDisabled"
           class="h-10 items-center p-1 select-none"
-          :class="{ 'opacity-60': activeInputDisabled }"
+          :class="{ 'opacity-60': modeSwitchDisabled }"
           @update:value="handleSelectMode"
         >
           <UIButtonGroupItem
@@ -235,25 +212,27 @@ const submitText = computed(() => {
           </UIButtonGroupItem>
         </UIButtonGroup>
 
-        <SettingsInput
-          ref="settingsInputRef"
-          v-radar="{
-            name: isSpeechMode ? 'speech-synthesis-settings' : 'sound-generation-settings',
-            desc: isSpeechMode
-              ? 'Enter character lines and choose voice, tone, and speed to synthesize voiceover'
-              : 'Enter a sound description, or enrich details to generate sounds'
-          }"
-          :description="activeDescription"
-          :placeholder="inputPlaceholder"
-          :maxlength="isSpeechMode ? maxSpeechTextLength : maxSoundDescriptionLength"
-          :enrichable="!isSpeechMode"
-          :enriching="!isSpeechMode && soundEnriching"
-          :disabled="activeInputDisabled"
-          @update:description="handleUpdateDescription"
-          @enrich="handleEnrich"
-        >
-          <template #extra>
-            <template v-if="!isSpeechMode">
+        <div v-if="gen.mode === 'sound'" class="flex w-full flex-col gap-6">
+          <EnrichableSettingsInput
+            ref="soundInputRef"
+            v-radar="{
+              name: 'sound-generation-settings',
+              desc: 'Enter a sound description, or enrich details to generate sounds'
+            }"
+            :description="gen.soundSettings.description"
+            :placeholder="
+              $t({
+                zh: '描述你想生成的音效或配乐，例如：清脆的魔法跳跃声、欢快的森林背景乐',
+                en: 'Describe the sound effect or music, e.g. crisp magic jump sound, upbeat forest BGM'
+              })
+            "
+            :maxlength="maxSoundDescriptionLength"
+            :enriching="soundEnriching"
+            :disabled="soundInputDisabled"
+            @update:description="gen.setSoundSettings({ description: $event })"
+            @enrich="handleEnrich"
+          >
+            <template #extra>
               <SoundOptionSelector
                 :value="gen.soundSettings.category"
                 :options="SOUND_CATEGORY_OPTIONS"
@@ -270,7 +249,93 @@ const submitText = computed(() => {
                 @update:value="gen.setSoundSettings({ duration: $event })"
               />
             </template>
-            <template v-else>
+
+            <template #submit>
+              <EnrichableSubmitButton
+                :radar="{ name: 'submit', desc: 'Click to generate sounds' }"
+                :enriched="soundEnriched"
+                :enriching="soundEnriching"
+                :disabled="soundSubmitDisabled"
+                :loading="soundGenerating"
+                @enrich="handleEnrich"
+                @submit="generateSound"
+              >
+                {{ $t(getSubmitText(gen.soundGenState)) }}
+              </EnrichableSubmitButton>
+            </template>
+          </EnrichableSettingsInput>
+
+          <div class="min-h-42.5">
+            <AssetSuggestions
+              v-if="isLibrarySearchEnabled"
+              :type="AssetType.Sound"
+              :loading="isSuggestionsLoading"
+              :keyword="suggestionKeyword"
+              :suggestions="librarySuggestions"
+              :selected="selectedLibraryAsset"
+              @toggle="toggleSelectedLibraryAsset"
+            >
+              <template #item="{ asset, selected, onClick }">
+                <SoundItem :asset="asset" :selected="selected" @click="onClick" />
+              </template>
+            </AssetSuggestions>
+
+            <GenResultSelector
+              v-else
+              :state="gen.soundGenState"
+              :selected="gen.soundIndex"
+              :disabled="adopting"
+              @select="gen.setSoundIndex($event)"
+            >
+              <template #loading-item>
+                <SoundTakeCard loading />
+              </template>
+              <template #item="{ file, index, active, onClick }">
+                <SoundTakeCard
+                  :name="`${soundResultTitle} ${index + 1}`"
+                  :file="file"
+                  :active="active"
+                  :disabled="adopting"
+                  @select="onClick"
+                />
+              </template>
+              <template #tip>
+                <span v-if="gen.soundGenState.status === 'running'" role="status">
+                  {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
+                </span>
+                <template v-else-if="gen.soundGenState.status === 'finished'">
+                  {{
+                    $t({
+                      zh: '选择你最喜欢的一个声音，或者重新生成。',
+                      en: 'Select the sound you like the most, or generate new ones.'
+                    })
+                  }}
+                </template>
+              </template>
+            </GenResultSelector>
+          </div>
+        </div>
+
+        <div v-else class="flex w-full flex-col gap-6">
+          <SettingsInput
+            ref="speechInputRef"
+            v-radar="{
+              name: 'speech-synthesis-settings',
+              desc: 'Enter character lines and choose voice, tone, and speed to synthesize voiceover'
+            }"
+            :value="gen.speechSettings.text"
+            :placeholder="
+              $t({
+                zh: '输入角色要说的话，例如：出发吧，一起去森林探险！',
+                en: 'Enter lines for the character to say, e.g. Let’s go explore the forest!'
+              })
+            "
+            :maxlength="maxSpeechTextLength"
+            :disabled="speechInputDisabled"
+            :textarea-radar="{ name: 'speech-text', desc: 'Dialogue input field for voiceover' }"
+            @update:value="gen.setSpeechSettings({ text: $event })"
+          >
+            <template #extra>
               <SpeechVoiceSelector
                 :voice="gen.speechSettings.voice"
                 @update:voice="gen.setSpeechSettings({ voice: $event })"
@@ -290,114 +355,51 @@ const submitText = computed(() => {
                 @update:value="gen.setSpeechSettings({ speed: $event })"
               />
             </template>
-          </template>
 
-          <template #submit>
-            <EnrichableSubmitButton
-              v-if="!isSpeechMode"
-              :radar="{ name: 'submit', desc: 'Click to generate sounds' }"
-              :enriched="soundEnriched"
-              :enriching="soundEnriching"
-              :disabled="soundSubmitDisabled"
-              :loading="soundGenerating"
-              @enrich="handleEnrich"
-              @submit="generateSound"
-            >
-              {{ $t(submitText) }}
-            </EnrichableSubmitButton>
-
-            <UIButton
-              v-else
-              v-radar="{ name: 'submit', desc: 'Click to synthesize voiceover' }"
-              type="primary"
-              :disabled="speechSubmitDisabled"
-              :loading="speechGenerating"
-              @click="generateSpeech"
-            >
-              {{ $t(submitText) }}
-            </UIButton>
-          </template>
-        </SettingsInput>
-      </div>
-
-      <div class="min-h-42.5">
-        <AssetSuggestions
-          v-if="isLibrarySearchEnabled"
-          :type="AssetType.Sound"
-          :loading="isSuggestionsLoading"
-          :keyword="suggestionKeyword"
-          :suggestions="librarySuggestions"
-          :selected="selectedLibraryAsset"
-          @toggle="toggleSelectedLibraryAsset"
-        >
-          <template #item="{ asset, selected, onClick }">
-            <SoundItem :asset="asset" :selected="selected" @click="onClick" />
-          </template>
-        </AssetSuggestions>
-
-        <section
-          v-else-if="isSpeechMode && gen.speechGenState.status !== 'initial'"
-          v-radar="{ name: 'speech-result', desc: 'Synthesized voiceover audio track' }"
-          class="flex flex-col items-center gap-3"
-        >
-          <GenStateFailed v-if="gen.speechGenState.status === 'failed'" :state-failed="gen.speechGenState" />
-          <template v-else>
-            <SpeechResultCard
-              :name="speechResultTitle"
-              :file="gen.speechFile"
-              :loading="speechGenerating"
-              :disabled="adopting"
-            />
-            <p class="text-center text-xs text-hint-2">
-              <span v-if="gen.speechGenState.status === 'running'" role="status">
-                {{ $t({ zh: '正在合成角色配音...', en: 'Synthesizing voiceover...' }) }}
-              </span>
-              <template v-else>
-                {{
-                  $t({
-                    zh: '试听这段配音，或者调整参数重新生成。',
-                    en: 'Preview the voiceover, or adjust settings to regenerate.'
-                  })
-                }}
-              </template>
-            </p>
-          </template>
-        </section>
-
-        <ImageSelector
-          v-else-if="!isSpeechMode"
-          :state="gen.soundGenState"
-          :selected="gen.soundIndex"
-          :disabled="adopting"
-          :radar="{ name: 'sound-selector', desc: 'Selector for choosing from generated sounds' }"
-          @select="gen.setSoundIndex($event)"
-        >
-          <template #loading-item>
-            <SoundTakeCard loading />
-          </template>
-          <template #item="{ file, index, active, onClick }">
-            <SoundTakeCard
-              :name="`${soundResultTitle} ${index + 1}`"
-              :file="file"
-              :active="active"
-              :disabled="adopting"
-              @select="onClick"
-            />
-          </template>
-          <template #tip>
-            <span v-if="gen.soundGenState.status === 'running'" role="status">
-              {{ $t({ zh: '正在生成声音...', en: 'Generating sounds...' }) }}
-            </span>
-            <template v-else-if="gen.soundGenState.status === 'finished'">
-              {{
-                $t({
-                  zh: '选择你最喜欢的一个声音，或者重新生成。',
-                  en: 'Select the sound you like the most, or generate new ones.'
-                })
-              }}
+            <template #submit>
+              <UIButton
+                v-radar="{ name: 'submit', desc: 'Click to synthesize voiceover' }"
+                type="primary"
+                :disabled="speechSubmitDisabled"
+                :loading="speechGenerating"
+                @click="generateSpeech"
+              >
+                {{ $t(getSubmitText(gen.speechGenState)) }}
+              </UIButton>
             </template>
-          </template>
-        </ImageSelector>
+          </SettingsInput>
+
+          <div class="min-h-42.5">
+            <section
+              v-if="gen.speechGenState.status !== 'initial'"
+              v-radar="{ name: 'speech-result', desc: 'Synthesized voiceover audio track' }"
+              class="flex flex-col items-center gap-3"
+            >
+              <GenStateFailed v-if="gen.speechGenState.status === 'failed'" :state-failed="gen.speechGenState" />
+              <template v-else>
+                <SpeechResultCard
+                  :name="speechResultTitle"
+                  :file="gen.speechFile"
+                  :loading="speechGenerating"
+                  :disabled="adopting"
+                />
+                <p class="text-center text-xs text-hint-2">
+                  <span v-if="gen.speechGenState.status === 'running'" role="status">
+                    {{ $t({ zh: '正在合成角色配音...', en: 'Synthesizing voiceover...' }) }}
+                  </span>
+                  <template v-else>
+                    {{
+                      $t({
+                        zh: '试听这段配音，或者调整参数重新生成。',
+                        en: 'Preview the voiceover, or adjust settings to regenerate.'
+                      })
+                    }}
+                  </template>
+                </p>
+              </template>
+            </section>
+          </div>
+        </div>
       </div>
     </LayoutWithPreview>
 
