@@ -8,6 +8,9 @@ import {
   BackdropCategory,
   client,
   Perspective,
+  SoundCategory,
+  SpeechTone,
+  SpeechVoice,
   SpriteCategory,
   type UniversalUrl
 } from './common'
@@ -86,31 +89,9 @@ export type SoundGenSettings = {
   duration?: number
 }
 
-export const enum SpeechVoice {
-  DeepMale = 'deep-male',
-  SunnyYouth = 'sunny-youth',
-  CrispYouth = 'crisp-youth',
-  SteadyUncle = 'steady-uncle',
-  GentleFemale = 'gentle-female',
-  LivelyFemale = 'lively-female',
-  WarmFemale = 'warm-female',
-  SweetGirl = 'sweet-girl',
-  PlayfulBoy = 'playful-boy',
-  SweetChild = 'sweet-child',
-  SunnyBoy = 'sunny-boy',
-  LivelyKid = 'lively-kid'
-}
-
-export const enum SpeechTone {
-  Happy = 'happy',
-  Angry = 'angry',
-  Sad = 'sad',
-  Calm = 'calm'
-}
-
 export type SpeechSettings = {
   /** Fixed category discriminator required by the speech generation endpoint. */
-  category: 'speech'
+  category: SoundCategory.Speech
   /** Dialogue lines to synthesize into character voiceover. */
   text: string
   /** Voice actor identifier. */

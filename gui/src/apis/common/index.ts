@@ -108,10 +108,34 @@ export const enum SoundCategory {
   Effect = 'effect',
   /** Music tracks are composed pieces that set the tone, mood, and atmosphere of the game, often playing in the background during gameplay or specific scenes. */
   Music = 'music',
+  /** Speech tracks are spoken voiceovers or dialogue lines for characters in the game. */
+  Speech = 'speech',
   /** Ambience sounds create an immersive environment by simulating background noises that reflect the setting of the game, such as forest sounds, cityscapes, or weather effects. */
   Ambience = 'ambience',
   /** Other sounds represent any other types of sounds that do not fit into the predefined categories. */
   Other = 'other'
+}
+
+export const enum SpeechVoice {
+  DeepMale = 'deep-male',
+  SunnyYouth = 'sunny-youth',
+  CrispYouth = 'crisp-youth',
+  SteadyUncle = 'steady-uncle',
+  GentleFemale = 'gentle-female',
+  LivelyFemale = 'lively-female',
+  WarmFemale = 'warm-female',
+  SweetGirl = 'sweet-girl',
+  PlayfulBoy = 'playful-boy',
+  SweetChild = 'sweet-child',
+  SunnyBoy = 'sunny-boy',
+  LivelyKid = 'lively-kid'
+}
+
+export const enum SpeechTone {
+  Happy = 'happy',
+  Angry = 'angry',
+  Sad = 'sad',
+  Calm = 'calm'
 }
 
 export const enum AnimationLoopMode {

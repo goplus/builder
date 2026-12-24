@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, ref, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
-import type { SpeechVoice } from '@/apis/aigc'
+import type { SpeechVoice } from '@/apis/common'
 import { UIDropdown, UIIcon } from '@/components/ui'
 import SoundPlayer from '@/components/editor/game/stage/sound/SoundPlayer.vue'
 import { settingsInputCtxKey } from '../common/SettingsInput.vue'

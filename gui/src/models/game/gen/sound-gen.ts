@@ -2,16 +2,15 @@ import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
+import { SoundCategory, SpeechTone, SpeechVoice } from '@/apis/common'
+import type { AssetExtraSettings } from '@/apis/asset'
 import {
   enrichSoundSettings,
   SoundGenCategory,
-  SpeechTone,
-  SpeechVoice,
   TaskType,
   type SoundGenSettings,
   type SpeechSettings
 } from '@/apis/aigc'
-import { SoundCategory } from '@/apis/common'
 import type { File } from '../../common/file'
 import { createFileWithUniversalUrl } from '../../common/cloud'
 import type { AssetMetadata } from '../common/asset'
@@ -226,7 +225,7 @@ export class SoundGen extends Disposable {
   async genSpeech() {
     const { text, voice, speed, tone } = this.speechSettings
     const settings: SpeechSettings = {
-      category: 'speech',
+      category: SoundCategory.Speech,
       text: text.trim(),
       voice,
       speed,
@@ -276,7 +275,17 @@ export class SoundGen extends Disposable {
   }
 
   private buildAssetMetadata(): AssetMetadata {
-    if (this.mode === 'speech') return { description: this.speechSnapshot?.text }
+    if (this.mode === 'speech') {
+      const snapshot = this.speechSnapshot
+      const extraSettings: AssetExtraSettings = { category: SoundCategory.Speech }
+      if (snapshot?.voice != null) extraSettings.voice = snapshot.voice
+      if (snapshot?.speed != null) extraSettings.speed = snapshot.speed
+      if (snapshot?.tone != null) extraSettings.tone = snapshot.tone
+      return {
+        description: snapshot?.text,
+        extraSettings
+      }
+    }
     const snapshot = this.soundSnapshot
     const category =
       snapshot?.category === SoundGenCategory.Effect

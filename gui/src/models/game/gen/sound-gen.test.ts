@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupAigcMock } from './aigc-mock' // Put before `@/apis/aigc` imports so the mock is registered first
-import { SoundGenCategory, SpeechTone, SpeechVoice, TaskStatus, TaskType } from '@/apis/aigc'
-import { SoundCategory } from '@/apis/common'
+import { SoundGenCategory, TaskStatus, TaskType } from '@/apis/aigc'
+import { SoundCategory, SpeechTone, SpeechVoice } from '@/apis/common'
 import { makeGameProject } from '../common/test'
 import { derivePromptBaseName, SoundGen, soundCandidateCount } from './sound-gen'
 import { blockFirstTask } from './test-helpers'
@@ -191,7 +191,7 @@ describe('SoundGen', () => {
     expect(record.task.type).toBe(TaskType.GenerateSpeech)
     expect(record.params).toEqual({
       settings: {
-        category: 'speech',
+        category: SoundCategory.Speech,
         text: '出发吧，去探险！',
         voice: SpeechVoice.DeepMale,
         speed: 1.25,
@@ -211,7 +211,15 @@ describe('SoundGen', () => {
     const sound = await gen.finish(`${gen.getSpeechTitle('角色配音')} 磁性男声`)
     expect(sound.name).toBe('出发吧 磁性男声')
     expect(sound.file).toBe(file)
-    expect(sound.assetMetadata).toEqual({ description: '出发吧，去探险！' })
+    expect(sound.assetMetadata).toEqual({
+      description: '出发吧，去探险！',
+      extraSettings: {
+        category: SoundCategory.Speech,
+        voice: SpeechVoice.DeepMale,
+        speed: 1.25,
+        tone: SpeechTone.Happy
+      }
+    })
     gen.dispose()
   })
 

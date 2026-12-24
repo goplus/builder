@@ -7,7 +7,9 @@ import type {
   ArtStyle,
   SpriteCategory,
   BackdropCategory,
-  SoundCategory
+  SoundCategory,
+  SpeechTone,
+  SpeechVoice
 } from './common'
 import { client, Visibility } from './common'
 
@@ -34,6 +36,21 @@ export type AssetExtraSettings = {
    * NOTE: Not available for Sound assets.
    */
   perspective?: Perspective
+  /**
+   * Voice identifier used for speech synthesis.
+   * NOTE: Only available for Sound assets with category `speech`.
+   */
+  voice?: SpeechVoice
+  /**
+   * Playback speed multiplier used for speech synthesis.
+   * NOTE: Only available for Sound assets with category `speech`.
+   */
+  speed?: number
+  /**
+   * Emotional tone used for speech synthesis.
+   * NOTE: Only available for Sound assets with category `speech`.
+   */
+  tone?: SpeechTone
 }
 
 export type AssetData = {

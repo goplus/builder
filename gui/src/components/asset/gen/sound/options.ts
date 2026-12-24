@@ -1,5 +1,6 @@
 import type { Lang, LocaleMessage } from '@/utils/i18n'
-import { SoundGenCategory, SpeechTone, SpeechVoice } from '@/apis/aigc'
+import { SpeechTone, SpeechVoice } from '@/apis/common'
+import { SoundGenCategory } from '@/apis/aigc'
 import { defaultSoundDurationByCategory, soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
 
 export type SoundSelectOption<T> = {
