@@ -8,7 +8,7 @@
   >
     <ul class="flex-[1_1_0] flex flex-wrap content-start gap-2">
       <SoundItem
-        v-for="sound in editorCtx.project.sounds"
+        v-for="sound in editorState.project.sounds"
         :key="sound.id"
         :sound="sound"
         :selectable="{ selected: sound.id === selected }"
@@ -93,6 +93,8 @@
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
 import { AnimationSoundPlayback, type Animation } from '@/models/game/animation'
 import {
   UIDropdownForm,
@@ -105,7 +107,7 @@ import {
   UISelectOption,
   UITooltip
 } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SoundItem from '@/components/editor/game/stage/sound/SoundItem.vue'
 import {
   useAddAssetFromLibrary,
@@ -113,8 +115,6 @@ import {
   useAddSoundByRecording,
   useAddSoundFromLocalFile
 } from '@/components/asset'
-import { useMessageHandle } from '@/utils/exception'
-import { AssetType } from '@/apis/asset'
 
 const props = defineProps<{
   animation: Animation
@@ -124,7 +124,7 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const actionName = { en: 'Select sound', zh: '选择声音' }
 const selected = ref(props.animation.sound)
@@ -143,7 +143,7 @@ async function handleSoundClick(sound: string) {
 const addFromLocalFile = useAddSoundFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sound = await addFromLocalFile(editorCtx.project)
+    const sound = await addFromLocalFile()
     selected.value = sound.id
   },
   {
@@ -155,7 +155,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: sounds } = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
+    const { models: sounds } = await addAssetFromLibrary(AssetType.Sound)
     selected.value = sounds[0].id
   },
   { en: 'Failed to add sound from asset library', zh: '从素材库添加失败' }
@@ -164,7 +164,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addSoundFromRecording = useAddSoundByRecording()
 const handleRecord = useMessageHandle(
   async () => {
-    const sound = await addSoundFromRecording(editorCtx.project)
+    const sound = await addSoundFromRecording()
     selected.value = sound.id
   },
   { en: 'Failed to record sound', zh: '录音失败' }
@@ -173,14 +173,14 @@ const handleRecord = useMessageHandle(
 const addSoundByGen = useAddSoundByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sound = await addSoundByGen(editorCtx.project)
+    const sound = await addSoundByGen()
     selected.value = sound.id
   },
   { en: 'Failed to generate sound', zh: '生成声音失败' }
 ).fn
 
 async function handleConfirm() {
-  await editorCtx.state.history.doAction({ name: actionName }, () => {
+  await editorState.history.doAction({ name: actionName }, () => {
     props.animation.setSound(selected.value)
     props.animation.setSoundPlayback(selectedPlayback.value)
   })

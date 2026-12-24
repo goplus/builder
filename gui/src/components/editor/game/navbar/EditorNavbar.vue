@@ -16,13 +16,8 @@
               <NavbarNewProjectItem />
               <NavbarOpenProjectItem />
             </UIMenuGroup>
-            <UIMenuGroup :disabled="project == null">
-              <NavbarImportProjectItem
-                v-if="project != null && state != null"
-                :project="project"
-                :editing="state.editing"
-                :history="state.history"
-              />
+            <UIMenuGroup>
+              <NavbarImportProjectItem />
               <UIMenuItem class="p-2" :disabled="!isOnline" @click="handleImportFromScratch">
                 <template #icon><img :src="importScratchSvg" /></template>
                 <span class="mr-2 flex-1">
@@ -35,27 +30,27 @@
                 {{ $t({ en: 'Import assets from Scratch...', zh: '从 Scratch 项目文件导入素材...' }) }}
               </UIMenuItem>
             </UIMenuGroup>
-            <UIMenuGroup :disabled="project == null">
-              <NavbarSaveProjectAsItem v-if="project != null && !isOwnProject" :state="state" />
+            <UIMenuGroup>
+              <NavbarSaveProjectAsItem v-if="!isOwnProject" />
               <NavbarExportProjectItem :project="project" />
             </UIMenuGroup>
-            <UIMenuGroup :disabled="project == null || !isOnline">
+            <UIMenuGroup :disabled="!isOnline">
               <UIMenuItem v-if="isOwnProject" @click="handlePublishProject">
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <NavbarUnpublishProjectItem
-                v-if="isOwnProject && project?.visibility === Visibility.Public && state != null"
+                v-if="isOwnProject && project.visibility === Visibility.Public"
                 :project="project"
                 :editing="state.editing"
               />
-              <NavbarOpenProjectDetailsItem v-if="project != null" :project="project" />
+              <NavbarOpenProjectDetailsItem :project="project" />
               <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
               </UIMenuItem>
             </UIMenuGroup>
-            <UIMenuGroup v-if="isOwnProject" :disabled="project == null">
+            <UIMenuGroup v-if="isOwnProject">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
                 {{ $t({ en: 'Delete project...', zh: '删除项目...' }) }}
@@ -67,18 +62,18 @@
 
       <NavbarTutorials />
 
-      <EditorHistoryButtons v-if="state != null && !state.codeReadOnly" :history="state.history" />
+      <EditorHistoryButtons v-if="!state.codeReadOnly" />
     </template>
     <template #center>
-      <div v-if="project != null" class="flex items-center justify-center gap-2">
+      <div class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="state?.editing ?? null" />
-        <EditorAutoSaveStateIcon v-if="state != null" :editing="state.editing" />
-        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" :project="project" :state="state" />
+        <EditorProjectDisplayName v-else :project="project" :project-editing="state.editing" />
+        <EditorAutoSaveStateIcon />
+        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" />
       </div>
     </template>
     <template #right>
-      <EditorModeSwitch v-if="state != null" :state="state" />
+      <EditorModeSwitch :state="state" />
       <UIButton
         v-if="isOwnProject"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
@@ -106,7 +101,6 @@ import { selectFile } from '@/utils/file'
 import { isDeveloperMode } from '@/utils/developer-mode'
 import { convertScratchProject, prefetchScratchConverter } from '@/apis/project-conversion'
 import { Visibility } from '@/apis/common'
-import { type GameProject } from '@/models/game/project'
 import { xbpHelpers } from '@/models/common/xbp'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useMessage, UITag } from '@/components/ui'
@@ -123,7 +117,7 @@ import EditorProjectDisplayName from '../../common/navbar/EditorProjectDisplayNa
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
 import EditorHistoryButtons from '../../common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '../../common/navbar/EditorModeSwitch.vue'
-import type { EditorState } from '../editor-state'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import NavbarImportProjectItem from '../../common/navbar/NavbarImportProjectItem.vue'
 import NavbarExportProjectItem from '../../common/navbar/NavbarExportProjectItem.vue'
 import NavbarUnpublishProjectItem from '../../common/navbar/NavbarUnpublishProjectItem.vue'
@@ -135,12 +129,12 @@ import importScratchSvg from './icons/import-scratch.svg'
 import importAssetsScratchSvg from './icons/import-assets-scratch.svg'
 import publishSvg from './icons/publish.svg'
 
-const props = defineProps<{
-  project: GameProject | null
-  state: EditorState | null
+defineProps<{
   title?: string
 }>()
 
+const state = useGameEditorState()
+const { project } = state
 const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
 
 const { isOnline } = useNetwork()
@@ -149,8 +143,8 @@ const router = useRouter()
 const signedIn = useSignedIn()
 const isOwnProject = computed(() => {
   const signedInUsername = signedIn.username
-  if (signedInUsername == null || props.project == null) return false
-  return props.project.owner === signedInUsername
+  if (signedInUsername == null) return false
+  return project.owner === signedInUsername
 })
 
 const m = useMessage()
@@ -158,9 +152,7 @@ const m = useMessage()
 const loadFromScratchModal = useLoadFromScratchModal()
 const handleImportAssetsFromScratch = useMessageHandle(
   async () => {
-    const { state, project } = props
-    if (state == null || project == null) throw new Error('Editor state or project is not available')
-    const added = await loadFromScratchModal(project)
+    const added = await loadFromScratchModal()
     state.selectResource(added[0])
   },
   {
@@ -172,10 +164,6 @@ const handleImportAssetsFromScratch = useMessageHandle(
 const importScratchMessage = { en: 'Import Scratch project file', zh: '导入 Scratch 项目文件' }
 const handleImportFromScratch = useMessageHandle(
   async () => {
-    const { project, state } = props
-    if (project == null) throw new Error('project is not available')
-    if (state == null) throw new Error('Editor state is not available')
-
     // Start downloading WASM while the user picks a file.
     void prefetchScratchConverter()
     const file = await selectFile({ accept: ['sb3', 'sb2'] })
@@ -205,7 +193,7 @@ const handleImportFromScratch = useMessageHandle(
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(props.project!, props.state!.editing), {
+const handlePublishProject = useMessageHandle(() => publishProject(project, state.editing), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
@@ -213,8 +201,6 @@ const handlePublishProject = useMessageHandle(() => publishProject(props.project
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
-    const { project, state } = props
-    if (project == null || state == null) return
     const previousName = project.name
     await modifyProjectName(project, state.editing)
     const renamed = toProjectIdentifier(project.owner, project.name)
@@ -229,7 +215,7 @@ const handleModifyProjectName = useMessageHandle(
 const removeProject = useRemoveProject()
 const handleRemoveProject = useMessageHandle(
   async () => {
-    await removeProject(props.project!.owner!, props.project!.name!, props.project!.displayName)
+    await removeProject(project.owner!, project.name!, project.displayName)
     router.push('/')
   },
   { en: 'Failed to remove project', zh: '删除项目失败' }

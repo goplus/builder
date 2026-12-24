@@ -16,7 +16,7 @@ import {
   RemoveMenuItem,
   DuplicateMenuItem
 } from '@/components/editor/game/common/'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import CornerMenu from '../common/CornerMenu.vue'
 
 const props = withDefaults(
@@ -39,7 +39,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.sprite.defaultCostume?.img)
 const wrapperRef = ref<InstanceType<typeof UIEditorSpriteItem>>()
@@ -59,20 +59,20 @@ function toggleSpriteVisible() {
       zh: `${props.sprite.visible ? '隐藏' : '显示'}精灵 ${name}`
     }
   }
-  editorCtx.state.history.doAction(action, () => props.sprite.setVisible(!props.sprite.visible))
+  editorState.history.doAction(action, () => props.sprite.setVisible(!props.sprite.visible))
 }
 
 const { fn: handleDuplicate } = useMessageHandle(
   async () => {
     const sprite = props.sprite
     const action = { name: { en: `Duplicate sprite ${sprite.name}`, zh: `复制精灵 ${sprite.name}` } }
-    await editorCtx.state.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const newSprite = sprite.clone()
       // Offset the new sprite a bit to avoid being exactly overlapped with the original one
       newSprite.setX(newSprite.x + 10)
       newSprite.setY(newSprite.y - 10)
-      editorCtx.project.addSpriteAfter(newSprite, sprite.id)
-      editorCtx.state.selectSprite(newSprite.id)
+      editorState.project.addSpriteAfter(newSprite, sprite.id)
+      editorState.selectSprite(newSprite.id)
     })
   },
   {
@@ -86,9 +86,9 @@ const handleRemove = useMessageHandle(
     const spriteId = props.sprite.id
     const spriteName = props.sprite.name
     const action = { name: { en: `Remove sprite ${spriteName}`, zh: `删除精灵 ${spriteName}` } }
-    await editorCtx.state.history.doAction(action, () => {
-      void editorCtx.state.genState.cancelSprite(props.sprite)
-      editorCtx.project.removeSprite(spriteId)
+    await editorState.history.doAction(action, () => {
+      void editorState.genState.cancelSprite(props.sprite)
+      editorState.project.removeSprite(spriteId)
     })
   },
   {
@@ -100,7 +100,7 @@ const handleRemove = useMessageHandle(
 const duplicateCostume = useMessageHandle(
   async (costume: Costume) => {
     const action = { name: { en: `Duplicate costume`, zh: `复制造型` } }
-    await editorCtx.state.history.doAction(action, async () => {
+    await editorState.history.doAction(action, async () => {
       const newCostume = costume.clone()
       props.sprite.addCostume(newCostume)
       props.sprite.setDefaultCostume(newCostume.id)
@@ -121,7 +121,7 @@ const { fn: handleRename } = useMessageHandle(() => renameSprite(props.sprite), 
 const duplicateAnimation = useMessageHandle(
   async (animation: Animation) => {
     const action = { name: { en: `Duplicate animation`, zh: `复制动画` } }
-    await editorCtx.state.history.doAction(action, async () => {
+    await editorState.history.doAction(action, async () => {
       const newAnimation = animation.clone()
       props.sprite.addAnimation(newAnimation)
       if (animation.sprite != null) {

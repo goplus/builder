@@ -26,8 +26,7 @@ import {
   UITooltip,
   useForm
 } from '@/components/ui'
-import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
-import { useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
+import { useFeedbackContextCollector } from './index'
 import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
 
 const props = defineProps<{
@@ -43,8 +42,7 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const route = useRoute()
-const editorCtxRef = useEditorCtxRef()
-const codeEditorRef = useCodeEditorRef()
+const collectorRef = useFeedbackContextCollector()
 
 const form = useForm({
   title: [props.draft?.title ?? '', validateTitle],
@@ -85,8 +83,7 @@ const handleSubmit = useMessageHandle(
           source: props.source,
           path: route.fullPath,
           language: i18n.lang.value,
-          editorCtx: editorCtxRef.value ?? null,
-          codeEditor: codeEditorRef.value,
+          editorCtx: collectorRef?.value?.collect() ?? null,
           // Context may use what the rest of the request leaves of the body size limit.
           maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })
         })

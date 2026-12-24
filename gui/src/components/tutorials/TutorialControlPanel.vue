@@ -8,11 +8,12 @@ import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { useCourseWithLessons } from '@/stores/course'
-import { EditingMode } from '@/components/editor/common/editing'
-import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
+import { useOptionalEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+import { EditingMode } from '@/components/editor/common/editing'
 import { getLessonEditorRoute, getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
+
 import { useTutorial, type LessonIdentifier } from './tutorial'
 import TutorialStatusLessonRow from './TutorialStatusLessonRow.vue'
 import { getUnitHeading, resolveCourseUnits } from './units'
@@ -28,7 +29,7 @@ const props = withDefaults(
 const router = useRouter()
 const tutorial = useTutorial()
 const dropdown = useDropdown()
-const editorCtxRef = useEditorCtxRef()
+const editorState = useOptionalEditorState()
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeLesson = computed(() => props.editingLesson ?? tutorial.currentLesson)
@@ -80,7 +81,7 @@ async function confirmLessonAction(
 
 function resetEditorDirtyBeforeLeaving() {
   if (tutorial.currentLesson?.kind !== 'guided') return
-  const editing = editorCtxRef.value?.state.editing
+  const editing = editorState?.editing
   // Edits to an effect-free project opened for a Guided lesson are part of its learning state.
   // Once the learner confirms discarding that state, reset dirty to skip the editor's route-leave confirmation.
   if (editing?.mode === EditingMode.EffectFree) editing.resetDirty()

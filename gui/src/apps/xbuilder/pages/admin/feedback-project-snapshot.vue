@@ -1,14 +1,3 @@
-<script lang="ts">
-import type { ILocalCache } from '@/components/editor/common/editing'
-
-// A Project Snapshot has no owner, so it is edited in EffectFree mode and never cached.
-const noLocalCache: ILocalCache = {
-  load: async () => null,
-  save: async () => {},
-  clear: async () => {}
-}
-</script>
-
 <script setup lang="ts">
 import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
@@ -21,13 +10,15 @@ import { useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
 import { GameProject } from '@/models/game/project'
-import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
 import { useConfirmDialogWithResult } from '@/components/ui'
+import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
+import { noLocalCache } from '@/components/editor/common/editing'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
+import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import GameEditorPageLayout from '@/components/editor/game/GameEditorPageLayout.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import { loadProjectSnapshot, projectSnapshotUrlSchema } from '@/components/feedback/project-snapshot'
 
 const props = defineProps<{
@@ -35,9 +26,10 @@ const props = defineProps<{
   inEditorPath: string | string[]
 }>()
 
-const i18n = useI18n()
-const { t } = i18n
+const { t } = useI18n()
 const confirm = useConfirmDialogWithResult()
+usePrefetchMonaco()
+
 const createEditorState = useCreateGameEditorState(noLocalCache)
 
 usePageTitle({ en: 'Project snapshot', zh: '项目快照' })
@@ -126,11 +118,11 @@ onUnmounted(() => {
     <template #overlay-header>
       <NavbarWrapper />
     </template>
-    <GameEditorPageLayout>
+    <GameEditorPageLayout v-if="state != null" :state="state">
       <template #navbar>
-        <EditorNavbar :project="state?.project ?? null" :state="state" />
+        <EditorNavbar />
       </template>
-      <GameEditor ref="gameEditor" :state="state" />
+      <GameEditor ref="gameEditor" />
     </GameEditorPageLayout>
   </EditorPageQueryOverlay>
 </template>

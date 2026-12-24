@@ -1,8 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { createI18n } from '@/utils/i18n'
+import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { fromBlob } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
 import { Animation, AnimationSoundPlayback } from '@/models/game/animation'
@@ -13,9 +13,9 @@ import { Sprite } from '@/models/game/sprite'
 import { History } from '../../common/history'
 import SpriteContentGenDetail from './SpriteContentGenDetail.vue'
 
-const { extractAudioClip, useEditorCtx } = vi.hoisted(() => ({
+const { extractAudioClip, useGameEditorState } = vi.hoisted(() => ({
   extractAudioClip: vi.fn<(...args: unknown[]) => Promise<Blob | null>>(),
-  useEditorCtx: vi.fn()
+  useGameEditorState: vi.fn()
 }))
 
 vi.mock('@/utils/audio', async (importOriginal) => ({
@@ -32,7 +32,7 @@ vi.mock('@/utils/img-rendering', () => ({
   useRenderableImage: () => [ref(null), ref(false)]
 }))
 
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+vi.mock('../GameEditorStateProvider.vue', () => ({ useGameEditorState }))
 
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
@@ -91,9 +91,10 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
     finish
   }
 
-  useEditorCtx.mockReturnValue({
+  useGameEditorState.mockReturnValue({
     project,
-    state: { history, genState }
+    history,
+    genState
   })
 
   // Wrap in a host component so `@vue/test-utils` does not walk cyclic reactive `gen.parent` via `options.props`.

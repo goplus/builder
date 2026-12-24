@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   setVisible: vi.fn(),
   scrollIntoView: vi.fn(),
   push: vi.fn(),
-  editorCtx: null as any
+  editorState: null as any
 }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ currentRoute: ref({ fullPath: '/editor/test' }), push: mocks.push }),
@@ -44,12 +44,8 @@ vi.mock('./tutorial', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./tutorial')>()),
   useTutorial: () => mocks.tutorial
 }))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
-  useEditorCtxRef: () => ({
-    get value() {
-      return mocks.editorCtx
-    }
-  })
+vi.mock('@/components/editor/common/EditorStateProvider.vue', () => ({
+  useOptionalEditorState: () => mocks.editorState
 }))
 vi.mock('@/components/ui/UIDropdown.vue', () => ({ useDropdown: () => ({ setVisible: mocks.setVisible }) }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (message: { en: string }) => message.en }) }))
@@ -120,7 +116,7 @@ describe('tutorial course dropdown', () => {
       endCurrentLesson: vi.fn(),
       isCurrentLessonInInitialState: vi.fn().mockReturnValue(false)
     })
-    mocks.editorCtx = { state: { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } } }
+    mocks.editorState = { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } }
     mocks.confirm.mockResolvedValue(true)
     mocks.push.mockResolvedValue(undefined)
   })
@@ -243,18 +239,22 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
   })
 
-  it.each(['Exit lesson', 'Back to course'])('%s does not need course metadata to end the lesson', async (action) => {
-    mocks.course.data.value = null
-    mocks.course.isLoading.value = true
-    const wrapper = mountPanel()
-    const button = wrapper.findAll('button').find((button) => button.text() === action)!
-    await button.trigger('click')
-    await flushPromises()
-    expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledExactlyOnceWith()
-    if (action === 'Back to course') {
-      expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/course#lesson-alice/project-b')
+  it.each(['Exit lesson', 'Back to course'])(
+    '%s does not need course metadata or an editor to end the lesson',
+    async (action) => {
+      mocks.editorState = null
+      mocks.course.data.value = null
+      mocks.course.isLoading.value = true
+      const wrapper = mountPanel()
+      const button = wrapper.findAll('button').find((button) => button.text() === action)!
+      await button.trigger('click')
+      await flushPromises()
+      expect(mocks.tutorial.endCurrentLesson).toHaveBeenCalledExactlyOnceWith()
+      if (action === 'Back to course') {
+        expect(mocks.push).toHaveBeenCalledWith('/tutorials/courses/course#lesson-alice/project-b')
+      }
     }
-  })
+  )
 
   it('keeps a course without units as one lesson list', () => {
     mocks.course.data.value.course = { ...mocks.course.data.value.course, units: [] }
@@ -396,7 +396,7 @@ describe('tutorial course dropdown', () => {
       await action.trigger(wrapper)
       await flushPromises()
       expect(mocks.confirm).not.toHaveBeenCalled()
-      expect(mocks.editorCtx.state.editing.resetDirty).not.toHaveBeenCalled()
+      expect(mocks.editorState.editing.resetDirty).not.toHaveBeenCalled()
       action.done()
     }
   )
@@ -411,13 +411,13 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
-    expect(mocks.editorCtx.state.editing.resetDirty).not.toHaveBeenCalled()
+    expect(mocks.editorState.editing.resetDirty).not.toHaveBeenCalled()
 
     mocks.confirm.mockResolvedValue(true)
     await action.trigger(wrapper)
     await flushPromises()
     action.done()
-    expect(mocks.editorCtx.state.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
+    expect(mocks.editorState.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
   })
 
   it('keeps the lesson when leaving for its course page is blocked', async () => {

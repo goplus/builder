@@ -40,9 +40,9 @@
 </template>
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import { SoundsEditorState } from './sounds-editor-state'
 import EditorList from '../../common/EditorList.vue'
 import SoundItem from './SoundItem.vue'
@@ -53,13 +53,13 @@ defineProps<{
   state: SoundsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
-const sounds = computed(() => editorCtx.project.sounds)
+const editorState = useGameEditorState()
+const sounds = computed(() => editorState.project.sounds)
 
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update sound order', zh: '更新声音顺序' } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.moveSound(oldIdx, newIdx))
+    await editorState.history.doAction(action, () => editorState.project.moveSound(oldIdx, newIdx))
   },
   {
     en: 'Failed to update sound order',

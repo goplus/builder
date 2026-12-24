@@ -81,7 +81,7 @@ describe('Lesson Code Editor session', () => {
       return () => null
     })
     const Preview = defineComponent(() => {
-      useProvideCodeEditor(() => previewEditor, { appWide: false })
+      useProvideCodeEditor(() => previewEditor)
       return () => h(Consumer)
     })
     let query!: ReturnType<typeof useLessonCodeEditor>

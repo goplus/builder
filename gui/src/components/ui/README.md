@@ -19,7 +19,7 @@ An **overlay** displays content above the surrounding UI. Choose a component by 
 
 ### Mounting and interaction order
 
-`UIConfigProvider` provides a root element, mounting targets and an [overlay stack](./utils/overlay-stack.ts) per UI root. `UIModalProvider` manages programmatic dialog and drawer instances, promises and events for `useModal()`. Declarative dialogs and drawers can use the targets from `UIConfigProvider` directly. `UIMessageProvider` manages message instances and timers.
+`UIConfigProvider` provides a root element, mounting targets and an [overlay stack](./utils/overlay-stack.ts) per UI root. `UIModalProvider` manages programmatic dialog and drawer instances, promises and events for `useModal()`. Nested `UIModalProvider` instances render programmatic modals in the nearest scope where `useModal()` was called. Unmounting the scope cancels its pending modals and rejects later invocations. All scopes under one root share `useModalEvents()`. Declarative dialogs and drawers can use the targets from `UIConfigProvider` directly. `UIMessageProvider` manages message instances and timers.
 
 | Concern           | How it works                                                                                                                                                                                                                                                                                                |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

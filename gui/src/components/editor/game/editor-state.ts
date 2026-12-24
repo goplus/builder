@@ -15,8 +15,9 @@ import { Animation } from '@/models/game/animation'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
-import { History } from '../common/history'
+import type { IEditorState } from '../common/EditorStateProvider.vue'
+import type { Editing } from '../common/editing'
+import type { History } from '../common/history'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -38,7 +39,7 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class EditorState extends Disposable {
+export class GameEditorState extends Disposable implements IEditorState {
   constructor(
     readonly project: GameProject,
     readonly editing: Editing,
@@ -355,18 +356,5 @@ export class EditorState extends Disposable {
         { immediate: true }
       )
     )
-  }
-}
-
-export function useCreateGameEditorState(localCache?: ILocalCache) {
-  const createEditing = useCreateEditing(localCache)
-  return (
-    project: GameProject,
-    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
-  ) => {
-    const editing = createEditing(project)
-    const state = new EditorState(project, editing, history, genState)
-    state.addDisposable(editing)
-    return state
   }
 }

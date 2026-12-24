@@ -2,26 +2,23 @@
 import { debounce } from 'lodash'
 
 import type { GameProject } from '@/models/game/project'
-
-import { UINumberInput } from '@/components/ui'
 import { defaultMapSize } from '@/models/game/stage'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { UINumberInput } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useEditorState()
 
 const handleWidthChange = debounce((v: number | null) => {
   const action = { name: { en: `Configure map width`, zh: `修改地图宽度` } }
-  editorCtx.state.history.doAction(action, () => props.project.stage.setMapWidth(v != null ? v : defaultMapSize.width))
+  editorState.history.doAction(action, () => props.project.stage.setMapWidth(v != null ? v : defaultMapSize.width))
 }, 300)
 const handleHeightChange = debounce((v: number | null) => {
   const action = { name: { en: `Configure map height`, zh: `修改地图高度` } }
-  editorCtx.state.history.doAction(action, () =>
-    props.project.stage.setMapHeight(v != null ? v : defaultMapSize.height)
-  )
+  editorState.history.doAction(action, () => props.project.stage.setMapHeight(v != null ? v : defaultMapSize.height))
 }, 300)
 </script>
 

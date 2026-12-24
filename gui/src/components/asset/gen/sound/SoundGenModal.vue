@@ -2,15 +2,14 @@
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useWatchResult } from '@/utils/utils'
-import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { initSoundGen } from '../modal'
 import SoundGenComp from './SoundGen.vue'
 
-const props = defineProps<{
+defineProps<{
   visible: boolean
-  project: GameProject
 }>()
 
 const emit = defineEmits<{
@@ -21,8 +20,9 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const confirm = useConfirmDialog()
 
+const editorState = useGameEditorState()
 const gen = useWatchResult(
-  () => props.project,
+  () => editorState.project,
   (_, onCleanup) => initSoundGen(onCleanup)
 )
 
@@ -61,7 +61,6 @@ const handleModalClose = useMessageHandle(
       v-if="gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
-      :project="project"
       library-search-enabled
       @resolved="emit('resolved', $event)"
     />

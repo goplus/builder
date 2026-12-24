@@ -6,9 +6,8 @@ import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import type { UniversalUrl } from '@/apis/common'
 import { fullName, type GameProject } from '@/models/game/project'
-import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
-import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/editor/game/spx-code-editor'
+import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/xgo-code-editor'
 import { projectSnapshotUrlSchema, saveProjectSnapshot } from './project-snapshot'
 
 const feedbackSourceSchema = z.enum(['profileMenu', 'copilotReply', 'copilotQuotaExceeded'])
@@ -132,21 +131,25 @@ function getRuntimeOutputsContext(outputs: readonly RuntimeOutput[]): RuntimeOut
   }))
 }
 
+export interface FeedbackEditorContext {
+  project: GameProject
+  outputs: readonly RuntimeOutput[]
+  codeEditor: CodeEditor | null
+}
+
 export async function captureFeedbackContext({
   source,
   path,
   language,
   editorCtx,
-  codeEditor,
   maxSize
 }: {
   source: FeedbackSource
   /** Full path of the current page */
   path: string
   language: Lang
-  /** Context of the editor, null when Feedback is opened outside of the editor */
-  editorCtx: EditorCtx | null
-  codeEditor: CodeEditor | null
+  /** Editor information to include in feedback, or null if unavailable. */
+  editorCtx: FeedbackEditorContext | null
   /** Maximum size of the JSON-encoded Context in bytes */
   maxSize: number
 }): Promise<FeedbackContext> {
@@ -158,12 +161,12 @@ export async function captureFeedbackContext({
   const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project) : null
   if (editorCtx != null) {
     context.project = getProjectContext(editorCtx.project)
-    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.state.runtime.outputSnapshot)
+    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.outputs)
     if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
   }
-  if (codeEditor != null) {
+  if (editorCtx?.codeEditor != null) {
     try {
-      const diagnostics = await getDiagnosticsContext(codeEditor)
+      const diagnostics = await getDiagnosticsContext(editorCtx.codeEditor)
       if (diagnostics.length > 0) context.diagnostics = diagnostics
     } catch (e) {
       // Diagnostics are optional, Feedback can still be submitted without them.

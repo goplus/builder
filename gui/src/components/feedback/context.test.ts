@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
-import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
 import { DiagnosticSeverity, type CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { captureFeedbackContext } from './context'
@@ -18,13 +17,12 @@ function makeProject({ saved = true } = {}) {
   return project
 }
 
-function makeEditorCtx(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
+function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
   return {
     project,
-    state: {
-      runtime: { outputSnapshot: outputs }
-    }
-  } as unknown as EditorCtx
+    outputs,
+    codeEditor: null
+  }
 }
 
 function makeCodeEditor(diagnosticWorkspace: () => Promise<unknown>) {
@@ -44,7 +42,6 @@ describe('captureFeedbackContext', () => {
       path: '/explore?tab=hot',
       language: 'zh',
       editorCtx: null,
-      codeEditor: null,
       maxSize: Infinity
     })
     expect(context).toEqual({
@@ -89,8 +86,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: Infinity
     })
 
@@ -124,8 +120,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor',
       language: 'en',
-      editorCtx: makeEditorCtx([], { saved: false }),
-      codeEditor: null,
+      editorCtx: makeEditorContext([], { saved: false }),
       maxSize: Infinity
     })
 
@@ -139,8 +134,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(), codeEditor },
       maxSize: Infinity
     })
 
@@ -161,8 +155,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: 512
     })
 
@@ -190,8 +183,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx([], { project }),
-      codeEditor: null,
+      editorCtx: makeEditorContext([], { project }),
       maxSize: Infinity
     })
     unlock()
@@ -207,8 +199,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(),
-      codeEditor: null,
+      editorCtx: makeEditorContext(),
       maxSize: Infinity
     })
 
@@ -237,8 +228,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
-      codeEditor,
+      editorCtx: { ...makeEditorContext(outputs), codeEditor },
       maxSize: Infinity
     })
 

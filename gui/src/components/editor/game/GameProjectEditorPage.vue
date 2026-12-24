@@ -1,13 +1,9 @@
 <template>
-  <GameEditorPageLayout>
+  <GameEditorPageLayout v-if="state != null" :state="state">
     <template #navbar>
-      <EditorNavbar
-        :project="state?.project ?? null"
-        :state="state"
-        @project-renamed="emit('projectRenamed', $event)"
-      />
+      <EditorNavbar @project-renamed="emit('projectRenamed', $event)" />
     </template>
-    <GameEditor ref="gameEditor" :state="state" />
+    <GameEditor ref="gameEditor" />
   </GameEditorPageLayout>
 </template>
 
@@ -20,12 +16,14 @@ import { untilNotNull, usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GameProject } from '@/models/game/project'
+import { useRegisterFeedbackContextCollector } from '@/components/feedback'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
+import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { usePublishProject } from '@/components/project/game'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
-import { useCreateGameEditorState } from './editor-state'
 
 const props = defineProps<{
   projectData: ProjectSerialized<Metadata>
@@ -37,6 +35,8 @@ const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
 
 const router = useRouter()
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
+
+usePrefetchMonaco()
 
 const createEditorState = useCreateGameEditorState()
 const stateQueryRet = useQueryV2({
@@ -69,6 +69,17 @@ usePageTitle(() => {
 
 const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
 const gameEditorQuery = followQuery(() => gameEditor.value?.initQuery)
+useRegisterFeedbackContextCollector({
+  collect() {
+    const editor = state.value
+    if (editor == null) return null
+    return {
+      project: editor.project,
+      outputs: editor.runtime.outputSnapshot,
+      codeEditor: gameEditorQuery.data.value
+    }
+  }
+})
 const initQuery = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([

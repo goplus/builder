@@ -8,7 +8,9 @@ import { updateProject, Visibility, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
-import { Editing } from '@/components/editor/common/editing'
+import EditorStateProvider from '../EditorStateProvider.vue'
+import { History } from '../history'
+import { Editing } from '../editing'
 
 vi.mock('@/models/common/hash', async (original) => ({
   ...(await original<typeof import('@/models/common/hash')>()),
@@ -41,7 +43,8 @@ function setup() {
         )
         editing.disposeOnSignal(project.getSignal())
         editing.startEditing()
-        return () => h(EditorAutoSaveStateIcon, { editing })
+        const state = { project, editing, history: new History(project) }
+        return () => h(EditorStateProvider, { state }, () => h(EditorAutoSaveStateIcon))
       }
     }),
     {

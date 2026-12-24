@@ -15,7 +15,7 @@
         <v-rect :config="konvaStageBackgroundRectConfig"></v-rect>
         <v-rect v-if="konvaBackdropRectConfig" :config="konvaBackdropRectConfig"></v-rect>
         <DecoratorNode
-          v-for="(decorator, idx) in editorCtx.project.tilemap?.decorators ?? []"
+          v-for="(decorator, idx) in editorState.project.tilemap?.decorators ?? []"
           :key="idx"
           :decorator="decorator"
           :map-size="mapSize"
@@ -25,7 +25,7 @@
             v-for="localConfig in visibleSpriteLocalConfigs"
             :key="localConfig.id"
             :local-config="localConfig"
-            :selected="editorCtx.state.selectedSprite?.id === localConfig.id"
+            :selected="editorState.selectedSprite?.id === localConfig.id"
             :map-size="mapSize"
             :node-ready-map="nodeReadyMap"
             :simple-mode="simpleMode"
@@ -68,7 +68,7 @@
         <NodeTransformer
           ref="nodeTransformerRef"
           :node-ready-map="nodeReadyMap"
-          :target="editorCtx.state.selectedSprite ?? editorCtx.state.selectedWidget"
+          :target="editorState.selectedSprite ?? editorState.selectedWidget"
         />
       </v-layer>
       <StageRuler
@@ -88,12 +88,12 @@
         <SpriteQuickConfig
           v-if="localConfigRef instanceof SpriteLocalConfig"
           :local-config="localConfigRef"
-          :project="editorCtx.project"
+          :project="editorState.project"
         />
         <WidgetQuickConfig
           v-else-if="localConfigRef instanceof WidgetLocalConfig"
           :local-config="localConfigRef"
-          :project="editorCtx.project"
+          :project="editorState.project"
         />
       </QuickConfigWrapper>
     </div>
@@ -112,8 +112,6 @@ import type { StageConfig } from 'konva/lib/Stage'
 import type { LayerConfig } from 'konva/lib/Layer'
 import type { RectConfig } from 'konva/lib/shapes/Rect'
 
-import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { UILoading } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { useContentSize } from '@/utils/dom'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
@@ -121,7 +119,9 @@ import { untilTaskScheduled, until, untilNotNull } from '@/utils/utils'
 import { getCleanupSignal } from '@/utils/disposable'
 import { fromBlob } from '@/models/common/file'
 import { MapMode } from '@/models/game/stage'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import stageBgUrl from '@/assets/images/stage-bg.svg'
+import { UILoading } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { useCodeEditor } from '@/components/editor/game/spx-code-editor'
 import NodeTransformer from '@/components/editor/game/common/viewer/NodeTransformer.vue'
 import { getNodeId, toMapPosition } from '@/components/editor/game/common/viewer/common'
@@ -132,12 +132,13 @@ import SpriteQuickConfig from '@/components/editor/game/common/viewer/quick-conf
 import WidgetQuickConfig from '@/components/editor/game/common/viewer/quick-config/WidgetQuickConfig.vue'
 import DecoratorNode from '@/components/editor/game/common/viewer/DecoratorNode.vue'
 import PositionIndicator from '@/components/editor/game/common/viewer/PositionIndicator.vue'
-import WidgetNode from './widgets/WidgetNode.vue'
 import QuickConfigWrapper, {
   type ConfigType
 } from '@/components/editor/game/common/viewer/quick-config/QuickConfigWrapper.vue'
 import { SpriteLocalConfig, WidgetLocalConfig } from '@/components/editor/game/common/viewer/quick-config/utils'
 import type { TransformOp } from '@/components/editor/game/common/viewer/custom-transformer'
+
+import WidgetNode from './widgets/WidgetNode.vue'
 import StageRuler from './ruler/StageRuler.vue'
 import { rulerCursors } from './ruler/ruler-cursor'
 
@@ -152,7 +153,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const codeEditor = useCodeEditor()
 const container = ref<HTMLDivElement | null>(null)
 const containerSizeRef = useContentSize(container)
@@ -173,8 +174,8 @@ const stageRef = ref<{
 const mapRef = ref<{
   getNode(): Konva.Layer
 }>()
-const viewportSize = computed(() => editorCtx.project.viewportSize)
-const mapSize = computed(() => editorCtx.project.stage.getMapSize())
+const viewportSize = computed(() => editorState.project.viewportSize)
+const mapSize = computed(() => editorState.project.stage.getMapSize())
 const nodeTransformerRef = ref<InstanceType<typeof NodeTransformer>>()
 const mapOverlaysRef = ref<KonvaNodeInstance<Konva.Group>>()
 // Target bounds use map-layer coordinates (origin at the top left, Y down).
@@ -246,7 +247,7 @@ const rulerCursor = computed(() => {
   return rulerCursorOutlined.value ? rulerCursors.normalOutlined : rulerCursors.normal
 })
 const rulerSnapTargets = computed(() =>
-  editorCtx.project.sprites.map((sprite) => ({
+  editorState.project.sprites.map((sprite) => ({
     ...toMapPosition(sprite, mapSize.value),
     heading: sprite.heading
   }))
@@ -305,13 +306,13 @@ watch(
   // After undo/redo, every sprite instance is replaced, so reference equality always changes.
   // Watch by id instead, and skip the handler when the same sprite is still selected,
   // to avoid spurious camera-follow history entries on undo/redo.
-  () => editorCtx.state.selectedSprite?.id,
+  () => editorState.selectedSprite?.id,
   async (selectedSpriteId, _, onCleanup) => {
-    const project = editorCtx.project
+    const project = editorState.project
     if (!project.isCameraEnabled) return
 
     await untilTaskScheduled('user-visible', getCleanupSignal(onCleanup))
-    const selectedSprite = editorCtx.state.selectedSprite
+    const selectedSprite = editorState.selectedSprite
     // Center map to selected sprite if it's out of viewport
     if (selectedSprite != null && !inViewport(selectedSprite)) {
       const mapPosForSprite = {
@@ -323,7 +324,7 @@ watch(
 
     // Set camera follow sprite
     if (project.cameraFollowSprite?.id !== selectedSpriteId) {
-      editorCtx.state.history.doAction({ name: { en: 'Set camera follow', zh: '设置相机跟随' } }, () =>
+      editorState.history.doAction({ name: { en: 'Set camera follow', zh: '设置相机跟随' } }, () =>
         project.setCameraFollowSprite(selectedSpriteId ?? null)
       )
     }
@@ -354,7 +355,7 @@ function handleMapDragEnd(e: KonvaEventObject<MouseEvent>) {
 }
 
 const backdropImg = ref<HTMLImageElement | null>(null)
-const [backdropSrc, backdropSrcLoading] = useRenderableImageUrl(() => editorCtx.project.stage.defaultBackdrop?.img)
+const [backdropSrc, backdropSrcLoading] = useRenderableImageUrl(() => editorState.project.stage.defaultBackdrop?.img)
 watchEffect(() => {
   if (backdropSrc.value == null) return
   const img = new Image()
@@ -378,7 +379,7 @@ const konvaBackdropRectConfig = computed(() => {
     return null
   }
 
-  const backdrop = editorCtx.project.stage.defaultBackdrop
+  const backdrop = editorState.project.stage.defaultBackdrop
   if (backdrop == null) {
     return null
   }
@@ -391,7 +392,7 @@ const konvaBackdropRectConfig = computed(() => {
     return null
   }
 
-  if (editorCtx.project.stage.mapMode === MapMode.fillRatio) {
+  if (editorState.project.stage.mapMode === MapMode.fillRatio) {
     const scaleX = stageWidth / imageWidth
     const scaleY = stageHeight / imageHeight
     const scale = Math.max(scaleX, scaleY) // Use max to cover the entire stage
@@ -411,7 +412,7 @@ const konvaBackdropRectConfig = computed(() => {
       fillPatternScaleX: scale,
       fillPatternScaleY: scale
     }
-  } else if (editorCtx.project.stage.mapMode === MapMode.repeat) {
+  } else if (editorState.project.stage.mapMode === MapMode.repeat) {
     const patternScale = 1 / backdrop.bitmapResolution
     return {
       fillPatternImage: backdropImg.value,
@@ -423,7 +424,7 @@ const konvaBackdropRectConfig = computed(() => {
       fillPatternScaleX: patternScale,
       fillPatternScaleY: patternScale
     }
-  } else if (editorCtx.project.stage.mapMode === MapMode.actualSize) {
+  } else if (editorState.project.stage.mapMode === MapMode.actualSize) {
     const patternScale = 1 / backdrop.bitmapResolution
     return {
       fillPatternImage: backdropImg.value,
@@ -436,31 +437,31 @@ const konvaBackdropRectConfig = computed(() => {
       fillPatternScaleY: patternScale
     }
   }
-  console.warn('Unsupported map mode:', editorCtx.project.stage.mapMode)
+  console.warn('Unsupported map mode:', editorState.project.stage.mapMode)
   return null
 })
 
 const loading = computed(() => {
-  const backdropExists = editorCtx.project.stage.defaultBackdrop != null
+  const backdropExists = editorState.project.stage.defaultBackdrop != null
   if (backdropExists && (backdropSrcLoading.value || !backdropImg.value)) return true
-  if (editorCtx.project.sprites.some((s) => !nodeReadyMap.get(getNodeId(s)))) return true
-  if (editorCtx.project.stage.widgets.some((w) => !nodeReadyMap.get(getNodeId(w)))) return true
+  if (editorState.project.sprites.some((s) => !nodeReadyMap.get(getNodeId(s)))) return true
+  if (editorState.project.stage.widgets.some((w) => !nodeReadyMap.get(getNodeId(w)))) return true
   return false
 })
 
 const visibleSpriteLocalConfigs = computed(() => {
-  const { zorder, sprites } = editorCtx.project
+  const { zorder, sprites } = editorState.project
   return zorder
     .map((id) => sprites.find((s) => s.id === id))
     .filter(Boolean)
-    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.state.history)) as SpriteLocalConfig[]
+    .map((sprite) => new SpriteLocalConfig(sprite!, editorState.history)) as SpriteLocalConfig[]
 })
 
 const handleSpriteNameClick = useMessageHandle(
   (spriteName: string) => {
     const ui = codeEditor.getAttachedUI()
     if (ui == null) return
-    return editorCtx.state.history.doAction({ name: { en: 'Insert code', zh: '插入代码' } }, () =>
+    return editorState.history.doAction({ name: { en: 'Insert code', zh: '插入代码' } }, () =>
       ui.insertInlineText(spriteName)
     )
   },
@@ -468,11 +469,11 @@ const handleSpriteNameClick = useMessageHandle(
 ).fn
 
 const visibleWidgetLocalConfigs = computed(() => {
-  const { widgetsZorder, widgets } = editorCtx.project.stage
+  const { widgetsZorder, widgets } = editorState.project.stage
   return widgetsZorder
     .map((id) => widgets.find((w) => w.id === id))
     .filter(Boolean)
-    .map((widget) => new WidgetLocalConfig(widget!, editorCtx.state.history)) as WidgetLocalConfig[]
+    .map((widget) => new WidgetLocalConfig(widget!, editorState.history)) as WidgetLocalConfig[]
 })
 
 let cameraEdgeScrollCheckTimer: ReturnType<typeof setInterval> | null = null
@@ -530,9 +531,9 @@ const handleSpriteDragMove = throttle(
 
 // quick config
 const localConfigRef = computed(() => {
-  const sprite = editorCtx.state.selectedSprite
+  const sprite = editorState.selectedSprite
   if (sprite != null) return visibleSpriteLocalConfigs.value.find(({ id }) => id === sprite.id) ?? null
-  const widget = editorCtx.state.selectedWidget
+  const widget = editorState.selectedWidget
   if (widget != null) return visibleWidgetLocalConfigs.value.find(({ id }) => id === widget.id) ?? null
   return null
 })
@@ -557,7 +558,7 @@ function handleSpriteDragEnd() {
 }
 
 function handleSpriteSelected(localConfig: SpriteLocalConfig) {
-  editorCtx.state.selectSprite(localConfig.id)
+  editorState.selectSprite(localConfig.id)
 }
 
 function handleWheel(e: KonvaEventObject<WheelEvent>) {
@@ -614,7 +615,7 @@ async function takeScreenshot(name: string, signal?: AbortSignal) {
 
 watchEffect((onCleanup) => {
   if (!canTakeScreenshot.value) return
-  const unbind = editorCtx.project.bindScreenshotTaker(takeScreenshot)
+  const unbind = editorState.project.bindScreenshotTaker(takeScreenshot)
   onCleanup(unbind)
 })
 </script>

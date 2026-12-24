@@ -31,11 +31,11 @@ import { useSlotText } from '@/utils/vnode'
 import { useMessageHandle, ActionException } from '@/utils/exception'
 import { useCopilot } from '@/components/copilot/context'
 import CodeView from '@/components/common/CodeView.vue'
-import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
-import { CodeLink, getTextDocumentId, type Range, useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
 import BlockWrapper from '@/components/copilot/markdown-elements/common/BlockWrapper.vue'
 import BlockFooter from '@/components/copilot/markdown-elements/common/BlockFooter.vue'
 import BlockActionBtn from '@/components/copilot/markdown-elements/common/BlockActionBtn.vue'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
+import { CodeLink, getTextDocumentId, type Range, useCodeEditor } from '../spx-code-editor'
 
 const props = defineProps<{
   /** Code file path, e.g., `NiuXiaoQi.spx` */
@@ -46,8 +46,8 @@ const props = defineProps<{
   removeLineCount?: string
 }>()
 
-const editorCtxRef = useEditorCtxRef()
-const codeEditorRef = useCodeEditorRef()
+const editorState = useGameEditorState()
+const codeEditor = useCodeEditor()
 const copilot = useCopilot()
 const codeHelperEnabled = computed(() => copilot.currentSession?.topic.codeHelperEnabled !== false)
 
@@ -61,8 +61,6 @@ const codeToAdd = computed(() => {
 })
 
 const target = computed(() => {
-  const codeEditor = codeEditorRef.value
-  if (codeEditor == null) return null
   const textDocument = codeEditor.getTextDocument(getTextDocumentId(props.file))
   if (textDocument == null) return null
   const startLine = parseInt(props.line, 10)
@@ -87,16 +85,17 @@ const codeToDelete = (() => {
 const handleApply = useMessageHandle(
   async () => {
     if (target.value == null) throw new Error('Target is not available')
-    const editorCtx = editorCtxRef.value
-    if (editorCtx == null) throw new Error('Editor context is not available')
     const { textDocument, range } = target.value
-    if (textDocument.getValueInRange(range) !== codeToDelete)
-      throw new ActionException(null, {
-        en: 'The original code has changed',
-        zh: '原代码已被更改'
-      })
-    await editorCtx.state.history.doAction({ name: { en: 'Apply code change', zh: '应用代码更改' } }, () =>
-      textDocument.pushEdits([{ range, newText: codeToAdd.value }])
+    await editorState.history.doAction(
+      { name: { en: 'Apply code change', zh: '应用代码更改' } },
+      () => textDocument.pushEdits([{ range, newText: codeToAdd.value }]),
+      () => {
+        if (textDocument.getValueInRange(range) !== codeToDelete)
+          throw new ActionException(null, {
+            en: 'The original code has changed',
+            zh: '原代码已被更改'
+          })
+      }
     )
   },
   { en: 'Failed to apply code change', zh: '应用代码更改失败' }
@@ -117,7 +116,7 @@ const handleApply = useMessageHandle(
         </div>
       </div>
       <BlockFooter>
-        <BlockActionBtn v-if="codeHelperEnabled" icon="apply" @click="handleApply">
+        <BlockActionBtn v-if="codeHelperEnabled && !editorState.codeReadOnly" icon="apply" @click="handleApply">
           {{ $t({ en: 'Apply', zh: '应用' }) }}
         </BlockActionBtn>
       </BlockFooter>

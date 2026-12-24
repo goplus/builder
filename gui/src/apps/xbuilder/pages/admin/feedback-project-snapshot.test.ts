@@ -6,7 +6,8 @@ import * as feedbackAdminApis from '@/apis/admin/feedback'
 import * as projectApis from '@/apis/project'
 import { localHelpers } from '@/models/common/local'
 import { UIError } from '@/components/ui'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import { XGoLSPClient } from '@/components/xgo-code-editor'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
 const snapshotUrl = 'kodo://test/files/project-snapshot.json'
 const snapshotWebUrl = 'https://assets.test/files/project-snapshot.json'
@@ -46,7 +47,7 @@ describe('admin feedback project snapshot', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true), { timeout: 4000 })
 
     expect(feedbackAdminApis.getFeedback).toHaveBeenCalledWith('1')
-    const project = wrapper.getComponent(EditorContextProvider).props('project')
+    const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
     expect(project.stage.code).toBe(snapshotCode)
     expect(project.displayName).toBe('Project snapshot')
 
@@ -70,17 +71,18 @@ describe('admin feedback project snapshot', () => {
     await signIn({ canManageFeedback: true })
     mockFeedbackWithSnapshot(snapshotUrl)
     mockSnapshotDownload()
-    const monaco = await import('@/components/xgo-code-editor/monaco')
-    const load = vi.spyOn(monaco, 'loadMonaco').mockRejectedValueOnce(new Error('Monaco unavailable'))
+    const init = vi.spyOn(XGoLSPClient.prototype, 'init').mockImplementationOnce(() => {
+      throw new Error('Initialization failed')
+    })
     const { wrapper } = await mountPages('/admin/feedback/1/project-snapshot')
-    await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load code editor'))
+    await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to initialize code editor'))
     const placeholder = wrapper.findAll('nav').find((nav) => nav.element.closest('[inert]') == null)!
     expect(placeholder.find('a[href="/"]').exists()).toBe(true)
     expect(wrapper.get('nav:has(+ main)').element.closest('[inert]')).not.toBeNull()
     await wrapper.getComponent(UIError).get('button').trigger('click')
     await vi.waitFor(() => expect(wrapper.get('nav:has(+ main)').element.closest('[inert]')).toBeNull())
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true))
-    expect(load).toHaveBeenCalledTimes(2)
+    expect(init).toHaveBeenCalledTimes(2)
     expect(feedbackAdminApis.getFeedback).toHaveBeenCalledOnce()
   })
 

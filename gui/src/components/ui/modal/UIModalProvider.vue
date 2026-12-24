@@ -16,7 +16,7 @@
  * UIModalProvider manages programmatic dialogs and drawers, including their
  * promises, delayed removal and events. Both use the shared overlay container.
  */
-import { type InjectionKey, inject, provide, shallowReactive, nextTick, onUnmounted, type Component } from 'vue'
+import { type InjectionKey, inject, provide, shallowReactive, nextTick, onBeforeUnmount, type Component } from 'vue'
 import type { ComponentDefinition, EmitsForComponent, PropsForComponent, Prettify } from '@/utils/types'
 import { Cancelled } from '@/utils/exception'
 import Emitter from '@/utils/emitter'
@@ -98,10 +98,14 @@ export function useModalEvents(): ModalEvents {
 
 <script setup lang="ts">
 const currentModals = shallowReactive<ModalInfo[]>([])
-const emitter: ModalEvents = new Emitter()
+// Scopes own their modal instances, but observers see events from the entire tree.
+const parent = inject(modalContextInjectKey, null)
+const emitter: ModalEvents = parent?.events ?? new Emitter()
+let disposed = false
 let nextModalId = 1
 
 async function add({ component, props, handlers }: ModalInput, options?: ModalOptions) {
+  if (disposed) return handlers.reject(new Cancelled('Modal provider unmounted'))
   const signal = options?.signal
   const id = nextModalId
   nextModalId += 1
@@ -157,7 +161,8 @@ function handleResolved(id: number, resolved?: unknown) {
   if (remove(id, (m) => m.handlers.resolve(resolved))) emitter.emit('resolved')
 }
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  disposed = true
   for (const modal of currentModals) handleCancelled(modal.id, 'Modal provider unmounted')
 })
 

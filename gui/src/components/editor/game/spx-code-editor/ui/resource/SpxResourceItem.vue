@@ -7,7 +7,7 @@ import { Costume } from '@/models/game/costume'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 import { isWidget } from '@/models/game/widget'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import AnimationItem from '@/components/editor/game/sprite/AnimationItem.vue'
 import CostumeItem from '@/components/editor/game/sprite/CostumeItem.vue'
 import SoundItem from '@/components/editor/game/stage/sound/SoundItem.vue'
@@ -29,8 +29,8 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useEditorCtx()
-const model = computed(() => getResourceModel(editorCtx.project, props.resource))
+const editorState = useGameEditorState()
+const model = computed(() => getResourceModel(editorState.project, props.resource))
 const name = computed(() => {
   try {
     return getResourceNameWithType(props.resource.uri).name

@@ -1,11 +1,43 @@
-import { defineAsyncComponent } from 'vue'
+import {
+  defineAsyncComponent,
+  provide,
+  inject,
+  shallowRef,
+  onScopeDispose,
+  type InjectionKey,
+  type ShallowRef
+} from 'vue'
 import { useModal } from '@/components/ui'
-import type { FeedbackSource } from './context'
+import type { FeedbackEditorContext, FeedbackSource } from './context'
 import type { FeedbackDraft } from './FeedbackModal.vue'
 
 const loadFeedbackModal = () => import('./FeedbackModal.vue')
 // Load on demand: Copilot in the initial bundle opens it, and it depends on the editor modules
 const FeedbackModal = defineAsyncComponent(loadFeedbackModal)
+
+export interface FeedbackContextCollector {
+  collect(): FeedbackEditorContext | null
+}
+
+const key: InjectionKey<ShallowRef<FeedbackContextCollector | null>> = Symbol('feedback')
+
+export function provideFeedback() {
+  provide(key, shallowRef<FeedbackContextCollector | null>(null))
+}
+
+/** Registers the editor context collector for feedback until the calling scope is disposed. */
+export function useRegisterFeedbackContextCollector(collector: FeedbackContextCollector) {
+  const collectorRef = useFeedbackContextCollector()
+  if (collectorRef == null) return
+  collectorRef.value = collector
+  onScopeDispose(() => {
+    if (collectorRef.value === collector) collectorRef.value = null
+  })
+}
+
+export function useFeedbackContextCollector() {
+  return inject(key, null)
+}
 
 export function useSendFeedback() {
   const invokeFeedbackModal = useModal(FeedbackModal)

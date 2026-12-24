@@ -1,29 +1,25 @@
 <script setup lang="ts">
-import { nextTick, shallowRef } from 'vue'
+import { shallowRef } from 'vue'
+import { useI18n } from '@/utils/i18n'
 import { composeQuery, useQueryV2 } from '@/utils/query'
 import { untilNotNull } from '@/utils/utils'
 import { useCopilot } from '@/components/copilot/context'
-import { type Monaco, CodeEditor, DocumentBase, XGoLSPClient, useProvideCodeEditor } from '@/components/xgo-code-editor'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { CodeEditor, DocumentBase, XGoLSPClient, loadMonaco, useProvideCodeEditor } from '@/components/xgo-code-editor'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import * as spxDefinitionsByName from './document-base'
 import './document-base/helpers'
 import { keys as spxKeyDefinitions } from './document-base/key'
 import { SpxCodeEditorProject } from './spx-project'
 import CodeEditorInitializer from './CodeEditorInitializer.vue'
 
-const props = defineProps<{
-  monaco: Monaco
-}>()
-
+const i18n = useI18n()
 const copilot = useCopilot()
-const editorCtx = useEditorCtx()
+const state = useGameEditorState()
 
 const codeEditorQuery = useQueryV2({
-  queryFn: async ({ signal }) => {
-    const monaco = props.monaco
-    const state = editorCtx.state
-    // Defer construction until after the query has tracked its inputs.
-    await nextTick()
+  queryFn: async ({ reporter, signal }) => {
+    reporter.startAutoReport(1000, { signal })
+    const monaco = await loadMonaco(i18n.lang.value)
     signal.throwIfAborted()
 
     initializedEditor.value = null

@@ -1,25 +1,22 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UITooltip } from '@/components/ui'
-import { EditingMode, SavingState, type Editing } from '../editing'
 import { Exception } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
+import { UITooltip } from '@/components/ui'
+import { EditingMode, SavingState } from '../editing'
+import { useEditorState } from '../EditorStateProvider.vue'
 import offlineSvg from '../../game/navbar/icons/offline.svg?raw'
 import savingSvg from '../../game/navbar/icons/saving.svg?raw'
 import failedToSaveSvg from '../../game/navbar/icons/failed-to-save.svg?raw'
 import cloudCheckSvg from '../../game/navbar/icons/cloud-check.svg?raw'
 
-const props = defineProps<{
-  editing: Editing | null
-}>()
+const { editing } = useEditorState()
 
 const i18n = useI18n()
 const { isOnline } = useNetwork()
 
 const icon = computed(() => {
-  const editing = props.editing
-  if (editing == null) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
   switch (editing.mode) {
     case EditingMode.EffectFree:
       return null
