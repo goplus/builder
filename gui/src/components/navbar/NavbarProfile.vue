@@ -4,8 +4,9 @@ import { useRouter } from 'vue-router'
 import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
+import { getCourseManagementRoute, getUserPageRoute, homePageName } from '@/apps/xbuilder/router'
 import { AssetType } from '@/apis/asset'
+import { openHomeSignInPreview } from '@/components/community/home/sign-in-preview'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UIDropdown, UIMenu, UIMenuGroup, UIMenuItem, UITooltip } from '@/components/ui'
 import { useAssetLibraryManagement } from '@/components/asset'
@@ -23,6 +24,12 @@ const langContent = computed(() => (i18n.lang.value === 'en' ? enSvg : zhSvg))
 const { fn: toggleLang, isLoading: isSavingLanguage } = useMessageHandle(() =>
   signedIn.setPreferredLanguage(i18n.lang.value === 'en' ? 'zh' : 'en')
 )
+
+function handleSignIn() {
+  if (import.meta.env.PLATFORM_PREVIEW && router.currentRoute.value.name === homePageName)
+    return openHomeSignInPreview()
+  signedIn.signIn()
+}
 
 function handleUserPage() {
   const username = signedIn.username
@@ -60,7 +67,7 @@ async function handleSignOut() {
       v-radar="{ name: 'sign-in-button', desc: 'Click to sign in' }"
       type="secondary"
       :disabled="!isOnline"
-      @click="signedIn.signIn()"
+      @click="handleSignIn"
       >{{ $t({ en: 'Sign in', zh: '登录' }) }}</UIButton
     >
   </div>
