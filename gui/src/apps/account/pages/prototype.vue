@@ -294,11 +294,11 @@ function setLayout(environment: Environment) {
           @click="flowchartVisible = true"
           >流程图</UIButton
         ><UIButton
-          v-radar="{ name: 'demo-only-button', label: '纯 Demo', desc: '隐藏页面说明，按屏幕尺寸体验交互 Demo' }"
+          v-radar="{ name: 'demo-only-button', label: '手机预览Demo', desc: '隐藏页面说明，按屏幕尺寸体验交互 Demo' }"
           type="white"
           size="small"
           @click="setDemoOnly(true)"
-          >纯 Demo</UIButton
+          >手机预览Demo</UIButton
         ><UIButton
           v-radar="{ name: 'restart-demo', label: '重新开始', desc: '重新开始当前核心流程' }"
           type="primary"
@@ -653,7 +653,7 @@ function setLayout(environment: Environment) {
 .demo-only .device-grid {
   display: block;
   width: 100%;
-  max-width: 430px;
+  max-width: 390px;
   height: 100%;
   margin-inline: auto;
 }

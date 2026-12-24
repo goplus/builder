@@ -98,7 +98,7 @@ const mobileLoginStyle = {
     0 1px 3px rgb(0 0 0 / 3%);
 }
 .phone-device {
-  height: clamp(580px, calc(100dvh - 200px), 760px);
+  height: 844px;
   border: 4px solid rgb(255 255 255 / 80%);
   border-radius: 20px;
 }
@@ -179,7 +179,6 @@ const mobileLoginStyle = {
     max-height: none;
   }
   .phone-device {
-    height: 690px;
     border-width: 3px;
     border-radius: 18px;
   }
