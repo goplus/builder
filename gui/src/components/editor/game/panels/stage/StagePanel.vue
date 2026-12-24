@@ -11,7 +11,12 @@
           :class="active ? 'p-0 border-2 border-primary-main bg-primary-200' : 'p-0.5 hover:bg-grey-300'"
           @click="activate"
         >
-          <UIImg class="h-11 w-11 rounded-[4px] object-cover" :src="imgSrc" size="cover" :loading="imgLoading" />
+          <UIImg
+            class="h-11 w-11 rounded-[4px] object-cover"
+            :src="imgSrc"
+            size="cover"
+            :loading="imgLoading || isEditingBackdrop"
+          />
         </div>
       </div>
       <UIDivider class="w-10" />
@@ -84,6 +89,9 @@ function openTab(type: Extract<SelectedType, 'backdrops' | 'sounds' | 'widgets'>
 
 const backdrop = computed(() => editorCtx.project.stage.defaultBackdrop)
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => backdrop.value?.img)
+const isEditingBackdrop = computed(() =>
+  editorCtx.project.stage.backdrops.some((b) => editorCtx.state.genState.isEditBusy(b))
+)
 
 const quickEntryClass =
   'h-14 w-14 cursor-pointer flex flex-col items-center justify-center gap-0.5 \

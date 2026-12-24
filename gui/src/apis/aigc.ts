@@ -69,7 +69,9 @@ export const enum TaskType {
   GenerateCostume = 'generateCostume',
   GenerateAnimationVideo = 'generateAnimationVideo',
   ExtractVideoFrames = 'extractVideoFrames',
-  GenerateBackdrop = 'generateBackdrop'
+  GenerateBackdrop = 'generateBackdrop',
+  EditCostume = 'editCostume',
+  EditBackdrop = 'editBackdrop'
 }
 
 export const enum TaskStatus {
@@ -119,12 +121,18 @@ export type TaskResultGenerateBackdrop = {
   imageUrls: UniversalUrl[]
 }
 
+export type TaskResultEditImage = {
+  imageUrl: UniversalUrl
+}
+
 export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskResultRemoveBackground
   [TaskType.GenerateCostume]: TaskResultGenerateCostume
   [TaskType.GenerateAnimationVideo]: TaskResultGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskResultExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskResultGenerateBackdrop
+  [TaskType.EditCostume]: TaskResultEditImage
+  [TaskType.EditBackdrop]: TaskResultEditImage
 }[T]
 
 export type Task<T extends TaskType = TaskType> = {
@@ -173,12 +181,27 @@ export type TaskParamsGenerateBackdrop = {
   n: number
 }
 
+/** Localized edit point on a 0–999 scale with (0, 0) at top-left. */
+export type ImageEditPoint = {
+  x: number
+  y: number
+  instruction: string
+}
+
+export type TaskParamsEditImage = {
+  imageUrl: UniversalUrl
+  instruction?: string
+  points?: ImageEditPoint[]
+}
+
 export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskParamsRemoveBackground
   [TaskType.GenerateCostume]: TaskParamsGenerateCostume
   [TaskType.GenerateAnimationVideo]: TaskParamsGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskParamsExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskParamsGenerateBackdrop
+  [TaskType.EditCostume]: TaskParamsEditImage
+  [TaskType.EditBackdrop]: TaskParamsEditImage
 }[T]
 
 export function createTask<T extends TaskType>(type: T, params: TaskParams<T>, signal?: AbortSignal): Promise<Task<T>> {

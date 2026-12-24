@@ -198,7 +198,7 @@ describe('editor', () => {
       ) as HTMLElement
       item.click()
       await vi.waitFor(() =>
-        expect(document.body.textContent).toContain('Continue publishing before finishing asset generation?')
+        expect(document.body.textContent).toContain('Continue publishing with unfinished generation or editing?')
       )
     }
     function clickDialogButton(label: string) {
@@ -212,7 +212,7 @@ describe('editor', () => {
     await clickPublish()
     clickDialogButton('Cancel')
     await vi.waitFor(() =>
-      expect(document.body.textContent).not.toContain('Continue publishing before finishing asset generation?')
+      expect(document.body.textContent).not.toContain('Continue publishing with unfinished generation or editing?')
     )
     expect(releaseApis.createProjectRelease).not.toHaveBeenCalled()
 

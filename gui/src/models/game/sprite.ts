@@ -19,6 +19,7 @@ import { type RawCostumeConfig, Costume, type Pivot as CostumePivot } from './co
 import { Animation, type RawAnimationConfig } from './animation'
 import { CostumeGen, type RawCostumeGenConfig } from './gen/costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './gen/animation-gen'
+import { exportImageEdits, loadImageEdits, type RawImageEditConfig } from './gen/image-edit'
 import type { GameProject } from './project'
 import { nanoid } from 'nanoid'
 import type { Sound } from './sound'
@@ -156,6 +157,7 @@ function getSpriteContentGensConfigPath(name: string) {
 type RawSpriteContentGensConfig = {
   costumeConfigs?: RawCostumeGenConfig[]
   animationConfigs?: RawAnimationGenConfig[]
+  costumeEditConfigs?: RawImageEditConfig[]
 }
 
 export type SpriteExportLoadOptions = {
@@ -700,7 +702,9 @@ export class Sprite extends Disposable {
   private async loadGens(files: Files) {
     const configFile = files[getSpriteContentGensConfigPath(this.name)]
     if (configFile == null) return
-    const { costumeConfigs, animationConfigs } = (await toConfig(configFile)) as RawSpriteContentGensConfig
+    const { costumeConfigs, animationConfigs, costumeEditConfigs } = (await toConfig(
+      configFile
+    )) as RawSpriteContentGensConfig
     const basePath = getSpriteContentGensBasePath(this.name)
     if (costumeConfigs != null) {
       for (const config of costumeConfigs) {
@@ -712,6 +716,7 @@ export class Sprite extends Disposable {
         this.addAnimationGen(AnimationGen.load(config, files, basePath), true)
       }
     }
+    if (costumeEditConfigs != null) loadImageEdits(this.costumes, costumeEditConfigs)
   }
 
   static async loadAll(files: Files, options: SpriteExportLoadOptions) {
@@ -836,7 +841,11 @@ export class Sprite extends Disposable {
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
     files[`${assetPath}/${spriteConfigFileName}`] = fromConfig(spriteConfigFileName, config)
-    if (includeGens && (this.costumeGens.length > 0 || this.animationGens.length > 0)) {
+    const costumeEditConfigs = includeGens ? exportImageEdits(this.costumes) : []
+    if (
+      includeGens &&
+      (this.costumeGens.length > 0 || this.animationGens.length > 0 || costumeEditConfigs.length > 0)
+    ) {
       const gensBasePath = getSpriteContentGensBasePath(this.name)
       const costumeGenConfigs = this.costumeGens.map((gen) => {
         const [genConfig, genFiles] = gen.export(gensBasePath, { includeFinishResult: false })
@@ -850,7 +859,8 @@ export class Sprite extends Disposable {
       })
       const gensConfig: RawSpriteContentGensConfig = {
         costumeConfigs: costumeGenConfigs,
-        animationConfigs: animationGenConfigs
+        animationConfigs: animationGenConfigs,
+        ...(costumeEditConfigs.length > 0 ? { costumeEditConfigs } : {})
       }
       files[getSpriteContentGensConfigPath(this.name)] = fromConfig(spriteContentGensConfigFileName, gensConfig)
     }

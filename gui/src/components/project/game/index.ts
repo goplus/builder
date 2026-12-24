@@ -84,12 +84,15 @@ export function usePublishProject() {
     if (
       project.spriteGens.length > 0 ||
       project.stage.backdropGens.length > 0 ||
-      project.sprites.some((s) => s.costumeGens.length > 0 || s.animationGens.length > 0)
+      project.stage.backdrops.some((b) => b.edit != null) ||
+      project.sprites.some(
+        (s) => s.costumeGens.length > 0 || s.animationGens.length > 0 || s.costumes.some((c) => c.edit != null)
+      )
     ) {
       await withConfirm({
         title: t({
-          en: 'Continue publishing before finishing asset generation?',
-          zh: '还有素材未完成生成，要继续发布吗？'
+          en: 'Continue publishing with unfinished generation or editing?',
+          zh: '还有素材未完成生成或修改，要继续发布吗？'
         }),
         content: t({
           en: 'These unfinished assets will be included in the published project.',

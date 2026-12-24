@@ -6,11 +6,12 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { toText, type Files, fromText } from '../common/file'
+import { toText, type Files, fromText, fromConfig, toConfig } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
 import { BackdropGen } from './gen/backdrop-gen'
+import { backdropEditsConfigPath, exportImageEdits, loadImageEdits, type RawImageEditConfig } from './gen/image-edit'
 import { type RawWidgetConfig, type Widget, loadWidget } from './widget'
 
 export type StageInits = {
@@ -391,6 +392,11 @@ export class Stage extends Disposable {
     for (const gen of backdropGens) {
       stage.addBackdropGen(gen, true)
     }
+    const backdropEditsFile = files[backdropEditsConfigPath]
+    if (backdropEditsFile != null) {
+      const { edits } = (await toConfig(backdropEditsFile)) as { edits: RawImageEditConfig[] }
+      loadImageEdits(stage.backdrops, edits)
+    }
     const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
     for (const widget of widgets) {
       stage.addWidget(widget, true)
@@ -436,6 +442,8 @@ export class Stage extends Disposable {
       for (const gen of this.backdropGens) {
         Object.assign(files, gen.export())
       }
+      const edits = exportImageEdits(this.backdrops)
+      if (edits.length > 0) files[backdropEditsConfigPath] = fromConfig(filename(backdropEditsConfigPath), { edits })
     }
     return [config, files]
   }

@@ -85,7 +85,8 @@ const addSpriteByGen = useAddSpriteByGen()
 function isSpriteGenerating(sprite: Sprite) {
   return (
     sprite.costumeGens.some((g) => editorCtx.state.genState.isBusy(g)) ||
-    sprite.animationGens.some((g) => editorCtx.state.genState.isBusy(g))
+    sprite.animationGens.some((g) => editorCtx.state.genState.isBusy(g)) ||
+    sprite.costumes.some((c) => editorCtx.state.genState.isEditBusy(c))
   )
 }
 

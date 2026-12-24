@@ -11,6 +11,7 @@
       :backdrop="backdrop"
       :selectable="{ selected: state.selected?.id === backdrop.id }"
       operable
+      :loading="editorCtx.state.genState.isEditBusy(backdrop)"
       @click="handleSelect(backdrop)"
     />
     <template #add-options>

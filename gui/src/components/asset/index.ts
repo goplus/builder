@@ -243,6 +243,7 @@ export function useAddAnimationByGroupingCostumes() {
         for (let i = selectedCostumes.length - 1; i >= 0; i--) {
           // Do not remove the last costume
           if (sprite.costumes.length <= 1) break
+          void editorCtx.state.genState.cancelEdit(selectedCostumes[i])
           sprite.removeCostume(selectedCostumes[i].id)
         }
       }

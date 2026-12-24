@@ -15,11 +15,13 @@ const props = withDefaults(
     costume: Costume
     selectable?: false | { selected: boolean }
     operable?: boolean
+    loading?: boolean
   }>(),
   {
     selectable: false,
     selected: false,
-    operable: false
+    operable: false,
+    loading: false
   }
 )
 
@@ -68,6 +70,7 @@ const handleRemove = useMessageHandle(
     const action = { name: { en: `Remove costume ${name}`, zh: `删除造型 ${name}` } }
     await editorCtx.state.history.doAction(action, () => {
       if (parent.value instanceof Sprite) {
+        void editorCtx.state.genState.cancelEdit(props.costume)
         parent.value.removeCostume(props.costume.id)
         return
       }
@@ -88,7 +91,7 @@ const { fn: handleRename } = useMessageHandle(() => renameCostume(props.costume)
 </script>
 
 <template>
-  <UIEditorSpriteItem v-radar="radarNodeMeta" :selectable="selectable" :name="costume.name">
+  <UIEditorSpriteItem v-radar="radarNodeMeta" :selectable="selectable" :loading="loading" :name="costume.name">
     <template #img="{ style }">
       <UIImg :style="style" :src="imgSrc" :loading="imgLoading" />
     </template>

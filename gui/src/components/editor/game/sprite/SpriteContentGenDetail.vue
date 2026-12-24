@@ -37,7 +37,7 @@ import {
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
-import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
+import { UIEmpty, UIError, UIImg, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
@@ -45,6 +45,7 @@ import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettings
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
 import { useEditorCtx } from '../EditorContextProvider.vue'
+import VersionBar from '../common/VersionBar.vue'
 
 const props = defineProps<{ gen: CostumeGen | AnimationGen }>()
 const editorCtx = useEditorCtx()
@@ -304,13 +305,6 @@ const effectiveFramesConfig = computed(() =>
 const canFinish = computed(
   () => media.value != null && (props.gen instanceof CostumeGen || effectiveFramesConfig.value != null)
 )
-const versionLabel = computed(() => {
-  if (failedPhase.value != null) return { en: 'Generation failed', zh: '生成失败' }
-  if (phase.value.status === 'running') return { en: 'Generating...', zh: '生成中...' }
-  return media.value == null
-    ? { en: 'Not generated', zh: '未生成' }
-    : { en: `Version ${props.gen.versionIndex + 1}`, zh: `第 ${props.gen.versionIndex + 1} 版` }
-})
 const backToPreviousVersion = computed(() =>
   canGoPreviousVersion.value ? () => editorCtx.state.genState.previousVersion(props.gen) : null
 )
@@ -325,66 +319,21 @@ const backToPreviousVersion = computed(() =>
     }"
     class="flex flex-[1_1_0] min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto rounded-br-lg bg-grey-200 p-4"
   >
-    <div class="flex h-8 w-full flex-none items-center justify-between">
-      <template v-if="gen.versions.length > 0">
-        <div class="flex items-center gap-2">
-          <UITooltip>
-            {{ $t({ en: 'Previous version', zh: '上一版' }) }}
-            <template #trigger>
-              <UIButton
-                v-radar="{ name: 'previous-version', desc: 'Show the previous generation' }"
-                type="white"
-                shape="square"
-                size="medium"
-                class="flex-none"
-                :disabled="!canGoPreviousVersion || finishing"
-                @click="editorCtx.state.genState.previousVersion(gen)"
-              >
-                <template #icon><UIIcon type="angleLeft" class="size-4" /></template>
-              </UIButton>
-            </template>
-          </UITooltip>
-          <span class="min-w-16 text-center text-base text-text tabular-nums whitespace-nowrap" aria-live="polite">
-            {{ $t(versionLabel) }}
-          </span>
-          <UITooltip>
-            {{ $t({ en: 'Next version', zh: '下一版' }) }}
-            <template #trigger>
-              <UIButton
-                v-radar="{ name: 'next-version', desc: 'Show the next generation' }"
-                type="white"
-                shape="square"
-                size="medium"
-                class="flex-none"
-                :disabled="busy || finishing || gen.versionIndex >= gen.versions.length - 1"
-                @click="editorCtx.state.genState.nextVersion(gen)"
-              >
-                <template #icon><UIIcon type="angleLeft" class="size-4 rotate-180" /></template>
-              </UIButton>
-            </template>
-          </UITooltip>
-        </div>
-        <div class="flex items-center gap-2">
-          <UIButton
-            v-radar="{ name: 'discard-results', desc: 'Discard generated versions' }"
-            type="white"
-            class="border-transparent! bg-transparent flex-none"
-            size="medium"
-            :disabled="busy || finishing"
-            @click="discard"
-            >{{ $t({ en: 'Discard', zh: '放弃' }) }}</UIButton
-          >
-          <UIButton
-            v-radar="{ name: 'finish-generation', desc: 'Apply and add this version to the sprite' }"
-            type="primary"
-            size="medium"
-            :disabled="busy || finishing || !canFinish"
-            :loading="finishing"
-            @click="handleFinish.fn"
-            >{{ $t({ en: 'Apply', zh: '采用' }) }}</UIButton
-          >
-        </div>
-      </template>
+    <div class="h-8 w-full flex-none">
+      <VersionBar
+        v-if="gen.versions.length > 0"
+        :status="phase.status"
+        :version="media == null ? null : gen.versionIndex + 1"
+        :can-previous="canGoPreviousVersion && !finishing"
+        :can-next="!busy && !finishing && gen.versionIndex < gen.versions.length - 1"
+        :can-discard="!busy && !finishing"
+        :can-apply="!busy && !finishing && canFinish"
+        :applying="finishing"
+        @previous="editorCtx.state.genState.previousVersion(gen)"
+        @next="editorCtx.state.genState.nextVersion(gen)"
+        @discard="discard"
+        @apply="handleFinish.fn"
+      />
     </div>
     <div ref="preview" class="flex w-full min-h-36 flex-[1_1_0] items-center justify-center">
       <div class="relative overflow-hidden rounded-md" :style="previewStyle">

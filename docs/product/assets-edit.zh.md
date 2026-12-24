@@ -35,7 +35,7 @@ AI 编辑根据修改要求生成新版本，任务状态与额度规则同 [Ass
 
 * Original: 原始版本，本轮编辑开始前的对象
 * Drafts: Draft 列表，按生成顺序排列
-* Selected: 当前选中的版本，可以是 Original 或 Drafts 中的一版
+* Selected: 当前选中的版本。还没有 Draft 时是 Original，之后是 Drafts 中的一版
 
 ## 核心机制
 
@@ -55,12 +55,12 @@ AI 编辑的输入包括：
 ### 草稿保存
 
 * 采用或放弃之前，Draft 和进行中的 AI 编辑任务随 [Project](./index.zh.md#项目-project) 保存，项目拥有者再次打开 Project 时可以恢复
-* 目标对象被删除时（如删除某个 Costume、Animation，或删除其所属 Sprite），对应的 Draft 和进行中的任务一并清除，撤销删除也不会恢复
+* 目标对象被删除时（如删除某个 Costume、Animation，或删除其所属 Sprite），进行中的任务会取消。撤销删除会连同 Draft 一起恢复，任务被取消的 Draft 显示为未生成
 
 ### 草稿回退
 
-* 用户可以切换 Selected，预览 Original 或任意一版 Draft
-* 新的 AI 编辑基于 Selected 进行，Selected 之后已有的 Draft 会被新结果替换
+* 用户可以切换 Selected，预览任意一版 Draft。要回到 Original，需要放弃本轮修改
+* 新的 AI 编辑基于 Selected 进行，Selected 之后已有的 Draft 会被新结果替换。如果 Selected 生成失败，则基于它之前最近一版成功的 Draft（没有则基于 Original），并替换失败的这一版
 
 ### 采用与放弃
 
