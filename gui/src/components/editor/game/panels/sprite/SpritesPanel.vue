@@ -52,7 +52,7 @@ const addFromLocalFile = useAddSpriteFromLocalFile()
 
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sprite = await addFromLocalFile(editorState.project)
+    const sprite = await addFromLocalFile()
     editorState.selectSprite(sprite.id)
   },
   {
@@ -64,7 +64,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: sprites, generated } = await addAssetFromLibrary(editorState.project, AssetType.Sprite)
+    const { models: sprites, generated } = await addAssetFromLibrary(AssetType.Sprite)
     editorState.selectSprite(sprites[0].id)
     if (generated) editorState.spriteState?.select('costumes')
   },
@@ -77,7 +77,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const { sprite, generated } = await addSpriteByGen(editorState.project)
+    const { sprite, generated } = await addSpriteByGen()
     editorState.selectSprite(sprite.id)
     if (generated) editorState.spriteState?.select('costumes')
   },

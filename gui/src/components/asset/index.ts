@@ -55,28 +55,28 @@ async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen, ge
 }
 
 export function useAddSpriteByGen() {
-  const editorState = useGameEditorState()
+  const { project, history, genState } = useGameEditorState()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function addSpriteByGen(project: GameProject, gen?: SpriteGen) {
+  return async function addSpriteByGen(gen?: SpriteGen) {
     await ensureSignedIn()
     const { sprite: item, generated } = await invokeModal({ project, gen, helpers })
-    const sprite = await editorState.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
-      addSpriteOrGen(project, item, editorState.genState)
+    const sprite = await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
+      addSpriteOrGen(project, item, genState)
     )
     return { sprite, generated }
   }
 }
 
 export function useAddBackdropByGen() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const invokeModal = useModal(BackdropGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function addBackdropByGen(project: GameProject) {
+  return async function addBackdropByGen() {
     await ensureSignedIn()
     const backdrop = await invokeModal({ project })
-    await editorState.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
+    await history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
       project.stage.addBackdrop(backdrop)
     })
     return backdrop
@@ -84,13 +84,13 @@ export function useAddBackdropByGen() {
 }
 
 export function useAddSoundByGen() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const invokeModal = useModal(SoundGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function addSoundByGen(project: GameProject) {
+  return async function addSoundByGen() {
     await ensureSignedIn()
-    const sound = await invokeModal({ project })
-    await editorState.history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
+    const sound = await invokeModal({})
+    await history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
       project.addSound(sound)
     })
     return sound
@@ -98,13 +98,13 @@ export function useAddSoundByGen() {
 }
 
 export function useAddAssetFromLibrary() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
-  return async function addAssetFromLibrary<T extends AssetType>(project: GameProject, type: T) {
+  return async function addAssetFromLibrary<T extends AssetType>(type: T) {
     const { models, generated } = await invokeAssetLibraryModal({ project, type })
     const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
-    await editorState.history.doAction(
+    await history.doAction(
       {
         name: { en: `Add ${em.en}`, zh: `添加${em.zh}` }
       },
@@ -149,10 +149,10 @@ export function useLoadFromScratchModal() {
 }
 
 export function useAddSpriteFromLocalFile() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const i18n = useI18n()
   const preprocess = useModal(PreprocessModal)
-  return async function addSpriteFromLocalFile(project: GameProject) {
+  return async function addSpriteFromLocalFile() {
     const actionMessage = { en: 'Add sprite', zh: '添加精灵' }
     const nativeFiles = await selectFilesWithUploadLimit({ accept: imgExts })
     const files = nativeFiles.map((f) => fromNativeFile(f))
@@ -166,7 +166,7 @@ export function useAddSpriteFromLocalFile() {
     for (const costume of costumes) {
       sprite.addCostume(costume)
     }
-    await editorState.history.doAction({ name: actionMessage }, async () => {
+    await history.doAction({ name: actionMessage }, async () => {
       project.addSprite(sprite)
       await sprite.autoFit()
     })
@@ -194,11 +194,11 @@ export function useAddCostumeFromLocalFile() {
 }
 
 export function useAddSoundFromLocalFile() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
-  return async function addSoundFromLocalFile(project: GameProject) {
+  return async function addSoundFromLocalFile() {
     const audio = await selectFileWithUploadLimit({ accept: await getSupportedAudioExts() })
     const sound = await Sound.create(stripExt(audio.name), fromNativeFile(audio))
 
@@ -207,7 +207,7 @@ export function useAddSoundFromLocalFile() {
     }
 
     const action = { name: { en: 'Add sound', zh: '添加声音' } }
-    await editorState.history.doAction(action, () => project.addSound(sound))
+    await history.doAction(action, () => project.addSound(sound))
     return sound
   }
 }
@@ -220,11 +220,11 @@ export function useAddSoundByRecording() {
 }
 
 export function useAddBackdropFromLocalFile() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
-  return async function addBackdropFromLocalFile(project: GameProject) {
+  return async function addBackdropFromLocalFile() {
     const img = await selectFileWithUploadLimit({ accept: imgExts })
     const file = fromNativeFile(img)
     const backdrop = await Backdrop.create(stripExt(img.name), file)
@@ -235,7 +235,7 @@ export function useAddBackdropFromLocalFile() {
       await m.withLoading(saveFiles(backdropFiles), t({ en: 'Uploading files', zh: '上传文件中' }))
     }
 
-    await editorState.history.doAction(action, () => {
+    await history.doAction(action, () => {
       const stage = project.stage
       stage.addBackdrop(backdrop)
     })
@@ -244,13 +244,13 @@ export function useAddBackdropFromLocalFile() {
 }
 
 export function useAddAnimationByGroupingCostumes() {
-  const editorState = useGameEditorState()
+  const { history } = useGameEditorState()
   const i18n = useI18n()
   const invokeGroupCostumesModal = useModal(GroupCostumesModal)
-  return async function addAnimationByGroupingCostumes(project: GameProject, sprite: Sprite) {
+  return async function addAnimationByGroupingCostumes(sprite: Sprite) {
     const { selectedCostumes, removeCostumes } = await invokeGroupCostumesModal({ sprite })
     const action = { name: { en: 'Group costumes as animation', zh: '合并造型为动画' } }
-    return editorState.history.doAction(action, () => {
+    return history.doAction(action, () => {
       const costumes = selectedCostumes.map((costume) => costume.clone())
       const animation = Animation.create(i18n.t(resourceAnimationName) + '1', costumes)
       sprite.addAnimation(animation)
@@ -267,12 +267,12 @@ export function useAddAnimationByGroupingCostumes() {
 }
 
 export function useAddMonitor() {
-  const editorState = useGameEditorState()
+  const { project, history } = useGameEditorState()
   const i18n = useI18n()
-  return async function addMonitor(project: GameProject) {
+  return async function addMonitor() {
     const monitor = await Monitor.create(i18n.t(resourceMonitorName) + '1')
     const action = { name: { en: 'Add monitor', zh: '添加监视器' } }
-    await editorState.history.doAction(action, () => {
+    await history.doAction(action, () => {
       project.stage.addWidget(monitor)
     })
     return monitor

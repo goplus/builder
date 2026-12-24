@@ -91,7 +91,7 @@ function isSpriteGenerating(sprite: Sprite) {
 
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
-    const { sprite } = await addSpriteByGen(editorState.project, gen)
+    const { sprite } = await addSpriteByGen(gen)
     editorState.selectSprite(sprite.id)
   },
   {

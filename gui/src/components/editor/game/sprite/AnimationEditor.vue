@@ -185,7 +185,7 @@ const addAnimationByGroupingCostumes = useAddAnimationByGroupingCostumes()
 
 const handleGroupCostumes = useMessageHandle(
   async () => {
-    const animation = await addAnimationByGroupingCostumes(editorState.project, props.sprite)
+    const animation = await addAnimationByGroupingCostumes(props.sprite)
     props.state.select(animation.id)
   },
   {

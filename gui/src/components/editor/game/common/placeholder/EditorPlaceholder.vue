@@ -40,7 +40,7 @@ import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 const editorState = useGameEditorState()
 
 const addFromLocalFile = useAddSpriteFromLocalFile()
-const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(editorState.project), {
+const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(), {
   en: 'Failed to add sprite from local file',
   zh: '从本地文件添加失败'
 })
@@ -48,7 +48,7 @@ const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(editorSta
 const addFromAssetLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: sprites, generated } = await addFromAssetLibrary(editorState.project, AssetType.Sprite)
+    const { models: sprites, generated } = await addFromAssetLibrary(AssetType.Sprite)
     editorState.selectSprite(sprites[0].id)
     if (generated) editorState.spriteState?.select('costumes')
   },

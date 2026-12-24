@@ -143,7 +143,7 @@ async function handleSoundClick(sound: string) {
 const addFromLocalFile = useAddSoundFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sound = await addFromLocalFile(editorState.project)
+    const sound = await addFromLocalFile()
     selected.value = sound.id
   },
   {
@@ -155,7 +155,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: sounds } = await addAssetFromLibrary(editorState.project, AssetType.Sound)
+    const { models: sounds } = await addAssetFromLibrary(AssetType.Sound)
     selected.value = sounds[0].id
   },
   { en: 'Failed to add sound from asset library', zh: '从素材库添加失败' }
@@ -173,7 +173,7 @@ const handleRecord = useMessageHandle(
 const addSoundByGen = useAddSoundByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sound = await addSoundByGen(editorState.project)
+    const sound = await addSoundByGen()
     selected.value = sound.id
   },
   { en: 'Failed to generate sound', zh: '生成声音失败' }

@@ -31,19 +31,16 @@ import {
   useAddSoundByRecording,
   useAddSoundFromLocalFile
 } from '@/components/asset'
-import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import type { SoundsEditorState } from './sounds-editor-state'
 
 const props = defineProps<{
   state: SoundsEditorState
 }>()
 
-const editorState = useGameEditorState()
-
 const addFromLocalFile = useAddSoundFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sound = await addFromLocalFile(editorState.project)
+    const sound = await addFromLocalFile()
     props.state.select(sound.id)
   },
   {
@@ -55,7 +52,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: nextSounds } = await addAssetFromLibrary(editorState.project, AssetType.Sound)
+    const { models: nextSounds } = await addAssetFromLibrary(AssetType.Sound)
     props.state.select(nextSounds[0].id)
   },
   {
@@ -79,7 +76,7 @@ const handleRecord = useMessageHandle(
 const addSoundByGen = useAddSoundByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sound = await addSoundByGen(editorState.project)
+    const sound = await addSoundByGen()
     props.state.select(sound.id)
   },
   {

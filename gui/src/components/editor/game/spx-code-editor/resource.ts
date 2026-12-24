@@ -75,11 +75,11 @@ function createSoundSelector(project: GameProject, helpers: ResourceSelectorHelp
     createMethods: [
       {
         label: { en: 'Select local file', zh: '选择本地文件' },
-        handler: () => helpers.addSoundFromLocalFile(project)
+        handler: () => helpers.addSoundFromLocalFile()
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Sound)).models
+        handler: async () => (await helpers.addAssetFromLibrary(AssetType.Sound)).models
       },
       {
         label: { en: 'Record', zh: '录音' },
@@ -95,27 +95,23 @@ function createSpriteSelector(project: GameProject, helpers: ResourceSelectorHel
     createMethods: [
       {
         label: { en: 'Select local file', zh: '选择本地文件' },
-        handler: () => helpers.addSpriteFromLocalFile(project)
+        handler: () => helpers.addSpriteFromLocalFile()
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Sprite)).models
+        handler: async () => (await helpers.addAssetFromLibrary(AssetType.Sprite)).models
       }
     ]
   }
 }
 
-function createAnimationSelector(
-  project: GameProject,
-  sprite: Sprite,
-  helpers: ResourceSelectorHelpers
-): SelectableResourceSelector {
+function createAnimationSelector(sprite: Sprite, helpers: ResourceSelectorHelpers): SelectableResourceSelector {
   return {
     items: sprite.animations,
     createMethods: [
       {
         label: { en: 'Group costumes as animation', zh: '将造型合并为动画' },
-        handler: () => helpers.addAnimationByGroupingCostumes(project, sprite)
+        handler: () => helpers.addAnimationByGroupingCostumes(sprite)
       }
     ]
   }
@@ -127,11 +123,11 @@ function createBackdropSelector(project: GameProject, helpers: ResourceSelectorH
     createMethods: [
       {
         label: { en: 'Select local file', zh: '选择本地文件' },
-        handler: () => helpers.addBackdropFromLocalFile(project)
+        handler: () => helpers.addBackdropFromLocalFile()
       },
       {
         label: { en: 'Choose from asset library', zh: '从素材库选择' },
-        handler: async () => (await helpers.addAssetFromLibrary(project, AssetType.Backdrop)).models
+        handler: async () => (await helpers.addAssetFromLibrary(AssetType.Backdrop)).models
       }
     ]
   }
@@ -143,7 +139,7 @@ function createWidgetSelector(project: GameProject, helpers: ResourceSelectorHel
     createMethods: [
       {
         label: { en: 'Add widget monitor', zh: '添加监视器控件' },
-        handler: () => helpers.addMonitor(project)
+        handler: () => helpers.addMonitor()
       }
     ]
   }
@@ -178,7 +174,7 @@ function createResourceSelector(
       if (sprite == null) throw new Error(`Sprite not found: ${spriteName}`)
       switch (parts[1].type) {
         case 'animation':
-          return createAnimationSelector(project, sprite, helpers)
+          return createAnimationSelector(sprite, helpers)
         case 'costume':
           return createCostumeSelector(sprite, helpers)
         default:

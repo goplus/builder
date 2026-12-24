@@ -120,7 +120,7 @@ const addMonitor = useAddMonitor()
 
 const handleAddMonitor = useMessageHandle(
   async () => {
-    const monitor = await addMonitor(editorState.project)
+    const monitor = await addMonitor()
     props.state.select(monitor.id)
   },
   {

@@ -106,7 +106,7 @@ const addBackdropFromLocalFile = useAddBackdropFromLocalFile()
 
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const backdrop = await addBackdropFromLocalFile(editorState.project)
+    const backdrop = await addBackdropFromLocalFile()
     props.state.select(backdrop.id)
   },
   {
@@ -119,7 +119,7 @@ const addAssetFromLibrary = useAddAssetFromLibrary()
 
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: backdrops } = await addAssetFromLibrary(editorState.project, AssetType.Backdrop)
+    const { models: backdrops } = await addAssetFromLibrary(AssetType.Backdrop)
     props.state.select(backdrops[0].id)
   },
   {
@@ -131,7 +131,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addBackdropByGen = useAddBackdropByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const backdrop = await addBackdropByGen(editorState.project)
+    const backdrop = await addBackdropByGen()
     props.state.select(backdrop.id)
   },
   {

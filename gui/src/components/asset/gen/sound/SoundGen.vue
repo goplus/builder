@@ -37,10 +37,10 @@ import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { asset2Sound } from '@/models/game/common/asset'
 import { maxSoundDescriptionLength, maxSpeechTextLength, type SoundGen } from '@/models/game/gen/sound-gen'
-import type { GameProject } from '@/models/game/project'
 import type { Sound } from '@/models/game/sound'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
@@ -64,7 +64,6 @@ import SpeechVoiceSelector from './SpeechVoiceSelector.vue'
 const props = withDefaults(
   defineProps<{
     gen: SoundGen
-    project: GameProject
     librarySearchEnabled?: boolean
   }>(),
   {
@@ -79,6 +78,7 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
+const { project } = useGameEditorState()
 
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
@@ -149,7 +149,7 @@ async function handleSelectMode(nextMode: string) {
 const handleEnrich = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await props.gen.enrichSound(props.project, i18n.lang.value)
+    await props.gen.enrichSound(project, i18n.lang.value)
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
 ).fn
