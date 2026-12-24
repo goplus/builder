@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="XBuilder 账号 Demo 页面与状态总览。已有页面来自 Demo 组件快照，未制作页面保留空位。"
+    />
+    <title>XBuilder 账号 · Demo 页面总览</title>
+    <style>
+      :root {
+        font-family:
+          Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'Microsoft YaHei',
+          sans-serif;
+        color: #24292f;
+        background: #f6f8fa;
+        font-size: 14px;
+        line-height: 1.5;
+        font-synthesis: none;
+        color-scheme: light;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      a,
+      input,
+      select {
+        -webkit-tap-highlight-color: transparent;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible {
+        outline: 2px solid #079eab;
+        outline-offset: 3px;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      button {
+        color: inherit;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.45;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      button,
+      select,
+      input {
+        border: 1px solid #d8dee4;
+        border-radius: 8px;
+        background: #fff;
+      }
+      button {
+        padding: 8px 13px;
+      }
+      button:hover:not(:disabled) {
+        background: #eef7f8;
+      }
+      .bar {
+        height: 76px;
+        padding: 0 28px;
+        border-bottom: 1px solid #d8dee4;
+        background: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        position: sticky;
+        top: 0;
+        z-index: 3;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand img {
+        width: 40px;
+        height: 40px;
+      }
+      .brand strong {
+        display: block;
+        font-size: 16px;
+      }
+      .brand small {
+        color: #687582;
+      }
+      .bar nav {
+        display: flex;
+        gap: 8px;
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      .demo-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 11px 18px;
+        border-radius: 9px;
+        background: #0aa5b5;
+        color: #fff;
+        font-weight: 600;
+        white-space: nowrap;
+        box-shadow: 0 4px 12px #079eab26;
+      }
+      .demo-link:hover {
+        background: #078997;
+      }
+      .bar a.action {
+        border-radius: 8px;
+        padding: 9px 14px;
+        color: #536471;
+      }
+      .bar a.action.active {
+        background: #e1f4f5;
+        color: #007d89;
+      }
+      .layout {
+        display: grid;
+        grid-template-columns: 244px minmax(0, 1fr);
+        min-height: calc(100vh - 76px);
+      }
+      .sidebar {
+        padding: 20px 16px;
+        background: white;
+        border-right: 1px solid #d8dee4;
+        position: sticky;
+        top: 76px;
+        height: calc(100vh - 76px);
+        overflow: auto;
+      }
+      .sidebar .all {
+        display: flex;
+        justify-content: space-between;
+        padding: 12px;
+        border-radius: 8px;
+        font-weight: 600;
+      }
+      .sidebar a.current {
+        background: #e1f4f5;
+        color: #007d89;
+      }
+      .sidebar h2 {
+        font-size: 12px;
+        font-weight: 500;
+        color: #7a8792;
+        padding: 24px 12px 8px;
+      }
+      .sidebar .page-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+      }
+      .code {
+        font:
+          600 12px/1.5 ui-monospace,
+          SFMono-Regular,
+          Consolas,
+          monospace;
+        color: #64737e;
+      }
+      .sidebar .empty-link {
+        color: #9ca7ae;
+      }
+      .sidebar .empty-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #cbd2d8;
+        margin-left: auto;
+      }
+      .side-footer {
+        margin: 28px 12px 8px;
+        padding-top: 16px;
+        border-top: 1px solid #e8edf0;
+        color: #7b8790;
+        font-size: 12px;
+      }
+      .work {
+        padding: 28px 30px 48px;
+        min-width: 0;
+        max-width: 1800px;
+        width: 100%;
+        margin: auto;
+      }
+      .title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 22px;
+      }
+      .title-row h1 {
+        font-size: 26px;
+        letter-spacing: -0.6px;
+        line-height: 1.3;
+      }
+      .title-row small {
+        display: block;
+        color: #73828d;
+        margin-top: 6px;
+      }
+      .switch {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        background: #e9eef2;
+        border-radius: 10px;
+        flex-shrink: 0;
+      }
+      .switch button {
+        border: 0;
+        background: none;
+        padding: 7px 13px;
+        color: #536471;
+      }
+      .switch button[aria-pressed='true'] {
+        background: #fff;
+        color: #24292f;
+        box-shadow: 0 1px 4px #1d36451a;
+      }
+      .filters {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 26px;
+        align-items: center;
+      }
+      .search {
+        padding: 10px 14px;
+        min-width: 120px;
+        max-width: 420px;
+        width: 100%;
+      }
+      select {
+        padding: 10px 12px;
+        min-width: 140px;
+      }
+      .result-count {
+        color: #73828d;
+        font-size: 12px;
+        margin-left: auto;
+        white-space: nowrap;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .tile {
+        border: 1px solid #d8dee4;
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        min-width: 0;
+        transition: border-color 0.15s;
+      }
+      .tile:hover {
+        border-color: #7acdd3;
+      }
+      .tile-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px 18px;
+        border-bottom: 1px solid #e3e9ed;
+      }
+      .tile-top .code {
+        font-size: 14px;
+        color: #314b58;
+      }
+      .badge {
+        font-size: 11px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        background: #def2ed;
+        color: #0c7b69;
+      }
+      .badge.empty {
+        background: #eef1f4;
+        color: #88949d;
+      }
+      .tile-top small {
+        color: #7a8792;
+        margin-left: auto;
+      }
+      .tile-info {
+        padding: 18px 20px;
+        display: block;
+      }
+      .tile-info h2 {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .tile-info p {
+        margin-top: 8px;
+        color: #72818c;
+        font-size: 13px;
+      }
+      .tile-info .arrow {
+        font-size: 22px;
+        font-weight: 400;
+        color: #7c8a94;
+      }
+      .preview {
+        background: #eaf0f5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+        position: relative;
+        min-width: 0;
+      }
+      .thumb {
+        height: 300px;
+        padding: 16px;
+      }
+      .frame-wrap {
+        position: relative;
+        flex-shrink: 0;
+        overflow: hidden;
+      }
+      .frame-wrap iframe {
+        display: block;
+        border: 0;
+        position: absolute;
+        top: 0;
+        left: 0;
+        transform-origin: 0 0;
+        pointer-events: none;
+        background: #eff3fd;
+      }
+      .empty-preview {
+        height: 300px;
+        background: repeating-linear-gradient(135deg, #fafbfc, #fafbfc 12px, #f6f8fa 12px, #f6f8fa 24px);
+        display: grid;
+        place-items: center;
+        color: #a4afb7;
+      }
+      .empty-symbol {
+        width: 42px;
+        height: 34px;
+        border: 1px dashed #bac6ce;
+        border-radius: 6px;
+      }
+      .note {
+        color: #7b8790;
+        font-size: 12px;
+        margin-top: 24px;
+        line-height: 1.8;
+      }
+      .breadcrumb {
+        display: flex;
+        gap: 10px;
+        color: #7a8792;
+        margin-bottom: 18px;
+        font-size: 13px;
+      }
+      .breadcrumb a {
+        color: #168d99;
+      }
+      .detail-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 260px;
+        gap: 20px;
+      }
+      .focus,
+      .inspector {
+        border: 1px solid #d8dee4;
+        background: #fff;
+        border-radius: 12px;
+        overflow: hidden;
+        min-width: 0;
+      }
+      .focus-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 18px;
+        border-bottom: 1px solid #d8dee4;
+      }
+      .focus-top strong {
+        font-size: 14px;
+      }
+      .large {
+        padding: 24px;
+        min-height: 440px;
+      }
+      .caption {
+        padding: 12px 18px;
+        color: #7b8790;
+        border-top: 1px solid #e5eaee;
+        font-size: 12px;
+      }
+      .inspector {
+        align-self: start;
+        padding: 18px;
+      }
+      .inspector h2 {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 12px;
+      }
+      .state-list {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .state-link {
+        padding: 10px;
+        border-radius: 7px;
+        color: #61717c;
+        font-size: 13px;
+        display: flex;
+        gap: 10px;
+      }
+      .state-link.current {
+        background: #e1f4f5;
+        color: #007d89;
+      }
+      .state-link .code {
+        min-width: 20px;
+      }
+      .inspector p {
+        color: #73828d;
+        font-size: 12px;
+        line-height: 1.9;
+      }
+      .inspector hr {
+        border: 0;
+        border-top: 1px solid #e4e9ed;
+        margin: 20px 0;
+      }
+      .detail-empty {
+        min-height: 520px;
+        border: 1px dashed #cbd4db;
+        border-radius: 12px;
+        background: #fbfcfd;
+        display: grid;
+        place-items: center;
+      }
+      .detail-empty div {
+        text-align: center;
+        color: #a5b0b8;
+      }
+      .detail-empty .empty-symbol {
+        margin: 0 auto 14px;
+      }
+      .detail-empty h2 {
+        font-size: 18px;
+        font-weight: 400;
+      }
+      .no-results {
+        grid-column: 1/-1;
+        padding: 80px 20px;
+        text-align: center;
+        color: #7b8790;
+      }
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #73828d;
+        font-size: 12px;
+      }
+      .previous-next {
+        display: flex;
+        gap: 8px;
+      }
+      .previous-next a {
+        padding: 5px 10px;
+        border: 1px solid #d8dee4;
+        border-radius: 6px;
+        color: #657782;
+      }
+      .skip {
+        position: absolute;
+        top: -100px;
+        left: 12px;
+        background: white;
+        padding: 10px;
+        z-index: 10;
+      }
+      .skip:focus {
+        top: 10px;
+      }
+      @media (min-width: 1600px) {
+        .grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 1100px) {
+        .layout {
+          grid-template-columns: 208px minmax(0, 1fr);
+        }
+        .work {
+          padding: 24px 20px;
+        }
+        .detail-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .inspector {
+          order: -1;
+        }
+        .state-list {
+          flex-direction: row;
+          flex-wrap: wrap;
+        }
+        .inspector hr,
+        .inspector p {
+          display: none;
+        }
+        .inspector h2 {
+          margin-bottom: 6px;
+        }
+        .thumb,
+        .empty-preview {
+          height: 240px;
+        }
+        .title-row {
+          align-items: flex-start;
+        }
+        .title-row h1 {
+          font-size: 23px;
+        }
+        .switch button {
+          padding: 6px 9px;
+        }
+      }
+      @media (max-width: 760px) {
+        .bar {
+          height: 66px;
+          padding: 0 16px;
+        }
+        .brand img {
+          width: 34px;
+          height: 34px;
+        }
+        .brand small {
+          display: none;
+        }
+        .brand {
+          gap: 8px;
+        }
+        .brand strong {
+          font-size: 13px;
+        }
+        .header-actions nav {
+          display: none;
+        }
+        .demo-link {
+          padding: 9px 11px;
+          font-size: 12px;
+          gap: 6px;
+        }
+        .bar a.action {
+          padding: 7px 8px;
+          font-size: 12px;
+        }
+        .layout {
+          display: block;
+        }
+        .sidebar {
+          position: static;
+          height: auto;
+          border-right: 0;
+          border-bottom: 1px solid #d8dee4;
+          padding: 12px;
+          display: flex;
+          overflow: auto;
+          gap: 8px;
+        }
+        .sidebar h2,
+        .side-footer,
+        .sidebar .all {
+          display: none;
+        }
+        .sidebar section {
+          display: contents;
+        }
+        .sidebar .page-link {
+          white-space: nowrap;
+          padding: 8px;
+        }
+        .sidebar .empty-dot {
+          display: none;
+        }
+        .work {
+          padding: 22px 16px 36px;
+        }
+        .title-row {
+          flex-direction: column;
+          gap: 16px;
+        }
+        .filters {
+          flex-wrap: wrap;
+        }
+        .search {
+          max-width: none;
+        }
+        .result-count {
+          font-size: 11px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+        .thumb,
+        .empty-preview {
+          height: 290px;
+        }
+        .large {
+          padding: 12px;
+        }
+        .focus-top {
+          align-items: flex-start;
+        }
+        .focus-top strong {
+          max-width: 65%;
+        }
+        .detail-empty {
+          min-height: 340px;
+        }
+        .switch button {
+          padding: 6px 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#main">跳到页面内容</a>
+    <header class="bar">
+      <a href="#" class="brand"
+        ><img id="brand-logo" alt="" /><span
+          ><strong>XBuilder Account</strong><small>Demo · UI design reference</small></span
+        ></a
+      >
+      <div class="header-actions">
+        <nav aria-label="总览导航">
+          <a class="action active" href="#">页面总览</a><a class="action" href="#H01">逐页查看</a>
+        </nav>
+        <a class="demo-link" id="interactive-demo" target="_blank" rel="noopener noreferrer">
+          点击交互 · 体验 Demo <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar" aria-label="页面目录"></aside>
+      <main class="work" id="main" tabindex="-1"></main>
+    </div>
+    <script id="artifact-data" type="application/json">
+      __ARTIFACT_DATA__
+    </script>
+    <script>
+      ;(() => {
+        'use strict'
+        const data = JSON.parse(document.getElementById('artifact-data').textContent)
+        const { pages, snapshots, assets, css } = data
+        const main = document.getElementById('main')
+        let device = 'desktop',
+          query = '',
+          coverage = 'all'
+        const sizes = { desktop: [1000, 720], phone: [390, 760], narrow: [320, 760] }
+        const escape = (value) =>
+          String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;')
+        const inflate = (value) => value.replace(/@@asset(\d+)@@/g, (_, index) => assets[Number(index)])
+        const snapshotMap = new Map(snapshots.map((state) => [state.key, state]))
+        document.getElementById('brand-logo').src = data.logo
+        document.getElementById('interactive-demo').href = data.demoURL
+        const implemented = pages.filter((page) => page.states.length).length
+        const buttons = () =>
+          `<div class="switch" role="group" aria-label="预览尺寸">${[
+            ['desktop', '桌面'],
+            ['phone', '手机'],
+            ['narrow', '窄屏']
+          ]
+            .map(
+              ([value, label]) =>
+                `<button type="button" data-device="${value}" aria-pressed="${device === value}">${label}</button>`
+            )
+            .join('')}</div>`
+        const badge = (page) =>
+          `<span class="badge ${page.states.length ? '' : 'empty'}">${page.states.length ? '已有 Demo' : '空缺'}</span>`
+        const placeholder = '<div class="empty-symbol" aria-hidden="true"></div>'
+        function sidebar(current) {
+          document.getElementById('sidebar').innerHTML =
+            `<a class="all ${current ? '' : 'current'}" href="#">全部页面 <span>14</span></a>${[
+              ...new Set(pages.map((page) => page.group))
+            ]
+              .map(
+                (group) =>
+                  `<section><h2>${group}</h2>${pages
+                    .filter((page) => page.group === group)
+                    .map(
+                      (page) =>
+                        `<a class="page-link ${page.code === current ? 'current' : ''} ${page.states.length ? '' : 'empty-link'}" href="#${page.code}" ${page.code === current ? 'aria-current="page"' : ''}><span class="code">${page.code}</span><span>${page.title}</span>${page.states.length ? '' : '<span class="empty-dot" title="空缺"></span>'}</a>`
+                    )
+                    .join('')}</section>`
+              )
+              .join(
+                ''
+              )}<p class="side-footer">${implemented} / 14 组页面已有 Demo<br>${snapshots.length} 个状态样张 · 4 组保留空位</p>`
+        }
+        function frame(key, large = false) {
+          return `<div class="preview ${large ? 'large' : 'thumb'}" data-key="${key}"><div class="frame-wrap"><iframe title="${escape(snapshotMap.get(key).label)}" sandbox="allow-same-origin" tabindex="-1" loading="lazy"></iframe></div></div>`
+        }
+        function hydrate() {
+          for (const preview of main.querySelectorAll('.preview')) {
+            const state = snapshotMap.get(preview.dataset.key)
+            const iframe = preview.querySelector('iframe')
+            iframe.srcdoc = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${inflate(css)}</style><style>html,body{margin:0;width:100%;height:100%;overflow:hidden}body>div{height:100%}*{animation:none!important;transition:none!important}.ui-modal-mask{position:fixed!important}</style></head><body>${inflate(state.html).replace('<div ', '<div inert ')}</body></html>`
+          }
+          fit()
+        }
+        function fit() {
+          const [width, height] = sizes[device]
+          for (const preview of main.querySelectorAll('.preview')) {
+            const large = preview.classList.contains('large')
+            const availableWidth = Math.max(1, preview.clientWidth - (large ? 48 : 32))
+            const availableHeight = large ? Math.max(460, innerHeight - 265) : preview.clientHeight - 32
+            const scale = Math.min(1, availableWidth / width, availableHeight / height)
+            const wrap = preview.firstElementChild,
+              iframe = wrap.firstElementChild
+            iframe.style.width = width + 'px'
+            iframe.style.height = height + 'px'
+            iframe.style.transform = `scale(${scale})`
+            wrap.style.width = width * scale + 'px'
+            wrap.style.height = height * scale + 'px'
+          }
+        }
+        function tiles() {
+          const matching = pages.filter(
+            (page) =>
+              (!query ||
+                `${page.code} ${page.title} ${page.group} ${page.states.map((key) => snapshotMap.get(key).label).join(' ')}`
+                  .toLowerCase()
+                  .includes(query.toLowerCase())) &&
+              (coverage === 'all' || (coverage === 'existing') === Boolean(page.states.length))
+          )
+          document.getElementById('count').textContent = `${matching.length} 组页面`
+          document.getElementById('tiles').innerHTML = matching.length
+            ? matching
+                .map(
+                  (page) =>
+                    `<article class="tile"><div class="tile-top"><span class="code">${page.code}</span>${badge(page)}<small>${page.states.length ? page.states.length + ' 个状态' : '—'}</small></div>${page.states.length ? frame(page.states[0]) : `<a href="#${page.code}" class="empty-preview" aria-label="${page.code} ${page.title}，空缺">${placeholder}</a>`}<a class="tile-info" href="#${page.code}"><h2>${page.title}<span class="arrow" aria-hidden="true">›</span></h2><p>${page.states.length ? page.description : ' '}</p></a></article>`
+                )
+                .join('')
+            : '<div class="no-results">没有匹配的页面。</div>'
+          hydrate()
+        }
+        function overview() {
+          sidebar('')
+          main.innerHTML = `<div class="title-row"><div><h1>账号 Demo · 页面总览</h1><small>14 组页面 · ${implemented} 组已有 Demo · ${snapshots.length} 个状态</small></div>${buttons()}</div><div class="filters"><input class="search" id="search" type="search" value="${escape(query)}" aria-label="搜索页面或状态" placeholder="搜索页面、状态或 H 编号"><select id="coverage" aria-label="页面范围"><option value="all">全部页面</option><option value="existing">已有 Demo</option><option value="empty">空缺页面</option></select><span id="count" class="result-count"></span></div><div class="grid" id="tiles"></div><p class="note">已有页面直接取自本分支 Demo 组件，样张中的按钮和输入框仅用于展示。H03、H06、H12、H14 尚无对应页面，保留空位。<br>H02 仅供控制台预览，或在取消、关闭第三方验证后出现；默认交互直接进入第三方验证。H04 已合入默认资料确认，H05 展示自定义表单。</p>`
+          document.getElementById('coverage').value = coverage
+          tiles()
+        }
+        function detail(page, state) {
+          sidebar(page.code)
+          const index = pages.indexOf(page)
+          main.innerHTML = `<div class="breadcrumb"><a href="#">页面总览</a><span>/</span><span>${page.group}</span></div><div class="title-row"><div><h1>${page.code} ${page.title}</h1><small>${page.states.length ? page.description : '空缺'}</small></div>${buttons()}</div>${state ? `<div class="detail-layout"><section class="focus"><div class="focus-top"><strong>${state.key} · ${state.label}</strong><div class="previous-next">${index > 0 ? `<a href="#${pages[index - 1].code}" aria-label="上一页">‹</a>` : ''}${index < pages.length - 1 ? `<a href="#${pages[index + 1].code}" aria-label="下一页">›</a>` : ''}</div></div>${frame(state.key, true)}<div class="caption">${sizes[device][0]} × ${sizes[device][1]} px · ${device === 'desktop' ? '桌面' : device === 'phone' ? '手机' : '窄屏'} · 静态样张</div></section><aside class="inspector"><h2>已有状态 · ${page.states.length}</h2><nav class="state-list" aria-label="页面状态">${page.states.map((key) => `<a class="state-link ${key === state.key ? 'current' : ''}" href="#${key}" ${key === state.key ? 'aria-current="true"' : ''}><span class="code">${key.slice(-2)}</span>${snapshotMap.get(key).label}</a>`).join('')}</nav><hr><p>${page.note || '页面内容与本分支 Demo 保持一致，沿用 XBuilder 的组件、颜色与排版。'}</p></aside></div>` : `<section class="detail-empty" aria-label="页面空缺"><div>${placeholder}<h2>空缺</h2></div></section>`}`
+          hydrate()
+        }
+        function render() {
+          const key = location.hash.slice(1).toUpperCase()
+          const page = pages.find((item) => item.code === key.slice(0, 3))
+          if (!page) overview()
+          else detail(page, snapshotMap.get(key) || snapshotMap.get(page.states[0]))
+        }
+        document.addEventListener('click', (event) => {
+          const control = event.target.closest('[data-device]')
+          if (control) {
+            device = control.dataset.device
+            render()
+          }
+        })
+        document.addEventListener('input', (event) => {
+          if (event.target.id === 'search') {
+            query = event.target.value
+            tiles()
+          }
+        })
+        document.addEventListener('change', (event) => {
+          if (event.target.id === 'coverage') {
+            coverage = event.target.value
+            tiles()
+          }
+        })
+        document.addEventListener('keydown', (event) => {
+          if (event.key === 'Escape' && location.hash && !event.target.matches('input,select')) location.hash = ''
+        })
+        addEventListener('resize', fit)
+        addEventListener('hashchange', () => {
+          render()
+          scrollTo(0, 0)
+        })
+        render()
+      })()
+    </script>
+  </body>
+</html>

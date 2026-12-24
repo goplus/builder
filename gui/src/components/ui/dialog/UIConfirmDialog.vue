@@ -8,6 +8,7 @@
     @update:visible="emit('cancelled')"
   >
     <div>{{ content }}</div>
+    <slot></slot>
     <footer class="mt-6 flex justify-end gap-3">
       <UIButton
         v-radar="{ name: 'cancel-button', desc: 'Click to cancel current action' }"
