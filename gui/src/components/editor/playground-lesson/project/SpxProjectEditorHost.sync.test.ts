@@ -13,6 +13,7 @@ import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { UIModalProvider } from '@/components/ui'
 import { EditMode, GameEditorState } from '@/components/editor/game/editor-state'
+import { useCreateEditing } from '@/components/editor/common/editing'
 import { History } from '@/components/editor/common/history'
 import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 
@@ -70,10 +71,12 @@ async function mountInLessonEditor(at: string) {
   await router.push(at)
   await router.isReady()
   const project = makeProject()
-  const history = new History(project)
   // The Playground Lesson Editor opens the project while the route's path is inside its root.
   const LessonProjectEditorStandIn = defineComponent({
     setup() {
+      const editing = useCreateEditing()(project)
+      const history = new History(project, editing.mutex)
+      editing.disposeOnSignal(project.getSignal())
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
       const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
       const active = computed(() => inEditorRouter.currentPath.value[0] === 'project')
@@ -81,6 +84,7 @@ async function mountInLessonEditor(at: string) {
         h(SpxProjectEditorHost, {
           project,
           router: projectRouter,
+          editing,
           history,
           active: active.value
         })
@@ -121,7 +125,10 @@ describe('SpxProjectEditorHost with a real editor state', () => {
     expect(state.value).toBe(editor)
     expect(state.value?.selectedEditMode).toBe(EditMode.Default)
     wrapper.unmount()
-    expect(editor?.editing.isDisposed).toBe(true)
+    expect(editor.isDisposed).toBe(true)
+    expect(editor.editing.getSignal().aborted).toBe(false)
+    editor.project.dispose()
+    expect(editor.editing.getSignal().aborted).toBe(true)
   })
 
   it('uses explicit history paths after another view is opened', async () => {

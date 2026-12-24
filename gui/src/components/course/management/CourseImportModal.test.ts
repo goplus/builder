@@ -1,3 +1,4 @@
+import { projectMetadata } from '@/models/project'
 // @vitest-environment happy-dom
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +22,7 @@ vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() })
 function archive(): CourseArchive {
   return {
     course: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
-    lessons: [{ project: { metadata: { type: ProjectType.GuidedLesson }, files: {} } }],
+    lessons: [{ project: { metadata: projectMetadata(ProjectType.GuidedLesson, {}), files: {} } }],
     units: [{ title: 'Basics', lessonCount: 1 }],
     projects: []
   }

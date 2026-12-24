@@ -248,7 +248,7 @@ describe('ProjectRunner', () => {
     }
 
     function projectWithKey(key: string | null) {
-      const project = new GameProject('owner', 'name')
+      const project = new GameProject()
       project.setKey(key)
       return project
     }

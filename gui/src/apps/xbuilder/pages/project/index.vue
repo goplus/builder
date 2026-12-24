@@ -29,16 +29,16 @@ function syncProjectRoute(project: ProjectIdentifier) {
 }
 
 const projectData = projectQuery.data
-const metadata = computed(() => projectData.value?.metadata)
-watch(metadata, (project) => {
+const record = computed(() => projectData.value?.record)
+watch(record, (project) => {
   if (project == null || syncProjectRoute(project) != null) return
   if (signedIn.isSignedIn) recordProjectView(project.owner, project.name)
 })
 
 const { data: ownerInfo } = useUser(() => props.ownerInput)
 usePageTitle(() => {
-  if (ownerInfo.value == null || metadata.value == null) return null
-  const title = metadata.value.displayName
+  if (ownerInfo.value == null || projectData.value == null) return null
+  const title = projectData.value.project.metadata.displayName
   const author = ownerInfo.value.displayName
   return [
     { en: title, zh: title },
@@ -62,7 +62,7 @@ async function getProjectDetailsComponent(type: ProjectType) {
 const detailsComponentQuery = useQueryV2({
   queryFn: async (ctx) => {
     const projectData = await composeQuery(ctx, projectQuery)
-    return getProjectDetailsComponent(projectData.metadata.type)
+    return getProjectDetailsComponent(projectData.project.metadata.type)
   },
   failureSummaryMessage: { en: 'Failed to load project details', zh: '加载项目详情失败' }
 })

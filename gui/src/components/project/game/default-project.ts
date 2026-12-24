@@ -25,8 +25,8 @@ function getTemplateAssets(): Files {
   )
 }
 
-export async function createDefaultProject(owner: string, name: string, fontPreferences: string[]) {
-  const project = new GameProject(owner, name)
+export async function createDefaultProject(fontPreferences: string[]) {
+  const project = new GameProject()
   const files = getTemplateAssets()
   const backdropFile = files['assets/grass.svg']!
   project.stage.addBackdrop(await Backdrop.create('grass', backdropFile))

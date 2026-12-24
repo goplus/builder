@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { IProject } from '@/models/project'
+import type { CloudProjectRecord } from '@/models/common/cloud'
 import { UIMenuItem } from '@/components/ui'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
 import projectPageIcon from './icons/project-page.svg'
 
-const props = defineProps<{ project: IProject }>()
+const props = defineProps<{ record: CloudProjectRecord }>()
 const url = computed(() => {
-  const { owner, name } = props.project
+  const { owner, name } = props.record
   return owner == null || name == null ? null : getProjectPageRoute(owner, name)
 })
 

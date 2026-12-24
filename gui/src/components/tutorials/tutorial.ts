@@ -103,7 +103,7 @@ export class Tutorial {
     if (course.kind === 'guided') {
       const projectData = await cloudHelpers.load(project.owner, project.name, true, signal)
       signal.throwIfAborted()
-      assertLessonInCourse(course, projectData.metadata)
+      assertLessonInCourse(course, projectData.record)
       await this.guidedTutorial.enterLesson(projectData, course.id, signal)
       return
     }

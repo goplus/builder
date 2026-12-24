@@ -20,9 +20,7 @@ const props = defineProps<{
   exitLabel: LocaleMessage
 }>()
 
-const completionTitle = computed(() =>
-  (props.lesson.metadata.displayName || props.lesson.name || '').replace(/^\s*\d+\.\s+/, '')
-)
+const completionTitle = computed(() => props.lesson.metadata.displayName.replace(/^\s*\d+\.\s+/, ''))
 
 const emit = defineEmits<{
   cancelled: []

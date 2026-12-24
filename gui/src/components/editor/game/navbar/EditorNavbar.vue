@@ -31,26 +31,25 @@
               </UIMenuItem>
             </UIMenuGroup>
             <UIMenuGroup>
-              <NavbarSaveProjectAsItem v-if="!isOwnProject" />
-              <NavbarExportProjectItem :project="project" />
+              <NavbarSaveProjectAsItem v-if="cloudEditing == null" />
+              <NavbarExportProjectItem :editing="state.editing" :project="project" />
             </UIMenuGroup>
             <UIMenuGroup :disabled="!isOnline">
-              <UIMenuItem v-if="isOwnProject" @click="handlePublishProject">
+              <UIMenuItem v-if="cloudEditing != null" @click="handlePublishProject">
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <NavbarUnpublishProjectItem
-                v-if="isOwnProject && project.visibility === Visibility.Public"
-                :project="project"
-                :editing="state.editing"
+                v-if="cloudEditing != null && cloudEditing.record?.visibility === Visibility.Public"
+                :editing="cloudEditing"
               />
-              <NavbarOpenProjectDetailsItem :project="project" />
-              <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
+              <NavbarOpenProjectDetailsItem v-if="state?.cloudRecord" :record="state.cloudRecord" />
+              <UIMenuItem v-if="cloudEditing != null" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
               </UIMenuItem>
             </UIMenuGroup>
-            <UIMenuGroup v-if="isOwnProject">
+            <UIMenuGroup v-if="cloudEditing != null">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
                 {{ $t({ en: 'Delete project...', zh: '删除项目...' }) }}
@@ -67,15 +66,15 @@
     <template #center>
       <div class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="state.editing" />
+        <EditorProjectDisplayName v-else :history="state.history" :project="project" :project-editing="state.editing" />
         <EditorAutoSaveStateIcon />
-        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" />
+        <EditorCheckoutReleaseButton v-if="isDeveloperMode && cloudEditing != null" />
       </div>
     </template>
     <template #right>
       <EditorModeSwitch :state="state" />
       <UIButton
-        v-if="isOwnProject"
+        v-if="cloudEditing != null"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
         class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
@@ -112,6 +111,7 @@ import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
 import NavbarTutorials from '@/components/navbar/NavbarTutorials.vue'
+import { CloudEditing, EditingMode } from '../../common/editing'
 import EditorAutoSaveStateIcon from '../../common/navbar/EditorAutoSaveStateIcon.vue'
 import EditorProjectDisplayName from '../../common/navbar/EditorProjectDisplayName.vue'
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
@@ -141,10 +141,10 @@ const { isOnline } = useNetwork()
 const i18n = useI18n()
 const router = useRouter()
 const signedIn = useSignedIn()
-const isOwnProject = computed(() => {
-  const signedInUsername = signedIn.username
-  if (signedInUsername == null) return false
-  return project.owner === signedInUsername
+const cloudEditing = computed(() => {
+  const editing = state.editing
+  if (!(editing instanceof CloudEditing) || editing.project !== project) return null
+  return editing.mode === EditingMode.AutoSave ? editing : null
 })
 
 const m = useMessage()
@@ -193,7 +193,7 @@ const handleImportFromScratch = useMessageHandle(
 ).fn
 
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(project, state.editing), {
+const handlePublishProject = useMessageHandle(() => publishProject(project, cloudEditing.value!, state.history), {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn
@@ -201,9 +201,11 @@ const handlePublishProject = useMessageHandle(() => publishProject(project, stat
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
-    const previousName = project.name
-    await modifyProjectName(project, state.editing)
-    const renamed = toProjectIdentifier(project.owner, project.name)
+    if (cloudEditing.value == null) return
+    const record = cloudEditing.value.requireRecord()
+    const previousName = record.name
+    await modifyProjectName(cloudEditing.value)
+    const renamed = toProjectIdentifier(record.owner, record.name)
     if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },
   {
@@ -215,7 +217,8 @@ const handleModifyProjectName = useMessageHandle(
 const removeProject = useRemoveProject()
 const handleRemoveProject = useMessageHandle(
   async () => {
-    await removeProject(project.owner!, project.name!, project.displayName)
+    const { owner, name } = cloudEditing.value!.requireRecord()
+    await removeProject(owner, name, project.displayName)
     router.push('/')
   },
   { en: 'Failed to remove project', zh: '删除项目失败' }

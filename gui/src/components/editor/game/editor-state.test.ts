@@ -1,3 +1,4 @@
+import { mockRecord } from '@/models/common/cloud-test'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -24,11 +25,8 @@ import { EditMode, GameEditorState, type Selected } from './editor-state'
 
 function makeCloudHelpers(): editing.CloudHelpers {
   return {
-    load: vi.fn().mockResolvedValue({ metadata: { owner: 'test-owner', name: 'test-project' }, files: {} }),
-    save: vi.fn().mockResolvedValue({
-      metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-      files: {}
-    })
+    load: vi.fn(),
+    save: vi.fn().mockResolvedValue(mockRecord())
   }
 }
 
@@ -42,16 +40,12 @@ function makeLocalCache(): editing.ILocalCache {
 
 function makeEmptyProject(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
   project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
 function makeProjectWithResources(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
 
   // Add sounds
   const sound1 = new Sound('sound1', mockFile())
@@ -120,14 +114,24 @@ function makeEditorState(
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
-  localCache: editing.ILocalCache = makeLocalCache()
-): GameEditorState {
-  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
-    confirmOpenTargetWithAnotherInCache: vi.fn(),
-    confirmDiscardStaleCache: vi.fn(),
-    openProject: vi.fn()
-  })
-  const state = new GameEditorState(project, projectEditing, new History(project))
+  localCache: editing.ILocalCache = makeLocalCache(),
+  cloudData?: Awaited<ReturnType<editing.CloudHelpers['load']>>
+): GameEditorState<editing.CloudEditing> {
+  const signedIn = makeSignedInMock(userQuery)
+  const projectEditing = new editing.CloudEditing(
+    project,
+    cloudHelpers,
+    localCache,
+    isOnline,
+    signedIn,
+    {
+      confirmOpenTargetWithAnotherInCache: vi.fn(),
+      confirmDiscardStaleCache: vi.fn(),
+      openProject: vi.fn()
+    },
+    cloudData
+  )
+  const state = new GameEditorState(project, projectEditing, new History(project, projectEditing.mutex), signedIn)
   state.addDisposable(projectEditing)
   return state
 }
@@ -802,14 +806,21 @@ describe('GameEditorState', () => {
           injectTaskNotFound(aigcMock)
           const cloudHelpers: editing.CloudHelpers = {
             load: vi.fn().mockResolvedValue({
-              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-              files: persistedFiles
+              record: mockRecord({ owner: 'test-owner', name: 'test-project' }),
+              project: { metadata: source.snapshot().metadata, files: persistedFiles }
             }),
             save: vi.fn()
           }
-          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
           const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await editor.editing.loadProject(cloudData, {
+          editor = makeEditorState(
+            loaded,
+            ref(true),
+            makeSignedInUserQuery(viewer),
+            cloudHelpers,
+            makeLocalCache(),
+            cloudData
+          )
+          await editor.editing.loadProject({
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })

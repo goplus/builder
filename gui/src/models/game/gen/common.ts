@@ -30,7 +30,7 @@ function getVisualExtraSettings(asset: Sprite | Backdrop): VisualAssetExtraSetti
 
 export function getProjectSettings(project: GameProject): ProjectSettings {
   return {
-    name: project.name ?? '',
+    name: project.displayName,
     description: project.description ?? '',
     // TODO: consider saving inferred settings to project extraSettings?
     artStyle: project.extraSettings?.artStyle ?? inferProjectArtStyle(project),

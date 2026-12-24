@@ -16,7 +16,7 @@ import {
 } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudProjectData } from '@/models/common/cloud'
 import { cloudHelpers } from '@/models/common/cloud'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
@@ -47,7 +47,7 @@ import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  projectData: CloudProjectData
   inEditorPath: string | string[]
 }>()
 const previewPathPrefix = 'preview'
@@ -56,23 +56,25 @@ const router = useScopedRouterWithPathParam('inEditorPath', () => props.inEditor
 const signedIn = useSignedIn()
 const createEditing = useCreateEditing()
 const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+  queryKey: () => [props.projectData.record.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
     const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
-    const editing = createEditing(project)
+    project.project.setKey('playground-lesson:' + props.projectData.record.id)
+    const editing = createEditing(project, props.projectData)
+    const history = new History(project, editing.mutex)
     editing.disposeOnSignal(signal)
-    await editing.loadProject(props.projectData, ctx)
+    await editing.loadProject(ctx)
     editing.startEditing()
     // Record edits to the lesson and its embedded project in one history.
-    return { project, editing, history: new History(project) }
+    return { project, editing, history }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
+useInvalidateCourseLessons(() => projectQuery.data.value?.editing.record ?? null)
 const courseID = useRouteQueryParamStr('course', '')
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const stateQueryRet = useQueryV2({
@@ -93,7 +95,7 @@ const codeEditorQuery = useLessonCodeEditor(state)
 
 const isPreviewRoute = computed(() => router.currentPath.value[0] === previewPathPrefix)
 usePageTitle(() => {
-  const title = projectQuery.data.value?.project.metadata.displayName ?? props.projectData.metadata.displayName
+  const title = projectQuery.data.value?.project.metadata.displayName ?? props.projectData.project.metadata.displayName
   const page = isPreviewRoute.value
     ? { en: 'Lesson preview', zh: '预览这节课' }
     : { en: 'Lesson editor', zh: '编辑这节课' }
@@ -109,7 +111,7 @@ const activeEditorState = computed(() =>
 )
 let returnPath: string[] = []
 watch(
-  () => projectQuery.data.value?.project.metadata.id,
+  () => projectQuery.data.value?.editing.record?.id,
   () => {
     returnPath = []
   }
@@ -129,6 +131,7 @@ function exitPreview() {
 
 // Silent while previewing: there the Copilot belongs to the learner's session and must see what a learner's would.
 useLessonEditorCopilot(
+  () => props.projectData.record.id,
   () => state.value!.project,
   open,
   () => state.value != null && !isPreviewRoute.value
@@ -168,7 +171,7 @@ const previewError = shallowRef<ActionException | null>(null)
 
 // Only the lesson being edited has a working copy; its neighbors are loaded from their saved projects.
 const workingLessonName = computed(() => {
-  const { owner, name } = state.value?.project.metadata ?? {}
+  const { owner, name } = state.value?.editing.record ?? {}
   return owner == null || name == null ? null : stringifyProjectFullName(owner, name)
 })
 const previewLessonName = ref<string | null>(null)
@@ -192,16 +195,20 @@ async function startPreviewedLesson(lessonName: string | null, fromStart = true)
   try {
     const selected =
       lessonName == null || lessonName === workingLessonName.value ? null : parseProjectFullName(lessonName)
-    const serialized =
+    const source =
       selected == null
-        ? await current.project.export(signal)
+        ? {
+            record: current.editing.requireRecord(),
+            project: await current.editing.mutex.runExclusive(() => current.project.export(signal))
+          }
         : await cloudHelpers.load(
             selected.owner,
             selected.project,
             (project) => project.owner !== signedIn.username,
             signal
           )
-    await snapshot.load(serialized, signal)
+    snapshot.project.setKey('playground-lesson:' + source.record.id)
+    await snapshot.load(source.project, signal)
     signal.throwIfAborted()
     if (fromStart || inPreviewRouter.currentPath.value.length === 0) {
       await inPreviewRouter.push(path2PathSegments(snapshot.config.inEditorPath), { replace: true })
@@ -329,8 +336,7 @@ onUnmounted(() => {
         class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
       >
         <span class="flex-1 truncate"
-          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} ·
-          {{ preview?.metadata.displayName || preview?.name }}</span
+          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} · {{ preview?.metadata.displayName }}</span
         >
         <template v-if="course != null">
           <RouterLink
@@ -379,7 +385,12 @@ onUnmounted(() => {
           </UIDetailedLoading>
         </template>
         <UICard v-else-if="open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
-          <LessonProjectConfigDoc v-if="open.view === 'lesson'" :project="state.project" :history="state.history" />
+          <LessonProjectConfigDoc
+            v-if="open.view === 'lesson'"
+            :project="state.project"
+            :history="state.history"
+            :mutex="state.editing.mutex"
+          />
           <!-- Keyed so each page starts fresh. -->
           <LessonProjectResourceGrid
             v-else-if="open.view === 'videos' || open.view === 'images'"
@@ -403,6 +414,7 @@ onUnmounted(() => {
           ref="projectEditorHost"
           :project="state.project.project"
           :router="inProjectEditorRouter"
+          :editing="state.editing"
           :history="state.history"
           :active="!isPreviewRoute && open.view === 'project'"
         />

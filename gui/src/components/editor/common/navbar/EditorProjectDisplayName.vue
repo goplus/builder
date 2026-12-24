@@ -5,27 +5,39 @@ import { useNetwork } from '@/utils/network'
 import { projectDisplayNameMaxLength } from '@/apis/project'
 import type { IProject } from '@/models/project'
 import { useSignedIn, useUser } from '@/stores/user'
-import { updateProjectMetadata } from '@/components/project/common/write'
 import { UIIcon, UITextInput } from '@/components/ui'
-import type { Editing } from '../editing'
+import { CloudEditing, EditingMode, type Editing } from '../editing'
+import type { History } from '../history'
 
 const props = defineProps<{
   project: IProject
   projectEditing: Editing | null
+  history: History | null
 }>()
 
 const { isOnline } = useNetwork()
 
 const signedIn = useSignedIn()
+const owner = computed(() =>
+  props.projectEditing instanceof CloudEditing && props.projectEditing.project === props.project
+    ? props.projectEditing.record?.owner
+    : null
+)
 const isOwnedByCurrentUser = computed(() => {
   const currentUsername = signedIn.username
-  const projectOwnerUsername = props.project.owner
+  const projectOwnerUsername = owner.value
   if (currentUsername == null || projectOwnerUsername == null) return false
   return currentUsername === projectOwnerUsername
 })
 
-const editable = computed(() => isOwnedByCurrentUser.value && props.projectEditing != null && isOnline.value)
-const { data: projectOwner } = useUser(() => props.project.owner ?? null)
+const editable = computed(
+  () =>
+    props.history != null &&
+    props.projectEditing?.mode === EditingMode.AutoSave &&
+    props.projectEditing.project === props.project &&
+    isOnline.value
+)
+const { data: projectOwner } = useUser(() => owner.value ?? null)
 const ownerDisplayName = computed(() => {
   if (isOwnedByCurrentUser.value) return null // Don't display owner info if the project is owned by the current user
   return projectOwner.value?.displayName ?? null
@@ -53,7 +65,7 @@ watch(
   }
 )
 // Reset editing state if the project changed
-watch(() => props.project.metadata.id, reset)
+watch(() => props.project, reset)
 // If it becomes non-editable while editing (e.g. goes offline), cancel the edit
 watch(editable, (editable) => !editable && reset())
 
@@ -84,12 +96,12 @@ const handleSubmit = useMessageHandle(
     }
     try {
       editing.value = false // Optimistically update UI before the async operation
-      const { projectEditing } = props
-      if (projectEditing == null) throw new Error('Editor state expected')
-      await projectEditing.writeToCloud(async () => {
-        if (newName === project.metadata.displayName) return
-        projectEditing.applyWriteMetadata(await updateProjectMetadata(project, { displayName: newName }))
+      const { projectEditing, history } = props
+      if (projectEditing == null || history == null) throw new Error('Editor state expected')
+      await history.doAction({ name: { en: 'Change project title', zh: '修改项目标题' } }, () => {
+        project.setMetadata({ displayName: newName })
       })
+      await projectEditing.flushSaving()
     } catch (e) {
       reset()
       throw e

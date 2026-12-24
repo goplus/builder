@@ -67,7 +67,8 @@ const {
     ])
 
     const project = new GameProject()
-    await project.load(serialized)
+    project.setKey('project:' + serialized.record.id)
+    await project.load(serialized.project)
 
     const history = new History(project)
     const editorProject = new SpxCodeEditorProject(project, history)

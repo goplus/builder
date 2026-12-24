@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 import { z } from 'zod'
 import { defineComponent, h, onScopeDispose, watch, type Component } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import { cloudHelpers, type CloudHelpers } from '@/models/common/cloud'
+import { cloudHelpers, type CloudHelpers, type CloudProjectRecord } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { useCopilot } from '@/components/copilot/context'
@@ -30,19 +30,20 @@ class Retriever {
     private helpers: CloudHelpers
   ) {}
 
-  async getProject(project: string | undefined, signal?: AbortSignal): Promise<GameProject> {
+  async getProject(project: string | undefined, signal?: AbortSignal) {
+    const record = this.editorState.cloudRecord
     const currentProject = this.editorState.project
     if (project == null) {
-      return currentProject
+      return { project: currentProject, record }
     }
     const { owner, name } = parseProjectIdentifier(project)
-    if (currentProject != null && currentProject.owner === owner && currentProject.name === name) {
-      return currentProject
+    if (record?.owner === owner && record.name === name) {
+      return { project: currentProject, record }
     }
     const loadedProject = new GameProject()
     const serialized = await this.helpers.load(owner, name, true, signal)
-    await loadedProject.load(serialized)
-    return loadedProject
+    await loadedProject.load(serialized.project)
+    return { project: loadedProject, record: serialized.record }
   }
 }
 
@@ -111,8 +112,9 @@ class GetProjectMetadataTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project }: z.infer<typeof getProjectMetadataParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
-    const { owner, remixedFrom, visibility, description, instructions } = loadedProject
+    const { project: loadedProject, record } = await this.retriever.getProject(project, signal)
+    const { description, instructions } = loadedProject
+    const { owner, remixedFrom, visibility } = record ?? {}
     return { owner, remixedFrom, visibility, description, instructions }
   }
 }
@@ -129,7 +131,7 @@ class GetProjectContentTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project }: z.infer<typeof getProjectContentParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     return getProjectContent(loadedProject)
   }
 }
@@ -147,7 +149,7 @@ class GetSpriteContentTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project, spriteName }: z.infer<typeof getSpriteContentParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     const sprite = loadedProject.sprites.find((item) => item.name === spriteName)
     if (sprite == null) throw new Error(`Sprite "${spriteName}" not found in project "${project}"`)
     return getSpriteContent(sprite)
@@ -178,7 +180,7 @@ class GetProjectCodeTool implements ToolDefinition {
     { project, file, lineStart, lineEnd }: z.infer<typeof getProjectCodeParamsSchema>,
     signal?: AbortSignal
   ) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     if (loadedProject.stage.codeFilePath === file) return processCode(loadedProject.stage.code, { lineStart, lineEnd })
     const sprite = loadedProject.sprites.find((item) => item.codeFilePath === file)
     if (sprite == null) throw new Error(`Code file ${file} not found in project ${project}`)
@@ -200,10 +202,10 @@ class GetCodeDiagnosticsTool implements ToolDefinition {
   }
 }
 
-export function getProjectContext(project: GameProject) {
+export function getProjectContext(project: GameProject, record?: CloudProjectRecord | null) {
   const identity =
-    project.owner != null && project.name != null
-      ? `The user is now working on project: ${project.displayName} (${project.owner}/${project.name})`
+    record != null
+      ? `The user is now working on project: ${project.displayName} (${record.owner}/${record.name})`
       : 'The user is now working on an unsaved project that has no owner or name. When calling project tools, omit the `project` parameter to use this project.'
   return `# Current project
 ${identity}
@@ -216,7 +218,7 @@ class ProjectContextProvider implements ICopilotContextProvider {
   constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    return getProjectContext(this.editorState.project)
+    return getProjectContext(this.editorState.project, this.editorState.cloudRecord)
   }
 }
 

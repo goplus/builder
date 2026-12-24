@@ -8,14 +8,7 @@ import { selectFile, selectFiles, type FileSelectOptions } from '@/utils/file'
 import type { WebUrl, UniversalUrl, FileCollection, UniversalToWebUrlMap } from '@/apis/common'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import type { ProjectData } from '@/apis/project'
-import {
-  isSupportedProjectType,
-  Visibility,
-  addProject,
-  getProject,
-  type UpdateProjectParams,
-  updateProject
-} from '@/apis/project'
+import { isSupportedProjectType, Visibility, addProject, getProject, updateProject } from '@/apis/project'
 import {
   createFileURLSignatures,
   createUploadSession,
@@ -24,7 +17,7 @@ import {
 } from '@/apis/file'
 import { ActionException, Cancelled, capture, DefaultException, TimeoutException } from '@/utils/exception'
 import { calculateQiniuEtag, getUphostsByRegion } from '@/utils/kodo'
-import type { Metadata, PartialMetadata, ProjectSerialized } from '../project'
+import { projectMetadata, type ProjectMetadata, type ProjectSerialized } from '../project'
 import { File, toText, type Files, isText } from './file'
 import { hashFileCollection } from './hash'
 import { createAIDescriptionFiles, extractAIDescription } from './'
@@ -36,6 +29,26 @@ import {
   stringifyKodoUrl,
   UniversalUrlScheme
 } from '@/utils/universal-url'
+
+export type CloudProjectRecord = Omit<ProjectData, 'latestRelease' | 'files' | keyof ProjectMetadata>
+export type CloudProjectData = { project: ProjectSerialized; record: CloudProjectRecord }
+
+function cloudRecord({
+  latestRelease,
+  files,
+  type,
+  displayName,
+  description,
+  instructions,
+  extraSettings,
+  thumbnail,
+  ...record
+}: ProjectData): CloudProjectRecord {
+  return record
+}
+
+type SaveTarget = Pick<CloudProjectRecord, 'owner' | 'name' | 'visibility'> &
+  (Pick<CloudProjectRecord, 'id' | 'revision'> | { id?: never; revision?: never })
 
 export type PreferPublishedContent = boolean | ((project: ProjectData) => boolean | Promise<boolean>)
 
@@ -62,11 +75,11 @@ export class CloudHelpers {
     name: string,
     preferPublishedContent: PreferPublishedContent = false,
     signal?: AbortSignal
-  ): Promise<ProjectSerialized<Metadata>> {
+  ): Promise<CloudProjectData> {
     return load(owner, name, preferPublishedContent, signal)
   }
-  save({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    return save(metadata, files, signal)
+  save(project: ProjectSerialized, target: SaveTarget, signal?: AbortSignal) {
+    return save(project, target, signal)
   }
 
   universalUrlToWebUrl(universalUrl: UniversalUrl) {
@@ -126,8 +139,12 @@ export function getPublishedContent(project: ProjectData) {
   return null
 }
 
-async function save(metadata: PartialMetadata, files: Files, signal?: AbortSignal) {
-  const { owner, name, displayName, id, type, revision } = metadata
+async function save(
+  { metadata, files }: ProjectSerialized,
+  { owner, name, id, revision, visibility }: SaveTarget,
+  signal?: AbortSignal
+) {
+  const { displayName, type } = metadata
   if (owner == null) throw new Error('owner expected')
   if (!name) throw new DefaultException({ en: 'project name not specified', zh: '未指定项目名' })
   if (!displayName) throw new DefaultException({ en: 'project display name not specified', zh: '未指定项目显示名' })
@@ -138,57 +155,35 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
 
   const [{ fileCollection }, thumbnailUniversalUrl] = await Promise.all([
     saveFiles(filesToSave, signal),
-    metadata.thumbnail == null ? '' : await saveFile(metadata.thumbnail, { signal })
+    metadata.thumbnail == null ? '' : saveFile(metadata.thumbnail, { signal })
   ])
   signal?.throwIfAborted()
 
-  const visibility = metadata.visibility ?? Visibility.Private
-  const {
-    files: _files,
-    thumbnail,
-    ...savedMetadata
-  } = await (id != null
-    ? (() => {
-        if (revision == null) throw new Error('project revision expected')
-        const updateParams: UpdateProjectParams = {
-          visibility,
-          files: fileCollection,
-          displayName,
-          description: metadata.description,
-          instructions: metadata.instructions,
-          extraSettings: metadata.extraSettings,
-          thumbnail: thumbnailUniversalUrl,
-          expectedRevision: revision
-        }
-        // Once sent, the update may commit even if this save is superseded.
-        return updateProject(owner, name, updateParams)
-      })()
-    : addProject(
-        {
-          name,
-          displayName,
-          visibility,
-          thumbnail: thumbnailUniversalUrl,
-          files: fileCollection,
-          type
-        },
-        signal
-      ))
-
-  const savedProjectMetadata = {
-    ...savedMetadata,
-    thumbnail: metadata.thumbnail
+  const params = {
+    visibility,
+    files: fileCollection,
+    displayName,
+    description: metadata.description,
+    instructions: metadata.instructions,
+    extraSettings: metadata.extraSettings,
+    thumbnail: thumbnailUniversalUrl
   }
-  return { metadata: savedProjectMetadata, files }
+  // Once sent, an update may commit even if this save is superseded.
+  const saved =
+    id == null
+      ? await addProject({ ...params, name, type }, signal)
+      : await updateProject(owner, name, { ...params, expectedRevision: revision })
+  return cloudRecord(saved)
 }
 
-async function parseProjectData({ files: fileCollection, thumbnail: thumbnailUniversalUrl, ...extra }: ProjectData) {
+async function parseProjectData(data: ProjectData): Promise<CloudProjectData> {
+  const { files: fileCollection, thumbnail: thumbnailUniversalUrl } = data
   const files = getFiles(fileCollection)
   const thumbnail = thumbnailUniversalUrl === '' ? null : createFileWithUniversalUrl(thumbnailUniversalUrl)
   const { aiDescription, aiDescriptionHash } = await extractAIDescription(files)
 
-  const metadata: Metadata = { ...extra, thumbnail, aiDescription, aiDescriptionHash }
-  return { metadata, files }
+  const metadata = projectMetadata(data.type, { ...data, thumbnail, aiDescription, aiDescriptionHash })
+  return { project: { metadata, files }, record: cloudRecord(data) }
 }
 
 export async function saveFiles(

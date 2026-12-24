@@ -1,13 +1,7 @@
-/**
- * @file class History
- * @desc Manage history of files (game content) change of project
- */
-
 import { shallowReactive } from 'vue'
 import type { LocaleMessage } from '@/utils/i18n'
-import type { Files } from '@/models/common/file'
-import type Mutex from '@/utils/mutex'
-import type { IProject } from '@/models/project'
+import Mutex from '@/utils/mutex'
+import { restoreSnapshot, type IProject, type ProjectSerialized } from '@/models/project'
 
 export type Action = {
   /** Name of the action, will be displayed to the user */
@@ -20,21 +14,16 @@ export type Action = {
 }
 
 export type State = {
-  /** Files contained by the state */
-  files: Files
+  snapshot: ProjectSerialized
   /** The action which results in the state */
   action: Action | null
 }
 
-/** What a history records: the files of a project, restored by loading them back. */
-export type HistoryTarget = Pick<IProject, 'exportFiles' | 'loadFiles'> & {
-  /** Held while recording an action, undoing and redoing. */
-  mutex: Pick<Mutex, 'runExclusive'>
-}
-
 export class History {
   constructor(
-    private project: HistoryTarget,
+    private readonly project: IProject,
+    /** Share the editing session's mutex. Standalone widgets can use their own. */
+    private readonly mutex = new Mutex(),
     /**
      * Max history item num.
      * When exceeded, the old history(s) will be discarded.
@@ -54,20 +43,13 @@ export class History {
   /** The action which results in current state */
   private action: Action | null = null
 
-  private saveCurrentState() {
-    this.states[this.index] = {
-      files: this.project.exportFiles(),
-      action: this.action
-    }
-  }
-
   private async goto(index: number) {
     if (index < 0 || index >= this.states.length) throw new Error(`invalid index ${index}`)
-    this.saveCurrentState()
-    const { action, files } = this.states[index]
+    this.states[this.index] = { snapshot: this.project.snapshot(), action: this.action }
+    const { action, snapshot } = this.states[index]
+    await restoreSnapshot(this.project, snapshot)
     this.index = index
     this.action = action
-    await this.project.loadFiles(files)
   }
 
   getRedoAction() {
@@ -75,7 +57,7 @@ export class History {
   }
 
   redo() {
-    return this.project.mutex.runExclusive(() => this.goto(this.index + 1))
+    return this.mutex.runExclusive(() => this.goto(this.index + 1))
   }
 
   getUndoAction() {
@@ -84,33 +66,34 @@ export class History {
   }
 
   undo() {
-    return this.project.mutex.runExclusive(() => this.goto(this.index - 1))
+    return this.mutex.runExclusive(() => this.goto(this.index - 1))
   }
 
   doAction<T>(
     action: Action,
     fn: () => T | Promise<T>,
-    /** Checks preconditions under the project lock, before recording history. */
+    /** Checks preconditions under the session lock, before recording history. */
     validate?: () => void
   ): Promise<T> {
-    return this.project.mutex.runExclusive(async () => {
+    return this.mutex.runExclusive(async () => {
       validate?.()
-      // history after current state (for redo) will be discarded on any action
-      this.states.splice(this.index)
-
-      // nothing to do for history, when we merge coming action with current action
-      if (this.action === action && action.mergeable) return fn()
-
-      this.saveCurrentState()
-      this.action = action
-      // update & check index with max length
-      this.index++
-      if (this.index > this.maxLength) {
-        this.states.splice(0, this.index - this.maxLength)
-        this.index = this.maxLength
+      const before = this.project.snapshot()
+      try {
+        return await fn()
+      } finally {
+        // A rejected import may have changed nothing. Preserve redo unless there is an edit to undo.
+        if (before !== this.project.snapshot()) this.record(action, before)
       }
-
-      return fn()
     })
+  }
+
+  private record(action: Action, before: ProjectSerialized) {
+    this.states.splice(this.index)
+    if (this.action === action && action.mergeable) return
+
+    this.states.push({ snapshot: before, action: this.action })
+    this.action = action
+    if (this.index === this.maxLength) this.states.shift()
+    else this.index++
   }
 }

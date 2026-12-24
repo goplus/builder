@@ -3,10 +3,12 @@ import { computed } from 'vue'
 import { UIButton, UIFormDialog, UITextInput, UILink } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
+import type { CloudProjectRecord } from '@/models/common/cloud'
 import { GameProject } from '@/models/game/project'
 
 const props = defineProps<{
   visible: boolean
+  record: CloudProjectRecord
   project: GameProject
 }>()
 
@@ -15,7 +17,7 @@ const emit = defineEmits<{
   resolved: []
 }>()
 
-const projectPageRoute = computed(() => getProjectPageRoute(props.project.owner!, props.project.name!))
+const projectPageRoute = computed(() => getProjectPageRoute(props.record.owner, props.record.name))
 const projectPageLink = computed(() => `${location.origin}${projectPageRoute.value}`)
 
 const handleCopy = useMessageHandle(

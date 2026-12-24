@@ -12,11 +12,12 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
+import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
 import type { IEditorState } from '../common/EditorStateProvider.vue'
-import type { Editing } from '../common/editing'
+import { CloudEditing, type Editing } from '../common/editing'
 import type { History } from '../common/history'
 import { GenState } from './gen'
 
@@ -39,12 +40,16 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class GameEditorState extends Disposable implements IEditorState {
+export class GameEditorState<E extends Editing = Editing> extends Disposable implements IEditorState {
+  get cloudRecord() {
+    return this.editing instanceof CloudEditing && this.editing.project === this.project ? this.editing.record : null
+  }
+
   constructor(
     readonly project: GameProject,
-    readonly editing: Editing,
-    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
+    readonly editing: E,
     readonly history: History,
+    signedIn: Pick<SignedIn, 'username'>,
     /**
      * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
      * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
@@ -56,7 +61,7 @@ export class GameEditorState extends Disposable implements IEditorState {
     if (genState != null) {
       this.genState = genState
     } else {
-      this.genState = new GenState(project, editing.signedIn)
+      this.genState = new GenState(project, signedIn)
       this.addDisposable(this.genState)
     }
     this.addDisposable(

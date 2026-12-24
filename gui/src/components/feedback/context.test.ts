@@ -1,3 +1,4 @@
+import { mockRecord } from '@/models/common/cloud-test'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
@@ -11,15 +12,16 @@ vi.mock('./project-snapshot', { spy: true })
 
 const snapshotUrl = 'kodo://test/files/project-snapshot.json'
 
-function makeProject({ saved = true } = {}) {
-  const project = saved ? new GameProject('alice', 'space') : new GameProject()
+function makeProject() {
+  const project = new GameProject()
   project.setMetadata({ displayName: 'Space' })
   return project
 }
 
-function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
+function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject() } = {}) {
   return {
     project,
+    cloudRecord: saved ? mockRecord({ owner: 'alice', name: 'space' }) : null,
     outputs,
     codeEditor: null
   }
@@ -164,7 +166,7 @@ describe('captureFeedbackContext', () => {
     expect(new TextEncoder().encode(JSON.stringify(context)).length).toBeLessThanOrEqual(512)
   })
 
-  it('captures the project as it is on submitting, without waiting for in-progress edits', async () => {
+  it('captures the project as it is on submitting, before further edits during upload', async () => {
     const project = makeProject()
     const sprite = new Sprite('Rocket')
     sprite.setCode('v1')
@@ -178,7 +180,6 @@ describe('captureFeedbackContext', () => {
       return snapshotUrl
     })
 
-    const unlock = await project.mutex.lock()
     const context = await captureFeedbackContext({
       source: 'profileMenu',
       path: '/editor/alice/space',
@@ -186,7 +187,6 @@ describe('captureFeedbackContext', () => {
       editorCtx: makeEditorContext([], { project }),
       maxSize: Infinity
     })
-    unlock()
 
     expect(context.projectSnapshotUrl).toBe(snapshotUrl)
     expect(uploadedCode).toBe('v1')

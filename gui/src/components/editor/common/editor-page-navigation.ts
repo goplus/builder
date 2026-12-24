@@ -1,4 +1,4 @@
-import { nextTick, onMounted, onUnmounted, toValue, type WatchSource } from 'vue'
+import { onMounted, onUnmounted, toValue, type WatchSource } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { Exception } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
@@ -29,17 +29,15 @@ export function useEditorPageNavigationGuard(editingSource: WatchSource<Editing 
   }
 
   async function beforeLeaving() {
-    // Let pending file changes update the dirty flag before deciding whether to block navigation.
-    await nextTick()
     const editing = toValue(editingSource)
-    if (editing == null || !editing.dirty) return true
+    if (editing == null) return true
+    if (!(await editing.mutex.runExclusive(() => editing.dirty))) return true
     if (editing.mode === EditingMode.EffectFree) {
       return confirmLeaveEditor({
         en: 'Project edits will not be saved if you leave now. Are you sure to leave?',
         zh: '若现在离开，对项目的修改将不会被保存。确定要离开吗？'
       })
     }
-    if (editing.saving == null) return true
     try {
       await message.withLoading(editing.flushSaving(), t({ en: 'Saving project...', zh: '保存项目中...' }))
       return true

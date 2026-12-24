@@ -1,8 +1,15 @@
 import localforage from 'localforage'
 import { isSupportedProjectType, ProjectType } from '@/apis/project'
 import { DefaultException } from '@/utils/exception'
-import type { PartialMetadata, ProjectSerialized } from '../project'
+import { projectMetadata, type PartialMetadata, type ProjectSerialized } from '../project'
+import type { CloudProjectRecord } from './cloud'
+
 import { File, type Files, type Metadata as FileMetadata } from './file'
+
+export type CachedDraft = {
+  project: ProjectSerialized
+  record: Partial<Pick<CloudProjectRecord, 'owner' | 'name' | 'revision'>>
+}
 
 const storage = localforage.createInstance({
   name: 'spx-gui',
@@ -11,11 +18,15 @@ const storage = localforage.createInstance({
 
 /** Helpers for local storage (IndexedDB based) of project data. */
 export class LocalHelpers {
-  load(key: string, signal?: AbortSignal): Promise<ProjectSerialized | null> {
+  load(key: string, signal?: AbortSignal): Promise<CachedDraft | null> {
     return load(key, signal)
   }
-  save(key: string, { metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    return save(key, metadata, files, signal)
+  save(
+    key: string,
+    { project: { metadata, files }, record: { owner, name, revision } }: CachedDraft,
+    signal?: AbortSignal
+  ) {
+    return save(key, { ...metadata, owner, name, revision }, files, signal)
   }
 
   /** Clear data in local storage with given storage key. */
@@ -26,11 +37,12 @@ export class LocalHelpers {
 
 export const localHelpers = new LocalHelpers()
 
-type MetadataEx = Omit<PartialMetadata, 'thumbnail'> & {
-  files: string[]
-  // `?`(`undefined`) for compatibility with legacy data
-  thumbnail?: RawFile | null
-}
+type MetadataEx = Omit<PartialMetadata, 'thumbnail'> &
+  CachedDraft['record'] & {
+    files: string[]
+    // `?`(`undefined`) for compatibility with legacy data
+    thumbnail?: RawFile | null
+  }
 
 type RawFile = {
   name: string
@@ -95,7 +107,7 @@ async function load(key: string, signal?: AbortSignal) {
   const metadataEx = await getMetadataEx(key)
   signal?.throwIfAborted()
   if (metadataEx == null) return null
-  const { files: fileList, thumbnail: rawThumbnail, ...metadata } = metadataEx
+  const { files: fileList, thumbnail: rawThumbnail, owner, name, revision, ...metadata } = metadataEx
   if (metadata.type == null) metadata.type = ProjectType.Game // Default to Game type for backward compatibility
   if (!isSupportedProjectType(metadata.type)) {
     throw new DefaultException({
@@ -113,15 +125,17 @@ async function load(key: string, signal?: AbortSignal) {
   let thumbnail: File | null = null
   if (rawThumbnail != null) thumbnail = fromRawFile(rawThumbnail)
   return {
-    metadata: {
-      ...metadata,
-      thumbnail
-    },
-    files
+    project: { metadata: projectMetadata(metadata.type, { ...metadata, thumbnail }), files },
+    record: { owner, name, revision }
   }
 }
 
-async function save(key: string, { thumbnail, ...metadata }: PartialMetadata, files: Files, signal?: AbortSignal) {
+async function save(
+  key: string,
+  { thumbnail, ...metadata }: PartialMetadata & CachedDraft['record'],
+  files: Files,
+  signal?: AbortSignal
+) {
   await clear(key)
   const fileList = Object.keys(files)
   let rawThumbnail: RawFile | null = null

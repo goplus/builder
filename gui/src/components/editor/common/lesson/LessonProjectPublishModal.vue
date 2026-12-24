@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
 import { Visibility } from '@/apis/project'
-import type { IProject } from '@/models/project'
+import type { CloudProjectRecord } from '@/models/common/cloud'
 import ReleaseDescriptionField, {
   useReleaseDescriptionField
 } from '@/components/project/common/ReleaseDescriptionField.vue'
@@ -9,11 +9,11 @@ import { UIButton, UIForm, UIFormDialog, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
-  project: IProject
+  record: CloudProjectRecord
   publish: (description: string) => Promise<void>
 }>()
 const emit = defineEmits<{ resolved: []; cancelled: [] }>()
-const form = useForm({ releaseDescription: useReleaseDescriptionField(props.project.metadata.releaseCount === 0) })
+const form = useForm({ releaseDescription: useReleaseDescriptionField(props.record.releaseCount === 0) })
 
 const submit = useMessageHandle(
   async () => {
@@ -39,7 +39,7 @@ function cancel() {
     <UIForm :form="form" @submit="!submit.isLoading.value && submit.fn()">
       <p class="mb-5">
         {{
-          project.metadata.visibility === Visibility.Private
+          record.visibility === Visibility.Private
             ? $t({
                 en: 'Publishing will make this lesson public. Learners will see the version you publish.',
                 zh: '发布后，这节课将公开。学员将看到本次发布的版本。'

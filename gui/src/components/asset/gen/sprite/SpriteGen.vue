@@ -6,7 +6,6 @@ import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIButton } from '@/components/ui'
-import { noLocalCache } from '@/components/editor/common/editing'
 import GameEditorStateProvider, {
   useCreateGameEditorState,
   useGameEditorState
@@ -36,7 +35,7 @@ const prepareContent = useMessageHandle(() => props.gen.prepareContent(i18n.lang
 // Override the state to avoid history operations caused by animation / costume changes within sprite gen,
 // while borrowing the parent editor's genState so background tasks survive modal collapse.
 // Requires `props.gen` to be persisted in `props.project.spriteGens` so the parent genState keeps its tasks active.
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 const editorState = createEditorState(props.gen.previewProject, { genState: useGameEditorState().genState })
 onScopeDispose(() => editorState.dispose())
 </script>

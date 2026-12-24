@@ -1,19 +1,20 @@
 <script lang="ts">
 import type { GameProject } from '@/models/game/project'
+import { useSignedIn } from '@/stores/user'
 import EditorStateProvider, { useEditorState } from '../common/EditorStateProvider.vue'
-import { useCreateEditing, type ILocalCache } from '../common/editing'
+import { useCreateEditing, type Editing } from '../common/editing'
 import { History } from '../common/history'
 import { GameEditorState } from './editor-state'
 import type { GenState } from './gen'
 
-export function useCreateGameEditorState(localCache?: ILocalCache) {
-  const createEditing = useCreateEditing(localCache)
-  return (
-    project: GameProject,
-    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
-  ) => {
+/** Borrow the lesson session when embedded. Previews own an isolated effect-free session. */
+export function useCreateGameEditorState() {
+  const createEditing = useCreateEditing()
+  const signedIn = useSignedIn()
+  return (project: GameProject, options: { editing: Editing; history: History } | { genState?: GenState } = {}) => {
+    if ('editing' in options) return new GameEditorState(project, options.editing, options.history, signedIn)
     const editing = createEditing(project)
-    const state = new GameEditorState(project, editing, history, genState)
+    const state = new GameEditorState(project, editing, new History(project, editing.mutex), signedIn, options.genState)
     state.addDisposable(editing)
     return state
   }

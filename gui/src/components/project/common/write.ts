@@ -1,27 +1,25 @@
-import { updateProject, type UpdateProjectParams } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
-import type { IProject, PartialMetadata } from '@/models/project'
-import type { Editing } from '@/components/editor/common/editing'
+import { ActionException } from '@/utils/exception'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
+import { ProjectType, updateProject, Visibility, type UpdateProjectParams } from '@/apis/project'
+import { createProjectRelease } from '@/apis/project-release'
+import { generateReleaseName } from '@/models/project'
+import type { CloudProjectRecord } from '@/models/common/cloud'
+import type { CloudEditing } from '@/components/editor/common/editing'
 
-type ApplyWriteMetadata = (metadata: PartialMetadata & { revision: number }) => void
+type RecordUpdates = Pick<UpdateProjectParams, 'name' | 'visibility'>
 
-export function writeProject<T>(
-  project: Pick<IProject, 'setMetadata'>,
-  editing: Pick<Editing, 'applyWriteMetadata' | 'writeToCloud'> | undefined,
-  write: (applyWriteMetadata: ApplyWriteMetadata) => Promise<T>
-) {
-  if (editing == null) return write((metadata) => project.setMetadata(metadata))
-  return editing.writeToCloud(() => write((metadata) => editing.applyWriteMetadata(metadata)))
+/** A details page has a record only. An editor must first flush its draft and serialize writes. */
+export async function updateCloudRecord(target: CloudEditing | CloudProjectRecord, updates: RecordUpdates) {
+  if ('writeToCloud' in target) {
+    await target.flushSaving()
+    await target.writeToCloud(async () => target.applyWriteMetadata(await patchRecord(target.requireRecord(), updates)))
+  } else {
+    Object.assign(target, await patchRecord(target, updates))
+  }
 }
 
-export async function updateProjectMetadata(
-  project: Pick<IProject, 'owner' | 'name' | 'revision'>,
-  updates: Pick<
-    UpdateProjectParams,
-    'name' | 'displayName' | 'visibility' | 'description' | 'instructions' | 'thumbnail'
-  >
-) {
-  const { owner, name, revision } = project
+async function patchRecord(record: CloudProjectRecord, updates: RecordUpdates) {
+  const { owner, name, revision } = record
   if (owner == null || name == null || revision == null) throw new Error('Project state is not loaded')
   const saved = await updateProject(owner, name, { ...updates, expectedRevision: revision })
   return {
@@ -30,12 +28,47 @@ export async function updateProjectMetadata(
     revision: saved.revision,
     updatedAt: saved.updatedAt,
     releaseCount: saved.releaseCount,
-    ...(updates.displayName != null && { displayName: saved.displayName }),
-    ...(updates.visibility != null && { visibility: saved.visibility }),
-    ...(updates.description != null && { description: saved.description }),
-    ...(updates.instructions != null && { instructions: saved.instructions }),
-    ...(updates.thumbnail != null && {
-      thumbnail: saved.thumbnail === '' ? null : createFileWithUniversalUrl(saved.thumbnail)
-    })
+    ...(updates.visibility != null && { visibility: saved.visibility })
   }
+}
+
+/** Flush the editable draft before starting the serialized visibility and release writes. */
+export async function publishProjectDraft(editing: CloudEditing, description: string) {
+  const { project } = editing
+  const signal = editing.getSignal()
+  await editing.flushSaving()
+  await editing.writeToCloud(async () => {
+    const record = editing.requireRecord()
+    const { owner, name, visibility } = record
+    const wasPrivate = visibility === Visibility.Private
+    const revision = record.revision
+    let publishedRevision = revision
+    if (wasPrivate) {
+      const updated = await patchRecord(record, { visibility: Visibility.Public })
+      editing.applyWriteMetadata(updated)
+      publishedRevision = updated.revision
+    }
+    try {
+      const release = await createProjectRelease(
+        owner,
+        name,
+        { name: generateReleaseName(), description, expectedProjectRevision: publishedRevision },
+        signal
+      )
+      signal.throwIfAborted()
+      editing.applyWriteMetadata({
+        revision: release.projectRevision,
+        releaseCount: (record.releaseCount ?? 0) + 1
+      })
+    } catch (error) {
+      if (!wasPrivate || (error instanceof ApiException && error.code === ApiExceptionCode.errorProjectStateMismatch)) {
+        throw error
+      }
+      if (project.type === ProjectType.Game) throw error
+      throw new ActionException(error, {
+        en: 'the lesson is public, but we couldn’t confirm whether this version was published',
+        zh: '这节课已公开，但无法确认本次发布是否成功'
+      })
+    }
+  })
 }

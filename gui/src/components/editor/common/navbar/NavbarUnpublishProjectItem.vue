@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
-import type { IProject } from '@/models/project'
 import { UIMenuItem } from '@/components/ui'
 import { useUnpublishProject } from '@/components/project/common'
-import type { Editing } from '../editing'
+import type { CloudEditing } from '../editing'
 import makePrivateIcon from './icons/unpublish.svg'
 
-const props = defineProps<{ project: IProject; editing: Editing }>()
+const props = defineProps<{ editing: CloudEditing }>()
 const unpublishProject = useUnpublishProject()
 
 const unpublish = useMessageHandle(
-  () => unpublishProject(props.project, props.editing),
+  () => unpublishProject(props.editing),
   { en: 'Failed to unpublish project', zh: '取消发布失败' },
   { en: 'Project unpublished', zh: '已取消发布' }
 )

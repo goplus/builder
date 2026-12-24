@@ -30,7 +30,7 @@ const pendingRelease = ref<ProjectRelease | null>(null)
 const diffResources = ref<DiffResource[]>([])
 
 async function loadReleases() {
-  const { owner, name } = state.project
+  const { owner, name } = state.cloudRecord ?? {}
   if (owner == null || name == null) return
   isLoadingReleases.value = true
   releasesError.value = null

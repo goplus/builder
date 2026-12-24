@@ -86,7 +86,8 @@ const {
       if (getPublishedContent(data) == null) throw new DefaultException(notPublishedMessage)
       return true
     })
-    await project.load(serialized)
+    project.setKey('project:' + serialized.record.id)
+    await project.load(serialized.project)
     return project
   },
   failureSummaryMessage: loadFailedMessage

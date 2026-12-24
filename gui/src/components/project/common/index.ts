@@ -1,11 +1,10 @@
-import { nextTick } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { deleteProject, Visibility } from '@/apis/project'
-import type { IProject } from '@/models/project'
+import type { CloudProjectRecord } from '@/models/common/cloud'
 import { useModal, useConfirmDialog } from '@/components/ui'
-import type { Editing } from '@/components/editor/common/editing'
+import type { CloudEditing } from '@/components/editor/common/editing'
 import ProjectSharingLinkModal from './ProjectSharingLinkModal.vue'
-import { updateProjectMetadata, writeProject } from './write'
+import { updateCloudRecord } from './write'
 
 export function useRemoveProject() {
   const { t } = useI18n()
@@ -40,18 +39,7 @@ export function useUnpublishProject() {
   const { t } = useI18n()
   const withConfirm = useConfirmDialog()
 
-  async function makePrivate(project: IProject, editing?: Editing) {
-    if (editing != null) {
-      // Let autosave observe edits made in the current tick before flushing.
-      await nextTick()
-      await editing.flushSaving()
-    }
-    await writeProject(project, editing, async (applyWriteMetadata) => {
-      applyWriteMetadata(await updateProjectMetadata(project, { visibility: Visibility.Private }))
-    })
-  }
-
-  return async function unpublishProject(project: IProject, editing?: Editing) {
+  return async function unpublishProject(target: CloudProjectRecord | CloudEditing) {
     return withConfirm({
       title: t({ en: 'Unpublish project', zh: '取消发布项目' }),
       content: t({
@@ -60,7 +48,7 @@ export function useUnpublishProject() {
       }),
       confirmText: t({ en: 'Unpublish', zh: '取消发布' }),
       cancelText: t({ en: 'Keep public', zh: '保持公开' }),
-      confirmHandler: () => makePrivate(project, editing)
+      confirmHandler: () => updateCloudRecord(target, { visibility: Visibility.Private })
     })
   }
 }

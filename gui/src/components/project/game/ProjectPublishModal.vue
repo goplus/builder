@@ -4,19 +4,18 @@ import { useI18n } from '@/utils/i18n'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { Visibility } from '@/apis/common'
 import { projectDescriptionMaxLength, projectInstructionsMaxLength } from '@/apis/project'
-import { createProjectRelease } from '@/apis/project-release'
-import { cloudHelpers } from '@/models/common/cloud'
-import { generateReleaseName } from '@/models/project'
-import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
+import type { GameProject } from '@/models/game/project'
 import { UIImg, UIFormDialog, UIForm, UIFormItem, UITextInput, UIButton, useForm } from '@/components/ui'
-import type { Editing } from '@/components/editor/common/editing'
+import type { CloudEditing } from '@/components/editor/common/editing'
+import type { History } from '@/components/editor/common/history'
 import stageBg from '@/assets/images/stage-bg.svg'
 import ReleaseDescriptionField, { useReleaseDescriptionField } from '../common/ReleaseDescriptionField.vue'
-import { updateProjectMetadata, writeProject } from '../common/write'
+import { publishProjectDraft } from '../common/write'
 
 const props = defineProps<{
   project: GameProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'writeToCloud'>
+  editing: CloudEditing
+  history: History
   visible: boolean
 }>()
 
@@ -29,7 +28,7 @@ const { t } = useI18n()
 const [thumbnailUrl, thumbnailUrlLoading] = useRenderableImageUrl(() => props.project.thumbnail)
 
 const form = useForm({
-  releaseDescription: useReleaseDescriptionField(props.project.releaseCount === 0),
+  releaseDescription: useReleaseDescriptionField(props.editing.requireRecord().releaseCount === 0),
   projectDescription: [
     props.project.description ?? '',
     (val: string) => validateText(val, projectDescriptionMaxLength)
@@ -56,29 +55,16 @@ function handleCancel() {
 const handleSubmit = useMessageHandle(
   async () => {
     const { project, editing } = props
-    const signal = project.getSignal()
-    const { projectDescription, projectInstructions, releaseDescription } = form.value
-    if (isProjectUsingAIInteraction(project)) await project.ensureAIDescription(true, signal)
-    await writeProject(project, editing, async (applyWriteMetadata) => {
-      // TODO: Reuse autosave once it can persist publish-only changes before release creation.
-      // https://github.com/goplus/builder/issues/3896
-      const serialized = await project.export(signal)
-      const { metadata } = await cloudHelpers.save(serialized)
-      applyWriteMetadata(metadata)
-      const updated = await updateProjectMetadata(project, {
-        visibility: Visibility.Public,
-        description: projectDescription,
-        instructions: projectInstructions
+    const { projectDescription: description, projectInstructions: instructions, releaseDescription } = form.value
+    if (description !== (project.description ?? '') || instructions !== (project.instructions ?? '')) {
+      await props.history.doAction({ name: { en: 'Edit project details', zh: '编辑项目介绍' } }, () => {
+        project.setMetadata({ description, instructions })
       })
-      applyWriteMetadata(updated)
-      const { owner, name, revision } = updated
-      const release = await createProjectRelease(owner, name, {
-        name: generateReleaseName(),
-        description: releaseDescription,
-        expectedProjectRevision: revision
-      })
-      applyWriteMetadata({ revision: release.projectRevision })
-    })
+    }
+    await editing.mutex.runExclusive(() =>
+      project.prepareExport(editing.getSignal(), { ensureAIDescription: 'refresh' })
+    )
+    await publishProjectDraft(editing, releaseDescription)
     emit('resolved')
   },
   { en: 'Failed to publish the project', zh: '发布项目失败' }
@@ -94,7 +80,7 @@ const handleSubmit = useMessageHandle(
     @update:visible="handleCancel"
   >
     <UIForm :form="form" has-success-feedback @submit="handleSubmit.fn">
-      <p v-if="project.visibility === Visibility.Private" class="mb-6">
+      <p v-if="editing.record?.visibility === Visibility.Private" class="mb-6">
         {{
           $t({
             en: 'Published projects will be visible to all XBuilder users.',

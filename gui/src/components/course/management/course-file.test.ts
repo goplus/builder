@@ -1,3 +1,4 @@
+import { projectMetadata } from '@/models/project'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActionException } from '@/utils/exception'
 import { stringifyDataUrl } from '@/utils/universal-url'
@@ -31,7 +32,10 @@ vi.mock('@/apis/project', async (original) => ({
   deleteProject: vi.fn()
 }))
 vi.mock('@/apis/project-release', () => ({ createProjectRelease: vi.fn() }))
-vi.mock('@/models/project', () => ({ generateReleaseName: () => 'v1.0.0' }))
+vi.mock('@/models/project', async (original) => ({
+  ...(await original<typeof import('@/models/project')>()),
+  generateReleaseName: () => 'v1.0.0'
+}))
 vi.mock('@/models/common/cloud', async (original) => ({
   ...(await original<typeof import('@/models/common/cloud')>()),
   saveFile: vi.fn(),
@@ -194,7 +198,7 @@ describe('v4 course archive', () => {
       description: 'Description',
       instructions: 'Instructions'
     })
-    expect(lesson.metadata.owner).toBeUndefined()
+    expect(lesson.metadata).not.toHaveProperty('owner')
     expect(lesson.metadata.thumbnail?.type).toBe('image/png')
     expect(collection.course.thumbnail?.type).toBe('image/png')
     expect(Array.from(new Uint8Array(await collection.course.thumbnail!.arrayBuffer()))).toEqual(binary)
@@ -248,7 +252,7 @@ describe('v4 course archive', () => {
   }
   async function guidedEntry(entrypoint = '/community') {
     const xbp = await xbpHelpers.save({
-      metadata: { type: ProjectType.GuidedLesson },
+      metadata: projectMetadata(ProjectType.GuidedLesson, {}),
       files: { 'index.json': fromConfig('index.json', { entrypoint }), 'prompt.md': fromText('prompt.md', prompt) }
     })
     return { [lessonPath]: new Uint8Array(await xbp.arrayBuffer()) }
@@ -263,7 +267,7 @@ describe('v4 course archive', () => {
   })
   it('rejects a second copy of the same referenced sample game', async () => {
     const entries = await guidedEntry('/editor/alice/Lita')
-    const game = await xbpHelpers.save({ metadata: { type: ProjectType.Game }, files: {} })
+    const game = await xbpHelpers.save({ metadata: projectMetadata(ProjectType.Game, {}), files: {} })
     const bytes = new Uint8Array(await game.arrayBuffer())
     const projects = [
       { owner: 'alice', name: 'Lita', path: 'projects/0.xbp' },
@@ -334,7 +338,7 @@ describe('v3 course archive', () => {
   it('reads Guided lessons in unit order and loads the referenced example game', async () => {
     const entrypoint = '/editor/%61lice/%4Doon/stage/code'
     const game = await xbpHelpers.save({
-      metadata: { type: ProjectType.Game, displayName: 'Moon' },
+      metadata: projectMetadata(ProjectType.Game, { displayName: 'Moon' }),
       files: { 'main.spx': fromText('main.spx', 'onStart => {}') }
     })
     const file = await makeLegacyFile(
@@ -444,16 +448,11 @@ const owner = 'curator'
 const options = { owner, target: null, newCourseOrder: 70, createReleases: false }
 function archive(entrypoint = '/tutorials'): CourseArchive {
   const project = {
-    metadata: {
-      type: ProjectType.GuidedLesson,
+    metadata: projectMetadata(ProjectType.GuidedLesson, {
       displayName: 'Walk on the moon',
       description: 'A lesson',
-      instructions: 'Use arrows',
-      extraSettings: {},
-      owner: 'source',
-      name: 'ignore-this',
-      id: 'old-id'
-    },
+      instructions: 'Use arrows'
+    }),
     files: {
       'index.json': fromConfig('index.json', { entrypoint }),
       'prompt.md': fromText('prompt.md', 'Take a step')
@@ -626,7 +625,10 @@ describe('importing a course', () => {
         {
           owner: 'SOURCE',
           name: 'moon',
-          project: { metadata: { type: ProjectType.Game }, files: { 'main.spx': fromText('main.spx', 'onStart') } }
+          project: {
+            metadata: projectMetadata(ProjectType.Game, {}),
+            files: { 'main.spx': fromText('main.spx', 'onStart') }
+          }
         }
       ]
       file.lessons.push(file.lessons[0])
@@ -743,7 +745,9 @@ describe('importing a course', () => {
   it('retains the example when the server may have created a Guided lesson but lost its receipt', async () => {
     const server = mockServer()
     const file = archive('/editor/source/moon')
-    file.projects = [{ owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } }]
+    file.projects = [
+      { owner: 'source', name: 'moon', project: { metadata: projectMetadata(ProjectType.Game, {}), files: {} } }
+    ]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
       const result = server.addProject(params.name, params as Partial<ProjectData>)
       if (params.type === ProjectType.GuidedLesson) throw new Error('lost receipt')
@@ -762,7 +766,7 @@ describe('importing a course', () => {
     file.lessons = [
       {
         project: {
-          metadata: { type: ProjectType.PlaygroundLesson, displayName: 'Rocket' },
+          metadata: projectMetadata(ProjectType.PlaygroundLesson, { displayName: 'Rocket' }),
           files: {
             'main_lesson.gox': fromText('main_lesson.gox', 'onStart'),
             'practice/main.spx': fromText('main.spx', 'onStart')
@@ -842,8 +846,8 @@ describe('importing a course', () => {
     const server = mockServer()
     const file = archive('/editor/source/moon')
     file.projects = [
-      { owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } },
-      { owner: 'source', name: 'mars', project: { metadata: { type: ProjectType.Game }, files: {} } }
+      { owner: 'source', name: 'moon', project: { metadata: projectMetadata(ProjectType.Game, {}), files: {} } },
+      { owner: 'source', name: 'mars', project: { metadata: projectMetadata(ProjectType.Game, {}), files: {} } }
     ]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
       const result = server.addProject(params.name, params as Partial<ProjectData>)
@@ -900,7 +904,7 @@ describe('Guided example projects', () => {
       'index.json': fromConfig('index.json', { entrypoint }),
       'prompt.md': fromText('prompt.md', entrypoint)
     }
-    const project = { metadata: {}, files }
+    const project = { metadata: projectMetadata(ProjectType.GuidedLesson, {}), files }
     const moved = await rewriteGuidedExample(
       project,
       new Map([['author/moon game', { owner: 'reader', name: 'Moon Game-2' }]])

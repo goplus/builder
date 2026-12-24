@@ -1,59 +1,16 @@
 <script lang="ts">
-import { nextTick } from 'vue'
-import { ActionException } from '@/utils/exception'
 import { Visibility } from '@/apis/project'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import { createProjectRelease } from '@/apis/project-release'
-import { generateReleaseName, type IProject } from '@/models/project'
-import { updateProjectMetadata } from '@/components/project/common/write'
-import { EditingMode, type Editing } from '@/components/editor/common/editing'
+import type { File } from '@/models/common/file'
+import { publishProjectDraft } from '@/components/project/common/write'
+import { EditingMode, type CloudEditing } from '@/components/editor/common/editing'
+import type { History } from '@/components/editor/common/history'
 
-export async function publishLesson(project: IProject, editing: Editing, description: string) {
-  const signal = editing.getSignal()
-  // Let the autosave watcher schedule any pending edits before flushing the draft.
-  await nextTick()
+export async function updateLessonThumbnail(editing: CloudEditing, history: History, thumbnail: File | null) {
+  const { project } = editing
+  if (thumbnail !== (project.metadata.thumbnail ?? null)) {
+    await history.doAction({ name: { en: 'Change cover', zh: '更换封面' } }, () => project.setMetadata({ thumbnail }))
+  }
   await editing.flushSaving()
-  await editing.writeToCloud(async () => {
-    const { owner, name, visibility } = project.metadata
-    if (owner == null || name == null) throw new Error('Expected a saved lesson project')
-    const wasPrivate = visibility === Visibility.Private
-    const revision = project.revision
-    if (revision == null) throw new Error('Expected a saved lesson revision')
-    let publishedRevision = revision
-    if (wasPrivate) {
-      const updated = await updateProjectMetadata(project, { visibility: Visibility.Public })
-      editing.applyWriteMetadata(updated)
-      publishedRevision = updated.revision
-    }
-    try {
-      const release = await createProjectRelease(
-        owner,
-        name,
-        { name: generateReleaseName(), description, expectedProjectRevision: publishedRevision },
-        signal
-      )
-      signal.throwIfAborted()
-      editing.applyWriteMetadata({
-        revision: release.projectRevision,
-        releaseCount: (project.metadata.releaseCount ?? 0) + 1
-      })
-    } catch (error) {
-      if (!wasPrivate || (error instanceof ApiException && error.code === ApiExceptionCode.errorProjectStateMismatch)) {
-        throw error
-      }
-      throw new ActionException(error, {
-        en: 'the lesson is public, but we couldn’t confirm whether this version was published',
-        zh: '这节课已公开，但无法确认本次发布是否成功'
-      })
-    }
-  })
-}
-
-export async function updateLessonThumbnail(project: IProject, editing: Editing, thumbnail: string) {
-  await editing.writeToCloud(async () => {
-    if (thumbnail === (project.metadata.thumbnail?.meta.universalUrl ?? '')) return
-    editing.applyWriteMetadata(await updateProjectMetadata(project, { thumbnail }))
-  })
 }
 </script>
 
@@ -77,7 +34,7 @@ import { useLessonEditorState } from './LessonEditorStateProvider.vue'
 import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
-const { project, editing, course } = useLessonEditorState()
+const { project, editing, history, course } = useLessonEditorState()
 const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
@@ -88,15 +45,15 @@ const openPublishModal = useModal(LessonProjectPublishModal)
 const changeCover = useMessageHandle(() =>
   openThumbnailModal({
     thumbnail: project.metadata.thumbnail ?? null,
-    save: (thumbnail) => updateLessonThumbnail(project, editing, thumbnail)
+    save: (thumbnail) => updateLessonThumbnail(editing, history, thumbnail)
   })
 )
 
 const publish = useMessageHandle(
   () =>
     openPublishModal({
-      project,
-      publish: (description) => publishLesson(project, editing, description)
+      record: editing.requireRecord(),
+      publish: (description) => publishProjectDraft(editing, description)
     }),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
@@ -110,10 +67,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
 <template>
   <NavbarWrapper>
     <template #left>
-      <UIDropdownWithTooltip
-        v-if="course != null && project.owner != null && project.name != null"
-        placement="bottom-start"
-      >
+      <UIDropdownWithTooltip v-if="course != null && editing.record != null" placement="bottom-start">
         <template #trigger="{ dropdownVisible }">
           <button
             ref="lessonListTrigger"
@@ -135,8 +89,8 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
           <TutorialControlPanel
             :id="lessonListID"
             :editing-lesson="{
-              owner: project.owner,
-              name: project.name,
+              owner: editing.record.owner,
+              name: editing.record.name,
               courseID: course.id,
               canManageCourse: canSave
             }"
@@ -155,6 +109,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
             <NavbarExportProjectItem
               v-radar="{ name: 'export-project-button', desc: 'Download the current project as an XBP file' }"
               :project="project"
+              :editing="editing"
             />
           </UIMenuGroup>
           <UIMenuGroup :disabled="infoDisabled">
@@ -167,12 +122,11 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
               {{ $t({ en: 'Change cover', zh: '更换封面' }) }}
             </UIMenuItem>
             <NavbarUnpublishProjectItem
-              v-if="canSave && project.metadata.visibility === Visibility.Public"
+              v-if="canSave && editing.record?.visibility === Visibility.Public"
               ref="unpublishProjectItem"
-              :project="project"
               :editing="editing"
             />
-            <NavbarOpenProjectDetailsItem :project="project" />
+            <NavbarOpenProjectDetailsItem v-if="editing.record" :record="editing.record" />
           </UIMenuGroup>
         </UIMenu>
       </NavbarDropdown>
@@ -180,7 +134,11 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
     </template>
     <template #center>
       <div class="flex items-center justify-center gap-2">
-        <EditorProjectDisplayName :project="project" :project-editing="canSave && !infoDisabled ? editing : null" />
+        <EditorProjectDisplayName
+          :history="history"
+          :project="project"
+          :project-editing="canSave && !infoDisabled ? editing : null"
+        />
         <EditorAutoSaveStateIcon />
       </div>
     </template>

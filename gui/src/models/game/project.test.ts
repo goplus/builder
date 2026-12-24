@@ -1,5 +1,7 @@
+import { nextTick } from 'vue'
 import { describe, it, expect, vi } from 'vitest'
-import { TimeoutException } from '@/utils/exception'
+import * as aigc from '@/apis/aigc'
+import { Cancelled, TimeoutException } from '@/utils/exception'
 import { ProjectType } from '@/apis/project'
 import { History } from '@/components/editor/common/history'
 import { cloudHelpers, getFiles } from '../common/cloud'
@@ -53,7 +55,7 @@ describe('Project', () => {
     try {
       await expect(
         project.load({
-          metadata: { displayName: 'Imported' },
+          metadata: { ...project.snapshot().metadata, displayName: 'Imported' },
           files: { [projectConfigFilePath]: fromText(projectConfigFilePath, 'invalid JSON') }
         })
       ).rejects.toThrow()
@@ -360,15 +362,15 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
-  it('keys the project by its ID unless a key is set', () => {
+  it('uses the key assigned by the caller', () => {
     const project = makeProject()
     expect(project.key).toBeNull()
-    project.setMetadata({ id: '42' })
+    project.setKey('project:42')
     expect(project.key).toBe('project:42')
     project.setKey('course:7')
     expect(project.key).toBe('course:7')
     project.setKey(null)
-    expect(project.key).toBe('project:42')
+    expect(project.key).toBeNull()
   })
 
   it('preserves project and monitor font preferences and bundled font files', async () => {
@@ -410,6 +412,72 @@ describe('Project', () => {
       'font custom already exists'
     )
   })
+
+  it('can export the current draft without taking a screenshot or generating an AI description', async () => {
+    const project = new GameProject()
+    const takeScreenshot = vi.fn(async () => mockFile('cover.png'))
+    const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('AI')
+    try {
+      project.stage.setCode('var player ai.Player')
+      project.bindScreenshotTaker(takeScreenshot)
+      const before = project.snapshot()
+      const exported = await project.export(undefined, { updateThumbnail: false, ensureAIDescription: false })
+      expect(exported.files).toBe(before.files)
+      expect(project.snapshot()).toBe(before)
+      expect(takeScreenshot).not.toHaveBeenCalled()
+      expect(generate).not.toHaveBeenCalled()
+    } finally {
+      generate.mockRestore()
+      project.dispose()
+    }
+  })
+
+  it('cancels a queued screenshot when an explicit cover is supplied', async () => {
+    const project = new GameProject()
+    const takeScreenshot = vi.fn(async () => mockFile('obsolete.png'))
+    project.bindScreenshotTaker(takeScreenshot)
+    project.stage.setCode('println "edit"')
+    await nextTick()
+    const cover = mockFile('selected.png')
+    project.setThumbnail(cover)
+    expect((await project.export()).metadata.thumbnail).toBe(cover)
+    expect(takeScreenshot).not.toHaveBeenCalled()
+    project.dispose()
+  })
+
+  it('discards a late screenshot when the cover was replaced while capturing it', async () => {
+    const project = new GameProject()
+    const cover = mockFile('imported.png')
+    project.bindScreenshotTaker(async () => {
+      project.setMetadata({ thumbnail: cover })
+      return mockFile('obsolete.png')
+    })
+    expect((await project.export()).metadata.thumbnail).toBe(cover)
+    project.dispose()
+  })
+
+  it.each(['files', 'description'])(
+    'discards a generated description if the %s changed during generation',
+    async (change) => {
+      const project = new GameProject()
+      const generate = vi.spyOn(aigc, 'generateProjectDescription').mockImplementationOnce(async () => {
+        if (change === 'files') project.stage.setCode('println "new code"')
+        else project.setMetadata({ aiDescription: 'Imported', aiDescriptionHash: 'imported' })
+        return 'Obsolete'
+      })
+      try {
+        await expect(project.ensureAIDescription()).rejects.toBeInstanceOf(Cancelled)
+        expect(project.metadata).toMatchObject(
+          change === 'files'
+            ? { aiDescription: null, aiDescriptionHash: null }
+            : { aiDescription: 'Imported', aiDescriptionHash: 'imported' }
+        )
+      } finally {
+        generate.mockRestore()
+        project.dispose()
+      }
+    }
+  )
 
   it('should export with existing thumbnail after screenshot taker unbound', async () => {
     const project = makeProject(null)
@@ -457,7 +525,7 @@ describe('Project', () => {
     const { metadata } = await exportPromise
     expect(signal.aborted).toBe(true)
     expect(signal.reason).toBeInstanceOf(TimeoutException)
-    expect(metadata.thumbnail).toBeUndefined()
+    expect(metadata.thumbnail).toBeNull()
     vi.useRealTimers()
   })
 

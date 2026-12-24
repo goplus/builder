@@ -4,9 +4,10 @@ import type { Router } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useProvideReadiness } from '@/utils/readiness'
 import { ProjectType } from '@/apis/project'
-import { makeProject } from '@/apis/project-test'
+import { mockRecord } from '@/models/common/cloud-test'
+import { projectMetadata } from '@/models/project'
 import { fromConfig, fromText } from '@/models/common/file'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudProjectData } from '@/models/common/cloud'
 import { makeSignedInMock, makeSignedInUserQuery } from '@/stores/user/test'
 import type { Copilot, Session, Topic } from '@/components/copilot/copilot'
 import { useGuidedTutorialStorage } from '../TutorialRoot.vue'
@@ -17,7 +18,7 @@ enableAutoUnmount(afterEach)
 
 const metadata = { id: 'lesson', name: 'lesson', owner: 'alice', displayName: 'First' }
 const course = { id: 'course' }
-let lessonData: ProjectSerialized<Metadata>
+let lessonData: CloudProjectData
 let tutorial: GuidedTutorial
 let replace: ReturnType<typeof vi.fn>
 let auth: ReturnType<typeof makeSignedInUserQuery>
@@ -34,17 +35,13 @@ let copilot: {
 beforeEach(() => {
   sessionStorage.clear()
   lessonData = {
-    metadata: {
-      ...makeProject(metadata.name),
-      ...metadata,
-      type: ProjectType.GuidedLesson,
-      thumbnail: null,
-      aiDescription: null,
-      aiDescriptionHash: null
-    },
-    files: {
-      'index.json': fromConfig('index.json', { entrypoint: '/explore' }),
-      'prompt.md': fromText('prompt.md', 'Learn Builder')
+    record: mockRecord({ owner: metadata.owner, name: metadata.name, id: metadata.id }),
+    project: {
+      metadata: projectMetadata(ProjectType.GuidedLesson, { displayName: metadata.displayName }),
+      files: {
+        'index.json': fromConfig('index.json', { entrypoint: '/explore' }),
+        'prompt.md': fromText('prompt.md', 'Learn Builder')
+      }
     }
   }
   auth = makeSignedInUserQuery(null, true)
@@ -86,7 +83,7 @@ describe('Guided Tutorial persistence and identity', () => {
 
   it('starts a lesson at its entrypoint with the authored prompt and current project title', async () => {
     const entrypoint = '/editor/alice/sample'
-    lessonData.files['index.json'] = fromConfig('index.json', { entrypoint })
+    lessonData.project.files['index.json'] = fromConfig('index.json', { entrypoint })
     await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(replace).toHaveBeenCalledWith(entrypoint)
     expect(copilot.startSession).toHaveBeenCalledWith(

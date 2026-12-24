@@ -4,7 +4,8 @@ import type { GameProject } from '@/models/game/project'
 import type { ProjectSerialized } from '@/models/project'
 import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
-import type { Editing } from '@/components/editor/common/editing'
+import type { CloudEditing } from '@/components/editor/common/editing'
+import type { History } from '@/components/editor/common/history'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectPublishModal from './ProjectPublishModal.vue'
@@ -44,7 +45,7 @@ export function useModifyProjectName() {
   const warningModal = useModal(ModificationWarningModal)
   const modifyNameModal = useModal(ProjectModifyNameModal)
 
-  return async function modifyProjectName(project: GameProject, editing?: Editing) {
+  return async function modifyProjectName(editing: CloudEditing) {
     await warningModal({
       radar: { name: 'project-name-warning-modal', desc: 'Warning modal shown before editing project name' },
       title: { en: 'Modify project name', zh: '修改项目名' },
@@ -66,7 +67,7 @@ export function useModifyProjectName() {
       confirmText: { en: 'I understand, let me change the project name', zh: '我已知晓，让我更改项目名' },
       confirmRadar: { name: 'continue-button', desc: 'Click to continue editing project name' }
     })
-    return modifyNameModal({ project, editing })
+    return modifyNameModal({ editing })
   }
 }
 
@@ -76,11 +77,7 @@ export function usePublishProject() {
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
-  return async function publishProject(
-    /** The project's editable content and its corresponding revision. */
-    project: GameProject,
-    editing?: Editing
-  ) {
+  return async function publishProject(project: GameProject, editing: CloudEditing, history: History) {
     if (
       project.spriteGens.length > 0 ||
       project.stage.backdropGens.length > 0 ||
@@ -99,7 +96,7 @@ export function usePublishProject() {
         confirmText: t({ en: 'Continue', zh: '继续发布' })
       })
     }
-    await invokePublishModal({ project, editing })
-    invokePublishedModal({ project }).catch(capture)
+    await invokePublishModal({ project, editing, history })
+    invokePublishedModal({ project, record: editing.requireRecord() }).catch(capture)
   }
 }

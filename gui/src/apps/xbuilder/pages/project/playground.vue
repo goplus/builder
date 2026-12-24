@@ -40,11 +40,12 @@ const sessionQuery = useQueryV2({
     reporter.startAutoReport(1000, { signal })
     const serialized = await cloudHelpers.load(lessonInput.owner, lessonInput.name, true, signal)
     signal.throwIfAborted()
-    assertLessonInCourse(course, serialized.metadata)
+    assertLessonInCourse(course, serialized.record)
 
     const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
-    await project.load(serialized, signal)
+    project.project.setKey('playground-lesson:' + serialized.record.id)
+    await project.load(serialized.project, signal)
     signal.throwIfAborted()
     if (inPlaygroundRouter.currentPath.value.length === 0) {
       const path = path2PathSegments(project.config.inEditorPath)
@@ -52,7 +53,7 @@ const sessionQuery = useQueryV2({
     }
 
     signal.throwIfAborted()
-    const lesson = serialized.metadata
+    const lesson = serialized.record
     const identity = { owner: lesson.owner, name: lesson.name, courseID: course.id }
     tutorial.notifyPlaygroundLessonStarted(identity)
     signal.addEventListener('abort', () => tutorial.notifyPlaygroundLessonEnded(identity), { once: true })
@@ -65,7 +66,7 @@ const sessionQuery = useQueryV2({
 const session = sessionQuery.data
 const projectQueryRet = { ...sessionQuery, data: computed(() => session.value?.project ?? null) }
 usePageTitle(() => {
-  const title = session.value?.lesson.displayName
+  const title = session.value?.project.metadata.displayName
   const page = { en: 'Lesson', zh: '学习' }
   return title == null ? page : [{ en: title, zh: title }, page]
 })

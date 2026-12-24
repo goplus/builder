@@ -28,6 +28,7 @@ vi.mock('@/models/common/cloud', async (importOriginal) => ({
 
 vi.mock('@/models/game/project', () => ({
   GameProject: class {
+    setKey() {}
     async load() {}
   }
 }))
@@ -99,7 +100,7 @@ function deferLoad() {
           if (data instanceof Error) return reject(data)
           try {
             preferPublished(data)
-            resolve({ metadata: {}, files: {} })
+            resolve({ record: { id: '1' }, project: { metadata: {}, files: {} } })
           } catch (err) {
             reject(err)
           }

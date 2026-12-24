@@ -3,16 +3,15 @@
  * @desc Object-model definition for Project
  */
 
-import { computed, reactive, watch, type ComputedRef, toRaw, toValue, effectScope } from 'vue'
+import { computed, reactive, watch, type ComputedRef, toValue, effectScope } from 'vue'
 
 import { join } from '@/utils/path'
 import { debounce } from 'lodash'
 import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
-import Mutex from '@/utils/mutex'
 import { Cancelled, capture } from '@/utils/exception'
 import { getSpxProjectKnowledge } from '@/utils/spx'
 import { getStringLengthInCodePoints, unicodeSafeSlice } from '@/utils/utils'
-import { ProjectType, Visibility, type ProjectExtraSettings } from '@/apis/project'
+import { ProjectType, type ProjectExtraSettings } from '@/apis/project'
 import { generateProjectDescription } from '@/apis/aigc'
 import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '../common/file'
 import { assign } from '../common'
@@ -25,13 +24,13 @@ import { SpriteGen } from './gen/sprite-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
 import type { RawWidgetConfig } from './widget'
-import type { Metadata, IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
-
-/**
- * A Project loaded from cloud.
- * TODO: better organization & type derivation
- */
-export type CloudProject = GameProject & Metadata
+import {
+  serializeProject,
+  type ProjectExportOptions,
+  type IProject,
+  type PartialMetadata,
+  type ProjectSerialized
+} from '@/models/project'
 
 const projectConfigFileName = 'index.json'
 const assetsDir = 'assets'
@@ -108,16 +107,8 @@ const maxAudioAttenuationViewportScale = 1.6 // The maximum scaling factor for t
 const disabledAudioAttenuationFlag = 0
 
 export class GameProject extends Disposable implements IProject {
-  id?: string
-  createdAt?: string
-  updatedAt?: string
-  owner?: string
-  remixedFrom?: string | null
-  name?: string
   readonly type = ProjectType.Game
   displayName = ''
-  revision = 0
-  visibility?: Visibility
   description?: string
   instructions?: string
   /**
@@ -126,10 +117,9 @@ export class GameProject extends Disposable implements IProject {
    */
   thumbnail?: File | null
   extraSettings?: ProjectExtraSettings
-  viewCount?: number
-  likeCount?: number
-  releaseCount?: number
-  remixCount?: number
+  /** Generated summary and the hash of the game files it describes. */
+  aiDescription: string | null
+  aiDescriptionHash: string | null
   maxFPS?: number
   private customKey: string | null = null
 
@@ -147,10 +137,9 @@ export class GameProject extends Disposable implements IProject {
 
   /**
    * Identifies the project to features that keep data for it, such as the `runstate` entries of its runs.
-   * It is `project:<id>` unless set with `setKey`, and null when neither gives one.
    */
   get key() {
-    return this.customKey ?? (this.id ? `project:${this.id}` : null)
+    return this.customKey
   }
 
   setKey(key: string | null) {
@@ -158,7 +147,7 @@ export class GameProject extends Disposable implements IProject {
   }
 
   setThumbnail(thumbnail: File | null) {
-    this.thumbnail = thumbnail
+    this.setMetadata({ thumbnail })
   }
 
   setFontPreferences(fontPreferences: string[]) {
@@ -169,9 +158,6 @@ export class GameProject extends Disposable implements IProject {
     if (this.fonts.some((item) => item.name === font.name)) throw new Error(`font ${font.name} already exists`)
     this.fonts.push(font)
   }
-
-  private aiDescription: string | null
-  private aiDescriptionHash: string | null
 
   removeSprite(id: string) {
     const idx = this.sprites.findIndex((s) => s.id === id)
@@ -378,10 +364,6 @@ export class GameProject extends Disposable implements IProject {
     this.displayName = displayName
   }
 
-  setVisibility(visibility: Visibility) {
-    this.visibility = visibility
-  }
-
   setDescription(description: string) {
     this.description = description
   }
@@ -390,11 +372,7 @@ export class GameProject extends Disposable implements IProject {
     this.instructions = instructions
   }
 
-  /**
-   * Mutex for transaction operations on the project.
-   * Use this to ensure transactional operations atomicity.
-   */
-  readonly mutex: Mutex
+  readonly snapshot: () => ProjectSerialized
 
   // In project editor, we use `bindScreenshotTaker` to register a screenshot taker and
   // update thumbnail automatically. That way, the thumbnail will always reflect the latest changes
@@ -408,7 +386,17 @@ export class GameProject extends Disposable implements IProject {
       const reactiveThis = reactive(this) as this
       const screenshotTaker = reactiveThis.screenshotTaker
       if (screenshotTaker == null) return
-      reactiveThis.thumbnail = await withTimeout(screenshotTimeout, (s) => screenshotTaker('thumbnail', s), signal)
+      const previous = reactiveThis.thumbnail
+      const files = reactiveThis.exportGameFiles()
+      const thumbnail = await withTimeout(screenshotTimeout, (s) => screenshotTaker('thumbnail', s), signal)
+      if (
+        !signal?.aborted &&
+        reactiveThis.screenshotTaker === screenshotTaker &&
+        reactiveThis.thumbnail === previous &&
+        reactiveThis.exportGameFiles() === files
+      ) {
+        reactiveThis.thumbnail = thumbnail
+      }
     } catch (e) {
       capture(e, 'failed to update thumbnail')
     }
@@ -419,7 +407,10 @@ export class GameProject extends Disposable implements IProject {
     const disposable = new Disposable()
 
     this.screenshotTaker = st
-    disposable.addDisposer(() => (this.screenshotTaker = null))
+    disposable.addDisposer(() => {
+      this.updateThumbnail.cancel()
+      this.screenshotTaker = null
+    })
 
     // Use detached scope to prevent vue component setup from capturing watch-effects below, which are expected to be handled by `bindScreenshotTaker` itself.
     // If not, error `TypeError: Cannot read properties of undefined (reading 'stop')` will be thrown when component unmounted.
@@ -428,8 +419,7 @@ export class GameProject extends Disposable implements IProject {
     scope.run(() =>
       watch(
         () => this.exportGameFiles(),
-        (_, __, onCleanup) => this.updateThumbnail(getCleanupSignal(onCleanup)),
-        { immediate: true }
+        (_, __, onCleanup) => this.updateThumbnail(getCleanupSignal(onCleanup))
       )
     )
     disposable.addDisposer(() => scope.stop())
@@ -438,15 +428,9 @@ export class GameProject extends Disposable implements IProject {
     return () => disposable.dispose()
   }
 
-  constructor(owner?: string, name?: string, mutex = new Mutex()) {
+  constructor() {
     super()
-    this.mutex = mutex
     const reactiveThis = reactive(this) as this
-    this.owner = owner
-    this.name = name
-    if (name != null) {
-      this.displayName = name
-    }
     this.zorder = []
     this.fonts = []
     this.fontPreferences = ['default']
@@ -469,6 +453,8 @@ export class GameProject extends Disposable implements IProject {
     this.aiDescriptionHash = null
     this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
     this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
+    const snapshot = computed(() => serializeProject(reactiveThis))
+    this.snapshot = () => snapshot.value
     return reactiveThis
   }
 
@@ -480,35 +466,19 @@ export class GameProject extends Disposable implements IProject {
 
   setMetadata({ type, ...metadata }: PartialMetadata) {
     this.checkType(type)
+    // A loaded cover takes precedence over a screenshot queued while loading the files.
+    if ('thumbnail' in metadata) this.updateThumbnail.cancel()
     assign<GameProject>(this, metadata)
   }
 
   get metadata(): Readonly<PartialMetadata> {
     return {
-      ...this.exportMetadata(),
-      remixedFrom: this.remixedFrom,
-      viewCount: this.viewCount,
-      likeCount: this.likeCount,
-      releaseCount: this.releaseCount,
-      remixCount: this.remixCount
-    }
-  }
-
-  private exportMetadata(): PartialMetadata {
-    return {
-      id: this.id,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
-      owner: this.owner,
-      name: this.name,
       type: this.type,
       displayName: this.displayName,
-      revision: this.revision,
-      visibility: this.visibility,
       description: this.description,
       instructions: this.instructions,
       thumbnail: this.thumbnail,
-      extraSettings: toRaw(this.extraSettings),
+      extraSettings: this.extraSettings,
       aiDescription: this.aiDescription,
       aiDescriptionHash: this.aiDescriptionHash
     }
@@ -674,17 +644,25 @@ export class GameProject extends Disposable implements IProject {
     this.setMetadata(metadata)
   }
 
-  /** Export metadata & project files */
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(async () => {
-      this.getSignal().throwIfAborted()
-      // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
-      // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
-      // For more details, see https://github.com/goplus/builder/issues/1807 .
+  /** Prepare the preview and description before capturing the files for storage. */
+  async prepareExport(signal?: AbortSignal, options?: ProjectExportOptions) {
+    this.getSignal().throwIfAborted()
+    signal?.throwIfAborted()
+    if (options?.updateThumbnail !== false) {
+      // Binding a viewer alone must not dirty an opened draft.
+      if (this.thumbnail == null && this.screenshotTaker != null) this.updateThumbnail()
       await this.updateThumbnail.flush()
-      if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
-      return { metadata: this.exportMetadata(), files: this.exportFiles() }
-    })
+      signal?.throwIfAborted()
+    }
+    if (options?.ensureAIDescription !== false && isProjectUsingAIInteraction(this)) {
+      await this.ensureAIDescription(options?.ensureAIDescription === 'refresh', signal)
+    }
+    signal?.throwIfAborted()
+  }
+
+  async export(signal?: AbortSignal, options?: ProjectExportOptions): Promise<ProjectSerialized> {
+    await this.prepareExport(signal, options)
+    return serializeProject(this)
   }
 
   /** Ensure AI description is available */
@@ -692,6 +670,7 @@ export class GameProject extends Disposable implements IProject {
     if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
 
     const files = this.exportGameFiles()
+    const { aiDescription, aiDescriptionHash } = this
     const currentHash = await hashFiles(files, signal)
 
     // Generate or update if necessary
@@ -699,7 +678,16 @@ export class GameProject extends Disposable implements IProject {
       try {
         const content = await this.serializeForAI()
         const spxKnowledge = getSpxProjectKnowledge()
-        this.aiDescription = await generateProjectDescription(content, spxKnowledge, signal)
+        const description = await generateProjectDescription(content, spxKnowledge, signal)
+        signal?.throwIfAborted()
+        if (
+          this.exportGameFiles() !== files ||
+          this.aiDescription !== aiDescription ||
+          this.aiDescriptionHash !== aiDescriptionHash
+        ) {
+          throw new Cancelled('Game changed while generating its AI description')
+        }
+        this.aiDescription = description
         this.aiDescriptionHash = currentHash
       } catch (e) {
         if (e instanceof Cancelled) throw e
@@ -786,8 +774,8 @@ export class GameProject extends Disposable implements IProject {
     }
 
     const metadataLines: string[] = []
-    if (this.name != null && this.name !== '') {
-      metadataLines.push(`Game: ${this.name}`)
+    if (this.displayName != null && this.displayName !== '') {
+      metadataLines.push(`Game: ${this.displayName}`)
     }
     if (this.description != null && this.description !== '') {
       metadataLines.push(`Description: ${this.description}`)

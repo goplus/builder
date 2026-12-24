@@ -11,7 +11,7 @@ describe('saving edits to another user’s project', () => {
     await signIn()
     const page = await mountPages('/editor/bob/source')
     const editor = () => page.wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(editor().project.owner).toBe('bob'), { timeout: 4000 })
+    await vi.waitFor(() => expect(editor().cloudRecord?.owner).toBe('bob'), { timeout: 4000 })
     const source = editor().project
     source.stage.setCode('println "my edit"')
     await vi.waitFor(() => expect(editor().editing.dirty).toBe(true))
@@ -36,10 +36,10 @@ describe('saving edits to another user’s project', () => {
     vi.mocked(isProjectNameTaken).mockResolvedValue(false)
     vi.spyOn(cloudHelpers, 'save').mockImplementationOnce(async ({ files, metadata }) => {
       const copy = await cloudHelpers.load('alice', 'My-Copy')
-      copy.metadata.displayName = metadata.displayName!
-      copy.files = files
+      copy.project.metadata.displayName = metadata.displayName!
+      copy.project.files = files
       vi.spyOn(cloudHelpers, 'load').mockResolvedValueOnce(copy)
-      return { files, metadata: { ...copy.metadata, latestRelease: null } }
+      return copy.record
     })
     await wrapper.get('[aria-label="Project menu"]').trigger('click')
     const saveItem = () => wrapper.findAll('.ui-menu-item').find((item) => item.text() === 'Save as my project...')
@@ -51,7 +51,7 @@ describe('saving edits to another user’s project', () => {
     expect(nameInput.element.value).toBe('source')
     await nameInput.setValue('My-Copy')
     await modal.get('form').trigger('submit')
-    await vi.waitFor(() => expect(editor().project.name).toBe('My-Copy'))
+    await vi.waitFor(() => expect(editor().cloudRecord?.name).toBe('My-Copy'))
     expect(router.currentRoute.value.path).toContain('/editor/alice/My-Copy')
     expect(editor().project.stage.code).toBe('println "my edit"')
     expect(wrapper.get('nav').text()).toContain('My-Copy')

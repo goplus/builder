@@ -68,7 +68,7 @@ export async function exportCourseFile(
     for (const fullName of course.lessons) {
       const { owner, project: name } = parseProjectFullName(fullName)
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(owner, name, false, signal)
+      const { project } = await cloudHelpers.load(owner, name, false, signal)
       checkType(project, lessonProjectTypes[course.kind], name)
       if (course.kind === 'guided') {
         const lessonProject = new GuidedLessonProject()
@@ -86,7 +86,7 @@ export async function exportCourseFile(
   async function* loadProjects() {
     for (const address of examples.values()) {
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(address.owner, address.name, true, signal)
+      const { project } = await cloudHelpers.load(address.owner, address.name, true, signal)
       checkType(project, ProjectType.Game, address.owner + '/' + address.name)
       yield { ...address, project }
       reportDownload()

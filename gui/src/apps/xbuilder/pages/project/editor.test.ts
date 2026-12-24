@@ -88,22 +88,22 @@ describe('editor', () => {
     let stored = makeProject('First flight')
     vi.mocked(getProject).mockImplementation(async () => stored)
 
-    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ files }, record) => {
       const main = files['main.spx']
       if (main == null) throw new Error('Expected the stage code')
-      expect(metadata).toMatchObject({ name: 'flight', revision: 2 })
+      expect(record).toMatchObject({ name: 'flight', revision: 2 })
       stored = {
         ...stored,
         revision: 3,
         files: { 'main.spx': `data:text/plain,${encodeURIComponent(await toText(main))}` }
       }
       const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
-      return { metadata: { ...savedMetadata, thumbnail: null }, files }
+      return savedMetadata
     })
 
     const { wrapper, router } = await mountPages('/editor/alice/First%20flight')
     const getEditor = () => wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    await vi.waitFor(() => expect(getEditor().cloudRecord?.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
     const code = 'onStart => {\n  println("during rename")\n}\n'
     vi.mocked(updateProject).mockImplementationOnce(async () => {
@@ -128,7 +128,7 @@ describe('editor', () => {
     )
 
     await vi.waitFor(() => expect(router.currentRoute.value.params.projectNameInput).toBe('flight'))
-    await vi.waitFor(() => expect(getEditor().project.revision).toBe(3))
+    await vi.waitFor(() => expect(getEditor().cloudRecord?.revision).toBe(3))
     expect(getEditor().project.stage.code).toBe(code)
     expect(save).toHaveBeenCalledTimes(1)
   })
@@ -141,7 +141,7 @@ describe('editor', () => {
       stored = { ...stored, ...params, revision: stored.revision + 1 }
       return stored
     })
-    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ files }, record) => {
       const storedFiles: Record<string, string> = {}
       for (const [path, file] of Object.entries(files)) {
         if (file == null || path.startsWith('assets/fonts/')) continue
@@ -149,9 +149,9 @@ describe('editor', () => {
         file.meta.universalUrl = url
         storedFiles[path] = url
       }
-      stored = { ...stored, revision: (metadata.revision ?? stored.revision) + 1, files: storedFiles }
+      stored = { ...stored, revision: (record.revision ?? stored.revision) + 1, files: storedFiles }
       const { files: _files, thumbnail: _thumbnail, ...savedMetadata } = stored
-      return { metadata: { ...savedMetadata, thumbnail: metadata.thumbnail ?? null }, files }
+      return savedMetadata
     })
     vi.mocked(releaseApis.createProjectRelease).mockImplementation(async (_owner, _name, params) => {
       stored = { ...stored, releaseCount: stored.releaseCount + 1, revision: stored.revision + 1 }
@@ -171,7 +171,7 @@ describe('editor', () => {
 
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     const getEditor = () => wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(getEditor().project.revision).toBe(1), { timeout: 4000 })
+    await vi.waitFor(() => expect(getEditor().cloudRecord?.revision).toBe(1), { timeout: 4000 })
     const editor = getEditor()
 
     editor.project.addSpriteGen(
@@ -222,8 +222,14 @@ describe('editor', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Project publish modal"] form').trigger('submit')
 
-    await vi.waitFor(() => expect(editor.project.revision).toBe(5))
-    expect(save).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(editor.cloudRecord?.revision).toBe(4))
+    expect(save).toHaveBeenCalledOnce()
+    expect(releaseApis.createProjectRelease).toHaveBeenCalledWith(
+      'alice',
+      'First flight',
+      expect.objectContaining({ expectedProjectRevision: 3 }),
+      expect.any(AbortSignal)
+    )
     expect(Object.keys(stored.files)).toContain('assets/sprite-gens/Hero/index.json')
     wrapper.unmount()
 

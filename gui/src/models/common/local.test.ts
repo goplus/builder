@@ -63,8 +63,11 @@ describe.each([
     const exported = await project.export()
     const key = `${kind}/${label}`
 
-    await localHelpers.save(key, exported)
-    const restored = await localHelpers.load(key)
+    const record = { owner: 'alice', name: 'project', revision: 3 }
+    await localHelpers.save(key, { project: exported, record })
+    const cached = await localHelpers.load(key)
+    expect(cached?.record).toEqual(record)
+    const restored = cached?.project
     if (restored == null) throw new Error('Expected the saved local draft')
 
     const { thumbnail, ...restoredMetadata } = restored.metadata

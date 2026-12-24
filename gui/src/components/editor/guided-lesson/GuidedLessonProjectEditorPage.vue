@@ -6,7 +6,7 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudProjectData } from '@/models/common/cloud'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useCourse } from '@/stores/course'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
@@ -20,22 +20,23 @@ import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  projectData: CloudProjectData
   inEditorPath: string | string[]
 }>()
 const createEditing = useCreateEditing()
 const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+  queryKey: () => [props.projectData.record.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
     const project = new GuidedLessonProject()
     project.disposeOnSignal(signal)
-    const editing = createEditing(project)
+    const editing = createEditing(project, props.projectData)
+    const history = new History(project, editing.mutex)
     editing.disposeOnSignal(signal)
-    await editing.loadProject(props.projectData, ctx)
+    await editing.loadProject(ctx)
     editing.startEditing()
-    return { project, editing, history: new History(project) }
+    return { project, editing, history }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
@@ -54,7 +55,7 @@ defineExpose({ initQuery: stateQueryRet })
 
 const tutorial = useTutorial()
 const lesson = computed(() => {
-  const { owner, name } = state.value?.project.metadata ?? {}
+  const { owner, name } = state.value?.editing.record ?? {}
   if (course.value?.kind !== 'guided' || owner == null || name == null) return null
   if (!course.value.lessons.includes(stringifyProjectFullName(owner, name))) return null
   return { owner, name, courseID: course.value.id }
@@ -67,9 +68,9 @@ const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
 )
 
 const project = computed(() => projectQuery.data.value?.project ?? null)
-useInvalidateCourseLessons(project)
+useInvalidateCourseLessons(() => projectQuery.data.value?.editing.record ?? null)
 usePageTitle(() => {
-  const title = project.value?.metadata.displayName ?? props.projectData.metadata.displayName
+  const title = project.value?.metadata.displayName ?? props.projectData.project.metadata.displayName
   return [
     { en: title, zh: title },
     { en: 'Lesson editor', zh: '编辑这节课' }

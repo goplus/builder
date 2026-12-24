@@ -43,7 +43,7 @@ function syncProjectRoute(project: ProjectIdentifier) {
 const projectData = projectQuery.data
 // The editor may set its default subpath while the address replacement is pending.
 watch([projectData, () => props.inEditorPath], ([project]) => {
-  if (project != null) void syncProjectRoute(project.metadata)
+  if (project != null) void syncProjectRoute(project.record)
 })
 
 async function getProjectEditorPageComponent(type: ProjectType) {
@@ -62,7 +62,7 @@ async function getProjectEditorPageComponent(type: ProjectType) {
 const editorPageComponentQuery = useQueryV2({
   queryFn: async (ctx) => {
     const projectData = await composeQuery(ctx, projectQuery)
-    return getProjectEditorPageComponent(projectData.metadata.type)
+    return getProjectEditorPageComponent(projectData.project.metadata.type)
   },
   failureSummaryMessage: { en: 'Failed to load editor', zh: '加载编辑器失败' }
 })

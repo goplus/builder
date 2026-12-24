@@ -10,15 +10,13 @@ import {
   type FormValidationResult
 } from '@/components/ui'
 import { isProjectNameTaken, projectNameMaxLength } from '@/apis/project'
-import type { GameProject } from '@/models/game/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { Editing } from '@/components/editor/common/editing'
-import { updateProjectMetadata, writeProject } from '../common/write'
+import type { CloudEditing } from '@/components/editor/common/editing'
+import { updateCloudRecord } from '../common/write'
 
 const props = defineProps<{
-  project: GameProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'writeToCloud'>
+  editing: CloudEditing
   visible: boolean
 }>()
 
@@ -28,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const currentName = computed(() => props.project.name ?? '')
+const currentName = computed(() => props.editing.requireRecord().name)
 
 const form = useForm({
   name: [currentName.value, validateName]
@@ -42,11 +40,7 @@ const handleSubmit = useMessageHandle(
   async () => {
     const nextName = form.value.name.trim()
     if (nextName !== currentName.value) {
-      const { project, editing } = props
-      await editing?.flushSaving()
-      await writeProject(project, editing, async (applyWriteMetadata) => {
-        applyWriteMetadata(await updateProjectMetadata(project, { name: nextName }))
-      })
+      await updateCloudRecord(props.editing, { name: nextName })
     }
     emit('resolved')
   },
@@ -72,8 +66,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 
   if (name.toLowerCase() === currentName.value.toLowerCase()) return
 
-  const owner = props.project.owner
-  if (owner == null) throw new Error('Project owner is not loaded')
+  const owner = props.editing.requireRecord().owner
   if (await isProjectNameTaken(owner, name))
     return t({
       en: `Project ${name} already exists.`,

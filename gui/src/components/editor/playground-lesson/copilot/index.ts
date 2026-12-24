@@ -24,7 +24,10 @@ function whileAuthoring(isAuthoring: WatchSource<boolean>, provider: ICopilotCon
 }
 
 class LessonContextProvider implements ICopilotContextProvider {
-  constructor(private project: WatchSource<PlaygroundLessonProject>) {}
+  constructor(
+    private project: WatchSource<PlaygroundLessonProject>,
+    private id: WatchSource<string>
+  ) {}
 
   provideContext(): string {
     const project = toValue(this.project)
@@ -32,7 +35,7 @@ class LessonContextProvider implements ICopilotContextProvider {
     const videos = project.videos.length === 0 ? 'None' : project.videos.map((video) => video.name).join(', ')
     const copilotContext = config.copilotContext.trim()
     return `# Current lesson
-The user is authoring the Playground Lesson "${project.metadata.displayName || project.name}" (lesson ${project.metadata.id}). \
+The user is authoring the Playground Lesson "${project.metadata.displayName}" (lesson ${toValue(this.id)}). \
 They are the lesson author: the Lesson Editor edits the lesson itself, not a learner's attempt at it.
 Embedded project: type ${config.project.type}, root \`${config.project.root}\`.
 Where the learner's editor opens when the lesson starts: ${config.inEditorPath === '' ? 'not set' : `\`${config.inEditorPath}\``}.
@@ -85,6 +88,7 @@ The author is editing the lesson program.`
 
 /** Tell Copilot about the lesson being authored and preload the lesson-authoring skill, for the calling scope. */
 export function useLessonEditorCopilot(
+  id: WatchSource<string>,
   project: WatchSource<PlaygroundLessonProject>,
   open: WatchSource<OpenView>,
   /** Providers are available while a lesson is loaded and being edited. */
@@ -96,7 +100,7 @@ export function useLessonEditorCopilot(
   const copilot = useCopilot()
 
   for (const provider of [
-    new LessonContextProvider(project),
+    new LessonContextProvider(project, id),
     new LessonProgramContextProvider(project),
     new OpenViewContextProvider(open),
     { providePreloadSkills: () => [skillTutorialLesson] }

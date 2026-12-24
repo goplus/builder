@@ -14,7 +14,6 @@ import { useCopilot } from '@/components/copilot/context'
 import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
-import { noLocalCache } from '@/components/editor/common/editing'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
@@ -68,7 +67,7 @@ const presentation = {
 
 usePrefetchMonaco()
 
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 const readiness = useProvideReadiness()
 // TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
 // and following their query-based initialization and state management patterns.
@@ -124,6 +123,7 @@ useRegisterFeedbackContextCollector({
     if (current == null) return null
     return {
       project: current.editorState.project,
+      cloudRecord: current.editorState.cloudRecord,
       outputs: current.editorState.runtime.outputSnapshot,
       codeEditor: current.codeEditor
     }
@@ -161,7 +161,7 @@ useRegisterLoading(loading)
           <template #project-menu>
             <UIMenuGroup>
               <NavbarSaveProjectAsItem />
-              <NavbarExportProjectItem :project="session.project.project" />
+              <NavbarExportProjectItem :editing="session.editorState.editing" :project="session.project.project" />
             </UIMenuGroup>
           </template>
         </EditorNavbar>
