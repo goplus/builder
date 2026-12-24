@@ -20,7 +20,7 @@ import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
 import * as editing from '../common/editing'
 import { History } from '../common/history'
-import { EditMode, EditorState, type Selected } from './editor-state'
+import { EditMode, GameEditorState, type Selected } from './editor-state'
 
 function makeCloudHelpers(): editing.CloudHelpers {
   return {
@@ -115,7 +115,7 @@ function makeRouter() {
   } satisfies IScopedRouter
 }
 
-function makeEditorContext(
+function makeEditorState(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
@@ -127,15 +127,10 @@ function makeEditorContext(
     confirmDiscardStaleCache: vi.fn(),
     openProject: vi.fn()
   })
-  const state = new EditorState(project, projectEditing.signedIn)
-  state.addDisposable(projectEditing)
-  return { state, editing: projectEditing }
-}
-function makeEditorState(...args: Parameters<typeof makeEditorContext>) {
-  return makeEditorContext(...args).state
+  return new GameEditorState(project, projectEditing)
 }
 
-describe('EditorState', () => {
+describe('GameEditorState', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -550,7 +545,7 @@ describe('EditorState', () => {
         second: makeProjectWithResources()
       }
       const pushes: Array<{ id: string; path: string[] }> = []
-      let queryRet!: QueryRet<EditorState>
+      let queryRet!: QueryRet<GameEditorState>
 
       const wrapper = mount(
         defineComponent({
@@ -795,7 +790,7 @@ describe('EditorState', () => {
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
         const loaded = new GameProject()
         loaded.bindScreenshotTaker(async () => mockFile())
-        let editor: EditorState | null = null
+        let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
           await flushPromises()
@@ -812,18 +807,17 @@ describe('EditorState', () => {
             }),
             save: vi.fn()
           }
-          const context = makeEditorContext(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
-          editor = context.state
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
           const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await context.editing.loadProject(cloudData, {
+          await editor.editing.loadProject(cloudData, {
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })
-          context.editing.startEditing()
+          editor.editing.startEditing()
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
           await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
-          expect(context.editing.dirty).toBe(false)
+          expect(editor.editing.dirty).toBe(false)
 
           await editor.genState.generate(restored)
           expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
@@ -838,7 +832,7 @@ describe('EditorState', () => {
       }
     )
 
-    it('isolates generation runtime state per EditorState and keeps backend tasks alive on dispose', async () => {
+    it('isolates generation runtime state per GameEditorState and keeps backend tasks alive on dispose', async () => {
       vi.useRealTimers()
       const aigcMock = setupAigcMock()
       aigcMock.reset()

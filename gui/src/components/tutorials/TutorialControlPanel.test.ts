@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   setVisible: vi.fn(),
   scrollIntoView: vi.fn(),
   push: vi.fn(),
-  editorCtx: null as any
+  editorState: null as any
 }))
 vi.mock('vue-router', () => ({
   useRouter: () => ({ currentRoute: ref({ fullPath: '/editor/test' }), push: mocks.push }),
@@ -66,7 +66,7 @@ function makeLesson(id: string): ProjectData {
 
 function mountPanel(editingLesson: LessonIdentifier | null = null) {
   return mount(TutorialControlPanel, {
-    props: { editingLesson, editing: mocks.editorCtx.editing },
+    props: { editingLesson, editing: mocks.editorState.editing },
     global: {
       mocks: { $t: (message: { en: string }) => message.en },
       directives: { radar: {} }
@@ -113,7 +113,7 @@ describe('tutorial course dropdown', () => {
       endCurrentLesson: vi.fn(),
       isCurrentLessonInInitialState: vi.fn().mockReturnValue(false)
     })
-    mocks.editorCtx = { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } }
+    mocks.editorState = { editing: { mode: EditingMode.EffectFree, resetDirty: vi.fn() } }
     mocks.confirm.mockResolvedValue(true)
     mocks.push.mockResolvedValue(undefined)
   })
@@ -389,7 +389,7 @@ describe('tutorial course dropdown', () => {
       await action.trigger(wrapper)
       await flushPromises()
       expect(mocks.confirm).not.toHaveBeenCalled()
-      expect(mocks.editorCtx.editing.resetDirty).not.toHaveBeenCalled()
+      expect(mocks.editorState.editing.resetDirty).not.toHaveBeenCalled()
       action.done()
     }
   )
@@ -404,13 +404,13 @@ describe('tutorial course dropdown', () => {
     expect(mocks.tutorial.endCurrentLesson).not.toHaveBeenCalled()
     expect(mocks.tutorial.startLesson).not.toHaveBeenCalled()
     expect(mocks.push).not.toHaveBeenCalled()
-    expect(mocks.editorCtx.editing.resetDirty).not.toHaveBeenCalled()
+    expect(mocks.editorState.editing.resetDirty).not.toHaveBeenCalled()
 
     mocks.confirm.mockResolvedValue(true)
     await action.trigger(wrapper)
     await flushPromises()
     action.done()
-    expect(mocks.editorCtx.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
+    expect(mocks.editorState.editing.resetDirty).toHaveBeenCalledTimes(action.leavesPage ? 1 : 0)
   })
 
   it('keeps the lesson when leaving for its course page is blocked', async () => {

@@ -6,7 +6,7 @@ import type { GameProject } from '@/models/game/project'
 import { getProjectSettings, getSpriteSettings } from '@/models/game/gen/common'
 import type { CostumeGen, CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
 import { UIButton } from '@/components/ui'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
@@ -28,7 +28,7 @@ const props = withDefaults(
 )
 
 const i18n = useI18n()
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 
 const {
   draft,
@@ -43,8 +43,8 @@ const {
   handleGenerate
 } = useGenSettingsDraft({
   gen: () => props.gen,
-  generateState: (gen) => editorCtx.state.genState.getGenerateState(gen),
-  finishState: (gen) => editorCtx.state.genState.getFinishState(gen),
+  generateState: (gen) => editorState.genState.getGenerateState(gen),
+  finishState: (gen) => editorState.genState.getFinishState(gen),
   initialDraft: () => ({
     description: '',
     facing: Facing.Unspecified,
@@ -78,7 +78,7 @@ const {
     zh: '丰富造型细节失败'
   },
   generate: (gen, input) =>
-    props.generate != null ? props.generate(input) : editorCtx.state.genState.startGenerate(gen, input),
+    props.generate != null ? props.generate(input) : editorState.genState.startGenerate(gen, input),
   generateErrorMessage: {
     en: 'Failed to generate costume',
     zh: '生成造型失败'

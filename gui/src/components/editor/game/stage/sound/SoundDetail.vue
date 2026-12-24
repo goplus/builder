@@ -80,7 +80,7 @@ import type { Sound } from '@/models/game/sound'
 import { UIIcon, UIButton } from '@/components/ui'
 import { useRenameSound } from '@/components/asset'
 import AssetName from '@/components/asset/AssetName.vue'
-import { useEditorContext } from '@/components/editor/common/context'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import PlayControl, { type Playing } from '../../common/PlayControl.vue'
 import VolumeSlider from './VolumeSlider.vue'
 import { WaveformPlayer } from './waveform'
@@ -89,7 +89,7 @@ const props = defineProps<{
   sound: Sound
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 const renameSound = useRenameSound()
 
 const handleNameEdit = useMessageHandle(() => renameSound(props.sound), {
@@ -157,7 +157,7 @@ const handleAdaptAudio = useMessageHandle(
 
     const sname = sound.name
     const action = { name: { en: `Adapt sound ${sname}`, zh: `适配声音 ${sname}` } }
-    await editorCtx.history.doAction(action, () => sound.setFile(newFile))
+    await editorState.history.doAction(action, () => sound.setFile(newFile))
   },
   {
     en: 'Failed to adapt audio',
@@ -177,7 +177,7 @@ const handleSave = useMessageHandle(
     const newFile = fromBlob(newFileName, blob)
     const sname = props.sound.name
     const action = { name: { en: `Update sound ${sname}`, zh: `修改声音 ${sname}` } }
-    await editorCtx.history.doAction(action, () => props.sound.setFile(newFile))
+    await editorState.history.doAction(action, () => props.sound.setFile(newFile))
   },
   {
     en: 'Failed to save sound',

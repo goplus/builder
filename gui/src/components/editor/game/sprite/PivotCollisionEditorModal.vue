@@ -1,17 +1,14 @@
 <script setup lang="ts">
-import type { History } from '@/components/editor/common/history'
 import type { Sprite } from '@/models/game/sprite'
-import { useModalSignal, UIFormDialog } from '@/components/ui'
+import { UIFormDialog } from '@/components/ui'
 import PivotCollisionEditor from './pivot-collision-editor/PivotCollisionEditor.vue'
 
-const props = defineProps<{
-  history: History
+defineProps<{
   sprite: Sprite
   collisionEditingEnabled: boolean
   visible: boolean
 }>()
 
-const signal = useModalSignal(props)
 const emit = defineEmits<{
   cancelled: []
   resolved: []
@@ -35,8 +32,6 @@ const emit = defineEmits<{
     @update:visible="emit('cancelled')"
   >
     <PivotCollisionEditor
-      :history="history"
-      :signal="signal"
       style="height: 456px"
       :sprite="sprite"
       :collision-editing-enabled="collisionEditingEnabled"

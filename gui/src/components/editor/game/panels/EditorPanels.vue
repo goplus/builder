@@ -30,11 +30,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { UICard } from '@/components/ui'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpritesPanel from './sprite/SpritesPanel.vue'
 import StagePanel from './stage/StagePanel.vue'
 import ConsolePanel from './ConsolePanel.vue'
 
-const editorCtx = useGameEditorContext()
-const running = computed(() => editorCtx.state.runtime.running)
+const editorState = useGameEditorState()
+const running = computed(() => editorState.runtime.running)
 </script>

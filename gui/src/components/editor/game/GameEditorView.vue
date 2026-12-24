@@ -10,8 +10,8 @@
     >
       <CodeEditorUI
         :code-file-path="selectedSprite.codeFilePath"
-        :read-only="editorCtx.state.codeReadOnly"
-        :read-only-message="editorCtx.state.codeReadOnlyReason"
+        :read-only="editorState.codeReadOnly"
+        :read-only-message="editorState.codeReadOnlyReason"
         simple-mode
       >
         <template #footer>
@@ -54,15 +54,15 @@
     <SpriteEditor
       v-if="selected.type === 'sprite' && selected.sprite != null"
       :sprite="selected.sprite"
-      :state="editorCtx.state.spriteState!"
+      :state="editorState.spriteState!"
     />
-    <StageEditor v-else-if="selected.type === 'stage'" :stage="project.stage" :state="editorCtx.state.stageState" />
+    <StageEditor v-else-if="selected.type === 'stage'" :stage="project.stage" :state="editorState.stageState" />
     <EditorPlaceholder v-else />
   </UICard>
   <MapEditor
     v-if="mode === EditMode.Map"
-    :project="editorCtx.project"
-    :selected-sprite-id="editorCtx.state.selectedSprite?.id ?? null"
+    :project="editorState.project"
+    :selected-sprite-id="editorState.selectedSprite?.id ?? null"
     @update:selected-sprite-id="handleSpriteSelect"
   />
 </template>
@@ -76,16 +76,16 @@ import StageEditor from './stage/StageEditor.vue'
 import EditorPreview from './preview/EditorPreview.vue'
 import EditorPanels from './panels/EditorPanels.vue'
 import EditorPlaceholder from './common/placeholder/EditorPlaceholder.vue'
-import { useGameEditorContext } from './EditorContextProvider.vue'
+import { useGameEditorState } from './GameEditorStateProvider.vue'
 import { EditMode } from './editor-state'
 import MapEditor from './map-editor/MapEditor.vue'
 import { useSpxEditorCopilot } from './copilot'
 import { CodeEditorUI } from './spx-code-editor'
 
-const editorCtx = useGameEditorContext()
-const project = computed(() => editorCtx.project)
-const selected = computed(() => editorCtx.state.selected)
-const mode = computed(() => editorCtx.state.selectedEditMode)
+const editorState = useGameEditorState()
+const project = computed(() => editorState.project)
+const selected = computed(() => editorState.selected)
+const mode = computed(() => editorState.selectedEditMode)
 const selectedSprite = computed(() => (selected.value.type === 'sprite' ? selected.value.sprite : null))
 const simpleControlsAnchor = ref<HTMLElement | null>(null)
 
@@ -93,6 +93,6 @@ useSpxEditorCopilot()
 
 function handleSpriteSelect(spriteId: string | null) {
   if (spriteId == null) return
-  editorCtx.state.selectSprite(spriteId)
+  editorState.selectSprite(spriteId)
 }
 </script>

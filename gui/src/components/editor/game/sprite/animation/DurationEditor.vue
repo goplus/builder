@@ -17,7 +17,7 @@
 import { ref } from 'vue'
 import type { Animation } from '@/models/game/animation'
 import { UIDropdownForm, UINumberInput } from '@/components/ui'
-import { useEditorContext } from '@/components/editor/common/context'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   animation: Animation
@@ -27,12 +27,12 @@ const emit = defineEmits<{
   close: []
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 const actionName = { en: 'Adjust animation duration', zh: '调整动画时长' }
 const duration = ref(props.animation.duration)
 
 async function handleConfirm() {
-  await editorCtx.history.doAction({ name: actionName }, () => {
+  await editorState.history.doAction({ name: actionName }, () => {
     props.animation.setDuration(duration.value)
   })
   emit('close')

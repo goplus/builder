@@ -15,9 +15,8 @@ import { Animation } from '@/models/game/animation'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import { useSignedIn, type SignedIn } from '@/stores/user'
-import type { EditorContext } from '../common/context'
-import { useCreateEditing, type ILocalCache } from '../common/editing'
+import type { EditorState } from '../common/EditorStateProvider.vue'
+import { useCreateEditing, type Editing, type ILocalCache } from '../common/editing'
 import { History } from '../common/history'
 import { GenState } from './gen'
 
@@ -40,11 +39,12 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class EditorState extends Disposable {
+export class GameEditorState extends Disposable implements EditorState {
   readonly key = Symbol()
   constructor(
     readonly project: GameProject,
-    signedIn: Pick<SignedIn, 'username'>,
+    readonly editing: Editing,
+    readonly history = new History(project),
     /**
      * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
      * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
@@ -52,11 +52,12 @@ export class EditorState extends Disposable {
     genState?: GenState
   ) {
     super()
+    this.addDisposable(editing)
     this.addDisposable((this.runtime = new Runtime(project)))
     if (genState != null) {
       this.genState = genState
     } else {
-      this.genState = new GenState(project, signedIn)
+      this.genState = new GenState(project, editing.signedIn)
       this.addDisposable(this.genState)
     }
     this.addDisposable(
@@ -359,20 +360,8 @@ export class EditorState extends Disposable {
   }
 }
 
-export interface GameEditorContext extends EditorContext {
-  project: GameProject
-  state: EditorState
-}
-
-export function useCreateGameEditorContext(localCache?: ILocalCache) {
-  const signedIn = useSignedIn()
+export function useCreateGameEditorState(localCache?: ILocalCache) {
   const createEditing = useCreateEditing(localCache)
-  return (
-    project: GameProject,
-    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
-  ): GameEditorContext => {
-    const editing = createEditing(project)
-    const state = new EditorState(project, signedIn, genState)
-    return { project, state, editing, history }
-  }
+  return (project: GameProject, { history, genState }: { history?: History; genState?: GenState } = {}) =>
+    new GameEditorState(project, createEditing(project), history, genState)
 }

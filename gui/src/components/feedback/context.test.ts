@@ -17,7 +17,7 @@ function makeProject({ saved = true } = {}) {
   return project
 }
 
-function makeEditorCtx(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
+function makeEditorState(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject({ saved }) } = {}) {
   return {
     project,
     outputs
@@ -40,7 +40,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/explore?tab=hot',
       language: 'zh',
-      editorCtx: null,
+      editorState: null,
       codeEditor: null,
       maxSize: Infinity
     })
@@ -86,7 +86,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
+      editorState: makeEditorState(outputs),
       codeEditor,
       maxSize: Infinity
     })
@@ -121,7 +121,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor',
       language: 'en',
-      editorCtx: makeEditorCtx([], { saved: false }),
+      editorState: makeEditorState([], { saved: false }),
       codeEditor: null,
       maxSize: Infinity
     })
@@ -136,7 +136,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(),
+      editorState: makeEditorState(),
       codeEditor,
       maxSize: Infinity
     })
@@ -158,7 +158,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
+      editorState: makeEditorState(outputs),
       codeEditor,
       maxSize: 512
     })
@@ -174,7 +174,7 @@ describe('captureFeedbackContext', () => {
     sprite.setCode('v1')
     project.addSprite(sprite)
     let uploadedCode: string | null = null
-    vi.mocked(saveProjectSnapshot).mockImplementation(async ({ files }) => {
+    vi.mocked(saveProjectSnapshot).mockImplementation(async (files) => {
       // The user keeps editing while the snapshot uploads.
       sprite.setCode('v2')
       const codeFile = Object.entries(files).find(([path]) => path.endsWith('Rocket.spx'))![1]!
@@ -187,7 +187,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx([], { project }),
+      editorState: makeEditorState([], { project }),
       codeEditor: null,
       maxSize: Infinity
     })
@@ -204,7 +204,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(),
+      editorState: makeEditorState(),
       codeEditor: null,
       maxSize: Infinity
     })
@@ -234,7 +234,7 @@ describe('captureFeedbackContext', () => {
       source: 'profileMenu',
       path: '/editor/alice/space',
       language: 'en',
-      editorCtx: makeEditorCtx(outputs),
+      editorState: makeEditorState(outputs),
       codeEditor,
       maxSize: Infinity
     })

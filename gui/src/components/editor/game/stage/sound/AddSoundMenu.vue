@@ -22,28 +22,28 @@
 </template>
 
 <script setup lang="ts">
-import { UIMenu, UIMenuItem } from '@/components/ui'
-import { AssetType } from '@/apis/asset'
 import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
+import { UIMenu, UIMenuItem } from '@/components/ui'
 import {
   useAddAssetFromLibrary,
   useAddSoundByGen,
   useAddSoundByRecording,
   useAddSoundFromLocalFile
 } from '@/components/asset'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import type { SoundsEditorState } from './sounds-editor-state'
 
 const props = defineProps<{
   state: SoundsEditorState
 }>()
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 
 const addFromLocalFile = useAddSoundFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sound = await addFromLocalFile(editorCtx.project)
+    const sound = await addFromLocalFile(editorState.project)
     props.state.select(sound.id)
   },
   {
@@ -55,7 +55,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: nextSounds } = await addAssetFromLibrary(editorCtx.project, AssetType.Sound)
+    const { models: nextSounds } = await addAssetFromLibrary(editorState.project, AssetType.Sound)
     props.state.select(nextSounds[0].id)
   },
   {
@@ -67,7 +67,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addSoundFromRecording = useAddSoundByRecording()
 const handleRecord = useMessageHandle(
   async () => {
-    const sound = await addSoundFromRecording(editorCtx.project)
+    const sound = await addSoundFromRecording()
     props.state.select(sound.id)
   },
   {
@@ -79,7 +79,7 @@ const handleRecord = useMessageHandle(
 const addSoundByGen = useAddSoundByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sound = await addSoundByGen(editorCtx.project)
+    const sound = await addSoundByGen(editorState.project)
     props.state.select(sound.id)
   },
   {

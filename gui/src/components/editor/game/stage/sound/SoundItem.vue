@@ -4,9 +4,6 @@ import { useFileUrl } from '@/utils/file'
 import { useMessageHandle } from '@/utils/exception'
 import { Sound } from '@/models/game/sound'
 import { UIEditorSoundItem } from '@/components/ui'
-import CornerMenu from '../../common/CornerMenu.vue'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
-import SoundPlayer from './SoundPlayer.vue'
 import { useRenameSound } from '@/components/asset'
 import {
   SaveAssetToLibraryMenuItem,
@@ -14,6 +11,9 @@ import {
   RemoveMenuItem,
   DuplicateMenuItem
 } from '@/components/editor/game/common/'
+import CornerMenu from '../../common/CornerMenu.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
+import SoundPlayer from './SoundPlayer.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -30,7 +30,7 @@ const props = withDefaults(
 
 const [audioSrc] = useFileUrl(() => props.sound.file)
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 
 const radarNodeMeta = computed(() => {
   const desc = props.selectable ? 'Click to select the sound and view more options' : ''
@@ -41,10 +41,10 @@ const { fn: handleDuplicate } = useMessageHandle(
   async () => {
     const sound = props.sound
     const action = { name: { en: `Duplicate sound ${sound.name}`, zh: `复制声音 ${sound.name}` } }
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const newSound = sound.clone()
-      editorCtx.project.addSoundAfter(newSound, sound.id)
-      editorCtx.state.selectSound(newSound.id)
+      editorState.project.addSoundAfter(newSound, sound.id)
+      editorState.selectSound(newSound.id)
     })
   },
   {
@@ -57,7 +57,7 @@ const handleRemove = useMessageHandle(
   async () => {
     const name = props.sound.name
     const action = { name: { en: `Remove sound ${name}`, zh: `删除声音 ${name}` } }
-    await editorCtx.history.doAction(action, () => editorCtx.project.removeSound(props.sound.id))
+    await editorState.history.doAction(action, () => editorState.project.removeSound(props.sound.id))
   },
   {
     en: 'Failed to remove sound',

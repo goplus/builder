@@ -1,24 +1,25 @@
 <script setup lang="ts">
-import { useRegisterFeedbackContextProvider } from '@/components/feedback'
-import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import type { SpotlightOptions } from '@xbuilder/tutorial'
 
 import { ProgressCollector, type Progress } from '@/utils/progress'
-import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
+import { composeQuery, useQueryV2, type QueryRet } from '@/utils/query'
 import { useProvideReadiness, useRegisterLoading } from '@/utils/readiness'
 import { useRadar } from '@/utils/radar'
 import type { IScopedRouter } from '@/utils/route'
 import { useSpotlight } from '@/utils/spotlight'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
+import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
-import GameEditor from '@/components/editor/game/GameEditor.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
+import GameEditor, { useGameEditor } from '@/components/editor/game/GameEditor.vue'
 import { noLocalCache } from '@/components/editor/common/editing'
-import { useCreateGameEditorContext } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
+import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
 
-import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 import type { PlaygroundLessonCompletion, PlaygroundLessonPresentationOptions } from './program'
 import LessonPlaygroundMessageModal from './LessonPlaygroundMessageModal.vue'
 import LessonPlaygroundVideoModal from './LessonPlaygroundVideoModal.vue'
@@ -64,7 +65,7 @@ const presentation = {
   }
 }
 
-const createEditorContext = useCreateGameEditorContext(noLocalCache)
+const createEditorState = useCreateGameEditorState(noLocalCache)
 const readiness = useProvideReadiness()
 // TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
 // and following their query-based initialization and state management patterns.
@@ -85,14 +86,13 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
     startProgressReporter.report(0)
     const project = await composeQuery(ctx, props.projectQueryRet)
     ctx.signal.throwIfAborted()
-    const context = createEditorContext(project.project)
-    context.state.disposeOnSignal(ctx.signal)
-    context.editing.disposeOnSignal(ctx.signal)
-    context.editing.startEditing()
-    context.state.syncWithRouter(props.router)
+    const editorState = createEditorState(project.project)
+    editorState.disposeOnSignal(ctx.signal)
+    editorState.editing.startEditing()
+    editorState.syncWithRouter(props.router)
     const session = new PlaygroundLessonSession({
       project,
-      context,
+      editorState,
       copilot,
       presentation,
       readiness,
@@ -112,21 +112,7 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
 })
 
 const session = sessionQueryRet.data
-const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
-const editorQuery = followQuery(() => gameEditor.value?.initQuery)
-useRegisterFeedbackContextProvider(() => {
-  const current = session.value
-  if (current == null) return null
-  const editor = current.context
-  return {
-    signal: current.getSignal(),
-    collect: () => ({
-      project: editor.project,
-      outputs: editor.state.runtime.outputSnapshot,
-      codeEditor: editorQuery.data.value
-    })
-  }
-})
+const { monaco, initQuery: editorQuery } = useGameEditor('gameEditor')
 watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
@@ -160,28 +146,28 @@ useRegisterLoading(loading)
 </script>
 
 <template>
-  <section class="min-h-full w-full flex flex-col bg-grey-300">
-    <header class="flex-none">
-      <EditorNavbar
-        :project="session?.project.project ?? null"
-        :context="session?.context ?? null"
-        :title="session == null ? undefined : session.project.metadata.displayName ?? ''"
-      >
-        <template #project-menu>
-          <UIMenuGroup :disabled="session == null">
-            <NavbarSaveProjectAsItem :context="session?.context ?? null" />
-            <NavbarExportProjectItem :project="session?.project.project ?? null" />
-          </UIMenuGroup>
-        </template>
-      </EditorNavbar>
-    </header>
-    <main class="relative flex-[1_1_0] flex p-4 pt-2">
-      <div class="flex flex-1 min-w-0 gap-xl" :inert="covered">
-        <GameEditor ref="gameEditor" :context="session?.context ?? null" />
-      </div>
+  <section class="min-h-full w-full grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-grey-300">
+    <GameEditorStateProvider v-if="session != null" :key="session.editorState.key" :state="session.editorState">
+      <header>
+        <EditorNavbar :title="session.project.metadata.displayName ?? ''">
+          <template #project-menu>
+            <UIMenuGroup>
+              <NavbarSaveProjectAsItem />
+              <NavbarExportProjectItem :project="session.project.project" />
+            </UIMenuGroup>
+          </template>
+        </EditorNavbar>
+      </header>
+      <main class="col-start-1 row-start-2 flex min-w-0 p-4 pt-2">
+        <div class="flex flex-1 min-w-0 gap-xl" :inert="covered">
+          <GameEditor ref="gameEditor" :monaco="monaco" />
+        </div>
+      </main>
+    </GameEditorStateProvider>
+    <header v-else><NavbarWrapper /></header>
+    <div v-if="covered" class="relative col-start-1 row-start-2 z-20">
       <div
-        v-if="covered"
-        class="absolute inset-0 z-20 flex items-center justify-center bg-grey-300"
+        class="absolute inset-0 flex items-center justify-center bg-grey-300"
         :role="error != null ? 'alert' : 'status'"
       >
         <UIError v-if="error != null" :retry="error.retry">
@@ -191,6 +177,6 @@ useRegisterLoading(loading)
           <span>{{ $t(progress.desc ?? { en: 'Preparing lesson...', zh: '正在准备这节课...' }) }}</span>
         </UIDetailedLoading>
       </div>
-    </main>
+    </div>
   </section>
 </template>

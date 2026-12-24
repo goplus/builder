@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIEditorWidgetItem, UIMenuItem } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import type { Widget } from '@/models/game/widget'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
-import { getIcon } from './icon'
-import CornerMenu from '../../common/CornerMenu.vue'
+import { UIEditorWidgetItem, UIMenuItem } from '@/components/ui'
 import { useRenameWidget } from '@/components/asset'
 import { RenameMenuItem, RemoveMenuItem, DuplicateMenuItem } from '@/components/editor/game/common/'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
+import { getIcon } from './icon'
+import CornerMenu from '../../common/CornerMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -21,7 +21,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 
 const radarNodeMeta = computed(() => {
   const desc = props.selectable ? 'Click to select the widget and view more options' : ''
@@ -31,7 +31,7 @@ const radarNodeMeta = computed(() => {
 function toggleWidgetVisible() {
   const name = props.widget.name
   const action = { name: { en: `Toggle visibility for widget ${name}`, zh: `切换控件 ${name} 的可见性` } }
-  editorCtx.history.doAction(action, () => props.widget.setVisible(!props.widget.visible))
+  editorState.history.doAction(action, () => props.widget.setVisible(!props.widget.visible))
 }
 
 const { fn: handleDuplicate } = useMessageHandle(
@@ -41,10 +41,10 @@ const { fn: handleDuplicate } = useMessageHandle(
     if (stage == null) throw new Error('stage expected')
 
     const action = { name: { en: `Duplicate widget ${widget.name}`, zh: `复制控件 ${widget.name}` } }
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const newWidget = widget.clone()
       stage.addWidgetAfter(newWidget, widget.id)
-      editorCtx.state.selectWidget(newWidget.id)
+      editorState.selectWidget(newWidget.id)
     })
   },
   {
@@ -58,7 +58,7 @@ const handleRemove = useMessageHandle(
     const { stage, name } = props.widget
     if (stage == null) throw new Error('stage expected')
     const action = { name: { en: `Remove widget ${name}`, zh: `删除控件 ${name}` } }
-    await editorCtx.history.doAction(action, () => stage.removeWidget(props.widget.id))
+    await editorState.history.doAction(action, () => stage.removeWidget(props.widget.id))
   },
   {
     en: 'Failed to remove widget',

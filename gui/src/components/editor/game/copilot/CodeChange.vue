@@ -29,13 +29,13 @@ export const attributes = z.object({
 import { computed } from 'vue'
 import { useSlotText } from '@/utils/vnode'
 import { useMessageHandle } from '@/utils/exception'
-import { useCopilot, useRoundCode } from '@/components/copilot/context'
+import { useRoundCode } from '@/components/copilot/context'
 import CodeView from '@/components/common/CodeView.vue'
-import CodeLink from './CodeLink'
 import CodeBlock from '@/components/copilot/markdown-elements/CodeBlock.vue'
 import BlockWrapper from '@/components/copilot/markdown-elements/common/BlockWrapper.vue'
 import BlockFooter from '@/components/copilot/markdown-elements/common/BlockFooter.vue'
 import BlockActionBtn from '@/components/copilot/markdown-elements/common/BlockActionBtn.vue'
+import CodeLink from './CodeLink'
 
 const props = defineProps<{
   /** Code file path, e.g., `NiuXiaoQi.spx` */
@@ -47,8 +47,6 @@ const props = defineProps<{
 }>()
 
 const code = useRoundCode()
-const copilot = useCopilot()
-const codeHelperEnabled = computed(() => copilot.currentSession?.topic.codeHelperEnabled !== false)
 
 const childrenText = useSlotText()
 const codeToAdd = computed(() => {
@@ -63,7 +61,7 @@ const endLine = computed(() => Number(props.line) + Number(props.removeLineCount
 const target = computed(() => code()?.change(props.file, Number(props.line), Number(props.removeLineCount ?? 0)))
 const handleApply = useMessageHandle(
   async () => {
-    if (codeHelperEnabled.value) await target.value?.apply(codeToAdd.value)
+    await target.value?.apply(codeToAdd.value)
   },
   { en: 'Failed to apply code change', zh: '应用代码更改失败' }
 ).fn
@@ -82,7 +80,7 @@ const handleApply = useMessageHandle(
       </div>
     </div>
     <BlockFooter>
-      <BlockActionBtn v-if="codeHelperEnabled && code()?.writable" icon="apply" @click="handleApply">
+      <BlockActionBtn v-if="code()?.writable" icon="apply" @click="handleApply">
         {{ $t({ en: 'Apply', zh: '应用' }) }}
       </BlockActionBtn>
     </BlockFooter>

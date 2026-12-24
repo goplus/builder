@@ -5,7 +5,7 @@ import { capture } from '@/utils/exception'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import type { UniversalUrl } from '@/apis/common'
-import type { IProject } from '@/models/project'
+import { fullName, type GameProject } from '@/models/game/project'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
 import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/xgo-code-editor'
 import { projectSnapshotUrlSchema, saveProjectSnapshot } from './project-snapshot'
@@ -88,10 +88,10 @@ function fitContextSize(context: FeedbackContext, maxSize: number) {
   }
 }
 
-function getProjectContext(project: IProject): ProjectContext {
+function getProjectContext(project: GameProject): ProjectContext {
   return {
-    identifier: project.owner != null && project.name != null ? `${project.owner}/${project.name}` : null,
-    displayName: project.metadata.displayName ?? project.name ?? ''
+    identifier: project.owner != null && project.name != null ? fullName(project.owner, project.name) : null,
+    displayName: project.displayName
   }
 }
 
@@ -109,15 +109,11 @@ async function getDiagnosticsContext(codeEditor: CodeEditor, owner?: AbortSignal
     .slice(0, maxDiagnostics)
 }
 
-async function captureProjectSnapshot(project: IProject, owner?: AbortSignal): Promise<UniversalUrl | null> {
+async function captureProjectSnapshot(project: GameProject, owner?: AbortSignal): Promise<UniversalUrl | null> {
   try {
     // Export without waiting for in-progress edits (`project.mutex`), so the snapshot matches what the user sees when submitting.
     const files = project.exportFiles()
-    return await withTimeout(
-      projectSnapshotTimeout,
-      (signal) => saveProjectSnapshot({ metadata: { type: project.type }, files }, signal),
-      owner
-    )
+    return await withTimeout(projectSnapshotTimeout, (signal) => saveProjectSnapshot(files, signal), owner)
   } catch (e) {
     // Project Snapshot is optional, Feedback can still be submitted without it.
     capture(e, 'failed to capture project snapshot for feedback')
@@ -140,7 +136,7 @@ export async function captureFeedbackContext({
   source,
   path,
   language,
-  editorCtx,
+  editorState,
   codeEditor,
   maxSize
 }: {
@@ -150,7 +146,7 @@ export async function captureFeedbackContext({
   path: string
   language: Lang
   /** Context of the editor, null when Feedback is opened outside of the editor */
-  editorCtx: { project: IProject; outputs?: readonly RuntimeOutput[] } | null
+  editorState: { project: GameProject; outputs: readonly RuntimeOutput[] } | null
   codeEditor: CodeEditor | null
   /** Maximum size of the JSON-encoded Context in bytes */
   maxSize: number
@@ -160,10 +156,10 @@ export async function captureFeedbackContext({
     page: { path, language }
   }
   // Start saving the snapshot first, so it runs in parallel with collecting diagnostics.
-  const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project, signal) : null
-  if (editorCtx != null) {
-    context.project = getProjectContext(editorCtx.project)
-    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.outputs ?? [])
+  const projectSnapshotUrlPromise = editorState != null ? captureProjectSnapshot(editorState.project, signal) : null
+  if (editorState != null) {
+    context.project = getProjectContext(editorState.project)
+    const runtimeOutputs = getRuntimeOutputsContext(editorState.outputs)
     if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
   }
   if (codeEditor != null) {

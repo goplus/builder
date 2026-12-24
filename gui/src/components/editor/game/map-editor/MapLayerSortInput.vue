@@ -3,16 +3,16 @@ import type { GameProject } from '@/models/game/project'
 import { LayerSortMode } from '@/models/game/stage'
 
 import { UIRadioGroup, UIRadio, UITooltip } from '@/components/ui'
-import { useEditorContext } from '@/components/editor/common/context'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   project: GameProject
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 
 const handleLayerSortModeChange = (v: string | null) => {
-  editorCtx.history.doAction(
+  editorState.history.doAction(
     {
       name: {
         en: `Configure map layer sorting to ${v === LayerSortMode.Default ? 'default' : 'vertical'}`,

@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIEditorBackdropItem } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import type { Backdrop } from '@/models/game/backdrop'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
-import CornerMenu from '../../common/CornerMenu.vue'
 import { useMessageHandle } from '@/utils/exception'
+import type { Backdrop } from '@/models/game/backdrop'
+import { UIEditorBackdropItem } from '@/components/ui'
 import { useRenameBackdrop } from '@/components/asset'
 import {
   SaveAssetToLibraryMenuItem,
@@ -13,6 +11,8 @@ import {
   RemoveMenuItem,
   DuplicateMenuItem
 } from '@/components/editor/game/common/'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
+import CornerMenu from '../../common/CornerMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -27,7 +27,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.backdrop.img)
 
 const radarNodeMeta = computed(() => {
@@ -46,11 +46,11 @@ const { fn: handleDuplicate } = useMessageHandle(
   async () => {
     const backdrop = props.backdrop
     const action = { name: { en: `duplicate backdrop ${backdrop.name}`, zh: `复制背景 ${backdrop.name}` } }
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const stage = stageRef.value
       const newBackdrop = backdrop.clone()
       stage.addBackdropAfter(newBackdrop, backdrop.id)
-      editorCtx.state.selectBackdrop(newBackdrop.id)
+      editorState.selectBackdrop(newBackdrop.id)
     })
   },
   {
@@ -63,7 +63,7 @@ const handleRemove = useMessageHandle(
   async () => {
     const name = props.backdrop.name
     const action = { name: { en: `Remove backdrop ${name}`, zh: `删除背景 ${name}` } }
-    await editorCtx.history.doAction(action, () => stageRef.value.removeBackdrop(props.backdrop.id))
+    await editorState.history.doAction(action, () => stageRef.value.removeBackdrop(props.backdrop.id))
   },
   {
     en: 'Failed to remove backdrop',

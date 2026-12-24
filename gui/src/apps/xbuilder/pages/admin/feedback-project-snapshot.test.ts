@@ -6,8 +6,7 @@ import * as feedbackAdminApis from '@/apis/admin/feedback'
 import * as projectApis from '@/apis/project'
 import { localHelpers } from '@/models/common/local'
 import { UIError } from '@/components/ui'
-import LessonContextProvider from '@/components/editor/common/EditorContextProvider.vue'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
 const snapshotUrl = 'kodo://test/files/project-snapshot.json'
 const snapshotWebUrl = 'https://assets.test/files/project-snapshot.json'
@@ -38,42 +37,6 @@ function mockSnapshotDownload() {
 describe('admin feedback project snapshot', () => {
   setupPageTests()
 
-  it.each([projectApis.ProjectType.GuidedLesson, projectApis.ProjectType.PlaygroundLesson])(
-    'opens a %s snapshot without touching the cloud project or draft',
-    async (type) => {
-      await signIn({ canManageFeedback: true })
-      mockFeedbackWithSnapshot(snapshotUrl)
-      const files =
-        type === projectApis.ProjectType.GuidedLesson
-          ? {
-              'index.json': stringifyDataUrl('application/json', JSON.stringify({ entrypoint: '/' })),
-              'prompt.md': stringifyDataUrl('text/plain', 'Hi')
-            }
-          : {
-              'index.json': stringifyDataUrl(
-                'application/json',
-                JSON.stringify({ project: { type: 'spx', root: 'project' }, inEditorPath: '', copilotContext: '' })
-              ),
-              'main_lesson.gox': stringifyDataUrl('text/plain', 'onStart => {}'),
-              'project/assets/index.json': stringifyDataUrl('application/json', '{}')
-            }
-      const other = vi.mocked(fetch).getMockImplementation()!
-      vi.mocked(fetch).mockImplementation(async (input, init) =>
-        input === snapshotWebUrl ? new Response(JSON.stringify({ type, files })) : other(input, init)
-      )
-      const { wrapper } = await mountPages('/admin/feedback/1/project-snapshot')
-      await vi.waitFor(
-        () => expect(wrapper.getComponent(LessonContextProvider).props('context').project.type).toBe(type),
-        { timeout: 4000 }
-      )
-      expect(wrapper.getComponent(LessonContextProvider).props('context').project.owner).toBeUndefined()
-      expect(localHelpers.load).not.toHaveBeenCalled()
-      expect(localHelpers.save).not.toHaveBeenCalled()
-      expect(localHelpers.clear).not.toHaveBeenCalled()
-      expect(projectApis.updateProject).not.toHaveBeenCalled()
-    }
-  )
-
   it('opens the project snapshot of the feedback and keeps edits local', async () => {
     await signIn({ canManageFeedback: true })
     mockFeedbackWithSnapshot(snapshotUrl)
@@ -83,7 +46,7 @@ describe('admin feedback project snapshot', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true), { timeout: 4000 })
 
     expect(feedbackAdminApis.getFeedback).toHaveBeenCalledWith('1')
-    const project = wrapper.getComponent(EditorContextProvider).props('context').project
+    const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
     expect(project.stage.code).toBe(snapshotCode)
     expect(project.displayName).toBe('Project snapshot')
 

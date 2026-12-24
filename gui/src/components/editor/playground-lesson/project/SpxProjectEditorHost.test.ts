@@ -8,7 +8,7 @@ import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
 import type { GameProject } from '@/models/game/project'
 import type { History } from '@/components/editor/common/history'
-import { useCreateGameEditorContext } from '@/components/editor/game/editor-state'
+import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import { loadMonaco } from '@/components/editor/game/spx-code-editor'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
@@ -28,12 +28,11 @@ const { FakeEditorState } = vi.hoisted(() => ({
 }))
 vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
-  useCreateGameEditorContext: vi.fn(() => (project: GameProject, { history }: { history: History }) => ({
-    state: new FakeEditorState(project, history),
-    editing: { startEditing: vi.fn(), dispose: vi.fn() },
-    history,
-    project
-  }))
+  useCreateGameEditorState: vi.fn(
+    () =>
+      (project: GameProject, { history }: { history: History }) =>
+        new FakeEditorState(project, history)
+  )
 }))
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
@@ -70,7 +69,7 @@ async function mountHost(path: PathSegments) {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: {} },
       stubs: {
-        EditorContextProvider: { template: '<slot />' },
+        GameEditorStateProvider: { template: '<slot />' },
         UIError: { props: ['retry'], template: '<button @click="retry()"><slot /></button>' }
       }
     }
@@ -133,8 +132,8 @@ it('releases readiness when the embedded game editor fails to load', async () =>
 })
 
 it('retries state construction and publishes the recovered state', async () => {
-  const create = vi.mocked(useCreateGameEditorContext).getMockImplementation()!()
-  vi.mocked(useCreateGameEditorContext).mockReturnValueOnce(
+  const create = vi.mocked(useCreateGameEditorState).getMockImplementation()!()
+  vi.mocked(useCreateGameEditorState).mockReturnValueOnce(
     vi.fn(create).mockImplementationOnce(() => {
       throw new Error('State creation failed')
     })

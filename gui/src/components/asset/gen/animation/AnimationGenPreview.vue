@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { AnimationGen, FramesConfig } from '@/models/game/gen/animation-gen'
 import { UIButton, UIError } from '@/components/ui'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import AnimationDetail from '@/components/editor/game/sprite/AnimationDetail.vue'
 import { useRenameAnimationGen } from '../..'
 import { humanizeTimeLeft } from '../common/time-left'
@@ -17,10 +17,10 @@ const props = defineProps<{
   gen: AnimationGen
 }>()
 
-const editorCtx = useGameEditorContext()
-const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
-const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
-const video = computed(() => editorCtx.state.genState.getMedia(props.gen))
+const editorState = useGameEditorState()
+const generateState = computed(() => editorState.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorState.genState.getFinishState(props.gen))
+const video = computed(() => editorState.genState.getMedia(props.gen))
 
 const renameAnimation = useRenameAnimationGen()
 const handleRenameAnimation = useMessageHandle(() => renameAnimation(props.gen), {
@@ -38,11 +38,11 @@ const canSaveAnimation = computed(() => {
 const savingAnimation = computed(() => finishState.value.status === 'running')
 
 async function handleSaveAnimation() {
-  await editorCtx.state.genState.finish(props.gen, { framesConfig: effectiveFramesConfig.value })
+  await editorState.genState.finish(props.gen, { framesConfig: effectiveFramesConfig.value })
 }
 
 function handleSaveErrorBack() {
-  editorCtx.state.genState.resetFinishState(props.gen)
+  editorState.genState.resetFinishState(props.gen)
 }
 
 // Use a computed key to isolate playback/trim state across generation and version switches.

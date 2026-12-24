@@ -3,7 +3,18 @@
  * Extends the generic ResourceAdapter with spx-specific UI extension points.
  */
 
+import type { LocaleMessage } from '@/utils/i18n'
 import { AssetType } from '@/apis/asset'
+import type { ResourceModel } from '@/models/game/common/resource'
+import { Sprite } from '@/models/game/sprite'
+import { Sound } from '@/models/game/sound'
+import { Costume } from '@/models/game/costume'
+import { Animation } from '@/models/game/animation'
+import { Backdrop } from '@/models/game/backdrop'
+import { isWidget } from '@/models/game/widget'
+import type { GameProject } from '@/models/game/project'
+import type { Stage } from '@/models/game/stage'
+import { humanizeResourceType } from '@/models/game/common/resource'
 import {
   useRenameAnimation,
   useRenameBackdrop,
@@ -20,18 +31,6 @@ import {
   useAddSoundFromLocalFile,
   useAddSpriteFromLocalFile
 } from '@/components/asset'
-import type { LocaleMessage } from '@/utils/i18n'
-import type { ResourceModel } from '@/models/game/common/resource'
-import { Sprite } from '@/models/game/sprite'
-import { Sound } from '@/models/game/sound'
-import { Costume } from '@/models/game/costume'
-import { Animation } from '@/models/game/animation'
-import { Backdrop } from '@/models/game/backdrop'
-import { isWidget } from '@/models/game/widget'
-import type { GameProject } from '@/models/game/project'
-import type { Stage } from '@/models/game/stage'
-import { humanizeResourceType } from '@/models/game/common/resource'
-import type { EditorState } from '../editor-state'
 import {
   type ResourceIdentifier,
   type ResourceContextURI,
@@ -40,6 +39,7 @@ import {
   type ResourceItemComponent,
   type ILSPClient
 } from '@/components/xgo-code-editor'
+import type { GameEditorState } from '../editor-state'
 import { getResourceModel, getResourceNameWithType, getResourceURI, parseResourceContextURI } from './common'
 import SpxResourceItem from './ui/resource/SpxResourceItem.vue'
 
@@ -83,7 +83,7 @@ function createSoundSelector(project: GameProject, helpers: ResourceSelectorHelp
       },
       {
         label: { en: 'Record', zh: '录音' },
-        handler: () => helpers.addSoundByRecording(project)
+        handler: () => helpers.addSoundByRecording()
       }
     ]
   }
@@ -210,7 +210,7 @@ export type ResourceRenameHelpers = ReturnType<typeof useResourceRenameHelpers>
 export class SpxResourceAdapter extends ResourceAdapter {
   constructor(
     lspClient: ILSPClient,
-    private editorState: EditorState,
+    private editorState: GameEditorState,
     private resourceSelectorHelpers: ResourceSelectorHelpers,
     private resourceRenameHelpers: ResourceRenameHelpers
   ) {

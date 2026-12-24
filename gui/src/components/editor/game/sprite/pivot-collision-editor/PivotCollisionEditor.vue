@@ -10,7 +10,6 @@ const collisionShapeOptions = [
 </script>
 
 <script setup lang="ts">
-import type { History } from '@/components/editor/common/history'
 import { computed, ref, watch, watchEffect } from 'vue'
 import type { Circle } from 'konva/lib/shapes/Circle'
 import type { StageConfig } from 'konva/lib/Stage'
@@ -29,6 +28,7 @@ import { isDeveloperMode } from '@/utils/developer-mode'
 import type { Sprite } from '@/models/game/sprite'
 import type { Pivot as CostumePivot } from '@/models/game/costume'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import type { CustomTransformer, CustomTransformerConfig } from '../../common/viewer/custom-transformer'
 import { getPivotMarkerConfigs } from '../../common/pivot-marker'
 import {
@@ -41,8 +41,6 @@ import {
 import CheckerboardBackground from '../CheckerboardBackground.vue'
 
 const props = defineProps<{
-  history: History
-  signal: AbortSignal
   sprite: Sprite
   collisionEditingEnabled: boolean
 }>()
@@ -50,6 +48,8 @@ const props = defineProps<{
 const emits = defineEmits<{
   updateSuccess: []
 }>()
+
+const { history } = useEditorState()
 
 const i18n = useI18n()
 const wrapper = ref<HTMLDivElement | null>(null)
@@ -330,7 +330,7 @@ function handleColliderTransformEnd(e: KonvaEventObject<unknown>) {
 }
 
 async function save() {
-  await props.history.doAction(
+  await history.doAction(
     {
       name: props.collisionEditingEnabled
         ? { en: 'Update sprite pivot and collision', zh: '更新精灵参考点和碰撞体' }
@@ -344,11 +344,7 @@ async function save() {
           props.collisionEditingEnabled && colliderDirty.value && !isAutoShapeSelected.value
             ? { ...colliderPos.value, ...colliderSize.value }
             : null
-      }),
-    () => {
-      props.signal.throwIfAborted()
-      props.sprite.getSignal().throwIfAborted()
-    }
+      })
   )
   dirty.value = false
   colliderDirty.value = false

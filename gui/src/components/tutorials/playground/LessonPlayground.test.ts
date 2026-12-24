@@ -13,7 +13,7 @@ import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import type { PlaygroundLessonProgramOptions } from './program'
 import type { PlaygroundLessonSessionOptions } from './session'
 import LessonPlayground from './LessonPlayground.vue'
@@ -43,7 +43,7 @@ vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) 
 vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
 vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
-  useCreateGameEditorContext: () => () =>
+  useCreateGameEditorState: () => () =>
     shallowReactive({
       editing: shallowReactive({
         disposeOnSignal: vi.fn(),
@@ -53,24 +53,22 @@ vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
           this.dirty = false
         }
       }),
-      state: shallowReactive({
-        apiWhitelist: null as string[] | null,
-        setAPIWhitelist(apis: string[] | null) {
-          this.apiWhitelist = apis
-        },
-        rulerEnabled: false,
-        setRulerEnabled(enabled: boolean) {
-          this.rulerEnabled = enabled
-        },
-        disposeOnSignal: vi.fn(),
-        syncWithRouter: vi.fn()
-      })
+      apiWhitelist: null as string[] | null,
+      setAPIWhitelist(apis: string[] | null) {
+        this.apiWhitelist = apis
+      },
+      rulerEnabled: false,
+      setRulerEnabled(enabled: boolean) {
+        this.rulerEnabled = enabled
+      },
+      disposeOnSignal: vi.fn(),
+      syncWithRouter: vi.fn()
     })
 }))
+vi.mock('@/components/navbar/NavbarWrapper.vue', () => ({ default: { template: '<nav />' } }))
 vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
-    props: { project: { type: Object, default: null }, context: { type: Object, default: null } },
     setup:
       (_, { slots }) =>
       () =>
@@ -101,26 +99,21 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
   loadMonaco: mocks.loadMonaco,
   CodeEditorProvider: defineComponent({
     setup(_, { slots, expose }) {
-      const editorCtx = useGameEditorContext()
+      const editorState = useGameEditorState()
       const ready = ref(false)
       mocks.editors.push(ready)
       useRegisterLoading(() => !ready.value)
       expose({ initQuery: createResolvedQueryRet(shallowRef({ formatWorkspace: vi.fn() })) })
-      return () =>
-        h('div', [h('p', { class: 'apis' }, JSON.stringify(editorCtx.state.apiWhitelist)), slots.default?.()])
+      return () => h('div', [h('p', { class: 'apis' }, JSON.stringify(editorState.apiWhitelist)), slots.default?.()])
     }
   })
 }))
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: defineComponent({
     setup() {
-      const editorCtx = useGameEditorContext()
+      const editorState = useGameEditorState()
       return () =>
-        h(
-          'div',
-          { class: 'editor' },
-          mocks.copilot == null ? `Ruler: ${editorCtx.state.rulerEnabled}` : h(DockedCopilotUI)
-        )
+        h('div', { class: 'editor' }, mocks.copilot == null ? `Ruler: ${editorState.rulerEnabled}` : h(DockedCopilotUI))
     }
   })
 }))
@@ -350,12 +343,10 @@ describe('Playground startup rendering', () => {
     let loaded!: (monaco: object) => void
     mocks.loadMonaco.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)))
     const wrapper = mountPlayground()
-    const navbar = wrapper.findComponent({ name: 'EditorNavbar' })
+    expect(wrapper.findComponent({ name: 'EditorNavbar' }).exists()).toBe(false)
     expect(wrapper.find('header nav').exists()).toBe(true)
     expect(wrapper.find('header').attributes('inert')).toBeUndefined()
-    expect(wrapper.find('[role="status"]').element.parentElement).toBe(wrapper.find('main').element)
-    expect(navbar.props('project')).toBeNull()
-    expect(navbar.props('context')).toBeNull()
+    expect(wrapper.find('[role="status"]').exists()).toBe(true)
     await flushPromises()
     expect(wrapper.find('.editor').exists()).toBe(false)
     expect(wrapper.find('header nav').exists()).toBe(true)
@@ -378,8 +369,8 @@ describe('Playground startup rendering', () => {
     expect(session.program.started).toBe(true)
     expect(wrapper.find('[role="status"]').exists()).toBe(true)
 
-    session.context.state.setAPIWhitelist(['stepTo'])
-    session.context.state.setRulerEnabled(true)
+    session.editorState.setAPIWhitelist(['stepTo'])
+    session.editorState.setRulerEnabled(true)
     // A registered UI prerequisite can become pending before startup is acknowledged.
     mocks.editors[0].value = false
     const uncovered = session.program.options.onStarted(session.program.getSignal())
@@ -399,7 +390,7 @@ describe('Playground startup rendering', () => {
     const session = mocks.sessions[0]
     mocks.editors[0].value = true
     await flushPromises()
-    session.context.state.setAPIWhitelist(['stepTo'])
+    session.editorState.setAPIWhitelist(['stepTo'])
     mocks.editors[0].value = false
     session.program.complete()
     await flushPromises()
@@ -502,12 +493,12 @@ describe('Playground lesson progress', () => {
     const session = mocks.sessions[0]
     mocks.editors[0].value = true
     await flushPromises()
-    session.context.editing.dirty = true
+    session.editorState.editing.dirty = true
     await nextTick()
     expect(wrapper.emitted('lessonProgressed')).toBeUndefined()
 
     await session.program.options.onStarted(session.program.getSignal())
-    session.context.editing.dirty = true
+    session.editorState.editing.dirty = true
     await nextTick()
     expect(wrapper.emitted('lessonProgressed')).toEqual([[]])
   })

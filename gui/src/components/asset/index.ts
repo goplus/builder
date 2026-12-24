@@ -1,4 +1,3 @@
-import { mergeSignals } from '@/utils/disposable'
 import { getSupportedAudioExts, imgExts, selectFile } from '@/utils/file'
 import { parseScratchFileAssets } from '@/utils/scratch'
 import { stripExt } from '@/utils/path'
@@ -26,8 +25,7 @@ import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { useMessage, useModal } from '@/components/ui'
 import RenameModal from '../common/RenameModal.vue'
 import SoundRecorderModal from '../editor/game/stage/sound/SoundRecorderModal.vue'
-import type { GameEditorContext } from '../editor/game/editor-state'
-import { useGameEditorContext } from '../editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '../editor/game/GameEditorStateProvider.vue'
 import type { GenState } from '../editor/game/gen'
 import { getResourceIdentifier, useCodeEditor } from '../editor/game/spx-code-editor'
 import AssetLibraryModal from './library/AssetLibraryModal.vue'
@@ -57,53 +55,42 @@ async function addSpriteOrGen(project: GameProject, item: Sprite | SpriteGen, ge
 }
 
 export function useAddSpriteByGen() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const helpers = useGenHelpers()
   const invokeModal = useModal(SpriteGenModal)
   const ensureSignedIn = useEnsureSignedIn()
   return async function addSpriteByGen(project: GameProject, gen?: SpriteGen) {
-    const signal = editorCtx.editing.getSignal()
     await ensureSignedIn()
-    const { sprite: item, generated } = await invokeModal(
-      { project, gen, helpers, genState: editorCtx.state.genState },
-      { signal }
-    )
-    const sprite = await editorCtx.history.doAction(
-      { name: { en: 'Add sprite', zh: '添加精灵' } },
-      () => addSpriteOrGen(project, item, editorCtx.state.genState),
-      () => signal.throwIfAborted()
+    const { sprite: item, generated } = await invokeModal({ project, gen, helpers })
+    const sprite = await editorState.history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () =>
+      addSpriteOrGen(project, item, editorState.genState)
     )
     return { sprite, generated }
   }
 }
 
 export function useAddBackdropByGen() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const invokeModal = useModal(BackdropGenModal)
   const ensureSignedIn = useEnsureSignedIn()
   return async function addBackdropByGen(project: GameProject) {
-    const signal = editorCtx.editing.getSignal()
     await ensureSignedIn()
-    const backdrop = await invokeModal({ project }, { signal })
-    await editorCtx.history.doAction(
-      { name: { en: 'Add backdrop', zh: '添加背景' } },
-      () => {
-        project.stage.addBackdrop(backdrop)
-      },
-      () => signal.throwIfAborted()
-    )
+    const backdrop = await invokeModal({ project })
+    await editorState.history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
+      project.stage.addBackdrop(backdrop)
+    })
     return backdrop
   }
 }
 
 export function useAddSoundByGen() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const invokeModal = useModal(SoundGenModal)
   const ensureSignedIn = useEnsureSignedIn()
   return async function addSoundByGen(project: GameProject) {
     await ensureSignedIn()
     const sound = await invokeModal({ project })
-    await editorCtx.history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
+    await editorState.history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
       project.addSound(sound)
     })
     return sound
@@ -111,14 +98,13 @@ export function useAddSoundByGen() {
 }
 
 export function useAddAssetFromLibrary() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
   return async function addAssetFromLibrary<T extends AssetType>(project: GameProject, type: T) {
-    const signal = editorCtx.editing.getSignal()
-    const { models, generated } = await invokeAssetLibraryModal({ project, type }, { signal })
+    const { models, generated } = await invokeAssetLibraryModal({ project, type })
     const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
-    await editorCtx.history.doAction(
+    await editorState.history.doAction(
       {
         name: { en: `Add ${em.en}`, zh: `添加${em.zh}` }
       },
@@ -133,8 +119,7 @@ export function useAddAssetFromLibrary() {
             project.addSound(model)
           }
         }
-      },
-      () => signal.throwIfAborted()
+      }
     )
     return { models: assetModels, generated }
   }
@@ -156,76 +141,60 @@ export function useAssetLibraryManagement() {
 
 export function useLoadFromScratchModal() {
   const invokeModal = useModal(LoadFromScratchModal)
-  return async function loadFromScratchModal({ project, history, editing }: GameEditorContext) {
+  return async function loadFromScratchModal() {
     const file = await selectFile({ accept: ['sb3'] })
     const exportedScratchAssets = await parseScratchFileAssets(file)
-    return invokeModal({ project, history, exportedScratchAssets }, { signal: editing.getSignal() })
+    return invokeModal({ exportedScratchAssets })
   }
 }
 
 export function useAddSpriteFromLocalFile() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const i18n = useI18n()
   const preprocess = useModal(PreprocessModal)
   return async function addSpriteFromLocalFile(project: GameProject) {
-    const signal = editorCtx.editing.getSignal()
     const actionMessage = { en: 'Add sprite', zh: '添加精灵' }
     const nativeFiles = await selectFilesWithUploadLimit({ accept: imgExts })
     const files = nativeFiles.map((f) => fromNativeFile(f))
     const spriteNameBase = files.length > 1 ? i18n.t(resourceSpriteName) + '1' : stripExt(files[0].name)
     const sprite = Sprite.create(spriteNameBase)
-    const costumes = await preprocess(
-      {
-        files,
-        title: actionMessage,
-        confirmText: { en: 'Add', zh: '添加' }
-      },
-      { signal }
-    )
+    const costumes = await preprocess({
+      files,
+      title: actionMessage,
+      confirmText: { en: 'Add', zh: '添加' }
+    })
     for (const costume of costumes) {
       sprite.addCostume(costume)
     }
-    await editorCtx.history.doAction(
-      { name: actionMessage },
-      async () => {
-        project.addSprite(sprite)
-        await sprite.autoFit()
-      },
-      () => signal.throwIfAborted()
-    )
+    await editorState.history.doAction({ name: actionMessage }, async () => {
+      project.addSprite(sprite)
+      await sprite.autoFit()
+    })
     return sprite
   }
 }
 
 export function useAddCostumeFromLocalFile() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const preprocess = useModal(PreprocessModal)
   return async function addCostumeFromLocalFile(sprite: Sprite) {
-    const signal = mergeSignals(editorCtx.editing.getSignal(), sprite.getSignal())
     const actionMessage = { en: 'Add costume', zh: '添加造型' }
     const nativeFiles = await selectFilesWithUploadLimit({ accept: imgExts })
     const files = nativeFiles.map((f) => fromNativeFile(f))
-    const costumes = await preprocess(
-      {
-        files,
-        title: actionMessage,
-        confirmText: { en: 'Add', zh: '添加' }
-      },
-      { signal }
-    )
-    await editorCtx.history.doAction(
-      { name: actionMessage },
-      async () => {
-        for (const costume of costumes) sprite.addCostume(costume)
-      },
-      () => signal.throwIfAborted()
-    )
+    const costumes = await preprocess({
+      files,
+      title: actionMessage,
+      confirmText: { en: 'Add', zh: '添加' }
+    })
+    await editorState.history.doAction({ name: actionMessage }, async () => {
+      for (const costume of costumes) sprite.addCostume(costume)
+    })
     return costumes
   }
 }
 
 export function useAddSoundFromLocalFile() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
@@ -238,21 +207,20 @@ export function useAddSoundFromLocalFile() {
     }
 
     const action = { name: { en: 'Add sound', zh: '添加声音' } }
-    await editorCtx.history.doAction(action, () => project.addSound(sound))
+    await editorState.history.doAction(action, () => project.addSound(sound))
     return sound
   }
 }
 
 export function useAddSoundByRecording() {
-  const { history, editing } = useGameEditorContext()
   const invokeSoundRecorderModal = useModal(SoundRecorderModal)
-  return async function addSoundFromRecording(project: GameProject): Promise<Sound> {
-    return invokeSoundRecorderModal({ project, history }, { signal: editing.getSignal() })
+  return async function addSoundFromRecording(): Promise<Sound> {
+    return invokeSoundRecorderModal({})
   }
 }
 
 export function useAddBackdropFromLocalFile() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const m = useMessage()
   const { t } = useI18n()
   const { isOnline } = useNetwork()
@@ -267,7 +235,7 @@ export function useAddBackdropFromLocalFile() {
       await m.withLoading(saveFiles(backdropFiles), t({ en: 'Uploading files', zh: '上传文件中' }))
     }
 
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const stage = project.stage
       stage.addBackdrop(backdrop)
     })
@@ -276,40 +244,35 @@ export function useAddBackdropFromLocalFile() {
 }
 
 export function useAddAnimationByGroupingCostumes() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const i18n = useI18n()
   const invokeGroupCostumesModal = useModal(GroupCostumesModal)
   return async function addAnimationByGroupingCostumes(project: GameProject, sprite: Sprite) {
-    const signal = mergeSignals(editorCtx.editing.getSignal(), sprite.getSignal())
-    const { selectedCostumes, removeCostumes } = await invokeGroupCostumesModal({ sprite }, { signal })
+    const { selectedCostumes, removeCostumes } = await invokeGroupCostumesModal({ sprite })
     const action = { name: { en: 'Group costumes as animation', zh: '合并造型为动画' } }
-    return editorCtx.history.doAction(
-      action,
-      () => {
-        const costumes = selectedCostumes.map((costume) => costume.clone())
-        const animation = Animation.create(i18n.t(resourceAnimationName) + '1', costumes)
-        sprite.addAnimation(animation)
-        if (removeCostumes) {
-          for (let i = selectedCostumes.length - 1; i >= 0; i--) {
-            // Do not remove the last costume
-            if (sprite.costumes.length <= 1) break
-            sprite.removeCostume(selectedCostumes[i].id)
-          }
+    return editorState.history.doAction(action, () => {
+      const costumes = selectedCostumes.map((costume) => costume.clone())
+      const animation = Animation.create(i18n.t(resourceAnimationName) + '1', costumes)
+      sprite.addAnimation(animation)
+      if (removeCostumes) {
+        for (let i = selectedCostumes.length - 1; i >= 0; i--) {
+          // Do not remove the last costume
+          if (sprite.costumes.length <= 1) break
+          sprite.removeCostume(selectedCostumes[i].id)
         }
-        return animation
-      },
-      () => signal.throwIfAborted()
-    )
+      }
+      return animation
+    })
   }
 }
 
 export function useAddMonitor() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const i18n = useI18n()
   return async function addMonitor(project: GameProject) {
     const monitor = await Monitor.create(i18n.t(resourceMonitorName) + '1')
     const action = { name: { en: 'Add monitor', zh: '添加监视器' } }
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       project.stage.addWidget(monitor)
     })
     return monitor
@@ -317,288 +280,221 @@ export function useAddMonitor() {
 }
 
 export function useRenameSprite() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameSprite(sprite: Sprite) {
-    const signal = mergeSignals(codeEditor.getSignal(), sprite.getSignal())
-    return invokeRenameModal(
-      {
-        target: {
-          name: sprite.name,
-          validateName(name) {
-            return assetName.validateSpriteName(name, editorCtx.project)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename sprite', zh: '重命名精灵' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                const oldName = sprite.name
-                await codeEditor.renameResource(getResourceIdentifier(sprite), newName)
-                signal.throwIfAborted()
-                sprite.setName(newName)
-                for (const widget of editorCtx.project.stage.widgets) {
-                  if (widget instanceof Monitor && widget.target === oldName) {
-                    widget.setTarget(newName)
-                  }
-                }
-              },
-              () => signal.throwIfAborted()
-            )
-          },
-          inputTip: assetName.spriteNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal }
-    )
+    return invokeRenameModal({
+      target: {
+        name: sprite.name,
+        validateName(name) {
+          return assetName.validateSpriteName(name, editorState.project)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename sprite', zh: '重命名精灵' } }
+          await editorState.history.doAction(action, async () => {
+            const oldName = sprite.name
+            await codeEditor.renameResource(getResourceIdentifier(sprite), newName)
+            sprite.setName(newName)
+            for (const widget of editorState.project.stage.widgets) {
+              if (widget instanceof Monitor && widget.target === oldName) {
+                widget.setTarget(newName)
+              }
+            }
+          })
+        },
+        inputTip: assetName.spriteNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameSound() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameSound(sound: Sound) {
-    const signal = mergeSignals(codeEditor.getSignal(), sound.getSignal())
-    return invokeRenameModal(
-      {
-        target: {
-          name: sound.name,
-          validateName(name) {
-            return assetName.validateSoundName(name, editorCtx.project)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename sound', zh: '重命名声音' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                await codeEditor.renameResource(getResourceIdentifier(sound), newName)
-                signal.throwIfAborted()
-                sound.setName(newName)
-              },
-              () => signal.throwIfAborted()
-            )
-          },
-          inputTip: assetName.soundNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal }
-    )
+    return invokeRenameModal({
+      target: {
+        name: sound.name,
+        validateName(name) {
+          return assetName.validateSoundName(name, editorState.project)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename sound', zh: '重命名声音' } }
+          await editorState.history.doAction(action, async () => {
+            await codeEditor.renameResource(getResourceIdentifier(sound), newName)
+            sound.setName(newName)
+          })
+        },
+        inputTip: assetName.soundNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameCostume() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameCostume(costume: Costume) {
-    return invokeRenameModal(
-      {
-        target: {
-          name: costume.name,
-          validateName(name) {
-            return assetName.validateCostumeName(name, costume.parent)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                await codeEditor.renameResource(getResourceIdentifier(costume), newName)
-                codeEditor.getSignal().throwIfAborted()
-                costume.setName(newName)
-              },
-              () => codeEditor.getSignal().throwIfAborted()
-            )
-          },
-          inputTip: assetName.costumeNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal: codeEditor.getSignal() }
-    )
+    return invokeRenameModal({
+      target: {
+        name: costume.name,
+        validateName(name) {
+          return assetName.validateCostumeName(name, costume.parent)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
+          await editorState.history.doAction(action, async () => {
+            await codeEditor.renameResource(getResourceIdentifier(costume), newName)
+            costume.setName(newName)
+          })
+        },
+        inputTip: assetName.costumeNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameBackdrop() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameBackdrop(backdrop: Backdrop) {
-    return invokeRenameModal(
-      {
-        target: {
-          name: backdrop.name,
-          validateName(name) {
-            return assetName.validateBackdropName(name, editorCtx.project.stage)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename backdrop', zh: '重命名背景' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                await codeEditor.renameResource(getResourceIdentifier(backdrop), newName)
-                codeEditor.getSignal().throwIfAborted()
-                backdrop.setName(newName)
-              },
-              () => codeEditor.getSignal().throwIfAborted()
-            )
-          },
-          inputTip: assetName.backdropNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal: codeEditor.getSignal() }
-    )
+    return invokeRenameModal({
+      target: {
+        name: backdrop.name,
+        validateName(name) {
+          return assetName.validateBackdropName(name, editorState.project.stage)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename backdrop', zh: '重命名背景' } }
+          await editorState.history.doAction(action, async () => {
+            await codeEditor.renameResource(getResourceIdentifier(backdrop), newName)
+            backdrop.setName(newName)
+          })
+        },
+        inputTip: assetName.backdropNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameAnimation() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameAnimation(animation: Animation) {
-    const signal = mergeSignals(codeEditor.getSignal(), animation.getSignal())
-    return invokeRenameModal(
-      {
-        target: {
-          name: animation.name,
-          validateName(name) {
-            return assetName.validateAnimationName(name, animation.sprite)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename animation', zh: '重命名动画' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                await codeEditor.renameResource(getResourceIdentifier(animation), newName)
-                signal.throwIfAborted()
-                animation.setName(newName)
-              },
-              () => signal.throwIfAborted()
-            )
-          },
-          inputTip: assetName.animationNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal }
-    )
+    return invokeRenameModal({
+      target: {
+        name: animation.name,
+        validateName(name) {
+          return assetName.validateAnimationName(name, animation.sprite)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename animation', zh: '重命名动画' } }
+          await editorState.history.doAction(action, async () => {
+            await codeEditor.renameResource(getResourceIdentifier(animation), newName)
+            animation.setName(newName)
+          })
+        },
+        inputTip: assetName.animationNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameWidget() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameWidget(widget: Widget) {
-    return invokeRenameModal(
-      {
-        target: {
-          name: widget.name,
-          validateName(name) {
-            return assetName.validateWidgetName(name, editorCtx.project.stage)
-          },
-          async applyName(newName) {
-            const action = { name: { en: 'Rename widget', zh: '重命名控件' } }
-            await editorCtx.history.doAction(
-              action,
-              async () => {
-                await codeEditor.renameResource(getResourceIdentifier(widget), newName)
-                codeEditor.getSignal().throwIfAborted()
-                widget.setName(newName)
-              },
-              () => codeEditor.getSignal().throwIfAborted()
-            )
-          },
-          inputTip: assetName.widgetNameTip,
-          warning: await codeEditor.getRenameWarning()
-        }
-      },
-      { signal: codeEditor.getSignal() }
-    )
+    return invokeRenameModal({
+      target: {
+        name: widget.name,
+        validateName(name) {
+          return assetName.validateWidgetName(name, editorState.project.stage)
+        },
+        async applyName(newName) {
+          const action = { name: { en: 'Rename widget', zh: '重命名控件' } }
+          await editorState.history.doAction(action, async () => {
+            await codeEditor.renameResource(getResourceIdentifier(widget), newName)
+            widget.setName(newName)
+          })
+        },
+        inputTip: assetName.widgetNameTip,
+        warning: await codeEditor.getRenameWarning()
+      }
+    })
   }
 }
 
 export function useRenameCostumeGen() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameCostumeGen(gen: CostumeGen) {
-    const signal = editorCtx.editing.getSignal()
-    return invokeRenameModal(
-      {
-        target: {
-          name: gen.settings.name,
-          validateName(name) {
-            return assetName.validateCostumeName(name, gen.parent)
-          },
-          async applyName(newName) {
-            if (gen.parent instanceof Sprite) {
-              const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
-              await editorCtx.history.doAction(
-                action,
-                () => gen.setName(newName),
-                () => signal.throwIfAborted()
-              )
-            } else {
-              gen.setName(newName)
-            }
-          },
-          inputTip: assetName.costumeNameTip,
-          warning: null
-        }
-      },
-      { signal }
-    )
+    return invokeRenameModal({
+      target: {
+        name: gen.settings.name,
+        validateName(name) {
+          return assetName.validateCostumeName(name, gen.parent)
+        },
+        async applyName(newName) {
+          if (gen.parent instanceof Sprite) {
+            const action = { name: { en: 'Rename costume', zh: '重命名造型' } }
+            await editorState.history.doAction(action, () => gen.setName(newName))
+          } else {
+            gen.setName(newName)
+          }
+        },
+        inputTip: assetName.costumeNameTip,
+        warning: null
+      }
+    })
   }
 }
 
 export function useRenameAnimationGen() {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const invokeRenameModal = useModal(RenameModal)
   return async function renameAnimationGen(gen: AnimationGen) {
-    const signal = editorCtx.editing.getSignal()
-    return invokeRenameModal(
-      {
-        target: {
-          name: gen.settings.name,
-          validateName(name) {
-            return assetName.validateAnimationName(name, gen.parent)
-          },
-          async applyName(newName) {
-            if (gen.parent instanceof Sprite) {
-              const action = { name: { en: 'Rename animation', zh: '重命名动画' } }
-              await editorCtx.history.doAction(
-                action,
-                () => gen.setName(newName),
-                () => signal.throwIfAborted()
-              )
-            } else {
-              gen.setName(newName)
-            }
-          },
-          inputTip: assetName.animationNameTip,
-          warning: null
-        }
-      },
-      { signal }
-    )
+    return invokeRenameModal({
+      target: {
+        name: gen.settings.name,
+        validateName(name) {
+          return assetName.validateAnimationName(name, gen.parent)
+        },
+        async applyName(newName) {
+          if (gen.parent instanceof Sprite) {
+            const action = { name: { en: 'Rename animation', zh: '重命名动画' } }
+            await editorState.history.doAction(action, () => gen.setName(newName))
+          } else {
+            gen.setName(newName)
+          }
+        },
+        inputTip: assetName.animationNameTip,
+        warning: null
+      }
+    })
   }
 }
 
 function useGenHelpers(): GenHelpers {
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   function isPersisted(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.project.spriteGens.some((s) => s.id === gen.id)
-    if (gen instanceof BackdropGen) return editorCtx.project.stage.backdropGens.some((b) => b.id === gen.id)
+    if (gen instanceof SpriteGen) return editorState.project.spriteGens.some((s) => s.id === gen.id)
+    if (gen instanceof BackdropGen) return editorState.project.stage.backdropGens.some((b) => b.id === gen.id)
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorCtx.state.genState.getSpritePos(gen)
-    if (gen instanceof BackdropGen) return editorCtx.state.genState.getBackdropPos(gen)
+    if (gen instanceof SpriteGen) return editorState.genState.getSpritePos(gen)
+    if (gen instanceof BackdropGen) return editorState.genState.getBackdropPos(gen)
     throw new Error('Unsupported gen type')
   }
   return { isPersisted, getPos }

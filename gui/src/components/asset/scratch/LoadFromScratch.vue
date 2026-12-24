@@ -61,35 +61,33 @@
 </template>
 
 <script setup lang="ts">
-import type { History } from '@/components/editor/common/history'
 import { shallowReactive, watch } from 'vue'
-import { Sound } from '@/models/game/sound'
-import { Sprite } from '@/models/game/sprite'
 import { type ExportedScratchAssets, type ExportedScratchFile } from '@/utils/scratch'
-import { Backdrop } from '@/models/game/backdrop'
-import { Costume } from '@/models/game/costume'
-import { fromBlob } from '@/models/common/file'
 import { useMessageHandle } from '@/utils/exception'
 import { isSvgMimeType } from '@/utils/file'
 import { getSVGViewBoxRect } from '@/utils/img'
 import type { ExportedScratchCostume, ExportedScratchSound, ExportedScratchSprite } from '@/utils/scratch'
-import { type GameProject } from '@/models/game/project'
+import { Sound } from '@/models/game/sound'
+import { Sprite } from '@/models/game/sprite'
+import { Backdrop } from '@/models/game/backdrop'
+import { Costume } from '@/models/game/costume'
+import { fromBlob } from '@/models/common/file'
 import type { AssetModel } from '@/models/game/common/asset'
 import { UIButton } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
 
 const props = defineProps<{
-  history: History
-  signal: AbortSignal
   scratchAssets: ExportedScratchAssets
-  project: GameProject
 }>()
 
 const emit = defineEmits<{
   imported: [AssetModel[]]
 }>()
+
+const { history, project } = useGameEditorState()
 
 const selected = {
   backdrops: shallowReactive(new Set<ExportedScratchCostume>()),
@@ -165,12 +163,15 @@ const importSprite = async (asset: ExportedScratchSprite) => {
   for (const costume of costumes) {
     sprite.addCostume(costume)
   }
+  project.addSprite(sprite)
+  await sprite.autoFit()
   return sprite
 }
 
 const importSound = async (asset: ExportedScratchSound) => {
   const file = scratchToSpxFile(asset)
   const sound = await Sound.create(asset.name, file)
+  project.addSound(sound)
   return sound
 }
 
@@ -181,6 +182,7 @@ const importBackdrop = async (asset: ExportedScratchCostume) => {
     bitmapResolution: asset.bitmapResolution,
     pivot
   })
+  project.stage.addBackdrop(backdrop)
   return backdrop
 }
 
@@ -188,25 +190,12 @@ const importSelected = useMessageHandle(
   async () => {
     const { sprites, sounds, backdrops } = selected
     const action = { name: { en: 'Import from Scratch file', zh: '从 Scratch 项目文件导入' } }
-    const imported = await Promise.all([
-      ...Array.from(sprites).map(importSprite),
-      ...Array.from(sounds).map(importSound),
-      ...Array.from(backdrops).map(importBackdrop)
-    ])
-    await props.history.doAction(
-      action,
-      async () => {
-        for (const item of imported) {
-          if (item instanceof Sprite) props.project.addSprite(item)
-          else if (item instanceof Sound) props.project.addSound(item)
-          else props.project.stage.addBackdrop(item)
-        }
-        await Promise.all(imported.filter((item) => item instanceof Sprite).map((sprite) => sprite.autoFit()))
-      },
-      () => {
-        props.signal.throwIfAborted()
-        props.project.getSignal().throwIfAborted()
-      }
+    const imported = await history.doAction(action, () =>
+      Promise.all([
+        ...Array.from(sprites).map(importSprite),
+        ...Array.from(sounds).map(importSound),
+        ...Array.from(backdrops).map(importBackdrop)
+      ])
     )
     emit('imported', imported)
   },

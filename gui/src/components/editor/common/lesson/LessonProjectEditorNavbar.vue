@@ -7,7 +7,6 @@ import { createProjectRelease } from '@/apis/project-release'
 import { generateReleaseName, type IProject } from '@/models/project'
 import { updateProjectMetadata } from '@/components/project/common/write'
 import { EditingMode, type Editing } from '@/components/editor/common/editing'
-import type { History } from '@/components/editor/common/history'
 
 export async function publishLesson(project: IProject, editing: Editing, description: string) {
   const signal = editing.getSignal()
@@ -64,6 +63,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
 import type { Course } from '@/apis/course'
 import { useSignedIn } from '@/stores/user'
+import { UIButton, UIDropdownWithTooltip, UIIcon, UIMenu, UIMenuGroup, UIMenuItem, useModal } from '@/components/ui'
 import EditorProjectDisplayName from '@/components/editor/common/navbar/EditorProjectDisplayName.vue'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import NavbarImportProjectItem from '@/components/editor/common/navbar/NavbarImportProjectItem.vue'
@@ -74,14 +74,12 @@ import editInfoIcon from '@/components/editor/common/navbar/icons/modify-project
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'
-import { UIButton, UIDropdownWithTooltip, UIIcon, UIMenu, UIMenuGroup, UIMenuItem, useModal } from '@/components/ui'
 import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
 const props = defineProps<{
   project: IProject
   editing: Editing
-  history: History
   course?: Course | null
 }>()
 const lessonListID = useId()
@@ -91,28 +89,19 @@ const signedIn = useSignedIn()
 const openThumbnailModal = useModal(LessonProjectThumbnailModal)
 const openPublishModal = useModal(LessonProjectPublishModal)
 
-const changeCover = useMessageHandle(() => {
-  const { project, editing } = props
-  return openThumbnailModal(
-    {
-      thumbnail: project.metadata.thumbnail ?? null,
-      save: (thumbnail) => updateLessonThumbnail(project, editing, thumbnail)
-    },
-    { signal: editing.getSignal() }
-  )
-})
+const changeCover = useMessageHandle(() =>
+  openThumbnailModal({
+    thumbnail: props.project.metadata.thumbnail ?? null,
+    save: (thumbnail) => updateLessonThumbnail(props.project, props.editing, thumbnail)
+  })
+)
 
 const publish = useMessageHandle(
-  () => {
-    const { project, editing } = props
-    return openPublishModal(
-      {
-        project,
-        publish: (description) => publishLesson(project, editing, description)
-      },
-      { signal: editing.getSignal() }
-    )
-  },
+  () =>
+    openPublishModal({
+      project: props.project,
+      publish: (description) => publishLesson(props.project, props.editing, description)
+    }),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
 )
@@ -164,7 +153,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
         <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>
         <UIMenu>
           <UIMenuGroup :disabled="infoDisabled">
-            <NavbarImportProjectItem :project="project" :editing="editing" :history="history" />
+            <NavbarImportProjectItem />
           </UIMenuGroup>
           <UIMenuGroup>
             <NavbarExportProjectItem
@@ -196,7 +185,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
     <template #center>
       <div class="flex items-center justify-center gap-2">
         <EditorProjectDisplayName :project="project" :project-editing="canSave && !infoDisabled ? editing : null" />
-        <EditorAutoSaveStateIcon :editing="editing" />
+        <EditorAutoSaveStateIcon />
       </div>
     </template>
     <template #right>

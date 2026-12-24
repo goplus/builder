@@ -10,20 +10,20 @@
 </template>
 
 <script setup lang="ts">
-import { UIButton } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
+import { UIButton } from '@/components/ui'
 import { getTextDocumentId, useCodeEditor } from '@/components/xgo-code-editor'
-import { useEditorContext } from '@/components/editor/common/context'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   codeFilePath: string
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 const codeEditor = useCodeEditor()
 const handleFormat = useMessageHandle(
   () =>
-    editorCtx.history.doAction({ name: { en: 'Format code', zh: '格式化代码' } }, () =>
+    editorState.history.doAction({ name: { en: 'Format code', zh: '格式化代码' } }, () =>
       codeEditor.formatTextDocument(getTextDocumentId(props.codeFilePath))
     ),
   {

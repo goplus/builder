@@ -6,7 +6,7 @@ import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
-import type { EditorState, GameEditorContext } from '@/components/editor/game/editor-state'
+import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
 import { PlaygroundLessonProgram, type PlaygroundLessonCompletion, type PlaygroundLessonPresentation } from './program'
@@ -14,7 +14,7 @@ import { getPlaygroundCopilotTopic } from './copilot-topic'
 
 export type PlaygroundLessonSessionOptions = {
   project: PlaygroundLessonProject
-  context: GameEditorContext
+  editorState: GameEditorState
   copilot: Copilot
   presentation: PlaygroundLessonPresentation
   readiness: ReadinessScope
@@ -33,10 +33,7 @@ export class PlaygroundLessonSession extends Emitter<{
   failed: Exception
 }> {
   readonly project: PlaygroundLessonProject
-  get editorState(): EditorState {
-    return this.context.state
-  }
-  readonly context: GameEditorContext
+  readonly editorState: GameEditorState
   private readonly copilot: Copilot
   private readonly program: PlaygroundLessonProgram
   private copilotSession: CopilotSession | null = null
@@ -67,7 +64,7 @@ export class PlaygroundLessonSession extends Emitter<{
   constructor(private readonly options: PlaygroundLessonSessionOptions) {
     super()
     this.project = options.project
-    this.context = options.context
+    this.editorState = options.editorState
     this.copilot = options.copilot
     this.addDisposer(() => {
       this.codeEditorRef.value = null
@@ -120,7 +117,7 @@ export class PlaygroundLessonSession extends Emitter<{
     await this.options.readiness.untilReady(signal)
     this.options.startReporter.report(1)
     if (!this.startingRef.value) return
-    const editing = this.context.editing
+    const editing = this.editorState.editing
     // Edits the lesson program makes during startup are not learner progress.
     editing.resetDirty()
     this.startingRef.value = false

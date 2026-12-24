@@ -8,10 +8,11 @@ import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { useCourseWithLessons } from '@/stores/course'
-import { EditingMode, type Editing } from '@/components/editor/common/editing'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
+import { EditingMode, type Editing } from '@/components/editor/common/editing'
 import { getLessonEditorRoute, getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
+
 import { useTutorial, type LessonIdentifier } from './tutorial'
 import TutorialStatusLessonRow from './TutorialStatusLessonRow.vue'
 import { getUnitHeading, resolveCourseUnits } from './units'
@@ -28,7 +29,6 @@ const props = withDefaults(
 const router = useRouter()
 const tutorial = useTutorial()
 const dropdown = useDropdown()
-
 const confirm = useConfirmDialogWithResult()
 const { t } = useI18n()
 const activeLesson = computed(() => props.editingLesson ?? tutorial.currentLesson)
@@ -70,12 +70,11 @@ async function confirmLessonAction(
 ) {
   // Without this confirmation, the editor still asks before leaving its effect-free edits.
   if (tutorial.isCurrentLessonInInitialState()) return true
-  const editing = props.editing
   const confirmed = await confirm({
     title: t(action),
     content: t(content)
   })
-  if (confirmed && leavingPage && editing === props.editing) resetEditorDirtyBeforeLeaving()
+  if (confirmed && leavingPage) resetEditorDirtyBeforeLeaving()
   return confirmed
 }
 

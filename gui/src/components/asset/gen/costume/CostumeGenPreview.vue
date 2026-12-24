@@ -4,7 +4,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import { UIImg, UIButton, UIError } from '@/components/ui'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import CostumeDetail from '@/components/editor/game/sprite/CostumeDetail.vue'
 import { useRenameCostumeGen } from '../..'
 import GenLoading from '../common/GenLoading.vue'
@@ -15,10 +15,10 @@ const props = defineProps<{
   gen: CostumeGen
 }>()
 
-const editorCtx = useGameEditorContext()
-const generateState = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
-const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
-const image = computed(() => editorCtx.state.genState.getMedia(props.gen))
+const editorState = useGameEditorState()
+const generateState = computed(() => editorState.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorState.genState.getFinishState(props.gen))
+const image = computed(() => editorState.genState.getMedia(props.gen))
 
 const renameCostume = useRenameCostumeGen()
 const handleRenameCostume = useMessageHandle(() => renameCostume(props.gen), {
@@ -35,11 +35,11 @@ const canSaveCostume = computed(() => {
 const savingCostume = computed(() => finishState.value.status === 'running')
 
 async function handleSaveCostume() {
-  await editorCtx.state.genState.finish(props.gen)
+  await editorState.genState.finish(props.gen)
 }
 
 function handleSaveErrorBack() {
-  editorCtx.state.genState.resetFinishState(props.gen)
+  editorState.genState.resetFinishState(props.gen)
 }
 
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => image.value)

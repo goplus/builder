@@ -1,9 +1,9 @@
 import { onScopeDispose, toValue, watch, type WatchSource } from 'vue'
 import { Disposable } from '@/utils/disposable'
+import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCopilot } from '@/components/copilot/context'
 import type { ICopilotContextProvider } from '@/components/copilot/copilot'
 import { skillTutorialLesson } from '@/components/copilot/skills/built-in'
-import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { OpenView } from '../lesson-views'
 
 /**

@@ -1,19 +1,19 @@
 <script lang="ts" setup>
 import type { GameProject } from '@/models/game/project'
 import { UITooltip } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import ConfigPanel from '../common/ConfigPanel.vue'
 import ConfigItem from '../common/ConfigItem.vue'
 import ZorderConfigDropdown, { moveActionNames, type MoveAction } from '../common/ZorderConfigDropdown.vue'
 import type { WidgetLocalConfig } from '../utils'
 import { useQuickConfigContext } from '../QuickConfigWrapper.vue'
-import { useEditorContext } from '@/components/editor/common/context'
 
 const props = defineProps<{
   localConfig: WidgetLocalConfig
   project: GameProject
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 const { updateConfigType } = useQuickConfigContext()
 
 function handleOpenSubPanel(configType: 'pos' | 'size') {
@@ -21,7 +21,7 @@ function handleOpenSubPanel(configType: 'pos' | 'size') {
 }
 
 async function moveZorder(direction: MoveAction) {
-  await editorCtx.history.doAction({ name: moveActionNames[direction] }, () => {
+  await editorState.history.doAction({ name: moveActionNames[direction] }, () => {
     const { localConfig, project } = props
     if (direction === 'up') {
       project.stage.upWidgetZorder(localConfig.id)

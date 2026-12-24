@@ -65,7 +65,7 @@ import { computed, ref } from 'vue'
 import { formatDuration } from '@/utils/audio'
 import type { Animation } from '@/models/game/animation'
 import { UIDropdown, UIIcon, isInOverlay } from '@/components/ui'
-import { useGameEditorContext } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import DurationEditor from './DurationEditor.vue'
 import BoundStateEditor from './state/BoundStateEditor.vue'
 import SoundEditor from './SoundEditor.vue'
@@ -76,8 +76,8 @@ const props = defineProps<{
   soundEditable: boolean
 }>()
 
-const editorCtx = useGameEditorContext()
-const soundName = computed(() => editorCtx.project.sounds.find((s) => s.id === props.animation.sound)?.name)
+const editorState = useGameEditorState()
+const soundName = computed(() => editorState.project.sounds.find((s) => s.id === props.animation.sound)?.name)
 
 type Setting = 'duration' | 'bound-state' | 'sound'
 

@@ -1,25 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { round } from '@/utils/utils'
 import { type GameProject } from '@/models/game/project'
 import { type Sprite } from '@/models/game/sprite'
-import { wrapUpdateHandler } from '../utils'
-import { useEditorContext } from '@/components/editor/common/context'
-
-import { round } from '@/utils/utils'
-
 import { UINumberInput } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+
+import { wrapUpdateHandler } from '../utils'
 
 const props = defineProps<{
   sprite: Sprite
   project: GameProject
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 
 const spriteContext = () => ({
   sprite: props.sprite,
-  history: editorCtx.history
+  history: editorState.history
 })
 
 // use `round` to avoid `0.07 * 100 = 7.000000000000001`

@@ -1,18 +1,18 @@
 import dayjs from 'dayjs'
 import { z } from 'zod'
 import { onScopeDispose, watch } from 'vue'
+import { ActionException, Cancelled } from '@/utils/exception'
+import { Disposable } from '@/utils/disposable'
+import { cloudHelpers, type CloudHelpers } from '@/models/common/cloud'
+import { GameProject } from '@/models/game/project'
+import type { Sprite } from '@/models/game/sprite'
 import { useCopilot } from '@/components/copilot/context'
 import { codeFilePathSchema, parseProjectIdentifier, projectIdentifierSchema } from '@/components/copilot/common'
 import { type CodeOperations, type ICopilotContextProvider, type ToolDefinition } from '@/components/copilot/copilot'
 import { skillSpxProject, skillXgoLanguage } from '@/components/copilot/skills/built-in'
-import { cloudHelpers, type CloudHelpers } from '@/models/common/cloud'
-import { GameProject } from '@/models/game/project'
-import type { Sprite } from '@/models/game/sprite'
-import { ActionException, Cancelled } from '@/utils/exception'
-import { Disposable } from '@/utils/disposable'
 import type { Position, Selection } from '@/components/xgo-code-editor/common'
-import { useGameEditorContext } from '../EditorContextProvider.vue'
-import { EditMode, type GameEditorContext } from '../editor-state'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
+import { EditMode, type GameEditorState } from '../editor-state'
 import {
   CodeEditor,
   getCodeFilePath,
@@ -27,12 +27,12 @@ import CodeBlock from './CodeBlock.vue'
 
 class Retriever {
   constructor(
-    private editorCtx: GameEditorContext,
+    private editorState: GameEditorState,
     private helpers: CloudHelpers
   ) {}
 
   async getProject(project: string | undefined, signal?: AbortSignal): Promise<GameProject> {
-    const currentProject = this.editorCtx.project
+    const currentProject = this.editorState.project
     if (project == null) {
       return currentProject
     }
@@ -214,18 +214,18 @@ ${getProjectContent(project)}`
 }
 
 class ProjectContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: GameEditorContext) {}
+  constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    return getProjectContext(this.editorCtx.project)
+    return getProjectContext(this.editorState.project)
   }
 }
 
 class SpriteContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: GameEditorContext) {}
+  constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    const sprite = this.editorCtx.state.selectedSprite
+    const sprite = this.editorState.selectedSprite
     if (sprite == null) return ''
     return `# Current sprite content
 ${JSON.stringify(getSpriteContent(sprite))}`
@@ -274,7 +274,7 @@ export function getCodeContext({ codeFilePath, code, cursorPosition, selection, 
 
 class CodeContextProvider implements ICopilotContextProvider {
   constructor(
-    private editorCtx: GameEditorContext,
+    private editorState: GameEditorState,
     private codeEditor: CodeEditor
   ) {}
 
@@ -288,16 +288,16 @@ class CodeContextProvider implements ICopilotContextProvider {
       code: activeTextDocument.getValue(),
       cursorPosition,
       selection,
-      otherFilesHidden: this.editorCtx.state.selectedEditMode === EditMode.Simple
+      otherFilesHidden: this.editorState.selectedEditMode === EditMode.Simple
     })
   }
 }
 
 class RuntimeContextProvider implements ICopilotContextProvider {
-  constructor(private editorCtx: GameEditorContext) {}
+  constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    const runtime = this.editorCtx.state.runtime
+    const runtime = this.editorState.runtime
     const outputs = runtime.outputSnapshot
     if (outputs.length === 0) return ''
     const recentOutputs = outputs.slice(-50)
@@ -317,8 +317,7 @@ ${outputsStr}`
   }
 }
 
-function useCodeOperations(ctx: GameEditorContext, editor: CodeEditor, signal: AbortSignal): CodeOperations {
-  const { state } = ctx
+function useCodeOperations(state: GameEditorState, editor: CodeEditor, signal: AbortSignal): CodeOperations {
   const copilot = useCopilot()
   const writable = () =>
     !signal.aborted && !state.codeReadOnly && copilot.currentSession?.topic.codeHelperEnabled !== false
@@ -411,12 +410,12 @@ export function useSpxEditorCopilot(): void {
   onScopeDispose(() => d.dispose())
 
   const copilot = useCopilot()
-  const editorCtx = useGameEditorContext()
+  const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
-  const retriever = new Retriever(editorCtx, cloudHelpers)
+  const retriever = new Retriever(editorState, cloudHelpers)
   d.disposeOnSignal(codeEditor.getSignal())
-  d.disposeOnSignal(editorCtx.editing.getSignal())
-  copilot.registerCodeOperations(useCodeOperations(editorCtx, codeEditor, d.getSignal()))
+  d.disposeOnSignal(editorState.editing.getSignal())
+  copilot.registerCodeOperations(useCodeOperations(editorState, codeEditor, d.getSignal()))
 
   d.addDisposer(copilot.registerMarkdownElements({ codeBlock: CodeBlock }))
   d.addDisposer(copilot.registerTool(new GetProjectMetadataTool(retriever)))
@@ -442,10 +441,10 @@ export function useSpxEditorCopilot(): void {
       component: codeChange.default
     })
   )
-  d.addDisposer(copilot.registerContextProvider(new ProjectContextProvider(editorCtx)))
-  d.addDisposer(copilot.registerContextProvider(new SpriteContextProvider(editorCtx)))
-  d.addDisposer(copilot.registerContextProvider(new CodeContextProvider(editorCtx, codeEditor)))
-  d.addDisposer(copilot.registerContextProvider(new RuntimeContextProvider(editorCtx)))
+  d.addDisposer(copilot.registerContextProvider(new ProjectContextProvider(editorState)))
+  d.addDisposer(copilot.registerContextProvider(new SpriteContextProvider(editorState)))
+  d.addDisposer(copilot.registerContextProvider(new CodeContextProvider(editorState, codeEditor)))
+  d.addDisposer(copilot.registerContextProvider(new RuntimeContextProvider(editorState)))
   d.addDisposer(
     copilot.registerContextProvider({
       providePreloadSkills() {
@@ -455,7 +454,7 @@ export function useSpxEditorCopilot(): void {
   )
 
   watch(
-    () => editorCtx.state.runtime,
+    () => editorState.runtime,
     (editorRuntime, _, onCleanup) => {
       const unlisten = editorRuntime.on('didExit', (code) => {
         if (code !== 0) return

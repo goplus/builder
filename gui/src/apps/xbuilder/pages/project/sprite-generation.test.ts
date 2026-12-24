@@ -13,7 +13,7 @@ import { AnimationGen } from '@/models/game/gen/animation-gen'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { mockSaveFile } from '@/models/game/gen/test-helpers'
 import { Sprite } from '@/models/game/sprite'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
 const api = setupAigcMock()
 
@@ -59,7 +59,8 @@ describe('sprite generation', () => {
     await modal.get('[aria-label="Sprite image item"]').trigger('click')
     await modal.get('[aria-label="Add sprite"]').trigger('click')
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props('context')
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project } = state
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     expect(state.spriteState?.selected.type).toBe('costumes')
     const [sprite] = project.sprites
@@ -115,7 +116,8 @@ describe('sprite generation', () => {
     await modal.get('[title="Spaceship"]').trigger('click')
     await modal.get('[aria-label="Use"]').trigger('click')
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props('context')
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project } = state
     await vi.waitFor(() => expect(project.sprites).toHaveLength(1))
     expect(project.sprites[0].name).toBe('Spaceship')
     expect(state.spriteState?.selected.type).toBe('code')
@@ -126,7 +128,8 @@ describe('sprite generation', () => {
   async function openSecondAnimationGen() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project, state, history } = wrapper.getComponent(EditorContextProvider).props('context')
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project, history } = state
     const sprite = makeFoxSprite()
     await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, () => project.addSprite(sprite))
     state.selectSprite(sprite.id)
@@ -171,7 +174,7 @@ describe('sprite generation', () => {
   it('resumes a saved legacy sprite in the original modal and prepares its costumes there', async () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project } = wrapper.getComponent(EditorContextProvider).props('context')
+    const { project } = wrapper.getComponent(GameEditorStateProvider).props('state')
     const legacy = new SpriteGen(project, {
       settings: { name: 'Fox', description: 'A fox' }
     })

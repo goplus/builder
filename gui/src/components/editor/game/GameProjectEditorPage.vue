@@ -1,38 +1,36 @@
 <template>
-  <GameEditorPageLayout>
-    <template #navbar>
-      <EditorNavbar
-        :project="context?.project ?? null"
-        :context="context"
-        @project-renamed="emit('projectRenamed', $event)"
-      />
-    </template>
-    <GameEditor ref="gameEditor" :context="context" />
-  </GameEditorPageLayout>
+  <GameEditorStateProvider v-if="editorState != null" :key="editorState.key" :state="editorState">
+    <GameEditorPageLayout>
+      <template #navbar>
+        <EditorNavbar @project-renamed="emit('projectRenamed', $event)" />
+      </template>
+      <GameEditor ref="gameEditor" :monaco="monaco" />
+    </GameEditorPageLayout>
+  </GameEditorStateProvider>
 </template>
 
 <script setup lang="ts">
-import { useRegisterFeedbackContextProvider } from '@/components/feedback'
-import { onMounted, onUnmounted, useTemplateRef } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ProjectIdentifier } from '@/utils/project-route'
-import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
+import { composeQuery, useQueryV2 } from '@/utils/query'
 import { untilNotNull, usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
-import { isCloudProject, type EditorProjectData } from '../project-editor'
+import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GameProject } from '@/models/game/project'
+import { useRegisterFeedbackContextProvider } from '@/components/feedback'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import GameEditor from '@/components/editor/game/GameEditor.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
+import GameEditor, { useGameEditor } from '@/components/editor/game/GameEditor.vue'
 import { usePublishProject } from '@/components/project/game'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
-import { noLocalCache } from '../common/editing'
-import { useCreateGameEditorContext } from './editor-state'
+import { useCreateGameEditorState } from './editor-state'
 
 const props = defineProps<{
-  projectData: EditorProjectData
-  ownerNameInput?: string
-  projectNameInput?: string
+  projectData: ProjectSerialized<Metadata>
+  ownerNameInput: string
+  projectNameInput: string
   inEditorPath: string | string[]
 }>()
 const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
@@ -40,8 +38,8 @@ const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
 const router = useRouter()
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
-const createEditorContext = useCreateGameEditorContext(isCloudProject(props.projectData) ? undefined : noLocalCache)
-const contextQuery = useQueryV2({
+const createEditorState = useCreateGameEditorState()
+const editorStateQuery = useQueryV2({
   queryKey: () => [props.projectData.metadata.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
@@ -49,38 +47,35 @@ const contextQuery = useQueryV2({
     const project = new GameProject()
     project.disposeOnSignal(signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
-    const context = createEditorContext(project)
-    project.addDisposable(context.state)
-    project.addDisposable(context.editing)
-    if (isCloudProject(props.projectData)) await context.editing.loadProject(props.projectData, ctx)
-    else await project.load(props.projectData)
-    context.editing.startEditing()
-    context.state.syncWithRouter(inEditorRouter)
-    return context
+    const editorState = createEditorState(project)
+    project.addDisposable(editorState)
+    await editorState.editing.loadProject(props.projectData, ctx)
+    editorState.editing.startEditing()
+    editorState.syncWithRouter(inEditorRouter)
+    return editorState
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 
-const context = contextQuery.data
-useEditorPageNavigationGuard(() => context.value?.editing ?? null)
+const editorState = editorStateQuery.data
+useEditorPageNavigationGuard(() => editorState.value?.editing ?? null)
 usePageTitle(() => {
-  const displayName = context.value?.project.displayName ?? props.projectData.metadata.displayName
+  const displayName = editorState.value?.project.displayName ?? props.projectNameInput
   return {
     en: `Edit ${displayName}`,
     zh: `编辑 ${displayName}`
   }
 })
 
-const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
-const gameEditorQuery = followQuery(() => gameEditor.value?.initQuery)
+const { monaco, initQuery: gameEditorQuery } = useGameEditor('gameEditor')
 useRegisterFeedbackContextProvider(() => {
-  const editor = context.value
+  const editor = editorState.value
   if (editor == null) return null
   return {
     signal: editor.editing.getSignal(),
     collect: () => ({
       project: editor.project,
-      outputs: editor.state.runtime.outputSnapshot,
+      outputs: editor.runtime.outputSnapshot,
       codeEditor: gameEditorQuery.data.value
     })
   }
@@ -88,7 +83,7 @@ useRegisterFeedbackContextProvider(() => {
 const initQuery = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
-      composeQuery(ctx, contextQuery, [{ en: 'Loading project...', zh: '加载项目中...' }, 2]),
+      composeQuery(ctx, editorStateQuery, [{ en: 'Loading project...', zh: '加载项目中...' }, 2]),
       composeQuery(ctx, gameEditorQuery, [{ en: 'Loading code editor...', zh: '加载代码编辑器中...' }])
     ])
 })
@@ -101,8 +96,8 @@ onMounted(async () => {
   const currentRoute = router.currentRoute.value
   const { publish, ...restQuery } = currentRoute.query
   const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
-  if (shouldPublish && isCloudProject(props.projectData)) {
-    const s = await untilNotNull(context)
+  if (shouldPublish) {
+    const s = await untilNotNull(editorState)
     publishProject(s.project, s.editing).finally(() => {
       router.replace({ query: restQuery }) // Remove `publish` from query
     })

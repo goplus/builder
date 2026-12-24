@@ -5,16 +5,17 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { createResolvedQueryRet } from '@/utils/query'
 import { createI18n } from '@/utils/i18n'
+import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
 import { mockFile } from '@/models/common/test'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
-import { getProjectEditorRoute } from '@/apps/xbuilder/router'
-import { EditMode, EditorState } from '@/components/editor/game/editor-state'
-import { History } from '@/components/editor/common/history'
-import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
 import { UIModalProvider } from '@/components/ui'
+import { EditMode, GameEditorState } from '@/components/editor/game/editor-state'
+import { History } from '@/components/editor/common/history'
+import { getProjectEditorRoute } from '@/apps/xbuilder/router'
+
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
 // These use a real editor state: shown a route, it selects what the route names and then navigates to wherever its
@@ -23,9 +24,9 @@ import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: { name: 'GameEditorView', render: () => null }
 }))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => ({
+vi.mock('@/components/editor/game/GameEditorStateProvider.vue', () => ({
   default: {
-    name: 'EditorContextProvider',
+    name: 'GameEditorStateProvider',
     props: ['project', 'state'],
     render(this: { $slots: { default?: () => unknown } }) {
       return this.$slots.default?.()
@@ -121,9 +122,9 @@ describe('SpxProjectEditorHost with a real editor state', () => {
   })
 
   it('opens a new author editor at its default selection', async () => {
-    const syncWithRouter = vi.spyOn(EditorState.prototype, 'syncWithRouter')
+    const syncWithRouter = vi.spyOn(GameEditorState.prototype, 'syncWithRouter')
     const { wrapper, router, state } = await mountInLessonEditor(lessonPath('program'))
-    const editor = syncWithRouter.mock.contexts[0] as EditorState
+    const editor = syncWithRouter.mock.contexts[0] as GameEditorState
     expect(state.value).toBeNull()
     expect(router.currentRoute.value.path).toBe(lessonPath('program'))
     await go(router, lessonPath('project'))

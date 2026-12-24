@@ -48,12 +48,12 @@
 </template>
 
 <script setup lang="ts">
-import type { Editing } from '@/components/editor/common/editing'
 import { computed } from 'vue'
 
 import { useQuery } from '@/utils/query'
 import { getProject } from '@/apis/project'
 import { UIDropdownWithTooltip, UIIcon, UITooltip } from '@/components/ui'
+import type { Editing } from '@/components/editor/common/editing'
 import { useCommunityConfig } from '@/components/community/config'
 import { LessonState, useTutorial } from '@/components/tutorials/tutorial'
 import TutorialControlPanel from '@/components/tutorials/TutorialControlPanel.vue'

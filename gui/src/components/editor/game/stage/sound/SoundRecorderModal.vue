@@ -6,34 +6,23 @@
     center-title
     @update:visible="handleFormModalVisibleUpdate"
   >
-    <SoundRecorder
-      :history="history"
-      :signal="signal"
-      :project="project"
-      @saved="handleSaved"
-      @record-started="recordStarted = true"
-    />
+    <SoundRecorder @saved="handleSaved" @record-started="recordStarted = true" />
   </UIFormDialog>
 </template>
 <script setup lang="ts">
-import type { History } from '@/components/editor/common/history'
 import { ref } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { Sound } from '@/models/game/sound'
-import type { GameProject } from '@/models/game/project'
-import { useModalSignal, UIFormDialog, useConfirmDialog } from '@/components/ui'
+import { UIFormDialog, useConfirmDialog } from '@/components/ui'
 import SoundRecorder from './SoundRecorder.vue'
 
 const recordStarted = ref(false)
 
-const props = defineProps<{
-  history: History
+defineProps<{
   visible: boolean
-  project: GameProject
 }>()
 
-const signal = useModalSignal(props)
 const emit = defineEmits<{
   resolved: [sound: Sound]
   cancelled: []

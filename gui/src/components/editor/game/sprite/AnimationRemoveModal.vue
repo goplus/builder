@@ -43,32 +43,29 @@
   </UIFormDialog>
 </template>
 <script setup lang="ts">
-import type { History } from '@/components/editor/common/history'
-import { useModalSignal, UIButton, UICheckbox, UIFormDialog } from '@/components/ui'
-import type { Animation } from '@/models/game/animation'
-import type { GameProject } from '@/models/game/project'
-
 import { ref } from 'vue'
 
+import type { Animation } from '@/models/game/animation'
+import { UIButton, UICheckbox, UIFormDialog } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+
 const props = defineProps<{
-  history: History
   visible: boolean
   animation: Animation
-  project: GameProject
 }>()
 const emit = defineEmits<{
   cancelled: []
   resolved: []
 }>()
 
-const signal = useModalSignal(props)
+const { history } = useEditorState()
 
 const preserveCostumes = ref(false)
 
 const handleConfirm = async () => {
   const sprite = props.animation.sprite
   if (sprite == null) throw new Error('sprite not found')
-  await props.history.doAction(
+  await history.doAction(
     {
       name: {
         en: `Remove animation ${props.animation.name}`,
@@ -83,10 +80,6 @@ const handleConfirm = async () => {
           sprite.addCostume(clonedCostume)
         }
       }
-    },
-    () => {
-      signal.throwIfAborted()
-      props.animation.getSignal().throwIfAborted()
     }
   )
   emit('resolved')

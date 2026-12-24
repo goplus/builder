@@ -8,21 +8,21 @@ enum PhysicsFlag {
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { isEmpty, xor } from 'lodash'
 
 import { type GameProject } from '@/models/game/project'
 import { PhysicsMode, type Sprite } from '@/models/game/sprite'
-import { wrapUpdateHandler } from '../utils'
-import { useEditorContext } from '@/components/editor/common/context'
-
 import { UICheckbox, UICheckboxGroup, UITooltip } from '@/components/ui'
-import { isEmpty, xor } from 'lodash'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+
+import { wrapUpdateHandler } from '../utils'
 
 const props = defineProps<{
   sprite: Sprite
   project: GameProject
 }>()
 
-const editorCtx = useEditorContext()
+const editorState = useEditorState()
 
 function isGravity(checkedList: string[] = checkedPhysicsFlags.value) {
   return checkedList.includes(PhysicsFlag.Gravity)
@@ -54,7 +54,7 @@ watch(
 
 const applyPhysicsModeToSprite = wrapUpdateHandler(
   (physicsMode: PhysicsMode) => props.sprite.setPhysicsMode(physicsMode),
-  () => ({ history: editorCtx.history, sprite: props.sprite }),
+  () => ({ history: editorState.history, sprite: props.sprite }),
   false
 )
 

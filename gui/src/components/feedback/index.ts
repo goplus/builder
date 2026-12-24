@@ -2,10 +2,10 @@ import { defineAsyncComponent, provide, inject, watch, type InjectionKey, type W
 import { useRoute } from 'vue-router'
 import { mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
-import type { IProject } from '@/models/project'
+import type { GameProject } from '@/models/game/project'
+import { useModal } from '@/components/ui'
 import type { RuntimeOutput } from '@/components/editor/game/runtime'
 import type { CodeEditor } from '@/components/xgo-code-editor'
-import { useModal } from '@/components/ui'
 import type { FeedbackSource } from './context'
 import type { FeedbackDraft } from './FeedbackModal.vue'
 
@@ -15,7 +15,7 @@ const FeedbackModal = defineAsyncComponent(loadFeedbackModal)
 
 export interface FeedbackProvider {
   signal: AbortSignal
-  collect(): { project: IProject; outputs?: readonly RuntimeOutput[]; codeEditor?: CodeEditor | null }
+  collect(): { project: GameProject; outputs: readonly RuntimeOutput[]; codeEditor?: CodeEditor | null }
 }
 
 const key: InjectionKey<{ current: FeedbackProvider | null }> = Symbol('feedback')

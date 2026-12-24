@@ -82,27 +82,22 @@
 </template>
 
 <script lang="ts" setup>
-import type { History } from '@/components/editor/common/history'
 import { ref } from 'vue'
 import dayjs from 'dayjs'
 import { fromBlob } from '@/models/common/file'
 import { Sound } from '@/models/game/sound'
-import type { GameProject } from '@/models/game/project'
 import { UIButton } from '@/components/ui'
 import PlayControl, { type Playing } from '../../common/PlayControl.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import VolumeSlider from './VolumeSlider.vue'
 import { WaveformRecorder } from './waveform'
-
-const props = defineProps<{
-  history: History
-  signal: AbortSignal
-  project: GameProject
-}>()
 
 const emit = defineEmits<{
   saved: [Sound]
   recordStarted: []
 }>()
+
+const { history, project } = useGameEditorState()
 
 const recordingState = ref<'yetStarted' | 'recording' | 'recorded'>('yetStarted')
 
@@ -154,14 +149,7 @@ const saveRecording = async () => {
   const file = fromBlob(`Recording_${dayjs().format('YYYY-MM-DD_HH:mm:ss')}.wav`, wav)
   const sound = await Sound.create('recording', file)
   const action = { name: { en: 'Add recording', zh: '添加录音' } }
-  await props.history.doAction(
-    action,
-    () => props.project.addSound(sound),
-    () => {
-      props.signal.throwIfAborted()
-      props.project.getSignal().throwIfAborted()
-    }
-  )
+  await history.doAction(action, () => project.addSound(sound))
   emit('saved', sound)
 }
 

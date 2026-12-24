@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { UIImg, UIEditorSpriteItem, useModal } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { useHovered } from '@/utils/dom'
-import type { Animation } from '@/models/game/animation'
 import { useMessageHandle } from '@/utils/exception'
+import type { Animation } from '@/models/game/animation'
+import { UIImg, UIEditorSpriteItem, useModal } from '@/components/ui'
 import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useGameEditorContext } from '../EditorContextProvider.vue'
-import AnimationRemoveModal from './AnimationRemoveModal.vue'
-import CornerMenu from '../common/CornerMenu.vue'
 import { useRenameAnimation } from '@/components/asset'
 import { RenameMenuItem, RemoveMenuItem, DuplicateMenuItem } from '@/components/editor/game/common/'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
+import AnimationRemoveModal from './AnimationRemoveModal.vue'
+import CornerMenu from '../common/CornerMenu.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -26,7 +26,7 @@ const props = withDefaults(
   }
 )
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.animation.costumes[0].img)
 
 const wrapperRef = ref<InstanceType<typeof UIEditorSpriteItem>>()
@@ -45,10 +45,10 @@ const { fn: handleDuplicate } = useMessageHandle(
       throw new Error('Unable to duplicate animation because it has not been added to the sprite yet.')
     }
     const action = { name: { en: `Duplicate animation ${animation.name}`, zh: `复制动画 ${animation.name}` } }
-    await editorCtx.history.doAction(action, () => {
+    await editorState.history.doAction(action, () => {
       const newAnimation = animation.clone()
       sprite.addAnimationAfter(newAnimation, animation.id)
-      editorCtx.state.selectAnimation(sprite.id, newAnimation.id)
+      editorState.selectAnimation(sprite.id, newAnimation.id)
     })
   },
   {
@@ -58,21 +58,10 @@ const { fn: handleDuplicate } = useMessageHandle(
 )
 
 const removeAnimation = useModal(AnimationRemoveModal)
-const handleRemove = useMessageHandle(
-  () =>
-    removeAnimation(
-      {
-        animation: props.animation,
-        project: editorCtx.project,
-        history: editorCtx.history
-      },
-      { signal: editorCtx.editing.getSignal() }
-    ),
-  {
-    en: 'Failed to remove animation',
-    zh: '删除动画失败'
-  }
-).fn
+const handleRemove = useMessageHandle(() => removeAnimation({ animation: props.animation }), {
+  en: 'Failed to remove animation',
+  zh: '删除动画失败'
+}).fn
 
 const renameAnimation = useRenameAnimation()
 const { fn: handleRename } = useMessageHandle(() => renameAnimation(props.animation), {

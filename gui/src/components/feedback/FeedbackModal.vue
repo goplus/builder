@@ -85,7 +85,7 @@ const handleSubmit = useMessageHandle(
           source: props.source,
           path: props.path,
           language: i18n.lang.value,
-          editorCtx: editor ?? null,
+          editorState: editor ?? null,
           codeEditor: editor?.codeEditor ?? null,
           // Context may use what the rest of the request leaves of the body size limit.
           maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })

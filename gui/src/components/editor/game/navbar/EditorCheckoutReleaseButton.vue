@@ -1,24 +1,20 @@
 <!-- Button and flow orchestrator for "Checkout release" feature in the editor navbar -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
+import { useI18n } from '@/utils/i18n'
 import type { ProjectRelease } from '@/apis/project-release'
 import { listProjectReleases } from '@/apis/project-release'
 import { getFiles } from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { stageCodeFilePaths } from '@/models/game/stage'
-import type { GameProject } from '@/models/game/project'
-import { useMessageHandle } from '@/utils/exception'
 import { useConfirmDialogWithResult, useMessage } from '@/components/ui'
-import { useI18n } from '@/utils/i18n'
-import type { GameEditorContext } from '../editor-state'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import EditorReleaseSelectorModal from './EditorReleaseSelectorModal.vue'
 import EditorReleaseDiffModal from './EditorReleaseDiffModal.vue'
 import type { DiffResource } from './EditorReleaseDiffModal.vue'
 
-const props = defineProps<{
-  project: GameProject
-  context: GameEditorContext | null
-}>()
+const editorState = useGameEditorState()
 
 const { t } = useI18n()
 const m = useMessage()
@@ -34,7 +30,7 @@ const pendingRelease = ref<ProjectRelease | null>(null)
 const diffResources = ref<DiffResource[]>([])
 
 async function loadReleases() {
-  const { owner, name } = props.project
+  const { owner, name } = editorState.project
   if (owner == null || name == null) return
   isLoadingReleases.value = true
   releasesError.value = null
@@ -63,7 +59,7 @@ function handleSelectorCancelled() {
 }
 
 function buildDiffResources(release: ProjectRelease): DiffResource[] {
-  const project = props.project
+  const project = editorState.project
   const releaseFiles = getFiles(release.files)
   const resources: DiffResource[] = []
 
@@ -116,19 +112,12 @@ function buildDiffResources(release: ProjectRelease): DiffResource[] {
 }
 
 async function performCheckout(release: ProjectRelease) {
-  const { context } = props
-  if (context == null) throw new Error('Editor context expected')
-
   const checkoutAction = { name: { en: 'Restore from a release', zh: '从发布版本恢复' } }
   await m.withLoading(
-    context.history.doAction(
-      checkoutAction,
-      async () => {
-        const releaseFiles = getFiles(release.files)
-        await context.project.loadFiles(releaseFiles)
-      },
-      () => context.editing.getSignal().throwIfAborted()
-    ),
+    editorState.history.doAction(checkoutAction, async () => {
+      const releaseFiles = getFiles(release.files)
+      await editorState.project.loadFiles(releaseFiles)
+    }),
     t({ en: 'Restoring the project from this release', zh: '正在从此发布版本恢复项目' })
   )
   m.success(t({ en: 'Project restored from the release', zh: '已从发布版本恢复项目' }))
@@ -138,7 +127,7 @@ const handleSelectorAction = useMessageHandle(
   async (release: ProjectRelease, action: 'diff' | 'checkout') => {
     if (action === 'checkout') {
       // Ask for secondary confirmation if there are unsaved changes
-      if (props.context?.editing?.dirty) {
+      if (editorState.editing.dirty) {
         const confirmed = await confirmWithResult({
           title: t({ en: 'Unsaved changes', zh: '存在未保存的更改' }),
           content: t({
@@ -173,7 +162,7 @@ const handleDiffConfirmed = useMessageHandle(
     const release = pendingRelease.value
     if (release == null) return
 
-    if (props.context?.editing?.dirty) {
+    if (editorState.editing.dirty) {
       const confirmed = await confirmWithResult({
         title: t({ en: 'Unsaved changes', zh: '存在未保存的更改' }),
         content: t({

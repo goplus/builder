@@ -98,13 +98,13 @@ export class WidgetsEditorState extends Disposable {
 
 <script setup lang="ts">
 import { computed, ref, watch, type Ref } from 'vue'
-import { UIMenu, UIMenuItem, UIEmpty, UIButton, UIIcon } from '@/components/ui'
 import { capture, useMessageHandle } from '@/utils/exception'
 import { Disposable } from '@/utils/disposable'
 import { shiftPath, type PathSegments } from '@/utils/route'
 import type { Stage } from '@/models/game/stage'
+import { UIMenu, UIMenuItem, UIEmpty, UIButton, UIIcon } from '@/components/ui'
 import { useAddMonitor } from '@/components/asset'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import EditorList from '../../common/EditorList.vue'
 import WidgetItem from './WidgetItem.vue'
 import WidgetDetail from './detail/WidgetDetail.vue'
@@ -113,14 +113,14 @@ const props = defineProps<{
   state: WidgetsEditorState
 }>()
 
-const editorCtx = useGameEditorContext()
-const stage = computed(() => editorCtx.project.stage)
+const editorState = useGameEditorState()
+const stage = computed(() => editorState.project.stage)
 
 const addMonitor = useAddMonitor()
 
 const handleAddMonitor = useMessageHandle(
   async () => {
-    const monitor = await addMonitor(editorCtx.project)
+    const monitor = await addMonitor(editorState.project)
     props.state.select(monitor.id)
   },
   {
@@ -132,7 +132,7 @@ const handleAddMonitor = useMessageHandle(
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update widget order', zh: '更新控件顺序' } }
-    await editorCtx.history.doAction(action, () => stage.value.moveWidget(oldIdx, newIdx))
+    await editorState.history.doAction(action, () => stage.value.moveWidget(oldIdx, newIdx))
   },
   {
     en: 'Failed to update widget order',

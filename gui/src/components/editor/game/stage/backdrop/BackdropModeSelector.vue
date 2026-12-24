@@ -6,7 +6,7 @@
     <UIButtonGroup
       v-radar="{ name: 'backdrop-mode-selector', desc: 'Selector to choose backdrop mode for the stage' }"
       type="icon"
-      :value="editorCtx.project.stage.mapMode"
+      :value="editorState.project.stage.mapMode"
       @update:value="(v) => handleUpdateMapMode(v as MapMode)"
     >
       <UITooltip>
@@ -52,15 +52,15 @@
   </div>
 </template>
 <script setup lang="ts">
-import { UITooltip, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
 import { MapMode } from '@/models/game/stage'
+import { UITooltip, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 
 const handleUpdateMapMode = (mode: MapMode) => {
-  editorCtx.history.doAction({ name: { en: 'Update backdrop mode', zh: '修改背景模式' } }, () => {
-    editorCtx.project.stage.setMapMode(mode)
+  editorState.history.doAction({ name: { en: 'Update backdrop mode', zh: '修改背景模式' } }, () => {
+    editorState.project.stage.setMapMode(mode)
   })
 }
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 </script>

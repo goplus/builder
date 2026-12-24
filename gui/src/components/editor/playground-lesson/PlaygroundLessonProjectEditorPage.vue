@@ -3,7 +3,6 @@
  * Editor for one Playground Lesson: the lesson's views, switched from an activity bar, with the embedded project's
  * editor kept mounted throughout, plus the learner preview.
  */
-import { useRegisterFeedbackContextProvider } from '@/components/feedback'
 import { isEqual } from 'lodash'
 import { computed, nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -17,12 +16,12 @@ import {
 } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
-import { isCloudProject, type EditorProjectData } from '../project-editor'
+import type { Metadata, ProjectSerialized } from '@/models/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
-import EditorContextProvider from '../common/EditorContextProvider.vue'
+import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useCopilot } from '@/components/copilot/context'
 import type { SessionExported } from '@/components/copilot/copilot'
@@ -32,8 +31,8 @@ import EditorModeSwitch from '@/components/editor/common/navbar/EditorModeSwitch
 import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
 import LessonPlaygroundCompletionModal from '@/components/tutorials/playground/LessonPlaygroundCompletionModal.vue'
 import type { PlaygroundLessonCompletion } from '@/components/tutorials/playground/program'
-import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
 import { getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
+import EditorStateProvider from '../common/EditorStateProvider.vue'
 import LessonProjectActivityBar from './LessonProjectActivityBar.vue'
 import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 import LessonProjectResourceGrid from './LessonProjectResourceGrid.vue'
@@ -44,19 +43,19 @@ import { getProjectEditorHost, type ProjectEditorHost } from './project'
 import { getViewPath, resolveView, type LessonView } from './lesson-views'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
-import { useCreateEditing, noLocalCache } from '../common/editing'
+import { useCreateEditing } from '../common/editing'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: EditorProjectData
+  projectData: ProjectSerialized<Metadata>
   inEditorPath: string | string[]
 }>()
 const previewPathPrefix = 'preview'
 const router = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const signedIn = useSignedIn()
-const createEditing = useCreateEditing(isCloudProject(props.projectData) ? undefined : noLocalCache)
+const createEditing = useCreateEditing()
 const projectQuery = useQueryV2({
   queryKey: () => [props.projectData.metadata.id],
   queryFn: async (ctx) => {
@@ -66,8 +65,7 @@ const projectQuery = useQueryV2({
     project.disposeOnSignal(signal)
     const editing = createEditing(project)
     editing.disposeOnSignal(signal)
-    if (isCloudProject(props.projectData)) await editing.loadProject(props.projectData, ctx)
-    else await project.load(props.projectData, signal)
+    await editing.loadProject(props.projectData, ctx)
     editing.startEditing()
     // Record edits to the lesson and its embedded project in one history.
     return { project, editing, history: new History(project), key: Symbol() }
@@ -77,9 +75,7 @@ const projectQuery = useQueryV2({
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
 useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
 const courseID = useRouteQueryParamStr('course', '')
-const courseQuery = useCourse(() => (isCloudProject(props.projectData) ? courseID.value || null : null), {
-  mode: QueryMode.Snapshot
-})
+const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [session, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
@@ -112,23 +108,6 @@ const projectEditorHost = useTemplateRef<ProjectEditorHost>('projectEditorHost')
 const activeEditorState = computed(() =>
   !isPreviewRoute.value && open.value.view === 'project' ? projectEditorHost.value?.initQuery.data.value ?? null : null
 )
-useRegisterFeedbackContextProvider(() => {
-  const editor = projectQuery.data.value
-  if (editor == null || isPreviewRoute.value) return null
-  return {
-    signal: editor.editing.getSignal(),
-    collect: () => ({
-      project: editor.project,
-      outputs: activeEditorState.value?.runtime.outputSnapshot,
-      codeEditor:
-        open.value.view === 'program'
-          ? codeEditorQuery.data.value
-          : activeEditorState.value != null
-            ? projectEditorHost.value?.editorQuery.data.value
-            : null
-    })
-  }
-})
 let returnPath: string[] = []
 watch(
   () => projectQuery.data.value?.project.metadata.id,
@@ -317,17 +296,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <EditorContextProvider v-if="session != null" :key="session.key" :context="session"
+  <EditorStateProvider v-if="session != null" :key="session.key" :state="session"
     ><EditorPageLayout class="h-full min-h-0">
       <LessonProjectEditorNavbar
         v-if="!isPreviewRoute"
         :project="session.project"
         :editing="session.editing"
         :course="course"
-        :history="session.history"
       >
         <template #history>
-          <EditorHistoryButtons v-if="!activeEditorState?.codeReadOnly" :history="session.history" />
+          <EditorHistoryButtons v-if="!activeEditorState?.codeReadOnly" />
         </template>
         <template #actions>
           <EditorModeSwitch v-if="activeEditorState != null" :state="activeEditorState" />
@@ -441,5 +419,5 @@ onUnmounted(() => {
           />
         </div>
       </div> </EditorPageLayout
-  ></EditorContextProvider>
+  ></EditorStateProvider>
 </template>

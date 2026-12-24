@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useRegisterFeedbackContextProvider } from '@/components/feedback'
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
@@ -7,25 +6,25 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
-import { isCloudProject, type EditorProjectData } from '../project-editor'
+import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useCourse } from '@/stores/course'
-import EditorContextProvider from '../common/EditorContextProvider.vue'
+import { UIButton, UICard, UITextInput } from '@/components/ui'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { useTutorial } from '@/components/tutorials/tutorial'
-import { UIButton, UICard, UITextInput } from '@/components/ui'
+import EditorStateProvider from '../common/EditorStateProvider.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
-import { useCreateEditing, noLocalCache } from '../common/editing'
+import { useCreateEditing } from '../common/editing'
 import { History } from '../common/history'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: EditorProjectData
+  projectData: ProjectSerialized<Metadata>
   inEditorPath: string | string[]
 }>()
-const createEditing = useCreateEditing(isCloudProject(props.projectData) ? undefined : noLocalCache)
+const createEditing = useCreateEditing()
 const projectQuery = useQueryV2({
   queryKey: () => [props.projectData.metadata.id],
   queryFn: async (ctx) => {
@@ -35,8 +34,7 @@ const projectQuery = useQueryV2({
     project.disposeOnSignal(signal)
     const editing = createEditing(project)
     editing.disposeOnSignal(signal)
-    if (isCloudProject(props.projectData)) await editing.loadProject(props.projectData, ctx)
-    else await project.load(props.projectData, signal)
+    await editing.loadProject(props.projectData, ctx)
     editing.startEditing()
     return { project, editing, history: new History(project) }
   },
@@ -44,9 +42,7 @@ const projectQuery = useQueryV2({
 })
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
 const courseID = useRouteQueryParamStr('course', '')
-const courseQuery = useCourse(() => (isCloudProject(props.projectData) ? courseID.value || null : null), {
-  mode: QueryMode.Snapshot
-})
+const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const sessionQuery = useQueryV2({
   queryFn: async (ctx) => {
     const [projectSession, course] = await Promise.all([
@@ -59,11 +55,6 @@ const sessionQuery = useQueryV2({
 const session = sessionQuery.data
 defineExpose({ initQuery: sessionQuery })
 
-useRegisterFeedbackContextProvider(() => {
-  const editor = projectQuery.data.value
-  if (editor == null) return null
-  return { signal: editor.editing.getSignal(), collect: () => ({ project: editor.project }) }
-})
 const tutorial = useTutorial()
 const lesson = computed(() => {
   const current = session.value
@@ -107,14 +98,9 @@ const entrypointError = computed(() =>
 </script>
 
 <template>
-  <EditorContextProvider v-if="session != null" :key="session.project.metadata.id" :context="session"
+  <EditorStateProvider v-if="session != null" :key="session.project.metadata.id" :state="session"
     ><EditorPageLayout class="h-full min-h-0">
-      <LessonProjectEditorNavbar
-        :project="session.project"
-        :editing="session.editing"
-        :history="session.history"
-        :course="session.course"
-      >
+      <LessonProjectEditorNavbar :project="session.project" :editing="session.editing" :course="session.course">
         <template #actions>
           <UIButton
             v-if="lesson != null"
@@ -153,5 +139,5 @@ const entrypointError = computed(() =>
           </label>
         </UICard>
       </main> </EditorPageLayout
-  ></EditorContextProvider>
+  ></EditorStateProvider>
 </template>

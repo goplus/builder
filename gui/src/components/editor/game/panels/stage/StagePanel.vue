@@ -61,28 +61,28 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIImg, UIDivider, UICardHeader, UIScrollArea } from '@/components/ui'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { useGameEditorContext } from '../../EditorContextProvider.vue'
+import { UIImg, UIDivider, UICardHeader, UIScrollArea } from '@/components/ui'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import type { SelectedType } from '../../stage/StageEditor.vue'
 import widgetSvg from './widget.svg?raw'
 import soundSvg from './sound.svg?raw'
 import backdropSvg from './backdrop.svg?raw'
 
-const editorCtx = useGameEditorContext()
+const editorState = useGameEditorState()
 
-const active = computed(() => editorCtx.state.selected?.type === 'stage')
+const active = computed(() => editorState.selected?.type === 'stage')
 
 function activate() {
-  editorCtx.state.select({ type: 'stage' })
+  editorState.select({ type: 'stage' })
 }
 
 function openTab(type: Extract<SelectedType, 'backdrops' | 'sounds' | 'widgets'>) {
-  editorCtx.state.select({ type: 'stage' })
-  editorCtx.state.stageState.select(type)
+  editorState.select({ type: 'stage' })
+  editorState.stageState.select(type)
 }
 
-const backdrop = computed(() => editorCtx.project.stage.defaultBackdrop)
+const backdrop = computed(() => editorState.project.stage.defaultBackdrop)
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => backdrop.value?.img)
 
 const quickEntryClass =
