@@ -79,9 +79,13 @@ describe('getSoundName', () => {
     expect(getSoundName(project, 'Foo  bar')).toBe('foo  bar')
   })
 
-  it('should drop path separators from base', () => {
+  it('should normalize invalid path segments from base', () => {
     const project = new GameProject()
     expect(getSoundName(project, '风声/雨声')).toBe('风声雨声')
+    expect(getSoundName(project, 'a\0b')).toBe('ab')
+    expect(getSoundName(project, '.')).toBe('sound1')
+    expect(getSoundName(project, '..')).toBe('sound1')
+    expect(getSoundName(project, '/..')).toBe('sound1')
   })
 
   it('should increment numeric suffix instead of appending to it', () => {

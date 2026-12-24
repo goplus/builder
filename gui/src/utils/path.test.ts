@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { encodeFilename, encodePathSegment, resolve, filename, stripExt, extname, validatePathSegment } from './path'
+import {
+  encodeFilename,
+  encodePathSegment,
+  resolve,
+  filename,
+  stripExt,
+  extname,
+  validatePathSegment,
+  normalizePathSegment
+} from './path'
 
 describe('resolve', () => {
   it('should work well with path', () => {
@@ -108,6 +117,27 @@ describe('validatePathSegment', () => {
     expect(validatePathSegment('中文 😀')).toBeUndefined()
     expect(validatePathSegment('CON')).toBeUndefined()
     expect(validatePathSegment('a\\b')).toBeUndefined()
+  })
+})
+
+describe('normalizePathSegment', () => {
+  it('removes path separators and null characters', () => {
+    expect(normalizePathSegment('a/b')).toBe('ab')
+    expect(normalizePathSegment('a\0b')).toBe('ab')
+    expect(normalizePathSegment('风声/雨声\0')).toBe('风声雨声')
+  })
+
+  it('returns empty string for . and .. including after stripping invalid characters', () => {
+    expect(normalizePathSegment('.')).toBe('')
+    expect(normalizePathSegment('..')).toBe('')
+    expect(normalizePathSegment('/.')).toBe('')
+    expect(normalizePathSegment('/\0..')).toBe('')
+    expect(normalizePathSegment('///')).toBe('')
+  })
+
+  it('keeps valid path segments unchanged', () => {
+    expect(normalizePathSegment('中文 😀')).toBe('中文 😀')
+    expect(normalizePathSegment('a\\b')).toBe('a\\b')
   })
 })
 
