@@ -52,16 +52,30 @@ function handlePlay() {
   return audioRef.value!.play()
 }
 
+let rafId: number | null = null
+
+function stopProgressUpdate() {
+  if (rafId == null) return
+  cancelAnimationFrame(rafId)
+  rafId = null
+}
+
 function updateProgress() {
+  rafId = null
   const audio = audioRef.value
   if (audio == null || audio.paused) return
   progress.value = audio.currentTime / audio.duration
-  requestAnimationFrame(updateProgress)
+  rafId = requestAnimationFrame(updateProgress)
 }
 
 function handlePlaying() {
   playing.value = true
-  updateProgress()
+  if (rafId == null) updateProgress()
+}
+
+function handlePause() {
+  playing.value = false
+  stopProgressUpdate()
 }
 
 function handleSeek(event: Event) {
@@ -71,6 +85,7 @@ function handleSeek(event: Event) {
 }
 
 function stop() {
+  stopProgressUpdate()
   const audio = audioRef.value
   if (audio != null) {
     audio.pause()
@@ -97,7 +112,7 @@ onBeforeUnmount(stop)
     :inert="disabled"
   >
     <template v-if="!isLoading">
-      <audio ref="audioRef" :src="audioSrc!" @playing="handlePlaying" @pause="playing = false" @ended="stop" />
+      <audio ref="audioRef" :src="audioSrc!" @playing="handlePlaying" @pause="handlePause" @ended="stop" />
 
       <div class="h-9 w-9 flex-none transition-transform duration-100 active:scale-95">
         <PlayControl
