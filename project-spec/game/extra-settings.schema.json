@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/extra-settings.schema.json",
+  "title": "Game project settings",
+  "type": "object",
+  "properties": {
+    "source": { "enum": ["auto", "manual"] },
+    "artStyle": {
+      "enum": [
+        "pixel-art",
+        "flat-design",
+        "hand-drawn",
+        "low-poly",
+        "ghibli",
+        "unspecified"
+      ]
+    },
+    "perspective": {
+      "enum": ["angled-top-down", "side-scrolling", "unspecified"]
+    }
+  },
+  "description": "Art direction and its source."
+}

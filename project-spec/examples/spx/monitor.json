@@ -1,0 +1,11 @@
+{
+  "type": "monitor",
+  "name": "Score",
+  "x": 0,
+  "y": 0,
+  "visible": true,
+  "label": "Points",
+  "mode": 1,
+  "target": "",
+  "val": "score"
+}

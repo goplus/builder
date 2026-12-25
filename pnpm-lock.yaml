@@ -88,6 +88,9 @@ importers:
       '@xbuilder/hosthttp':
         specifier: workspace:*
         version: link:../tools/hosthttp
+      '@xbuilder/project-spec':
+        specifier: workspace:*
+        version: link:../project-spec
       '@xbuilder/spxls':
         specifier: workspace:*
         version: link:../tools/spxls
@@ -100,6 +103,9 @@ importers:
       '@xgo-pkgs/spx':
         specifier: 4.0.4
         version: 4.0.4
+      ajv:
+        specifier: 8.17.1
+        version: 8.17.1
       bowser:
         specifier: ^2.14.1
         version: 2.14.1
@@ -241,6 +247,12 @@ importers:
       zod-to-json-schema:
         specifier: ^3.24.1
         version: 3.24.5(zod@3.24.2)
+
+  project-spec:
+    devDependencies:
+      ajv:
+        specifier: 8.17.1
+        version: 8.17.1
 
   tools/hosthttp:
     devDependencies:

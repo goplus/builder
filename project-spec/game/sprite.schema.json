@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/game/sprite.schema.json",
+  "title": "Game sprite",
+  "type": "object",
+  "properties": {
+    "builder_id": {
+      "type": "string",
+      "description": "Stable editor identity, preserved across renames."
+    },
+    "builder_assetMetadata": {
+      "type": "object",
+      "description": "Metadata about the corresponding asset in the asset library."
+    },
+    "rotationStyle": {
+      "enum": ["none", "normal", "left-right"]
+    },
+    "physicsMode": {
+      "enum": ["kinematic", "dynamic", "static", "no"]
+    },
+    "collisionShapeType": {
+      "enum": ["none", "auto", "circle", "rect", "capsule", "polygon"]
+    },
+    "costumes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "builder_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "fAnimations": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "builder_id": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "../spx/sprite.schema.json"
+    }
+  ]
+}
