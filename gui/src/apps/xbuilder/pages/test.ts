@@ -39,6 +39,7 @@ import CoursePage from './tutorials/course.vue'
 import ProjectStart from './project/start.vue'
 import ProjectPlayground from './project/playground.vue'
 import CourseManagement from './course-management/index.vue'
+import CourseManagementList from './course-management/course-list.vue'
 import CourseManagementCourse from './course-management/course.vue'
 import User from './community/user/index.vue'
 import UserOverview from './community/user/overview.vue'
@@ -186,7 +187,10 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
     {
       path: '/course-management',
       component: CourseManagement,
-      children: [{ path: ':courseIdInput', component: CourseManagementCourse, props: true }]
+      children: [
+        { path: '', component: CourseManagementList },
+        { path: ':courseIdInput', component: CourseManagementCourse, props: true }
+      ]
     },
     {
       path: '/admin/feedback/:feedbackID/project-snapshot/:inEditorPath*',

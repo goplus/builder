@@ -7,6 +7,17 @@ import { makeProject } from '@/apis/project-test'
 describe('lesson management', () => {
   setupPageTests()
 
+  it('opens the owner’s lessons from course management even with no courses', async () => {
+    await signIn({ canManageCourses: true })
+    vi.mocked(listSignedInUserCourses).mockResolvedValue({ data: [], total: 0 })
+    vi.mocked(listSignedInUserProjects).mockResolvedValue({ data: [], total: 0 })
+    const { wrapper, router } = await mountPages('/course-management')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No courses yet'))
+    await wrapper.get('a[aria-label="My lessons link"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('No lessons yet'))
+    expect(router.currentRoute.value.path).toBe('/user/alice/lessons')
+  })
+
   it('does not request private data for a visitor', async () => {
     const { wrapper } = await mountPages('/user/alice/lessons')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Sign in as the profile owner'))
