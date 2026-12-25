@@ -50,108 +50,484 @@ security:
   - bearerAuth: []
 
 paths:
-  /account/identity-providers:
-    get:
-      operationId: listAccountIdentityProviders
+  /account/interactions:
+    post:
+      operationId: createAccountInteraction
       tags:
         - Account
-      summary: List identity providers
+      summary: Create or resume a hosted interaction
       description: |
-        Retrieve a list of identity providers available for hosted sign-in.
+        Start a local operation or handle a pushed authorization request (PAR). Supply each field once in the JSON body
+        and omit query parameters.
 
-        Account Web calls this endpoint with `clientID` and `requestURI` read from the hosted sign-in URL query.
-      security: []
-      parameters:
-        - name: clientID
-          description: OAuth client ID of the app requesting hosted sign-in.
-          in: query
-          required: true
-          schema:
-            $ref: "#/components/schemas/OAuthClientID"
-        - name: requestURI
-          description: Pushed authorization request URI returned by `/account/oauth/par`.
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uri
-            minLength: 1
+        Account Web handles local `signIn` and accepts `authorize` for `web` and `native` clients. Requests must come
+        from the Account Web origin and omit `wechatMiniProgramAppID`.
+
+        The following local operations in Account Web require a valid session (`401` otherwise):
+
+        - For `addIdentity`, pass the session `id` from `GET /account/session` as `expectedSessionID`. A different
+          session returns `409`.
+        - For `removeIdentity`, pass `identityRef` from `GET /account/user/identities`. An invalid reference or an
+          attempt to unlink the last available third-party account returns `409`.
+
+        Account WeChat accepts only `authorize` for `wechatMiniProgram` clients. It must supply the caller's AppID from
+        the current invocation as `wechatMiniProgramAppID`. Send `Account-Binding` and, when signed in, the session
+        bearer token. Do not send cookies.
+
+        Creating an `authorize` interaction atomically consumes the PAR. An unsupported application type or mismatched
+        AppID returns `400` without consuming it. Only the original instance with the expected sign-in state can resume
+        the active interaction (`200`) while the PAR is valid. Use `handle` for subsequent reads.
+
+        Responses under `/account/interactions` and `/account/authentication-attempts` use `Cache-Control: no-store`.
+      security:
+        - accountSessionCookie: []
+        - accountBrowserBindingCookie: []
+        - accountBrowserBindingCookie: []
+          accountSessionCookie: []
+        - accountBinding: []
+        - accountBinding: []
+          accountSessionBearer: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountInteractionRequest"
       responses:
         "200":
-          description: Successful response.
+          description: Active authorization interaction resumed.
           content:
             application/json:
               schema:
-                type: object
-                required:
-                  - data
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/AccountIdentityProvider"
+                allOf:
+                  - $ref: "#/components/schemas/CreatedAccountInteraction"
+                  - type: object
+                    properties:
+                      type:
+                        const: authorize
+                      status:
+                        const: active
+        "201":
+          description: Hosted interaction created.
+          headers:
+            Set-Cookie:
+              description: Sets or renews the `__Host-xbuilder-account-binding` cookie for Account Web only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedAccountInteraction"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
-  /account/identity-providers/{provider}/authorize:
+  /account/interactions/{handle}:
     get:
-      operationId: authorizeAccountIdentityProvider
+      operationId: getAccountInteraction
       tags:
         - Account
-      summary: Start identity provider authorization
+      summary: Get a hosted interaction
       description: |
-        Redirect the user to the provider authorization endpoint for the current hosted sign-in flow.
+        Retrieve the latest state without advancing the interaction or renewing the binding. Use the returned `actions`
+        even if `revision` has not changed.
 
-        Account Web calls this endpoint with `clientID` and `requestURI` read from the hosted sign-in URL query.
-      security: []
+        A bearer token without `Account-Binding` returns `400`. The server returns `404` if the browser binding is
+        absent, the binding does not match, or the interaction is unknown or no longer retained. If the sign-in state no
+        longer matches an active interaction, the server returns `403`.
+      security:
+        - accountBrowserBindingCookie: []
+        - accountBrowserBindingCookie: []
+          accountSessionCookie: []
+        - accountBinding: []
+        - accountBinding: []
+          accountSessionBearer: []
       parameters:
-        - name: provider
-          description: Identity provider name.
+        - name: handle
+          description: Opaque handle returned when the interaction was created.
           in: path
           required: true
           schema:
-            $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
-        - name: clientID
-          description: OAuth client ID of the app requesting hosted sign-in.
-          in: query
-          required: true
-          schema:
-            $ref: "#/components/schemas/OAuthClientID"
-        - name: requestURI
-          description: Pushed authorization request URI returned by `/account/oauth/par`.
-          in: query
-          required: true
-          schema:
-            type: string
-            format: uri
-            minLength: 1
+            $ref: "#/components/schemas/AccountInteraction/properties/handle"
       responses:
-        "302":
-          description: Redirect to the identity provider authorization endpoint.
+        "200":
+          description: Current interaction state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AccountInteraction"
+                unevaluatedProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /account/interactions/{handle}/actions:
+    post:
+      operationId: submitAccountInteractionAction
+      tags:
+        - Account
+      summary: Submit a hosted interaction action
+      description: |
+        Choose an action from `actions` and pass the same response's `revision` as `expectedRevision`. Use the original
+        instance binding. Submit each field once in the body, without query parameters.
+
+        Account WeChat always submits JSON. Account Web requires same-origin requests and uses JSON with two exceptions:
+
+        - For direct authentication, use a form for `authenticate`, `continueAuthentication`, and `retryAuthentication`.
+        - For `authorize`, use a form for `continueToApp`, `approve`, `cancel`, and `returnToApp`.
+
+        When `authenticate` is available, choose a provider and method offered together in `providers`. An invalid
+        combination returns `400`. Failure to generate an assistance link does not create or replace an attempt.
+
+        A failed password check returns `200` with `resultCode` set to `authenticationFailed`. The step stays the same
+        and the revision increases by 1. Input errors in `fieldErrors` do not advance the revision.
+
+        Linking a new third-party account to the signed-in account replaces the session. Unlinking preserves existing
+        sessions, grants, and tokens.
+
+        When an authorization result is ready and safe to deliver, Account Web redirects the browser to the app and
+        Account WeChat receives only `url`. If no grant covers the request, `continueToApp` advances to
+        `reviewPermissions` instead. The browser returns to Account Web and Account WeChat receives state without `url`.
+
+        Cancelling authorization returns `access_denied` without undoing account operations or revoking existing grants.
+        If Account WeChat cannot verify the caller, it can still cancel but must not deliver the result. Cancelling
+        only the third-party authentication attempt does not cancel the interaction.
+
+        A stale revision or inapplicable action returns `409` for JSON requests. Reload the state without replaying the
+        action. Recoverable form conflicts redirect to Account Web unless this would repeat `continueAuthentication` at
+        the same revision (`409`).
+
+        The backend checks `expectedRevision` before comparing sign-in states. If the revision matches but the sign-in
+        state has changed during an active interaction, `checkUsername` returns `403`. In the same situation, a
+        state-changing action invalidates the interaction without replacing the session.
+      security:
+        - accountBrowserBindingCookie: []
+        - accountBrowserBindingCookie: []
+          accountSessionCookie: []
+        - accountBinding: []
+        - accountBinding: []
+          accountSessionBearer: []
+      parameters:
+        - name: handle
+          description: Opaque handle of the interaction that offered the action.
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/AccountInteraction/properties/handle"
+          example: 3PWnIk4_v2r0R3TMTHkQJIL8dYk7ZZnE-S492Xfcffw
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountInteractionAction"
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/AccountInteractionFormAction"
+      responses:
+        "200":
+          description: Interaction state, username check result, or OAuth callback URL for Account WeChat.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/AccountSessionCookie"
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/AccountInteractionActionResult"
+                  - $ref: "#/components/schemas/AccountUsernameCheck"
+                  - title: Authorization response
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - url
+                    properties:
+                      url:
+                        description: |
+                          Complete OAuth callback URL. Verify the original WeChat caller before delivery, even for
+                          errors. An issued code cannot be retrieved again.
+                        type: string
+                        format: uri
+              examples:
+                assistedAuthentication:
+                  value:
+                    id: "1043"
+                    createdAt: 2026-07-08T10:00:00Z
+                    updatedAt: 2026-07-08T10:00:30Z
+                    handle: 3PWnIk4_v2r0R3TMTHkQJIL8dYk7ZZnE-S492Xfcffw
+                    type: authorize
+                    status: active
+                    revision: 5
+                    expiresAt: 2026-07-08T10:20:00Z
+                    step: awaitAuthentication
+                    actions:
+                      - retryAuthentication
+                      - verifyAgain
+                      - chooseResolution
+                      - chooseSignInMethod
+                      - cancel
+                    app:
+                      displayName: XAtom
+                    scope: account:user:read
+                    purpose: proveAccountControl
+                    provider:
+                      name: github
+                      displayName: GitHub
+                      enabled: true
+                    method: assistedWeb
+                    attemptExpiresAt: 2026-07-08T10:05:30Z
+                    paired: false
+                    assistance:
+                      url: "https://account.xbuilder.com/authenticate\
+                        #reference=GF93KaNSY0bsAH9egRzSgOBZhVv4YBtabGwuW4n4AYA"
+                      verificationCode: VFKQWXRP
+        "303":
+          description: Redirect after a form submission.
           headers:
             Location:
-              description: Provider authorization URL.
+              description: Provider authorization URL, Account Web page, or validated app redirect URI.
               schema:
                 type: string
                 format: uri
-                minLength: 1
+            Set-Cookie:
+              $ref: "#/components/headers/AccountSessionCookie"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /account/authentication-attempts/{reference}:
+    get:
+      operationId: getAccountAuthenticationAttempt
+      tags:
+        - Account
+      summary: Get an assisted authentication attempt
+      description: |
+        Retrieve instructions and available actions without starting authentication or establishing a binding. The
+        assisting facade receives no interaction handle, account details, requested permissions, or credentials.
+
+        Only Account Web can read an unpaired attempt without a binding. Account WeChat sends `Account-Binding` from the
+        first request, without cookies or a bearer token.
+
+        An unsupported environment can receive `pending` with an empty `actions` list. An invalid or expired reference,
+        the wrong facade, or a binding mismatch after pairing returns `404`.
+      security:
+        - accountBrowserBindingCookie: []
+        - accountBinding: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/AccountAuthenticationReference"
+      responses:
+        "200":
+          description: Current authentication attempt.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AccountAuthenticationAttempt"
+                unevaluatedProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /account/authentication-attempts/{reference}/actions:
+    post:
+      operationId: submitAccountAuthenticationAttemptAction
+      tags:
+        - Account
+      summary: Submit an assisted authentication action
+      description: |
+        Pair the assisting instance by submitting `confirm` with the code from the initiating facade. The first four
+        incorrect codes return `200` with `fieldErrors.verificationCode` set to `invalid`. The fifth invalidates the
+        link and returns `404`.
+
+        Only the paired instance can continue. The assisting facade does not use or change its account session.
+
+        Submit each field once in the body, without query parameters:
+
+        - Account Web submits `authenticate` as a form and all other actions as JSON. All requests must be same-origin.
+        - Account WeChat submits JSON with `Account-Binding` and no cookies or bearer token. For `submitWeChatCode`,
+          send a fresh `wx.login` code.
+
+        Cancelling the attempt does not cancel the interaction. After a conflict (`409`), a server error, or a lost
+        response, read the attempt again from the same instance. Do not replay the action or reuse a `wx.login` code.
+      security:
+        - accountBrowserBindingCookie: []
+        - accountBinding: []
+        - {}
+      parameters:
+        - $ref: "#/components/parameters/AccountAuthenticationReference"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - title: confirm
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - action
+                    - verificationCode
+                  properties:
+                    action:
+                      const: confirm
+                    verificationCode:
+                      description: Eight case-insensitive letters displayed by the initiating facade.
+                      type: string
+                      minLength: 1
+                      writeOnly: true
+                - title: submitWeChatCode
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - action
+                    - code
+                  properties:
+                    action:
+                      const: submitWeChatCode
+                    code:
+                      description: One-time code returned by `wx.login`.
+                      type: string
+                      minLength: 1
+                      writeOnly: true
+                - title: cancel
+                  type: object
+                  additionalProperties: false
+                  required:
+                    - action
+                  properties:
+                    action:
+                      const: cancel
+              examples:
+                - action: confirm
+                  verificationCode: VFKQWXRP
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - action
+              properties:
+                action:
+                  const: authenticate
+      responses:
+        "200":
+          description: Updated authentication attempt.
+          headers:
+            Set-Cookie:
+              description: Sets or renews the `__Host-xbuilder-account-binding` cookie only when Account Web pairs.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AccountAuthenticationAttempt"
+                unevaluatedProperties: false
+                dependentSchemas:
+                  fieldErrors:
+                    properties:
+                      status:
+                        const: pending
+                properties:
+                  fieldErrors:
+                    description: Returned only for an incorrect verification code while retries remain.
+                    type: object
+                    additionalProperties: false
+                    required:
+                      - verificationCode
+                    properties:
+                      verificationCode:
+                        const: invalid
+              examples:
+                paired:
+                  value:
+                    sourceFacade: wechat
+                    interactionType: authorize
+                    purpose: proveAccountControl
+                    provider:
+                      name: github
+                      displayName: GitHub
+                      enabled: true
+                    status: pending
+                    expiresAt: 2026-07-08T10:05:30Z
+                    actions:
+                      - authenticate
+                      - cancel
+                    app:
+                      displayName: XAtom
+        "303":
+          description: Redirect to the provider or, on a recoverable conflict, back to Account Web.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /account/identity-providers/{provider}/callback:
     get:
       operationId: handleAccountIdentityProviderCallback
       tags:
         - Account
-      summary: Handle identity provider callback
+      summary: Handle an identity provider callback
       description: |
-        Handle the identity provider callback for hosted sign-in.
+        Record the provider's result without changing the account session or interaction revision. Supply `state` and
+        exactly one of `code` or `error`, each once. This `state` identifies the authentication attempt, not the app's
+        OAuth request.
 
-        Callback state is used to associate the provider response with the hosted sign-in flow and provide CSRF
-        protection.
-
-        The provider callback includes either an authorization code or an OAuth error.
-      security: []
+        Direct authentication requires the initiating browser's binding. Assisted authentication requires the paired
+        browser's binding. Accepting a callback consumes `state` even if the user cancelled authentication. Cancellation
+        at the provider ends only the attempt.
+      security:
+        - accountBrowserBindingCookie: []
       parameters:
         - name: provider
           description: Identity provider name.
@@ -177,37 +553,40 @@ paths:
           in: query
           schema:
             type: string
-            minLength: 1
+            pattern: "^[A-Za-z0-9_.-]{1,128}$"
       responses:
-        "302":
-          description: Redirect back to hosted sign-in.
-          headers:
-            Location:
-              description: Hosted sign-in URL with the original `clientID`, `requestURI`, and optional `uiLocales`.
-              schema:
-                type: string
-                format: uri
-                minLength: 1
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie when the provider callback creates an account session.
-              schema:
-                type: string
+        "303":
+          $ref: "#/components/responses/AccountInteractionRedirect"
         "400":
           $ref: "#/components/responses/BadRequest"
+      x-codeSamples:
+        - lang: http
+          label: HTTP callbacks
+          source: |
+            ### Authorization code
+            GET /account/identity-providers/github/callback?code=example-code&state=example-state HTTP/1.1
+            Host: api.example.com
+            Cookie: __Host-xbuilder-account-binding=example-binding
+
+            ### OAuth error
+            GET /account/identity-providers/github/callback?state=another-state&error=access_denied HTTP/1.1
+            Host: api.example.com
+            Cookie: __Host-xbuilder-account-binding=example-binding
     post:
       operationId: submitAccountIdentityProviderCallback
       tags:
         - Account
-      summary: Submit identity provider callback
+      summary: Handle an identity provider form callback
       description: |
-        Handle identity provider callbacks that use form post response mode.
+        Submit `state` and exactly one of `code` or `error` in the form body, each only once. Do not include query
+        parameters.
 
-        These external callbacks use the OAuth state parameter for CSRF protection instead of a same-site web CSRF
-        token.
-
-        The provider callback includes either an authorization code or an OAuth error.
-      security: []
+        A cross-site form submission from Apple returns an intermediate page that resubmits the validated fields to the
+        same path with the browser binding. Only the same-origin submission consumes `state` and records the result.
+        Neither submission requires an account session.
+      security:
+        - accountBrowserBindingCookie: []
+        - {}
       parameters:
         - name: provider
           description: Identity provider name.
@@ -220,52 +599,51 @@ paths:
         content:
           application/x-www-form-urlencoded:
             schema:
-              oneOf:
-                - title: Authorization code callback
-                  type: object
-                  required:
-                    - code
-                    - state
-                  properties:
-                    code:
-                      description: Provider authorization code.
-                      type: string
-                      minLength: 1
-                    state:
-                      description: Provider callback state.
-                      type: string
-                      minLength: 1
-                - title: OAuth error callback
-                  type: object
-                  required:
-                    - state
-                    - error
-                  properties:
-                    state:
-                      description: Provider callback state.
-                      type: string
-                      minLength: 1
-                    error:
-                      description: Provider error code.
-                      type: string
-                      minLength: 1
+              type: object
+              required:
+                - state
+              if:
+                required:
+                  - code
+              then:
+                properties:
+                  error: false
+              else:
+                required:
+                  - error
+              properties:
+                code:
+                  description: Provider authorization code.
+                  type: string
+                  minLength: 1
+                state:
+                  description: Provider callback state.
+                  type: string
+                  minLength: 1
+                error:
+                  description: Provider error code.
+                  type: string
+                  pattern: "^[A-Za-z0-9_.-]{1,128}$"
+              examples:
+                - code: example-code
+                  state: example-state
+                - state: another-state
+                  error: access_denied
       responses:
-        "302":
-          description: Redirect back to hosted sign-in.
-          headers:
-            Location:
-              description: Hosted sign-in URL with the original `clientID`, `requestURI`, and optional `uiLocales`.
+        "200":
+          description: Intermediate page for Apple's cross-site form submission.
+          content:
+            text/html:
               schema:
                 type: string
-                format: uri
-                minLength: 1
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie when the provider callback creates an account session.
-              schema:
-                type: string
+        "303":
+          $ref: "#/components/responses/AccountInteractionRedirect"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
 
   /account/user:
     get:
@@ -401,11 +779,23 @@ paths:
       operationId: listAccountUserIdentities
       tags:
         - Account
-      summary: List current account user identities
-      description: Retrieve a list of third-party identities linked to the current user.
+      summary: List linked third-party accounts
+      description: |
+        List linked third-party accounts in ascending binding ID order, including multiple accounts from the same
+        provider and accounts from disabled providers. Each binding appears once with the display name and avatar from
+        the most recently verified source. The higher source ID breaks ties.
+
+        Account Web must use the same `expectedSessionID` on every page. If another session is active (`409`), reload
+        the current session and start over. Responses use `Cache-Control: no-store`.
       security:
         - accountSessionCookie: []
       parameters:
+        - name: expectedSessionID
+          description: Account session `id` returned by `GET /account/session`.
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Model/properties/id"
         - $ref: "#/components/parameters/PageIndex"
         - $ref: "#/components/parameters/PageSize"
       responses:
@@ -424,11 +814,25 @@ paths:
                   data:
                     type: array
                     items:
-                      $ref: "#/components/schemas/AccountUserIdentity"
+                      $ref: "#/components/schemas/AccountLinkedIdentity"
+                examples:
+                  - total: 1
+                    data:
+                      - identityRef: MUwl7iFohK7wdCG1-i6-l2RYMRgDYo6g5_9-wyOdoz4
+                        provider:
+                          name: github
+                          displayName: GitHub
+                          enabled: true
+                        displayName: Alex
+                        avatar: null
+                        boundAt: 2026-07-08T10:02:15Z
+                        removable: false
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
 
   /account/users/{userID}:
     get:
@@ -472,35 +876,22 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
 
   /account/session:
-    post:
-      operationId: createAccountSession
+    get:
+      operationId: getAccountSession
       tags:
         - Account
-      summary: Create an account session
-      description: Create an account session for hosted sign-in.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateAccountSessionRequest"
-            examples:
-              password:
-                summary: Password sign-in
-                value:
-                  username: john
-                  password: <your-password>
+      summary: Get the current account session
+      description: |
+        Retrieve the account session for Account Web using its session cookie or for Account WeChat using its session
+        bearer token. Product access tokens are not accepted.
+
+        Do not combine cookies with a bearer token or send `Account-Binding`.
+      security:
+        - accountSessionCookie: []
+        - accountSessionBearer: []
       responses:
-        "201":
-          description: Account session created.
-          headers:
-            Set-Cookie:
-              description: |
-                Sets the `__Host-xbuilder-account-session` cookie with `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`,
-                and no `Domain`.
-              schema:
-                type: string
+        "200":
+          description: Successful response.
           content:
             application/json:
               schema:
@@ -509,46 +900,29 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
-    get:
-      operationId: getAccountSession
-      tags:
-        - Account
-      summary: Get the current account session
-      description: Retrieve the current account session.
-      security:
-        - accountSessionCookie: []
-      responses:
-        "200":
-          description: Successful response.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CurrentAccountSession"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
     delete:
       operationId: revokeAccountSession
       tags:
         - Account
       summary: Revoke the current account session
       description: |
-        Revoke the current account session.
+        Revoke the account session without revoking product tokens. Cookie-authenticated requests must come from the
+        Account Web origin.
 
-        Cookie-authenticated mutations must validate Origin or use equivalent CSRF protection.
+        Do not combine cookies with a bearer token or send `Account-Binding`.
       security:
         - accountSessionCookie: []
+        - accountSessionBearer: []
       responses:
         "204":
           description: Account session revoked.
           headers:
             Set-Cookie:
-              description: Clears the `__Host-xbuilder-account-session` cookie.
+              description: Clears the `__Host-xbuilder-account-session` cookie for Account Web only.
               schema:
                 type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -750,14 +1124,22 @@ paths:
         - Account OAuth
       summary: Create a pushed authorization request
       description: |
-        Create a pushed authorization request for an app using OAuth 2.0 PAR.
+        Create a pushed authorization request (PAR) for an app. All clients must include `client_id` in the form.
+        Confidential clients must also authenticate with `client_secret_basic` using the same ID.
 
-        The requested redirect URI must exactly match the app allowlist.
+        Submit each parameter once in the form body. Empty values, query parameters, and unrecognized fields such as
+        `xbuilder_provider` and `xbuilder_provider_code` return `invalid_request`.
 
-        Provider credential handoff codes, when supplied, must be valid, unexpired, unused, and match the requested
-        provider. Invalid provider codes must not produce usable `request_uri` values.
+        The `redirect_uri` must match a registered URI exactly, with two exceptions:
 
-        The returned `request_uri` is an opaque, short-lived, single-use reference and is not a dereferenceable URL.
+        - A `web` client may also use an HTTPS URI that matches a configured preview rule.
+        - A `native` client may use a different port in an HTTP loopback IP URI.
+
+        The URI must not contain `code`, `error`, or `state` query parameters. Use the exact URI from the PAR when
+        redeeming the authorization code.
+
+        On first entry, the facade selects the first supported language in `ui_locales` or keeps the current language if
+        none is supported. This does not change the account's `preferredLanguage`.
       security:
         - oauthClientSecretBasic: []
         - {}
@@ -767,19 +1149,7 @@ paths:
           application/x-www-form-urlencoded:
             schema:
               type: object
-              allOf:
-                - if:
-                    required:
-                      - xbuilder_provider_code
-                  then:
-                    required:
-                      - xbuilder_provider
-                - if:
-                    required:
-                      - xbuilder_provider
-                  then:
-                    required:
-                      - xbuilder_provider_code
+              additionalProperties: false
               required:
                 - response_type
                 - client_id
@@ -796,15 +1166,20 @@ paths:
                     - code
                 client_id:
                   description: OAuth client ID of the app.
-                  $ref: "#/components/schemas/OAuthClientID"
+                  allOf:
+                    - $ref: "#/components/schemas/OAuthClientID"
                 redirect_uri:
                   description: Redirect URI requested by the app.
                   type: string
                   format: uri
+                  examples:
+                    - https://app.example.com/oauth/callback
                 state:
                   description: OAuth state value.
                   type: string
                   minLength: 1
+                  examples:
+                    - b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM
                 code_challenge:
                   $ref: "#/components/schemas/OAuthPKCECodeChallenge"
                 code_challenge_method:
@@ -815,26 +1190,9 @@ paths:
                 scope:
                   description: OAuth scope requested by the app.
                   allOf:
-                    - $ref: "#/components/schemas/OAuthScope"
+                    - $ref: "#/components/schemas/DelegatedOAuthScope"
                 ui_locales:
-                  description: |
-                    Preferred UI locales for hosted sign-in, using space-separated BCP 47 language tags.
-
-                    The server uses a supported locale from this list when possible and may fall back to a default
-                    locale.
-                  type: string
-                  minLength: 1
-                  maxLength: 256
-                  pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?: [A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)*$"
-                  examples:
-                    - zh-CN zh en
-                xbuilder_provider:
-                  description: Identity provider used for provider credential handoff.
-                  $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
-                xbuilder_provider_code:
-                  description: Short-lived provider code obtained by the app frontend.
-                  type: string
-                  minLength: 1
+                  $ref: "#/components/schemas/OAuthUILocales"
       responses:
         "201":
           description: Pushed authorization request created.
@@ -856,23 +1214,18 @@ paths:
         - Account OAuth
       summary: Handle an OAuth authorization request
       description: |
-        Start or complete the OAuth authorization code flow for a registered app.
+        Validate `client_id` and `request_uri` from the same pushed authorization request and redirect `web` and
+        `native` clients to Account Web. Supply each query parameter once and no others.
 
-        This endpoint accepts PAR authorization requests only. The app must push authorization request parameters to
-        `/account/oauth/par` first and then call this endpoint with `client_id` and `request_uri`.
+        This endpoint does not read the account session, consume the PAR, or issue an authorization code. Account Web
+        creates or resumes the interaction in the initiating browser.
 
-        The `request_uri` value must reference a valid pushed authorization request bound to the `client_id`.
+        For `wechatMiniProgram` clients, pass the full authorization URL to Account WeChat. Sending it to this endpoint
+        returns `400` without consuming the PAR.
 
-        The account can be resolved from an account session or from provider credential handoff stored in the pushed
-        authorization request.
-
-        If the account cannot be resolved or hosted interaction is required, this endpoint redirects to hosted sign-in.
-        The hosted sign-in URL carries `clientID`, `requestURI`, and optional `uiLocales` query parameters for Account
-        Web.
-
-        After the account is resolved and the OAuth authorization request can be completed, the authorization response
-        redirects to the app callback with an authorization code and the original `state`, or with OAuth error
-        parameters and the original `state`.
+        The callback URL contains the original `state` and either `code` or `error`. Account Web redirects the browser
+        to this URL. Account WeChat passes it to the original caller. Neither facade returns a result if it can no
+        longer verify the client or redirect URI.
       security: []
       parameters:
         - name: client_id
@@ -886,23 +1239,13 @@ paths:
           in: query
           required: true
           schema:
-            type: string
-            format: uri
-            minLength: 1
-            examples:
-              - urn:ietf:params:oauth:request_uri:6esc_11ACC5bwc014ltc14eY22c
+            $ref: "#/components/schemas/OAuthPushedAuthorizationResponse/properties/request_uri"
       responses:
         "302":
-          description: |
-            Redirect to hosted sign-in, or to the app callback with an authorization code or OAuth error parameters.
+          description: Redirect to Account Web.
           headers:
             Location:
-              description: |
-                Hosted sign-in URL or app callback URL.
-
-                Hosted sign-in URLs contain `clientID`, `requestURI`, and optional `uiLocales`.
-
-                App callback URLs contain `code` and `state`, or OAuth error parameters and `state`.
+              description: Account Web sign-in URL with `clientID`, `requestURI`, and optional `uiLocales`.
               schema:
                 type: string
                 format: uri
@@ -1059,6 +1402,312 @@ paths:
           $ref: "#/components/responses/OAuthInvalidClient"
         "415":
           $ref: "#/components/responses/OAuthUnsupportedMediaType"
+
+  /sign-in/requests:
+    post:
+      operationId: createSignInRequest
+      tags:
+        - Sign-in
+      summary: Create a sign-in request
+      description: |
+        Start sign-in for an XBuilder mini program page or an embedded web page. The product backend selects the OAuth
+        client and redirect URI, generates `state` and the PKCE verifier, and submits a PAR for `account:user:read`.
+
+        Use the same product binding for all `/sign-in` operations. Do not mix the two types of binding:
+
+        - Mini program pages send `XBuilder-Binding` without cookies.
+        - Embedded pages use a same-origin proxy and a binding cookie established on the first request.
+
+        Do not send query parameters, `Authorization`, or `Account-Binding` to any `/sign-in` endpoint.
+
+        To replace a request, pass its ID in `replaces`. The previous request is discarded before the new PAR is
+        submitted, even if submission fails.
+
+        All `/sign-in` responses use `Cache-Control: no-store`. If product sign-in is disabled, all operations in this
+        group return `404`.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                uiLocales:
+                  description: Language preferences for `ui_locales`. An empty string omits the preference.
+                  anyOf:
+                    - $ref: "#/components/schemas/OAuthUILocales"
+                    - const: ""
+                replaces:
+                  $ref: "#/components/schemas/SignInRequestID"
+              examples:
+                - uiLocales: zh-CN zh en
+      responses:
+        "201":
+          description: Sign-in request created.
+          headers:
+            Set-Cookie:
+              description: Sets or renews the `__Host-xbuilder-product-binding` cookie for embedded pages only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - id
+                  - authorizationURL
+                  - authorizationExpiresAt
+                  - state
+                  - redirectURI
+                properties:
+                  id:
+                    $ref: "#/components/schemas/SignInRequestID"
+                  authorizationURL:
+                    description: Full URL to pass to Account WeChat. Do not log it or store it persistently.
+                    type: string
+                    format: uri
+                  authorizationExpiresAt:
+                    description: Expiration time of the PAR, not the deadline for receiving the callback.
+                    type: string
+                    format: date-time
+                  state:
+                    description: Expected `state` in the authorization response.
+                    type: string
+                  redirectURI:
+                    description: Exact redirect URI submitted in the PAR, including any original query parameters.
+                    type: string
+                    format: uri
+                examples:
+                  - id: lYHDpKNaU567E2i5ZpoG4DzP_t8hUYhGnEPACx2nYAc
+                    authorizationURL:
+                      "https://api.xbuilder.com/account/oauth/authorize?\
+                      client_id=zl5FoWK_Daqkhgu6BfuDCw&request_uri=urn%3Aietf%3Aparams%3Aoauth%3Arequest_uri%3A\
+                      Ok-VA0r5PhiV-Zi_8l7dRMsPUAF3xDfsEq1v92EFE8s"
+                    authorizationExpiresAt: 2026-07-08T10:10:00Z
+                    state: b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM
+                    redirectURI: https://app.example.com/account/callback
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sign-in/requests/{requestID}:
+    get:
+      operationId: getSignInRequest
+      tags:
+        - Sign-in
+      summary: Get sign-in progress
+      description: |
+        Retrieve the status or temporary result for the initiating instance without repeating the code exchange. If the
+        request or its result has expired (`404`), start a new sign-in.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SignInRequestID"
+      responses:
+        "200":
+          description: Sign-in progress for the initiating product instance.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SignInBinding"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInProgress"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+    delete:
+      operationId: cancelSignInRequest
+      tags:
+        - Sign-in
+      summary: Discard a sign-in request
+      description: |
+        Stop accepting callbacks and discard any temporary result. An exchange in progress cannot publish a result after
+        this operation. Discarding the same request again has no effect.
+
+        This does not cancel the hosted interaction or sign the user out of an existing session.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SignInRequestID"
+      responses:
+        "204":
+          description: Sign-in request discarded or already absent.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sign-in/requests/{requestID}/callback:
+    post:
+      operationId: completeSignInRequest
+      tags:
+        - Sign-in
+      summary: Complete a sign-in request
+      description: |
+        Submit the callback URL from the instance that started sign-in. For a return from another mini program, accept
+        only scene `1038` with the XBuilder main mini program's AppID in `referrerInfo.appId`. For an embedded page,
+        the host delivers the URL to the original `web-view` and the page submits it.
+
+        The backend exchanges the authorization code at most once. An OAuth error ends the request without changing
+        existing credentials. After a conflict (`409`), a server error, or a lost response, check progress with
+        `GET /sign-in/requests/{requestID}`. Do not replay the callback.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+      parameters:
+        - $ref: "#/components/parameters/SignInRequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - url
+              properties:
+                url:
+                  description: |
+                    Complete callback URL. Keep `redirectURI` and its existing query intact. The only additional
+                    parameters are the matching `state` and either `code` or `error`. Their order does not matter.
+                  type: string
+                  format: uri
+                  examples:
+                    - "https://app.example.com/account/callback?code=\
+                      vyTviuMD-2wTUWM3ynuf81i32RA2QeyD9U7Oy4BDiYA\
+                      &state=b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM"
+      responses:
+        "200":
+          description: Final sign-in result for the initiating product instance.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SignInBinding"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sign-in/tokens/refresh:
+    post:
+      operationId: refreshSignInTokens
+      tags:
+        - Sign-in
+      summary: Refresh sign-in tokens
+      description: |
+        Rotate tokens for the original product instance and client. Replace both tokens and `tokenProof` together.
+
+        The backend discards the temporary sign-in result before rotation. Its expiry does not prevent refresh.
+
+        A binding or proof mismatch returns `403`. If the refresh token is invalid (`401`) or the outcome is unknown,
+        start a new sign-in instead of retrying. Reusing a consumed refresh token revokes the token family.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/SignInTokenRequest"
+              required:
+                - refreshToken
+      responses:
+        "200":
+          description: Tokens refreshed.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SignInBinding"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignInTokens"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
+
+  /sign-in/tokens/revoke:
+    post:
+      operationId: revokeSignInTokens
+      tags:
+        - Sign-in
+      summary: Revoke sign-in tokens
+      description: |
+        Revoke the access token and, if issued, the refresh token for the original product instance and OAuth client.
+        The backend discards the temporary sign-in result before revocation without ending the account session.
+      security:
+        - productBinding: []
+        - productBindingCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInTokenRequest"
+      responses:
+        "204":
+          description: Tokens revoked or already inactive.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalServerError"
 
   /users:
     get:
@@ -6545,6 +7194,21 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/AccountOAuthClient"
+                examples:
+                  - total: 1
+                    data:
+                      - id: "2"
+                        createdAt: 2026-07-08T09:00:00Z
+                        updatedAt: 2026-07-08T09:00:00Z
+                        appID: "1"
+                        clientID: CyUKPyEYkK_n1X4sAPvYMg
+                        name: service
+                        clientType: confidential
+                        status: active
+                        grantTypes:
+                          - client_credentials
+                        redirectURIs: []
+                        redirectURIPatterns: []
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -6561,8 +7225,11 @@ paths:
       description: |
         Register an OAuth client for an account app.
 
-        User authorization requires `authorization_code`, optionally `refresh_token`, and at least one exact redirect
-        URI. App-only access requires a confidential client with only `client_credentials` and no redirect URIs.
+        For user authorization, specify `applicationType`, at least one redirect URI, and the `authorization_code`
+        grant. The `refresh_token` grant is optional.
+
+        For app-only access, register a confidential client with only the `client_credentials` grant. Omit
+        `applicationType` and `wechatMiniProgramAppID`. Omit `redirectURIs` or supply an empty array.
 
         Requires the `accountAdmin` role.
       parameters:
@@ -6583,21 +7250,40 @@ paths:
                 - name
                 - clientType
                 - grantTypes
+              allOf:
+                - $ref: "#/components/schemas/AccountOAuthClientRegistration"
               properties:
                 name:
                   $ref: "#/components/schemas/AccountOAuthClient/properties/name"
                 clientType:
                   $ref: "#/components/schemas/AccountOAuthClient/properties/clientType"
+                applicationType:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/applicationType"
                 grantTypes:
                   $ref: "#/components/schemas/AccountOAuthClient/properties/grantTypes"
                 redirectURIs:
                   $ref: "#/components/schemas/AccountOAuthClient/properties/redirectURIs"
+                wechatMiniProgramAppID:
+                  $ref: "#/components/schemas/AccountOAuthClient/properties/wechatMiniProgramAppID"
                 reason:
                   description: Reason for the change, recorded in the audit log.
                   type: string
                   minLength: 1
                   maxLength: 500
                   pattern: "\\P{White_Space}"
+            examples:
+              wechatMiniProgram:
+                value:
+                  name: wechat
+                  clientType: confidential
+                  applicationType: wechatMiniProgram
+                  grantTypes:
+                    - authorization_code
+                    - refresh_token
+                  redirectURIs:
+                    - https://app.example.com/mini-program/callback
+                    - https://app.example.com/account/callback
+                  wechatMiniProgramAppID: wx1234567890abcdef
       responses:
         "201":
           description: Account OAuth client created.
@@ -6660,7 +7346,13 @@ paths:
         - Account Admin
       summary: Update an account OAuth client as admin
       description: |
-        Update the status or exact redirect URIs of an OAuth client.
+        Update the client's status, registered redirect URIs, or both. Supplying `redirectURIs` replaces the entire
+        list. Clients used for user authorization must retain at least one URI. The application type and calling mini
+        program's AppID cannot change.
+
+        Removing a redirect URI from a WeChat mini program client invalidates unused PARs, unfinished interactions,
+        and unredeemed authorization codes for that client and URI. It also prevents delivery of retained OAuth errors.
+        Registering the URI again does not make it usable by earlier requests.
 
         Disabling a client revokes its outstanding authorization flows and tokens. Re-enabling the client does not
         reactivate previously revoked authorization flows or tokens.
@@ -6702,6 +7394,9 @@ paths:
                   minLength: 1
                   maxLength: 500
                   pattern: "\\P{White_Space}"
+              examples:
+                - redirectURIs:
+                    - https://app.example.com/account/callback
       responses:
         "200":
           description: Account OAuth client updated.
@@ -6709,6 +7404,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccountOAuthClient"
+              examples:
+                updatedClient:
+                  value:
+                    id: "1"
+                    createdAt: 2026-07-08T09:00:00Z
+                    updatedAt: 2026-07-08T09:30:00Z
+                    appID: "1"
+                    clientID: zl5FoWK_Daqkhgu6BfuDCw
+                    name: wechat
+                    clientType: confidential
+                    applicationType: wechatMiniProgram
+                    status: active
+                    grantTypes:
+                      - authorization_code
+                      - refresh_token
+                    redirectURIs:
+                      - https://app.example.com/account/callback
+                    redirectURIPatterns: []
+                    wechatMiniProgramAppID: wx1234567890abcdef
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -7494,10 +8208,41 @@ components:
         The cookie must be `HttpOnly`, `Secure`, `SameSite=Lax`, use `Path=/`, and omit `Domain`.
 
         Cookie-authenticated mutation endpoints must validate Origin or use equivalent CSRF protection.
+    accountBrowserBindingCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-xbuilder-account-binding
+      description: |
+        Browser instance binding used by Account Web independently of the account session.
+
+        The cookie must be `HttpOnly`, `Secure`, `SameSite=Lax`, use `Path=/`, and omit `Domain`.
+    accountBinding:
+      type: apiKey
+      in: header
+      name: Account-Binding
+      description: Account WeChat instance binding. Use 32 random bytes encoded as unpadded Base64url.
+    accountSessionBearer:
+      type: http
+      scheme: bearer
+      description: Account WeChat session token, not an OAuth access token.
     oauthClientSecretBasic:
       type: http
       scheme: basic
       description: OAuth client authentication using client secret basic.
+    productBinding:
+      type: apiKey
+      in: header
+      name: XBuilder-Binding
+      description: Product binding for mini program pages. Use 32 random bytes encoded as unpadded Base64url.
+    productBindingCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-xbuilder-product-binding
+      description: |
+        Product instance binding for embedded web pages. The same-origin proxy preserves `Origin` and strips
+        `XBuilder-Binding`. Mutations require the configured origin.
+
+        The cookie must be `HttpOnly`, `Secure`, `SameSite=Lax`, use `Path=/`, and omit `Domain`.
 
   responses:
     MovedPermanently:
@@ -7834,6 +8579,14 @@ components:
               value:
                 code: 40100
                 msg: Unauthorized
+    AccountInteractionRedirect:
+      description: Redirect to Account Web without changing the account session.
+      headers:
+        Location:
+          description: Account Web URL with either the interaction handle or the assistance reference, never both.
+          schema:
+            type: string
+            format: uri
 
   headers:
     RetryAfter:
@@ -7845,6 +8598,16 @@ components:
         type: integer
         format: int64
         minimum: 1
+    AccountSessionCookie:
+      description: |
+        Account Web sets the `__Host-xbuilder-account-session` cookie only after the session change commits. Reading or
+        resuming the interaction cannot recover a lost session credential.
+      schema:
+        type: string
+    SignInBinding:
+      description: Renews the `__Host-xbuilder-product-binding` cookie only when returning tokens to an embedded page.
+      schema:
+        type: string
 
   schemas:
     APIError:
@@ -8145,7 +8908,7 @@ components:
 
     AccountIdentityProvider:
       type: object
-      description: Identity provider available for hosted sign-in.
+      description: Identity provider for a sign-in method.
       required:
         - name
         - displayName
@@ -8169,7 +8932,7 @@ components:
           examples:
             - GitHub
         enabled:
-          description: Whether the identity provider is currently available for hosted sign-in.
+          description: Whether this deployment enables the provider, regardless of availability in the current facade.
           type: boolean
           examples:
             - true
@@ -8252,22 +9015,6 @@ components:
             - string
             - "null"
 
-    CreateAccountSessionRequest:
-      type: object
-      description: Request to create an account session with an administrator-managed password.
-      required:
-        - username
-        - password
-      properties:
-        username:
-          description: Username for password sign-in.
-          $ref: "#/components/schemas/AccountUser/properties/username"
-        password:
-          description: |
-            Administrator-managed password submitted verbatim for sign-in, up to 128 bytes when encoded as UTF-8.
-          type: string
-          minLength: 1
-
     CurrentAccountSession:
       type: object
       description: Current account session.
@@ -8295,6 +9042,1198 @@ components:
           $ref: "#/components/schemas/AccountSession/properties/userAgent"
         ipAddress:
           $ref: "#/components/schemas/AccountSession/properties/ipAddress"
+
+    CreateAccountInteractionRequest:
+      description: |
+        For `authorize`, use the OAuth `client_id` as `clientID` and the `request_uri` returned by
+        `POST /account/oauth/par` as `requestURI`. Local operations accept neither OAuth parameters nor a return URL.
+      oneOf:
+        - title: authorize
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - clientID
+            - requestURI
+          properties:
+            type:
+              const: authorize
+            clientID:
+              $ref: "#/components/schemas/OAuthClientID"
+            requestURI:
+              $ref: "#/components/schemas/OAuthPushedAuthorizationResponse/properties/request_uri"
+            wechatMiniProgramAppID:
+              $ref: "#/components/schemas/AccountOAuthClient/properties/wechatMiniProgramAppID"
+        - title: signIn
+          type: object
+          additionalProperties: false
+          required:
+            - type
+          properties:
+            type:
+              const: signIn
+        - title: addIdentity
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - expectedSessionID
+          properties:
+            type:
+              const: addIdentity
+            expectedSessionID:
+              description: ID of the session that supplied the displayed account profile.
+              allOf:
+                - $ref: "#/components/schemas/Model/properties/id"
+        - title: removeIdentity
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - identityRef
+          properties:
+            type:
+              const: removeIdentity
+            identityRef:
+              $ref: "#/components/schemas/AccountLinkedIdentity/properties/identityRef"
+      examples:
+        - type: authorize
+          clientID: K7mR2qV9sT4wX6yZ8aB0Cg
+          requestURI: urn:ietf:params:oauth:request_uri:VGovOC8lPRHbRa4CfGA6ai9JDg66c87RnZsqgOwd86s
+
+    AccountInteractionRevision:
+      description: Interaction revision. Starts at 1 and increases by 1 whenever interaction progress changes.
+      type: integer
+      format: int64
+      minimum: 1
+
+    AccountInteractionPassword:
+      description: Administrator-managed password submitted verbatim for verification, up to 128 bytes in UTF-8.
+      type: string
+      minLength: 1
+      writeOnly: true
+
+    AccountInteractionAction:
+      description: |
+        JSON action submitted by the initiating facade. The `retryAuthentication` action keeps the provider, method, and
+        purpose of the current attempt and accepts none of these fields.
+      oneOf:
+        - title: authenticate
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - providerName
+            - method
+            - expectedRevision
+          if:
+            properties:
+              providerName:
+                const: wechat
+          then:
+            properties:
+              method:
+                not:
+                  const: assistedWeb
+          else:
+            properties:
+              method:
+                const: assistedWeb
+          properties:
+            action:
+              const: authenticate
+            providerName:
+              $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
+            method:
+              description: One of the selected provider's `methods` in the latest interaction state.
+              type: string
+              enum:
+                - wechatLogin
+                - assistedWeb
+                - assistedWeChat
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: signInWithPassword
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - password
+            - expectedRevision
+          properties:
+            action:
+              const: signInWithPassword
+            username:
+              type: string
+              minLength: 1
+            password:
+              $ref: "#/components/schemas/AccountInteractionPassword"
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: submitWeChatCode
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - code
+            - expectedRevision
+          properties:
+            action:
+              const: submitWeChatCode
+            code:
+              description: One-time code returned by `wx.login` for this attempt, not an OAuth authorization code.
+              type: string
+              minLength: 1
+              writeOnly: true
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: checkUsername
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - expectedRevision
+          properties:
+            action:
+              const: checkUsername
+            username:
+              type: string
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: createAccount
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - username
+            - displayName
+            - avatarSource
+            - expectedRevision
+          properties:
+            action:
+              const: createAccount
+            username:
+              type: string
+            displayName:
+              type: string
+            avatarSource:
+              description: Choose the third-party avatar or the suggested default avatar.
+              type: string
+              enum:
+                - provider
+                - default
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: linkAccount
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - targetSource
+            - expectedRevision
+          properties:
+            action:
+              const: linkAccount
+            targetSource:
+              description: |
+                How to select the account to link:
+
+                - `currentSession`: Verify control of the signed-in account. Unavailable when signed out.
+                - `authentication`: Determine the target account during verification.
+              type: string
+              enum:
+                - currentSession
+                - authentication
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: proveWithPassword
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - password
+            - expectedRevision
+          properties:
+            action:
+              const: proveWithPassword
+            username:
+              description: Required when `targetAccount` is absent. Omit it otherwise.
+              type: string
+              minLength: 1
+            password:
+              $ref: "#/components/schemas/AccountInteractionPassword"
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: Actions without additional input
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - expectedRevision
+          properties:
+            action:
+              type: string
+              enum:
+                - useCurrentAccount
+                - continueAuthentication
+                - confirmAuthentication
+                - retryAuthentication
+                - switchAccount
+                - retryAvatar
+                - confirmLink
+                - confirmRemoval
+                - continueToApp
+                - approve
+                - chooseSignInMethod
+                - chooseResolution
+                - chooseProvider
+                - verifyAgain
+                - cancel
+                - returnToApp
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+      examples:
+        - action: authenticate
+          providerName: github
+          method: assistedWeb
+          expectedRevision: 4
+
+    AccountInteractionFormAction:
+      description: |
+        Same-origin form submitted by Account Web. For `continueAuthentication` and `retryAuthentication`, use the
+        current attempt's `method` to decide whether to submit a form or JSON.
+      oneOf:
+        - title: authenticate
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - providerName
+            - method
+            - expectedRevision
+          if:
+            properties:
+              providerName:
+                const: wechat
+          then:
+            properties:
+              method:
+                not:
+                  const: redirect
+          else:
+            properties:
+              method:
+                const: redirect
+          properties:
+            action:
+              const: authenticate
+            providerName:
+              $ref: "#/components/schemas/AccountIdentityProvider/properties/name"
+            method:
+              description: One of the selected provider's `methods` in the latest interaction state.
+              type: string
+              enum:
+                - redirect
+                - wechatWebsite
+                - wechatServiceAccount
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+        - title: Actions without additional input
+          type: object
+          additionalProperties: false
+          required:
+            - action
+            - expectedRevision
+          properties:
+            action:
+              type: string
+              enum:
+                - continueAuthentication
+                - retryAuthentication
+                - continueToApp
+                - approve
+                - cancel
+                - returnToApp
+            expectedRevision:
+              $ref: "#/components/schemas/AccountInteractionRevision"
+      examples:
+        - action: authenticate
+          providerName: github
+          method: redirect
+          expectedRevision: 1
+
+    AccountUsernameCheck:
+      description: |
+        Checking a username does not reserve it or advance the interaction. A valid username returns `available`, which
+        is `false` if the name is taken. An invalid username returns only `fieldErrors`.
+      oneOf:
+        - title: Availability
+          type: object
+          additionalProperties: false
+          required:
+            - available
+          properties:
+            available:
+              type: boolean
+        - title: Invalid username
+          type: object
+          additionalProperties: false
+          required:
+            - fieldErrors
+          properties:
+            fieldErrors:
+              type: object
+              additionalProperties: false
+              required:
+                - username
+              properties:
+                username:
+                  const: invalid
+
+    AccountInteraction:
+      type: object
+      description: |
+        Current state of a hosted interaction. Use `step` to display the current page and `actions` to determine which
+        actions are available. Terminal states omit `step` and all account and identity details.
+      required:
+        - id
+        - createdAt
+        - updatedAt
+        - handle
+        - type
+        - status
+        - revision
+        - expiresAt
+        - actions
+      allOf:
+        - if:
+            properties:
+              status:
+                const: active
+          then:
+            required:
+              - step
+            properties:
+              actions:
+                contains:
+                  const: cancel
+                items:
+                  not:
+                    const: returnToApp
+            oneOf:
+              - properties:
+                  type:
+                    enum:
+                      - authorize
+                      - signIn
+                  step:
+                    const: signIn
+              - properties:
+                  type:
+                    const: addIdentity
+                  step:
+                    const: addIdentity
+              - properties:
+                  step:
+                    const: awaitAuthentication
+              - required:
+                  - currentAccount
+                  - verifiedAccount
+                  - pendingIdentity
+                properties:
+                  type:
+                    enum:
+                      - authorize
+                      - signIn
+                  step:
+                    const: chooseAccount
+              - required:
+                  - pendingIdentity
+                  - profileSuggestion
+                properties:
+                  type:
+                    enum:
+                      - authorize
+                      - signIn
+                  step:
+                    const: resolveIdentity
+              - properties:
+                  step:
+                    const: proveAccountControl
+                if:
+                  properties:
+                    type:
+                      const: removeIdentity
+                then:
+                  properties:
+                    pendingIdentity: false
+                else:
+                  required:
+                    - pendingIdentity
+              - required:
+                  - pendingIdentity
+                  - targetAccount
+                properties:
+                  type:
+                    enum:
+                      - authorize
+                      - signIn
+                      - addIdentity
+                  step:
+                    const: confirmLink
+              - required:
+                  - selectedIdentity
+                  - remainingIdentities
+                properties:
+                  type:
+                    const: removeIdentity
+                  step:
+                    const: confirmRemoval
+              - required:
+                  - currentAccount
+                properties:
+                  type:
+                    const: authorize
+                  step:
+                    enum:
+                      - confirmAccess
+                      - reviewPermissions
+            if:
+              properties:
+                type:
+                  const: authorize
+            then:
+              required:
+                - app
+                - scope
+            else:
+              properties:
+                app: false
+                scope: false
+          else:
+            if:
+              properties:
+                type:
+                  const: authorize
+                status:
+                  enum:
+                    - expired
+                    - invalidated
+                    - failed
+            then:
+              properties:
+                actions:
+                  items:
+                    const: returnToApp
+            else:
+              properties:
+                actions:
+                  maxItems: 0
+            properties:
+              step: false
+              app: false
+              scope: false
+              currentAccount: false
+              verifiedAccount: false
+              pendingIdentity: false
+              profileSuggestion: false
+              targetAccount: false
+              selectedIdentity: false
+              remainingIdentities: false
+        - if:
+            properties:
+              type:
+                enum:
+                  - addIdentity
+                  - removeIdentity
+              status:
+                const: active
+          then:
+            required:
+              - currentAccount
+            if:
+              properties:
+                step:
+                  enum:
+                    - awaitAuthentication
+                    - proveAccountControl
+                purpose:
+                  const: proveAccountControl
+            then:
+              required:
+                - targetAccount
+        - if:
+            required:
+              - step
+            properties:
+              step:
+                enum:
+                  - signIn
+                  - addIdentity
+                  - proveAccountControl
+          then:
+            required:
+              - providers
+          else:
+            properties:
+              providers: false
+        - if:
+            required:
+              - step
+            properties:
+              step:
+                const: awaitAuthentication
+          then:
+            required:
+              - purpose
+              - provider
+              - method
+              - attemptExpiresAt
+            oneOf:
+              - properties:
+                  type:
+                    enum:
+                      - authorize
+                      - signIn
+                  purpose:
+                    const: signIn
+              - properties:
+                  type:
+                    const: addIdentity
+                  purpose:
+                    const: addIdentity
+              - properties:
+                  purpose:
+                    const: proveAccountControl
+          else:
+            properties:
+              purpose: false
+              provider: false
+              method: false
+              attemptExpiresAt: false
+        - if:
+            required:
+              - method
+            properties:
+              method:
+                enum:
+                  - assistedWeb
+                  - assistedWeChat
+          then:
+            required:
+              - paired
+          else:
+            properties:
+              paired: false
+        - if:
+            properties:
+              actions:
+                contains:
+                  const: confirmAuthentication
+          then:
+            required:
+              - paired
+              - authenticatedIdentity
+            properties:
+              paired:
+                const: true
+          else:
+            properties:
+              authenticatedIdentity: false
+      dependentSchemas:
+        verifiedAccount:
+          properties:
+            step:
+              const: chooseAccount
+        pendingIdentity:
+          properties:
+            step:
+              enum:
+                - chooseAccount
+                - resolveIdentity
+                - proveAccountControl
+                - confirmLink
+        profileSuggestion:
+          properties:
+            step:
+              const: resolveIdentity
+        targetAccount:
+          properties:
+            step:
+              enum:
+                - awaitAuthentication
+                - proveAccountControl
+                - confirmLink
+            purpose:
+              const: proveAccountControl
+        selectedIdentity:
+          properties:
+            step:
+              const: confirmRemoval
+        remainingIdentities:
+          properties:
+            step:
+              const: confirmRemoval
+      properties:
+        id:
+          $ref: "#/components/schemas/Model/properties/id"
+        createdAt:
+          $ref: "#/components/schemas/Model/properties/createdAt"
+        updatedAt:
+          $ref: "#/components/schemas/Model/properties/updatedAt"
+        handle:
+          description: Opaque handle used with the initiating instance's binding, not the interaction's `id`.
+          type: string
+          pattern: "^[A-Za-z0-9_-]+$"
+          examples:
+            - pd1URG-b4-EicBja9lAqMPAUaWJTC5apnHqAM5Rsg3I
+        type:
+          description: Purpose of the interaction, fixed at creation.
+          type: string
+          enum:
+            - authorize
+            - signIn
+            - addIdentity
+            - removeIdentity
+        status:
+          description: |
+            Current state of the interaction:
+
+            - `active`: The interaction is in progress.
+            - `completed`: The account operation or authorization succeeded.
+            - `cancelled`: The user cancelled the interaction or denied access.
+            - `expired`: The interaction reached its deadline.
+            - `invalidated`: A change to the session, identity, app, or OAuth client prevents further progress.
+            - `failed`: A service or protocol error prevents further progress.
+          type: string
+          enum:
+            - active
+            - completed
+            - cancelled
+            - expired
+            - invalidated
+            - failed
+        revision:
+          $ref: "#/components/schemas/AccountInteractionRevision"
+        expiresAt:
+          description: Expiration time fixed at creation, not the end of the result retention period.
+          type: string
+          format: date-time
+        step:
+          description: Current step, present only while the interaction is active.
+          type: string
+          enum:
+            - signIn
+            - addIdentity
+            - awaitAuthentication
+            - chooseAccount
+            - resolveIdentity
+            - proveAccountControl
+            - confirmLink
+            - confirmRemoval
+            - confirmAccess
+            - reviewPermissions
+        actions:
+          description: |
+            Currently allowed actions, with no implied priority. A callback or an expired proof of account control can
+            change this list without changing `revision` or `updatedAt`.
+
+            Completed and cancelled interactions have no actions. For other terminal states, the only possible action
+            is `returnToApp`. It is available only when the OAuth error can be delivered safely. Expiry returns
+            `invalid_request`, invalidation returns `access_denied`, and failure returns `temporarily_unavailable` or
+            `server_error`.
+
+            This list does not establish the WeChat calling relationship. Account WeChat must verify the original caller
+            before offering or submitting `continueToApp`, `approve`, or `returnToApp`.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - useCurrentAccount
+              - authenticate
+              - signInWithPassword
+              - submitWeChatCode
+              - continueAuthentication
+              - confirmAuthentication
+              - retryAuthentication
+              - switchAccount
+              - checkUsername
+              - retryAvatar
+              - createAccount
+              - linkAccount
+              - proveWithPassword
+              - confirmLink
+              - confirmRemoval
+              - continueToApp
+              - approve
+              - chooseSignInMethod
+              - chooseResolution
+              - chooseProvider
+              - verifyAgain
+              - cancel
+              - returnToApp
+        resultCode:
+          description: |
+            Outcome saved until the next transition. Use it to display a localized message:
+
+            - `authenticationCancelled`: The user cancelled authentication, not the interaction.
+            - `authenticationFailed`: Authentication failed. The user can choose another available method.
+            - `alreadyLinked`: The third-party account is already linked to this account. The `addIdentity` interaction
+              completed without replacing the session.
+            - `identityInUse`: The third-party account is linked to a different XBuilder account. The user stays at
+              `addIdentity`.
+            - `temporarilyUnavailable`: A temporary failure ended the interaction.
+            - `serverError`: An unrecoverable error ended the interaction.
+          type: string
+          enum:
+            - authenticationCancelled
+            - authenticationFailed
+            - alreadyLinked
+            - identityInUse
+            - temporarilyUnavailable
+            - serverError
+        app:
+          description: App requesting authorization.
+          type: object
+          required:
+            - displayName
+          properties:
+            displayName:
+              $ref: "#/components/schemas/AccountApp/properties/displayName"
+        scope:
+          description: |
+            All permissions requested by the app, including previously granted ones. Show the full list only when the
+            user can decide at `reviewPermissions`.
+          allOf:
+            - $ref: "#/components/schemas/DelegatedOAuthScope"
+        currentAccount:
+          description: Account that owns the current session, if signed in.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionAccount"
+        providers:
+          description: |
+            Providers available in this facade, in registration order. The list does not reveal which accounts are
+            linked. An empty list excludes `authenticate` from `actions`.
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/AccountIdentityProvider"
+            required:
+              - methods
+            properties:
+              methods:
+                description: Authentication methods available for this provider in the current facade.
+                type: array
+                minItems: 1
+                uniqueItems: true
+                items:
+                  $ref: "#/components/schemas/AccountAuthenticationMethod"
+        purpose:
+          $ref: "#/components/schemas/AccountAuthenticationPurpose"
+        provider:
+          $ref: "#/components/schemas/AccountIdentityProvider"
+        method:
+          $ref: "#/components/schemas/AccountAuthenticationMethod"
+        attemptExpiresAt:
+          description: Expiration time of the current authentication attempt.
+          type: string
+          format: date-time
+        paired:
+          description: Whether an assisting instance has paired with this attempt. Omitted for direct authentication.
+          type: boolean
+        authenticatedIdentity:
+          description: |
+            Identity verified by the assisting facade, present only when `confirmAuthentication` is available. It does
+            not replace the identity being linked.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionIdentity"
+        verifiedAccount:
+          description: Account that owns the authenticated identity at `chooseAccount`.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionAccount"
+        pendingIdentity:
+          description: Third-party identity used for account selection, creation, or linking.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionIdentity"
+        profileSuggestion:
+          description: Initial profile for account creation at `resolveIdentity`.
+          type: object
+          required:
+            - username
+            - displayName
+            - defaultAvatar
+          properties:
+            username:
+              $ref: "#/components/schemas/AccountUser/properties/username"
+            displayName:
+              description: Suggested display name, or `null` to use the chosen username until the user edits it.
+              oneOf:
+                - $ref: "#/components/schemas/AccountUser/properties/displayName"
+                - type: "null"
+            defaultAvatar:
+              $ref: "#/components/schemas/AccountAvatarThumbnail"
+        targetAccount:
+          description: XBuilder account selected for linking or unlinking, once known.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionAccount"
+        selectedIdentity:
+          description: Third-party account selected for unlinking.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteractionBinding"
+        remainingIdentities:
+          description: |
+            Third-party accounts that will remain linked. On `confirmRemoval`, the backend checks in order and returns
+            the updated state with `200`:
+
+            - If unlinking is no longer allowed, the interaction becomes `invalidated`.
+            - If proof of account control is no longer valid, the user must verify again at `proveAccountControl`.
+            - If any remaining binding or its provider's enabled status changed, the user must confirm the updated
+              list again. Display name and avatar changes alone do not require confirmation.
+            - Otherwise, the backend unlinks the selected account.
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/AccountInteractionBinding"
+      examples:
+        - id: "1042"
+          createdAt: 2026-07-08T10:00:00Z
+          updatedAt: 2026-07-08T10:00:00Z
+          handle: pd1URG-b4-EicBja9lAqMPAUaWJTC5apnHqAM5Rsg3I
+          type: authorize
+          status: active
+          revision: 1
+          expiresAt: 2026-07-08T10:20:00Z
+          step: signIn
+          actions:
+            - authenticate
+            - signInWithPassword
+            - cancel
+          app:
+            displayName: XBuilder
+          scope: account:user:read
+          providers:
+            - name: github
+              displayName: GitHub
+              enabled: true
+              methods:
+                - redirect
+
+    CreatedAccountInteraction:
+      description: State returned when creating or resuming an interaction.
+      allOf:
+        - $ref: "#/components/schemas/AccountInteraction"
+        - type: object
+          properties:
+            uiLocales:
+              description: Language preferences from the PAR, returned only to Account WeChat if supplied.
+              allOf:
+                - $ref: "#/components/schemas/OAuthUILocales"
+            bindingExpiresAt:
+              description: Expiration time of the Account WeChat instance binding.
+              type: string
+              format: date-time
+      unevaluatedProperties: false
+      dependentRequired:
+        uiLocales:
+          - bindingExpiresAt
+      dependentSchemas:
+        bindingExpiresAt:
+          properties:
+            type:
+              const: authorize
+
+    AccountInteractionActionResult:
+      description: Interaction state returned after submitting an action.
+      allOf:
+        - $ref: "#/components/schemas/AccountInteraction"
+      unevaluatedProperties: false
+      dependentSchemas:
+        fieldErrors:
+          required:
+            - step
+          properties:
+            step:
+              const: resolveIdentity
+        assistance:
+          required:
+            - paired
+          properties:
+            paired:
+              const: false
+        sessionToken:
+          required:
+            - step
+          properties:
+            type:
+              const: authorize
+            step:
+              enum:
+                - confirmAccess
+                - reviewPermissions
+      properties:
+        fieldErrors:
+          description: |
+            Input errors at `resolveIdentity` for this submission only. They are not saved and do not change
+            `revision`. Correct the input and resubmit in the same interaction.
+          type: object
+          additionalProperties: false
+          minProperties: 1
+          properties:
+            username:
+              type: string
+              enum:
+                - invalid
+                - unavailable
+            displayName:
+              const: invalid
+            avatarSource:
+              const: unavailable
+        assistance:
+          description: |
+            Returned only when starting or retrying assisted authentication. Keep the URL and code in page memory only
+            until pairing or the end of the attempt.
+          type: object
+          required:
+            - url
+            - verificationCode
+          properties:
+            url:
+              description: Link for the assisting facade. Never include the verification code in the URL.
+              type: string
+              format: uri
+            verificationCode:
+              description: Code to display separately for entry in the assisting facade.
+              type: string
+              pattern: "^[BCDFGHJKLMNPQRSTVWXZ]{8}$"
+        sessionToken:
+          description: |
+            Account WeChat session credential, issued only after the session change commits. Reading or resuming the
+            interaction cannot recover it.
+          type: string
+          minLength: 1
+
+    AccountInteractionAccount:
+      type: object
+      required:
+        - username
+        - displayName
+        - avatar
+      properties:
+        username:
+          $ref: "#/components/schemas/AccountUser/properties/username"
+        displayName:
+          $ref: "#/components/schemas/AccountUser/properties/displayName"
+        avatar:
+          $ref: "#/components/schemas/AccountUser/properties/avatar"
+
+    AccountInteractionIdentity:
+      type: object
+      required:
+        - provider
+        - displayName
+        - avatar
+      properties:
+        provider:
+          $ref: "#/components/schemas/AccountIdentityProvider"
+        displayName:
+          description: Third-party display name, or `null` if unavailable.
+          type:
+            - string
+            - "null"
+        avatar:
+          description: Avatar preview, or `null` if unavailable.
+          oneOf:
+            - $ref: "#/components/schemas/AccountAvatarThumbnail"
+            - type: "null"
+
+    AccountAvatarThumbnail:
+      description: Size-limited thumbnail generated by XBuilder Account, not the provider's original URL.
+      type: string
+      format: uri
+      pattern: "^data:image/(png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$"
+
+    AccountInteractionBinding:
+      allOf:
+        - $ref: "#/components/schemas/AccountInteractionIdentity"
+        - type: object
+          required:
+            - boundAt
+          properties:
+            boundAt:
+              description: Time the third-party account was linked, unaffected by subsequent profile updates.
+              type: string
+              format: date-time
+
+    AccountLinkedIdentity:
+      type: object
+      allOf:
+        - $ref: "#/components/schemas/AccountInteractionBinding"
+      required:
+        - identityRef
+        - removable
+      properties:
+        identityRef:
+          description: Opaque reference to this link, valid only in the account session that retrieved it.
+          type: string
+          minLength: 1
+        removable:
+          description: |
+            Whether another linked third-party account would remain available for sign-in after unlinking this one. The
+            check covers all pages and does not count passwords.
+          type: boolean
+
+    AccountAuthenticationMethod:
+      description: |
+        How the selected provider authenticates the user:
+
+        - `redirect`: Open a provider other than WeChat in the current browser.
+        - `wechatWebsite`: Scan a QR code for WeChat website sign-in.
+        - `wechatServiceAccount`: Use service account authorization in WeChat's built-in browser.
+        - `wechatLogin`: Call `wx.login` in the main mini program.
+        - `assistedWeb`: Use the system browser to authenticate with a provider other than WeChat.
+        - `assistedWeChat`: Open the main mini program to authenticate with WeChat.
+      type: string
+      enum:
+        - redirect
+        - wechatWebsite
+        - wechatServiceAccount
+        - wechatLogin
+        - assistedWeb
+        - assistedWeChat
+
+    AccountAuthenticationPurpose:
+      description: |
+        Step that initiated authentication:
+
+        - `signIn`: Sign in during an `authorize` or `signIn` interaction.
+        - `addIdentity`: Verify the third-party account to link in an `addIdentity` interaction.
+        - `proveAccountControl`: Verify control of the XBuilder account before linking or unlinking.
+      type: string
+      enum:
+        - signIn
+        - addIdentity
+        - proveAccountControl
+
+    AccountAuthenticationAttempt:
+      description: State available to the assisting facade for a single authentication attempt.
+      type: object
+      required:
+        - sourceFacade
+        - interactionType
+        - purpose
+        - provider
+        - status
+        - expiresAt
+        - actions
+      allOf:
+        - if:
+            properties:
+              interactionType:
+                const: authorize
+          then:
+            required:
+              - app
+          else:
+            properties:
+              sourceFacade:
+                const: web
+              app: false
+        - if:
+            properties:
+              purpose:
+                const: signIn
+          then:
+            properties:
+              interactionType:
+                enum:
+                  - authorize
+                  - signIn
+        - if:
+            properties:
+              purpose:
+                const: addIdentity
+          then:
+            properties:
+              interactionType:
+                const: addIdentity
+        - if:
+            properties:
+              status:
+                not:
+                  const: pending
+          then:
+            properties:
+              actions:
+                maxItems: 0
+      properties:
+        sourceFacade:
+          description: Facade that initiated the attempt, not the one providing assistance.
+          type: string
+          enum:
+            - web
+            - wechat
+        interactionType:
+          description: Type of the initiating interaction.
+          allOf:
+            - $ref: "#/components/schemas/AccountInteraction/properties/type"
+        purpose:
+          $ref: "#/components/schemas/AccountAuthenticationPurpose"
+        provider:
+          $ref: "#/components/schemas/AccountIdentityProvider"
+        status:
+          description: |
+            Current status of the attempt:
+
+            - `pending`: Waiting for pairing or authentication.
+            - `processing`: Verification is in progress. Do not resubmit the credential.
+            - `completed`: Authentication succeeded. The user confirms the result in the initiating facade.
+            - `cancelled`: The user cancelled authentication.
+            - `failed`: Authentication failed.
+          type: string
+          enum:
+            - pending
+            - processing
+            - completed
+            - cancelled
+            - failed
+        expiresAt:
+          description: Same deadline as `attemptExpiresAt` in the initiating interaction.
+          type: string
+          format: date-time
+        actions:
+          description: Actions currently available to the assisting facade. Only pending attempts allow actions.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - confirm
+              - authenticate
+              - submitWeChatCode
+              - cancel
+        app:
+          $ref: "#/components/schemas/AccountInteraction/properties/app"
+        bindingExpiresAt:
+          description: Binding expiration time for a paired Account WeChat instance only.
+          type: string
+          format: date-time
+      examples:
+        - sourceFacade: wechat
+          interactionType: authorize
+          purpose: proveAccountControl
+          provider:
+            name: github
+            displayName: GitHub
+            enabled: true
+          status: pending
+          expiresAt: 2026-07-08T10:05:30Z
+          actions:
+            - confirm
+          app:
+            displayName: XAtom
 
     AccountApp:
       type: object
@@ -8371,9 +10310,73 @@ components:
                   - account:app:read
                   - account:user:read
 
+    AccountOAuthClientRegistration:
+      description: Constraints on OAuth client authentication, grant types, and redirect URIs.
+      type: object
+      if:
+        properties:
+          grantTypes:
+            contains:
+              const: client_credentials
+      then:
+        properties:
+          clientType:
+            const: confidential
+          applicationType: false
+          grantTypes:
+            maxItems: 1
+          redirectURIs:
+            maxItems: 0
+          redirectURIPatterns:
+            maxItems: 0
+          wechatMiniProgramAppID: false
+      else:
+        required:
+          - applicationType
+          - redirectURIs
+        properties:
+          grantTypes:
+            contains:
+              const: authorization_code
+          redirectURIs:
+            minItems: 1
+        oneOf:
+          - properties:
+              applicationType:
+                const: web
+              redirectURIs:
+                items:
+                  pattern: "^[Hh][Tt][Tt][Pp][Ss]?://"
+              wechatMiniProgramAppID: false
+          - properties:
+              clientType:
+                const: public
+              applicationType:
+                const: native
+              redirectURIs:
+                items:
+                  pattern: '^(?:[Hh][Tt][Tt][Pp][Ss]?://|[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+:/(?!/))'
+              redirectURIPatterns:
+                maxItems: 0
+              wechatMiniProgramAppID: false
+          - required:
+              - wechatMiniProgramAppID
+            properties:
+              clientType:
+                const: confidential
+              applicationType:
+                const: wechatMiniProgram
+              redirectURIs:
+                items:
+                  pattern: "^[Hh][Tt][Tt][Pp][Ss]://"
+              redirectURIPatterns:
+                maxItems: 0
+
     AccountOAuthClient:
       type: object
       description: OAuth client configuration owned by an account app.
+      allOf:
+        - $ref: "#/components/schemas/AccountOAuthClientRegistration"
       required:
         - id
         - createdAt
@@ -8413,6 +10416,18 @@ components:
             - confidential
           examples:
             - public
+        applicationType:
+          description: |
+            Application type, fixed at registration for user authorization and omitted for app-only clients:
+
+            - `web`: Public or confidential client using Account Web.
+            - `native`: Public client using Account Web in an external user agent.
+            - `wechatMiniProgram`: Confidential client using Account WeChat.
+          type: string
+          enum:
+            - web
+            - native
+            - wechatMiniProgram
         status:
           description: Client status.
           type: string
@@ -8437,21 +10452,25 @@ components:
               - refresh_token
         redirectURIs:
           description: |
-            Allowed redirect URIs.
+            Each registered redirect URI must be a full URI without user information, wildcards, fragments, or query
+            parameters named `code`, `error`, or `state`. The allowed schemes depend on `applicationType`:
 
-            The server must require exact redirect URI matching. Production web redirect URIs must use `https`.
-
-            Native app and loopback exceptions must be explicitly registered and validated by client type.
+            - `web`: Use HTTPS. For local development, HTTP is allowed with `localhost` or a loopback IP address.
+            - `native`: Prefer app-claimed HTTPS URIs. HTTP loopback IP URIs and private-use schemes based on reversed
+              domain names are also allowed. Use a single slash after a private-use scheme, as in
+              `com.example.app:/callback`.
+            - `wechatMiniProgram`: Use HTTPS only.
           type: array
           items:
             type: string
             format: uri
+            pattern: "^[^*#]+$"
           uniqueItems: true
           examples:
             - - https://app.example.com/oauth/callback
         redirectURIPatterns:
           description: |
-            Read-only redirect URI patterns for HTTPS preview environments.
+            Read-only redirect URI patterns for HTTPS preview environments of `web` clients.
 
             At most one wildcard in the leftmost subdomain label matches a nonempty fragment within that label.
             Hostnames are case-insensitive. Scheme, port, encoded path, and query must match exactly. Userinfo,
@@ -8462,6 +10481,33 @@ components:
             type: string
           examples:
             - - https://app-*.example.com/oauth/callback
+        wechatMiniProgramAppID:
+          description: |
+            AppID of the mini program that initiates authorization and receives the callback. For an embedded page,
+            use the host's AppID. Required for `wechatMiniProgram` clients and forbidden for all others. It cannot
+            change after registration.
+          type: string
+          pattern: "^wx[0-9a-f]{16}$"
+          examples:
+            - wx1234567890abcdef
+      examples:
+        - id: "1"
+          createdAt: 2026-07-08T09:00:00Z
+          updatedAt: 2026-07-08T09:00:00Z
+          appID: "1"
+          clientID: zl5FoWK_Daqkhgu6BfuDCw
+          name: wechat
+          clientType: confidential
+          applicationType: wechatMiniProgram
+          status: active
+          grantTypes:
+            - authorization_code
+            - refresh_token
+          redirectURIs:
+            - https://app.example.com/mini-program/callback
+            - https://app.example.com/account/callback
+          redirectURIPatterns: []
+          wechatMiniProgramAppID: wx1234567890abcdef
 
     AccountOAuthClientSecret:
       type: object
@@ -8702,12 +10748,32 @@ components:
         - account:user:read account:user:write
         - account:app:read account:user:read
 
+    DelegatedOAuthScope:
+      description: Permissions requested on behalf of a user, each at most once.
+      type: string
+      enum:
+        - account:user:read
+        - account:user:write
+        - account:user:read account:user:write
+        - account:user:write account:user:read
+
+    OAuthUILocales:
+      description: Space-separated BCP 47 language tags in order of preference.
+      type: string
+      minLength: 1
+      maxLength: 256
+      pattern: "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*(?: [A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)*$"
+      examples:
+        - zh-CN zh en
+
     OAuthPKCECodeChallenge:
       description: PKCE code challenge.
       type: string
       minLength: 43
       maxLength: 128
       pattern: "^[A-Za-z0-9._~-]{43,128}$"
+      examples:
+        - E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 
     OAuthPKCECodeVerifier:
       description: PKCE code verifier.
@@ -8732,7 +10798,7 @@ components:
           format: uri
           minLength: 1
           examples:
-            - urn:ietf:params:oauth:request_uri:6esc_11ACC5bwc014ltc14eY22c
+            - urn:ietf:params:oauth:request_uri:VGovOC8lPRHbRa4CfGA6ai9JDg66c87RnZsqgOwd86s
         expires_in:
           description: Lifetime of the pushed authorization request in seconds.
           type: integer
@@ -8983,6 +11049,143 @@ components:
           description: URI identifying a human-readable web page with information about the error.
           type: string
           format: uri-reference
+
+    SignInRequestID:
+      description: Opaque sign-in request ID. Access also requires the original product instance binding.
+      type: string
+      pattern: "^[A-Za-z0-9_-]{43}$"
+      examples:
+        - lYHDpKNaU567E2i5ZpoG4DzP_t8hUYhGnEPACx2nYAc
+
+    SignInProgress:
+      oneOf:
+        - title: In progress
+          type: object
+          additionalProperties: false
+          required:
+            - status
+          properties:
+            status:
+              description: |
+                Current status of the sign-in request:
+
+                - `pending`: The request can accept a callback.
+                - `exchanging`: The backend is exchanging the authorization code.
+              type: string
+              enum:
+                - pending
+                - exchanging
+        - $ref: "#/components/schemas/SignInResult"
+      examples:
+        - status: pending
+
+    SignInResult:
+      title: Final result
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      if:
+        properties:
+          status:
+            const: completed
+      then:
+        required:
+          - tokens
+      else:
+        properties:
+          tokens: false
+      properties:
+        status:
+          description: |
+            Final status of the sign-in request:
+
+            - `completed`: The tokens are available until the temporary result expires.
+            - `cancelled`: The authorization response contained `access_denied`.
+            - `failed`: Another OAuth error occurred, or the code exchange failed or timed out. Start a new sign-in.
+          type: string
+          enum:
+            - completed
+            - cancelled
+            - failed
+        tokens:
+          description: Returned only for a completed request. The result expires no later than the access token.
+          allOf:
+            - $ref: "#/components/schemas/SignInTokens"
+      examples:
+        - status: completed
+          tokens:
+            clientID: zl5FoWK_Daqkhgu6BfuDCw
+            accessToken: example-access-token
+            accessTokenExpiresAt: 2026-07-08T10:07:00Z
+            refreshToken: example-refresh-token
+            tokenProof: example-token-proof
+
+    SignInTokens:
+      type: object
+      required:
+        - clientID
+        - accessToken
+        - accessTokenExpiresAt
+        - tokenProof
+      properties:
+        clientID:
+          description: ID of the OAuth client that obtained the tokens.
+          allOf:
+            - $ref: "#/components/schemas/OAuthClientID"
+        accessToken:
+          description: Delegated user access token.
+          type: string
+          minLength: 1
+        accessTokenExpiresAt:
+          description: Absolute expiration time of the access token. Reading the result does not extend it.
+          type: string
+          format: date-time
+        refreshToken:
+          description: Refresh token, if issued.
+          type: string
+          minLength: 1
+        tokenProof:
+          description: |
+            Opaque proof that binds the tokens to the original sign-in request, product instance, and OAuth client.
+            Store and replace it with the tokens. It is not an account credential.
+          type: string
+          minLength: 1
+      examples:
+        - clientID: zl5FoWK_Daqkhgu6BfuDCw
+          accessToken: rotated-access-token
+          accessTokenExpiresAt: 2026-07-08T10:11:00Z
+          refreshToken: rotated-refresh-token
+          tokenProof: rotated-token-proof
+
+    SignInTokenRequest:
+      description: Submit the latest tokens and proof together with the original request and client IDs.
+      type: object
+      additionalProperties: false
+      required:
+        - requestID
+        - clientID
+        - accessToken
+        - tokenProof
+      properties:
+        requestID:
+          $ref: "#/components/schemas/SignInRequestID"
+        clientID:
+          $ref: "#/components/schemas/OAuthClientID"
+        accessToken:
+          $ref: "#/components/schemas/SignInTokens/properties/accessToken"
+        refreshToken:
+          description: Required for refresh. Include it when revoking tokens if it was issued.
+          allOf:
+            - $ref: "#/components/schemas/SignInTokens/properties/refreshToken"
+        tokenProof:
+          $ref: "#/components/schemas/SignInTokens/properties/tokenProof"
+      examples:
+        - requestID: lYHDpKNaU567E2i5ZpoG4DzP_t8hUYhGnEPACx2nYAc
+          clientID: zl5FoWK_Daqkhgu6BfuDCw
+          accessToken: example-access-token
+          refreshToken: example-refresh-token
+          tokenProof: example-token-proof
 
     User:
       description: User account information.
@@ -11190,3 +13393,22 @@ components:
         default: 20
         examples:
           - 20
+
+    AccountAuthenticationReference:
+      name: reference
+      description: Opaque reference from the assistance URL, not an interaction handle.
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9_-]{43}$"
+        examples:
+          - GF93KaNSY0bsAH9egRzSgOBZhVv4YBtabGwuW4n4AYA
+
+    SignInRequestID:
+      name: requestID
+      description: Sign-in request ID returned by `POST /sign-in/requests`.
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/SignInRequestID"
