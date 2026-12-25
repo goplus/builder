@@ -51,7 +51,7 @@ const allProviders = ['wechat', 'qq', 'github', 'google', 'apple', 'x'] as const
       class="shrink-0 px-4!"
       @click="$emit('password')"
     >
-      {{ verify ? '使用密码验证' : '使用密码登录' }}
+      {{ verify ? '使用账号密码验证' : '使用账号密码登录' }}
     </UIFullWidthButton>
   </div>
 </template>

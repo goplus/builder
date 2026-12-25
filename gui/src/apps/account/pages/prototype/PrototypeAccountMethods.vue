@@ -15,6 +15,7 @@ const props = defineProps<{
   mode: AccountMethodsMode
   account: DemoAccount
   removeProvider: ProviderName
+  providers: readonly ProviderName[]
 }>()
 const emit = defineEmits<{
   back: []
@@ -105,7 +106,7 @@ const methodToRemove = computed(() => props.account.methods.find((method) => met
         :initial="account.initial"
         :tone="account.tone"
       />
-      <PrototypeMethods :allow-password="false" @select="emit('select', $event)" />
+      <PrototypeMethods :providers="providers" :allow-password="false" @select="emit('select', $event)" />
     </template>
     <UIConfirmDialog
       v-if="mode === 'remove' && methodToRemove != null"

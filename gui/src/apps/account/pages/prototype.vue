@@ -36,6 +36,8 @@ const {
   screen,
   product,
   productName,
+  region,
+  availableProviders,
   accounts,
   currentAccount,
   account,
@@ -84,6 +86,7 @@ const {
   confirmLink,
   startProduct,
   setCurrentAccount,
+  setRegion,
   setGrant,
   resetDemo
 } = usePrototype()
@@ -120,6 +123,13 @@ const {
               }}</UISelectOption>
             </UISelect>
           </label>
+          <div class="flex flex-col gap-1">
+            <span class="text-hint-1">登录区域</span>
+            <UIButtonGroup type="text" variant="secondary" :value="region" @update:value="setRegion">
+              <UIButtonGroupItem value="domestic">国内</UIButtonGroupItem>
+              <UIButtonGroupItem value="overseas">海外</UIButtonGroupItem>
+            </UIButtonGroup>
+          </div>
           <div class="flex flex-col gap-1">
             <span class="text-hint-1">发起登录的产品</span>
             <UIButtonGroup
@@ -224,6 +234,7 @@ const {
         :mode="accountMethodsMode"
         :account="account"
         :remove-provider="removalProvider"
+        :providers="availableProviders"
         @back="goBack"
         @sign-out="signOut"
         @add="openAddMethod"
@@ -237,13 +248,17 @@ const {
           <UIFullWidthButton primary @click="authorize">继续使用当前账号</UIFullWidthButton>
           <UIFullWidthButton @click="chooseOtherAccount">切换其他账号登录</UIFullWidthButton>
         </div>
-        <PrototypePassword v-else-if="passwordMode" title="使用密码登录" @submit="submitPassword" />
+        <PrototypePassword v-else-if="passwordMode" title="使用账号密码登录" @submit="submitPassword" />
         <template v-else>
           <div v-if="screen === 'accountLogin'" class="mb-5 shrink-0">
             <h2 class="m-0 text-2xl font-semibold text-title">登录其他账号</h2>
             <p class="m-0 mt-2 text-sm text-hint-1">使用 XBuilder 账号继续前往 {{ productName }}。</p>
           </div>
-          <PrototypeMethods @select="startProviderVerification" @password="openPassword" />
+          <PrototypeMethods
+            :providers="availableProviders"
+            @select="startProviderVerification"
+            @password="openPassword"
+          />
         </template>
       </template>
 
@@ -299,7 +314,7 @@ const {
           />
           <PrototypeMethods
             verify
-            :providers="screen === 'removeVerify' ? removableProviders : null"
+            :providers="screen === 'removeVerify' ? removableProviders : availableProviders"
             @select="startProviderVerification"
             @password="openPassword"
           />

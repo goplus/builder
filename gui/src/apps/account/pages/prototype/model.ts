@@ -3,6 +3,7 @@ import type { ProviderName } from './PrototypeMethods.vue'
 
 export type AccountId = 'jia' | 'alex' | 'rowan'
 export type ProductId = 'xbuilder' | 'xatom'
+export type LoginRegion = 'domestic' | 'overseas'
 export type AuthenticationResult = AccountId | 'unbound'
 
 export type LoginMethod = {
@@ -21,6 +22,11 @@ export type DemoAccount = {
 }
 
 export const productNames: Record<ProductId, string> = { xbuilder: 'XBuilder', xatom: 'XAtom' }
+
+export const providersByRegion: Record<LoginRegion, readonly ProviderName[]> = {
+  domestic: ['wechat', 'qq'],
+  overseas: ['github', 'google', 'apple', 'x']
+}
 
 export const providerDetails: Record<ProviderName, { label: string; initial: string; tone: IdentityTone }> = {
   wechat: { label: '微信', initial: '林', tone: 'yellow' },

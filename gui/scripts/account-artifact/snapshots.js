@@ -64,7 +64,7 @@ export async function captureSnapshots() {
     findText(host, 'button', 'Demo 设置').click()
     await flush()
     if (variant === 'password') {
-      findText(host, 'button', scene === 'verify' ? '使用密码验证' : '使用密码登录').click()
+      findText(host, 'button', scene === 'verify' ? '使用账号密码验证' : '使用账号密码登录').click()
       await flush()
     }
     if (variant === 'waiting') {

@@ -9,8 +9,10 @@ import {
   createDemoAccounts,
   productNames,
   providerDetails,
+  providersByRegion,
   type AccountId,
   type AuthenticationResult,
+  type LoginRegion,
   type ProductId
 } from './model'
 
@@ -63,12 +65,14 @@ export function usePrototype() {
   ]
   const screen = ref<Screen>('login')
   const product = ref<ProductId>('xbuilder')
+  const region = ref<LoginRegion>('domestic')
+  const availableProviders = computed(() => providersByRegion[region.value])
   const accounts = ref(createDemoAccounts())
   const currentAccount = ref<AccountId | null>(null)
   const productSessions = ref<Record<ProductId, AccountId | null>>({ xbuilder: null, xatom: null })
   const grants = ref(readGrants())
   const authenticationResult = ref<AuthenticationResult>('jia')
-  const pendingProvider = ref<ProviderName>('github')
+  const pendingProvider = ref<ProviderName>('wechat')
   const passwordMode = ref(false)
   const settingsVisible = ref(false)
   const avatarChoice = ref<string | null>('provider')
@@ -125,7 +129,7 @@ export function usePrototype() {
     if (screen.value === 'switchAccount') return '改用其他登录方式'
     const previous = previousNavigation.value
     if (previous.passwordMode)
-      return previous.screen === 'login' || previous.screen === 'accountLogin' ? '返回密码登录' : '返回密码验证'
+      return previous.screen === 'login' || previous.screen === 'accountLogin' ? '返回账号密码登录' : '返回账号密码验证'
     return `返回${backDestinations[previous.screen]}`
   })
   const accountMethodsMode = computed<AccountMethodsMode | null>(() => {
@@ -134,7 +138,9 @@ export function usePrototype() {
     if (screen.value === 'removeMethod') return 'remove'
     return null
   })
-  const removableProviders = computed(() => account.value.methods.map((method) => method.provider))
+  const removableProviders = computed(() =>
+    availableProviders.value.filter((provider) => account.value.methods.some((method) => method.provider === provider))
+  )
 
   watch(
     grants,
@@ -466,6 +472,13 @@ export function usePrototype() {
     notice.value = null
   }
 
+  function setRegion(value: string | null) {
+    region.value = value === 'overseas' ? 'overseas' : 'domestic'
+    if (screen.value === 'waiting') goBack()
+    providerDialogVisible.value = false
+    settingsVisible.value = false
+  }
+
   function setGrant(allowed: boolean) {
     if (currentAccount.value == null) return
     grants.value[currentAccount.value] = allowed ? ['xatom'] : []
@@ -477,7 +490,8 @@ export function usePrototype() {
     productSessions.value = { xbuilder: null, xatom: null }
     grants.value = { jia: [], alex: [], rowan: [] }
     authenticationResult.value = 'jia'
-    pendingProvider.value = 'github'
+    region.value = 'domestic'
+    pendingProvider.value = 'wechat'
     avatarChoice.value = 'provider'
     creationForm.value.username = 'rowan'
     creationForm.value.displayName = 'Rowan'
@@ -489,6 +503,8 @@ export function usePrototype() {
     screen,
     product,
     productName,
+    region,
+    availableProviders,
     accounts,
     currentAccount,
     account,
@@ -537,6 +553,7 @@ export function usePrototype() {
     confirmLink,
     startProduct,
     setCurrentAccount,
+    setRegion,
     setGrant,
     resetDemo
   }

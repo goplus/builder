@@ -35,6 +35,10 @@ async function xatom(wrapper: VueWrapper) {
   await click(wrapper, 'Demo 设置')
   await click(wrapper, 'XAtom')
 }
+async function setRegion(wrapper: VueWrapper, region = '海外') {
+  await click(wrapper, 'Demo 设置')
+  await click(wrapper, region)
+}
 async function setAccount(wrapper: VueWrapper, account: string) {
   await click(wrapper, 'Demo 设置')
   await wrapper.findAll('select')[1].setValue(account)
@@ -64,34 +68,58 @@ async function loginJia(wrapper: VueWrapper) {
   await result(wrapper)
 }
 async function switchTo(wrapper: VueWrapper, name: string) {
+  await setRegion(wrapper)
   await click(wrapper, '切换其他账号登录')
   await click(wrapper, '使用 Google 登录')
   await result(wrapper, name)
 }
 
 describe('product login and account window', () => {
-  it('keeps all provider buttons on the product home and opens password entry in the account window', async () => {
+  it('switches provider regions across product and account login without losing the selected region', async () => {
     const w = await mountDemo()
-    expect(w.findAll('.sign-in-methods-list button').map((b) => b.text())).toEqual([
-      '使用微信登录',
-      '使用 QQ 登录',
+    await setRegion(w)
+    expect(w.findAll('.sign-in-methods-list button').map((button) => button.text())).toEqual([
       '使用 GitHub 登录',
       '使用 Google 登录',
       '通过 Apple 登录',
       '使用 X 登录',
-      '使用密码登录'
+      '使用账号密码登录'
+    ])
+    await click(w, '使用账号密码登录')
+    await click(w, '返回登录首页')
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(5)
+    await setAccount(w, 'jia')
+    await click(w, '切换其他账号登录')
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(5)
+    await setRegion(w, '国内')
+    expect(w.get('.account-form').text()).toContain('登录其他账号')
+    expect(w.findAll('.sign-in-methods-list button').map((button) => button.text())).toEqual([
+      '使用微信登录',
+      '使用 QQ 登录',
+      '使用账号密码登录'
+    ])
+    await click(w, '返回登录首页')
+    expect(w.get('.account-form').text()).toContain('Jia Lin')
+  })
+  it('defaults to domestic providers and opens account password entry in the account window', async () => {
+    const w = await mountDemo()
+    expect(w.findAll('.sign-in-methods-list button').map((b) => b.text())).toEqual([
+      '使用微信登录',
+      '使用 QQ 登录',
+      '使用账号密码登录'
     ])
     expect(w.get('.account-layout h1').text()).toBe('登录')
-    await click(w, '使用密码登录')
+    await click(w, '使用账号密码登录')
     expect(w.get('.account-window h1').text()).toBe('XBuilder 账号')
     expect(w.find('.illustration').exists()).toBe(false)
     await click(w, '返回登录首页')
-    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(7)
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(3)
   })
   it.each(['使用微信登录', '使用 QQ 登录', '使用 GitHub 登录', '使用 Google 登录', '通过 Apple 登录', '使用 X 登录'])(
     '%s bypasses consent for XBuilder',
     async (button) => {
       const w = await mountDemo()
+      if (!['使用微信登录', '使用 QQ 登录'].includes(button)) await setRegion(w)
       await click(w, button)
       await result(w)
       destination(w, 'XBuilder')
@@ -100,6 +128,7 @@ describe('product login and account window', () => {
   it('preserves binding context through provider cancellation and waiting', async () => {
     const w = await mountDemo()
     await preview(w, 'verify')
+    await setRegion(w)
     await click(w, '使用 Google 登录')
     await click(w, '取消本次验证')
     expect(w.get('.account-form').text()).toContain('返回验证已有账号')
@@ -175,15 +204,16 @@ describe('one-time product authorization and account switching', () => {
       const w = await mountDemo()
       if (product === 'XAtom') await xatom(w)
       if (flow === 'password') {
-        await click(w, '使用密码登录')
+        await click(w, '使用账号密码登录')
         await password(w, 'qq-04a48db3648af7a1')
       } else {
+        await setRegion(w)
         await click(w, '使用 Google 登录')
         await result(w, '未绑定的身份')
         if (flow === 'create') await click(w, '创建新账号')
         else {
           await click(w, '绑定到已有账号')
-          await click(w, '使用微信验证')
+          await click(w, '使用 GitHub 验证')
           await result(w)
           await click(w, '绑定并登录')
         }
@@ -196,13 +226,33 @@ describe('one-time product authorization and account switching', () => {
 })
 
 describe('login method management', () => {
+  it('filters verification by region while retaining the full linked account list and password fallback', async () => {
+    const w = await mountDemo()
+    await preview(w, 'methods')
+    expect(w.findAll('.login-methods-list > div')).toHaveLength(3)
+    await click(w, '移除')
+    await setRegion(w)
+    expect(w.findAll('.sign-in-methods-list button').map((button) => button.text())).toEqual([
+      '使用 GitHub 验证',
+      '使用账号密码验证'
+    ])
+    await click(w, '取消移除')
+    expect(w.findAll('.login-methods-list > div')).toHaveLength(3)
+    await setAccount(w, 'alex')
+    await setRegion(w, '国内')
+    await click(w, '移除')
+    expect(w.findAll('.sign-in-methods-list button').map((button) => button.text())).toEqual(['使用账号密码验证'])
+    await click(w, '使用账号密码验证')
+    await password(w, 'alex_c')
+    expect(w.get('[role="dialog"]').text()).toContain('移除登录方式')
+  })
   it('requires matching proof before removal and consumes the proof when cancelled', async () => {
     const w = await mountDemo()
     await preview(w, 'methods')
     await click(w, '移除')
     expect(w.get('.account-form').text()).toContain('移除前验证身份')
     expect(w.find('[role="dialog"]').exists()).toBe(false)
-    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(4)
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(3)
     for (const name of ['Alex Chen', '未绑定的身份']) {
       await click(w, '使用微信验证')
       await result(w, name)
@@ -226,7 +276,7 @@ describe('login method management', () => {
     const w = await mountDemo()
     await preview(w, 'methods')
     await click(w, '移除')
-    await click(w, '使用密码验证')
+    await click(w, '使用账号密码验证')
     await password(w, 'alex_c')
     expect(w.get('[role="alert"]').text()).toContain('请验证当前 XBuilder 账号')
     await password(w, 'qq-04a48db3648af7a1')
@@ -246,7 +296,8 @@ describe('login method management', () => {
     const w = await mountDemo()
     await preview(w, 'methods')
     await click(w, '添加登录方式')
-    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(6)
+    await setRegion(w)
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(4)
     await click(w, '使用 Google 登录')
     await result(w, 'Alex Chen')
     expect(w.get('[role="alert"]').text()).toContain('已绑定到其他')
@@ -270,6 +321,6 @@ describe('login method management', () => {
     expect(w.get('.account-layout h1').text()).toBe('登录')
     await preview(w, 'methods')
     await click(w, '退出登录')
-    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(7)
+    expect(w.findAll('.sign-in-methods-list button')).toHaveLength(3)
   })
 })
