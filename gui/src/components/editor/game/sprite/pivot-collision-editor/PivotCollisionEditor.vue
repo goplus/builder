@@ -28,7 +28,7 @@ import { isDeveloperMode } from '@/utils/developer-mode'
 import type { Sprite } from '@/models/game/sprite'
 import type { Pivot as CostumePivot } from '@/models/game/costume'
 import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 import type { CustomTransformer, CustomTransformerConfig } from '../../common/viewer/custom-transformer'
 import { getPivotMarkerConfigs } from '../../common/pivot-marker'
 import {
@@ -49,7 +49,7 @@ const emits = defineEmits<{
   updateSuccess: []
 }>()
 
-const editorCtx = useEditorCtx()
+const { history } = useEditorState()
 
 const i18n = useI18n()
 const wrapper = ref<HTMLDivElement | null>(null)
@@ -330,7 +330,7 @@ function handleColliderTransformEnd(e: KonvaEventObject<unknown>) {
 }
 
 async function save() {
-  await editorCtx.state.history.doAction(
+  await history.doAction(
     {
       name: props.collisionEditingEnabled
         ? { en: 'Update sprite pivot and collision', zh: '更新精灵参考点和碰撞体' }

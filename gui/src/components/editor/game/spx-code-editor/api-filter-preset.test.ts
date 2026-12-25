@@ -16,9 +16,9 @@ import { SpxCodeEditorProject } from './spx-project'
 import { stepTo0, stepTo1, stepTo2, stepTo3, turn0 } from './document-base'
 import CodeEditorInitializer from './CodeEditorInitializer.vue'
 
-const editorContext = vi.hoisted(() => ({ state: null as unknown }))
+const mocks = vi.hoisted(() => ({ editorState: null as unknown }))
 
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx: () => editorContext }))
+vi.mock('../GameEditorStateProvider.vue', () => ({ useGameEditorState: () => mocks.editorState }))
 vi.mock('./resource', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./resource')>()),
   useResourceSelectorHelpers: () => ({}),
@@ -51,7 +51,7 @@ describe('editor API filter preset resolution', () => {
     const history = new History(project)
     const runtime = new Runtime(project)
     const state = shallowReactive({ project, history, runtime, apiWhitelist: apis })
-    editorContext.state = state
+    mocks.editorState = state
     const documentBase = new DocumentBase(documentations)
     const codeEditor = new CodeEditor({
       project: new SpxCodeEditorProject(project, history),

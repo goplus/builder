@@ -15,6 +15,7 @@ const props = defineProps<{
   // `canvas.width * (1 - drawPaddingRight)`.
   // Then there will be a straight line to the right edge of the canvas.
   drawPaddingRight?: number
+  color?: string
 }>()
 
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -79,7 +80,7 @@ const drawSmoothCurve = (ctx: CanvasRenderingContext2D, points: number[], flip =
   ctx.lineTo(ctx.canvas.width, halfHeight)
 
   ctx.closePath()
-  ctx.fillStyle = uiVariables.color.grey[500]
+  ctx.fillStyle = props.color ?? uiVariables.color.grey[500]
   ctx.fill()
 }
 

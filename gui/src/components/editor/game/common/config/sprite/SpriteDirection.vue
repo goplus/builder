@@ -3,25 +3,24 @@ import { ref } from 'vue'
 
 import { type GameProject } from '@/models/game/project'
 import { headingToLeftRight, LeftRight, leftRightToHeading, RotationStyle, type Sprite } from '@/models/game/sprite'
+import { UIButtonGroup, UIButtonGroupItem, UIDropdown, UIIcon, UINumberInput, UITooltip } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+import AnglePicker from '@/components/editor/game/common/AnglePicker.vue'
 
 import { wrapUpdateHandler } from '../utils'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-
-import AnglePicker from '@/components/editor/game/common/AnglePicker.vue'
-import { UIButtonGroup, UIButtonGroupItem, UIDropdown, UIIcon, UINumberInput, UITooltip } from '@/components/ui'
 
 const props = defineProps<{
   sprite: Sprite
   project: GameProject
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useEditorState()
 
 const rotateDropdownVisible = ref(false)
 
 const spriteContext = () => ({
   sprite: props.sprite,
-  history: editorCtx.state.history
+  history: editorState.history
 })
 
 const rotationStyleTips = {

@@ -10,7 +10,7 @@ import {
   UITextInput,
   UIIcon,
   UIPagination,
-  UISearchableModal,
+  UISearchableDialog,
   useModal,
   useConfirmDialog,
   useMessage
@@ -150,7 +150,7 @@ const handleRemove = useMessageHandle(
 </script>
 
 <template>
-  <UISearchableModal
+  <UISearchableDialog
     :radar="{ name: 'asset-library-management-modal', desc: 'Modal for managing assets in the library' }"
     style="width: 1076px"
     :visible="props.visible"
@@ -199,5 +199,5 @@ const handleRemove = useMessageHandle(
       </ListResultWrapper>
       <UIPagination v-show="pageTotal > 1" v-model:current="page" class="mt-9 justify-center" :total="pageTotal" />
     </main>
-  </UISearchableModal>
+  </UISearchableDialog>
 </template>

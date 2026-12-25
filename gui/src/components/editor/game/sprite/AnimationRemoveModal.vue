@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'animation-remove-modal', desc: 'Modal for removing animations' }"
     style="width: 560px"
     :title="$t({ en: 'Remove animation', zh: '删除动画' })"
@@ -40,34 +40,32 @@
         {{ $t({ en: 'Confirm', zh: '确认' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 <script setup lang="ts">
-import { UIButton, UICheckbox, UIFormModal } from '@/components/ui'
-import type { Animation } from '@/models/game/animation'
-import type { GameProject } from '@/models/game/project'
-import { useEditorCtx } from '../EditorContextProvider.vue'
-
 import { ref } from 'vue'
+
+import type { Animation } from '@/models/game/animation'
+import { UIButton, UICheckbox, UIFormDialog } from '@/components/ui'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   visible: boolean
   animation: Animation
-  project: GameProject
 }>()
 const emit = defineEmits<{
   cancelled: []
   resolved: []
 }>()
 
-const editorCtx = useEditorCtx()
+const { history } = useEditorState()
 
 const preserveCostumes = ref(false)
 
 const handleConfirm = async () => {
   const sprite = props.animation.sprite
   if (sprite == null) throw new Error('sprite not found')
-  await editorCtx.state.history.doAction(
+  await history.doAction(
     {
       name: {
         en: `Remove animation ${props.animation.name}`,

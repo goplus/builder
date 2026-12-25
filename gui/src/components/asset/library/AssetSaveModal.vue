@@ -5,7 +5,7 @@ import {
   UIFormItem,
   UITextInput,
   UIButton,
-  UIFormModal,
+  UIFormDialog,
   UIRadio,
   UIRadioGroup,
   UILoading,
@@ -164,7 +164,7 @@ async function addAssetWithPartialData({
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'asset-save-modal', desc: 'Modal for saving assets to the asset library' }"
     :title="$t({ en: 'Save to asset library', zh: '保存到素材库' })"
     :visible="visible"
@@ -225,5 +225,5 @@ async function addAssetWithPartialData({
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

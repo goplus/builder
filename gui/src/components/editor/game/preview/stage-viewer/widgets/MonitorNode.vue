@@ -22,15 +22,15 @@ import type { TextConfig, Text } from 'konva/lib/shapes/Text'
 import type { RectConfig } from 'konva/lib/shapes/Rect'
 import type { Group, GroupConfig } from 'konva/lib/Group'
 import type { ShapeConfig } from 'konva/lib/Shape'
-import type { Size } from '@/models/common'
+import type { KonvaEventObject } from 'konva/lib/Node'
+import type Konva from 'konva'
 import { round } from '@/utils/utils'
+import type { Size } from '@/models/common'
 import { useUIVariables } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
 import type { WidgetLocalConfig } from '@/components/editor/game/common/viewer/quick-config/utils'
 import type { TransformOp } from '@/components/editor/game/common/viewer/custom-transformer'
-import type { KonvaEventObject } from 'konva/lib/Node'
-import type Konva from 'konva'
 
 type ConfigGetter = {
   get x(): number
@@ -49,7 +49,7 @@ const emits = defineEmits<{
 }>()
 
 const uiVariables = useUIVariables()
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const nodeId = computed(() => getNodeId(props.localConfig))
 const groupNodeRef = ref<KonvaNodeInstance<Group>>()
@@ -98,7 +98,7 @@ onMounted(() => {
   // Konva warning: Node has no parent. zIndex parameter is ignored.
   // Konva warning: Unexpected value 2 for zIndex property. zIndex is just index of a node in children of its parent. Expected value is from 0 to 1.
   // ```
-  const zIndex = editorCtx.project.stage.widgetsZorder.indexOf(props.localConfig.id)
+  const zIndex = editorState.project.stage.widgetsZorder.indexOf(props.localConfig.id)
   if (zIndex >= 0) {
     labelTextRef.value!.getNode().zIndex(zIndex)
   }
@@ -259,6 +259,6 @@ function toSize(node: Konva.Node) {
 }
 
 function handleClick() {
-  editorCtx.state.selectWidget(props.localConfig.id)
+  editorState.selectWidget(props.localConfig.id)
 }
 </script>

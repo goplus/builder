@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { File } from '@/models/common/file'
 import { UIBlockItem, UIImg } from '@/components/ui'
-import { useImageSelectorCompact, useImageSelectorDisabled } from '../common/ImageSelector.vue'
+import { useGenResultSelectorCompact, useGenResultSelectorDisabled } from '../common/GenResultSelector.vue'
 import GenLoading from '../common/GenLoading.vue'
 
 const props = withDefaults(
@@ -19,8 +19,8 @@ const props = withDefaults(
   }
 )
 
-const disabled = useImageSelectorDisabled()
-const compact = useImageSelectorCompact()
+const disabled = useGenResultSelectorDisabled()
+const compact = useGenResultSelectorCompact()
 const [url, fileLoading] = useRenderableImageUrl(() => props.file)
 const loading = computed(() => props.loading || fileLoading.value)
 </script>
@@ -36,11 +36,7 @@ const loading = computed(() => props.loading || fileLoading.value)
     :interactive="!disabled && !loading"
     :active="active"
   >
-    <GenLoading
-      v-if="loading"
-      :animation-style="compact ? 'width: 40px; height: 40px;' : 'width: 60px; height: 60px;'"
-      cover
-    />
+    <GenLoading v-if="loading" compact cover />
     <UIImg v-else :class="compact ? 'h-10 w-10' : 'h-25 w-25'" :src="url" :alt="file?.name" />
   </UIBlockItem>
 </template>

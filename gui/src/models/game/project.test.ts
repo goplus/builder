@@ -47,6 +47,22 @@ function makeProject(screenshotTaker: ScreenshotTaker | null = async () => mockF
 }
 
 describe('Project', () => {
+  it('keeps the existing metadata when loading project files fails', async () => {
+    const project = new GameProject()
+    project.setDisplayName('Original')
+    try {
+      await expect(
+        project.load({
+          metadata: { displayName: 'Imported' },
+          files: { [projectConfigFilePath]: fromText(projectConfigFilePath, 'invalid JSON') }
+        })
+      ).rejects.toThrow()
+      expect(project.displayName).toBe('Original')
+    } finally {
+      project.dispose()
+    }
+  })
+
   it.each(['png', 'svg'])('preserves empty image names across cloud save and reload (%s)', async (ext) => {
     cloudHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
     const project = new GameProject()
@@ -598,11 +614,11 @@ describe('Project', () => {
     expect(project.spriteGens.map((g) => g.name)).toEqual(['Hero'])
     expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])
 
-    // Atomic adoption: finish + addSprite + removeSpriteGen in one action
+    // Atomic adoption: finish + removeSpriteGen + addSprite in one action
     await history.doAction({ name: { en: 'Add sprite', zh: '添加精灵' } }, async () => {
       const sprite = await spriteGen.finish()
-      project.addSprite(sprite)
       project.removeSpriteGen(spriteGen.id)
+      project.addSprite(sprite)
     })
     expect(project.sprites.length).toBe(initialSpriteCount + 1)
     expect(project.sprites.at(-1)?.name).toBe('Hero')

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vitest } from 'vitest'
 import { ProgressCollector, ProgressReporter } from './progress'
-import { timeout } from './utils'
 
 describe('ProgressReporter', () => {
   it('should report progress well', () => {
@@ -62,6 +61,9 @@ describe('ProgressReporter', () => {
   })
 
   describe('startAutoReport', () => {
+    beforeEach(() => vitest.useFakeTimers())
+    afterEach(() => vitest.useRealTimers())
+
     it('should work well', async () => {
       async function checkWithTimes(estimatedTimes: number) {
         const percentages: number[] = []
@@ -84,14 +86,18 @@ describe('ProgressReporter', () => {
         // At estimated time cost, percentage must reach exactly 0.99
         expect(percentages[estimatedTimes]).toBeCloseTo(0.99)
       }
-      await Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(checkWithTimes))
+      const done = Promise.all([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(checkWithTimes))
+      await vitest.runAllTimersAsync()
+      await done
     })
     it('should report strictly decreasing timeLeft consistent with linear progress', async () => {
       const timeCost = 500
       const interval = 100
       const onProgress = vitest.fn()
       const reporter = new ProgressReporter(onProgress)
-      await reporter.startAutoReport(timeCost, { interval })
+      const done = reporter.startAutoReport(timeCost, { interval })
+      await vitest.runAllTimersAsync()
+      await done
       const reports: { percentage: number; timeLeft: number }[] = onProgress.mock.calls.map(([p]) => p)
       expect(reports.length).toBeGreaterThan(0)
       // First report should be at percentage 0 with timeCost as timeLeft
@@ -116,16 +122,14 @@ describe('ProgressReporter', () => {
       const onProgress = vitest.fn()
       const reporter = new ProgressReporter(onProgress)
       const autoReportDone = reporter.startAutoReport(5 * 100, { interval: 100 })
-      await timeout(250)
+      await vitest.advanceTimersByTimeAsync(250)
       reporter.report(1)
+      await vitest.advanceTimersByTimeAsync(100)
       await autoReportDone
       expect(onProgress).toHaveBeenCalledTimes(4)
     })
 
     describe('options', () => {
-      beforeEach(() => vitest.useFakeTimers())
-      afterEach(() => vitest.useRealTimers())
-
       it.each([
         { timeCost: 1000, interval: 100 },
         { timeCost: 10000, interval: 200 }

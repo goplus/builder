@@ -1,5 +1,5 @@
 <template>
-  <UIBlockItem :active="selected" :interactive="!!selectable">
+  <UIBlockItem :active="selected" :loading="loading" :interactive="!!selectable">
     <slot name="img" :style="imgStyle"></slot>
     <UIBlockItemTitle :title="name">
       {{ name }}
@@ -26,11 +26,13 @@ const props = withDefaults(
     selectable?: false | { selected: boolean }
     droppable?: DroppableState | false
     visible?: boolean | null
+    loading?: boolean
   }>(),
   {
     selectable: false,
     droppable: false,
-    visible: null
+    visible: null,
+    loading: false
   }
 )
 

@@ -1,15 +1,9 @@
 import { z } from 'zod'
 
-import { withTimeout } from '@/utils/disposable'
-import { capture } from '@/utils/exception'
-import type { Lang } from '@/utils/i18n'
-import { unicodeSafeSlice } from '@/utils/utils'
-import type { UniversalUrl } from '@/apis/common'
-import { fullName, type GameProject } from '@/models/game/project'
-import type { EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
-import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/editor/game/spx-code-editor'
-import { projectSnapshotUrlSchema, saveProjectSnapshot } from './project-snapshot'
+import type { Files } from '@/models/common/file'
+import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { DiagnosticSeverity } from '@/components/xgo-code-editor'
+import { projectSnapshotUrlSchema } from './project-snapshot'
 
 const feedbackSourceSchema = z.enum(['profileMenu', 'copilotReply', 'copilotQuotaExceeded'])
 
@@ -21,7 +15,6 @@ const projectContextSchema = z.object({
   identifier: z.string().nullable(),
   displayName: z.string()
 })
-type ProjectContext = z.infer<typeof projectContextSchema>
 
 const diagnosticContextSchema = z.object({
   file: z.string(),
@@ -29,7 +22,6 @@ const diagnosticContextSchema = z.object({
   line: z.number(),
   message: z.string()
 })
-type DiagnosticContext = z.infer<typeof diagnosticContextSchema>
 
 const runtimeOutputContextSchema = z.object({
   time: z.string(),
@@ -38,10 +30,9 @@ const runtimeOutputContextSchema = z.object({
   line: z.number().nullable(),
   message: z.string()
 })
-type RuntimeOutputContext = z.infer<typeof runtimeOutputContextSchema>
 
 /**
- * Schema of the diagnostic information captured when the user submits Feedback.
+ * Schema of the diagnostic information included with Feedback.
  * Context is stored as submitted, so readers should parse it with this schema.
  */
 export const feedbackContextSchema = z.object({
@@ -56,20 +47,9 @@ export const feedbackContextSchema = z.object({
   projectSnapshotUrl: projectSnapshotUrlSchema.optional()
 })
 
-type FeedbackContext = z.infer<typeof feedbackContextSchema>
+export type FeedbackContext = z.infer<typeof feedbackContextSchema>
 
-const maxDiagnostics = 50
-const maxRuntimeOutputs = 50
-// Keep a few long messages from using up the size budget.
-const maxTextLength = 500
-const diagnosticsTimeout = 3_000 // ms
-const projectSnapshotTimeout = 30_000 // ms
 const optionalContextKeys = ['project', 'diagnostics', 'runtimeOutputs', 'projectSnapshotUrl'] as const
-
-// U+0000 is removed because the server cannot store it in JSON text.
-function toContextText(text: string) {
-  return unicodeSafeSlice(text.replaceAll('\0', ''), 0, maxTextLength)
-}
 
 /** Size of the JSON-encoded value in bytes */
 export function getEncodedSize(value: unknown) {
@@ -77,7 +57,7 @@ export function getEncodedSize(value: unknown) {
 }
 
 /** Drops the largest optional items until the encoded Context fits within `maxSize`. */
-function fitContextSize(context: FeedbackContext, maxSize: number) {
+export function fitContextSize(context: FeedbackContext, maxSize: number) {
   if (getEncodedSize(context) <= maxSize) return
   const items = optionalContextKeys
     .filter((key) => context[key] != null)
@@ -89,89 +69,15 @@ function fitContextSize(context: FeedbackContext, maxSize: number) {
   }
 }
 
-function getProjectContext(project: GameProject): ProjectContext {
-  return {
-    identifier: project.owner != null && project.name != null ? fullName(project.owner, project.name) : null,
-    displayName: project.displayName
-  }
+/**
+ * Details supplied by the page to build FeedbackContext. Feedback adds the source and page
+ * information and uploads any files as a project snapshot only on submission with sharing enabled.
+ */
+export type FeedbackContextInput = Omit<FeedbackContext, 'source' | 'page' | 'projectSnapshotUrl'> & {
+  files?: Files
 }
 
-async function getDiagnosticsContext(codeEditor: CodeEditor): Promise<DiagnosticContext[]> {
-  const { items } = await withTimeout(diagnosticsTimeout, (signal) => codeEditor.diagnosticWorkspace(signal))
-  return items
-    .flatMap((item) =>
-      item.diagnostics.map((diagnostic) => ({
-        file: getCodeFilePath(item.textDocument.uri),
-        severity: diagnostic.severity,
-        line: diagnostic.range.start.line,
-        message: toContextText(diagnostic.message)
-      }))
-    )
-    .slice(0, maxDiagnostics)
-}
-
-async function captureProjectSnapshot(project: GameProject): Promise<UniversalUrl | null> {
-  try {
-    // Export without waiting for in-progress edits (`project.mutex`), so the snapshot matches what the user sees when submitting.
-    const files = project.exportFiles()
-    return await withTimeout(projectSnapshotTimeout, (signal) => saveProjectSnapshot(files, signal))
-  } catch (e) {
-    // Project Snapshot is optional, Feedback can still be submitted without it.
-    capture(e, 'failed to capture project snapshot for feedback')
-    return null
-  }
-}
-
-function getRuntimeOutputsContext(outputs: readonly RuntimeOutput[]): RuntimeOutputContext[] {
-  return outputs.slice(-maxRuntimeOutputs).map((output) => ({
-    time: new Date(output.time).toISOString(),
-    kind: output.kind,
-    file: output.source != null ? getCodeFilePath(output.source.textDocument.uri) : null,
-    line: output.source != null ? output.source.range.start.line : null,
-    message: toContextText(output.message)
-  }))
-}
-
-export async function captureFeedbackContext({
-  source,
-  path,
-  language,
-  editorCtx,
-  codeEditor,
-  maxSize
-}: {
-  source: FeedbackSource
-  /** Full path of the current page */
-  path: string
-  language: Lang
-  /** Context of the editor, null when Feedback is opened outside of the editor */
-  editorCtx: EditorCtx | null
-  codeEditor: CodeEditor | null
-  /** Maximum size of the JSON-encoded Context in bytes */
-  maxSize: number
-}): Promise<FeedbackContext> {
-  const context: FeedbackContext = {
-    source,
-    page: { path, language }
-  }
-  // Start saving the snapshot first, so it runs in parallel with collecting diagnostics.
-  const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project) : null
-  if (editorCtx != null) {
-    context.project = getProjectContext(editorCtx.project)
-    const runtimeOutputs = getRuntimeOutputsContext(editorCtx.state.runtime.outputSnapshot)
-    if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
-  }
-  if (codeEditor != null) {
-    try {
-      const diagnostics = await getDiagnosticsContext(codeEditor)
-      if (diagnostics.length > 0) context.diagnostics = diagnostics
-    } catch (e) {
-      // Diagnostics are optional, Feedback can still be submitted without them.
-      capture(e, 'failed to capture diagnostics for feedback')
-    }
-  }
-  const projectSnapshotUrl = await projectSnapshotUrlPromise
-  if (projectSnapshotUrl != null) context.projectSnapshotUrl = projectSnapshotUrl
-  fitContextSize(context, maxSize)
-  return context
+/** Captures page-specific details when the feedback form opens, or returns null if none are available. */
+export interface FeedbackContextCollector {
+  collect(): Promise<FeedbackContextInput | null>
 }

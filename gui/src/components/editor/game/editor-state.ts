@@ -1,4 +1,5 @@
-import { ref, shallowRef, watch, type WatchSource } from 'vue'
+import { isEqual } from 'lodash'
+import { ref, shallowRef, watch } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
 import { Disposable } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
@@ -11,12 +12,12 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import type { SignedIn } from '@/stores/user'
 import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
+import type { IEditorState } from '../common/EditorStateProvider.vue'
+import type { Editing } from '../common/editing'
+import type { History } from '../common/history'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -38,24 +39,26 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class EditorState extends Disposable {
+export class GameEditorState extends Disposable implements IEditorState {
   constructor(
     readonly project: GameProject,
-    isOnline: WatchSource<boolean>,
-    signedIn: Pick<SignedIn, 'username'>,
-    cloudHelpers: editing.CloudHelpers,
-    localCache: editing.ILocalCache,
+    readonly editing: Editing,
+    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
+    readonly history: History,
     /**
-     * Where edits are recorded for undo and redo; a history of `project` alone by default. Pass one when the project
-     * is part of something larger, so that its edits and those of the rest are undone in one order.
+     * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
+     * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
      */
-    history?: History
+    genState?: GenState
   ) {
     super()
     this.addDisposable((this.runtime = new Runtime(project)))
-    this.history = history ?? new History(project)
-    this.addDisposable((this.genState = new GenState()))
-    this.addDisposable((this.editing = new editing.Editing(project, cloudHelpers, localCache, isOnline, signedIn)))
+    if (genState != null) {
+      this.genState = genState
+    } else {
+      this.genState = new GenState(project, editing.signedIn)
+      this.addDisposable(this.genState)
+    }
     this.addDisposable(
       (this.stageState = new StageEditorState(
         () => project.stage,
@@ -79,21 +82,24 @@ export class EditorState extends Disposable {
   }
 
   runtime: Runtime
-  /**
-   * NOTE: This is a history of `project` alone, with one exception: the Course Editor passes the course's history,
-   * so that edits of the embedded project and of the rest of the course are undone in one order. There it records
-   * and restores the whole course, not just `project`.
-   * TODO: Make the history (or the editor state) independent of spx, see
-   * https://github.com/goplus/builder/pull/3494#discussion_r4237184023
-   */
-  history: History
-  genState: GenState
-  editing: editing.Editing
+  readonly genState: GenState
   stageState: StageEditorState
   spriteState: SpriteEditorState | null = null
 
+  private publishRequestedRef = ref(false)
+  /** A publish request can arrive before GameEditor mounts. */
+  get publishRequested() {
+    return this.publishRequestedRef.value
+  }
+  requestPublish() {
+    this.publishRequestedRef.value = true
+  }
+  clearPublishRequest() {
+    this.publishRequestedRef.value = false
+  }
+
   private apiWhitelistRef = shallowRef<string[] | null>(null)
-  /** API filter set by the course program. `null` applies no course filter, and `[]` allows no APIs. */
+  /** API filter set by the lesson program. `null` applies no lesson filter, and `[]` allows no APIs. */
   get apiWhitelist() {
     return this.apiWhitelistRef.value
   }
@@ -102,7 +108,7 @@ export class EditorState extends Disposable {
   }
 
   private rulerEnabledRef = ref(false)
-  /** Whether the course program allows learners to use the ruler in the preview. */
+  /** Whether the lesson program allows learners to use the ruler in the preview. */
   get rulerEnabled() {
     return this.rulerEnabledRef.value
   }
@@ -348,8 +354,9 @@ export class EditorState extends Disposable {
       watch(
         () => [this.selected, this.selectedEditMode],
         (_, __, onCleanup) => {
-          // If `selected` or `selectedEditMode` changes, push new route
-          router.push(this.getRoute())
+          // Avoid cancelling a pending navigation when the selection already matches the current path.
+          const path = this.getRoute()
+          if (!isEqual(path, router.currentPath.value)) void router.push(path)
           onCleanup(
             watch(
               () => this.getRoute(),

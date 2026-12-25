@@ -1,8 +1,11 @@
-import type { IScopedRouter } from '@/utils/route'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import type { IScopedRouter } from '@/utils/route'
+import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
+import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
+import { TaskType } from '@/apis/aigc'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { Sound } from '@/models/game/sound'
@@ -10,10 +13,14 @@ import { Backdrop } from '@/models/game/backdrop'
 import { Monitor } from '@/models/game/widget/monitor'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
+import { AnimationGen } from '@/models/game/gen/animation-gen'
+import { CostumeGen } from '@/models/game/gen/costume-gen'
+import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import type * as editing from '../common/editing'
-import { EditMode, EditorState, type Selected } from './editor-state'
+import * as editing from '../common/editing'
+import { History } from '../common/history'
+import { EditMode, GameEditorState, type Selected } from './editor-state'
 
 function makeCloudHelpers(): editing.CloudHelpers {
   return {
@@ -114,11 +121,18 @@ function makeEditorState(
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
   cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
   localCache: editing.ILocalCache = makeLocalCache()
-): EditorState {
-  return new EditorState(project, isOnline, makeSignedInMock(userQuery), cloudHelpers, localCache)
+): GameEditorState {
+  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
+    confirmOpenTargetWithAnotherInCache: vi.fn(),
+    confirmDiscardStaleCache: vi.fn(),
+    openProject: vi.fn()
+  })
+  const state = new GameEditorState(project, projectEditing, new History(project))
+  state.addDisposable(projectEditing)
+  return state
 }
 
-describe('EditorState', () => {
+describe('GameEditorState', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -532,7 +546,7 @@ describe('EditorState', () => {
         second: makeProjectWithResources()
       }
       const pushes: Array<{ id: string; path: string[] }> = []
-      let queryRet!: QueryRet<EditorState>
+      let queryRet!: QueryRet<GameEditorState>
 
       const wrapper = mount(
         defineComponent({
@@ -550,6 +564,7 @@ describe('EditorState', () => {
             queryRet = useQuery({
               queryFn: async (ctx) => {
                 const id = props.id
+                // Yield one Vue tick so prop updates can overlap with the previous query.
                 await nextTick()
                 const editorState = makeEditorState(projects[id])
                 editorState.disposeOnSignal(ctx.signal)
@@ -689,6 +704,187 @@ describe('EditorState', () => {
       } satisfies Selected)
 
       editorState.dispose()
+    })
+
+    it.each(['costumes', 'animations'] as const)('resolves %s gens and finished resources by name', (type) => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      try {
+        const sprite = project.sprites[0]
+        const gen =
+          type === 'costumes'
+            ? new CostumeGen({ settings: { name: 'gen1' } })
+            : new AnimationGen({ settings: { name: 'gen1' } })
+        if (gen instanceof CostumeGen) sprite.addCostumeGen(gen)
+        else sprite.addAnimationGen(gen)
+
+        const route = ['sprites', sprite.name, type]
+        editor.selectByRoute([...route, gen.name])
+        expect(editor.spriteState?.getRoute()).toEqual([type, gen.name])
+        editor.selectByRoute([...route, 'missing'])
+        expect(editor.spriteState?.getRoute()).toEqual([type, gen.name])
+
+        const resource = type === 'costumes' ? sprite.costumes[0] : sprite.animations[0]
+        editor.selectByRoute([...route, resource.name])
+        expect(editor.spriteState?.getRoute()).toEqual([type, resource.name])
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it('preserves costume generation selection through router-synced finish, undo and redo', async () => {
+      const project = makeProjectWithResources()
+      const editor = makeEditorState(project)
+      const router = {
+        currentPath: ref<string[]>([]),
+        push: vi.fn(async (path: string[]) => {
+          router.currentPath.value = [...path]
+        })
+      } satisfies IScopedRouter
+      try {
+        editor.syncWithRouter(router)
+        await flushPromises()
+        const sprite = project.sprites[0]
+        const gen = new CostumeGen({ settings: { name: 'cape' } })
+        sprite.addCostumeGen(gen)
+        editor.selectCostume(sprite.id, gen.id)
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
+
+        const finished = new Costume(gen.name, mockFile('cape.png'), { id: gen.id })
+        await editor.history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
+          sprite.removeCostumeGen(gen.id)
+          sprite.addCostume(finished)
+          sprite.setDefaultCostume(finished.id)
+        })
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', finished.name])
+
+        await editor.history.undo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
+        expect(router.currentPath.value).toEqual(['sprites', sprite.name, 'costumes', gen.name])
+
+        await editor.history.redo()
+        await flushPromises()
+        expect(editor.spriteState?.costumesState.selected?.id).toBe(gen.id)
+        expect(editor.spriteState?.costumesState.selectedGen).toBeNull()
+      } finally {
+        editor.dispose()
+      }
+    })
+
+    it.each([makeSignedInUser('other-user'), null])(
+      'loads persisted sprite content generations for non-owners without marking dirty and retries with a new task',
+      async (viewer) => {
+        vi.useRealTimers()
+        const aigcMock = setupAigcMock()
+        aigcMock.reset()
+        mockSaveFile()
+        const source = makeProjectWithResources()
+        const sourceEditor = makeEditorState(source, ref(true), makeSignedInUserQuery(makeSignedInUser('test-owner')))
+        const gen = new CostumeGen({ settings: { name: 'cape' } })
+        source.sprites[0].addCostumeGen(gen)
+        const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+        const pending = sourceEditor.genState.generate(gen).catch(() => {})
+        const loaded = new GameProject()
+        loaded.bindScreenshotTaker(async () => mockFile())
+        let editor: GameEditorState | null = null
+        try {
+          await aigcMock.waitForTaskCount(1)
+          await flushPromises()
+          const [firstTaskId] = [...aigcMock.tasks.keys()]
+          const persistedFiles = source.exportFiles()
+          sourceEditor.dispose()
+          source.dispose()
+
+          injectTaskNotFound(aigcMock)
+          const cloudHelpers: editing.CloudHelpers = {
+            load: vi.fn().mockResolvedValue({
+              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
+              files: persistedFiles
+            }),
+            save: vi.fn()
+          }
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
+          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
+          await editor.editing.loadProject(cloudData, {
+            reporter: new ProgressReporter(() => {}),
+            signal: new AbortController().signal
+          })
+          editor.editing.startEditing()
+          expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
+          const [restored] = loaded.sprites[0].costumeGens
+          await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
+          expect(editor.editing.dirty).toBe(false)
+
+          await editor.genState.generate(restored)
+          expect([...aigcMock.tasks.keys()]).toEqual([firstTaskId, expect.not.stringMatching(`^${firstTaskId}$`)])
+        } finally {
+          release()
+          sourceEditor.dispose()
+          editor?.dispose()
+          loaded.dispose()
+          source.dispose()
+          await pending
+        }
+      }
+    )
+
+    it('isolates generation runtime state per GameEditorState and keeps backend tasks alive on dispose', async () => {
+      vi.useRealTimers()
+      const aigcMock = setupAigcMock()
+      aigcMock.reset()
+      mockSaveFile()
+      const projectA = makeProjectWithResources()
+      const projectB = makeProjectWithResources()
+      const editorA = makeEditorState(projectA)
+      const editorB = makeEditorState(projectB)
+      const genA = new CostumeGen({ settings: { name: 'cape' } })
+      projectA.sprites[0].addCostumeGen(genA)
+      const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
+      const pending = editorA.genState.generate(genA).catch(() => {})
+      try {
+        await aigcMock.waitForTaskCount(1)
+        await flushPromises()
+        expect(editorA.genState.getGenerateState(genA).status).toBe('running')
+        expect(editorB.genState.getGenerateState(genA).status).toBe('initial')
+
+        editorA.dispose()
+        expect(aigcMock.cancelTask).not.toHaveBeenCalled()
+        expect(editorA.genState.getGenerateState(genA).status).toBe('initial')
+      } finally {
+        release()
+        editorA.dispose()
+        editorB.dispose()
+        projectA.dispose()
+        projectB.dispose()
+        await pending
+      }
+    })
+
+    it('resets generation runtime state and re-probes active tasks when the signed-in account changes', async () => {
+      vi.useRealTimers()
+      const aigcMock = setupAigcMock()
+      aigcMock.reset()
+      mockSaveFile()
+      const project = makeProjectWithResources()
+      const userQuery = makeSignedInUserQuery(makeSignedInUser('owner-a'))
+      const editor = makeEditorState(project, ref(true), userQuery)
+      const gen = new CostumeGen({ settings: { name: 'cape' } })
+      project.sprites[0].addCostumeGen(gen)
+      try {
+        await editor.genState.generate(gen)
+        expect(editor.genState.getGenerateState(gen).status).toBe('finished')
+
+        injectTaskNotFound(aigcMock)
+        userQuery.data.value = makeSignedInUser('owner-b')
+        await vi.waitFor(() => expect(editor.genState.getGenerateState(gen).status).toBe('failed'))
+      } finally {
+        editor.dispose()
+        project.dispose()
+      }
     })
 
     it('should select the focused sprite for a Simple Mode route', async () => {

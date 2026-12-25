@@ -13,7 +13,7 @@ import { SpxExecutionLocationProvider } from './execution-location'
 import { SpxResourceAdapter, useResourceRenameHelpers, useResourceSelectorHelpers } from './resource'
 import { SpxInputHelperProvider } from './input-helper'
 import { SpxSnippetVariablesProvider } from './snippet-variables'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 
 const props = defineProps<{
   codeEditor: CodeEditor
@@ -21,20 +21,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{ ready: [editor: CodeEditor] }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const resourceSelectorHelpers = useResourceSelectorHelpers()
 const resourceRenameHelpers = useResourceRenameHelpers()
 
 watch(
   () => props.codeEditor,
   (codeEditor, _, onCleanup) => {
-    const { project: spxProject, runtime } = editorCtx.state
+    const { project: spxProject, runtime } = editorState
     const { documentBase, project, lspClient } = codeEditor
     const diagnosticsProvider = new SpxDiagnosticsProvider(runtime, lspClient, project)
     const executionLocationProvider = new SpxExecutionLocationProvider(runtime)
     const resourceAdapter = new SpxResourceAdapter(
       lspClient,
-      editorCtx.state,
+      editorState,
       resourceSelectorHelpers,
       resourceRenameHelpers
     )
@@ -54,7 +54,7 @@ watch(
 
     const completionProvider = new SpxCompletionProvider(codeEditor.completionProvider, documentBase)
     const stopAPIWatch = watch(
-      () => editorCtx.state.apiWhitelist,
+      () => editorState.apiWhitelist,
       (apiWhitelist) => {
         const whitelist =
           apiWhitelist == null

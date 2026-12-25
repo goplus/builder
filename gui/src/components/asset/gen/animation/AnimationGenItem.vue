@@ -1,25 +1,15 @@
-<script lang="ts">
-export function isAnimationLoading(gen: AnimationGen) {
-  return [gen.enrichState.status, gen.generateVideoState.status, gen.finishState.status].includes('running')
-}
-
-export function isAnimationsLoading(gens: AnimationGen[]) {
-  return gens.some((gen) => isAnimationLoading(gen))
-}
-</script>
-
 <script lang="ts" setup>
 import { computed, ref } from 'vue'
-
-import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import { useHovered } from '@/utils/dom'
+import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
+import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
 import GenItem from '../common/GenItem.vue'
-import CostumesAutoPlayer from '@/components/common/CostumesAutoPlayer.vue'
-import { useHovered } from '@/utils/dom'
-import { useRenderableImageUrl } from '@/utils/img-rendering'
 import animationSVG from '../common/animation.svg?raw'
 
 const props = defineProps<{
@@ -35,11 +25,12 @@ const emit = defineEmits<{
 
 const wrapperRef = ref<InstanceType<typeof GenItem>>()
 
+const editorState = useGameEditorState()
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => props.gen.result?.costumes[0].img)
 const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 
-const isLoading = computed(() => isAnimationLoading(props.gen) || imgLoading.value)
-const highlight = computed(() => props.gen.generateVideoState.status === 'finished')
+const isLoading = computed(() => editorState.genState.isBusy(props.gen) || imgLoading.value)
+const highlight = computed(() => editorState.genState.getGenerateState(props.gen).status === 'finished')
 </script>
 
 <template>

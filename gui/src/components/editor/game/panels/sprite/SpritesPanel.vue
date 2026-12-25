@@ -36,24 +36,24 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { AssetType } from '@/apis/asset'
 import { useMessageHandle } from '@/utils/exception'
-import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { AssetType } from '@/apis/asset'
 import { UIMenu, UIMenuItem } from '@/components/ui'
+import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpriteList from '@/components/editor/game/sprite/SpriteList.vue'
 import PanelHeader from '../common/PanelHeader.vue'
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
-const selectedSprite = computed(() => editorCtx.state.selectedSprite)
+const selectedSprite = computed(() => editorState.selectedSprite)
 
 const addFromLocalFile = useAddSpriteFromLocalFile()
 
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sprite = await addFromLocalFile(editorCtx.project)
-    editorCtx.state.selectSprite(sprite.id)
+    const sprite = await addFromLocalFile()
+    editorState.selectSprite(sprite.id)
   },
   {
     en: 'Failed to add sprite from local file',
@@ -64,8 +64,9 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const sprites = await addAssetFromLibrary(editorCtx.project, AssetType.Sprite)
-    editorCtx.state.selectSprite(sprites[0].id)
+    const { models: sprites, generated } = await addAssetFromLibrary(AssetType.Sprite)
+    editorState.selectSprite(sprites[0].id)
+    if (generated) editorState.spriteState?.select('costumes')
   },
   {
     en: 'Failed to add sprite from asset library',
@@ -76,8 +77,9 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sprite = await addSpriteByGen(editorCtx.project)
-    editorCtx.state.selectSprite(sprite.id)
+    const { sprite, generated } = await addSpriteByGen()
+    editorState.selectSprite(sprite.id)
+    if (generated) editorState.spriteState?.select('costumes')
   },
   {
     en: 'Failed to generate sprite',

@@ -1,18 +1,9 @@
-<script lang="ts">
-export function isCostumeLoading(gen: CostumeGen) {
-  return [gen.enrichState.status, gen.generateState.status].includes('running')
-}
-
-export function isCostumesLoading(gens: CostumeGen[]) {
-  return gens.some((gen) => isCostumeLoading(gen))
-}
-</script>
-
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
-import { UIBlockItemTitle, UIImg } from '@/components/ui'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
+import { UIBlockItemTitle, UIImg } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import CornerMenu from '@/components/editor/game/common/CornerMenu.vue'
 import RenameMenuItem from '@/components/editor/game/common/corner-menu-item/RenameMenuItem.vue'
 import RemoveMenuItem from '@/components/editor/game/common/corner-menu-item/RemoveMenuItem.vue'
@@ -37,10 +28,11 @@ const emit = defineEmits<{
   remove: []
 }>()
 
-const [url, imageLoading] = useRenderableImageUrl(() => props.gen.image)
+const editorState = useGameEditorState()
+const [url, imageLoading] = useRenderableImageUrl(() => props.gen.result?.img)
 
-const isLoading = computed(() => isCostumeLoading(props.gen) || imageLoading.value)
-const highlight = computed(() => props.gen.generateState.status === 'finished')
+const isLoading = computed(() => editorState.genState.isBusy(props.gen) || imageLoading.value)
+const highlight = computed(() => editorState.genState.getGenerateState(props.gen).status === 'finished')
 </script>
 
 <template>

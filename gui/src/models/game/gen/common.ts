@@ -5,6 +5,7 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { ProgressReporter } from '@/utils/progress'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
+import type { VisualAssetExtraSettings } from '@/apis/asset'
 import * as aigcApis from '@/apis/aigc'
 import {
   isTerminalTaskStatus,
@@ -19,8 +20,13 @@ import {
   type TaskParams,
   type TaskResult
 } from '@/apis/aigc'
+import type { Backdrop } from '../backdrop'
 import type { GameProject } from '../project'
 import type { Sprite } from '../sprite'
+
+function getVisualExtraSettings(asset: Sprite | Backdrop): VisualAssetExtraSettings | null {
+  return (asset.assetMetadata?.extraSettings as VisualAssetExtraSettings | undefined) ?? null
+}
 
 export function getProjectSettings(project: GameProject): ProjectSettings {
   return {
@@ -35,7 +41,7 @@ export function getProjectSettings(project: GameProject): ProjectSettings {
 /** Infers the project's art style by finding the majority art style among all sprites and backdrops. */
 function inferProjectArtStyle(project: GameProject): ArtStyle {
   const assetArtStyles = [...project.sprites, ...project.stage.backdrops]
-    .map((a) => a.assetMetadata?.extraSettings?.artStyle)
+    .map((a) => getVisualExtraSettings(a)?.artStyle)
     .filter((as) => as != null)
   return majorityOf(assetArtStyles) ?? ArtStyle.Unspecified
 }
@@ -43,13 +49,13 @@ function inferProjectArtStyle(project: GameProject): ArtStyle {
 /** Infers the project's perspective by finding the majority perspective among all sprites and backdrops. */
 function inferProjectPerspective(project: GameProject): Perspective {
   const assetPerspectives = [...project.sprites, ...project.stage.backdrops]
-    .map((a) => a.assetMetadata?.extraSettings?.perspective)
+    .map((a) => getVisualExtraSettings(a)?.perspective)
     .filter((p) => p != null)
   return majorityOf(assetPerspectives) ?? Perspective.Unspecified
 }
 
 export function getSpriteSettings(sprite: Sprite): SpriteSettings {
-  const extraSettings = sprite.assetMetadata?.extraSettings ?? null
+  const extraSettings = getVisualExtraSettings(sprite)
   return {
     name: sprite.name ?? '',
     category: (extraSettings?.category as SpriteCategory | undefined) ?? SpriteCategory.Unspecified,
@@ -100,11 +106,12 @@ export function mapPhaseResult<R, T>(serialized: PhaseSerialized<R>, fn: (input:
   return { state: { ...state, result: fn(state.result) }, actionName }
 }
 
-const initialPhaseState: PhaseState<never> = { status: 'initial' }
+export const initialPhaseState: PhaseState<never> = { status: 'initial' }
 
 /** `Phase` tracks the state of an asynchronous process. */
 export class Phase<R> {
   private exportedState: ComputedRef<PhaseState<R>>
+  private runId = 0
 
   constructor(
     /**
@@ -137,40 +144,55 @@ export class Phase<R> {
     return reactiveThis
   }
   reset() {
+    this.runId++
     this.state = initialPhaseState
   }
-  private async _track(promise: Promise<R>): Promise<R> {
+  /** Sets the phase directly to a finished state, discarding any in-flight run. */
+  setResult(result: R) {
+    this.runId++
+    this.state = { status: 'finished', result }
+  }
+  /** Sets the phase directly to a failed state, discarding any in-flight run. */
+  fail(err: unknown) {
+    this.runId++
+    this.handleError(err)
+  }
+  private handleError(err: unknown) {
+    if (err instanceof Cancelled) {
+      this.state = { status: 'failed', error: err }
+    } else if (err instanceof TaskInaccessibleException) {
+      this.state = {
+        status: 'failed',
+        error: new DefaultException({
+          zh: `${this.actionName.zh}中断，请重试。`,
+          en: `Could not continue to ${this.actionName.en}. Please try again.`
+        })
+      }
+    } else {
+      const ae = new ActionException(err, {
+        zh: `${this.actionName.zh}失败`,
+        en: `Failed to ${this.actionName.en}`
+      })
+      this.state = { status: 'failed', error: ae }
+      capture(err)
+    }
+  }
+  private async _track(promise: Promise<R>, currentRun: number): Promise<R> {
     try {
       const result = await promise
-      this.state = { status: 'finished', result }
+      if (currentRun === this.runId) this.state = { status: 'finished', result }
       return result
     } catch (err) {
-      if (err instanceof Cancelled) {
-        this.state = { status: 'failed', error: err }
-      } else if (err instanceof TaskInaccessibleException) {
-        this.state = {
-          status: 'failed',
-          error: new DefaultException({
-            zh: `${this.actionName.zh}中断，请重试。`,
-            en: `Could not continue to ${this.actionName.en}. Please try again.`
-          })
-        }
-      } else {
-        const ae = new ActionException(err, {
-          zh: `${this.actionName.zh}失败`,
-          en: `Failed to ${this.actionName.en}`
-        })
-        this.state = { status: 'failed', error: ae }
-        capture(err)
-      }
+      if (currentRun === this.runId) this.handleError(err)
       throw err
     }
   }
 
   /** Tracks the state of the given promise without progress reporting. */
   async track(promise: Promise<R>): Promise<R> {
+    const currentRun = ++this.runId
     this.state = { status: 'running', timeLeft: null }
-    return this._track(promise)
+    return this._track(promise, currentRun)
   }
 
   /**
@@ -178,14 +200,15 @@ export class Phase<R> {
    * The function receives a `ProgressReporter` which updates `state.timeLeft`.
    */
   async run(fn: (reporter: ProgressReporter) => Promise<R>): Promise<R> {
+    const currentRun = ++this.runId
     const reporter = new ProgressReporter((p) => {
-      if (this.state.status === 'running' && p.timeLeft != null) {
+      if (currentRun === this.runId && this.state.status === 'running' && p.timeLeft != null) {
         // Mutate the existing state object to avoid triggering unnecessary reactivity
         this.state.timeLeft = p.timeLeft
       }
     })
     this.state = { status: 'running', timeLeft: null }
-    return this._track(fn(reporter))
+    return this._track(fn(reporter), currentRun)
   }
 
   static load<R>(serialized: PhaseSerialized<R>): Phase<R> {
@@ -250,11 +273,69 @@ export class TaskInaccessibleException extends Exception {
   }
 }
 
-function isTaskInaccessible(err: unknown) {
+export function isTaskInaccessible(err: unknown) {
   return (
     err instanceof ApiException &&
     (err.code === ApiExceptionCode.errorNotFound || err.code === ApiExceptionCode.errorUnauthorized)
   )
+}
+
+export function applyTaskEvent<T extends TaskType>(data: TaskData<T>, event: aigcApis.TaskEvent) {
+  switch (event.type) {
+    case TaskEventType.Snapshot:
+      Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
+      break
+    case TaskEventType.Completed:
+      data.status = TaskStatus.Completed
+      data.result = event.data.result as TaskResult<T>
+      break
+    case TaskEventType.Failed:
+      data.status = TaskStatus.Failed
+      data.error = event.data.error
+      break
+    case TaskEventType.Cancelling:
+      data.status = TaskStatus.Cancelling
+      break
+    case TaskEventType.Cancelled:
+      data.status = TaskStatus.Cancelled
+      break
+  }
+}
+
+export function reportTaskProgress(type: TaskType, createdAt: string, reporter: ProgressReporter, signal: AbortSignal) {
+  const elapsed = Date.now() - new Date(createdAt).getTime()
+  const taskDurationMs = taskDurations[type] * 1000
+  const timeLeft = Math.max(1000, taskDurationMs - elapsed)
+  // startAutoReport reports percentage: 0 synchronously, so Phase.run sets state.timeLeft immediately
+  reporter.startAutoReport(timeLeft, { signal })
+}
+
+export function resolveTerminalTask<T extends TaskType>(data: TaskData<T>): TaskResult<T> {
+  if (data.status === TaskStatus.Completed) return data.result!
+  if (data.status === TaskStatus.Failed) throw new TaskException(data.id, data.error!)
+  if (data.status === TaskStatus.Cancelled) throw new Cancelled('task cancelled')
+  throw new Error('unexpected task status: ' + data.status)
+}
+
+/** Runs `fn` raced against `signal` so aborting rejects immediately even if underlying work ignores the signal. */
+export async function runWithSignal<T>(signal: AbortSignal, fn: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  signal.throwIfAborted()
+  return Promise.race([fn(signal), promiseForSignal(signal)])
+}
+
+/** Cancels a task on the backend without throwing; returns true if the server reported it inaccessible. */
+export async function cancelTaskBestEffort(
+  taskId: string,
+  apis: Pick<TaskApis, 'cancelTask'> = aigcApis
+): Promise<boolean> {
+  try {
+    await apis.cancelTask(taskId)
+    return false
+  } catch (err) {
+    if (isTaskInaccessible(err)) return true
+    capture(err, `failed to cancel task ${taskId}`)
+    return false
+  }
 }
 
 /** Estimated duration (in seconds) for each task type. null means duration is unknown. */
@@ -263,7 +344,9 @@ export const taskDurations: Record<TaskType, number> = {
   [TaskType.GenerateCostume]: 15,
   [TaskType.GenerateAnimationVideo]: 180,
   [TaskType.ExtractVideoFrames]: 12,
-  [TaskType.GenerateBackdrop]: 15
+  [TaskType.GenerateBackdrop]: 15,
+  [TaskType.GenerateSound]: 20,
+  [TaskType.GenerateSpeech]: 5
 }
 
 export type TaskApis = Pick<typeof aigcApis, 'createTask' | 'cancelTask' | 'subscribeTaskEvents'>
@@ -290,8 +373,7 @@ export class Task<T extends TaskType> extends Disposable {
     const ctrl = new AbortController()
     const signal = mergeSignals(this.getSignal(), ctrl.signal)
     try {
-      signal.throwIfAborted()
-      return await Promise.race([this.waitForCompletion(signal, reporter), promiseForSignal(signal)])
+      return await runWithSignal(signal, (s) => this.waitForCompletion(s, reporter))
     } finally {
       ctrl.abort()
     }
@@ -302,34 +384,12 @@ export class Task<T extends TaskType> extends Disposable {
     if (data == null) throw new Error('task not started')
     if (this.inaccessible) throw new TaskInaccessibleException(data.id)
     if (reporter != null && !isTerminalTaskStatus(data.status)) {
-      const elapsed = Date.now() - new Date(data.createdAt).getTime()
-      const taskDurationMs = taskDurations[this.type] * 1000
-      const timeLeft = Math.max(1000, taskDurationMs - elapsed)
-      // startAutoReport reports percentage: 0 synchronously, so Phase.run sets state.timeLeft immediately
-      reporter.startAutoReport(timeLeft, { signal })
+      reportTaskProgress(this.type, data.createdAt, reporter, signal)
     }
     if (!isTerminalTaskStatus(data.status)) {
       try {
         for await (const event of this.apis.subscribeTaskEvents(data.id, signal)) {
-          switch (event.type) {
-            case TaskEventType.Snapshot:
-              Object.assign<TaskData<T>, TaskData<T>>(data, event.data as TaskData<T>)
-              break
-            case TaskEventType.Completed:
-              data.status = TaskStatus.Completed
-              data.result = event.data.result as TaskResult<T>
-              break
-            case TaskEventType.Failed:
-              data.status = TaskStatus.Failed
-              data.error = event.data.error
-              break
-            case TaskEventType.Cancelling:
-              data.status = TaskStatus.Cancelling
-              break
-            case TaskEventType.Cancelled:
-              data.status = TaskStatus.Cancelled
-              break
-          }
+          applyTaskEvent(data, event)
           if (isTerminalTaskStatus(data.status)) break
         }
       } catch (err) {
@@ -341,10 +401,7 @@ export class Task<T extends TaskType> extends Disposable {
       }
     }
     reporter?.report(1)
-    if (data.status === TaskStatus.Completed) return data.result!
-    else if (data.status === TaskStatus.Failed) throw new TaskException(data.id, data.error!)
-    else if (data.status === TaskStatus.Cancelled) throw new Cancelled('task cancelled')
-    else throw new Error('unexpected task status: ' + data.status)
+    return resolveTerminalTask(data)
   }
 
   /** Start task with given parameters. */
@@ -362,16 +419,11 @@ export class Task<T extends TaskType> extends Disposable {
    */
   async tryCancel() {
     if (this.data == null || isTerminalTaskStatus(this.data.status) || this.inaccessible) return
-    const id = this.data.id
     // We are not using `this.getSignal()` here to avoid aborting the "task cancellation" request itself when task is disposed.
     // It is usual to call `dispose()` right after calling `tryCancel()` and we should not increase the burden of the caller.
-    await this.apis.cancelTask(id).catch((err) => {
-      if (isTaskInaccessible(err)) {
-        this.inaccessible = true
-        return
-      }
-      capture(err, `failed to cancel task ${id}`)
-    })
+    if (await cancelTaskBestEffort(this.data.id, this.apis)) {
+      this.inaccessible = true
+    }
   }
 
   static load<T extends TaskType>(serialized: TaskSerialized<T>, apis: TaskApis = aigcApis): Task<T> {

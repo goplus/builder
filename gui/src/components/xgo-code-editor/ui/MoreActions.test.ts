@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { provideLayerStack, providePopupContainer } from '@/components/ui/utils'
+import { provideOverlayStack, providePopupContainer } from '@/components/ui/utils'
 import type { InternalAction } from './code-editor-ui'
 import MoreActions from './MoreActions.vue'
 
@@ -40,7 +40,7 @@ function mountActions() {
       setup() {
         const popupContainer = ref<HTMLElement>()
         providePopupContainer(popupContainer)
-        provideLayerStack()
+        provideOverlayStack()
         return () => h('div', { onClick: parentClick }, [h(MoreActions, state), h('div', { ref: popupContainer })])
       }
     }),

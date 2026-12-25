@@ -31,23 +31,30 @@
 </template>
 
 <script setup lang="ts">
-import { UIEmpty, UIButton } from '@/components/ui'
-import { useAddAssetFromLibrary, useAddSpriteFromLocalFile } from '@/components/asset'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { UIEmpty, UIButton } from '@/components/ui'
+import { useAddAssetFromLibrary, useAddSpriteFromLocalFile } from '@/components/asset'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const addFromLocalFile = useAddSpriteFromLocalFile()
-const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(editorCtx.project), {
+const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(), {
   en: 'Failed to add sprite from local file',
   zh: '从本地文件添加失败'
 })
 
 const addFromAssetLibrary = useAddAssetFromLibrary()
-const handleAddFromAssetLibrary = useMessageHandle(() => addFromAssetLibrary(editorCtx.project, AssetType.Sprite), {
-  en: 'Failed to add sprite from asset library',
-  zh: '从素材库添加失败'
-})
+const handleAddFromAssetLibrary = useMessageHandle(
+  async () => {
+    const { models: sprites, generated } = await addFromAssetLibrary(AssetType.Sprite)
+    editorState.selectSprite(sprites[0].id)
+    if (generated) editorState.spriteState?.select('costumes')
+  },
+  {
+    en: 'Failed to add sprite from asset library',
+    zh: '从素材库添加失败'
+  }
+)
 </script>

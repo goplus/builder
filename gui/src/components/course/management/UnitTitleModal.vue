@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { courseSeriesUnitTitleMaxLength } from '@/apis/course-series'
+import { courseUnitTitleMaxLength } from '@/apis/course'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { UIButton, UIForm, UIFormItem, UIFormModal, UITextInput, useForm } from '@/components/ui'
+import { UIButton, UIForm, UIFormItem, UIFormDialog, UITextInput, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
@@ -24,10 +24,10 @@ const form = useForm({
     (v: string) => {
       const title = v.trim()
       if (title === '') return i18n.t({ en: 'Please enter unit title', zh: '请输入单元名称' })
-      if ([...title].length > courseSeriesUnitTitleMaxLength)
+      if ([...title].length > courseUnitTitleMaxLength)
         return i18n.t({
-          en: `Title too long (max ${courseSeriesUnitTitleMaxLength} chars)`,
-          zh: `名称过长（最多 ${courseSeriesUnitTitleMaxLength} 字符）`
+          en: `Title too long (max ${courseUnitTitleMaxLength} chars)`,
+          zh: `名称过长（最多 ${courseUnitTitleMaxLength} 字符）`
         })
       return null
     }
@@ -40,7 +40,7 @@ function handleSubmit() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'unit-title-modal', desc: 'Modal for entering the title of a unit' }"
     style="width: 512px"
     :title="$t(action)"
@@ -68,5 +68,5 @@ function handleSubmit() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

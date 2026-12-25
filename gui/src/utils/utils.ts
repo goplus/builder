@@ -17,8 +17,8 @@ import {
   onScopeDispose
 } from 'vue'
 import { useI18n, type LocaleMessage } from './i18n'
-import type { Disposable, OnCleanup } from './disposable'
-import { capture } from './exception'
+import type { OnCleanup } from './disposable'
+import { Cancelled, capture } from './exception'
 
 export const isImage = (url: string): boolean => {
   const extension = url.split('.').pop()
@@ -61,7 +61,10 @@ export function useAsyncComputed<T>(getter: (onCleanup: OnCleanup) => Promise<T>
       cancelled = true
     })
     r.value = null
-    const result = await getter(onCleanup)
+    const result = await getter(onCleanup).catch((error) => {
+      if (cancelled && error instanceof Cancelled) return null
+      throw error
+    })
     if (!cancelled) r.value = result
   })
   return r
@@ -78,6 +81,11 @@ export function useWatchResult<T, P>(source: WatchSource<T>, getterWithEffect: (
     { immediate: true }
   )
   return r as ShallowRef<P>
+}
+
+/** Returns a fresh Vue key whenever the watched value changes, so the keyed subtree remounts. */
+export function useRemountKey<T>(source: WatchSource<T>) {
+  return useWatchResult(source, () => Symbol())
 }
 
 /** Do math round with given decimal places */
@@ -100,17 +108,6 @@ export function computedShallowReactive<T extends object>(getter: () => T) {
     { immediate: true }
   )
   return r
-}
-
-/** Like `computed`, while dispose the value properly */
-export function useComputedDisposable<T extends Disposable | null>(getter: () => T) {
-  const r = shallowRef<T>()
-  watchEffect((onCleanup) => {
-    const value = getter()
-    onCleanup(() => value?.dispose())
-    r.value = value
-  })
-  return r as ShallowRef<T>
 }
 
 const lsSyncer = shallowReactive(new Map<string, number>())

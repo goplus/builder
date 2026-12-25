@@ -3,7 +3,7 @@
 import { ref, watch } from 'vue'
 import dayjs from 'dayjs'
 import type { ProjectRelease } from '@/apis/project-release'
-import { UIButton, UIFormModal, UILoading, UIEmpty, UIError } from '@/components/ui'
+import { UIButton, UIFormDialog, UILoading, UIEmpty, UIError } from '@/components/ui'
 
 export type ReleaseAction = 'diff' | 'checkout' | 'cancel'
 
@@ -56,7 +56,7 @@ function handleConfirmCancel() {
 
 <template>
   <!-- Release selection step -->
-  <UIFormModal
+  <UIFormDialog
     v-if="!showConfirmDialog"
     :radar="{ name: 'release-selector-modal', desc: 'Modal for selecting a historical release to checkout' }"
     :title="title"
@@ -88,10 +88,10 @@ function handleConfirmCancel() {
         </li>
       </ul>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 
   <!-- 3-action confirmation dialog -->
-  <UIFormModal
+  <UIFormDialog
     v-else
     :radar="{
       name: 'release-checkout-confirm-modal',
@@ -132,5 +132,5 @@ function handleConfirmCancel() {
         {{ $t({ en: 'Restore', zh: '恢复' }) }}
       </UIButton>
     </div>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

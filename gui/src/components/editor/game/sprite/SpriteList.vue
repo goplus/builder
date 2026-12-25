@@ -1,27 +1,26 @@
 <script setup lang="ts">
 import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
-import { Sprite } from '@/models/game/sprite'
-import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { useMessageHandle } from '@/utils/exception'
 import { untilNotNull } from '@/utils/utils'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
-
-import { useAddSpriteByGen } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
-import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
+import { Sprite } from '@/models/game/sprite'
+import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty, UIScrollArea } from '@/components/ui'
+import { useAddSpriteByGen } from '@/components/asset'
+import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 
-const editorCtx = useEditorCtx()
-const sprites = computed(() => editorCtx.project.sprites)
-const selectedSprite = computed(() => editorCtx.state.selectedSprite)
+const editorState = useGameEditorState()
+const sprites = computed(() => editorState.project.sprites)
+const selectedSprite = computed(() => editorState.selectedSprite)
 
 function isSelected(sprite: Sprite) {
   return sprite.id === selectedSprite.value?.id
 }
 
 function handleSpriteClick(sprite: Sprite) {
-  editorCtx.state.selectSprite(sprite.id)
+  editorState.selectSprite(sprite.id)
 }
 
 const spriteGenItemRefs = shallowReactive(new Map<string, HTMLElement>())
@@ -31,7 +30,7 @@ function setSpriteGenItemRef(ref: Element | ComponentPublicInstance | null, gen:
 }
 
 onBeforeUnmount(
-  editorCtx.state.genState.registerSpritePosProvider(async (gen) => {
+  editorState.genState.registerSpritePosProvider(async (gen) => {
     const el = await untilNotNull(() => spriteGenItemRefs.get(gen.id))
     el.scrollIntoView({ block: 'nearest' })
     const rect = el.getBoundingClientRect()
@@ -42,7 +41,7 @@ onBeforeUnmount(
   })
 )
 
-const list = computed(() => [...editorCtx.project.sprites, ...editorCtx.project.spriteGens])
+const list = computed(() => [...editorState.project.sprites, ...editorState.project.spriteGens])
 const listWrapper = ref<HTMLElement | null>(null)
 
 const sortableOptions: Pick<DragSortableOptions, 'filterItem' | 'filterMove'> = {
@@ -65,7 +64,7 @@ const handleSorted = useMessageHandle(
   // sprites are always before spriteGens, so the index is correct theoretically
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update sprite order', zh: '更新精灵顺序' } }
-    await editorCtx.state.history.doAction(action, () => editorCtx.project.moveSprite(oldIdx, newIdx))
+    await editorState.history.doAction(action, () => editorState.project.moveSprite(oldIdx, newIdx))
   },
   {
     en: 'Failed to update sprite order',
@@ -83,10 +82,17 @@ useDragSortable(list, listWrapper, {
 
 const addSpriteByGen = useAddSpriteByGen()
 
+function isSpriteGenerating(sprite: Sprite) {
+  return (
+    sprite.costumeGens.some((g) => editorState.genState.isBusy(g)) ||
+    sprite.animationGens.some((g) => editorState.genState.isBusy(g))
+  )
+}
+
 const handleSpriteGenClick = useMessageHandle(
   async (gen: SpriteGen) => {
-    const result = await addSpriteByGen(editorCtx.project, gen)
-    editorCtx.state.selectSprite(result.id)
+    const { sprite } = await addSpriteByGen(gen)
+    editorState.selectSprite(sprite.id)
   },
   {
     en: 'Failed to add generated sprite',
@@ -106,12 +112,13 @@ const handleSpriteGenClick = useMessageHandle(
         :key="sprite.id"
         :sprite="sprite"
         :selectable="{ selected: isSelected(sprite) }"
+        :loading="isSpriteGenerating(sprite)"
         operable
         droppable
         @click="handleSpriteClick(sprite)"
       />
       <SpriteGenItem
-        v-for="gen in editorCtx.project.spriteGens"
+        v-for="gen in editorState.project.spriteGens"
         :key="gen.id"
         :ref="(el) => setSpriteGenItemRef(el, gen)"
         :gen="gen"

@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 
+import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
-import { AssetType } from '@/apis/asset'
-import { useMessageHandle } from '@/utils/exception'
-
 import { UICard, UIIcon, UIMenu, UIMenuItem, UITooltip } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddSpriteByGen, useAddSpriteFromLocalFile } from '@/components/asset'
-import { useEditorCtx } from '../EditorContextProvider.vue'
 import SpriteList from '../sprite/SpriteList.vue'
 import PanelHeader from '../panels/common/PanelHeader.vue'
 import PanelFooter from '../panels/common/PanelFooter.vue'
@@ -23,8 +21,6 @@ const emit = defineEmits<{
   'update:selectedSprite': [sprite: Sprite]
 }>()
 
-const editorCtx = useEditorCtx()
-
 const footerExpanded = ref(props.selectedSprite != null)
 watch(
   () => props.selectedSprite,
@@ -38,7 +34,7 @@ function selectSprite(sprite: Sprite) {
 const addFromLocalFile = useAddSpriteFromLocalFile()
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const sprite = await addFromLocalFile(props.project)
+    const sprite = await addFromLocalFile()
     selectSprite(sprite)
   },
   {
@@ -50,7 +46,7 @@ const handleAddFromLocalFile = useMessageHandle(
 const addAssetFromLibrary = useAddAssetFromLibrary()
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const sprites = await addAssetFromLibrary(props.project, AssetType.Sprite)
+    const { models: sprites } = await addAssetFromLibrary(AssetType.Sprite)
     selectSprite(sprites[0])
   },
   {
@@ -62,7 +58,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addSpriteByGen = useAddSpriteByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const sprite = await addSpriteByGen(editorCtx.project)
+    const { sprite } = await addSpriteByGen()
     selectSprite(sprite)
   },
   {

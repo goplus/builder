@@ -148,10 +148,10 @@ import type { Costume } from '@/models/game/costume'
 import type { Animation } from '@/models/game/animation'
 import { type Sprite } from '@/models/game/sprite'
 import { UITabs, UITab } from '@/components/ui'
-import { CodeEditorUI, FormatButton } from '../spx-code-editor'
 import EditorHeader from '../common/EditorHeader.vue'
-import CostumesEditor, { CostumesEditorState } from './CostumesEditor.vue'
+import { CodeEditorUI, FormatButton } from '../spx-code-editor'
 import AnimationEditor, { AnimationsEditorState } from './AnimationEditor.vue'
+import CostumesEditor, { CostumesEditorState } from './CostumesEditor.vue'
 
 defineProps<{
   sprite: Sprite

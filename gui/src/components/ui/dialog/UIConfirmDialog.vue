@@ -1,5 +1,5 @@
 <template>
-  <UIDialog
+  <UIMessageDialog
     style="width: 445px"
     :visible="visible"
     :type="type"
@@ -26,7 +26,7 @@
         {{ confirmText ?? config?.confirmText ?? 'Confirm' }}
       </UIButton>
     </footer>
-  </UIDialog>
+  </UIMessageDialog>
 </template>
 
 <script setup lang="ts">
@@ -34,7 +34,7 @@ import { onMounted, ref, watch } from 'vue'
 import { untilNotNull } from '@/utils/utils'
 import { useConfig } from '../UIConfigProvider.vue'
 import UIButton from '../UIButton.vue'
-import UIDialog from './UIDialog.vue'
+import UIMessageDialog from './UIMessageDialog.vue'
 
 export type Props = {
   visible: boolean

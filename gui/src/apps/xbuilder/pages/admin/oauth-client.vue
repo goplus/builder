@@ -6,7 +6,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UIDialog, UIError, UILoading, UIPagination, UISwitch, UITextInput } from '@/components/ui'
+import { UIButton, UIMessageDialog, UIError, UILoading, UIPagination, UISwitch, UITextInput } from '@/components/ui'
 import CopyButton from '@/components/common/CopyButton.vue'
 import * as accountAdminApis from '@/apis/admin/account'
 import {
@@ -258,7 +258,7 @@ const handleRevokeSecret = useMessageHandle(
         }}
       </p>
     </template>
-    <UIDialog
+    <UIMessageDialog
       :visible="revokeSecretID != null"
       :mask-closable="!handleRevokeSecret.isLoading.value"
       type="warning"
@@ -281,6 +281,6 @@ const handleRevokeSecret = useMessageHandle(
           {{ $t({ en: 'Revoke', zh: '撤销' }) }}
         </UIButton>
       </div>
-    </UIDialog>
+    </UIMessageDialog>
   </section>
 </template>

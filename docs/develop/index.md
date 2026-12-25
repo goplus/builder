@@ -23,6 +23,7 @@ Each Go module specifies its Go version in its `go.mod`.
 
 ### Frontend Development
 
+- [Component initialization with queries](./gui-component-initialization.md)
 - [GUI Apps](./gui-apps.md)
 - [Account Local Debugging](./account-local-debugging.md)
-- [Maintaining the Default Project](../../skills/xbuilder-default-project/SKILL.md)
+- [Maintaining the Default Game Project](../../skills/xbuilder-default-project/SKILL.md)

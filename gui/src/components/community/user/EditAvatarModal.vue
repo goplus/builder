@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import Cropper from 'cropperjs'
 import { type User } from '@/apis/user'
-import { UIButton, UIFormModal } from '@/components/ui'
+import { UIButton, UIFormDialog } from '@/components/ui'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useSignedIn } from '@/stores/user'
 import AvatarZoomSlider from './AvatarZoomSlider.vue'
@@ -384,7 +384,7 @@ async function handleImageLoad() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'edit-avatar-modal', desc: 'Modal for editing user avatar' }"
     :title="$t({ en: 'Edit avatar', zh: '编辑头像' })"
     :style="{ width: '560px' }"
@@ -433,7 +433,7 @@ async function handleImageLoad() {
         </UIButton>
       </div>
     </footer>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 
 <style scoped>

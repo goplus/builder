@@ -1,5 +1,5 @@
 <template>
-  <UIMenuItem :disabled="state == null || !isOnline" @click="handleSaveAs">
+  <UIMenuItem :disabled="!isOnline" @click="handleSaveAs">
     <template #icon><img :src="saveAsProjectSvg" alt="" /></template>
     {{ $t({ en: 'Save as my project...', zh: '另存为我的项目...' }) }}
   </UIMenuItem>
@@ -7,18 +7,18 @@
 
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
-import { getOwnProjectEditorRoute } from '@/apps/xbuilder/router'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { useEnsureSignedIn } from '@/utils/user'
-import { useSaveProjectAs } from '@/components/project/game'
 import { UIMenuItem } from '@/components/ui'
+import { useSaveProjectAs } from '@/components/project/game'
+import { getOwnProjectEditorRoute } from '@/apps/xbuilder/router'
 import { EditingMode } from '../../common/editing'
-import type { EditorState } from '../editor-state'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import saveAsProjectSvg from './icons/save-as-project.svg'
 
-const props = defineProps<{ state: EditorState | null }>()
+const state = useGameEditorState()
 const router = useRouter()
 const { t } = useI18n()
 const { isOnline } = useNetwork()
@@ -27,8 +27,6 @@ const saveProjectAs = useSaveProjectAs()
 
 const handleSaveAs = useMessageHandle(
   async () => {
-    const state = props.state
-    if (state == null) return
     await ensureSignedIn()
     const snapshot = await state.project.export(state.project.getSignal())
     const name = await saveProjectAs(

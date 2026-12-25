@@ -7,7 +7,6 @@ export type FeedbackDraft = Pick<Feedback, 'title' | 'description'>
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { useRoute } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import {
@@ -16,13 +15,20 @@ import {
   feedbackRequestBodyMaxSize,
   feedbackTitleMaxLength
 } from '@/apis/feedback'
-import { UIButton, UICheckbox, UIForm, UIFormItem, UIFormModal, UITextInput, UITooltip, useForm } from '@/components/ui'
-import { useEditorCtxRef } from '@/components/editor/game/EditorContextProvider.vue'
-import { useCodeEditorRef } from '@/components/editor/game/spx-code-editor'
-import { captureFeedbackContext, getEncodedSize, type FeedbackSource } from './context'
+import {
+  UIButton,
+  UICheckbox,
+  UIForm,
+  UIFormItem,
+  UIFormDialog,
+  UITextInput,
+  UITooltip,
+  useForm
+} from '@/components/ui'
+import { fitContextSize, getEncodedSize, type FeedbackContext } from './context'
 
 const props = defineProps<{
-  source: FeedbackSource
+  prepareContext: () => Promise<FeedbackContext>
   draft: FeedbackDraft | null
   visible: boolean
 }>()
@@ -33,9 +39,6 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
-const route = useRoute()
-const editorCtxRef = useEditorCtxRef()
-const codeEditorRef = useCodeEditorRef()
 
 const form = useForm({
   title: [props.draft?.title ?? '', validateTitle],
@@ -71,17 +74,10 @@ const handleSubmit = useMessageHandle(
   async () => {
     const title = form.value.title.trim()
     const description = form.value.description.trim()
-    const context = form.value.shareContext
-      ? await captureFeedbackContext({
-          source: props.source,
-          path: route.fullPath,
-          language: i18n.lang.value,
-          editorCtx: editorCtxRef.value ?? null,
-          codeEditor: codeEditorRef.value,
-          // Context may use what the rest of the request leaves of the body size limit.
-          maxSize: feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null })
-        })
-      : undefined
+    const context = form.value.shareContext ? await props.prepareContext() : undefined
+    if (context != null) {
+      fitContextSize(context, feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null }))
+    }
     const feedback = await createFeedback({ title, description, context })
     emit('resolved', feedback)
   },
@@ -97,7 +93,7 @@ function handleCancel() {
 </script>
 
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{ name: 'feedback-modal', desc: 'Modal for sending feedback about a problem' }"
     :title="$t({ en: 'Send feedback', zh: '提交反馈' })"
     :style="{ width: '560px' }"
@@ -159,5 +155,5 @@ function handleCancel() {
         </UIButton>
       </footer>
     </UIForm>
-  </UIFormModal>
+  </UIFormDialog>
 </template>

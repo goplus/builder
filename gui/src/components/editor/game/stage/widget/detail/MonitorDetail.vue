@@ -110,6 +110,11 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { debounce } from 'lodash'
+import { round, useAsyncComputed } from '@/utils/utils'
+import { getCleanupSignal } from '@/utils/disposable'
+import { capture, useMessageHandle } from '@/utils/exception'
+import type { Monitor } from '@/models/game/widget/monitor'
 import {
   UITextInput,
   UINumberInput,
@@ -119,13 +124,8 @@ import {
   UISelect,
   UISelectOption
 } from '@/components/ui'
-import { round, useAsyncComputed } from '@/utils/utils'
-import { getCleanupSignal } from '@/utils/disposable'
-import { debounce } from 'lodash'
-import { capture, useMessageHandle } from '@/utils/exception'
-import type { Monitor } from '@/models/game/widget/monitor'
 import { useRenameWidget } from '@/components/asset'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { filterOwnProperties, useCodeEditor } from '@/components/editor/game/spx-code-editor'
 import EditorItemDetail from '../../../common/EditorItemDetail.vue'
 import mntIcon from '../monitor.svg?raw'
@@ -134,7 +134,7 @@ const props = defineProps<{
   monitor: Monitor
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const codeEditor = useCodeEditor()
 const renameWidget = useRenameWidget()
 const handleRename = useMessageHandle(() => renameWidget(props.monitor), {
@@ -142,7 +142,7 @@ const handleRename = useMessageHandle(() => renameWidget(props.monitor), {
   zh: '重命名控件失败'
 }).fn
 
-const sprites = computed(() => editorCtx.project.sprites)
+const sprites = computed(() => editorState.project.sprites)
 
 async function getOwnProperties(target: string, signal: AbortSignal) {
   const properties = await codeEditor.getProperties(target, { signal, excludeNotRecommended: true })
@@ -199,7 +199,7 @@ function wrapUpdateHandler<Args extends any[]>(
 ): (...args: Args) => void {
   const name = props.monitor.name
   const action = { name: { en: `Configure widget ${name}`, zh: `修改控件 ${name} 配置` } }
-  const wrapped = (...args: Args) => editorCtx.state.history.doAction(action, () => handler(...args))
+  const wrapped = (...args: Args) => editorState.history.doAction(action, () => handler(...args))
   return withDebounce ? debounce(wrapped, 300) : wrapped
 }
 </script>

@@ -166,12 +166,12 @@ describe('WriteQueue', () => {
 
     const unitsEdited = units.edit([], unitServer.write)
     void writes.settled().then(() => (isSettled = true))
-    const coursesEdited = courses.edit(['A'], courseServer.write)
+    const lessonsEdited = courses.edit(['A'], courseServer.write)
     await unitServer.answer()
     await unitsEdited
     expect(isSettled).toBe(false)
     await courseServer.answer()
-    await coursesEdited
+    await lessonsEdited
 
     await writes.settled()
     expect(isSettled).toBe(true)

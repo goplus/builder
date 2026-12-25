@@ -39,23 +39,23 @@
         >
           {{ $t({ en: 'Stop', zh: '停止' }) }}
         </UIButton>
-        <UITooltip placement="top-end">
-          <template #trigger>
-            <UIButton
-              v-radar="{ name: 'enter-full-screen-button', desc: 'Click to enter full screen for the running project' }"
-              type="neutral"
-              shape="square"
-              icon="enterFullScreen"
-              :disabled="handleStop.isLoading.value"
-              @click="handleEnterFullscreen"
-            ></UIButton>
-          </template>
-          {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
-        </UITooltip>
       </template>
+      <UITooltip placement="top-end">
+        <template #trigger>
+          <UIButton
+            v-radar="{ name: 'enter-full-screen-button', desc: 'Click to enter full screen for the project' }"
+            type="neutral"
+            shape="square"
+            icon="enterFullScreen"
+            :disabled="handleStop.isLoading.value"
+            @click="projectRunnerSurfaceRef?.enterFullscreen()"
+          ></UIButton>
+        </template>
+        {{ $t({ en: 'Enter full screen', zh: '进入全屏' }) }}
+      </UITooltip>
     </UICardHeader>
 
-    <div v-if="editorCtx.state.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
+    <div v-if="editorState.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
       <UITooltip placement="bottom-start">
         <template #trigger>
           <RulerToggle
@@ -71,7 +71,6 @@
 
     <div class="flex grow justify-center overflow-hidden p-3" :class="{ 'items-center': simpleMode }">
       <div
-        ref="stageContainerRef"
         class="stage-viewer-container relative w-full overflow-hidden rounded-sm bg-grey-200"
         :class="{
           'stage-viewer-container-running': runnerState !== 'initial',
@@ -85,14 +84,13 @@
           :ruler-active="rulerActive"
         />
         <div
-          v-show="fullscreen || runnerState !== 'initial' || runnerHostSticky"
+          v-show="fullscreen || runnerState !== 'initial'"
           class="runner-host absolute inset-0 flex items-center justify-center bg-grey-300"
         >
           <ProjectRunnerSurface
             ref="projectRunnerSurfaceRef"
-            v-model:fullscreen="fullscreen"
             :track-execution-location="simpleMode"
-            :project="editorCtx.project"
+            :project="editorState.project"
             :runner-state="runnerState"
             :on-run="handleRun.fn"
             :run-loading="handleRun.isLoading.value"
@@ -100,11 +98,10 @@
             :rerun-loading="handleRerun.isLoading.value"
             :on-stop="handleStop.fn"
             :stop-loading="handleStop.isLoading.value"
-            :inline-anchor="getStageInlineAnchor"
             @start="handleStart"
             @log="handleLog"
             @execution-locations="handleExecutionLocations"
-            @update:fullscreen="handleFullscreenChange"
+            @update:fullscreen="fullscreen = $event"
             @exit="handleExit"
           />
         </div>
@@ -147,7 +144,7 @@
 
 <script lang="ts" setup>
 import dayjs from 'dayjs'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
@@ -155,7 +152,7 @@ import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import {
   useCodeEditor,
   DiagnosticSeverity,
@@ -183,10 +180,10 @@ const simpleMode = computed(() => props.simpleMode)
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const codeEditor = useCodeEditor()
 
-const runtime = computed(() => editorCtx.state.runtime)
+const runtime = computed(() => editorState.runtime)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
 const rulerActive = ref(false)
 const rulerTip = computed(() => {
@@ -196,30 +193,14 @@ const rulerTip = computed(() => {
     : { en: 'Measure distance and angle', zh: '测量距离和角度' }
 })
 
-watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
+watch([() => editorState.rulerEnabled, runnerState], ([enabled, state]) => {
   if (!enabled || state !== 'initial') rulerActive.value = false
 })
 
 const projectRunnerSurfaceRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
-const stageContainerRef = ref<HTMLDivElement | null>(null)
 const fullscreen = ref(false)
 const exitGuard = ref<'idle' | 'manualStopPending'>('idle')
-const runnerHostSticky = ref(false)
 const lastFilesHash = ref<string | null>(null)
-let runnerHostReleaseTimer: number | null = null
-
-watch(
-  () => [fullscreen.value, runnerState.value],
-  ([isFullscreen, state]) => {
-    if (isFullscreen || state !== 'initial') {
-      runnerHostSticky.value = false
-      if (runnerHostReleaseTimer != null) {
-        window.clearTimeout(runnerHostReleaseTimer)
-        runnerHostReleaseTimer = null
-      }
-    }
-  }
-)
 
 const headerTitle = computed(() => {
   if (runnerState.value === 'loading') return { en: 'Loading', zh: '加载中' } satisfies LocaleMessage
@@ -231,15 +212,6 @@ const i18n = useI18n()
 const confirm = useConfirmDialog()
 
 const lastPanicOutput = ref<RuntimeOutput | null>(null)
-
-function keepRunnerHostVisibleForOverlay() {
-  runnerHostSticky.value = true
-  if (runnerHostReleaseTimer != null) window.clearTimeout(runnerHostReleaseTimer)
-  runnerHostReleaseTimer = window.setTimeout(() => {
-    runnerHostSticky.value = false
-    runnerHostReleaseTimer = null
-  }, 450)
-}
 
 function handleStart() {
   runtime.value.emit('didStart')
@@ -301,7 +273,7 @@ async function checkAndNotifyCodeError() {
 }
 
 async function checkAndNotifyMonitorError() {
-  const { sprites, stage } = editorCtx.project
+  const { sprites, stage } = editorState.project
   const monitors = stage.widgets.filter((w) => w.type === 'monitor')
   const spriteNames = new Set(sprites.map((s) => s.name))
   const invalidMonitors = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, (signal) =>
@@ -395,41 +367,6 @@ function restoreDebugRuntime() {
   }
   runtime.value.setRunning({ mode: 'debug', initializing: false }, filesHash)
   return true
-}
-
-function handleFullscreenChange(value: boolean) {
-  fullscreen.value = value
-  if (value) {
-    if (runnerState.value !== 'initial') {
-      runtime.value.setRunning({
-        mode: 'debug',
-        initializing: runnerState.value !== 'running'
-      })
-    }
-    return
-  }
-  if (runnerState.value === 'initial') {
-    keepRunnerHostVisibleForOverlay()
-    runtime.value.setRunning({ mode: 'none' })
-  } else {
-    restoreDebugRuntime()
-  }
-}
-
-function handleEnterFullscreen() {
-  if (runnerState.value === 'initial') return
-  handleFullscreenChange(true)
-}
-
-onBeforeUnmount(() => {
-  if (runnerHostReleaseTimer != null) {
-    window.clearTimeout(runnerHostReleaseTimer)
-    runnerHostReleaseTimer = null
-  }
-})
-
-function getStageInlineAnchor() {
-  return stageContainerRef.value
 }
 </script>
 

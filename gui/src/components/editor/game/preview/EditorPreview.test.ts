@@ -7,8 +7,8 @@ import type { SpxLog } from '@/components/project/game/runner/spx-log'
 import { Runtime, type RunningState } from '../runtime'
 import EditorPreview from './EditorPreview.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
-vi.mock('../EditorContextProvider.vue', () => ({ useEditorCtx }))
+const { useGameEditorState } = vi.hoisted(() => ({ useGameEditorState: vi.fn() }))
+vi.mock('../GameEditorStateProvider.vue', () => ({ useGameEditorState }))
 vi.mock('@/utils/i18n', () => ({ useI18n: () => ({ t: (msg: { en: string }) => msg.en }) }))
 vi.mock('@/utils/exception', async (importOriginal) => {
   const { ref } = await import('vue')
@@ -42,13 +42,14 @@ function spxLog(msg: string): SpxLog {
 function mountPreview() {
   const project = new GameProject()
   const runtime = new Runtime(project)
-  const state = shallowReactive({ runtime, rulerEnabled: false })
-  useEditorCtx.mockReturnValue({ project, state })
+  const state = shallowReactive({ project, runtime, rulerEnabled: false })
+  useGameEditorState.mockReturnValue(state)
   const run = vi.fn(async function (this: RunnerStub) {
     this.$emit('start')
     return 'files-hash'
   })
   const stop = vi.fn(async () => {})
+  const enterFullscreen = vi.fn()
   const wrapper = shallowMount(EditorPreview, {
     global: {
       directives: { radar: {} },
@@ -63,6 +64,7 @@ function mountPreview() {
           methods: {
             run,
             stop,
+            enterFullscreen,
             async rerun() {
               await stop()
               return run.call(this)
@@ -83,10 +85,51 @@ function mountPreview() {
     surface.vm.$emit('update:fullscreen', false)
     await flushPromises()
   }
-  return { wrapper, state, runtime, surface, run, stop, toggleFullscreen }
+  return { wrapper, state, runtime, surface, run, stop, toggleFullscreen, enterFullscreen }
 }
 
 describe('Editor Preview execution lifecycle', () => {
+  it('enters and leaves fullscreen before running without starting a debug session', async () => {
+    const { wrapper, surface, enterFullscreen, runtime, run } = mountPreview()
+    const host = wrapper.get<HTMLElement>('.runner-host').element
+    expect(host.style.display).toBe('none')
+    await wrapper.get('[icon="enterFullScreen"]').trigger('click')
+    expect(enterFullscreen).toHaveBeenCalledOnce()
+    surface.vm.$emit('update:fullscreen', true)
+    await flushPromises()
+    expect(host.style.display).toBe('')
+    expect(runtime.running).toEqual({ mode: 'none' })
+    surface.vm.$emit('update:fullscreen', false)
+    await flushPromises()
+    expect(host.style.display).toBe('none')
+    expect(runtime.running).toEqual({ mode: 'none' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('keeps the game running on exit and the fullscreen button mounted across run and stop', async () => {
+    const { wrapper, surface, enterFullscreen, runtime, run } = mountPreview()
+    const button = wrapper.get('[icon="enterFullScreen"]')
+    await button.trigger('click')
+    surface.vm.$emit('update:fullscreen', true)
+    await flushPromises()
+    await surface.props('onRun')()
+    surface.vm.$emit('update:fullscreen', false)
+    await flushPromises()
+    expect(runtime.running).toEqual({ mode: 'debug', initializing: false })
+    expect(runtime.filesHash).toBe('files-hash')
+    expect(run).toHaveBeenCalledOnce()
+    expect(wrapper.get<HTMLElement>('.runner-host').element.style.display).toBe('')
+    expect(wrapper.get('[icon="enterFullScreen"]').element).toBe(button.element)
+    await button.trigger('click')
+    expect(enterFullscreen).toHaveBeenCalledTimes(2)
+    surface.vm.$emit('update:fullscreen', true)
+    await surface.props('onStop')()
+    await flushPromises()
+    expect(runtime.running).toEqual({ mode: 'none' })
+    expect(wrapper.get<HTMLElement>('.runner-host').element.style.display).toBe('')
+    expect(wrapper.get('[icon="enterFullScreen"]').element).toBe(button.element)
+  })
+
   it('puts the ruler away when disabled or when the game starts', async () => {
     const { wrapper, state, surface } = mountPreview()
     const toggle = () => wrapper.findComponent({ name: 'RulerToggle' })
@@ -120,6 +163,8 @@ describe('Editor Preview execution lifecycle', () => {
     const starting = surface.props('onRun')()
     await flushPromises()
     expect(started).toHaveBeenCalledTimes(1)
+    await toggleFullscreen()
+    expect(runtime.running).toEqual({ mode: 'debug', initializing: true })
     finishStartup('files-hash')
     await starting
     expect(started).toHaveBeenCalledTimes(1)
@@ -176,13 +221,15 @@ describe('Editor Preview execution lifecycle', () => {
     expect(started).not.toHaveBeenCalled()
   })
 
-  it('keeps the runtime preview open after startup failure until stopped', async () => {
-    const { runtime, surface, run } = mountPreview()
+  it('preserves the startup error across fullscreen transitions until stopped', async () => {
+    const { runtime, surface, run, toggleFullscreen } = mountPreview()
     const started = vi.fn()
     runtime.on('didStart', started)
     const error = new Error('startup failed')
     run.mockRejectedValueOnce(error)
     await expect(surface.props('onRun')()).rejects.toThrow(error)
+    expect(runtime.running).toEqual({ mode: 'debug', initializing: false, initializingError: error })
+    await toggleFullscreen()
     expect(runtime.running).toEqual({ mode: 'debug', initializing: false, initializingError: error })
     expect(runtime.filesHash).toBeNull()
     expect(started).not.toHaveBeenCalled()

@@ -1,5 +1,5 @@
 <template>
-  <UIFormModal
+  <UIFormDialog
     :radar="{
       name: 'preprocess-modal',
       desc: 'Modal for preprocessing image for costumes. This modal allows users to apply various preprocessing methods to images before creating costumes with them.'
@@ -102,7 +102,7 @@
         {{ $t(confirmText) }}
       </UIButton>
     </footer>
-  </UIFormModal>
+  </UIFormDialog>
 </template>
 
 <script lang="ts" setup>
@@ -111,7 +111,7 @@ import { stripExt } from '@/utils/path'
 import type { LocaleMessage } from '@/utils/i18n'
 import { Costume } from '@/models/game/costume'
 import { File } from '@/models/common/file'
-import { UIButton, UIFormModal } from '@/components/ui'
+import { UIButton, UIFormDialog } from '@/components/ui'
 import type { MethodComponent } from './common/types'
 import ProcessItem from './common/ProcessItem.vue'
 import ImgPreview from './common/ImgPreview.vue'

@@ -4,6 +4,7 @@ import { nanoid } from 'nanoid'
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
+import type { Size } from '../common'
 import { File, type Files, getImageSize } from '../common/file'
 import { getCostumeName, validateCostumeName } from './common/asset-name'
 import type { Sprite } from './sprite'
@@ -110,7 +111,7 @@ export class Costume {
     return getImageSize(this.img)
   }
 
-  async getSize() {
+  async getSize(): Promise<Size> {
     const rawSize = await this.getRawSize()
     return {
       width: rawSize.width / this.bitmapResolution,

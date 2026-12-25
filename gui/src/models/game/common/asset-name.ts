@@ -1,5 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import { validatePathSegment } from '@/utils/path'
+import { normalizePathSegment, validatePathSegment } from '@/utils/path'
 import { assetDisplayNameMaxLength } from '@/apis/asset'
 import { getValidName } from '@/models/common/name'
 import { getStringLengthInCodePoints, lowFirst, unicodeSafeSlice, upFirst } from '@/utils/utils'
@@ -60,12 +60,8 @@ function getXGoIdentifierAssetNameTip(asset: LocaleMessage) {
 
 export const spriteNameTip = getXGoIdentifierAssetNameTip(resourceSpriteName)
 
-export interface SpriteLike {
-  name: string
-}
-
 export interface SpriteLikeParent {
-  sprites: SpriteLike[]
+  hasSpriteName(name: string): boolean
 }
 
 export function validateSpriteName(name: string, parent: SpriteLikeParent | null) {
@@ -74,41 +70,33 @@ export function validateSpriteName(name: string, parent: SpriteLikeParent | null
   // 2. It will be used to name the embeded field for sprite instances
   const err = validateXGoIdentifierAssetName(name)
   if (err != null) return err
-  if (parent != null && parent.sprites.find((s) => s.name === name))
+  if (parent != null && parent.hasSpriteName(name))
     return { en: `Sprite with name ${name} already exists`, zh: '存在同名的精灵' }
 }
 
 export const costumeNameTip = getAssetNameTip(resourceCostumeName)
 
-export interface CostumeLike {
-  name: string
-}
-
 export interface CostumeLikeParent {
-  costumes: CostumeLike[]
+  hasCostumeName(name: string): boolean
 }
 
 export function validateCostumeName(name: string, parent: CostumeLikeParent | null) {
   const err = validateAssetName(name)
   if (err != null) return err
-  if (parent != null && parent.costumes.find((c) => c.name === name))
+  if (parent != null && parent.hasCostumeName(name))
     return { en: `Costume with name ${name} already exists`, zh: '存在同名的造型' }
 }
 
 export const animationNameTip = getAssetNameTip(resourceAnimationName)
 
-export interface AnimationLike {
-  name: string
-}
-
 export interface AnimationLikeParent {
-  animations: AnimationLike[]
+  hasAnimationName(name: string): boolean
 }
 
 export function validateAnimationName(name: string, parent: AnimationLikeParent | null) {
   const err = validateAssetName(name)
   if (err != null) return err
-  if (parent != null && parent.animations.find((a) => a.name === name))
+  if (parent != null && parent.hasAnimationName(name))
     return { en: `Animation with name ${name} already exists`, zh: '存在同名的动画' }
 }
 
@@ -141,18 +129,14 @@ export function validateFontName(name: string) {
 
 export const backdropNameTip = getAssetNameTip(resourceBackdropName)
 
-export interface BackdropLike {
-  name: string
-}
-
 export interface BackdropLikeParent {
-  backdrops: BackdropLike[]
+  hasBackdropName(name: string): boolean
 }
 
 export function validateBackdropName(name: string, parent: BackdropLikeParent | null) {
   const err = validateAssetName(name)
   if (err != null) return err
-  if (parent != null && parent.backdrops.find((b) => b.name === name))
+  if (parent != null && parent.hasBackdropName(name))
     return { en: `Backdrop with name ${name} already exists`, zh: '存在同名的背景' }
 }
 
@@ -213,7 +197,7 @@ export function ensureValidAnimationName(name: string, parent: AnimationLikePare
 }
 
 export function getSoundName(parent: SoundLikeParent | null, base: string) {
-  base = normalizeAssetName(base, 'camel') || 'sound1'
+  base = normalizeAssetName(normalizePathSegment(base), 'camel') || 'sound1'
   return getValidName(base, (n) => validateSoundName(n, parent) == null)
 }
 
