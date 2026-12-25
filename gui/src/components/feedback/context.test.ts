@@ -9,6 +9,7 @@ import { DiagnosticSeverity } from '@/components/xgo-code-editor'
 import { provideFeedback, useRegisterFeedbackContextCollector, useSendFeedback } from './index'
 import {
   feedbackContextSchema,
+  fitContextSize,
   type FeedbackContext,
   type FeedbackContextCollector,
   type FeedbackContextInput
@@ -17,7 +18,7 @@ import { saveProjectSnapshot } from './project-snapshot'
 
 vi.mock('./project-snapshot', { spy: true })
 
-const openModal = vi.fn<(props: { prepareContext: (size: number) => Promise<FeedbackContext> }) => void>()
+const openModal = vi.fn<(props: { prepareContext: () => Promise<FeedbackContext> }) => void>()
 vi.mock('@/components/ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/ui')>()),
   useModal: () => openModal
@@ -68,7 +69,7 @@ describe('useSendFeedback', () => {
 
   it('captures only page information outside of the editor', async () => {
     const prepareContext = await openFeedback(null, '/explore?tab=hot', 'zh')
-    const context = await prepareContext(Infinity)
+    const context = await prepareContext()
     expect(context).toEqual({
       source: 'profileMenu',
       page: { path: '/explore?tab=hot', language: 'zh' }
@@ -95,7 +96,7 @@ describe('useSendFeedback', () => {
     finish(input)
     await Promise.resolve()
     expect(saveProjectSnapshot).not.toHaveBeenCalled()
-    const context = await prepareContext(Infinity)
+    const context = await prepareContext()
     expect(context).not.toHaveProperty('files')
     expect(saveProjectSnapshot).toHaveBeenCalledWith(input.files, expect.any(AbortSignal))
     expect(feedbackContextSchema.parse(context)).toMatchObject({
@@ -111,7 +112,7 @@ describe('useSendFeedback', () => {
       { collect: vi.fn().mockRejectedValue(new Error('collection failed')) },
       '/explore'
     )
-    expect(await prepareContext(Infinity)).toEqual({
+    expect(await prepareContext()).toEqual({
       source: 'profileMenu',
       page: { path: '/explore', language: 'en' }
     })
@@ -128,13 +129,14 @@ describe('useSendFeedback', () => {
     }))
 
     const prepareContext = await openFeedback({ collect: async () => ({ ...makeInput(), runtimeOutputs: outputs }) })
-    const context = await prepareContext(512)
+    const context = await prepareContext()
+    fitContextSize(context, 512)
 
     expect(context.runtimeOutputs).toBeUndefined()
     expect(context.project).toBeDefined()
     expect(new TextEncoder().encode(JSON.stringify(context)).length).toBeLessThanOrEqual(512)
 
-    const retried = await prepareContext(Infinity)
+    const retried = await prepareContext()
     expect(retried.runtimeOutputs).toHaveLength(outputs.length)
   })
 
@@ -142,7 +144,7 @@ describe('useSendFeedback', () => {
     vi.mocked(saveProjectSnapshot).mockRejectedValue(new Error('upload failed'))
 
     const prepareContext = await openFeedback({ collect: async () => makeInput() })
-    const context = await prepareContext(Infinity)
+    const context = await prepareContext()
 
     expect(context.project).toBeDefined()
     expect(context.diagnostics).toBeUndefined()

@@ -12,7 +12,7 @@ import { withTimeout } from '@/utils/disposable'
 import { capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useModal } from '@/components/ui'
-import { fitContextSize, type FeedbackContext, type FeedbackContextCollector, type FeedbackSource } from './context'
+import type { FeedbackContext, FeedbackContextCollector, FeedbackSource } from './context'
 import { saveProjectSnapshot } from './project-snapshot'
 import type { FeedbackDraft } from './FeedbackModal.vue'
 
@@ -56,8 +56,8 @@ export function useSendFeedback() {
     const page = { path: route.fullPath, language: i18n.lang.value }
     const input = collectorRef?.value?.collect().catch(capture)
 
-    // Only upload on submission with sharing enabled. A retry may have a different size budget.
-    async function prepareContext(maxSize: number): Promise<FeedbackContext> {
+    // Only upload on submission with sharing enabled.
+    async function prepareContext(): Promise<FeedbackContext> {
       const { files, ...details } = (await input) ?? {}
       const context: FeedbackContext = { source, page, ...details }
       if (files != null) {
@@ -66,7 +66,6 @@ export function useSendFeedback() {
         )
         if (url != null) context.projectSnapshotUrl = url
       }
-      fitContextSize(context, maxSize)
       return context
     }
 

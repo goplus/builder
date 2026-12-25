@@ -25,10 +25,10 @@ import {
   UITooltip,
   useForm
 } from '@/components/ui'
-import { getEncodedSize, type FeedbackContext } from './context'
+import { fitContextSize, getEncodedSize, type FeedbackContext } from './context'
 
 const props = defineProps<{
-  prepareContext: (maxSize: number) => Promise<FeedbackContext>
+  prepareContext: () => Promise<FeedbackContext>
   draft: FeedbackDraft | null
   visible: boolean
 }>()
@@ -74,9 +74,10 @@ const handleSubmit = useMessageHandle(
   async () => {
     const title = form.value.title.trim()
     const description = form.value.description.trim()
-    const context = form.value.shareContext
-      ? await props.prepareContext(feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null }))
-      : undefined
+    const context = form.value.shareContext ? await props.prepareContext() : undefined
+    if (context != null) {
+      fitContextSize(context, feedbackRequestBodyMaxSize - getEncodedSize({ title, description, context: null }))
+    }
     const feedback = await createFeedback({ title, description, context })
     emit('resolved', feedback)
   },
