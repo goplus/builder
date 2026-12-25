@@ -8,7 +8,6 @@ import { usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { CourseKind } from '@/apis/course'
 import { listSignedInUserCourses, type Course } from '@/apis/course'
-import { useSignedIn } from '@/stores/user'
 import { useLessonChangesInCourse, useDeleteCourse, useUpdateCourse } from '@/stores/course'
 import {
   UIButton,
@@ -42,11 +41,10 @@ import {
   updatedAtIndex
 } from '@/components/course/management/list-view'
 import { useListViewQuery } from '@/components/course/management/list-view-query'
-import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
+import { getCourseManagementRoute } from '@/apps/xbuilder/router'
 
 usePageTitle({ en: 'Course management', zh: '课程管理' })
 
-const signedIn = useSignedIn()
 const i18n = useI18n()
 const m = useMessage()
 const confirm = useConfirmDialog()
@@ -210,10 +208,9 @@ const handleRemove = useMessageHandle(
       <div class="mr-auto flex items-center gap-4">
         <h1 class="m-0 text-2xl text-title">{{ $t({ en: 'Course management', zh: '课程管理' }) }}</h1>
         <RouterLink
-          v-if="signedIn.user != null"
           v-radar="{ name: 'my-lessons-link', desc: 'Manage all your lessons, including those outside courses' }"
           class="text-primary-main hover:underline"
-          :to="getUserPageRoute(signedIn.user.username, 'lessons')"
+          to="/course-management/lessons"
         >
           {{ $t({ en: 'My lessons', zh: '我的课' }) }}
         </RouterLink>

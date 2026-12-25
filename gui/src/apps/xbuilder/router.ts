@@ -20,7 +20,7 @@ export function getProjectPageRoute(owner: string, name: string) {
   return `/project/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`
 }
 
-export type UserTab = 'overview' | 'projects' | 'lessons' | 'likes' | 'followers' | 'following'
+export type UserTab = 'overview' | 'projects' | 'likes' | 'followers' | 'following'
 
 export function getUserPageRoute(name: string, tab: UserTab = 'overview') {
   const base = `/user/${encodeURIComponent(name)}`
@@ -110,11 +110,6 @@ const routes: Array<RouteRecordRaw> = [
             props: true
           },
           {
-            path: 'lessons',
-            component: () => import('./pages/community/user/lessons.vue'),
-            props: true
-          },
-          {
             path: 'likes',
             component: () => import('./pages/community/user/likes.vue'),
             props: true
@@ -159,6 +154,10 @@ const routes: Array<RouteRecordRaw> = [
       {
         path: '',
         component: () => import('./pages/course-management/course-list.vue')
+      },
+      {
+        path: 'lessons',
+        component: () => import('./pages/course-management/lessons.vue')
       },
       {
         path: ':courseIdInput',
