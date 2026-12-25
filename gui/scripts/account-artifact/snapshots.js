@@ -58,11 +58,13 @@ export async function captureSnapshots() {
     findText(host, 'button', 'Demo 设置').click()
     await flush()
     if (variant === 'password') {
-      findText(host, 'a', scene === 'verify' ? '用户名密码验证' : '用户名密码登录').click()
+      findText(host, 'a', scene === 'verify' ? '更多验证方式' : '更多登录方式').click()
+      await flush()
+      findText(host, 'button', scene === 'verify' ? '使用密码验证' : '使用密码登录').click()
       await flush()
     }
     if (variant === 'waiting') {
-      findText(host, 'button', scene === 'verify' ? '使用微信验证' : '微信').click()
+      findText(host, 'button', scene === 'verify' ? '使用微信验证' : '使用微信登录').click()
       await flush()
       findText(host, 'button', '取消本次验证').click()
       await flush()

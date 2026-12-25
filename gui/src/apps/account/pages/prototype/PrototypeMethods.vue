@@ -3,73 +3,59 @@ export type ProviderName = 'wechat' | 'qq' | 'github' | 'google' | 'apple' | 'x'
 </script>
 
 <script setup lang="ts">
-import { UIButton, UIDivider, UIFullWidthButton } from '@/components/ui'
-import wechatLogo from '@/components/account/sign-in/provider-button/wechat-monochrome.svg'
-import qqLogo from '@/components/account/sign-in/provider-button/qq-colorful.svg'
-import githubLogo from '@/components/account/sign-in/provider-button/github-colorful.svg'
-import googleLogo from '@/components/account/sign-in/provider-button/google-colorful.svg'
-import appleLogo from '@/components/account/sign-in/provider-button/apple-colorful.svg'
-import xLogo from '@/components/account/sign-in/provider-button/x-colorful.svg'
+import { UIFullWidthButton } from '@/components/ui'
+import userIcon from '@/components/account/sign-in/password-section/user.svg'
 
-withDefaults(defineProps<{ verify?: boolean }>(), { verify: false })
+import PrototypeProviderButton from './PrototypeProviderButton.vue'
+
+withDefaults(
+  defineProps<{
+    verify?: boolean
+    expanded?: boolean
+    allowPassword?: boolean
+    backText?: string
+  }>(),
+  { verify: false, expanded: false, allowPassword: true, backText: '返回登录首页' }
+)
 
 defineEmits<{
   select: [provider: ProviderName]
   password: []
+  more: []
+  back: []
 }>()
 
-const primaryProviders = [
-  { name: 'wechat' as const, label: '微信', logo: wechatLogo },
-  { name: 'qq' as const, label: 'QQ', logo: qqLogo }
-]
-const otherProviders = [
-  { name: 'github' as const, label: 'GitHub', logo: githubLogo },
-  { name: 'google' as const, label: 'Google', logo: googleLogo },
-  { name: 'apple' as const, label: 'Apple', logo: appleLogo },
-  { name: 'x' as const, label: 'X', logo: xLogo }
-]
+const primaryProviders = ['wechat', 'qq'] as const
+const otherProviders = ['github', 'google', 'apple', 'x'] as const
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-5">
+  <div class="flex w-full flex-col items-center gap-3">
+    <PrototypeProviderButton
+      v-for="provider in expanded ? otherProviders : primaryProviders"
+      :key="provider"
+      :provider="provider"
+      :verify="verify"
+      @click="$emit('select', provider)"
+    />
     <UIFullWidthButton
-      v-for="(provider, index) in primaryProviders"
-      :key="provider.name"
-      :primary="index === 0"
-      :img-src="provider.logo"
-      @click="$emit('select', provider.name)"
+      v-if="expanded && allowPassword"
+      v-radar="{ name: 'password-sign-in-button', desc: 'Open username and password authentication' }"
+      :img-src="userIcon"
+      class="shrink-0 px-4!"
+      @click="$emit('password')"
     >
-      使用{{ provider.name === 'qq' ? ' QQ ' : '微信' }}{{ verify ? '验证' : '登录' }}
+      {{ verify ? '使用密码验证' : '使用密码登录' }}
     </UIFullWidthButton>
-
-    <div class="flex w-full items-center gap-3 text-sm text-hint-1">
-      <UIDivider class="w-auto flex-1" />
-      <span class="whitespace-nowrap">{{ verify ? '其他验证方式' : '其他登录方式' }}</span>
-      <UIDivider class="w-auto flex-1" />
-    </div>
-
-    <div class="flex items-center gap-4">
-      <UIButton
-        v-for="provider in otherProviders"
-        :key="provider.name"
-        type="neutral"
-        shape="circle"
-        size="large"
-        class="border-transparent! enabled:hover:bg-grey-400! enabled:active:bg-grey-500!"
-        :title="'使用 ' + provider.label + (verify ? ' 验证' : ' 登录')"
-        @click="$emit('select', provider.name)"
-      >
-        <template #icon><img :src="provider.logo" :alt="provider.label" class="h-6 w-6" /></template>
-      </UIButton>
-    </div>
-
     <a
+      v-if="!expanded"
+      v-radar="{ name: 'more-sign-in-methods-link', desc: 'Show additional third-party sign-in methods' }"
       href="#"
-      class="inline-flex items-center gap-1 text-[14px]/5 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
-      @click.prevent="$emit('password')"
+      class="mt-2 inline-flex min-h-6 items-center gap-2 text-base/6 text-grey-800 no-underline transition-colors hover:text-primary-600"
+      @click.prevent="$emit('more')"
     >
-      {{ verify ? '用户名密码验证' : '用户名密码登录' }}
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+      {{ verify ? '更多验证方式' : '更多登录方式' }}
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path
           d="M6.33325 4L10.3333 8L6.33325 12"
           stroke="currentColor"
@@ -78,6 +64,32 @@ const otherProviders = [
           stroke-linejoin="round"
         />
       </svg>
+    </a>
+    <a
+      v-else
+      v-radar="{ name: 'back-to-sign-in-methods-link', desc: 'Return to the previous sign-in choices' }"
+      href="#"
+      class="mt-2 inline-flex min-h-6 items-center gap-2 text-base/6 text-grey-800 no-underline transition-colors hover:text-primary-600"
+      @click.prevent="$emit('back')"
+    >
+      <svg
+        class="rotate-180"
+        width="16"
+        height="16"
+        viewBox="0 0 16 16"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+      >
+        <path
+          d="M6.33325 4L10.3333 8L6.33325 12"
+          stroke="currentColor"
+          stroke-width="1.07"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </svg>
+      {{ backText }}
     </a>
   </div>
 </template>

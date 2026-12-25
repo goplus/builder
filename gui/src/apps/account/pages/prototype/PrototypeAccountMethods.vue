@@ -3,24 +3,17 @@ export type AccountMethodsMode = 'methods' | 'add' | 'remove'
 </script>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 
-import { UIButton, UIConfirmDialog, UIDivider, UIFullWidthButton } from '@/components/ui'
+import { UIButton, UIConfirmDialog, UIFullWidthButton } from '@/components/ui'
 import pcIllustrationUrl from '@/components/account/sign-in/illustration.svg'
-import wechatLogo from '@/components/account/sign-in/provider-button/wechat-monochrome.svg'
-import qqLogo from '@/components/account/sign-in/provider-button/qq-colorful.svg'
-import githubLogo from '@/components/account/sign-in/provider-button/github-colorful.svg'
-import googleLogo from '@/components/account/sign-in/provider-button/google-colorful.svg'
-import appleLogo from '@/components/account/sign-in/provider-button/apple-colorful.svg'
-import xLogo from '@/components/account/sign-in/provider-button/x-colorful.svg'
 
-import type { ProviderName } from './PrototypeMethods.vue'
+import PrototypeMethods, { type ProviderName } from './PrototypeMethods.vue'
 import PrototypeIdentity, { type IdentityTone } from './PrototypeIdentity.vue'
 
 type ProviderDetails = {
   name: ProviderName
   label: string
-  logo: string
   initial: string
   tone: IdentityTone
 }
@@ -57,42 +50,36 @@ const providerDetails: Record<ProviderName, ProviderDetails> = {
   wechat: {
     name: 'wechat',
     label: '微信',
-    logo: wechatLogo,
     initial: '林',
     tone: 'yellow'
   },
   qq: {
     name: 'qq',
     label: 'QQ',
-    logo: qqLogo,
     initial: 'Q',
     tone: 'green'
   },
   github: {
     name: 'github',
     label: 'GitHub',
-    logo: githubLogo,
     initial: 'J',
     tone: 'blue'
   },
   google: {
     name: 'google',
     label: 'Google',
-    logo: googleLogo,
     initial: 'G',
     tone: 'red'
   },
   apple: {
     name: 'apple',
     label: 'Apple',
-    logo: appleLogo,
     initial: 'A',
     tone: 'grey'
   },
   x: {
     name: 'x',
     label: 'X',
-    logo: xLogo,
     initial: 'X',
     tone: 'grey'
   }
@@ -104,8 +91,11 @@ const allMethods: LoginMethod[] = [
   { ...providerDetails.qq, identity: 'Q', boundAt: '2026年8月21日 17:09:00' }
 ]
 
-const primaryProviders = [providerDetails.wechat, providerDetails.qq]
-const otherProviders = [providerDetails.github, providerDetails.google, providerDetails.apple, providerDetails.x]
+const moreMethodsVisible = ref(false)
+watch(
+  () => props.mode,
+  () => (moreMethodsVisible.value = false)
+)
 const visibleMethods = computed(() => allMethods.filter((method) => !props.removedProviders.includes(method.name)))
 const methodToRemove = computed(
   () => allMethods.find((method) => method.name === props.removeProvider) ?? allMethods[1]
@@ -221,6 +211,7 @@ const methodToRemove = computed(
 
         <template v-else-if="mode === 'add'">
           <a
+            v-if="!moreMethodsVisible"
             href="#"
             class="mb-3 inline-flex items-center gap-1 text-lg/6 text-grey-800 no-underline transition-colors duration-200 hover:text-[#0aa5be]"
             @click.prevent="emit('back')"
@@ -244,7 +235,9 @@ const methodToRemove = computed(
             </svg>
             {{ backText }}
           </a>
-          <h2 class="m-0 text-xl font-semibold text-title">添加登录方式</h2>
+          <h2 class="m-0 text-xl font-semibold text-title">
+            {{ moreMethodsVisible ? '其他登录方式' : '添加登录方式' }}
+          </h2>
           <PrototypeIdentity
             class="mt-4"
             heading="当前账号"
@@ -254,48 +247,15 @@ const methodToRemove = computed(
             tone="yellow"
           />
 
-          <div class="mt-4 flex flex-col items-center gap-5">
-            <UIFullWidthButton
-              v-for="(provider, index) in primaryProviders"
-              :key="provider.name"
-              v-radar="{
-                name: 'add-provider-button',
-                desc: 'Start adding this third-party login method',
-                attrs: { name: provider.name }
-              }"
-              :primary="index === 0"
-              :img-src="provider.logo"
-              @click="emit('select', provider.name)"
-            >
-              {{ provider.label }}
-            </UIFullWidthButton>
-
-            <div class="flex w-full items-center gap-3 text-sm text-hint-1">
-              <UIDivider class="w-auto flex-1" />
-              <span class="whitespace-nowrap">其他登录方式</span>
-              <UIDivider class="w-auto flex-1" />
-            </div>
-
-            <div class="flex items-center gap-4">
-              <UIButton
-                v-for="provider in otherProviders"
-                :key="provider.name"
-                v-radar="{
-                  name: 'add-provider-button',
-                  desc: 'Start adding this third-party login method',
-                  attrs: { name: provider.name }
-                }"
-                type="neutral"
-                shape="circle"
-                size="large"
-                class="border-transparent! enabled:hover:bg-grey-400! enabled:active:bg-grey-500!"
-                :title="'使用 ' + provider.label"
-                @click="emit('select', provider.name)"
-              >
-                <template #icon><img :src="provider.logo" :alt="provider.label" class="h-6 w-6" /></template>
-              </UIButton>
-            </div>
-          </div>
+          <PrototypeMethods
+            class="mt-4"
+            :expanded="moreMethodsVisible"
+            :allow-password="false"
+            back-text="返回添加登录方式"
+            @select="emit('select', $event)"
+            @more="moreMethodsVisible = true"
+            @back="moreMethodsVisible = false"
+          />
         </template>
 
         <UIConfirmDialog

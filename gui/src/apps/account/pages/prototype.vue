@@ -35,6 +35,7 @@ useI18n().setLang('zh')
 
 type Screen =
   | 'login'
+  | 'moreMethods'
   | 'waiting'
   | 'choose'
   | 'profile'
@@ -49,6 +50,7 @@ type AuthenticationResult = 'bound' | 'unbound'
 
 const screens: { value: Screen; label: string }[] = [
   { value: 'login', label: 'H01 登录' },
+  { value: 'moreMethods', label: 'H01 更多登录方式' },
   { value: 'waiting', label: 'H02 等待验证' },
   { value: 'choose', label: 'H04 创建或绑定账号' },
   { value: 'profile', label: 'H05 自定义新账号信息' },
@@ -98,6 +100,7 @@ const previousNavigation = computed<NavigationEntry>(
 const verificationOrigin = computed(() => previousNavigation.value.screen)
 const backDestinations: Record<Screen, string> = {
   login: '登录首页',
+  moreMethods: '其他登录方式',
   waiting: '等待验证',
   choose: '创建或绑定账号',
   profile: '自定义新账号信息',
@@ -111,6 +114,11 @@ const backDestinations: Record<Screen, string> = {
 const backText = computed(() => {
   const previous = previousNavigation.value
   if (previous.passwordMode) return previous.screen === 'verify' ? '返回密码验证' : '返回密码登录'
+  if (
+    previous.screen === 'moreMethods' &&
+    navigationHistory.value[navigationHistory.value.length - 2]?.screen === 'verify'
+  )
+    return '返回其他验证方式'
   return `返回${backDestinations[previous.screen]}`
 })
 const creationForm = useForm({
@@ -124,8 +132,9 @@ const username = computed(() =>
   currentAccount.value === 'rowan' ? creationForm.value.username.trim() : simulatedAccountUsername
 )
 const avatarInitial = computed(() => accountName.value.charAt(0).toUpperCase())
-const showSignInBrand = computed(() => screen.value === 'login')
-const showBack = computed(() => screen.value !== 'login' || passwordMode.value)
+const moreMethodsOrigin = computed(() => previousNavigation.value.screen)
+const showSignInBrand = computed(() => screen.value === 'login' || screen.value === 'moreMethods')
+const showBack = computed(() => screen.value !== 'moreMethods' && (screen.value !== 'login' || passwordMode.value))
 const accountMethodsMode = computed<AccountMethodsMode | null>(() => {
   if (screen.value === 'methods') return 'methods'
   if (screen.value === 'addMethod') return 'add'
@@ -146,7 +155,10 @@ function goBack() {
 }
 
 function openPassword() {
-  navigate(screen.value, true)
+  navigate(
+    screen.value === 'moreMethods' ? (moreMethodsOrigin.value === 'verify' ? 'verify' : 'login') : screen.value,
+    true
+  )
 }
 
 function enterConsent() {
@@ -163,6 +175,7 @@ function showScreen(value: string | null) {
   passwordMode.value = false
   const parents: Record<Screen, Screen[]> = {
     login: [],
+    moreMethods: ['login'],
     waiting: ['login'],
     choose: ['login'],
     profile: ['login', 'choose'],
@@ -185,7 +198,7 @@ function authenticate(provider: ProviderName, result = authenticationResult.valu
     return
   }
 
-  if (screen.value === 'verify') {
+  if (screen.value === 'verify' || (screen.value === 'moreMethods' && moreMethodsOrigin.value === 'verify')) {
     navigate(result === 'bound' ? 'link' : 'choose')
     return
   }
@@ -386,7 +399,11 @@ function resetDemo() {
       style="box-shadow: 0 16px 32px -12px rgba(64, 186, 196, 0.18)"
     >
       <h1 class="absolute left-6 top-6 m-0 text-[26px]/9 text-title tablet:left-15 tablet:top-8">
-        {{ screen === 'login' && !passwordMode ? '登录' : 'XBuilder 账号' }}
+        {{
+          (screen === 'login' && !passwordMode) || (screen === 'moreMethods' && moreMethodsOrigin === 'login')
+            ? '登录'
+            : 'XBuilder 账号'
+        }}
       </h1>
       <div
         class="illustration hidden flex-1 border-r border-[#e0e7ef] bg-center bg-[length:472px] bg-no-repeat tablet:block"
@@ -397,9 +414,21 @@ function resetDemo() {
           class="account-form w-full max-w-125 px-6 tablet:px-[85px]"
           :class="screen !== 'login' ? 'tablet:max-h-full tablet:overflow-y-auto' : null"
         >
-          <div v-if="showSignInBrand" class="mb-12 flex flex-col items-center">
-            <img :src="logoUrl" alt="XBuilder" class="mb-3 w-18" />
-            <h2 class="m-0 text-[24px]/7 font-semibold text-title">XBuilder</h2>
+          <div
+            v-if="showSignInBrand"
+            class="flex flex-col items-center"
+            :class="screen === 'moreMethods' ? 'mb-5' : 'mb-12'"
+          >
+            <img :src="logoUrl" alt="XBuilder" class="mb-3" :class="screen === 'moreMethods' ? 'w-14' : 'w-18'" />
+            <h2 class="m-0 text-[24px]/7 font-semibold text-title">
+              {{
+                screen === 'moreMethods'
+                  ? moreMethodsOrigin === 'verify'
+                    ? '其他验证方式'
+                    : '其他登录方式'
+                  : 'XBuilder'
+              }}
+            </h2>
           </div>
           <div v-if="showBack" class="mb-2">
             <a
@@ -439,8 +468,18 @@ function resetDemo() {
               :retry-after="null"
               @submit="submitPassword"
             />
-            <PrototypeMethods v-else @select="startProviderVerification" @password="openPassword" />
+            <PrototypeMethods v-else @select="startProviderVerification" @more="navigate('moreMethods')" />
           </template>
+
+          <PrototypeMethods
+            v-else-if="screen === 'moreMethods'"
+            expanded
+            :verify="moreMethodsOrigin === 'verify'"
+            :back-text="backText"
+            @select="startProviderVerification"
+            @password="openPassword"
+            @back="goBack"
+          />
 
           <div v-else-if="screen === 'waiting'" class="flex flex-col gap-4">
             <h2 class="m-0 text-2xl font-semibold text-title">等待验证</h2>
@@ -536,7 +575,7 @@ function resetDemo() {
               tone="purple"
             />
             <PasswordSection v-if="passwordMode" :is-submitting="false" :retry-after="null" @submit="submitPassword" />
-            <PrototypeMethods v-else verify @select="startProviderVerification" @password="openPassword" />
+            <PrototypeMethods v-else verify @select="startProviderVerification" @more="navigate('moreMethods')" />
           </div>
 
           <div v-else-if="screen === 'link'" class="flex flex-col gap-4">
