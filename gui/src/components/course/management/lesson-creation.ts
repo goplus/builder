@@ -69,8 +69,8 @@ export class LessonCreation {
       }
       capture(cause, 'failed to add a lesson to its course')
       throw new DefaultException({
-        en: `"${project.displayName}" was created, but adding it to the course failed. Click "Create" again to retry adding it; no second lesson will be created.`,
-        zh: `"${project.displayName}"已经创建，但加入课程失败。再点一次"创建"只会重试加入，不会再建一节课。`
+        en: `"${project.displayName}" was created, but adding it to the course failed. Click "Retry" to add it without creating another lesson.`,
+        zh: `"${project.displayName}"已经创建，但加入课程失败。点击“重试”只会重新加入课程，不会再建一节课。`
       })
     }
   }

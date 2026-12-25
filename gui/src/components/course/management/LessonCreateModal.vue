@@ -1,9 +1,10 @@
 <script lang="ts" setup>
-import { onUnmounted } from 'vue'
+import { computed, onUnmounted, shallowReactive } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind, Course } from '@/apis/course'
 import {
+  isProjectNameTaken,
   stringifyProjectFullName,
   type AddProjectParams,
   type ProjectData,
@@ -42,14 +43,16 @@ const i18n = useI18n()
 const m = useMessage()
 
 const source = props.source
-const creation = new LessonCreation(
-  props.course.id,
-  useUpdateCourse(),
-  source != null
-    ? { afterLesson: stringifyProjectFullName(source.owner, source.name) }
-    : props.unitID == null
-      ? 'end'
-      : { unit: props.unitID }
+const creation = shallowReactive(
+  new LessonCreation(
+    props.course.id,
+    useUpdateCourse(),
+    source != null
+      ? { afterLesson: stringifyProjectFullName(source.owner, source.name) }
+      : props.unitID == null
+        ? 'end'
+        : { unit: props.unitID }
+  )
 )
 onUnmounted(() => creation.abandon())
 
@@ -69,7 +72,7 @@ if (source != null) {
 const form = useForm({
   name: [
     initialName,
-    (value: string) => {
+    async (value: string) => {
       if (!/^[\w-]+$/.test(value))
         return i18n.t({
           en: 'Use only A–Z, a–z, 0–9, hyphens (-), and underscores (_).',
@@ -80,6 +83,14 @@ const form = useForm({
           en: `The project name must be ${projectNameMaxLength} characters or fewer.`,
           zh: `项目名不能超过 ${projectNameMaxLength} 个字符。`
         })
+      // A retry only adds the already-created project to its course.
+      if (creation.createdProject != null) return null
+      try {
+        if (await isProjectNameTaken(props.course.owner, value))
+          return i18n.t({ en: `Project ${value} already exists`, zh: `项目 ${value} 已存在` })
+      } catch {
+        return i18n.t({ en: 'Could not check the project name. Try again.', zh: '无法检查项目名，请重试。' })
+      }
       return null
     }
   ],
@@ -154,6 +165,8 @@ const handleSubmit = useMessageHandle(
   }
 )
 
+const fieldsDisabled = computed(() => handleSubmit.isLoading.value || creation.createdProject != null)
+
 /** Submit unless a submission is under way, which pressing Enter or clicking again would start a second time. */
 function submitIfIdle() {
   if (!handleSubmit.isLoading.value) void handleSubmit.fn()
@@ -173,22 +186,20 @@ function submitIfIdle() {
         <UITextInput
           v-model:value="form.value.name"
           v-radar="{ name: 'project-name-input', desc: 'Project name in the lesson URL' }"
+          :disabled="fieldsDisabled"
         />
       </UIFormItem>
       <UIFormItem class="mt-0" path="title" :label="$t({ en: 'Title', zh: '标题' })">
         <UITextInput
           v-model:value="form.value.title"
           v-radar="{ name: 'title-input', desc: 'Input for the lesson title' }"
+          :disabled="fieldsDisabled"
           :placeholder="$t({ en: 'Enter the lesson title', zh: '请输入这节课的标题' })"
         />
       </UIFormItem>
 
       <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
-        <ThumbnailUploader
-          v-model:thumbnail="form.value.thumbnail"
-          :disabled="handleSubmit.isLoading.value"
-          class="h-50 w-full"
-        />
+        <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" :disabled="fieldsDisabled" class="h-50 w-full" />
       </UIFormItem>
       <footer class="mt-5 flex justify-end gap-3">
         <UIButton type="neutral" :disabled="handleSubmit.isLoading.value" @click="handleClose">
@@ -200,7 +211,7 @@ function submitIfIdle() {
           :loading="handleSubmit.isLoading.value"
           html-type="submit"
         >
-          {{ $t({ en: 'Create', zh: '创建' }) }}
+          {{ $t(creation.createdProject == null ? { en: 'Create', zh: '创建' } : { en: 'Retry', zh: '重试' }) }}
         </UIButton>
       </footer>
     </UIForm>
