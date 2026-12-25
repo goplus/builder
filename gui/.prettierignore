@@ -1,7 +1,8 @@
-# Copied from go
-wasm_exec.js
-# Generated from the WASM runtimes
+# Build-generated WASM assets
+src/assets/wasm/wasm_exec.js
 src/assets/wasm/*-imports.json
+src/assets/wasm/resvg.js
+src/assets/wasm/resvg.d.ts
 # 3rd party code or configuration
 src/components/ui/reset.css
 src/components/xgo-code-editor/ui/completion/fuzzy/*

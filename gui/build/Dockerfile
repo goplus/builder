@@ -2,11 +2,18 @@
 
 ARG GO_BASE_IMAGE=golang:1.26.10
 ARG NODE_BASE_IMAGE=node:24.11.1
+ARG RUST_BASE_IMAGE=rust:1.96
 ARG NGINX_BASE_IMAGE=nginx:1.27
 
 ################################################################################
 
 FROM ${NODE_BASE_IMAGE} AS node-base
+
+FROM ${RUST_BASE_IMAGE} AS resvg-builder
+
+WORKDIR /app/tools/resvg-wasm
+COPY tools/resvg-wasm .
+RUN rustup target add wasm32-unknown-unknown && ./build.sh
 
 FROM ${GO_BASE_IMAGE} AS go-builder
 
@@ -18,10 +25,11 @@ COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY tools ./tools
 COPY gui ./gui
+COPY --from=resvg-builder /app/tools/resvg-wasm/pkg ./tools/resvg-wasm/pkg
 
 # Build WASM
 WORKDIR /app/gui
-RUN ./build-wasm.sh
+RUN RESVG_WASM_SKIP_BUILD=1 ./build-wasm.sh
 
 ################################################################################
 
