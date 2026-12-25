@@ -191,7 +191,7 @@ const {
       </UIDropdown>
     </div>
 
-    <PrototypeLayout :product="isProductPage">
+    <PrototypeLayout :product="isProductPage" :center-content="isProductPage && currentAccount == null">
       <div v-if="isProductPage" class="mb-10 flex shrink-0 flex-col items-center">
         <img :src="logoUrl" :alt="productName" class="mb-3 w-18" />
         <h2 class="m-0 text-[24px]/7 font-semibold text-title">{{ productName }}</h2>
@@ -255,6 +255,7 @@ const {
             <p class="m-0 mt-2 text-sm text-hint-1">使用 XBuilder 账号继续前往 {{ productName }}。</p>
           </div>
           <PrototypeMethods
+            :class="isProductPage ? 'flex-[0_1_auto]!' : null"
             :providers="availableProviders"
             @select="startProviderVerification"
             @password="openPassword"

@@ -2,7 +2,7 @@
 import logoUrl from '@/components/account/sign-in/logo.svg'
 import pcIllustrationUrl from '@/components/account/sign-in/illustration.svg'
 
-defineProps<{ product: boolean }>()
+withDefaults(defineProps<{ product: boolean; centerContent?: boolean }>(), { centerContent: false })
 </script>
 
 <template>
@@ -32,7 +32,7 @@ defineProps<{ product: boolean }>()
     >
       <div
         class="account-form flex h-full min-h-0 w-full flex-col"
-        :class="product ? 'max-w-125 px-6 tablet:px-[85px]' : 'max-w-120'"
+        :class="[product ? 'max-w-125 px-6 tablet:px-[85px]' : 'max-w-120', centerContent ? 'justify-center' : null]"
       >
         <slot></slot>
       </div>
