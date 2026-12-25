@@ -1,11 +1,21 @@
 <script lang="ts" setup>
-import { onUnmounted } from 'vue'
+import { computed, onUnmounted, shallowReactive } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind, Course } from '@/apis/course'
-import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
+import {
+  isProjectNameTaken,
+  stringifyProjectFullName,
+  type AddProjectParams,
+  type ProjectData,
+  Visibility,
+  projectNameMaxLength,
+  projectDisplayNameMaxLength
+} from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import type { File } from '@/models/common/file'
+import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -18,7 +28,10 @@ import { lessonProjectTypes } from './kind'
 const props = defineProps<{
   visible: boolean
   course: Course
+  lessons: ProjectData[]
   unitID?: string | null
+  /** Duplicate this lesson immediately after it, ignoring unitID. */
+  source?: ProjectData
 }>()
 
 const emit = defineEmits<{
@@ -29,13 +42,37 @@ const emit = defineEmits<{
 const i18n = useI18n()
 const m = useMessage()
 
-const creation = new LessonCreation(props.course.id, useUpdateCourse(), props.unitID)
+const source = props.source
+const creation = shallowReactive(
+  new LessonCreation(
+    props.course.id,
+    useUpdateCourse(),
+    source != null
+      ? { afterLesson: stringifyProjectFullName(source.owner, source.name) }
+      : props.unitID == null
+        ? 'end'
+        : { unit: props.unitID }
+  )
+)
 onUnmounted(() => creation.abandon())
+
+let initialName = ''
+let initialTitle = ''
+let initialThumbnail: File | null = defaultCourseThumbnail
+if (source != null) {
+  const { lessons } = props
+  initialName = getValidName(source.name, (name) => !lessons.some((lesson) => lesson.name === name))
+  initialTitle = getValidName(
+    source.displayName || source.name,
+    (title) => !lessons.some((lesson) => lesson.displayName === title)
+  )
+  initialThumbnail = source.thumbnail === '' ? null : createFileWithUniversalUrl(source.thumbnail)
+}
 
 const form = useForm({
   name: [
-    '',
-    (value: string) => {
+    initialName,
+    async (value: string) => {
       if (!/^[\w-]+$/.test(value))
         return i18n.t({
           en: 'Use only A–Z, a–z, 0–9, hyphens (-), and underscores (_).',
@@ -46,11 +83,19 @@ const form = useForm({
           en: `The project name must be ${projectNameMaxLength} characters or fewer.`,
           zh: `项目名不能超过 ${projectNameMaxLength} 个字符。`
         })
+      // A retry only adds the already-created project to its course.
+      if (creation.createdProject != null) return null
+      try {
+        if (await isProjectNameTaken(props.course.owner, value))
+          return i18n.t({ en: `Project ${value} already exists`, zh: `项目 ${value} 已存在` })
+      } catch {
+        return i18n.t({ en: 'Could not check the project name. Try again.', zh: '无法检查项目名，请重试。' })
+      }
       return null
     }
   ],
   title: [
-    '',
+    initialTitle,
     (v: string) => {
       if (v === '') return i18n.t({ en: 'Please enter lesson title', zh: '请输入这节课的标题' })
       if (v.length > projectDisplayNameMaxLength)
@@ -61,7 +106,7 @@ const form = useForm({
       return null
     }
   ],
-  thumbnail: [defaultCourseThumbnail]
+  thumbnail: [initialThumbnail]
 })
 
 async function buildStarterContent(kind: CourseKind) {
@@ -89,18 +134,26 @@ function handleClose() {
   emit('cancelled')
 }
 
+async function buildProjectParams(): Promise<AddProjectParams> {
+  const { name, title, thumbnail } = form.value
+  const common = {
+    name,
+    displayName: title,
+    visibility: Visibility.Private,
+    thumbnail: thumbnail == null ? '' : await saveFile(thumbnail)
+  }
+  if (source != null) {
+    const { type, files, description, instructions, extraSettings } = source
+    return { ...common, type, files, description, instructions, extraSettings }
+  }
+  const { kind } = props.course
+  return { ...common, type: lessonProjectTypes[kind], files: await buildStarterContent(kind) }
+}
+
 const handleSubmit = useMessageHandle(
   async () => {
-    const { name, title, thumbnail } = form.value
     const { project } = await m.withLoading(
-      creation.run(async () => ({
-        type: lessonProjectTypes[props.course.kind],
-        visibility: Visibility.Private,
-        name,
-        displayName: title,
-        thumbnail: await saveFile(thumbnail),
-        files: await buildStarterContent(props.course.kind)
-      })),
+      creation.run(buildProjectParams),
       i18n.t({ en: 'Creating lesson', zh: '正在创建这节课' })
     )
     m.success(i18n.t({ en: 'Lesson created', zh: '这节课已创建' }))
@@ -112,6 +165,8 @@ const handleSubmit = useMessageHandle(
   }
 )
 
+const fieldsDisabled = computed(() => handleSubmit.isLoading.value || creation.createdProject != null)
+
 /** Submit unless a submission is under way, which pressing Enter or clicking again would start a second time. */
 function submitIfIdle() {
   if (!handleSubmit.isLoading.value) void handleSubmit.fn()
@@ -120,9 +175,9 @@ function submitIfIdle() {
 
 <template>
   <UIFormDialog
-    :radar="{ name: 'lesson-create-modal', desc: 'Create a lesson project' }"
+    :radar="{ name: 'lesson-create-modal', desc: source ? 'Duplicate a lesson project' : 'Create a lesson project' }"
     :visible="visible"
-    :title="$t({ en: 'Create lesson', zh: '新建一课' })"
+    :title="$t(source ? { en: 'Duplicate lesson', zh: '复制这节课' } : { en: 'Create lesson', zh: '新建一课' })"
     class="w-120 max-w-[calc(100vw-2rem)]"
     @update:visible="handleClose"
   >
@@ -131,22 +186,20 @@ function submitIfIdle() {
         <UITextInput
           v-model:value="form.value.name"
           v-radar="{ name: 'project-name-input', desc: 'Project name in the lesson URL' }"
+          :disabled="fieldsDisabled"
         />
       </UIFormItem>
       <UIFormItem class="mt-0" path="title" :label="$t({ en: 'Title', zh: '标题' })">
         <UITextInput
           v-model:value="form.value.title"
           v-radar="{ name: 'title-input', desc: 'Input for the lesson title' }"
+          :disabled="fieldsDisabled"
           :placeholder="$t({ en: 'Enter the lesson title', zh: '请输入这节课的标题' })"
         />
       </UIFormItem>
 
       <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
-        <ThumbnailUploader
-          v-model:thumbnail="form.value.thumbnail"
-          :disabled="handleSubmit.isLoading.value"
-          class="h-50 w-full"
-        />
+        <ThumbnailUploader v-model:thumbnail="form.value.thumbnail" :disabled="fieldsDisabled" class="h-50 w-full" />
       </UIFormItem>
       <footer class="mt-5 flex justify-end gap-3">
         <UIButton type="neutral" :disabled="handleSubmit.isLoading.value" @click="handleClose">
@@ -158,7 +211,7 @@ function submitIfIdle() {
           :loading="handleSubmit.isLoading.value"
           html-type="submit"
         >
-          {{ $t({ en: 'Create', zh: '创建' }) }}
+          {{ $t(creation.createdProject == null ? { en: 'Create', zh: '创建' } : { en: 'Retry', zh: '重试' }) }}
         </UIButton>
       </footer>
     </UIForm>

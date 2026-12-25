@@ -14,6 +14,19 @@ import { getCourse, type Course } from '@/apis/course'
 import type { UpdateCourse } from '@/stores/course'
 import { toUnitsParams } from './units'
 
+type LessonPosition =
+  | 'end'
+  | {
+      /** Append to the unit with this ID. */
+      unit: string
+    }
+  | {
+      /** Insert immediately after the lesson with this full name (owner/name). */
+      afterLesson: string
+    }
+
+class MissingLessonPosition extends DefaultException {}
+
 /**
  * One attempt at creating a lesson, kept across retries. Once the project exists, running again only retries
  * adding it, so a failed add followed by another "Create" does not leave a second project behind. Giving up deletes a
@@ -26,8 +39,7 @@ export class LessonCreation {
   constructor(
     private courseID: string,
     private updateCourse: UpdateCourse,
-    /** The unit to add the lesson to, in a course divided into units. */
-    private unitID: string | null = null
+    private position: LessonPosition = 'end'
   ) {}
 
   get createdProject() {
@@ -39,19 +51,26 @@ export class LessonCreation {
     if (this.created == null) this.created = await addProject(await getParams())
     const project = this.created
     try {
-      const course = await appendLessonToCourse(
+      const course = await insertLessonIntoCourse(
         this.courseID,
         stringifyProjectFullName(project.owner, project.name),
         this.updateCourse,
-        this.unitID
+        this.position
       )
       this.added = true
       return { project, course }
     } catch (cause) {
+      if (cause instanceof MissingLessonPosition) {
+        const reason = cause.userMessage
+        throw new DefaultException({
+          en: `the project was created but could not be added because ${reason.en}. Click "Cancel" to discard it, then start again from the course page`,
+          zh: `项目已创建，但${reason.zh}，无法加入课程。请点击“取消”删除该项目，再从课程页面重新操作`
+        })
+      }
       capture(cause, 'failed to add a lesson to its course')
       throw new DefaultException({
-        en: `"${project.displayName}" was created, but adding it to the course failed. Click "Create" again to retry adding it; no second lesson will be created.`,
-        zh: `"${project.displayName}"已经创建，但加入课程失败。再点一次"创建"只会重试加入，不会再建一节课。`
+        en: `"${project.displayName}" was created, but adding it to the course failed. Click "Retry" to add it without creating another lesson.`,
+        zh: `"${project.displayName}"已经创建，但加入课程失败。点击“重试”只会重新加入课程，不会再建一节课。`
       })
     }
   }
@@ -73,24 +92,46 @@ export class LessonCreation {
 }
 
 /**
- * Append a lesson to a course, unless it is already there (e.g. a retry after a lost response). In a course
- * divided into units it goes at the end of the unit `unitID`, or of the last unit if that one is gone or not given.
- * The course is read right before the write and only its lesson list, with its units if it is divided, is sent, so
- * lessons added and fields edited meanwhile are not overwritten. A gap between the read and the write remains; closing it needs a
- * server-side append.
+ * Append at the end of the course or a specified unit, or insert immediately after another lesson.
+ * Read the latest course to follow a moved lesson. If a previous write succeeded but its response was
+ * lost, return the course without adding the lesson again.
+ *
+ * @throws {MissingLessonPosition} If the specified unit or source lesson is no longer in the course.
  */
-export async function appendLessonToCourse(
+export async function insertLessonIntoCourse(
   courseID: string,
   lessonFullName: string,
   updateCourse: UpdateCourse,
-  unitID: string | null = null
+  position: LessonPosition = 'end'
 ): Promise<Course> {
   const current = await getCourse(courseID)
   if (current.lessons.includes(lessonFullName)) return current
-  if (current.units.length === 0) {
-    return updateCourse(courseID, { lessons: [...current.lessons, lessonFullName] })
+
+  let unit
+  let index: number
+  if (position === 'end') {
+    unit = current.units.at(-1)
+    index = (unit ?? current).lessons.length
+  } else if ('unit' in position) {
+    unit = current.units.find((u) => u.id === position.unit)
+    if (unit == null) {
+      throw new MissingLessonPosition({ en: 'the selected unit no longer exists', zh: '指定的单元已不存在' })
+    }
+    index = unit.lessons.length
+  } else {
+    unit = current.units.find((u) => u.lessons.includes(position.afterLesson))
+    const sourceIndex = (unit ?? current).lessons.indexOf(position.afterLesson)
+    if (sourceIndex < 0 || (current.units.length > 0 && unit == null)) {
+      throw new MissingLessonPosition({
+        en: 'the original lesson is no longer in this course',
+        zh: '原课已不在该课程中'
+      })
+    }
+    index = sourceIndex + 1
   }
-  const unit = current.units.find((u) => u.id === unitID) ?? current.units[current.units.length - 1]
-  const units = current.units.map((u) => (u === unit ? { ...u, lessons: [...u.lessons, lessonFullName] } : u))
+  const lessons = [...(unit ?? current).lessons]
+  lessons.splice(index, 0, lessonFullName)
+  if (unit == null) return updateCourse(courseID, { lessons })
+  const units = current.units.map((u) => (u === unit ? { ...u, lessons } : u))
   return updateCourse(courseID, toUnitsParams(units, current.units))
 }
