@@ -15,7 +15,7 @@ import {
   type TaskEvent,
   type TaskResult
 } from '@/apis/aigc'
-import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
 import type { AssetGenModel } from '@/models/game/common/asset'
 import type { GameProject } from '@/models/game/project'

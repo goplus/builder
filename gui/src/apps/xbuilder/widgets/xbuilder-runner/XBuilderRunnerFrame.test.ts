@@ -21,9 +21,9 @@ const mocks = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
-  cloudHelpers: { load: mocks.load }
+vi.mock('@/models/common/cloud/storage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/common/cloud/storage')>()),
+  cloudStorage: { open: mocks.load }
 }))
 
 vi.mock('@/models/game/project', () => ({
@@ -94,16 +94,11 @@ function publishedProject(): ProjectData {
 function deferLoad() {
   let settle!: (data: ProjectData | Error) => void
   mocks.load.mockImplementation(
-    (_owner: string, _name: string, preferPublished: (data: ProjectData) => boolean) =>
+    () =>
       new Promise((resolve, reject) => {
         settle = (data) => {
           if (data instanceof Error) return reject(data)
-          try {
-            preferPublished(data)
-            resolve({ record: { id: '1' }, project: { metadata: {}, files: {} } })
-          } catch (err) {
-            reject(err)
-          }
+          resolve({ projectData: { ...data, id: '1' }, getProject: async () => ({ metadata: {}, files: {} }) })
         }
       })
   )
@@ -160,7 +155,7 @@ describe('XBuilderRunnerFrame', () => {
     await settle(publishedProject())
     // Equal states may be posted more than once; the element ignores repeats.
     expect(lastState()).toEqual({ type: 'idle' })
-    expect(mocks.load).toHaveBeenCalledWith('alice', 'demo', expect.any(Function))
+    expect(mocks.load).toHaveBeenCalledWith('alice', 'demo')
   })
 
   it('fails for a project without published content', async () => {

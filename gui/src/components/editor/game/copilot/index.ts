@@ -2,7 +2,7 @@ import dayjs from 'dayjs'
 import { z } from 'zod'
 import { defineComponent, h, onScopeDispose, watch, type Component } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import { cloudHelpers, type CloudHelpers, type CloudProjectRecord } from '@/models/common/cloud'
+import { cloudStorage, type CloudProject } from '@/models/common/cloud/storage'
 import { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { useCopilot } from '@/components/copilot/context'
@@ -25,25 +25,22 @@ import * as codeChange from './CodeChange.vue'
 import CodeBlock from './CodeBlock.vue'
 
 class Retriever {
-  constructor(
-    private editorState: GameEditorState,
-    private helpers: CloudHelpers
-  ) {}
+  constructor(private editorState: GameEditorState) {}
 
   async getProject(project: string | undefined, signal?: AbortSignal) {
-    const record = this.editorState.cloudRecord
+    const cloudProject = this.editorState.cloudProject
     const currentProject = this.editorState.project
     if (project == null) {
-      return { project: currentProject, record }
+      return { project: currentProject, cloudProject }
     }
     const { owner, name } = parseProjectIdentifier(project)
-    if (record?.owner === owner && record.name === name) {
-      return { project: currentProject, record }
+    if (cloudProject?.projectData.owner === owner && cloudProject.projectData.name === name) {
+      return { project: currentProject, cloudProject }
     }
     const loadedProject = new GameProject()
-    const serialized = await this.helpers.load(owner, name, true, signal)
-    await loadedProject.load(serialized.project)
-    return { project: loadedProject, record: serialized.record }
+    const source = await cloudStorage.open(owner, name, signal)
+    await loadedProject.load(await source.getProject({ preferPublished: true }))
+    return { project: loadedProject, cloudProject: source }
   }
 }
 
@@ -112,9 +109,9 @@ class GetProjectMetadataTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project }: z.infer<typeof getProjectMetadataParamsSchema>, signal?: AbortSignal) {
-    const { project: loadedProject, record } = await this.retriever.getProject(project, signal)
+    const { project: loadedProject, cloudProject } = await this.retriever.getProject(project, signal)
     const { description, instructions } = loadedProject
-    const { owner, remixedFrom, visibility } = record ?? {}
+    const { owner, remixedFrom, visibility } = cloudProject?.projectData ?? {}
     return { owner, remixedFrom, visibility, description, instructions }
   }
 }
@@ -202,10 +199,10 @@ class GetCodeDiagnosticsTool implements ToolDefinition {
   }
 }
 
-export function getProjectContext(project: GameProject, record?: CloudProjectRecord | null) {
+export function getProjectContext(project: GameProject, cloudProject?: CloudProject | null) {
   const identity =
-    record != null
-      ? `The user is now working on project: ${project.displayName} (${record.owner}/${record.name})`
+    cloudProject != null
+      ? `The user is now working on project: ${project.displayName} (${cloudProject.projectData.owner}/${cloudProject.projectData.name})`
       : 'The user is now working on an unsaved project that has no owner or name. When calling project tools, omit the `project` parameter to use this project.'
   return `# Current project
 ${identity}
@@ -218,7 +215,7 @@ class ProjectContextProvider implements ICopilotContextProvider {
   constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    return getProjectContext(this.editorState.project, this.editorState.cloudRecord)
+    return getProjectContext(this.editorState.project, this.editorState.cloudProject)
   }
 }
 
@@ -326,7 +323,7 @@ export function useSpxEditorCopilot(): void {
   const copilot = useCopilot()
   const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
-  const retriever = new Retriever(editorState, cloudHelpers)
+  const retriever = new Retriever(editorState)
   d.disposeOnSignal(codeEditor.getSignal())
   d.disposeOnSignal(editorState.editing.getSignal())
   if (d.isDisposed) return

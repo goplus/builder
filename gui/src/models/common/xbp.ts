@@ -9,7 +9,7 @@
 import { zip, unzip, type Zippable } from '@/utils/zip'
 import { filename } from '@/utils/path'
 import { ProjectType } from '@/apis/project'
-import { projectMetadata, type PartialMetadata, type ProjectSerialized } from '../project'
+import type { ProjectMetadata, ProjectSerialized } from '../project'
 import { File as LazyFile, type Files as LazyFiles } from './file'
 import { readPortableProject, writePortableProject } from './portable-layout'
 
@@ -34,12 +34,10 @@ export async function load(xbpFile: File) {
   return readPortableProject(files, ProjectType.Game)
 }
 
-export async function save(metadata: PartialMetadata, files: LazyFiles, signal?: AbortSignal) {
+export async function save(metadata: ProjectMetadata, files: LazyFiles, signal?: AbortSignal) {
   const zippable: Zippable = {}
   await Promise.all(
-    Object.entries(
-      writePortableProject({ metadata: projectMetadata(metadata.type ?? ProjectType.Game, metadata), files })
-    ).map(async ([path, file]) => {
+    Object.entries(writePortableProject({ metadata, files })).map(async ([path, file]) => {
       if (file != null) zippable[path] = new Uint8Array(await file.arrayBuffer(signal))
     })
   )

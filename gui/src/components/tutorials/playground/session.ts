@@ -139,7 +139,7 @@ export class PlaygroundLessonSession extends Emitter<{
 
   private async startCopilotSession() {
     const topic = getPlaygroundCopilotTopic({
-      title: this.project.metadata.displayName ?? '',
+      title: this.project.metadata.displayName,
       copilotContext: this.project.config.copilotContext
     })
     const starting = this.copilot.startSession(topic)

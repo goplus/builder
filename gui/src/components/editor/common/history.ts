@@ -45,7 +45,7 @@ export class History {
 
   private async goto(index: number) {
     if (index < 0 || index >= this.states.length) throw new Error(`invalid index ${index}`)
-    this.states[this.index] = { snapshot: this.project.snapshot(), action: this.action }
+    this.states[this.index] = { snapshot: this.project.export(), action: this.action }
     const { action, snapshot } = this.states[index]
     await restoreSnapshot(this.project, snapshot)
     this.index = index
@@ -77,12 +77,12 @@ export class History {
   ): Promise<T> {
     return this.mutex.runExclusive(async () => {
       validate?.()
-      const before = this.project.snapshot()
+      const before = this.project.export()
       try {
         return await fn()
       } finally {
         // A rejected import may have changed nothing. Preserve redo unless there is an edit to undo.
-        if (before !== this.project.snapshot()) this.record(action, before)
+        if (before !== this.project.export()) this.record(action, before)
       }
     })
   }

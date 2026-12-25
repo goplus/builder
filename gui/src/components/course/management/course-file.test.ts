@@ -9,7 +9,7 @@ import * as projectAPI from '@/apis/project'
 import { createProjectRelease, type ProjectRelease } from '@/apis/project-release'
 import { getProject, ProjectType, Visibility, type ProjectData } from '@/apis/project'
 import type { Course } from '@/apis/course'
-import { cloudHelpers, saveFile, saveFiles } from '@/models/common/cloud'
+import { cloudFileHelpers, saveFile, saveFiles } from '@/models/common/cloud/file'
 import { fromConfig, fromText, toConfig, toText } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import type { CourseWithLessons } from '@/stores/course'
@@ -36,8 +36,8 @@ vi.mock('@/models/project', async (original) => ({
   ...(await original<typeof import('@/models/project')>()),
   generateReleaseName: () => 'v1.0.0'
 }))
-vi.mock('@/models/common/cloud', async (original) => ({
-  ...(await original<typeof import('@/models/common/cloud')>()),
+vi.mock('@/models/common/cloud/file', async (original) => ({
+  ...(await original<typeof import('@/models/common/cloud/file')>()),
   saveFile: vi.fn(),
   saveFiles: vi.fn()
 }))
@@ -127,7 +127,7 @@ function releaseOf(project: ProjectData, files: ProjectData['files']): NonNullab
 
 beforeEach(() => {
   vi.mocked(getProject).mockReset()
-  cloudHelpers.setConfig({ baseUrl: 'https://files.example.test', bucket: 'test' })
+  cloudFileHelpers.setConfig({ baseUrl: 'https://files.example.test', bucket: 'test' })
 })
 
 describe('v4 course archive', () => {

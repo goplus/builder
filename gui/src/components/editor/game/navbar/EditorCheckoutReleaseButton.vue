@@ -5,7 +5,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { ProjectRelease } from '@/apis/project-release'
 import { listProjectReleases } from '@/apis/project-release'
-import { getFiles } from '@/models/common/cloud'
+import { getFiles } from '@/models/common/cloud/file'
 import { toText } from '@/models/common/file'
 import { stageCodeFilePaths } from '@/models/game/stage'
 import { useConfirmDialogWithResult, useMessage } from '@/components/ui'
@@ -30,7 +30,7 @@ const pendingRelease = ref<ProjectRelease | null>(null)
 const diffResources = ref<DiffResource[]>([])
 
 async function loadReleases() {
-  const { owner, name } = state.cloudRecord ?? {}
+  const { owner, name } = state.cloudProject?.projectData ?? {}
   if (owner == null || name == null) return
   isLoadingReleases.value = true
   releasesError.value = null

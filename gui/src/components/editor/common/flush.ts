@@ -1,7 +1,7 @@
 import type { Editing } from './editing'
 
-/** Wait for queued transactions, then let the editor finish pending work without holding the lock. */
-export function createEditorFlush(editing: Editing, finishEdits?: () => Promise<void>) {
+/** An embedded editor exports its own project while sharing the parent's transaction lock. */
+export function createEditorFlush(editing: Editing, finishEdits?: () => Promise<void>, project = editing.project) {
   async function flushEdits() {
     await editing.mutex.runExclusive(() => editing.getSignal().throwIfAborted())
     await finishEdits?.()
@@ -12,5 +12,13 @@ export function createEditorFlush(editing: Editing, finishEdits?: () => Promise<
     await editing.flushSaving()
   }
 
-  return { flushEdits, flushSaving }
+  async function exportProject() {
+    await flushEdits()
+    return editing.mutex.runExclusive(() => {
+      editing.getSignal().throwIfAborted()
+      return project.export()
+    })
+  }
+
+  return { flushEdits, flushSaving, export: exportProject }
 }

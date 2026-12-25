@@ -7,7 +7,7 @@ import {
   projectMetadata,
   serializeProject,
   type IProject,
-  type PartialMetadata,
+  type ProjectMetadata,
   type ProjectSerialized
 } from '../project'
 
@@ -23,15 +23,15 @@ type RawGuidedLessonConfig = z.infer<typeof rawGuidedLessonConfigSchema>
 /** A lesson in which Copilot guides the learner from an author-selected starting page. */
 export class GuidedLessonProject extends Disposable implements IProject {
   readonly type = ProjectType.GuidedLesson
-  readonly snapshot: () => ProjectSerialized
+  readonly export: () => ProjectSerialized
 
-  readonly metadata = projectMetadata(this.type, {})
+  readonly metadata = projectMetadata(this.type)
 
-  private checkType(type: PartialMetadata['type']) {
+  private checkType(type: ProjectType | undefined) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }
 
-  setMetadata(metadata: PartialMetadata) {
+  setMetadata(metadata: Partial<ProjectMetadata>) {
     this.checkType(metadata.type)
     Object.assign(this.metadata, metadata)
   }
@@ -53,7 +53,7 @@ export class GuidedLessonProject extends Disposable implements IProject {
     const project = reactive(this) as this
     this.exportFilesComputed = computed(() => project.exportFilesWithoutMemo())
     const snapshot = computed(() => serializeProject(project))
-    this.snapshot = () => snapshot.value
+    this.export = () => snapshot.value
     return project
   }
 
@@ -86,10 +86,5 @@ export class GuidedLessonProject extends Disposable implements IProject {
   private exportFilesComputed: ComputedRef<Files>
   exportFiles() {
     return toValue(this.exportFilesComputed)
-  }
-
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    signal?.throwIfAborted()
-    return serializeProject(this)
   }
 }

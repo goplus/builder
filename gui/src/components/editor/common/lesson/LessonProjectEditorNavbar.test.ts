@@ -1,5 +1,7 @@
+import { startVideoDimensionsUpdate } from '../../playground-lesson/video-dimensions'
+import { cloudStorage, CloudProject } from '@/models/common/cloud/storage'
 import { createEditorFlush } from '@/components/editor/common/flush'
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockProjectData, mockCloudProject } from '@/models/common/cloud/test'
 import { projectMetadata } from '@/models/project'
 import { mount } from '@vue/test-utils'
 import { effectScope, nextTick } from 'vue'
@@ -10,17 +12,16 @@ import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { ProjectType, Visibility, getProject, updateProject, type ProjectData } from '@/apis/project'
 import { makeProject } from '@/apis/project-test'
 import { createProjectRelease } from '@/apis/project-release'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { fromConfig, fromText, toConfig } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
-import { CloudEditing, SavingState } from '@/components/editor/common/editing'
+import { CloudEditing } from '@/components/editor/common/editing'
 import { History } from '@/components/editor/common/history'
 import { useUnpublishProject } from '@/components/project/common'
 import EditorProjectDisplayName from '../navbar/EditorProjectDisplayName.vue'
 import { replaceProjectFromXbp } from '../navbar/NavbarImportProjectItem.vue'
-import { publishProjectDraft } from '@/components/project/common/write'
 import { updateLessonThumbnail } from './LessonProjectEditorNavbar.vue'
 import { createStarterLessonFiles } from '../../playground-lesson/starter'
 
@@ -69,20 +70,17 @@ describe('lesson draft persistence', () => {
   function openDraft(
     project: GuidedLessonProject | PlaygroundLessonProject,
     scope: ReturnType<typeof effectScope>,
-    visibility = Visibility.Private
+    visibility = Visibility.Private,
+    releaseCount = 0
   ) {
     return scope.run(() => {
       const editing = new CloudEditing(
         project,
-        cloud.cloudHelpers,
-        { load: async () => null, save: async () => {}, clear: async () => {} },
+
         () => true,
         { username: 'alice' },
-        { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() },
-        {
-          record: mockRecord({ owner: 'alice', name: 'lesson', id: 'lesson-id', visibility }),
-          project: project.snapshot()
-        }
+        { confirmDiscardOtherBackup: vi.fn(), confirmDiscardStaleBackup: vi.fn(), openProject: vi.fn() },
+        mockCloudProject({ owner: 'alice', name: 'lesson', id: 'lesson-id', visibility, releaseCount })
       )
       editing.disposeOnSignal(project.getSignal())
       editing.startEditing()
@@ -90,14 +88,14 @@ describe('lesson draft persistence', () => {
     })!
   }
 
-  function setup(visibility: Visibility) {
+  function setup(visibility: Visibility, releaseCount = 0) {
     const project = new GuidedLessonProject()
     project.setEntrypoint('/tutorials')
     project.setMetadata({ displayName: 'Lesson' })
     const scope = effectScope()
-    const editing = openDraft(project, scope, visibility)
+    const editing = openDraft(project, scope, visibility, releaseCount)
     const history = new History(project, editing.mutex)
-    const editor = { project, editing, history, ...createEditorFlush(editing) }
+    const editor = { project, editing, history, cloudProject: editing.cloudProject!, ...createEditorFlush(editing) }
     return {
       editor,
       project,
@@ -118,7 +116,8 @@ describe('lesson draft persistence', () => {
     const scope = effectScope()
     const manifestPath = 'assets/videos/intro/index.json'
     const manifest = { path: 'video.mp4', builder_id: 'intro' }
-    const save = vi.spyOn(cloud.cloudHelpers, 'save').mockResolvedValue(mockRecord({ revision: 2 }))
+    const save = vi.spyOn(CloudProject.prototype, 'save')
+    vi.mocked(updateProject).mockResolvedValue(mockProjectData({ owner: 'alice', name: 'lesson', revision: 2 }))
     try {
       await project.loadFiles({
         ...createStarterLessonFiles({ 'assets/index.json': fromConfig('index.json', {}) }),
@@ -126,11 +125,12 @@ describe('lesson draft persistence', () => {
         'assets/videos/intro/video.mp4': fromText('video.mp4', 'video')
       })
       project.setMetadata({ displayName: 'Lesson' })
-      openDraft(project, scope)
       if (dimensions) vi.mocked(readVideoDimensions).mockResolvedValue(dimensions)
       else vi.mocked(readVideoDimensions).mockRejectedValue(new Error('Video metadata unavailable'))
 
       vi.useFakeTimers()
+      openDraft(project, scope)
+      startVideoDimensionsUpdate(project, project.getSignal())
       project.setLessonCode('onStart => { showVideo "intro" }')
       await nextTick()
       await vi.advanceTimersByTimeAsync(1500)
@@ -139,6 +139,44 @@ describe('lesson draft persistence', () => {
       expect(readVideoDimensions).toHaveBeenCalled()
       expect(save).toHaveBeenCalledOnce()
       expect(await toConfig(save.mock.calls[0][0].files[manifestPath]!)).toEqual({ ...manifest, ...dimensions })
+    } finally {
+      save.mockRestore()
+      scope.stop()
+      project.dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('autosaves while video dimensions are pending, then saves the completed dimensions', async () => {
+    vi.useFakeTimers()
+    const project = new PlaygroundLessonProject()
+    const scope = effectScope()
+    const path = 'assets/videos/intro/index.json'
+    const save = vi.spyOn(CloudProject.prototype, 'save')
+    vi.mocked(updateProject).mockResolvedValue(mockProjectData({ owner: 'alice', name: 'lesson', revision: 2 }))
+    try {
+      await project.loadFiles({
+        ...createStarterLessonFiles({ 'assets/index.json': fromConfig('index.json', {}) }),
+        [path]: fromConfig('index.json', { path: 'video.mp4', builder_id: 'intro' }),
+        'assets/videos/intro/video.mp4': fromText('video.mp4', 'video')
+      })
+      let finish!: () => void
+      vi.mocked(readVideoDimensions).mockReturnValue(
+        new Promise((resolve) => {
+          finish = () => resolve({ width: 640, height: 360 })
+        })
+      )
+      openDraft(project, scope)
+      const wait = startVideoDimensionsUpdate(project, project.getSignal())
+      project.setMetadata({ displayName: 'Lesson' })
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(save).toHaveBeenCalledOnce()
+      expect(await toConfig(save.mock.calls[0][0].files[path]!)).not.toHaveProperty('width')
+      finish()
+      await wait()
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(save).toHaveBeenCalledTimes(2)
+      expect(await toConfig(save.mock.calls[1][0].files[path]!)).toMatchObject({ width: 640, height: 360 })
     } finally {
       save.mockRestore()
       scope.stop()
@@ -162,7 +200,8 @@ describe('lesson draft persistence', () => {
       expect(editing.dirty).toBe(false)
       expect(updateProject).toHaveBeenCalledOnce()
       vi.mocked(updateProject).mockResolvedValueOnce({ visibility: Visibility.Public, revision: 3 } as ProjectData)
-      await publishProjectDraft(editor, 'New instructions')
+      await editor.flushSaving()
+      await editor.cloudProject.publish('New instructions', editing.getSignal())
       expect(createProjectRelease).toHaveBeenCalledWith(
         'alice',
         'lesson',
@@ -196,7 +235,9 @@ describe('lesson draft persistence', () => {
       const saving = editing.flushSaving()
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce())
       project.setPrompt('draft B')
-      const publishing = publishProjectDraft(editor, 'Explain the landing step')
+      const publishing = editor
+        .flushSaving()
+        .then(() => editor.cloudProject.publish('Explain the landing step', editing.getSignal()))
       expect(createProjectRelease).not.toHaveBeenCalled()
       finishAutosave({ owner: 'alice', name: 'lesson', visibility: Visibility.Public, revision: 2 } as ProjectData)
       await Promise.all([saving, publishing])
@@ -220,10 +261,10 @@ describe('lesson draft persistence', () => {
     try {
       project.setPrompt('unpublished draft')
       vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
-      await expect(publishProjectDraft(editor, 'New instructions')).rejects.toThrow('offline')
+      await expect(editor.flushSaving()).rejects.toThrow('offline')
       expect(createProjectRelease).not.toHaveBeenCalled()
       expect(editing.dirty).toBe(true)
-      expect(editing.saving?.state).toBe(SavingState.Failed)
+      expect(editing.savingError).not.toBeNull()
       vi.mocked(updateProject).mockResolvedValueOnce({
         owner: 'alice',
         name: 'lesson',
@@ -231,7 +272,8 @@ describe('lesson draft persistence', () => {
         revision: 2
       } as ProjectData)
       vi.mocked(updateProject).mockResolvedValueOnce({ visibility: Visibility.Public, revision: 3 } as ProjectData)
-      await publishProjectDraft(editor, 'New instructions')
+      await editor.flushSaving()
+      await editor.cloudProject.publish('New instructions', editing.getSignal())
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',
         'lesson',
@@ -260,7 +302,7 @@ describe('lesson draft persistence', () => {
       vi.mocked(updateProject).mockRejectedValueOnce(new Error('offline'))
       await expect(updateLessonThumbnail(editor, thumbnail)).rejects.toThrow('offline')
       expect(project.metadata.thumbnail).toBe(thumbnail)
-      expect(editing.record?.revision).toBe(1)
+      expect(editing.cloudProject?.projectData.revision).toBe(1)
       expect(editing.dirty).toBe(true)
       vi.mocked(updateProject).mockResolvedValueOnce({
         owner: 'alice',
@@ -274,7 +316,7 @@ describe('lesson draft persistence', () => {
         expectedRevision: 1,
         files: { 'prompt.md': expect.stringContaining('Unfinished') }
       })
-      expect(editing.record?.revision).toBe(2)
+      expect(editing.cloudProject?.projectData.revision).toBe(2)
       expect(editing.dirty).toBe(false)
       await history.undo()
       expect(project.metadata.thumbnail).toBe(oldThumbnail)
@@ -294,7 +336,7 @@ describe('lesson draft persistence', () => {
     const { project, editing, history, dispose } = setup(Visibility.Private)
     const reopened = new GuidedLessonProject()
     try {
-      cloud.cloudHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
+      cloud.cloudFileHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
       let record = {
         ...makeProject('lesson'),
         type: ProjectType.GuidedLesson,
@@ -309,7 +351,7 @@ describe('lesson draft persistence', () => {
       vi.mocked(getProject).mockImplementation(async () => record)
       const files = project.exportFiles()
       const metadata = {
-        ...project.snapshot().metadata,
+        ...project.export().metadata,
         displayName: 'Imported',
         description: 'Summary',
         instructions: 'Try it',
@@ -317,15 +359,15 @@ describe('lesson draft persistence', () => {
         aiDescriptionHash: 'source'
       }
       const file = await xbpHelpers.save({ metadata, files })
-      expect(editing.saving).toBeNull()
+      expect(editing.saving).toBe(false)
       await replaceProjectFromXbp(editing, history, file)
       expect(project.exportFiles()).toBe(files)
       await editing.flushSaving()
       expect(updateProject).toHaveBeenCalledOnce()
       expect(editing.dirty).toBe(false)
-      const loaded = await cloud.cloudHelpers.load('alice', 'lesson')
-      await reopened.load(loaded.project)
-      expect(loaded.record).toMatchObject({ revision: 2, owner: 'alice', name: 'lesson' })
+      const loaded = await cloudStorage.open('alice', 'lesson')
+      await reopened.load(await loaded.getProject())
+      expect(loaded.projectData).toMatchObject({ revision: 2, owner: 'alice', name: 'lesson' })
       expect(reopened.metadata).toEqual(metadata)
       expect(reopened.metadata).not.toHaveProperty('revision')
       await history.undo()
@@ -399,7 +441,9 @@ describe('lesson draft persistence', () => {
       await title.get('[role="button"]').trigger('click')
       await title.get('input').setValue('Landing')
       await title.get('form').trigger('submit')
-      const publishing = publishProjectDraft(editor, 'Updated lesson')
+      const publishing = editor
+        .flushSaving()
+        .then(() => editor.cloudProject.publish('Updated lesson', editing.getSignal()))
       expect(updateProject).toHaveBeenCalledOnce()
       expect(createProjectRelease).not.toHaveBeenCalled()
       finishSave(saved)
@@ -421,32 +465,52 @@ describe('lesson draft persistence', () => {
     }
   })
 
-  it('saves pending edits before making the project private and retries a failed visibility change', async () => {
+  it('retries unpublishing without flushing edits and autosaves them privately at the new revision', async () => {
+    vi.useFakeTimers()
     const { project, editing, editor, dispose } = setup(Visibility.Public)
     try {
       project.setPrompt('Work in progress')
       vi.mocked(updateProject)
-        .mockResolvedValueOnce({ visibility: Visibility.Public, revision: 2 } as ProjectData)
         .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValueOnce({ visibility: Visibility.Private, revision: 2, releaseCount: 4 } as ProjectData)
         .mockResolvedValueOnce({ visibility: Visibility.Private, revision: 3, releaseCount: 4 } as ProjectData)
 
-      await expect(unpublishProject(editor)).rejects.toThrow('offline')
-      expect(vi.mocked(updateProject).mock.calls[0]?.[2]).toMatchObject({
-        files: expect.any(Object),
+      await expect(unpublishProject(editor.cloudProject)).rejects.toThrow('offline')
+      expect(updateProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', {
+        visibility: Visibility.Private,
         expectedRevision: 1
       })
-      expect(editing.record).toMatchObject({ visibility: Visibility.Public, revision: 2 })
-      expect(editing.dirty).toBe(false)
+      expect(editor.cloudProject.projectData).toMatchObject({ visibility: Visibility.Public, revision: 1 })
+      expect(editing.dirty).toBe(true)
 
-      await unpublishProject(editor)
-      expect(updateProject).toHaveBeenCalledTimes(3)
+      await unpublishProject(editor.cloudProject)
+      expect(updateProject).toHaveBeenCalledTimes(2)
       expect(updateProject).toHaveBeenLastCalledWith('alice', 'lesson', {
         visibility: Visibility.Private,
-        expectedRevision: 2
+        expectedRevision: 1
       })
-      expect(editing.record).toMatchObject({ visibility: Visibility.Private, revision: 3, releaseCount: 4 })
+      expect(editor.cloudProject.projectData).toMatchObject({
+        visibility: Visibility.Private,
+        revision: 2,
+        releaseCount: 4
+      })
+      expect(editing.dirty).toBe(true)
+
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(updateProject).toHaveBeenCalledTimes(3)
+      expect(updateProject).toHaveBeenLastCalledWith(
+        'alice',
+        'lesson',
+        expect.objectContaining({
+          files: expect.any(Object),
+          visibility: Visibility.Private,
+          expectedRevision: 2
+        })
+      )
+      expect(editing.dirty).toBe(false)
     } finally {
       dispose()
+      vi.useRealTimers()
     }
   })
 
@@ -466,15 +530,19 @@ describe('lesson draft persistence', () => {
         revision: 3,
         releaseCount: 1
       } as ProjectData)
-      const publishing = publishProjectDraft(editor, 'First release')
+      const publishing = editor.cloudProject.publish('First release', editing.getSignal())
       await vi.waitFor(() => expect(createProjectRelease).toHaveBeenCalledOnce())
-      const makingPrivate = unpublishProject(editor)
+      const makingPrivate = unpublishProject(editor.cloudProject)
       expect(updateProject).not.toHaveBeenCalled()
-      expect(editing.record?.releaseCount).toBe(0)
+      expect(editing.cloudProject?.projectData.releaseCount).toBe(0)
       finishRelease()
       await Promise.all([publishing, makingPrivate])
       expect(vi.mocked(updateProject).mock.lastCall?.[2].expectedRevision).toBe(2)
-      expect(editing.record).toMatchObject({ visibility: Visibility.Private, revision: 3, releaseCount: 1 })
+      expect(editing.cloudProject?.projectData).toMatchObject({
+        visibility: Visibility.Private,
+        revision: 3,
+        releaseCount: 1
+      })
     } finally {
       dispose()
     }
@@ -494,10 +562,14 @@ describe('lesson draft persistence', () => {
         req: new Request('https://example.test/projects/alice/lesson/releases')
       })
       vi.mocked(createProjectRelease).mockRejectedValueOnce(stale)
-      await expect(publishProjectDraft(editor, 'First release')).rejects.toBe(stale)
-      await expect(unpublishProject(editor)).rejects.toBe(stale)
+      await expect(editor.cloudProject.publish('First release', editing.getSignal())).rejects.toBe(stale)
+      await expect(unpublishProject(editor.cloudProject)).rejects.toBe(stale)
       expect(updateProject).toHaveBeenCalledOnce()
-      expect(editing.record).toMatchObject({ revision: 2, releaseCount: 0, visibility: Visibility.Public })
+      expect(editing.cloudProject?.projectData).toMatchObject({
+        revision: 2,
+        releaseCount: 0,
+        visibility: Visibility.Public
+      })
       expect(editing.conflict).toBe(stale)
     } finally {
       dispose()
@@ -515,11 +587,13 @@ describe('lesson draft persistence', () => {
         releaseCount: 0
       } as ProjectData)
       vi.mocked(createProjectRelease).mockRejectedValueOnce(new Error('service unavailable'))
-      await expect(publishProjectDraft(editor, 'New instructions')).rejects.toThrow('the lesson is public')
-      expect(editing.record?.visibility).toBe(Visibility.Public)
-      expect(editing.record?.revision).toBe(8)
-      expect(editing.record?.releaseCount).toBe(0)
-      await publishProjectDraft(editor, 'Updated instructions after retry')
+      await expect(editor.cloudProject.publish('New instructions', editing.getSignal())).rejects.toThrow(
+        'The project is public'
+      )
+      expect(editing.cloudProject?.projectData.visibility).toBe(Visibility.Public)
+      expect(editing.cloudProject?.projectData.revision).toBe(8)
+      expect(editing.cloudProject?.projectData.releaseCount).toBe(0)
+      await editor.cloudProject.publish('Updated instructions after retry', editing.getSignal())
       expect(updateProject).toHaveBeenCalledOnce()
       expect(createProjectRelease).toHaveBeenLastCalledWith(
         'alice',
@@ -527,17 +601,16 @@ describe('lesson draft persistence', () => {
         expect.objectContaining({ expectedProjectRevision: 8, description: 'Updated instructions after retry' }),
         expect.any(AbortSignal)
       )
-      expect(editing.record?.releaseCount).toBe(1)
+      expect(editing.cloudProject?.projectData.releaseCount).toBe(1)
     } finally {
       dispose()
     }
   })
   it('rejects invalid imports and keeps a valid imported draft for retry after save failure', async () => {
-    const { project, editing, history, dispose } = setup(Visibility.Public)
+    const { project, editing, history, dispose } = setup(Visibility.Public, 3)
     try {
       project.setPrompt('Unsaved work')
       project.setMetadata({ displayName: 'Original', description: 'Original summary' })
-      editing.requireRecord().releaseCount = 3
       const info = projectMetadata(ProjectType.GuidedLesson, { displayName: 'Imported' })
       const validFiles = {
         'index.json': fromConfig('index.json', { entrypoint: '/' }),
@@ -565,7 +638,7 @@ describe('lesson draft persistence', () => {
       await nextTick()
       await expect(editing.flushSaving()).rejects.toThrow('Server rejected')
       expect(project.metadata).toMatchObject({ displayName: 'Imported', description: '' })
-      expect(editing.record).toMatchObject({
+      expect(editing.cloudProject?.projectData).toMatchObject({
         name: 'lesson',
         visibility: Visibility.Public,
         releaseCount: 3,

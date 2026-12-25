@@ -46,7 +46,7 @@ describe('History', () => {
     async (Model) => {
       const project = new Model()
       const history = new History(project)
-      const initial = project.snapshot()
+      const initial = project.export()
       expect(initial.metadata).toEqual({
         type: project.type,
         displayName: '',
@@ -70,18 +70,18 @@ describe('History', () => {
           extraSettings
         })
       )
-      const edited = project.snapshot()
+      const edited = project.export()
       expect(edited).not.toBe(initial)
       expect(edited.files).toBe(initial.files)
       expect(edited.metadata.extraSettings).not.toBe(extraSettings)
-      expect(project.snapshot()).toBe(edited)
+      expect(project.export()).toBe(edited)
       await history.undo()
-      expect(project.snapshot().metadata).toEqual(initial.metadata)
+      expect(project.export().metadata).toEqual(initial.metadata)
       await history.redo()
-      expect(project.snapshot().metadata).toEqual(edited.metadata)
-      expect(project.snapshot().metadata.thumbnail).toBe(cover)
-      const exported = await project.export()
-      expect(exported.metadata.extraSettings).not.toBe(project.snapshot().metadata.extraSettings)
+      expect(project.export().metadata).toEqual(edited.metadata)
+      expect(project.export().metadata.thumbnail).toBe(cover)
+      const exported = project.export()
+      expect(exported.metadata.extraSettings).not.toBe(project.metadata.extraSettings)
       const settings = project.metadata.extraSettings!
       settings.source = ProjectExtraSettingsSource.Auto
       expect(exported.metadata.extraSettings?.source).toBe(ProjectExtraSettingsSource.Manual)

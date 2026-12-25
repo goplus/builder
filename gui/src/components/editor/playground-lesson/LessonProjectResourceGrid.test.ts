@@ -23,8 +23,8 @@ const { mocks } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
+vi.mock('@/models/common/cloud/file', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/common/cloud/file')>()),
   selectFilesWithUploadLimit: mocks.selectFiles
 }))
 

@@ -1,10 +1,10 @@
 import { capture } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { GameProject } from '@/models/game/project'
+import type { CloudProject } from '@/models/common/cloud/storage'
 import type { ProjectSerialized } from '@/models/project'
 import { useModal, useConfirmDialog } from '@/components/ui'
 import ModificationWarningModal from '@/components/common/ModificationWarningModal.vue'
-import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+import type { CloudGameEditorState } from '@/components/editor/game/editor-state'
 import ProjectCreateModal from './ProjectCreateModal.vue'
 import ProjectOpenModal from './ProjectOpenModal.vue'
 import ProjectPublishModal from './ProjectPublishModal.vue'
@@ -44,7 +44,7 @@ export function useModifyProjectName() {
   const warningModal = useModal(ModificationWarningModal)
   const modifyNameModal = useModal(ProjectModifyNameModal)
 
-  return async function modifyProjectName(editor: CloudEditorState) {
+  return async function modifyProjectName(cloudProject: CloudProject) {
     await warningModal({
       radar: { name: 'project-name-warning-modal', desc: 'Warning modal shown before editing project name' },
       title: { en: 'Modify project name', zh: '修改项目名' },
@@ -66,7 +66,7 @@ export function useModifyProjectName() {
       confirmText: { en: 'I understand, let me change the project name', zh: '我已知晓，让我更改项目名' },
       confirmRadar: { name: 'continue-button', desc: 'Click to continue editing project name' }
     })
-    return modifyNameModal({ editor })
+    return modifyNameModal({ cloudProject })
   }
 }
 
@@ -76,8 +76,8 @@ export function usePublishProject() {
   const invokePublishModal = useModal(ProjectPublishModal)
   const invokePublishedModal = useModal(ProjectPublishedModal)
 
-  return async function publishProject(editor: CloudEditorState<GameProject>) {
-    const { project, editing } = editor
+  return async function publishProject(editor: CloudGameEditorState) {
+    const { project, cloudProject } = editor
     if (
       project.spriteGens.length > 0 ||
       project.stage.backdropGens.length > 0 ||
@@ -97,6 +97,6 @@ export function usePublishProject() {
       })
     }
     await invokePublishModal({ editor })
-    invokePublishedModal({ project, record: editing.requireRecord() }).catch(capture)
+    invokePublishedModal({ project, cloudProject }).catch(capture)
   }
 }

@@ -7,6 +7,7 @@ import { Costume } from '../game/costume'
 import { fromText, toText } from './file'
 import { GameProject } from '../game/project'
 import { ProjectExtraSettingsSource, ProjectType } from '@/apis/project'
+import { projectMetadata } from '../project'
 import { load, save } from './xbp'
 import { unzip, zip } from '@/utils/zip'
 
@@ -19,7 +20,7 @@ function mockFile(name = 'mocked', type = 'text/plain') {
   return fromText(name, Math.random() + '', { type })
 }
 
-function makeProject(name?: string, screenshotTaker = async () => mockFile()) {
+function makeProject(name?: string) {
   const project = new GameProject()
   if (name) project.setDisplayName(name)
   const sound = new Sound('sound', mockFile())
@@ -32,7 +33,6 @@ function makeProject(name?: string, screenshotTaker = async () => mockFile()) {
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
-  project.bindScreenshotTaker(screenshotTaker)
   return project
 }
 
@@ -56,13 +56,13 @@ describe('save', () => {
     [ProjectType.GuidedLesson, 'guided-lesson'],
     [ProjectType.PlaygroundLesson, 'playground-lesson']
   ] as const)('round-trips the %s project type', async (type, expected) => {
-    const file = await save({ type }, {})
+    const file = await save(projectMetadata(type), {})
     expect((await load(file)).metadata.type).toBe(expected)
   })
 
   it('should get xbp file correctly', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     expect(projectFile.name).toBe('test.xbp')
   })
@@ -71,7 +71,7 @@ describe('save', () => {
 describe('save & load', () => {
   it('should save & load project correctly', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
     const project2 = new GameProject()
@@ -86,7 +86,7 @@ describe('save & load', () => {
     project.setDisplayName('Test Project')
     project.setDescription('test description')
     project.setInstructions('test instructions')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
     const project2 = new GameProject()
@@ -99,7 +99,7 @@ describe('save & load', () => {
   })
 
   it('ignores cloud fields injected into portable metadata', async () => {
-    const file = await save({ type: ProjectType.Game, displayName: 'Imported' }, {})
+    const file = await save(projectMetadata(ProjectType.Game, { displayName: 'Imported' }), {})
     const archive = await rewriteBuilderMetadata(file, (metadata) => ({
       ...metadata,
       owner: 'someone-else',
@@ -137,7 +137,7 @@ describe('save & load', () => {
 
   it('should default missing metadata type to game when loading', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const legacyProjectFile = await rewriteBuilderMetadata(projectFile, (builderMetadata) => {
       const { type: _type, ...rest } = builderMetadata
@@ -153,7 +153,7 @@ describe('save & load', () => {
 
   it('should reject unsupported metadata type when loading', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const invalidProjectFile = await rewriteBuilderMetadata(projectFile, (builderMetadata) => ({
       ...builderMetadata,
@@ -171,9 +171,9 @@ describe('save & load', () => {
 
   it('should save & load project with thumbnail correctly', async () => {
     const thumbnail = mockFile('thumbnail', 'image/jpeg')
-    const project = makeProject('test', async () => thumbnail)
-    await project['updateThumbnail']()
-    const { metadata, files } = await project.export()
+    const project = makeProject('test')
+    project.setThumbnail(thumbnail)
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
     const project2 = new GameProject()

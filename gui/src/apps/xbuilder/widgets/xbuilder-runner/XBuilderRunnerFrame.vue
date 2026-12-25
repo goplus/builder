@@ -34,7 +34,8 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { capture, DefaultException } from '@/utils/exception'
-import { cloudHelpers, getPublishedContent } from '@/models/common/cloud'
+import { getPublishedContent } from '@/apis/project'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { GameProject } from '@/models/game/project'
 import {
   UIConfigProvider,
@@ -82,12 +83,10 @@ const {
 
     const project = new GameProject()
     // Any site can embed the frame, so only published projects are loaded, even if the visitor can see more.
-    const serialized = await cloudHelpers.load(owner, name, (data) => {
-      if (getPublishedContent(data) == null) throw new DefaultException(notPublishedMessage)
-      return true
-    })
-    project.setKey('project:' + serialized.record.id)
-    await project.load(serialized.project)
+    const cloudProject = await cloudStorage.open(owner, name)
+    if (getPublishedContent(cloudProject.projectData) == null) throw new DefaultException(notPublishedMessage)
+    project.setKey('project:' + cloudProject.projectData.id)
+    await project.load(await cloudProject.getProject({ preferPublished: true }))
     return project
   },
   failureSummaryMessage: loadFailedMessage

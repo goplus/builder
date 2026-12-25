@@ -14,15 +14,13 @@ export type ProjectMetadata = Pick<
   aiDescriptionHash: string | null
 }
 
-export type PartialMetadata = Partial<ProjectMetadata>
-
 /** A project in storage or transit, independent of its cloud location. */
 export type ProjectSerialized = {
   metadata: ProjectMetadata
   files: Files
 }
 
-export function projectMetadata(type: ProjectType, metadata: PartialMetadata): ProjectMetadata {
+export function projectMetadata(type: ProjectType, metadata: Partial<ProjectMetadata> = {}): ProjectMetadata {
   return {
     type,
     displayName: metadata.displayName ?? '',
@@ -35,22 +33,17 @@ export function projectMetadata(type: ProjectType, metadata: PartialMetadata): P
   }
 }
 
-export type ProjectExportOptions = {
-  updateThumbnail?: boolean
-  ensureAIDescription?: boolean
-}
-
 export interface IProject {
   readonly type: ProjectType
 
   /** Current project metadata. */
-  readonly metadata: Readonly<PartialMetadata>
+  readonly metadata: Readonly<ProjectMetadata>
 
   /** Set metadata fields of the project. */
-  setMetadata(metadata: PartialMetadata): void
+  setMetadata(metadata: Partial<ProjectMetadata>): void
 
   /** Synchronous editable state, stable until the project changes. */
-  snapshot(): ProjectSerialized
+  export(): ProjectSerialized
 
   /** Load project content from files. */
   loadFiles(files: Files, signal?: AbortSignal): Promise<void>
@@ -60,22 +53,23 @@ export interface IProject {
 
   /** Load a stored project or an editable snapshot. */
   load(serialized: ProjectSerialized, signal?: AbortSignal): Promise<void>
+}
 
-  /** Prepare a copy for storage. The active editor serializes this with its edits. */
-  export(signal?: AbortSignal, options?: ProjectExportOptions): Promise<ProjectSerialized>
+function copyMetadata(metadata: ProjectMetadata): ProjectMetadata {
+  return { ...metadata, extraSettings: cloneDeep(metadata.extraSettings) }
 }
 
 /** Capture the current state without sharing mutable settings with the editor. */
 export function serializeProject(project: IProject): ProjectSerialized {
-  const metadata = projectMetadata(project.type, project.metadata)
+  const metadata = copyMetadata(project.metadata)
   return { metadata, files: project.exportFiles() }
 }
 
 /** Keep live model instances intact for a metadata-only undo. */
 export async function restoreSnapshot(project: IProject, snapshot: ProjectSerialized) {
-  const current = project.snapshot()
+  const current = project.export()
   if (current === snapshot) return
-  const metadata = projectMetadata(snapshot.metadata.type, snapshot.metadata)
+  const metadata = copyMetadata(snapshot.metadata)
   if (current.files === snapshot.files) project.setMetadata(metadata)
   else await project.load({ ...snapshot, metadata })
 }

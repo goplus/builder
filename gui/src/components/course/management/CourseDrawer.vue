@@ -8,7 +8,7 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind } from '@/apis/course'
 import { addCourse, courseDescriptionMaxLength, courseTitleMaxLength, type Course } from '@/apis/course'
-import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
 import { useUpdateCourse } from '@/stores/course'
 import {

@@ -21,7 +21,7 @@ export async function replaceProjectFromXbp(editing: Editing, history: History, 
 
   await history.doAction({ name: importProjectFileMessage }, async () => {
     signal.throwIfAborted()
-    serialized.metadata.displayName ||= project.metadata.displayName ?? ''
+    serialized.metadata.displayName ||= project.metadata.displayName
     await project.load(serialized, signal)
     signal.throwIfAborted()
   })

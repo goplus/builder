@@ -28,7 +28,7 @@ describe('lesson project models', () => {
     await nextTick()
     stop()
     expect(edits).toEqual([project.prompt])
-    const serialized = await project.export()
+    const serialized = project.export()
     expect(serialized.metadata).toMatchObject({
       type: ProjectType.GuidedLesson
     })
@@ -47,7 +47,7 @@ describe('lesson project models', () => {
 
   it('exports the modeled Playground files across edits', async () => {
     const project = new PlaygroundLessonProject()
-    const metadata = project.snapshot().metadata
+    const metadata = project.export().metadata
     const files = {
       'index.json': fromConfig('index.json', {
         project: { type: 'spx', root: 'exercise' },
@@ -77,7 +77,7 @@ describe('lesson project models', () => {
     expect(await toText(loaded['exercise/main.spx']!)).toBe('println "Hello"')
     expect(await toText(loaded['main_lesson.gox']!)).toBe('playVideo "story%25"')
     project.setLessonCode('playVideo "story%25"\n')
-    const exported = await project.export()
+    const exported = project.export()
     expect(exported.files).not.toBe(loaded)
     expect(project.exportFiles()).toBe(exported.files)
     expect(Object.keys(exported.files).sort()).toEqual(Object.keys(loaded).sort())
@@ -117,7 +117,7 @@ describe('lesson project models', () => {
       aiDescriptionHash: 'outer'
     })
     const game = lesson.project
-    const initial = game.snapshot()
+    const initial = game.export()
     const legacyFiles = { ...lesson.exportFiles() }
     delete legacyFiles['exercise/builder-meta.json']
     const original = lesson.exportFiles()
@@ -130,7 +130,7 @@ describe('lesson project models', () => {
       aiDescriptionHash: 'inner'
     })
     expect(lesson.exportFiles()).not.toBe(original)
-    const serialized = await lesson.export()
+    const serialized = lesson.export()
     expect(await toConfig(serialized.files['exercise/builder-meta.json']!)).toMatchObject({
       type: ProjectType.Game,
       displayName: 'Inner',
@@ -148,7 +148,7 @@ describe('lesson project models', () => {
     expect(opened.project).not.toHaveProperty('owner')
     expect(await toText(opened.project.thumbnail!)).toBe('picture')
     await opened.loadFiles(legacyFiles)
-    expect(opened.project.snapshot().metadata).toEqual(initial.metadata)
+    expect(opened.project.export().metadata).toEqual(initial.metadata)
     expect(opened.metadata.displayName).toBe('Lesson')
     opened.dispose()
     lesson.dispose()
@@ -158,20 +158,20 @@ describe('lesson project models', () => {
     const guided = new GuidedLessonProject()
     guided.setPrompt('original')
     await expect(
-      guided.load({ metadata: { ...guided.snapshot().metadata, type: ProjectType.Game }, files: {} })
+      guided.load({ metadata: { ...guided.export().metadata, type: ProjectType.Game }, files: {} })
     ).rejects.toThrow()
     expect(guided.prompt).toBe('original')
     const playground = new PlaygroundLessonProject()
     const before = playground.project
     await expect(
-      playground.load({ metadata: { ...playground.snapshot().metadata, displayName: 'invalid' }, files: {} })
+      playground.load({ metadata: { ...playground.export().metadata, displayName: 'invalid' }, files: {} })
     ).rejects.toThrow()
     expect(playground.project).toBe(before)
     expect(playground.metadata.displayName).toBe('')
     playground.dispose()
 
     const game = new GameProject()
-    await expect(game.load({ metadata: guided.snapshot().metadata, files: {} })).rejects.toThrow(
+    await expect(game.load({ metadata: guided.export().metadata, files: {} })).rejects.toThrow(
       'Expected game project, received guided-lesson'
     )
     expect(game.type).toBe(ProjectType.Game)

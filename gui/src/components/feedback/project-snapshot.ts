@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { UniversalUrlScheme } from '@/utils/universal-url'
 import type { FileCollection, UniversalUrl } from '@/apis/common'
-import { createFileWithUniversalUrl, getFiles, saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, getFiles, saveFile, saveFiles } from '@/models/common/cloud/file'
 import { fromConfig, toText, type Files } from '@/models/common/file'
 
 /**

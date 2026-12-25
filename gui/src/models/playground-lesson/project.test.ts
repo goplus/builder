@@ -86,7 +86,7 @@ describe('PlaygroundLessonProject', () => {
     const tutorial = await loadProject()
     tutorial.setMetadata({ displayName: 'Updated title' })
 
-    const serialized = await tutorial.export()
+    const serialized = tutorial.export()
     expect(serialized.metadata).toEqual({
       ...makeMetadata(),
       displayName: 'Updated title'
@@ -98,7 +98,7 @@ describe('PlaygroundLessonProject', () => {
     const tutorial = await loadProject()
     tutorial.setLessonCode('onStart => { showVideo "step-to" }')
     tutorial.project.addSprite(new Sprite('Lita'))
-    const { files } = await tutorial.export()
+    const { files } = tutorial.export()
     expect(await toText(files[mainLessonFilePath]!)).toBe('onStart => { showVideo "step-to" }')
     expect(Object.keys(files)).toContain('project/assets/sprites/Lita/index.json')
   })

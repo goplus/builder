@@ -1,5 +1,5 @@
 import { createEditorFlush } from '@/components/editor/common/flush'
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,6 @@ import { DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { updateProject, Visibility, type ProjectData } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import EditorStateProvider from '../EditorStateProvider.vue'
@@ -30,15 +29,11 @@ function setup() {
       setup() {
         const editing = new CloudEditing(
           project,
-          cloudHelpers,
-          { load: async () => null, save: async () => {}, clear: async () => {} },
+
           () => navigator.onLine,
           { username: 'alice' },
-          { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() },
-          {
-            record: mockRecord({ owner: 'alice', name: 'lesson', id: 'lesson-id', visibility: Visibility.Private }),
-            project: project.snapshot()
-          }
+          { confirmDiscardOtherBackup: vi.fn(), confirmDiscardStaleBackup: vi.fn(), openProject: vi.fn() },
+          mockCloudProject({ owner: 'alice', name: 'lesson', id: 'lesson-id', visibility: Visibility.Private })
         )
         editing.disposeOnSignal(project.getSignal())
         editing.startEditing()

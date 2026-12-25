@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { CloudProjectData } from '@/models/common/cloud'
+import type { CloudProject } from '@/models/common/cloud/storage'
 import LessonProjectDetails from '../common/LessonProjectDetails.vue'
 
-defineProps<{ projectData: CloudProjectData }>()
+defineProps<{ cloudProject: CloudProject }>()
 </script>
 
 <template>
-  <LessonProjectDetails :project-data="projectData" />
+  <LessonProjectDetails :cloud-project="cloudProject" />
 </template>

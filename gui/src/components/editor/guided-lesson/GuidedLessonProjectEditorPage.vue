@@ -6,7 +6,7 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
-import type { CloudProjectData } from '@/models/common/cloud'
+import type { CloudProject } from '@/models/common/cloud/storage'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useCourse } from '@/stores/course'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
@@ -21,23 +21,24 @@ import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: CloudProjectData
+  cloudProject: CloudProject
   inEditorPath: string | string[]
 }>()
 const createEditing = useCreateEditing()
 const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.record.id],
+  queryKey: () => [props.cloudProject.projectData.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
     const project = new GuidedLessonProject()
     project.disposeOnSignal(signal)
-    const editing = createEditing(project, props.projectData)
+    const { cloudProject } = props
+    const editing = createEditing(project, cloudProject)
     const history = new History(project, editing.mutex)
     editing.disposeOnSignal(signal)
     await editing.loadProject(ctx)
     editing.startEditing()
-    return { project, editing, history, ...createEditorFlush(editing) }
+    return { project, editing, history, cloudProject, ...createEditorFlush(editing) }
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
@@ -56,7 +57,7 @@ defineExpose({ initQuery: stateQueryRet })
 
 const tutorial = useTutorial()
 const lesson = computed(() => {
-  const { owner, name } = state.value?.editing.record ?? {}
+  const { owner, name } = state.value?.cloudProject?.projectData ?? {}
   if (course.value?.kind !== 'guided' || owner == null || name == null) return null
   if (!course.value.lessons.includes(stringifyProjectFullName(owner, name))) return null
   return { owner, name, courseID: course.value.id }
@@ -69,9 +70,9 @@ const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
 )
 
 const project = computed(() => projectQuery.data.value?.project ?? null)
-useInvalidateCourseLessons(() => projectQuery.data.value?.editing.record ?? null)
+useInvalidateCourseLessons(() => projectQuery.data.value?.cloudProject ?? null)
 usePageTitle(() => {
-  const title = project.value?.metadata.displayName ?? props.projectData.project.metadata.displayName
+  const title = project.value?.metadata.displayName ?? props.cloudProject.projectData.displayName
   return [
     { en: title, zh: title },
     { en: 'Lesson editor', zh: '编辑这节课' }

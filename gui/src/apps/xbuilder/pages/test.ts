@@ -19,8 +19,9 @@ import * as userApis from '@/apis/user'
 import type { UserCapabilities } from '@/apis/user'
 import * as courseApis from '@/apis/course'
 import type { Course } from '@/apis/course'
-import { cloudHelpers } from '@/models/common/cloud'
-import { localHelpers } from '@/models/common/local'
+import { toText } from '@/models/common/file'
+import * as cloud from '@/models/common/cloud/file'
+import * as db from '@/models/common/cloud/indexed-db'
 import { initSignedIn } from '@/stores/user'
 import { provideProjectConfig } from '@/components/project/game/config'
 import { provideCommunityConfig } from '@/components/community/config'
@@ -80,7 +81,7 @@ vi.mock('@/apis/notification', { spy: true })
 enableAutoUnmount(afterEach)
 initDayjs()
 client.setBaseUrl('http://localhost/api')
-cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
+cloud.cloudFileHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
 const fetchDataUrl = globalThis.fetch
 
 export function makeProject(name: string) {
@@ -253,6 +254,19 @@ export function findCopilotButton(wrapper: VueWrapper, text: string) {
   return wrapper.findAll<HTMLButtonElement>('.copilot-panel button').find((button) => button.text() === text)
 }
 
+export function mockProjectUploads() {
+  vi.spyOn(cloud, 'saveFiles').mockImplementation(async (files) => {
+    const storedFiles: Record<string, string> = {}
+    for (const [path, file] of Object.entries(files)) {
+      if (file == null || path.includes('assets/fonts/')) continue
+      const url = `data:${file.type || 'application/octet-stream'},${encodeURIComponent(await toText(file))}`
+      file.meta.universalUrl = url
+      storedFiles[path] = url
+    }
+    return { fileCollection: storedFiles, fileCollectionHash: 'hash' }
+  })
+}
+
 export function setupPageTests() {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
   beforeAll(async () => {
@@ -278,9 +292,10 @@ export function setupPageTests() {
         }
       }
     })
-    vi.spyOn(localHelpers, 'load').mockResolvedValue(null)
-    vi.spyOn(localHelpers, 'save').mockResolvedValue()
-    vi.spyOn(localHelpers, 'clear').mockResolvedValue()
+    vi.spyOn(db, 'loadFromIndexedDB').mockResolvedValue(null)
+    vi.spyOn(db, 'saveToIndexedDB').mockResolvedValue()
+    vi.spyOn(db, 'updateIndexedDBRecord').mockResolvedValue()
+    vi.spyOn(db, 'clearIndexedDB').mockResolvedValue()
     class LanguageWorker extends EventTarget {
       postMessage(data: { type: string; message?: { id?: number; method: string; params?: { command?: string } } }) {
         if (data.type !== 'lsp' || data.message?.id == null) return

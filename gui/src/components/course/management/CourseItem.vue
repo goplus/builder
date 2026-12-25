@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { Course } from '@/apis/course'
 import { useAsyncComputed } from '@/utils/utils'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg, UITag } from '@/components/ui'
 import { courseCardHeight } from '@/components/course/card-layout'

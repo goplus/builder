@@ -53,6 +53,7 @@ vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOri
     const mutex = new Mutex()
     const state = shallowReactive({
       history: new History(project, mutex),
+      export: () => mutex.runExclusive(() => project.export()),
       project,
       runtime: { outputSnapshot: [] },
       editing: shallowReactive({
@@ -306,10 +307,9 @@ describe('Playground project menu', () => {
       await pending
       game.stage.setCode('println "ready"')
     })
-    const exportGame = vi.spyOn(game, 'export')
     await items[1].trigger('click')
     await flushPromises()
-    expect(exportGame).not.toHaveBeenCalled()
+    expect(saveAs).not.toHaveBeenCalled()
     finish()
     await edit
     await vi.waitFor(() => expect(saveAs).toHaveBeenCalledWith(expect.any(File), expect.stringMatching(/\.xbp$/)))

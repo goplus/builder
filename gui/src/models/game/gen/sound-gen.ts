@@ -12,7 +12,7 @@ import {
   type SpeechSettings
 } from '@/apis/aigc'
 import type { File } from '../../common/file'
-import { createFileWithUniversalUrl } from '../../common/cloud'
+import { createFileWithUniversalUrl } from '../../common/cloud/file'
 import type { AssetMetadata } from '../common/asset'
 import type { GameProject } from '../project'
 import { Sound } from '../sound'

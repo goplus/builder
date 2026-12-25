@@ -3,7 +3,7 @@ import type { InjectionKey, WritableComputedRef } from 'vue'
 import { isNavigationFailure, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
-import type { CloudProjectData } from '@/models/common/cloud'
+import type { CloudProject } from '@/models/common/cloud/storage'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
@@ -58,14 +58,14 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterLesson(projectData: CloudProjectData, courseID: string, signal: AbortSignal): Promise<void> {
+  async enterLesson(cloudProject: CloudProject, courseID: string, signal: AbortSignal): Promise<void> {
     const lessonProject = new GuidedLessonProject()
     lessonProject.disposeOnSignal(signal)
-    await lessonProject.load(projectData.project, signal)
+    await lessonProject.load(await cloudProject.getProject({ preferPublished: true }), signal)
     signal.throwIfAborted()
-    const { owner, name } = projectData.record
+    const { owner, name } = cloudProject.projectData
     if (owner == null || name == null) throw new Error('Expected a loaded Guided lesson project')
-    const topic = this.generateTopic(lessonProject, projectData.record.id)
+    const topic = this.generateTopic(lessonProject, cloudProject.projectData.id)
     try {
       this.copilot.endCurrentSession()
       this.currentLessonRef.value = { owner, name, courseID }

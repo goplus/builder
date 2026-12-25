@@ -32,7 +32,7 @@
             </UIMenuGroup>
             <UIMenuGroup>
               <NavbarSaveProjectAsItem v-if="cloudEditor == null" />
-              <NavbarExportProjectItem :editing="state.editing" :project="project" />
+              <NavbarExportProjectItem :editor="state" />
             </UIMenuGroup>
             <UIMenuGroup :disabled="!isOnline">
               <UIMenuItem v-if="cloudEditor != null" @click="handlePublishProject">
@@ -40,10 +40,10 @@
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <NavbarUnpublishProjectItem
-                v-if="cloudEditor != null && cloudEditor.editing.record?.visibility === Visibility.Public"
-                :editor="cloudEditor"
+                v-if="cloudEditor != null && cloudEditor.cloudProject.projectData.visibility === Visibility.Public"
+                :cloud-project="cloudEditor.cloudProject"
               />
-              <NavbarOpenProjectDetailsItem v-if="state?.cloudRecord" :record="state.cloudRecord" />
+              <NavbarOpenProjectDetailsItem v-if="state?.cloudProject" :cloud-project="state.cloudProject" />
               <UIMenuItem v-if="cloudEditor != null" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
@@ -111,7 +111,6 @@ import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
 import NavbarTutorials from '@/components/navbar/NavbarTutorials.vue'
-import { CloudEditing, EditingMode } from '../../common/editing'
 import EditorAutoSaveStateIcon from '../../common/navbar/EditorAutoSaveStateIcon.vue'
 import EditorProjectDisplayName from '../../common/navbar/EditorProjectDisplayName.vue'
 import EditorCheckoutReleaseButton from './EditorCheckoutReleaseButton.vue'
@@ -141,11 +140,7 @@ const { isOnline } = useNetwork()
 const i18n = useI18n()
 const router = useRouter()
 const signedIn = useSignedIn()
-function isCloudEditor(editor: typeof state): editor is typeof state & { editing: CloudEditing } {
-  const { editing } = editor
-  return editing instanceof CloudEditing && editing.project === editor.project && editing.mode === EditingMode.AutoSave
-}
-const cloudEditor = computed(() => (isCloudEditor(state) ? state : null))
+const cloudEditor = computed(() => (state.isCloudEditor() ? state : null))
 
 const m = useMessage()
 
@@ -202,10 +197,10 @@ const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
     if (cloudEditor.value == null) return
-    const record = cloudEditor.value.editing.requireRecord()
-    const previousName = record.name
-    await modifyProjectName(cloudEditor.value)
-    const renamed = toProjectIdentifier(record.owner, record.name)
+    const cloudProject = cloudEditor.value.cloudProject
+    const previousName = cloudProject.projectData.name
+    await modifyProjectName(cloudProject)
+    const renamed = toProjectIdentifier(cloudProject.projectData.owner, cloudProject.projectData.name)
     if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },
   {
@@ -217,7 +212,7 @@ const handleModifyProjectName = useMessageHandle(
 const removeProject = useRemoveProject()
 const handleRemoveProject = useMessageHandle(
   async () => {
-    const { owner, name } = cloudEditor.value!.editing.requireRecord()
+    const { owner, name } = cloudEditor.value!.cloudProject.projectData
     await removeProject(owner, name, project.displayName)
     router.push('/')
   },

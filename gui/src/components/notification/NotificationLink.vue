@@ -2,7 +2,7 @@
 import { inject, type InjectionKey } from 'vue'
 
 import { UniversalUrlScheme } from '@/utils/universal-url'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 
 const insideLinkKey: InjectionKey<boolean> = Symbol('notification-link')
 
@@ -13,7 +13,7 @@ export function useInsideNotificationLink() {
 
 /** Resolve Kodo URLs to web URLs, and keep other URLs, such as `mailto:` and relative URLs, as they are */
 export async function resolveWebUrl(url: string) {
-  return url.startsWith(`${UniversalUrlScheme.Kodo}:`) ? cloudHelpers.universalUrlToWebUrl(url) : url
+  return url.startsWith(`${UniversalUrlScheme.Kodo}:`) ? cloudFileHelpers.universalUrlToWebUrl(url) : url
 }
 </script>
 

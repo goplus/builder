@@ -18,7 +18,7 @@ const { isOnline } = useNetwork()
 const signedIn = useSignedIn()
 const owner = computed(() =>
   props.editor.editing instanceof CloudEditing && props.editor.editing.project === props.editor.project
-    ? props.editor.editing.record?.owner
+    ? props.editor.editing.cloudProject?.projectData.owner
     : null
 )
 const isOwnedByCurrentUser = computed(() => {
@@ -41,7 +41,7 @@ const ownerDisplayName = computed(() => {
   return projectOwner.value?.displayName ?? null
 })
 
-const displayName = ref(props.editor.project.metadata.displayName ?? '')
+const displayName = ref(props.editor.project.metadata.displayName)
 const editing = ref(false)
 const inputRef = ref<InstanceType<typeof UITextInput>>()
 
@@ -52,7 +52,7 @@ const inputRef = ref<InstanceType<typeof UITextInput>>()
  */
 function reset() {
   editing.value = false
-  displayName.value = props.editor.project.metadata.displayName ?? ''
+  displayName.value = props.editor.project.metadata.displayName
 }
 
 // Keep displayName in sync with project.displayName when not editing

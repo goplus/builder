@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
 import { useFileUrl } from '@/utils/file'
-import { selectFileWithUploadLimit } from '@/models/common/cloud'
+import { selectFileWithUploadLimit } from '@/models/common/cloud/file'
 import { fromNativeFile, type File } from '@/models/common/file'
 import { UIIcon, UIImg, UILoading } from '@/components/ui'
 

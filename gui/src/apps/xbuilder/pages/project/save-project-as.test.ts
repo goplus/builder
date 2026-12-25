@@ -1,17 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
-import { mountPages, setupPageTests, signIn } from '../test'
-import { isProjectNameTaken } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { mountPages, setupPageTests, mockProjectUploads, signIn, makeProject } from '../test'
+import { addProject, getProject, isProjectNameTaken } from '@/apis/project'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
 describe('saving edits to another user’s project', () => {
   setupPageTests()
+  beforeEach(mockProjectUploads)
 
   async function editProject() {
     await signIn()
     const page = await mountPages('/editor/bob/source')
     const editor = () => page.wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(editor().cloudRecord?.owner).toBe('bob'), { timeout: 4000 })
+    await vi.waitFor(() => expect(editor().cloudProject?.projectData.owner).toBe('bob'), { timeout: 4000 })
     const source = editor().project
     source.stage.setCode('println "my edit"')
     await vi.waitFor(() => expect(editor().editing.dirty).toBe(true))
@@ -34,12 +34,10 @@ describe('saving edits to another user’s project', () => {
   it('opens the named personal copy with the edited code', async () => {
     const { router, wrapper, editor } = await editProject()
     vi.mocked(isProjectNameTaken).mockResolvedValue(false)
-    vi.spyOn(cloudHelpers, 'save').mockImplementationOnce(async ({ files, metadata }) => {
-      const copy = await cloudHelpers.load('alice', 'My-Copy')
-      copy.project.metadata.displayName = metadata.displayName!
-      copy.project.files = files
-      vi.spyOn(cloudHelpers, 'load').mockResolvedValueOnce(copy)
-      return copy.record
+    vi.mocked(addProject).mockImplementationOnce(async (params) => {
+      const copy = { ...makeProject(params.name), ...params }
+      vi.mocked(getProject).mockResolvedValueOnce(copy)
+      return copy
     })
     await wrapper.get('[aria-label="Project menu"]').trigger('click')
     const saveItem = () => wrapper.findAll('.ui-menu-item').find((item) => item.text() === 'Save as my project...')
@@ -51,7 +49,7 @@ describe('saving edits to another user’s project', () => {
     expect(nameInput.element.value).toBe('source')
     await nameInput.setValue('My-Copy')
     await modal.get('form').trigger('submit')
-    await vi.waitFor(() => expect(editor().cloudRecord?.name).toBe('My-Copy'))
+    await vi.waitFor(() => expect(editor().cloudProject?.projectData.name).toBe('My-Copy'))
     expect(router.currentRoute.value.path).toContain('/editor/alice/My-Copy')
     expect(editor().project.stage.code).toBe('println "my edit"')
     expect(wrapper.get('nav').text()).toContain('My-Copy')

@@ -8,7 +8,7 @@ import {
   projectMetadata,
   serializeProject,
   type IProject,
-  type PartialMetadata,
+  type ProjectMetadata,
   type ProjectSerialized
 } from '../project'
 import { GameProject } from '../game/project'
@@ -37,15 +37,15 @@ export type PlaygroundLessonProjectConfig = z.infer<typeof playgroundLessonProje
 /** A lesson that runs an author-written tutorial program alongside the learner’s embedded game. */
 export class PlaygroundLessonProject extends Disposable implements IProject {
   readonly type = ProjectType.PlaygroundLesson
-  readonly snapshot: () => ProjectSerialized
+  readonly export: () => ProjectSerialized
 
-  readonly metadata = projectMetadata(this.type, {})
+  readonly metadata = projectMetadata(this.type)
 
-  private checkType(type: PartialMetadata['type']) {
+  private checkType(type: ProjectType | undefined) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }
 
-  setMetadata(metadata: PartialMetadata) {
+  setMetadata(metadata: Partial<ProjectMetadata>) {
     this.checkType(metadata.type)
     Object.assign(this.metadata, metadata)
   }
@@ -114,13 +114,13 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     super()
     const lesson = reactive(this) as this
     const lessonFiles = computed(() => lesson.exportLessonFiles())
-    const gameFiles = computed(() => writePortableProject(lesson.project.snapshot()))
+    const gameFiles = computed(() => writePortableProject(lesson.project.export()))
     this.files = computed(() => ({
       ...lessonFiles.value,
       ...prefixFiles(gameFiles.value, lesson.config.project.root)
     }))
     const snapshot = computed(() => serializeProject(lesson))
-    this.snapshot = () => snapshot.value
+    this.export = () => snapshot.value
     this.addDisposer(() => {
       lesson.project.dispose()
       lesson.clearMedia()
@@ -205,12 +205,6 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
 
   exportFiles(): Files {
     return toValue(this.files)
-  }
-
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
-    signal?.throwIfAborted()
-    return serializeProject(this)
   }
 }
 

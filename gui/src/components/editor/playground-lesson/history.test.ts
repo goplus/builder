@@ -4,6 +4,10 @@ import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/com
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Sprite } from '@/models/game/sprite'
 import Mutex from '@/utils/mutex'
+import { CloudEditing } from '@/components/editor/common/editing'
+import { createEditorFlush } from '@/components/editor/common/flush'
+import { ThumbnailUpdater } from '@/components/editor/game/thumbnail-updater'
+import { mockFile } from '@/models/common/test'
 import { History } from '@/components/editor/common/history'
 
 const root = 'project'
@@ -27,8 +31,18 @@ describe('Playground lesson history', () => {
     const lesson = new PlaygroundLessonProject()
     await lesson.loadFiles(makeFiles())
     const game = lesson.project
-    const mutex = new Mutex()
-    const history = new History(lesson, mutex)
+    const editing = new CloudEditing(lesson, () => true, null, {
+      confirmDiscardOtherBackup: async () => true,
+      confirmDiscardStaleBackup: async () => true,
+      openProject: () => {}
+    })
+    editing.disposeOnSignal(lesson.getSignal())
+    const updater = new ThumbnailUpdater(game)
+    updater.disposeOnSignal(lesson.getSignal())
+    const cover = mockFile('exercise.png')
+    updater.bindScreenshotTaker(async () => cover)
+    const editor = createEditorFlush(editing, () => updater.flush(), game)
+    const history = new History(lesson, editing.mutex)
     let resolve!: () => void
     const promise = new Promise<void>((done) => (resolve = done))
     const edit = history.doAction({ name: { en: 'Edit both', zh: '同时编辑' } }, async () => {
@@ -37,14 +51,15 @@ describe('Playground lesson history', () => {
       game.setDisplayName('Mini game')
       game.stage.setCode('println "new"')
     })
-    const exported = mutex.runExclusive(() => game.export())
+    const exported = editor.export()
     resolve()
     await edit
     const { metadata, files } = await exported
     expect(metadata.displayName).toBe('Mini game')
+    expect(metadata.thumbnail).toBe(cover)
     expect(await toText(files['main.spx']!)).toBe('println "new"')
     expect(files[mainLessonFilePath]).toBeUndefined()
-    const snapshot = lesson.snapshot()
+    const snapshot = lesson.export()
     expect(snapshot.files).toBe(lesson.exportFiles())
     expect(await toConfig(snapshot.files['project/builder-meta.json']!)).toMatchObject({ displayName: 'Mini game' })
     expect(await toText(snapshot.files['project/main.spx']!)).toBe('println "new"')
@@ -67,21 +82,21 @@ describe('Playground lesson history', () => {
     game.addSprite(new Sprite('Lita'))
     const sprite = game.sprites[0]
     const video = lesson.videos[0]
-    const initial = game.snapshot()
+    const initial = game.export()
     const history = new History(lesson)
     const thumbnail = fromText('cover.png', 'image')
     await history.doAction({ name: { en: 'Edit details', zh: '编辑作品信息' } }, () => {
       game.setMetadata({ displayName: 'Game', thumbnail, aiDescription: 'Summary', aiDescriptionHash: 'hash' })
     })
-    const edited = game.snapshot()
+    const edited = game.export()
     expect(edited.files).toBe(initial.files)
-    expect(lesson.snapshot().metadata.displayName).toBe('')
+    expect(lesson.export().metadata.displayName).toBe('')
     await history.undo()
-    expect(game.snapshot().metadata).toEqual(initial.metadata)
+    expect(game.export().metadata).toEqual(initial.metadata)
     expect(game.sprites[0]).toBe(sprite)
     expect(lesson.videos[0]).toBe(video)
     await history.redo()
-    expect(game.snapshot().metadata).toEqual(edited.metadata)
+    expect(game.export().metadata).toEqual(edited.metadata)
     expect(game.thumbnail).toBe(thumbnail)
     expect(game.sprites[0]).toBe(sprite)
     expect(lesson.videos[0]).toBe(video)

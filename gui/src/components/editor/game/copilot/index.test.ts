@@ -1,4 +1,4 @@
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { describe, expect, it } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
@@ -16,7 +16,7 @@ function makeProject() {
 
 describe('getProjectContext', () => {
   it('lists code files with their line counts', () => {
-    const context = getProjectContext(makeProject(), mockRecord({ owner: 'alice', name: 'flappy' }))
+    const context = getProjectContext(makeProject(), mockCloudProject({ owner: 'alice', name: 'flappy' }))
 
     expect(context).toContain('The user is now working on project: flappy (alice/flappy)')
     expect(context).toContain('### Code files\n- `main.spx` (stage, 1 lines)\n- `Bird.spx` (3 lines)')

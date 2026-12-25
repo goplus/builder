@@ -7,8 +7,6 @@ import { ConcurrencyLimitController } from '@/utils/concurrency-limit'
 import { selectFile, selectFiles, type FileSelectOptions } from '@/utils/file'
 import type { WebUrl, UniversalUrl, FileCollection, UniversalToWebUrlMap } from '@/apis/common'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import type { ProjectData } from '@/apis/project'
-import { isSupportedProjectType, Visibility, addProject, getProject, updateProject } from '@/apis/project'
 import {
   createFileURLSignatures,
   createUploadSession,
@@ -17,10 +15,8 @@ import {
 } from '@/apis/file'
 import { ActionException, Cancelled, capture, DefaultException, TimeoutException } from '@/utils/exception'
 import { calculateQiniuEtag, getUphostsByRegion } from '@/utils/kodo'
-import { projectMetadata, type ProjectMetadata, type ProjectSerialized } from '../project'
-import { File, toText, type Files, isText } from './file'
-import { hashFileCollection } from './hash'
-import { createAIDescriptionFiles, extractAIDescription } from './'
+import { File, toText, type Files, isText } from '../file'
+import { hashFileCollection } from '../hash'
 import {
   getUniversalUrlFilename,
   getUniversalUrlScheme,
@@ -30,56 +26,22 @@ import {
   UniversalUrlScheme
 } from '@/utils/universal-url'
 
-export type CloudProjectRecord = Omit<ProjectData, 'latestRelease' | 'files' | keyof ProjectMetadata>
-export type CloudProjectData = { project: ProjectSerialized; record: CloudProjectRecord }
-
-function cloudRecord({
-  latestRelease,
-  files,
-  type,
-  displayName,
-  description,
-  instructions,
-  extraSettings,
-  thumbnail,
-  ...record
-}: ProjectData): CloudProjectRecord {
-  return record
-}
-
-type SaveTarget = Pick<CloudProjectRecord, 'owner' | 'name' | 'visibility'> &
-  (Pick<CloudProjectRecord, 'id' | 'revision'> | { id?: never; revision?: never })
-
-export type PreferPublishedContent = boolean | ((project: ProjectData) => boolean | Promise<boolean>)
-
-export type CloudHelpersConfig = {
+export type CloudFileHelpersConfig = {
   baseUrl: string
   bucket: string
 }
 
-/** Helpers for cloud storage of project data. */
-export class CloudHelpers {
-  private config: CloudHelpersConfig | null = null
+/** Shared configuration and URL resolution for cloud files. */
+export class CloudFileHelpers {
+  private config: CloudFileHelpersConfig | null = null
 
-  setConfig(config: CloudHelpersConfig) {
+  setConfig(config: CloudFileHelpersConfig) {
     this.config = config
   }
 
   private ensureConfig() {
     if (this.config == null) throw new Error('Cloud helpers config is not set')
     return this.config
-  }
-
-  load(
-    owner: string,
-    name: string,
-    preferPublishedContent: PreferPublishedContent = false,
-    signal?: AbortSignal
-  ): Promise<CloudProjectData> {
-    return load(owner, name, preferPublishedContent, signal)
-  }
-  save(project: ProjectSerialized, target: SaveTarget, signal?: AbortSignal) {
-    return save(project, target, signal)
   }
 
   universalUrlToWebUrl(universalUrl: UniversalUrl) {
@@ -101,90 +63,7 @@ export class CloudHelpers {
   }
 }
 
-// TODO: Exported functions in this module that depend on `cloudHelpers` directly or indirectly
-// should be moved onto `CloudHelpers` and consumed through a configured helpers instance.
-export const cloudHelpers = new CloudHelpers()
-
-async function load(
-  owner: string,
-  name: string,
-  preferPublishedContent: PreferPublishedContent = false,
-  signal?: AbortSignal
-) {
-  let projectData = await getProject(owner, name, signal)
-  const shouldPreferPublishedContent =
-    typeof preferPublishedContent === 'function' ? await preferPublishedContent(projectData) : preferPublishedContent
-  if (shouldPreferPublishedContent) {
-    const published = getPublishedContent(projectData)
-    if (published != null) {
-      projectData = {
-        ...projectData,
-        thumbnail: published.thumbnail,
-        files: published.files
-      }
-    }
-  }
-  if (!isSupportedProjectType(projectData.type)) {
-    throw new DefaultException({
-      en: `The project type "${projectData.type}" is not supported.`,
-      zh: `该项目类型暂不支持：${projectData.type}。`
-    })
-  }
-  return parseProjectData(projectData)
-}
-
-export function getPublishedContent(project: ProjectData) {
-  // "published content" is the latest release of a public project
-  if (project.visibility === Visibility.Public && project.latestRelease != null) return project.latestRelease
-  return null
-}
-
-async function save(
-  { metadata, files }: ProjectSerialized,
-  { owner, name, id, revision, visibility }: SaveTarget,
-  signal?: AbortSignal
-) {
-  const { displayName, type } = metadata
-  if (owner == null) throw new Error('owner expected')
-  if (!name) throw new DefaultException({ en: 'project name not specified', zh: '未指定项目名' })
-  if (!displayName) throw new DefaultException({ en: 'project display name not specified', zh: '未指定项目显示名' })
-  if (type == null) throw new DefaultException({ en: 'project type not specified', zh: '未指定项目类型' })
-
-  const aiDescriptionFiles = createAIDescriptionFiles(metadata)
-  const filesToSave = { ...files, ...aiDescriptionFiles }
-
-  const [{ fileCollection }, thumbnailUniversalUrl] = await Promise.all([
-    saveFiles(filesToSave, signal),
-    metadata.thumbnail == null ? '' : saveFile(metadata.thumbnail, { signal })
-  ])
-  signal?.throwIfAborted()
-
-  const params = {
-    visibility,
-    files: fileCollection,
-    displayName,
-    description: metadata.description,
-    instructions: metadata.instructions,
-    extraSettings: metadata.extraSettings,
-    thumbnail: thumbnailUniversalUrl
-  }
-  // Once sent, an update may commit even if this save is superseded.
-  const saved =
-    id == null
-      ? await addProject({ ...params, name, type }, signal)
-      : await updateProject(owner, name, { ...params, expectedRevision: revision })
-  return cloudRecord(saved)
-}
-
-async function parseProjectData(data: ProjectData): Promise<CloudProjectData> {
-  const { files: fileCollection, thumbnail: thumbnailUniversalUrl } = data
-  const files = getFiles(fileCollection)
-  const thumbnail = thumbnailUniversalUrl === '' ? null : createFileWithUniversalUrl(thumbnailUniversalUrl)
-  const { aiDescription, aiDescriptionHash } = await extractAIDescription(files)
-
-  const metadata = projectMetadata(data.type, { ...data, thumbnail, aiDescription, aiDescriptionHash })
-  return { project: { metadata, files }, record: cloudRecord(data) }
-}
+export const cloudFileHelpers = new CloudFileHelpers()
 
 export async function saveFiles(
   files: Files,
@@ -249,7 +128,7 @@ export function createFileWithUniversalUrl(url: UniversalUrl, name = getUniversa
   const file = new File(
     name,
     async (signal) => {
-      const webUrl = await cloudHelpers.universalUrlToWebUrl(url)
+      const webUrl = await cloudFileHelpers.universalUrlToWebUrl(url)
       signal?.throwIfAborted()
       return fetchFile(webUrl, signal)
     },
@@ -285,7 +164,7 @@ const fetchFile = (url: WebUrl, signal?: AbortSignal) =>
 
 export async function saveFileForWebUrl(file: File, signal?: AbortSignal) {
   const universalUrl = await saveFile(file, { signal })
-  return cloudHelpers.universalUrlToWebUrl(universalUrl)
+  return cloudFileHelpers.universalUrlToWebUrl(universalUrl)
 }
 
 type UniversalUrlCacheEntry = { webUrl: WebUrl; cachedAt: number }
@@ -312,13 +191,13 @@ const makeObjectUrl = (() => {
   const batch = new Set<UniversalUrl>()
   const batchDelay = 15 // 15ms
   let batchPromise: Promise<UniversalToWebUrlMap> | null = null
-  const processBatch = (config: CloudHelpersConfig) => {
+  const processBatch = (config: CloudFileHelpersConfig) => {
     const currentBatch = Array.from(batch)
     batch.clear()
     batchPromise = null
     return createFileURLSignatures(currentBatch, config)
   }
-  return async (universalUrl: UniversalUrl, config: CloudHelpersConfig) => {
+  return async (universalUrl: UniversalUrl, config: CloudFileHelpersConfig) => {
     batch.add(universalUrl)
     if (batchPromise == null) {
       batchPromise = new Promise((resolve) => setTimeout(() => resolve(processBatch(config)), batchDelay))
@@ -328,7 +207,7 @@ const makeObjectUrl = (() => {
   }
 })()
 
-async function universalUrlToWebUrlImpl(universalUrl: UniversalUrl, config: CloudHelpersConfig): Promise<WebUrl> {
+async function universalUrlToWebUrlImpl(universalUrl: UniversalUrl, config: CloudFileHelpersConfig): Promise<WebUrl> {
   const scheme = getUniversalUrlScheme(universalUrl)
   if (scheme !== UniversalUrlScheme.Kodo) return universalUrl
 

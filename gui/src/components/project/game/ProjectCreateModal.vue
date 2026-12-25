@@ -60,7 +60,7 @@ import {
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { useProjectConfig } from './config'
 import { createDefaultProject } from './default-project'
 import type { ProjectSerialized } from '@/models/project'
@@ -90,7 +90,7 @@ const title = computed(() => {
 })
 
 function getInitialProjectName() {
-  if (props.sourceProject != null) return props.sourceProject.metadata.displayName ?? ''
+  if (props.sourceProject != null) return props.sourceProject.metadata.displayName
   if (props.remixSource != null) return parseRemixSource(props.remixSource).project
   return ''
 }
@@ -111,7 +111,7 @@ const handleSubmit = useMessageHandle(
     const target = { owner: username, name: projectName, visibility: Visibility.Private }
     if (props.sourceProject != null) {
       const { files, metadata } = props.sourceProject
-      await cloudHelpers.save({ files, metadata: { ...metadata, displayName: projectName } }, target)
+      await cloudStorage.create({ files, metadata: { ...metadata, displayName: projectName } }, target)
     } else if (props.remixSource != null) {
       await addProject({
         name: projectName,
@@ -124,7 +124,7 @@ const handleSubmit = useMessageHandle(
     } else {
       const project = await createDefaultProject(defaultFontPreferences)
       project.setDisplayName(projectName)
-      await cloudHelpers.save(await project.export(), target)
+      await cloudStorage.create(project.export(), target)
     }
     emit('resolved', projectName)
     return projectName

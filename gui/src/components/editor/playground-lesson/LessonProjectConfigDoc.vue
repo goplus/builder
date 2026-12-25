@@ -34,7 +34,7 @@ const m = useMessage()
 const copilot = useCopilot()
 
 async function generateCopilotContext(signal: AbortSignal) {
-  const { metadata, files } = await props.mutex.runExclusive(() => props.project.export(signal))
+  const { metadata, files } = await props.mutex.runExclusive(() => props.project.export())
   const prompt = await buildLessonCopilotContextPrompt(metadata.displayName || '', files, signal)
   const result = await withTimeout(150 * 1000, (signal) => copilot.generateTextResponse(prompt, signal), signal)
   const context = result.trim()

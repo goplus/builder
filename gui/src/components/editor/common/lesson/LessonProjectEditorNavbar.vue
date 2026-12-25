@@ -1,13 +1,12 @@
 <script lang="ts">
 import { Visibility } from '@/apis/project'
 import type { File } from '@/models/common/file'
-import { publishProjectDraft } from '@/components/project/common/write'
 import { EditingMode } from '@/components/editor/common/editing'
 import type { CloudEditorState } from '../EditorStateProvider.vue'
 
 export async function updateLessonThumbnail(editor: CloudEditorState, thumbnail: File | null) {
   const { project, history } = editor
-  if (thumbnail !== (project.metadata.thumbnail ?? null)) {
+  if (thumbnail !== project.metadata.thumbnail) {
     await history.doAction({ name: { en: 'Change cover', zh: '更换封面' } }, () => project.setMetadata({ thumbnail }))
   }
   await editor.flushSaving()
@@ -45,17 +44,13 @@ const openPublishModal = useModal(LessonProjectPublishModal)
 
 const changeCover = useMessageHandle(() =>
   openThumbnailModal({
-    thumbnail: project.metadata.thumbnail ?? null,
+    thumbnail: project.metadata.thumbnail,
     save: (thumbnail) => updateLessonThumbnail(editor, thumbnail)
   })
 )
 
 const publish = useMessageHandle(
-  () =>
-    openPublishModal({
-      record: editing.requireRecord(),
-      publish: (description) => publishProjectDraft(editor, description)
-    }),
+  () => openPublishModal({ editor }),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
 )
@@ -68,7 +63,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
 <template>
   <NavbarWrapper>
     <template #left>
-      <UIDropdownWithTooltip v-if="course != null && editing.record != null" placement="bottom-start">
+      <UIDropdownWithTooltip v-if="course != null" placement="bottom-start">
         <template #trigger="{ dropdownVisible }">
           <button
             ref="lessonListTrigger"
@@ -90,8 +85,8 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
           <TutorialControlPanel
             :id="lessonListID"
             :editing-lesson="{
-              owner: editing.record.owner,
-              name: editing.record.name,
+              owner: editor.cloudProject.projectData.owner,
+              name: editor.cloudProject.projectData.name,
               courseID: course.id,
               canManageCourse: canSave
             }"
@@ -109,8 +104,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
           <UIMenuGroup>
             <NavbarExportProjectItem
               v-radar="{ name: 'export-project-button', desc: 'Download the current project as an XBP file' }"
-              :project="project"
-              :editing="editing"
+              :editor="editor"
             />
           </UIMenuGroup>
           <UIMenuGroup :disabled="infoDisabled">
@@ -123,11 +117,11 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
               {{ $t({ en: 'Change cover', zh: '更换封面' }) }}
             </UIMenuItem>
             <NavbarUnpublishProjectItem
-              v-if="canSave && editing.record?.visibility === Visibility.Public"
+              v-if="canSave && editor.cloudProject.projectData.visibility === Visibility.Public"
               ref="unpublishProjectItem"
-              :editor="editor"
+              :cloud-project="editor.cloudProject"
             />
-            <NavbarOpenProjectDetailsItem v-if="editing.record" :record="editing.record" />
+            <NavbarOpenProjectDetailsItem :cloud-project="editor.cloudProject" />
           </UIMenuGroup>
         </UIMenu>
       </NavbarDropdown>

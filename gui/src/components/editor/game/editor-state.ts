@@ -17,9 +17,11 @@ import { StageEditorState, type Selected as StageEditorSelected } from './stage/
 import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
 import { createEditorFlush } from '../common/flush'
-import type { IEditorState } from '../common/EditorStateProvider.vue'
-import { CloudEditing, type Editing } from '../common/editing'
+import type { CloudEditorState, IEditorState } from '../common/EditorStateProvider.vue'
+import { CloudEditing, EditingMode, type Editing } from '../common/editing'
 import type { History } from '../common/history'
+import { AIDescriptionUpdater } from './ai-description-updater'
+import { ThumbnailUpdater } from './thumbnail-updater'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -41,12 +43,23 @@ export enum EditMode {
   Simple = 'simple'
 }
 
+export type CloudGameEditorState = CloudEditorState<GameProject> & Pick<GameEditorState, 'aiDescriptionUpdater'>
+
 export class GameEditorState<E extends Editing = Editing> extends Disposable implements IEditorState {
+  readonly aiDescriptionUpdater: AIDescriptionUpdater
+  readonly thumbnailUpdater: ThumbnailUpdater
+  readonly export: IEditorState['export']
   readonly flushEdits: () => Promise<void>
   readonly flushSaving: () => Promise<void>
 
-  get cloudRecord() {
-    return this.editing instanceof CloudEditing && this.editing.project === this.project ? this.editing.record : null
+  isCloudEditor(): this is this & CloudGameEditorState {
+    return this.cloudProject != null && this.editing.mode === EditingMode.AutoSave
+  }
+
+  get cloudProject() {
+    return this.editing instanceof CloudEditing && this.editing.project === this.project
+      ? this.editing.cloudProject
+      : null
   }
 
   constructor(
@@ -61,7 +74,15 @@ export class GameEditorState<E extends Editing = Editing> extends Disposable imp
     genState?: GenState
   ) {
     super()
-    const flush = createEditorFlush(editing, () => project.flushThumbnail())
+    this.aiDescriptionUpdater = new AIDescriptionUpdater(project, editing)
+    this.addDisposable(this.aiDescriptionUpdater)
+    this.thumbnailUpdater = new ThumbnailUpdater(project)
+    this.addDisposable(this.thumbnailUpdater)
+    const flush = createEditorFlush(editing, () => this.thumbnailUpdater.flush(), project)
+    this.export = async () => {
+      await this.aiDescriptionUpdater.flush()
+      return flush.export()
+    }
     this.flushEdits = flush.flushEdits
     this.flushSaving = flush.flushSaving
     this.addDisposable((this.runtime = new Runtime(project)))

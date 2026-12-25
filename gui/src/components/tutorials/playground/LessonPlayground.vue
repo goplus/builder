@@ -123,7 +123,7 @@ useRegisterFeedbackContextCollector({
     if (current == null) return null
     return {
       project: current.editorState.project,
-      cloudRecord: current.editorState.cloudRecord,
+      cloudProject: current.editorState.cloudProject,
       outputs: current.editorState.runtime.outputSnapshot,
       codeEditor: current.codeEditor
     }
@@ -157,11 +157,11 @@ useRegisterLoading(loading)
   <section class="min-h-full w-full grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-grey-300">
     <GameEditorStateProvider v-if="session != null" :state="session.editorState">
       <header>
-        <EditorNavbar :title="session.project.metadata.displayName ?? ''">
+        <EditorNavbar :title="session.project.metadata.displayName">
           <template #project-menu>
             <UIMenuGroup>
               <NavbarSaveProjectAsItem />
-              <NavbarExportProjectItem :editing="session.editorState.editing" :project="session.project.project" />
+              <NavbarExportProjectItem :editor="session.editorState" />
             </UIMenuGroup>
           </template>
         </EditorNavbar>

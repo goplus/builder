@@ -54,7 +54,7 @@ const ButtonStub = defineComponent({
 async function mountDoc() {
   const project = new PlaygroundLessonProject()
   await project.load({
-    metadata: { ...project.snapshot().metadata, displayName: 'Move Lita' },
+    metadata: { ...project.export().metadata, displayName: 'Move Lita' },
     files: makeFiles()
   })
   const mutex = new Mutex()

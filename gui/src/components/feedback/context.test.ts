@@ -1,4 +1,4 @@
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
@@ -21,7 +21,7 @@ function makeProject() {
 function makeEditorContext(outputs: RuntimeOutput[] = [], { saved = true, project = makeProject() } = {}) {
   return {
     project,
-    cloudRecord: saved ? mockRecord({ owner: 'alice', name: 'space' }) : null,
+    cloudProject: saved ? mockCloudProject({ owner: 'alice', name: 'space' }) : null,
     outputs,
     codeEditor: null
   }

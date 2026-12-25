@@ -5,7 +5,7 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { path2PathSegments, useRouteQueryParamStr, useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
@@ -38,14 +38,14 @@ const sessionQuery = useQueryV2({
     const lessonInput = { owner: props.ownerInput, name: props.nameInput }
     const course = requireCourse(await composeQuery(ctx, courseQuery))
     reporter.startAutoReport(1000, { signal })
-    const serialized = await cloudHelpers.load(lessonInput.owner, lessonInput.name, true, signal)
+    const cloudProject = await cloudStorage.open(lessonInput.owner, lessonInput.name, signal)
     signal.throwIfAborted()
-    assertLessonInCourse(course, serialized.record)
+    assertLessonInCourse(course, cloudProject.projectData)
 
     const project = new PlaygroundLessonProject()
     project.disposeOnSignal(signal)
-    project.project.setKey('playground-lesson:' + serialized.record.id)
-    await project.load(serialized.project, signal)
+    project.project.setKey('playground-lesson:' + cloudProject.projectData.id)
+    await project.load(await cloudProject.getProject({ preferPublished: true }), signal)
     signal.throwIfAborted()
     if (inPlaygroundRouter.currentPath.value.length === 0) {
       const path = path2PathSegments(project.config.inEditorPath)
@@ -53,7 +53,7 @@ const sessionQuery = useQueryV2({
     }
 
     signal.throwIfAborted()
-    const lesson = serialized.record
+    const lesson = cloudProject.projectData
     const identity = { owner: lesson.owner, name: lesson.name, courseID: course.id }
     tutorial.notifyPlaygroundLessonStarted(identity)
     signal.addEventListener('abort', () => tutorial.notifyPlaygroundLessonEnded(identity), { once: true })

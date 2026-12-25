@@ -4,7 +4,7 @@ import { ReadinessProvider } from '@/utils/readiness'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
 import * as projectApis from '@/apis/project'
-import { localHelpers } from '@/models/common/local'
+import * as db from '@/models/common/cloud/indexed-db'
 import { UIError } from '@/components/ui'
 import { XGoLSPClient } from '@/components/xgo-code-editor'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -61,8 +61,8 @@ describe('admin feedback project snapshot', () => {
       .click()
     await leaving
     expect(router.currentRoute.value.path).toMatch(/^\/admin\/feedback\/1\/project-snapshot/)
-    expect(localHelpers.load).not.toHaveBeenCalled()
-    expect(localHelpers.save).not.toHaveBeenCalled()
+    expect(db.loadFromIndexedDB).not.toHaveBeenCalled()
+    expect(db.saveToIndexedDB).not.toHaveBeenCalled()
     expect(projectApis.addProject).not.toHaveBeenCalled()
     expect(projectApis.updateProject).not.toHaveBeenCalled()
   })

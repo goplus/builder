@@ -1,10 +1,12 @@
-import { createEditorFlush } from '@/components/editor/common/flush'
 import { defineComponent } from 'vue'
+import { ThumbnailUpdater } from '@/components/editor/game/thumbnail-updater'
+import { AIDescriptionUpdater } from '@/components/editor/game/ai-description-updater'
+import { createEditorFlush } from '@/components/editor/common/flush'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as aigc from '@/apis/aigc'
 import { Visibility } from '@/apis/common'
-import { cloudHelpers, createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { hashFiles } from '@/models/common/hash'
 import { GameProject } from '@/models/game/project'
 import { CloudEditing } from '@/components/editor/common/editing'
@@ -87,7 +89,7 @@ vi.mock('@/components/ui', () => {
   }
 })
 
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockCloudProject } from '@/models/common/cloud/test'
 function makeProject() {
   const project = new GameProject()
   project.setMetadata({
@@ -100,15 +102,14 @@ function makeProject() {
   return project
 }
 
-function startEditing(project: GameProject) {
+function startEditing(project: GameProject, visibility = Visibility.Private) {
   const editing = new CloudEditing(
     project,
-    cloudHelpers,
-    { load: vi.fn(), save: vi.fn(), clear: vi.fn() },
+
     () => true,
     { username: 'alice' },
-    { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() },
-    { record: mockRecord({ owner: 'alice', revision: 6, releaseCount: 2 }), project: project.snapshot() }
+    { confirmDiscardOtherBackup: vi.fn(), confirmDiscardStaleBackup: vi.fn(), openProject: vi.fn() },
+    mockCloudProject({ owner: 'alice', revision: 6, releaseCount: 2, visibility })
   )
   editing.disposeOnSignal(project.getSignal())
   editing.startEditing()
@@ -120,9 +121,18 @@ function mountModal(
   editing = startEditing(project),
   history = new History(project, editing.mutex)
 ) {
+  const updater = new ThumbnailUpdater(project)
+  updater.disposeOnSignal(editing.getSignal())
   const wrapper = mount(ProjectPublishModal, {
     props: {
-      editor: { project, editing, history, ...createEditorFlush(editing, () => project.flushThumbnail()) },
+      editor: {
+        project,
+        editing,
+        history,
+        cloudProject: editing.cloudProject!,
+        aiDescriptionUpdater: new AIDescriptionUpdater(project, editing),
+        ...createEditorFlush(editing, () => updater.flush())
+      },
       visible: true
     },
     global: {
@@ -134,7 +144,7 @@ function mountModal(
       }
     }
   })
-  return { wrapper, editing, history }
+  return { wrapper, editing, history, updater }
 }
 
 describe('ProjectPublishModal', () => {
@@ -159,10 +169,10 @@ describe('ProjectPublishModal', () => {
     const coverUrl = 'https://example.org/cover.png'
     const cover = createFileWithUniversalUrl(coverUrl)
     const takeScreenshot = vi.fn(async () => cover)
-    project.bindScreenshotTaker(takeScreenshot)
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('Prepared description')
     const hash = await hashFiles(project.exportGameFiles())
-    const { wrapper, editing, history } = mountModal(project)
+    const { wrapper, editing, history, updater } = mountModal(project)
+    updater.bindScreenshotTaker(takeScreenshot)
     const failed = new Error('failed to save')
     mocks.updateProject.mockRejectedValueOnce(failed)
     await wrapper.get('textarea').setValue('First try')
@@ -170,8 +180,8 @@ describe('ProjectPublishModal', () => {
     await vi.waitFor(() => expect(mocks.handledError).toBe(failed))
     expect(mocks.createProjectRelease).not.toHaveBeenCalled()
     expect(editing.dirty).toBe(true)
-    expect(editing.record?.revision).toBe(6)
-    const prepared = project.snapshot()
+    expect(editing.cloudProject?.projectData.revision).toBe(6)
+    const prepared = project.export()
     expect(prepared.metadata).toMatchObject({
       thumbnail: cover,
       aiDescription: 'Prepared description',
@@ -208,8 +218,8 @@ describe('ProjectPublishModal', () => {
       expect.any(AbortSignal)
     )
     expect(editing.dirty).toBe(false)
-    expect(project.snapshot()).toBe(prepared)
-    expect(editing.record?.revision).toBe(9)
+    expect(project.export()).toBe(prepared)
+    expect(editing.cloudProject?.projectData.revision).toBe(9)
     expect(history.getUndoAction()).toBeNull()
   })
 
@@ -261,7 +271,7 @@ describe('ProjectPublishModal', () => {
       description: 'Old description',
       instructions: 'Old instructions'
     })
-    expect(editing.record).toMatchObject({ visibility: Visibility.Public, revision: 9 })
+    expect(editing.cloudProject?.projectData).toMatchObject({ visibility: Visibility.Public, revision: 9 })
     expect(editing.dirty).toBe(true)
     await history.redo()
     expect(project.description).toBe('New description')
@@ -271,8 +281,7 @@ describe('ProjectPublishModal', () => {
 
   it('publishes an unchanged public game without generating another save or undo step', async () => {
     const project = makeProject()
-    const { wrapper, editing, history } = mountModal(project)
-    editing.requireRecord().visibility = Visibility.Public
+    const { wrapper, editing, history } = mountModal(project, startEditing(project, Visibility.Public))
     await wrapper.get('textarea').setValue('Release notes')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -299,9 +308,22 @@ describe('ProjectPublishModal', () => {
     await wrapper.get('textarea').setValue('Release notes')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => expect(mocks.handledError).toBe(error))
-    expect(editing.record?.revision).toBe(7)
-    expect(editing.record?.visibility).toBe(Visibility.Private)
+    expect(editing.cloudProject?.projectData.revision).toBe(7)
+    expect(editing.cloudProject?.projectData.visibility).toBe(Visibility.Private)
     expect(mocks.createProjectRelease).not.toHaveBeenCalled()
+    expect(wrapper.emitted('resolved')).toBeUndefined()
+  })
+
+  it('preserves the release error for an already public game', async () => {
+    const project = makeProject()
+    const { wrapper } = mountModal(project, startEditing(project, Visibility.Public))
+    const error = new Error('release failed')
+    mocks.createProjectRelease.mockRejectedValueOnce(error)
+
+    await wrapper.get('textarea').setValue('Release notes')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => expect(mocks.handledError).toBe(error))
+    expect(mocks.updateProject).not.toHaveBeenCalled()
     expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 
@@ -315,9 +337,12 @@ describe('ProjectPublishModal', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(mocks.handledError).toBe(error)
-    expect(editing.record?.visibility).toBe(Visibility.Public)
-    expect(editing.record?.revision).toBe(7)
+    expect(mocks.handledError).toMatchObject({
+      cause: error,
+      userMessage: { zh: '项目已公开，但无法确认本次发布是否成功' }
+    })
+    expect(editing.cloudProject?.projectData.visibility).toBe(Visibility.Public)
+    expect(editing.cloudProject?.projectData.revision).toBe(7)
     expect(wrapper.emitted('resolved')).toBeUndefined()
   })
 })

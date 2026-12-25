@@ -1,4 +1,5 @@
-import { mockRecord } from '@/models/common/cloud-test'
+import type { CloudProject } from '@/models/common/cloud/storage'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -23,24 +24,8 @@ import * as editing from '../common/editing'
 import { History } from '../common/history'
 import { EditMode, GameEditorState, type Selected } from './editor-state'
 
-function makeCloudHelpers(): editing.CloudHelpers {
-  return {
-    load: vi.fn(),
-    save: vi.fn().mockResolvedValue(mockRecord())
-  }
-}
-
-function makeLocalCache(): editing.ILocalCache {
-  return {
-    load: vi.fn().mockResolvedValue(undefined),
-    save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined)
-  }
-}
-
 function makeEmptyProject(): GameProject {
   const project = new GameProject()
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
@@ -97,7 +82,6 @@ function makeProjectWithResources(): GameProject {
   sprite2.addCostume(new Costume('costume4', mockFile()))
   project.addSprite(sprite2)
 
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
@@ -113,23 +97,19 @@ function makeEditorState(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
-  cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
-  localCache: editing.ILocalCache = makeLocalCache(),
-  cloudData?: Awaited<ReturnType<editing.CloudHelpers['load']>>
+  cloudProject?: CloudProject
 ): GameEditorState<editing.CloudEditing> {
   const signedIn = makeSignedInMock(userQuery)
   const projectEditing = new editing.CloudEditing(
     project,
-    cloudHelpers,
-    localCache,
     isOnline,
     signedIn,
     {
-      confirmOpenTargetWithAnotherInCache: vi.fn(),
-      confirmDiscardStaleCache: vi.fn(),
+      confirmDiscardOtherBackup: vi.fn(),
+      confirmDiscardStaleBackup: vi.fn(),
       openProject: vi.fn()
     },
-    cloudData
+    cloudProject
   )
   const state = new GameEditorState(project, projectEditing, new History(project, projectEditing.mutex), signedIn)
   state.addDisposable(projectEditing)
@@ -793,7 +773,6 @@ describe('GameEditorState', () => {
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
         const loaded = new GameProject()
-        loaded.bindScreenshotTaker(async () => mockFile())
         let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
@@ -804,22 +783,12 @@ describe('GameEditorState', () => {
           source.dispose()
 
           injectTaskNotFound(aigcMock)
-          const cloudHelpers: editing.CloudHelpers = {
-            load: vi.fn().mockResolvedValue({
-              record: mockRecord({ owner: 'test-owner', name: 'test-project' }),
-              project: { metadata: source.snapshot().metadata, files: persistedFiles }
-            }),
-            save: vi.fn()
-          }
-          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          editor = makeEditorState(
-            loaded,
-            ref(true),
-            makeSignedInUserQuery(viewer),
-            cloudHelpers,
-            makeLocalCache(),
-            cloudData
-          )
+          const cloudProject = mockCloudProject({ owner: 'test-owner', name: 'test-project' })
+          vi.spyOn(cloudProject, 'getProject').mockResolvedValue({
+            metadata: source.export().metadata,
+            files: persistedFiles
+          })
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudProject)
           await editor.editing.loadProject({
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal

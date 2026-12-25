@@ -4,7 +4,7 @@ import { Exception } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
 import { UITooltip } from '@/components/ui'
-import { EditingMode, SavingState } from '../editing'
+import { EditingMode } from '../editing'
 import { useEditorState } from '../EditorStateProvider.vue'
 import offlineSvg from '../../game/navbar/icons/offline.svg?raw'
 import savingSvg from '../../game/navbar/icons/saving.svg?raw'
@@ -22,31 +22,20 @@ const icon = computed(() => {
       return null
     case EditingMode.AutoSave: {
       if (!isOnline.value) return { svg: offlineSvg, desc: { en: 'No internet connection', zh: '无网络连接' } }
-      if (!editing.dirty || editing.saving == null) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
-      switch (editing.saving.state) {
-        case SavingState.Pending:
-          return {
-            svg: savingSvg,
-            stateClass: 'pending',
-            desc: { en: 'Pending save', zh: '待保存' }
-          }
-        case SavingState.InProgress:
-          return { svg: savingSvg, stateClass: 'saving', desc: { en: 'Saving', zh: '保存中' } }
-        case SavingState.Completed:
-          return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
-        case SavingState.Failed: {
-          const errorMessage =
-            editing.saving.error instanceof Exception && editing.saving.error.userMessage != null
-              ? { en: `: ${editing.saving.error.userMessage.en}`, zh: `：${editing.saving.error.userMessage.zh}` }
-              : { en: '', zh: '' }
-          return {
-            svg: failedToSaveSvg,
-            desc: { en: `Failed to save${errorMessage.en}`, zh: `保存失败${errorMessage.zh}` }
+      if (!editing.dirty) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
+      const error = editing.savingError
+      if (error != null) {
+        const message = error instanceof Exception ? error.userMessage : null
+        return {
+          svg: failedToSaveSvg,
+          desc: {
+            en: 'Failed to save' + (message ? ': ' + message.en : ''),
+            zh: '保存失败' + (message ? '：' + message.zh : '')
           }
         }
-        default:
-          throw new Error('unknown saving state')
       }
+      if (editing.saving) return { svg: savingSvg, stateClass: 'saving', desc: { en: 'Saving', zh: '保存中' } }
+      return { svg: savingSvg, stateClass: 'pending', desc: { en: 'Pending save', zh: '待保存' } }
     }
     default:
       throw new Error(`Unknown editing mode: ${editing.mode}`)

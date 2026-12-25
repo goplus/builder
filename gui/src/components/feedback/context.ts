@@ -5,7 +5,7 @@ import { capture } from '@/utils/exception'
 import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import type { UniversalUrl } from '@/apis/common'
-import type { CloudProjectRecord } from '@/models/common/cloud'
+import type { CloudProject } from '@/models/common/cloud/storage'
 import { fullName, type GameProject } from '@/models/game/project'
 import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
 import { DiagnosticSeverity, getCodeFilePath, type CodeEditor } from '@/components/xgo-code-editor'
@@ -89,9 +89,9 @@ function fitContextSize(context: FeedbackContext, maxSize: number) {
   }
 }
 
-function getProjectContext(project: GameProject, record: CloudProjectRecord | null): ProjectContext {
+function getProjectContext(project: GameProject, cloudProject: CloudProject | null): ProjectContext {
   return {
-    identifier: record != null ? fullName(record.owner, record.name) : null,
+    identifier: cloudProject != null ? fullName(cloudProject.projectData.owner, cloudProject.projectData.name) : null,
     displayName: project.displayName
   }
 }
@@ -134,7 +134,7 @@ function getRuntimeOutputsContext(outputs: readonly RuntimeOutput[]): RuntimeOut
 
 export interface FeedbackEditorContext {
   project: GameProject
-  cloudRecord: CloudProjectRecord | null
+  cloudProject: CloudProject | null
   outputs: readonly RuntimeOutput[]
   codeEditor: CodeEditor | null
 }
@@ -162,7 +162,7 @@ export async function captureFeedbackContext({
   // Start saving the snapshot first, so it runs in parallel with collecting diagnostics.
   const projectSnapshotUrlPromise = editorCtx != null ? captureProjectSnapshot(editorCtx.project) : null
   if (editorCtx != null) {
-    context.project = getProjectContext(editorCtx.project, editorCtx.cloudRecord)
+    context.project = getProjectContext(editorCtx.project, editorCtx.cloudProject)
     const runtimeOutputs = getRuntimeOutputsContext(editorCtx.outputs)
     if (runtimeOutputs.length > 0) context.runtimeOutputs = runtimeOutputs
   }

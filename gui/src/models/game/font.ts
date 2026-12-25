@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 
 import { extname, join } from '@/utils/path'
-import { createFileWithWebUrl } from '../common/cloud'
+import { createFileWithWebUrl } from '../common/cloud/file'
 import { File, fromConfig, listDirs, toConfig, type Files } from '../common/file'
 import { validateFontName } from './common/asset-name'
 

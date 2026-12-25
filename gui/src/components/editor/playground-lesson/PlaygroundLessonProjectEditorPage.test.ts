@@ -1,4 +1,4 @@
-import { mockRecord } from '@/models/common/cloud-test'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -10,7 +10,7 @@ import { createResolvedQueryRet } from '@/utils/query'
 import type { Course } from '@/apis/course'
 import { ProjectType } from '@/apis/project'
 import { makeProject as makeProjectData } from '@/apis/project-test'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage, type CloudProject } from '@/models/common/cloud/storage'
 import { fromConfig } from '@/models/common/file'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { provideCopilot } from '@/components/copilot/context'
@@ -96,24 +96,19 @@ async function mountPreview(
   course?: Course,
   copilot = new Copilot(new InMemorySkillRegistry())
 ) {
-  useCreateEditing.mockReturnValue(
-    (project: PlaygroundLessonProject, projectData: Awaited<ReturnType<typeof cloudHelpers.load>>) => ({
-      project,
-      mutex: new Mutex(),
-      record: projectData.record,
-      requireRecord: () => projectData.record,
-      loadProject: () => project.load(projectData.project),
-      startEditing: vi.fn(),
-      dispose: vi.fn(),
-      disposeOnSignal: vi.fn()
-    })
-  )
+  useCreateEditing.mockReturnValue((project: PlaygroundLessonProject, cloudProject: CloudProject) => ({
+    project,
+    mutex: new Mutex(),
+    cloudProject,
+    loadProject: async () => project.load(await cloudProject.getProject()),
+    startEditing: vi.fn(),
+    dispose: vi.fn(),
+    disposeOnSignal: vi.fn()
+  }))
   useCourse.mockImplementation(() => createResolvedQueryRet(() => course ?? null))
   const id = project.metadata.displayName
-  const projectData = {
-    record: mockRecord({ owner: 'alice', id, name: id }),
-    project: { metadata: project.metadata, files: project.exportFiles() }
-  }
+  const cloudProject = mockCloudProject({ owner: 'alice', id, name: id })
+  vi.spyOn(cloudProject, 'getProject').mockResolvedValue({ metadata: project.metadata, files: project.exportFiles() })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -121,7 +116,7 @@ async function mountPreview(
         name: 'editor',
         path: '/editor/:owner/:name/:inEditorPath*',
         component: PlaygroundLessonProjectEditorPage,
-        props: (route) => ({ projectData, inEditorPath: route.params.inEditorPath })
+        props: (route) => ({ cloudProject, inEditorPath: route.params.inEditorPath })
       },
       { path: '/tutorials', component: { render: () => null } }
     ]
@@ -298,10 +293,9 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
     author.setLessonCode('showMessage "In-memory draft"')
     second.setLessonCode('showMessage "Saved working project"')
     second.setConfig({ inEditorPath: 'stage' })
-    const load = vi.spyOn(cloudHelpers, 'load').mockResolvedValue({
-      record: mockRecord({ id: 'second', owner: 'alice', name: 'second' }),
-      project: await second.export()
-    })
+    const cloudProject = mockCloudProject({ id: 'second', owner: 'alice', name: 'second' })
+    vi.spyOn(cloudProject, 'getProject').mockResolvedValue(second.export())
+    const load = vi.spyOn(cloudStorage, 'open').mockResolvedValue(cloudProject)
     onTestFinished(() => load.mockRestore())
     const { router, previewPath, playground, click } = await mountPreview(author, makeCourse())
     const preview = playground().props('projectQueryRet')
@@ -309,9 +303,8 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
     const initial = preview.data.value!
     initial.project.stage.setCode('println "Practice"')
     await click('Next lesson')
-    expect(load).toHaveBeenCalledWith('alice', 'second', expect.any(Function), expect.any(AbortSignal))
-    const preferPublished = load.mock.calls[0][2]
-    expect(typeof preferPublished === 'function' && preferPublished(makeProjectData('second'))).toBe(false)
+    expect(load).toHaveBeenCalledWith('alice', 'second', expect.any(AbortSignal))
+    expect(cloudProject.getProject).toHaveBeenCalledWith({ preferPublished: false })
     expect(preview.data.value!.lessonCode).toBe(second.lessonCode)
     expect(router.currentRoute.value.path).toBe(previewPath + '/stage')
     expect(initial.isDisposed).toBe(true)
@@ -325,10 +318,9 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
   it('disposes a snapshot once the playground running it is gone', async () => {
     const author = await makeProject('first')
     const second = await makeProject('second')
-    const load = vi.spyOn(cloudHelpers, 'load').mockResolvedValue({
-      record: mockRecord({ id: 'second', owner: 'alice', name: 'second' }),
-      project: await second.export()
-    })
+    const cloudProject = mockCloudProject({ id: 'second', owner: 'alice', name: 'second' })
+    vi.spyOn(cloudProject, 'getProject').mockResolvedValue(second.export())
+    const load = vi.spyOn(cloudStorage, 'open').mockResolvedValue(cloudProject)
     onTestFinished(() => load.mockRestore())
     const { playground, router, previewPath, click } = await mountPreview(author, makeCourse())
     /** For each snapshot disposed, whether a playground was still running it at that moment. */
@@ -364,8 +356,8 @@ describe('PlaygroundLessonProjectEditorPage preview', () => {
 describe('PlaygroundLessonProjectEditorPage preview, entered again', () => {
   it('keeps the running preview when a lesson it walked away from fails to load later', async () => {
     const first = await makeProject('first')
-    const abandoned = deferred<Awaited<ReturnType<typeof cloudHelpers.load>>>()
-    const load = vi.spyOn(cloudHelpers, 'load').mockReturnValueOnce(abandoned.promise)
+    const abandoned = deferred<Awaited<ReturnType<typeof cloudStorage.open>>>()
+    const load = vi.spyOn(cloudStorage, 'open').mockReturnValueOnce(abandoned.promise)
     onTestFinished(() => load.mockRestore())
     const { wrapper, playground, router, previewPath, click } = await mountPreview(first, makeCourse())
 
@@ -384,12 +376,19 @@ describe('PlaygroundLessonProjectEditorPage preview, entered again', () => {
 
   it('keeps the running preview when a snapshot it walked away from fails later', async () => {
     const first = await makeProject('first')
-    const abandoned = deferred<Awaited<ReturnType<PlaygroundLessonProject['export']>>>()
-    // The first preview's snapshot hangs; the one after it is taken as usual.
-    const exportProject = vi
-      .spyOn(PlaygroundLessonProject.prototype, 'export')
-      .mockImplementationOnce((signal) => Promise.race([abandoned.promise, promiseForSignal(signal!)]))
-    onTestFinished(() => exportProject.mockRestore())
+    const abandoned = deferred<void>()
+    const load = PlaygroundLessonProject.prototype.load
+    let calls = 0
+    // The page loads the author project first, then builds the first preview.
+    const previewLoad = vi.spyOn(PlaygroundLessonProject.prototype, 'load').mockImplementation(function (
+      this: PlaygroundLessonProject,
+      data,
+      signal
+    ) {
+      if (++calls === 2) return Promise.race([abandoned.promise, promiseForSignal(signal!)])
+      return load.call(this, data, signal)
+    })
+    onTestFinished(() => previewLoad.mockRestore())
     const { wrapper, playground, router, previewPath, click } = await mountPreview(first)
     await click('Back to editor')
     await router.push(previewPath)
@@ -406,7 +405,7 @@ describe('PlaygroundLessonProjectEditorPage preview, entered again', () => {
     'ignores a late completion action (%s) after leaving and reopening the preview',
     async (action) => {
       const author = await makeProject('first')
-      const load = vi.spyOn(cloudHelpers, 'load')
+      const load = vi.spyOn(cloudStorage, 'open')
       onTestFinished(() => load.mockRestore())
       const { wrapper, playground, router, previewPath, copilot } = await mountPreview(author, makeCourse())
       playground().vm.$emit('lessonCompleted', { feedback: null })

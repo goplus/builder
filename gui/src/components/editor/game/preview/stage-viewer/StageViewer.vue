@@ -615,7 +615,7 @@ async function takeScreenshot(name: string, signal?: AbortSignal) {
 
 watchEffect((onCleanup) => {
   if (!canTakeScreenshot.value) return
-  const unbind = editorState.project.bindScreenshotTaker(takeScreenshot)
+  const unbind = editorState.thumbnailUpdater.bindScreenshotTaker(takeScreenshot)
   onCleanup(unbind)
 })
 </script>

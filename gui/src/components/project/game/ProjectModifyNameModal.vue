@@ -12,11 +12,10 @@ import {
 import { isProjectNameTaken, projectNameMaxLength } from '@/apis/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { CloudEditorState } from '@/components/editor/common/EditorStateProvider.vue'
-import { updateCloudRecord } from '../common/write'
+import type { CloudProject } from '@/models/common/cloud/storage'
 
 const props = defineProps<{
-  editor: CloudEditorState
+  cloudProject: CloudProject
   visible: boolean
 }>()
 
@@ -26,7 +25,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const currentName = computed(() => props.editor.editing.requireRecord().name)
+const currentName = computed(() => props.cloudProject.projectData.name)
 
 const form = useForm({
   name: [currentName.value, validateName]
@@ -39,9 +38,7 @@ function handleCancel() {
 const handleSubmit = useMessageHandle(
   async () => {
     const nextName = form.value.name.trim()
-    if (nextName !== currentName.value) {
-      await updateCloudRecord(props.editor, { name: nextName })
-    }
+    if (nextName !== currentName.value) await props.cloudProject.rename(nextName)
     emit('resolved')
   },
   { en: 'Failed to update project name', zh: '更新项目名失败' }
@@ -66,7 +63,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 
   if (name.toLowerCase() === currentName.value.toLowerCase()) return
 
-  const owner = props.editor.editing.requireRecord().owner
+  const owner = props.cloudProject.projectData.owner
   if (await isProjectNameTaken(owner, name))
     return t({
       en: `Project ${name} already exists.`,
