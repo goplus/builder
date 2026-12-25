@@ -6,7 +6,7 @@
     center-title
     @update:visible="handleFormModalVisibleUpdate"
   >
-    <SoundRecorder @saved="handleSaved" @record-started="recordStarted = true" />
+    <SoundRecorder @recorded="emit('resolved', $event)" @record-started="recordStarted = true" />
   </UIFormDialog>
 </template>
 <script setup lang="ts">
@@ -46,8 +46,4 @@ const handleFormModalVisibleUpdate = useMessageHandle(async (visible: boolean) =
   }
   emit('cancelled')
 }).fn
-
-function handleSaved(sound: Sound) {
-  emit('resolved', sound)
-}
 </script>

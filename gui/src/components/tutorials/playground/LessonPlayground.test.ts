@@ -42,7 +42,7 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn(), usePublishProject: () => vi.fn() }))
 vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/GameEditorStateProvider.vue')>()),
   useCreateGameEditorState: () => (project: GameEditorState['project']) => {
@@ -57,6 +57,7 @@ vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOri
           this.dirty = false
         }
       }),
+      publishRequested: false,
       apiWhitelist: null as string[] | null,
       setAPIWhitelist(apis: string[] | null) {
         this.apiWhitelist = apis
@@ -114,7 +115,7 @@ vi.mock('@/components/editor/game/spx-code-editor', () => ({
           await mocks.loadMonaco()
           signal.throwIfAborted()
           mocks.editors.push(ready)
-          return { formatWorkspace: vi.fn() }
+          return { formatWorkspace: vi.fn(), diagnosticWorkspace: vi.fn().mockResolvedValue({ items: [] }) }
         }
       })
       expose({ initQuery })
@@ -231,15 +232,17 @@ it('collects feedback from the running game and unregisters on exit', async () =
     { global: { mocks: { $t: (message: { en: string }) => message.en }, directives: { radar: {} } } }
   )
   const initialCollector = collector?.value
-  expect(initialCollector?.collect()).toBeNull()
+  expect(await initialCollector?.collect()).toBeNull()
   await flushPromises()
   expect(collector?.value).toBe(initialCollector)
   const session = mocks.sessions[0]
-  const context = collector?.value?.collect()
-  expect(context?.project).toBe(lesson.project)
-  expect(context?.outputs).toBe(session.editorState.runtime.outputSnapshot)
-  expect(session.codeEditor).toBeTruthy()
-  expect(context?.codeEditor).toBe(session.codeEditor)
+  lesson.project.setDisplayName('My game')
+  session.editorState.runtime.outputSnapshot = [{ id: 1, kind: 'log', time: 0, message: 'Running' }]
+  const context = await collector?.value?.collect()
+  expect(context?.project?.displayName).toBe('My game')
+  expect(context?.files).toEqual(lesson.project.exportFiles())
+  expect(context?.runtimeOutputs).toMatchObject([{ message: 'Running' }])
+  expect(session.codeEditor.diagnosticWorkspace).toHaveBeenCalledOnce()
   wrapper.unmount()
   expect(collector?.value).toBeNull()
 })

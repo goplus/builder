@@ -21,16 +21,10 @@ import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 // These use a real editor state: shown a route, it selects what the route names and then navigates to wherever its
 // selection says, so a route the host lets through can overtake a navigation of the host's own. Only the editor's UI
 // and Monaco are stood in for. Tests only move the route, as the activity bar does.
-vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
-  default: { name: 'GameEditorView', render: () => null }
-}))
-vi.mock('@/components/editor/game/spx-code-editor', () => ({
-  CodeEditorProvider: {
-    name: 'CodeEditorProvider',
+vi.mock('@/components/editor/game/GameEditor.vue', () => ({
+  default: {
     setup: () => ({ initQuery: createResolvedQueryRet(shallowRef({})) }),
-    render(this: { $slots: { default?: () => unknown } }) {
-      return this.$slots.default?.()
-    }
+    render: () => null
   }
 }))
 vi.mock('@/utils/network', async () => {

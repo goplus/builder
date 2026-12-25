@@ -70,7 +70,7 @@
         </div>
         <div class="w-14 flex flex-col items-center gap-2 text-base">
           <div class="h-14 flex items-center">
-            <UIButton shape="circle" size="large" icon="check" type="green" @click="saveRecording" />
+            <UIButton shape="circle" size="large" icon="check" type="green" @click="createSound" />
           </div>
           <span class="whitespace-nowrap">
             {{ $t({ en: 'Add', zh: '添加' }) }}
@@ -88,16 +88,13 @@ import { fromBlob } from '@/models/common/file'
 import { Sound } from '@/models/game/sound'
 import { UIButton } from '@/components/ui'
 import PlayControl, { type Playing } from '../../common/PlayControl.vue'
-import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import VolumeSlider from './VolumeSlider.vue'
 import { WaveformRecorder } from './waveform'
 
 const emit = defineEmits<{
-  saved: [Sound]
+  recorded: [sound: Sound]
   recordStarted: []
 }>()
-
-const { history, project } = useGameEditorState()
 
 const recordingState = ref<'yetStarted' | 'recording' | 'recorded'>('yetStarted')
 
@@ -142,15 +139,13 @@ function handlePlayingProgress(value: number) {
   if (playing.value != null) playing.value.progress = value
 }
 
-const saveRecording = async () => {
+const createSound = async () => {
   if (!recorderRef.value || recordingState.value !== 'recorded') return
   const wav = await recorderRef.value.exportWav()
 
   const file = fromBlob(`Recording_${dayjs().format('YYYY-MM-DD_HH:mm:ss')}.wav`, wav)
   const sound = await Sound.create('recording', file)
-  const action = { name: { en: 'Add recording', zh: '添加录音' } }
-  await history.doAction(action, () => project.addSound(sound))
-  emit('saved', sound)
+  emit('recorded', sound)
 }
 
 const resetRecording = () => {

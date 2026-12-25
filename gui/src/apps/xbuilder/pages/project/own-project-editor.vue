@@ -20,7 +20,7 @@ onMounted(() => {
     signedIn.signIn(route.fullPath)
     return
   }
-  router.replace(getProjectEditorRoute(username, props.projectNameInput, route.query.publish != null))
+  router.replace(getProjectEditorRoute(username, props.projectNameInput, route.query.publish !== undefined))
 })
 </script>
 

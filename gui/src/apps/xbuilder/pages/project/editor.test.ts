@@ -69,6 +69,34 @@ describe('editor', () => {
     await wrapper.get('[aria-label="Project publish modal"] [aria-label="Cancel button"]').trigger('click')
   })
 
+  it('opens the publish dialog when the owner clicks Publish on the project details page', async () => {
+    await signIn()
+    vi.mocked(getProject).mockResolvedValue({ ...makeProject('First flight'), visibility: Visibility.Private })
+    const { wrapper, router } = await mountPages('/project/alice/First%20flight')
+    const publish = '[aria-label="Publish button"]'
+    await vi.waitFor(() => expect(wrapper.find(publish).exists()).toBe(true), { timeout: 4000 })
+    await wrapper.get(publish).trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Project publish modal"]').exists()).toBe(true), {
+      timeout: 4000
+    })
+    expect(router.currentRoute.value.query.publish).toBeUndefined()
+  })
+
+  it.each(['', '/stage/code'])('scopes ?publish to the editor with initial path "%s"', async (path) => {
+    await signIn()
+    const { wrapper, router } = await mountPages(`/editor/alice/First%20flight${path}?publish&old=1#section`)
+    const dialog = () => wrapper.find('[aria-label="Project publish modal"]')
+    await vi.waitFor(() => expect(dialog().exists()).toBe(true), { timeout: 4000 })
+    expect(wrapper.getComponent(GameEditorStateProvider).props('state').publishRequested).toBe(false)
+    expect(router.currentRoute.value.query).toEqual({ old: '1' })
+    expect(router.currentRoute.value.hash).toBe('#section')
+    expect(router.currentRoute.value.params.inEditorPath).not.toHaveLength(0)
+
+    await router.push('/explore?tab=hot')
+    await vi.waitFor(() => expect(dialog().exists()).toBe(false))
+    expect(router.currentRoute.value.fullPath).toBe('/explore?tab=hot')
+  })
+
   it('keeps Publish available to the owner in Simple Mode and during a run', async () => {
     await signIn()
     const { wrapper } = await mountPages('/editor/alice/First%20flight')

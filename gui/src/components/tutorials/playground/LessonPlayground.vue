@@ -12,13 +12,13 @@ import type { PlaygroundLessonProject } from '@/models/playground-lesson/project
 import { UIDetailedLoading, UIError, UIMenuGroup, useModal } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
 import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import { useRegisterGameEditorFeedbackContextCollector } from '@/components/editor/game/feedback'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { noLocalCache } from '@/components/editor/common/editing'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
-import { useRegisterFeedbackContextCollector } from '@/components/feedback'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 
 import type { PlaygroundLessonCompletion, PlaygroundLessonPresentationOptions } from './program'
@@ -118,17 +118,7 @@ const session = sessionQueryRet.data
 const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
 const editorQuery = followQuery(() => gameEditor.value?.initQuery)
 watch([session, editorQuery.data], ([s, editor]) => s?.setCodeEditor(editor), { immediate: true })
-useRegisterFeedbackContextCollector({
-  collect() {
-    const current = session.value
-    if (current == null) return null
-    return {
-      project: current.editorState.project,
-      outputs: current.editorState.runtime.outputSnapshot,
-      codeEditor: current.codeEditor
-    }
-  }
-})
+useRegisterGameEditorFeedbackContextCollector(() => session.value?.editorState ?? null, editorQuery.data)
 const preparedQueryRet = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
