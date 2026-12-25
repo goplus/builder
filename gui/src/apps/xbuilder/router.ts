@@ -156,6 +156,10 @@ const routes: Array<RouteRecordRaw> = [
         component: () => import('./pages/course-management/course-list.vue')
       },
       {
+        path: 'lessons',
+        component: () => import('./pages/course-management/lessons.vue')
+      },
+      {
         path: ':courseIdInput',
         component: () => import('./pages/course-management/course.vue'),
         props: true
