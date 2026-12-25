@@ -87,6 +87,7 @@ paths:
                   - data
                 properties:
                   data:
+                    description: Identity providers in registration order. Clients should display them in this order.
                     type: array
                     items:
                       $ref: "#/components/schemas/AccountIdentityProvider"
@@ -8157,10 +8158,10 @@ components:
           enum:
             - wechat
             - qq
-            - github
             - apple
             - google
             - x
+            - github
           examples:
             - github
         displayName:
