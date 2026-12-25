@@ -31,6 +31,7 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
+          cache-from: ${{ github.event_name == 'pull_request' && matrix.name == 'Builder' && 'type=gha,scope=builder-wasm' || '' }}
           build-args: |
             VITE_MODE=staging
           provenance: false
@@ -38,3 +39,16 @@ jobs:
           push: ${{ github.event_name == 'push' && github.ref_name == 'dev' }}
           tags: |
             ${{ matrix.tag }}
+      # Reuse the local build result and export just the WASM files for future PRs.
+      - name: Cache Builder WASM for pull requests
+        if: github.event_name == 'push' && github.ref_name == 'dev' && matrix.name == 'Builder'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: wasm-assets
+          push: false
+          provenance: false
+          sbom: false
+          outputs: type=cacheonly
+          cache-to: type=gha,scope=builder-wasm,mode=min,ignore-error=true
