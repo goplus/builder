@@ -28,7 +28,7 @@ const form = useForm({
     <PrototypeStep>
       <h2 class="m-0 shrink-0 text-2xl font-semibold text-title">{{ title }}</h2>
       <slot></slot>
-      <div class="shrink-0">
+      <div class="mt-2 shrink-0">
         <UIFormItem path="username">
           <UIIconTextInput v-model="form.value.username" placeholder="用户名" :icon-url="userIconUrl" />
         </UIFormItem>

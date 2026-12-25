@@ -24,13 +24,26 @@ const props = withDefaults(
     detail?: string | null
     status?: string | null
     centered?: boolean
+    plain?: boolean
   }>(),
-  { heading: null, platform: null, username: null, tone: 'turquoise', detail: null, status: null, centered: false }
+  {
+    heading: null,
+    platform: null,
+    username: null,
+    tone: 'turquoise',
+    detail: null,
+    status: null,
+    centered: false,
+    plain: false
+  }
 )
 </script>
 
 <template>
-  <section class="m-0 w-full px-0 py-2">
+  <section
+    class="prototype-identity m-0 w-full"
+    :class="plain || centered ? 'px-0 py-2' : 'rounded-lg border border-grey-400 bg-grey-200 px-4 py-3'"
+  >
     <h3 v-if="heading != null" class="m-0 mb-2 text-xs font-normal text-grey-800">{{ heading }}</h3>
     <div class="flex min-w-0 items-center gap-3" :class="centered ? 'justify-center' : null">
       <div

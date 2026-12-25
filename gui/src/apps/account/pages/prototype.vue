@@ -192,7 +192,7 @@ const {
     </div>
 
     <PrototypeLayout :product="isProductPage">
-      <div v-if="isProductPage" class="mb-12 flex shrink-0 flex-col items-center">
+      <div v-if="isProductPage" class="mb-10 flex shrink-0 flex-col items-center">
         <img :src="logoUrl" :alt="productName" class="mb-3 w-18" />
         <h2 class="m-0 text-[24px]/7 font-semibold text-title">{{ productName }}</h2>
       </div>
@@ -314,6 +314,7 @@ const {
           />
           <PrototypeMethods
             verify
+            class="mt-2"
             :providers="screen === 'removeVerify' ? removableProviders : availableProviders"
             @select="startProviderVerification"
             @password="openPassword"
@@ -326,7 +327,7 @@ const {
               desc: 'Return to the linked login methods without removing one'
             }"
             href="#"
-            class="inline-flex shrink-0 self-start text-lg/6 text-grey-800 no-underline hover:text-primary-600"
+            class="inline-flex shrink-0 self-center text-lg/6 text-grey-800 no-underline hover:text-primary-600"
             @click.prevent="openAccountMethods"
             >取消移除</a
           >
@@ -368,7 +369,7 @@ const {
 
       <PrototypeStep v-else-if="screen === 'switchAccount'">
         <h2 class="m-0 text-2xl font-semibold text-title">要切换账号吗？</h2>
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-3">
           <PrototypeIdentity
             :heading="'刚刚通过 ' + authenticationSource + ' 验证的账号'"
             :name="targetAccount.name"
@@ -417,10 +418,10 @@ const {
               desc: 'Customize the new account profile'
             }"
             href="#"
-            class="mt-2 inline-flex w-fit text-xs text-hint-2 no-underline hover:text-primary-600"
+            class="mt-2 inline-flex w-fit items-center gap-1 text-xs text-hint-2 no-underline hover:text-primary-600"
             @click.prevent="navigate('profile')"
-            >自定义账号、名字和头像</a
-          >
+            >自定义账号、名字和头像<UIIcon type="arrowDown" class="h-4 w-4"
+          /></a>
         </div>
         <template #actions>
           <UIFullWidthButton primary @click="createAccount">创建新账号</UIFullWidthButton>
@@ -471,7 +472,7 @@ const {
 
       <PrototypeStep v-else-if="screen === 'link'">
         <h2 class="m-0 text-2xl font-semibold text-title">要绑定此登录方式吗？</h2>
-        <div class="flex flex-col gap-1">
+        <div class="flex flex-col gap-3">
           <PrototypeIdentity
             heading="待绑定身份"
             :platform="providerDetails[pendingProvider].label"

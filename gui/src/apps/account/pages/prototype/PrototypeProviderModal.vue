@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 
-import { UIButton, UIFullWidthButton, UIModalDialog, UIModalClose } from '@/components/ui'
+import { UIFullWidthButton, UIModalDialog, UIModalClose } from '@/components/ui'
 
 import type { ProviderName } from './PrototypeMethods.vue'
 import PrototypeIdentity from './PrototypeIdentity.vue'
@@ -40,7 +40,32 @@ watch(
         <h2 class="m-0 text-2xl font-semibold text-title">{{ provider.label }} · 模拟验证结果</h2>
         <p class="m-0 mt-2 text-sm text-hint-1">选择返回的账号。仅用于 Demo，不会访问真实服务。</p>
       </div>
-      <div class="flex flex-col gap-3">
+      <div class="flex shrink-0 flex-col gap-3">
+        <button
+          v-radar="{
+            name: 'provider-result-option',
+            label: '未绑定的身份',
+            desc: 'Select an identity without an XBuilder account'
+          }"
+          type="button"
+          class="w-full rounded-lg border px-4 text-left transition-colors"
+          :class="
+            selectedResult === 'unbound'
+              ? 'border-primary-500 bg-primary-100'
+              : 'border-grey-400 bg-grey-200 hover:border-grey-700'
+          "
+          :aria-pressed="selectedResult === 'unbound'"
+          @click="selectedResult = 'unbound'"
+        >
+          <PrototypeIdentity
+            plain
+            heading="未绑定的身份"
+            :platform="provider.label"
+            name="Rowan"
+            initial="R"
+            tone="purple"
+          />
+        </button>
         <button
           v-for="item in accounts"
           :key="item.id"
@@ -51,34 +76,22 @@ watch(
             attrs: { name: item.id }
           }"
           type="button"
-          class="w-full rounded-md border px-4 text-left transition-colors"
+          class="w-full rounded-lg border px-4 text-left transition-colors"
           :class="
             selectedResult === item.id
               ? 'border-primary-500 bg-primary-100'
-              : 'border-grey-400 bg-white hover:border-grey-700'
+              : 'border-grey-400 bg-grey-200 hover:border-grey-700'
           "
           :aria-pressed="selectedResult === item.id"
           @click="selectedResult = item.id"
         >
-          <PrototypeIdentity :name="item.name" :username="item.username" :initial="item.initial" :tone="item.tone" />
-        </button>
-        <button
-          v-radar="{
-            name: 'provider-result-option',
-            label: '未绑定的身份',
-            desc: 'Select an identity without an XBuilder account'
-          }"
-          type="button"
-          class="w-full rounded-md border px-4 text-left transition-colors"
-          :class="
-            selectedResult === 'unbound'
-              ? 'border-primary-500 bg-primary-100'
-              : 'border-grey-400 bg-white hover:border-grey-700'
-          "
-          :aria-pressed="selectedResult === 'unbound'"
-          @click="selectedResult = 'unbound'"
-        >
-          <PrototypeIdentity heading="未绑定的身份" :platform="provider.label" name="Rowan" initial="R" tone="purple" />
+          <PrototypeIdentity
+            plain
+            :name="item.name"
+            :username="item.username"
+            :initial="item.initial"
+            :tone="item.tone"
+          />
         </button>
       </div>
       <UIFullWidthButton
@@ -88,19 +101,19 @@ watch(
           desc: 'Continue with the simulated verification result'
         }"
         primary
+        class="shrink-0"
         @click="emit('continue', selectedResult)"
         >继续到账号流程</UIFullWidthButton
       >
-      <UIButton
+      <UIFullWidthButton
         v-radar="{
           name: 'provider-result-cancel',
           label: '取消本次验证',
           desc: 'Cancel the simulated third-party verification'
         }"
-        class="w-full!"
-        type="white"
+        class="shrink-0"
         @click="emit('cancel')"
-        >取消本次验证</UIButton
+        >取消本次验证</UIFullWidthButton
       >
     </div>
   </UIModalDialog>

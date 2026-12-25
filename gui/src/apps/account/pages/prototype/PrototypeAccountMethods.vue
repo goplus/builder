@@ -50,10 +50,8 @@ const methodToRemove = computed(() => props.account.methods.find((method) => met
         </template>
       </PrototypeIdentity>
       <h2 class="m-0 shrink-0 text-xl font-semibold text-title">已有登录方式</h2>
-      <div
-        class="login-methods-list mt-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain border-t border-grey-300"
-      >
-        <div v-for="method in account.methods" :key="method.provider" class="shrink-0 border-b border-grey-300">
+      <div class="login-methods-list mt-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain">
+        <div v-for="method in account.methods" :key="method.provider" class="shrink-0">
           <PrototypeIdentity
             :platform="providerDetails[method.provider].label"
             :name="method.identity"
@@ -99,7 +97,7 @@ const methodToRemove = computed(() => props.account.methods.find((method) => met
     <template v-else>
       <h2 class="m-0 shrink-0 text-2xl font-semibold text-title">添加登录方式</h2>
       <PrototypeIdentity
-        class="my-4 shrink-0"
+        class="mt-4 mb-6 shrink-0"
         heading="当前账号"
         :name="account.name"
         :username="account.username"
