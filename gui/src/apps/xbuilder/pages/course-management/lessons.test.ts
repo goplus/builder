@@ -3,6 +3,7 @@ import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test'
 import { getCourse, listSignedInUserCourses } from '@/apis/course'
 import { deleteProject, getProject, listSignedInUserProjects, ProjectType } from '@/apis/project'
 import { makeProject } from '@/apis/project-test'
+import LessonItem from '@/components/course/management/LessonItem.vue'
 
 describe('lesson management', () => {
   setupPageTests()
@@ -78,9 +79,20 @@ describe('lesson management', () => {
     vi.mocked(deleteProject).mockResolvedValue(undefined)
     const { wrapper } = await mountPages('/course-management/lessons')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Not in a course (2 of 3)'))
-    expect(wrapper.text()).toContain(course.title)
+    const filter = wrapper.get<HTMLInputElement>('input[type="checkbox"]')
+    expect(filter.element.checked).toBe(true)
+    expect(wrapper.findAllComponents(LessonItem)).toHaveLength(2)
+    expect(wrapper.text()).not.toContain(course.title)
+    await filter.setValue(false)
+    const cards = wrapper.findAllComponents(LessonItem)
+    expect(cards).toHaveLength(3)
+    const linkedCard = cards.find((card) => card.props('lesson').id === linked.id)!
+    expect(linkedCard.text()).toContain(course.title)
+    expect(linkedCard.get('a').attributes('href')).toBe('/project/alice/project-first-flight')
+    expect(linkedCard.find('button').exists()).toBe(false)
     expect(wrapper.findAll('[aria-label^="Delete lesson "]')).toHaveLength(2)
-    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await filter.setValue(true)
+    expect(wrapper.findAllComponents(LessonItem)).toHaveLength(2)
     expect(wrapper.text()).not.toContain(course.title)
     await wrapper.get('[aria-label="Delete unassigned lessons"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('All 2 unassigned lessons'))

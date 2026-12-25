@@ -7,8 +7,9 @@ import { useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { ProjectType, type ProjectData } from '@/apis/project'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UICard, UICheckbox, UIIcon, UIError, UILoading, useConfirmDialog, useMessage } from '@/components/ui'
+import { UIButton, UICheckbox, UIIcon, UIError, UILoading, useConfirmDialog, useMessage } from '@/components/ui'
 import { deleteUnassignedLessons, listLessons } from '@/components/course/management/lessons'
+import LessonItem from '@/components/course/management/LessonItem.vue'
 import { courseKindNames } from '@/components/course/management/kind'
 import { getCourseManagementRoute, getProjectPageRoute } from '../../router'
 
@@ -21,7 +22,7 @@ const { data, error, isLoading, refetch } = useQueryV2({
   queryFn: async ({ signal }) => (owner.value == null ? [] : listLessons(owner.value, signal)),
   failureSummaryMessage: { en: 'Failed to load lessons and courses', zh: '加载列表失败' }
 })
-const onlyUnassigned = ref(false)
+const onlyUnassigned = ref(true)
 const unassigned = computed(() => data.value?.filter((row) => row.course == null) ?? [])
 const shown = computed(() => (onlyUnassigned.value ? unassigned.value : data.value))
 
@@ -91,83 +92,80 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
       </RouterLink>
       <h1 class="m-0 text-2xl text-title">{{ $t(title) }}</h1>
     </header>
-    <UICard class="px-5 py-3">
-      <UILoading v-if="isLoading" class="py-12" />
-      <UIError v-else-if="error != null" :retry="refetch">{{ $t(error.userMessage) }}</UIError>
-      <template v-else-if="data != null">
-        <div class="my-3 flex min-h-8 flex-wrap items-center justify-between gap-3">
-          <UICheckbox
-            v-model:checked="onlyUnassigned"
-            v-radar="{ name: 'unassigned-lessons-filter', desc: 'Show only lessons outside courses' }"
-            :disabled="deleting"
-          >
-            {{
-              $t({
-                en: `Not in a course (${unassigned.length} of ${data.length})`,
-                zh: `只看未关联课程的课（${unassigned.length} / ${data.length}）`
-              })
-            }}
-          </UICheckbox>
-          <UIButton
-            v-if="onlyUnassigned && unassigned.length > 0"
-            v-radar="{ name: 'delete-unassigned-lessons', desc: 'Delete all lessons outside courses' }"
-            type="red"
-            :disabled="deleting"
-            @click="remove()"
-          >
-            {{ $t({ en: `Delete all (${unassigned.length})`, zh: `全部删除（${unassigned.length}）` }) }}
-          </UIButton>
-        </div>
-        <p v-if="!shown?.length" class="py-12 text-center text-grey-800">
+    <UILoading v-if="isLoading" class="py-12" />
+    <UIError v-else-if="error != null" :retry="refetch">{{ $t(error.userMessage) }}</UIError>
+    <template v-else-if="data != null">
+      <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
+        <UICheckbox
+          v-model:checked="onlyUnassigned"
+          v-radar="{ name: 'unassigned-lessons-filter', desc: 'Show only lessons outside courses' }"
+          :disabled="deleting"
+        >
           {{
-            $t(
-              data.length === 0
-                ? { en: 'No lessons yet', zh: '还没有创建任何课' }
-                : { en: 'All lessons belong to a course.', zh: '所有课都已关联课程。' }
-            )
+            $t({
+              en: `Not in a course (${unassigned.length} of ${data.length})`,
+              zh: `只看未关联课程的课（${unassigned.length} / ${data.length}）`
+            })
           }}
-        </p>
-        <ul v-else>
-          <li
-            v-for="{ project, course } in shown"
-            :key="project.id"
-            class="flex items-center gap-4 border-t border-grey-400 py-4"
-          >
-            <div class="min-w-0 flex-1">
-              <RouterLink
-                v-radar="{ name: 'lesson-link', attrs: { name: project.name }, desc: 'View lesson details' }"
-                class="block truncate text-title hover:text-primary-main"
-                :to="getProjectPageRoute(project.owner, project.name)"
-              >
-                {{ project.displayName || project.name }}
-              </RouterLink>
-              <p class="mt-1 truncate text-sm text-grey-800" :title="project.name">
+        </UICheckbox>
+        <UIButton
+          v-if="onlyUnassigned && unassigned.length > 0"
+          v-radar="{ name: 'delete-unassigned-lessons', desc: 'Delete all lessons outside courses' }"
+          type="red"
+          :disabled="deleting"
+          @click="remove()"
+        >
+          {{ $t({ en: `Delete all (${unassigned.length})`, zh: `全部删除（${unassigned.length}）` }) }}
+        </UIButton>
+      </div>
+      <p v-if="!shown?.length" class="py-12 text-center text-grey-800">
+        {{
+          $t(
+            data.length === 0
+              ? { en: 'No lessons yet', zh: '还没有创建任何课' }
+              : { en: 'All lessons belong to a course.', zh: '所有课都已关联课程。' }
+          )
+        }}
+      </p>
+      <ul v-else class="m-0 flex flex-wrap gap-5 p-0">
+        <LessonItem v-for="{ project, course } in shown" :key="project.id" :lesson="project">
+          <template #footer>
+            <RouterLink
+              v-radar="{ name: 'lesson-link', attrs: { name: project.name }, desc: 'View lesson details' }"
+              class="flex flex-none flex-col gap-1 bg-grey-100 px-4 pb-3 text-sm text-grey-800 no-underline after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary-main"
+              :to="getProjectPageRoute(project.owner, project.name)"
+              :title="[project.displayName, project.name, course?.title].filter(Boolean).join(' · ')"
+            >
+              <span class="truncate">
                 {{
                   $t(project.type === ProjectType.GuidedLesson ? courseKindNames.guided : courseKindNames.playground)
                 }}
                 · {{ project.name }}
-              </p>
-            </div>
-            <span v-if="course != null" class="max-w-1/2 truncate text-grey-800" :title="course.title">{{
-              $t({ en: `Course: ${course.title}`, zh: `所属课程：${course.title}` })
-            }}</span>
-            <template v-else>
-              <span v-if="!onlyUnassigned" class="text-grey-800">{{
-                $t({ en: 'Not in a course', zh: '未关联课程' })
-              }}</span>
-              <UIButton
-                v-radar="{ name: 'delete-lesson', attrs: { name: project.name }, desc: 'Delete this lesson' }"
-                type="neutral"
-                size="small"
-                :disabled="deleting"
-                @click="remove(project)"
-              >
-                {{ $t({ en: 'Delete', zh: '删除' }) }}
-              </UIButton>
-            </template>
-          </li>
-        </ul>
-      </template>
-    </UICard>
+              </span>
+              <span v-if="course != null" class="flex items-center gap-1">
+                <UIIcon
+                  type="tutorial"
+                  class="size-4 flex-none"
+                  role="img"
+                  :aria-label="$t({ en: 'Course', zh: '所属课程' })"
+                />
+                <span class="truncate">{{ course.title }}</span>
+              </span>
+              <span v-else class="text-yellow-700">{{ $t({ en: 'Not in a course', zh: '未关联课程' }) }}</span>
+            </RouterLink>
+          </template>
+          <UIButton
+            v-if="course == null"
+            v-radar="{ name: 'delete-lesson', attrs: { name: project.name }, desc: 'Delete this lesson' }"
+            type="white"
+            size="small"
+            :disabled="deleting"
+            @click="remove(project)"
+          >
+            {{ $t({ en: 'Delete', zh: '删除' }) }}
+          </UIButton>
+        </LessonItem>
+      </ul>
+    </template>
   </div>
 </template>
