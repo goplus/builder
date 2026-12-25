@@ -79,7 +79,7 @@ describe('lesson project models', () => {
     expect(learnerProject.isDisposed).toBe(false)
     expect(project.videos[0]).toBe(originalVideo)
     const loaded = project.exportFiles()
-    expect(loaded['README.md']).toBeUndefined()
+    expect(await toText(loaded['README.md']!)).toBe('Repository notes')
     expect(loaded['exercise/assets/index.json']).toBeDefined()
     expect(await toText(loaded['exercise/main.spx']!)).toBe('println "Hello"')
     expect(await toText(loaded['main_lesson.gox']!)).toBe('playVideo "story%25"')
@@ -99,19 +99,18 @@ describe('lesson project models', () => {
     expect(imported.lessonCode).toBe('playVideo "story%25"\n')
     expect(imported.images[0].name).toBe('封面%2F.1')
     expect(imported.videos[0].name).toBe('story%25')
-    expect(imported.images[0].file.name).toBe('image.svg')
+    expect(imported.images[0].file.name).toBe('original.svg')
     expect(await toText(imported.images[0].file)).toBe('<svg/>')
-    expect(imported.videos[0].file.name).toBe('video.webm')
+    expect(imported.videos[0].file.name).toBe('original.webm')
     expect(await toText(imported.videos[0].file)).toBe('video')
     expect(await toConfig(imported.exportFiles()['assets/videos/story%25/index.json']!)).toEqual({
-      path: 'video.webm',
-      builder_id: project.videos[0].id,
+      path: 'original.webm',
       width: 640,
       height: 360
     })
     imported.removeVideo(imported.videos[0].id)
     expect(imported.exportFiles()['assets/videos/story%25/index.json']).toBeUndefined()
-    expect(imported.exportFiles()['assets/videos/story%25/video.webm']).toBeUndefined()
+    expect(imported.exportFiles()['assets/videos/story%25/original.webm']).toBeUndefined()
     imported.dispose()
     const video = project.videos[0]
     project.dispose()

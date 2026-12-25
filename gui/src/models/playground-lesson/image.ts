@@ -2,8 +2,9 @@ import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { z } from 'zod'
 
+import { ConfigFile, readConfig, writeConfig, mediaPath, editorId, rememberId, addFiles } from '@/models/common/source'
 import { extname, join, resolve } from '@/utils/path'
-import { fromConfig, listDirs, toConfig, type File, type Files } from '@/models/common/file'
+import { listDirs, type File, type Files } from '@/models/common/file'
 
 import { validateImageName } from './asset-name'
 import type { PlaygroundLessonProject } from './project'
@@ -58,14 +59,19 @@ export class Image {
     return reactive(this) as this
   }
 
+  private source: ConfigFile<RawImageConfig> | null = null
+
   static async load(name: string, files: Files, signal?: AbortSignal) {
     const pathPrefix = getImageAssetPath(name)
     const configFile = files[join(pathPrefix, imageConfigFileName)]
     if (configFile == null) return null
-    const { builder_id: id, path } = rawImageConfigSchema.parse(await toConfig(configFile, signal))
+    const source = await readConfig<RawImageConfig>(configFile, signal)
+    const { builder_id: id, path } = rawImageConfigSchema.parse(source.config)
     const file = files[resolve(pathPrefix, path)]
     if (file == null) throw new Error(`file ${path} for image ${name} not found`)
-    return new Image(name, file, { id })
+    const model = new Image(name, file, { id: id ?? editorId(configFile) })
+    model.source = source.bind({ path, builder_id: model.id })
+    return model
   }
 
   static async loadAll(files: Files, signal?: AbortSignal) {
@@ -78,11 +84,12 @@ export class Image {
 
   export(): Files {
     const assetPath = getImageAssetPath(this.name)
-    const path = `image${extname(this.file.name)}`
+    const path = mediaPath(this.source?.original.path, 'image' + extname(this.file.name))
     const config: RawImageConfig = { path, builder_id: this.id }
-    return {
-      [join(assetPath, imageConfigFileName)]: fromConfig(imageConfigFileName, config),
-      [join(assetPath, path)]: this.file
-    }
+    const file = writeConfig(imageConfigFileName, config, this.source)
+    return addFiles(
+      { [join(assetPath, imageConfigFileName)]: rememberId(file, this.id) },
+      { [resolve(assetPath, path)]: this.file }
+    )
   }
 }

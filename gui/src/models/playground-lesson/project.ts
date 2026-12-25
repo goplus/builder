@@ -3,8 +3,10 @@ import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
+import { fromText, prefixFiles, toText, unprefixFiles, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
 import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
+import { readProjectFiles, exportProjectFiles, metadataFileName } from '../common/portable'
 import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
 import { Image } from './image'
@@ -117,6 +119,7 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
   }
 
   private files: ComputedRef<Files>
+  private hasEmbeddedMetadata = false
 
   constructor() {
     super()
@@ -129,11 +132,17 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     return lesson
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
+  async load({ metadata, files, metadataSource }: ProjectSerialized, signal?: AbortSignal) {
     this.checkType(metadata.type)
     await this.loadFiles(files, signal)
     this.setMetadata(metadata)
+    this.metadataSource = metadataSource
   }
+
+  private metadataSource: ProjectSerialized['metadataSource']
+  private source: ConfigFile<PlaygroundLessonProjectConfig> | null = null
+  private script: TextSource | null = null
+  private supporting: Files = {}
 
   async loadFiles(files: Files, signal?: AbortSignal) {
     signal?.throwIfAborted()
@@ -141,13 +150,13 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     if (index == null) throw new Error(`file ${configFilePath} not found`)
     const lessonFile = files[mainLessonFilePath]
     if (lessonFile == null) throw new Error(`file ${mainLessonFilePath} not found`)
-    const [rawConfig, lessonCode, loadedVideos, loadedImages] = await Promise.all([
-      toConfig(index, signal),
+    const [source, lessonCode, loadedVideos, loadedImages] = await Promise.all([
+      readConfig<PlaygroundLessonProjectConfig>(index, signal),
       toText(lessonFile, signal),
       Video.loadAll(files, signal),
       Image.loadAll(files, signal)
     ])
-    const config = playgroundLessonProjectConfigSchema.parse(rawConfig)
+    const config = playgroundLessonProjectConfigSchema.parse(source.config)
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
@@ -163,10 +172,16 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     // does not recreate its editor state.
     // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
     // practice project out of sync with the rest of the lesson.
-    await this.project.loadFiles(unprefixFiles(files, config.project.root))
+    const embedded = unprefixFiles(files, config.project.root)
+    const hasMetadata = embedded[metadataFileName] != null
+    if (hasMetadata) await this.project.load(await readProjectFiles(embedded))
+    else await this.project.loadFiles(embedded)
+    this.hasEmbeddedMetadata = hasMetadata
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
     this.config = config
+    this.source = source.bind(config)
+    this.script = new TextSource(lessonFile, lessonCode)
     this.setLessonCode(lessonCode)
     this.clearMedia()
     for (const video of videos) {
@@ -177,17 +192,23 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
       image.setProject(this)
       this.images.push(image)
     }
+    this.supporting = {}
+    this.supporting = supportingFiles(files, this.exportFilesWithoutMemo())
   }
 
   private exportFilesWithoutMemo(): Files {
     const files: Files = {
-      [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode),
-      ...prefixFiles(this.project.exportFiles(), this.config.project.root)
+      [configFilePath]: writeConfig(configFilePath, this.config, this.source),
+      [mainLessonFilePath]:
+        this.script?.export(mainLessonFilePath, this.lessonCode) ?? fromText(mainLessonFilePath, this.lessonCode),
+      ...prefixFiles(
+        this.hasEmbeddedMetadata ? exportProjectFiles(this.project.snapshot()) : this.project.exportFiles(),
+        this.config.project.root
+      )
     }
-    for (const video of this.videos) Object.assign(files, video.export())
-    for (const image of this.images) Object.assign(files, image.export())
-    return files
+    for (const video of this.videos) addFiles(files, video.export({ includeDimensions: this.owner != null }))
+    for (const image of this.images) addFiles(files, image.export())
+    return addFiles(files, this.supporting)
   }
 
   exportFiles(): Files {
@@ -196,9 +217,13 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
 
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
-      await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
+      if (this.owner != null) await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
       signal?.throwIfAborted()
-      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
+      return {
+        metadata: { ...toRaw(this.metadata), type: this.type },
+        files: this.exportFiles(),
+        metadataSource: this.metadataSource
+      }
     })
   }
 }

@@ -1,8 +1,9 @@
 import { reactive } from 'vue'
 
-import { extname, join } from '@/utils/path'
+import { extname, join, resolve } from '@/utils/path'
 import { createFileWithWebUrl } from '../common/cloud'
-import { File, fromConfig, listDirs, toConfig, type Files } from '../common/file'
+import { File, listDirs, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, mediaPath, addFiles } from '../common/source'
 import { validateFontName } from './common/asset-name'
 
 export const fontAssetPath = 'assets/fonts'
@@ -24,19 +25,24 @@ export class FontFamily {
     return reactive(this) as this
   }
 
+  private source: ConfigFile<RawFontConfig> | null = null
+
   static async load(name: string, files: Files) {
     const err = validateFontName(name)
     if (err != null) throw new Error(`invalid font family name ${name}: ${err.en}`)
     const prefix = join(fontAssetPath, name)
     const configFile = files[join(prefix, fontConfigFileName)]
     if (configFile == null) throw new Error(`font configuration not found for ${name}`)
-    const config = (await toConfig(configFile)) as RawFontConfig
+    const source = await readConfig<RawFontConfig>(configFile)
+    const { config } = source
     if (config.faces?.length !== 1) throw new Error(`font family ${name} must have exactly one face`)
     const path = config.faces[0].path
     if (path == null) throw new Error(`font file path not found for ${name}`)
-    const file = files[join(prefix, path)]
+    const file = files[resolve(prefix, path)]
     if (file == null) throw new Error(`font file not found for ${name}: ${path}`)
-    return new FontFamily(name, file)
+    const font = new FontFamily(name, file)
+    font.source = source.bind(config)
+    return font
   }
 
   static async loadAll(files: Files) {
@@ -46,12 +52,11 @@ export class FontFamily {
 
   export(): Files {
     const prefix = join(fontAssetPath, this.name)
-    const filename = `font${extname(this.file.name)}`
-    const config: RawFontConfig = { faces: [{ path: filename }] }
-    return {
-      [join(prefix, fontConfigFileName)]: fromConfig(fontConfigFileName, config),
-      [join(prefix, filename)]: this.file
-    }
+    const face = this.source?.original.faces?.[0]
+    const filename = mediaPath(face?.path, 'font' + extname(this.file.name))
+    const config: RawFontConfig = { faces: [{ ...face, path: filename }] }
+    const file = writeConfig(fontConfigFileName, config, this.source)
+    return addFiles({ [join(prefix, fontConfigFileName)]: file }, { [resolve(prefix, filename)]: this.file })
   }
 }
 

@@ -7,6 +7,7 @@ import { reactive } from 'vue'
 import { normalizeDegree } from '@/utils/utils'
 import { join } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
+import { ConfigFile, TextSource, readConfig, writeConfig, addFiles, editorId, rememberId } from '../common/source'
 import { fromText, type Files, fromConfig, toText, toConfig, listDirs } from '../common/file'
 import {
   ensureValidAnimationName,
@@ -586,6 +587,9 @@ export class Sprite extends Disposable {
     })
   }
 
+  private source: ConfigFile<RawSpriteConfig> | null = null
+  private script: TextSource | null = null
+
   static async load(
     name: string,
     files: Files,
@@ -594,6 +598,7 @@ export class Sprite extends Disposable {
     const pathPrefix = getSpriteAssetPath(name)
     const configFile = files[join(pathPrefix, spriteConfigFileName)]
     if (configFile == null) return null
+    const source = await readConfig<RawSpriteConfig>(configFile)
     const {
       builder_id: id,
       builder_assetMetadata: metadata,
@@ -620,7 +625,7 @@ export class Sprite extends Disposable {
       collisionShapeType,
       collisionShapeParams,
       ...extraConfig
-    } = (await toConfig(configFile)) as RawSpriteConfig
+    } = source.config
     let code = ''
     if (includeCode) {
       const codeFile = files[getSpriteCodeFilePath(name)]
@@ -630,7 +635,12 @@ export class Sprite extends Disposable {
     const costumes: Costume[] = []
     if (costumeConfigs != null) {
       for (const config of costumeConfigs) {
-        const costume = Costume.load(config, files, { basePath: pathPrefix, includeId })
+        const costume = Costume.load(
+          config,
+          files,
+          { basePath: pathPrefix, includeId },
+          editorId(configFile, 'costume:' + config.name)
+        )
         if (legacyPivot != null) {
           // Apply legacy sprite-level pivot offset to each costume for backward compatibility
           costume.setPivot({
@@ -650,7 +660,13 @@ export class Sprite extends Disposable {
     const animations: Animation[] = []
     if (animationConfigs != null) {
       for (const [name, config] of Object.entries(animationConfigs)) {
-        const [animation, animationCostumes] = Animation.load(name, config!, costumes, { sounds, includeId })
+        const [animation, animationCostumes] = Animation.load(
+          name,
+          config!,
+          costumes,
+          { sounds, includeId },
+          editorId(configFile, 'animation:' + name)
+        )
         animations.push(animation)
         for (const c of animationCostumes) animationCostumeSet.add(c)
       }
@@ -673,7 +689,7 @@ export class Sprite extends Disposable {
       collisionPivot,
       collisionShapeType,
       collisionShapeParams,
-      id: includeId ? id : undefined,
+      id: includeId ? id ?? editorId(configFile) : undefined,
       costumeIndex: costumeIndex ?? currentCostumeIndex,
       animationBindings: {
         [State.Default]: animationNameToId(defaultAnimation),
@@ -692,6 +708,10 @@ export class Sprite extends Disposable {
     }
     for (const animation of animations) {
       sprite.addAnimation(animation, true)
+    }
+    if (includeId && includeAssetMetadata) {
+      sprite.source = source.bind(sprite.buildConfig({ sounds }).config)
+      if (includeCode) sprite.script = new TextSource(files[getSpriteCodeFilePath(name)], code)
     }
     await sprite.loadGens(files)
     return sprite
@@ -773,27 +793,21 @@ export class Sprite extends Disposable {
     return sprite
   }
 
-  export({
-    includeCode = true,
-    includeId = true,
-    includeAssetMetadata = true,
-    includeGens = false,
-    sounds
-  }: SpriteExportLoadOptions & { includeGens?: boolean }): Files {
+  private buildConfig({ includeId = true, includeAssetMetadata = true, sounds }: SpriteExportLoadOptions) {
     const assetPath = getSpriteAssetPath(this.name)
     const costumeConfigs: RawCostumeConfig[] = []
     const files: Files = {}
     for (const c of this.costumes) {
       const [costumeConfig, costumeFiles] = c.export({ basePath: assetPath, includeId })
       costumeConfigs.push(costumeConfig)
-      Object.assign(files, costumeFiles)
+      addFiles(files, costumeFiles)
     }
-    const animationConfigs: Record<string, RawAnimationConfig> = {}
+    const animationConfigs: Record<string, RawAnimationConfig> = Object.create(null)
     for (const a of this.animations) {
       const [animationConfig, animationCostumesConfigs, animationFiles] = a.export(assetPath, { sounds, includeId })
       animationConfigs[a.name] = animationConfig
       costumeConfigs.push(...animationCostumesConfigs)
-      Object.assign(files, animationFiles)
+      addFiles(files, animationFiles)
     }
     const { [State.Default]: defaultAnimationId, ...animBindings } = this.animationBindings
     const defaultAnimationName = this.animations.find((a) => a.id === defaultAnimationId)?.name
@@ -829,13 +843,42 @@ export class Sprite extends Disposable {
       animBindings: animationBindingsNames,
       ...this.extraConfig
     }
-    if (includeCode) {
-      const codeFilePath = getSpriteCodeFilePath(this.name)
-      files[codeFilePath] = fromText(codeFilePath, this.code)
-    }
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
-    files[`${assetPath}/${spriteConfigFileName}`] = fromConfig(spriteConfigFileName, config)
+    return { config, files }
+  }
+
+  export(
+    options: SpriteExportLoadOptions & { includeGens?: boolean; preserveSource?: boolean; requireId?: boolean }
+  ): Files {
+    const {
+      includeCode = true,
+      includeGens = false,
+      includeId = true,
+      includeAssetMetadata = true,
+      preserveSource = true,
+      requireId = false
+    } = options
+    const { config, files } = this.buildConfig(options)
+    if (includeCode) {
+      const path = getSpriteCodeFilePath(this.name)
+      const file =
+        !preserveSource || this.script == null ? fromText(path, this.code) : this.script.export(path, this.code)
+      if (file != null) files[path] = file
+    }
+    const source = preserveSource && includeId && includeAssetMetadata ? this.source : null
+    const file = preserveSource
+      ? writeConfig(spriteConfigFileName, config, source, requireId ? this.id : undefined)
+      : fromConfig(spriteConfigFileName, config)
+    const path = join(getSpriteAssetPath(this.name), spriteConfigFileName)
+    addFiles(files, { [path]: rememberId(file, this.id) })
+    if (source != null) {
+      for (const c of this.costumes) rememberId(file, c.id, 'costume:' + c.name)
+      for (const a of this.animations) {
+        rememberId(file, a.id, 'animation:' + a.name)
+        a.rememberFrameIds(file)
+      }
+    }
     if (includeGens && (this.costumeGens.length > 0 || this.animationGens.length > 0)) {
       const gensBasePath = getSpriteContentGensBasePath(this.name)
       const costumeGenConfigs = this.costumeGens.map((gen) => {

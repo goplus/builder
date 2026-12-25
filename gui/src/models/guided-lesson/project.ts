@@ -3,7 +3,8 @@ import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
-import { fromConfig, fromText, toConfig, toText, type Files } from '../common/file'
+import { fromText, toText, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
 import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
 
 const configFilePath = 'index.json'
@@ -61,30 +62,45 @@ export class GuidedLessonProject extends Disposable implements IProject {
     return project
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
+  async load({ metadata, files, metadataSource }: ProjectSerialized, signal?: AbortSignal) {
     this.checkType(metadata.type)
     await this.loadFiles(files, signal)
+    this.metadataSource = metadataSource
     Object.assign(this.metadata, metadata)
   }
+
+  private metadataSource: ProjectSerialized['metadataSource']
+  private source: ConfigFile<RawGuidedLessonConfig> | null = null
+  private script: TextSource | null = null
+  private supporting: Files = {}
 
   async loadFiles(files: Files, signal?: AbortSignal) {
     const index = files[configFilePath]
     const promptFile = files[promptFilePath]
     if (index == null || promptFile == null)
       throw new Error(`Guided lesson requires ${configFilePath} and ${promptFilePath}`)
-    const [config, prompt] = await Promise.all([toConfig(index, signal), toText(promptFile, signal)])
-    const { entrypoint } = rawGuidedLessonConfigSchema.parse(config)
+    const [source, prompt] = await Promise.all([
+      readConfig<RawGuidedLessonConfig>(index, signal),
+      toText(promptFile, signal)
+    ])
+    const { entrypoint } = rawGuidedLessonConfigSchema.parse(source.config)
     signal?.throwIfAborted()
     this.setEntrypoint(entrypoint)
     this.setPrompt(prompt)
+    this.script = new TextSource(promptFile, prompt)
+    this.source = source.bind({ entrypoint })
+    this.supporting = supportingFiles(files, { [configFilePath]: index, [promptFilePath]: promptFile })
   }
 
   private exportFilesWithoutMemo(): Files {
     const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
-    return {
-      [configFilePath]: fromConfig(configFilePath, config),
-      [promptFilePath]: fromText(promptFilePath, this.prompt)
-    }
+    return addFiles(
+      {
+        [configFilePath]: writeConfig(configFilePath, config, this.source),
+        [promptFilePath]: this.script?.export(promptFilePath, this.prompt) ?? fromText(promptFilePath, this.prompt)
+      },
+      this.supporting
+    )
   }
 
   private exportFilesComputed: ComputedRef<Files>
@@ -95,7 +111,11 @@ export class GuidedLessonProject extends Disposable implements IProject {
   export(signal?: AbortSignal): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(() => {
       signal?.throwIfAborted()
-      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
+      return {
+        metadata: { ...toRaw(this.metadata), type: this.type },
+        files: this.exportFiles(),
+        metadataSource: this.metadataSource
+      }
     })
   }
 }

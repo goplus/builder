@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid'
 
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
+import { ConfigSource, mediaPath } from '../common/source'
 import { adaptImg } from '@/utils/spx'
 import type { Size } from '../common'
 import { File, type Files, getImageSize } from '../common/file'
@@ -62,6 +63,8 @@ export type CostumeExportLoadOptions = {
 }
 
 export class Costume {
+  private source: ConfigSource<RawCostumeConfig> | null = null
+  private originalImage: File | null = null
   id: string
 
   parent: Sprite | Animation | null = null
@@ -130,12 +133,17 @@ export class Costume {
   }
 
   clone(preserveId = false) {
-    return new Costume(this.name, this.img, {
+    const copy = new Costume(this.name, this.img, {
       id: preserveId ? this.id : undefined,
       pivot: this.pivot,
       faceRight: this.faceRight,
       bitmapResolution: this.bitmapResolution
     })
+    if (preserveId) {
+      copy.source = this.source
+      copy.originalImage = this.originalImage
+    }
+    return copy
   }
 
   /**
@@ -163,7 +171,12 @@ export class Costume {
   }
 
   static load(
-    {
+    original: RawCostumeConfig,
+    files: Files,
+    { basePath, includeId = true }: CostumeExportLoadOptions,
+    runtimeId?: string
+  ) {
+    const {
       builder_id: id,
       name,
       path,
@@ -173,10 +186,7 @@ export class Costume {
       imageWidth,
       imageHeight,
       ...inits
-    }: RawCostumeConfig,
-    files: Files,
-    { basePath, includeId }: CostumeExportLoadOptions
-  ) {
+    } = original
     if (name == null) throw new Error(`name expected for costume`)
     if (path == null) throw new Error(`path expected for costume ${name}`)
     const file = files[resolve(basePath, path)]
@@ -184,21 +194,33 @@ export class Costume {
     if (imageWidth != null && imageHeight != null && file.meta.imgSize == null) {
       file.meta.imgSize = { width: imageWidth, height: imageHeight }
     }
-    return new Costume(name, file, {
+    const model = new Costume(name, file, {
       ...inits,
       bitmapResolution,
       pivot: {
         x: x / bitmapResolution,
         y: y / bitmapResolution
       },
-      id: includeId ? id : undefined
+      id: includeId ? id ?? runtimeId : undefined
     })
+    if (includeId) {
+      model.originalImage = file
+      model.source = new ConfigSource(original, model.export({ basePath, includeId })[0])
+    }
+    return model
+  }
+
+  /** Keep existing SPX frame names when an animation uses unprefixed costumes. */
+  exportName(prefix: string) {
+    return this.source?.original.name === this.name ? this.name : prefix + this.name
   }
 
   export({ basePath, includeId = true, namePrefix = '' }: CostumeExportLoadOptions): [RawCostumeConfig, Files] {
-    const name = namePrefix + this.name
+    const source = includeId ? this.source : null
+    const name = this.exportName(namePrefix)
     // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('costume-' + name + extname(this.img.name))
+    const fallback = encodeFilename('costume-' + name + extname(this.img.name))
+    const filename = mediaPath(source?.original.path, fallback)
     const config: RawCostumeConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
@@ -208,7 +230,10 @@ export class Costume {
       path: filename
     }
     if (includeId) config.builder_id = this.id
-    if (this.img.meta.imgSize != null) {
+    if (source != null && this.img === this.originalImage) {
+      config.imageWidth = source.initial.imageWidth
+      config.imageHeight = source.initial.imageHeight
+    } else if (this.img.meta.imgSize != null) {
       const imgSize = this.img.meta.imgSize
       config.imageWidth = imgSize.width
       config.imageHeight = imgSize.height
@@ -216,6 +241,6 @@ export class Costume {
     const files = {
       [resolve(basePath, filename)]: this.img
     }
-    return [config, files]
+    return [source?.update(config) ?? config, files]
   }
 }

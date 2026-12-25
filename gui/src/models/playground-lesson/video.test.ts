@@ -24,10 +24,10 @@ describe('Video', () => {
 
     const exported = video.export()
     expect(await toConfig(exported['assets/videos/step-to/index.json']!)).toEqual({
-      path: 'video.mp4',
+      path: 'step-to.mp4',
       builder_id: 'video-id'
     })
-    expect(await toText(exported['assets/videos/step-to/video.mp4']!)).toBe('video')
+    expect(await toText(exported['assets/videos/step-to/step-to.mp4']!)).toBe('video')
   })
 
   it('loads every declared video', async () => {
@@ -139,7 +139,7 @@ describe('optional video dimensions', () => {
     files['assets/videos/step-to/index.json'] = fromConfig('index.json', { path: 'step-to.mp4', ...dimensions })
     const video = await Video.load('step-to', files)
     expect(video?.aspectRatio).toBeNull()
-    expect(await toConfig(video!.export()['assets/videos/step-to/index.json']!)).not.toHaveProperty('width')
+    expect(video!.export()['assets/videos/step-to/index.json']).toBe(files['assets/videos/step-to/index.json'])
   })
 
   it('extracts missing dimensions and clears them on media replacement', async () => {

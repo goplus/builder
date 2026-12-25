@@ -2,7 +2,8 @@ import { reactive } from 'vue'
 import { extname, join, resolve } from '@/utils/path'
 import { adaptAudio } from '@/utils/spx'
 import { Disposable } from '@/utils/disposable'
-import { File, fromConfig, type Files, listDirs, toConfig } from '../common/file'
+import { File, type Files, listDirs, fromConfig } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, mediaPath, editorId, rememberId, addFiles } from '../common/source'
 import { getSoundName, validateSoundName } from './common/asset-name'
 import type { AssetMetadata } from './common/asset'
 import type { GameProject } from './project'
@@ -92,6 +93,8 @@ export class Sound extends Disposable {
     return new Sound(getSoundName(null, nameBase), adaptedFile, inits)
   }
 
+  private source: ConfigFile<RawSoundConfig> | null = null
+
   static async load(
     name: string,
     files: Files,
@@ -100,24 +103,20 @@ export class Sound extends Disposable {
     const pathPrefix = join(soundAssetPath, name)
     const configFile = files[join(pathPrefix, soundConfigFileName)]
     if (configFile == null) return null
-    const {
-      builder_id: id,
-      builder_assetMetadata: metadata,
-      path,
-      rate,
-      sampleCount,
-      ...extraConfig
-    } = (await toConfig(configFile)) as RawSoundConfig
+    const source = await readConfig<RawSoundConfig>(configFile)
+    const { builder_id: id, builder_assetMetadata: metadata, path, rate, sampleCount, ...extraConfig } = source.config
     if (path == null) throw new Error(`path expected for sound ${name}`)
     const file = files[resolve(pathPrefix, path)]
     if (file == null) throw new Error(`file ${path} for sound ${name} not found`)
-    return new Sound(name, file, {
-      id: includeId ? id : undefined,
+    const sound = new Sound(name, file, {
+      id: includeId ? id ?? editorId(configFile) : undefined,
       rate,
       sampleCount,
       assetMetadata: includeAssetMetadata ? metadata : undefined,
       extraConfig
     })
+    if (includeId && includeAssetMetadata) sound.source = source.bind(sound.buildConfig(path, true, true))
+    return sound
   }
 
   clone(preserveId = false) {
@@ -144,9 +143,7 @@ export class Sound extends Disposable {
     return sounds
   }
 
-  // config is included in files
-  export({ includeId = true, includeAssetMetadata = true }: SoundExportLoadOptions = {}): Files {
-    const filename = `sound${extname(this.file.name)}`
+  private buildConfig(filename: string, includeId: boolean, includeAssetMetadata: boolean) {
     const config: RawSoundConfig = {
       rate: this.rate,
       sampleCount: this.sampleCount,
@@ -155,10 +152,25 @@ export class Sound extends Disposable {
     }
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
-    const files: Files = {}
+    return config
+  }
+
+  export({
+    includeId = true,
+    includeAssetMetadata = true,
+    preserveSource = true,
+    requireId = false
+  }: SoundExportLoadOptions & { preserveSource?: boolean; requireId?: boolean } = {}): Files {
+    const source = preserveSource && includeId && includeAssetMetadata ? this.source : null
+    const filename = mediaPath(source?.original.path, 'sound' + extname(this.file.name))
+    const config = this.buildConfig(filename, includeId, includeAssetMetadata)
     const assetPath = join(soundAssetPath, this.name)
-    files[join(assetPath, soundConfigFileName)] = fromConfig(soundConfigFileName, config)
-    files[join(assetPath, filename)] = this.file
-    return files
+    const file = preserveSource
+      ? writeConfig(soundConfigFileName, config, source, requireId ? this.id : undefined)
+      : fromConfig(soundConfigFileName, config)
+    return addFiles(
+      { [join(assetPath, soundConfigFileName)]: rememberId(file, this.id) },
+      { [resolve(assetPath, filename)]: this.file }
+    )
   }
 }
