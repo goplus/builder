@@ -56,8 +56,7 @@ jobs:
             tools/tutorial/go.sum
             tools/xgoexec-bundle/go.sum
 
-      - &build-wasm
-        name: Build WASM
+      - name: Build WASM
         run: ./build-wasm.sh
 
       - name: Check GUI types and build
@@ -75,7 +74,42 @@ jobs:
       - *setup-node
       - *install
       - *setup-go
-      - *build-wasm
+
+      - name: Compute WASM cache key
+        id: wasm-key
+        run: |
+          # Use the tracked tree, including local Go modules, without installed dependencies.
+          tools=$(git rev-parse HEAD:tools)
+          script=$(git rev-parse HEAD:gui/build-wasm.sh)
+          echo "key=gui-test-wasm-v1-$RUNNER_OS-$RUNNER_ARCH-$(go env GOVERSION)-$(node -v)-$tools-$script" >> "$GITHUB_OUTPUT"
+
+      - name: Restore WASM for GUI tests
+        id: wasm-cache
+        uses: actions/cache/restore@v6
+        with: &test-wasm-cache
+          key: ${{ steps.wasm-key.outputs.key }}
+          # LSP tests run spxls and use the import manifests from both executors.
+          path: |
+            gui/src/assets/wasm/wasm_exec.js
+            gui/src/assets/wasm/spxls.wasm
+            gui/src/assets/wasm/spxls-pkgdata.zip
+            gui/src/assets/wasm/ispx-imports.json
+            gui/src/assets/wasm/xgoexec-imports.json
+            gui/src/assets/wasm/SHA256SUMS
+
+      - name: Prepare WASM for GUI tests
+        run: |
+          if [[ "${{ steps.wasm-cache.outputs.cache-hit }}" == true ]] && (cd src/assets/wasm && sha256sum -c SHA256SUMS); then
+            exit 0
+          fi
+          ./build-wasm.sh
+          cd src/assets/wasm
+          sha256sum wasm_exec.js spxls.wasm spxls-pkgdata.zip ispx-imports.json xgoexec-imports.json > SHA256SUMS
+
+      - name: Save WASM for GUI tests
+        if: github.event_name == 'push' && steps.wasm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: *test-wasm-cache
 
       - name: Test Host HTTP
         working-directory: tools/hosthttp
