@@ -8,13 +8,16 @@ import { providerIcons } from './provider'
 const props = defineProps<{
   provider: IdentityProvider
   primary?: boolean
+  colorIcon?: string
   disabled?: boolean
 }>()
 defineEmits<{ click: [] }>()
 
+const usePrimary = computed(() => props.primary && props.provider.name.toLowerCase() !== 'google')
+
 const logo = computed(() => {
   const icons = providerIcons[props.provider.name.toLowerCase()]
-  return props.primary ? icons?.white : icons?.color
+  return usePrimary.value ? icons?.white : props.colorIcon ?? icons?.color
 })
 
 const signInMessage = computed(() => {
@@ -28,12 +31,12 @@ const signInMessage = computed(() => {
 </script>
 
 <template>
-  <AccountButton :primary="primary" :disabled="disabled" @click="$emit('click')">
+  <AccountButton :primary="usePrimary" :disabled="disabled" @click="$emit('click')">
     <img
       v-if="logo"
       :src="logo"
       class="size-6 shrink-0"
-      :class="{ invert: primary && provider.name === 'apple' }"
+      :class="{ invert: usePrimary && provider.name === 'apple' }"
       alt=""
     />
     <span class="min-w-0">{{ $t(signInMessage) }}</span>

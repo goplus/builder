@@ -5,7 +5,8 @@ import { useSignedIn } from '@/stores/user'
 import { readPreviewUser, savePreviewUser } from '../account/preview-user'
 import { accountReview } from './env'
 
-export const previewUser = ref(accountReview ? readPreviewUser() : null)
+const fromLocalPreview = import.meta.env.DEV && document.referrer.startsWith(location.origin + '/account-preview.html')
+export const previewUser = ref(accountReview || fromLocalPreview ? readPreviewUser() : null)
 
 export function signOutPreview() {
   previewUser.value = null

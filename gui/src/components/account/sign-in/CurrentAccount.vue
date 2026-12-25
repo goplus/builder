@@ -1,17 +1,27 @@
 <script setup lang="ts">
 import type { AccountUser } from '@/apis/account'
+import AccountSummary from '../AccountSummary.vue'
 import AccountButton from '../AccountButton.vue'
 import AccountAvatar from './AccountAvatar.vue'
 
 defineProps<{
   user: Pick<AccountUser, 'username' | 'displayName' | 'avatar'>
+  userId?: string
+  appName?: string
   switching: boolean
   signOutOnSwitch?: boolean
 }>()
 defineEmits<{ continue: []; switchAccount: [] }>()
 </script>
 <template>
-  <div class="flex items-center justify-center gap-3">
+  <AccountSummary
+    v-if="userId"
+    :user-id="userId"
+    :name="user.displayName"
+    :username="user.username"
+    :avatar-url="user.avatar"
+  />
+  <div v-else class="flex items-center justify-center gap-3">
     <AccountAvatar :src="user.avatar" class="size-10" />
     <div class="min-w-0">
       <div class="text-xl text-title">{{ user.displayName }}</div>
@@ -20,7 +30,7 @@ defineEmits<{ continue: []; switchAccount: [] }>()
   </div>
   <div class="flex flex-col gap-3">
     <AccountButton primary :disabled="switching" @click="$emit('continue')">
-      {{ $t({ en: 'Continue to XBuilder', zh: '继续登录 XBuilder' }) }}
+      {{ $t({ en: 'Continue to ' + (appName ?? 'XBuilder'), zh: '继续登录 ' + (appName ?? 'XBuilder') }) }}
     </AccountButton>
     <AccountButton :disabled="switching" @click="$emit('switchAccount')">
       {{

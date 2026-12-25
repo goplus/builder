@@ -13,6 +13,10 @@ const props = defineProps<{
   domestic: boolean
   disabled?: boolean
   secondary: boolean
+  expanded?: boolean
+  hidePassword?: boolean
+  neutral?: boolean
+  icons?: Record<string, string>
   lastMethod?: string
 }>()
 defineEmits<{ provider: [provider: IdentityProvider]; password: []; more: []; back: [] }>()
@@ -25,6 +29,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
   </h1>
   <MethodOptions
     :providers="options"
+    :expanded="expanded"
     :secondary="secondary"
     :disabled="disabled"
     @more="$emit('more')"
@@ -33,7 +38,8 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
     <template #default="{ provider, index }">
       <SignInProvider
         :provider="provider"
-        :primary="!secondary && index === 0"
+        :primary="!neutral && !secondary && index === 0"
+        :color-icon="icons?.[provider.displayName]"
         :disabled="disabled"
         @click="$emit('provider', provider)"
       >
@@ -44,7 +50,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
         >
       </SignInProvider>
     </template>
-    <template #password>
+    <template v-if="!hidePassword" #password>
       <AccountButton :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
         <img :src="user" alt="" class="size-6 shrink-0" :class="{ 'brightness-0 invert': options.length === 0 }" />
         <span>{{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}</span>

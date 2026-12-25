@@ -3,10 +3,12 @@ import { computed, ref, watch } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
 import type { PasswordSignInPayload } from '@/apis/account'
-import { UIIcon, UIForm, UIFormItem, UITextInput, useForm } from '@/components/ui'
+import { UIIcon, UIForm, UIFormItem, UIIconTextInput, UITextInput, useForm } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { useInterval } from '@/utils/utils'
 
+import userIconUrl from './user.svg'
+import lockIconUrl from './lock.svg'
 import eyeIconUrl from './eye.svg'
 import eyeOffIconUrl from './eye-off.svg'
 
@@ -14,6 +16,7 @@ const props = defineProps<{
   isSubmitting: boolean
   retryAfter: number | null
   verify?: boolean
+  initialValues?: { username: string; password: string; visible: boolean }
   targetUsername?: string | null
 }>()
 
@@ -23,7 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const { lang, t } = useI18n()
-const showPassword = ref(false)
+const showPassword = ref(props.initialValues?.visible ?? false)
 const retrySecondsRemaining = ref(0)
 
 function updateRetrySecondsRemaining() {
@@ -52,8 +55,8 @@ const submitText = computed(() => {
 })
 
 const form = useForm({
-  username: [props.targetUsername ?? '', validateUsername],
-  password: ['', validatePassword]
+  username: [props.targetUsername ?? props.initialValues?.username ?? '', validateUsername],
+  password: [props.initialValues?.password ?? '', validatePassword]
 })
 
 watch(lang, () => {
@@ -86,6 +89,10 @@ function validatePassword(value: string) {
   return ''
 }
 
+const passwordToggleLabel = computed(() =>
+  showPassword.value ? t({ en: 'Hide password', zh: '隐藏密码' }) : t({ en: 'Show password', zh: '显示密码' })
+)
+
 function toggleShowPassword() {
   showPassword.value = !showPassword.value
 }
@@ -97,30 +104,54 @@ function handleSubmit() {
 </script>
 
 <template>
-  <div class="text-center">
-    <h1 class="m-0 text-2xl">
-      {{
-        verify
-          ? $t({ en: 'Verify with a password', zh: '使用密码验证' })
-          : $t({ en: 'Sign in with a password', zh: '使用密码登录' })
-      }}
-    </h1>
-    <p v-if="targetUsername" class="mt-2 text-text">@{{ targetUsername }}</p>
-  </div>
-  <UIForm :form="form" class="flex flex-col gap-4" @input="emit('edit')" @submit="handleSubmit">
-    <UIFormItem v-if="!targetUsername" path="username" :label="$t({ en: 'Username', zh: '用户名' })">
-      <UITextInput v-model:value="form.value.username" size="large" />
+  <slot name="header">
+    <div class="text-center">
+      <h1 class="m-0 text-2xl">
+        {{
+          verify
+            ? $t({ en: 'Verify with a password', zh: '使用密码验证' })
+            : $t({ en: 'Sign in with a password', zh: '使用密码登录' })
+        }}
+      </h1>
+      <p v-if="targetUsername" class="mt-3 text-text">@{{ targetUsername }}</p>
+    </div>
+  </slot>
+  <UIForm :form="form" class="flex flex-col gap-3" @input="emit('edit')" @submit="handleSubmit">
+    <UIFormItem
+      v-if="!targetUsername"
+      path="username"
+      :label="verify ? $t({ en: 'Username', zh: '用户名' }) : undefined"
+    >
+      <UIIconTextInput
+        v-if="!verify"
+        v-model="form.value.username"
+        :placeholder="$t({ en: 'Username', zh: '用户名' })"
+        :icon-url="userIconUrl"
+      />
+      <UITextInput v-else v-model:value="form.value.username" size="large" />
     </UIFormItem>
-    <UIFormItem path="password" class="mt-0!" :label="$t({ en: 'Password', zh: '密码' })">
-      <UITextInput v-model:value="form.value.password" size="large" :type="showPassword ? 'text' : 'password'">
+    <UIFormItem
+      path="password"
+      :class="verify ? 'mt-0!' : 'mt-1!'"
+      :label="verify ? $t({ en: 'Password', zh: '密码' }) : undefined"
+    >
+      <UIIconTextInput
+        v-if="!verify"
+        v-model="form.value.password"
+        :type="showPassword ? 'text' : 'password'"
+        :placeholder="$t({ en: 'Password', zh: '密码' })"
+        :icon-url="lockIconUrl"
+        :right-icon-url="showPassword ? eyeOffIconUrl : eyeIconUrl"
+        :right-icon-label="passwordToggleLabel"
+        @right-icon-click="toggleShowPassword"
+      />
+      <UITextInput v-else v-model:value="form.value.password" size="large" :type="showPassword ? 'text' : 'password'">
         <template #suffix>
           <button
             type="button"
             data-ui-input-ignore-focus
             class="grid size-8 cursor-pointer place-items-center border-none bg-transparent p-0"
-            :aria-label="
-              showPassword ? $t({ en: 'Hide password', zh: '隐藏密码' }) : $t({ en: 'Show password', zh: '显示密码' })
-            "
+            :aria-label="passwordToggleLabel"
             @mousedown.prevent
             @click="toggleShowPassword"
           >
@@ -130,7 +161,7 @@ function handleSubmit() {
       </UITextInput>
     </UIFormItem>
     <slot name="feedback" />
-    <AccountButton primary html-type="submit" class="mt-1" :disabled="isSubmitDisabled">
+    <AccountButton primary html-type="submit" class="mt-3" :disabled="isSubmitDisabled">
       <UIIcon v-if="isSubmitting" type="loading" class="shrink-0" :class="verify ? 'size-5' : 'size-6'" />
       {{ submitText }}
     </AccountButton>

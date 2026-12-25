@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
 import { userDisplayNameMaxLength, usernameMaxLength } from '@/apis/user'
@@ -12,6 +12,8 @@ const props = defineProps<{
   suggestedUsername: string
   suggestedName: string | null
   avatarUrl: string | null
+  initialProfile?: { username?: string; name?: string; useDefault?: boolean; available?: boolean; expired?: boolean }
+  initialPreviewFailed?: boolean
   usernameTaken: (value: string) => boolean
 }>()
 const emit = defineEmits<{ create: [username: string, name: string, custom: boolean] }>()
@@ -45,12 +47,14 @@ function checkName(input: string) {
 }
 
 // The server suggests a display name from the provider's name or handle, when available.
-const editingUsername = ref(checkUsername(props.suggestedUsername) != null)
 const name = props.suggestedName?.trim() ?? ''
 let followUsername = checkName(name) != null
 const form = useForm({
-  username: [props.suggestedUsername, checkUsername],
-  name: [followUsername ? props.suggestedUsername : name, checkName]
+  username: [props.initialProfile?.username ?? props.suggestedUsername, checkUsername],
+  name: [
+    props.initialProfile?.name ?? (followUsername ? props.initialProfile?.username ?? props.suggestedUsername : name),
+    checkName
+  ]
 })
 
 const suggestion = computed(() => {
@@ -106,6 +110,13 @@ watch(
   { immediate: true }
 )
 
+if (props.initialProfile?.useDefault) avatar.value = 'default'
+if (props.initialPreviewFailed || props.initialProfile?.expired) previewFailed()
+onMounted(() => {
+  if (checkName(form.value.name)) void form.validateWithPath('name')
+  if (checkUsername(form.value.username) != null) void form.validateWithPath('username')
+})
+
 function previewFailed() {
   preview.value = 'failed'
   avatar.value = 'default'
@@ -118,7 +129,7 @@ function create() {
 </script>
 
 <template>
-  <UIForm :form="form" class="flex flex-col gap-3 text-base text-title tablet:gap-6" @submit="create">
+  <UIForm :form="form" class="flex flex-col gap-6 text-base text-title" @submit="create">
     <UIFormItem v-if="previewUrl && preview !== 'failed'" :label="en ? 'Profile picture' : '头像'">
       <UIRadioGroup v-model:value="avatar" class="flex-wrap gap-x-3 gap-y-2 tablet:gap-x-5">
         <UIRadio value="provider" class="max-w-full wrap-anywhere">
@@ -146,7 +157,13 @@ function create() {
       <AccountAvatar class="size-8 tablet:size-10" />
       <template v-if="preview === 'failed'">
         <span role="status">{{
-          en ? 'Preview failed. Using the default picture.' : '头像预览失败，已使用默认头像。'
+          initialProfile?.expired
+            ? en
+              ? 'Picture expired. Retry or use the default.'
+              : '头像已失效，请重试或使用默认头像。'
+            : en
+              ? 'Preview failed. Using the default picture.'
+              : '头像预览失败，已使用默认头像。'
         }}</span>
         <UIButton type="neutral" size="small" class="shrink-0" @click="preview = 'loading'">{{
           en ? 'Retry' : '重试'
@@ -162,20 +179,8 @@ function create() {
         @update:value="updateName"
       />
     </UIFormItem>
-    <div v-if="!editingUsername" class="flex items-center justify-between gap-2 text-sm text-grey-900">
-      <span class="min-w-0 wrap-anywhere">{{ en ? 'Username' : '用户名' }} @{{ form.value.username }}</span>
-      <UIButton
-        type="neutral"
-        size="small"
-        class="min-h-10 shrink-0 tablet:min-h-0"
-        :aria-label="en ? 'Edit username' : '修改用户名'"
-        @click="editingUsername = true"
-        >{{ en ? 'Edit' : '修改' }}</UIButton
-      >
-    </div>
-    <UIFormItem v-else path="username" :label="en ? 'Username' : '用户名'" class="mt-0!">
+    <UIFormItem path="username" :label="en ? 'Username' : '用户名'" class="mt-0!">
       <UITextInput
-        autofocus
         :value="form.value.username"
         :maxlength="usernameMaxLength"
         size="large"
@@ -192,6 +197,9 @@ function create() {
         >
           {{ en ? 'Use @' : '使用 @' }}{{ suggestion }}
         </button>
+        <span v-else-if="initialProfile?.available && form.value.username === initialProfile.username" role="status">{{
+          en ? 'Username available.' : '用户名可用。'
+        }}</span>
         <span v-else-if="!form.validated.username?.hasError">{{
           en ? 'Use this name to sign in with a password.' : '用密码登录时需要这个用户名。'
         }}</span>
@@ -199,11 +207,10 @@ function create() {
     </UIFormItem>
     <AccountButton
       primary
-      class="mt-1 tablet:mt-2"
       html-type="submit"
-      :disabled="waitingForAvatar || !form.value.username.trim() || !form.value.name.trim()"
+      :disabled="waitingForAvatar || !!checkUsername(form.value.username) || !!checkName(form.value.name)"
     >
-      {{ en ? 'Create account' : '创建账号' }}
+      {{ en ? 'Create account and sign in' : '创建账号并登录' }}
     </AccountButton>
   </UIForm>
 </template>

@@ -15,16 +15,21 @@ import logo from './logo.svg'
 
 const props = defineProps<{
   step: string
+  appName?: string
+  appLogo?: string
   back?: boolean
   backLabel?: string
   backDisabled?: boolean
   cancelLabel?: string | null
   management?: boolean
+  showBrand?: boolean
   hideIllustration?: boolean
 }>()
 defineEmits<{ back: []; cancel: [] }>()
 const i18n = useI18n()
 const { lang } = i18n
+const application = computed(() => props.appName ?? 'XBuilder')
+const signInTitle = computed(() => i18n.t({ zh: '登录 ' + application.value, en: 'Sign in to ' + application.value }))
 const narrow = useResponsive('mobile')
 const mobile = computed(() => isMobile() || narrow.value)
 const backgroundImage = computed(() => {
@@ -32,16 +37,20 @@ const backgroundImage = computed(() => {
   return props.hideIllustration ? `url("${mobileBg}")` : `url("${mobileArt}"), url("${mobileBg}")`
 })
 const split = computed(() => !mobile.value && !props.management && (!props.hideIllustration || props.step === 'other'))
+const accountPage = computed(() => props.showBrand || props.management)
+const compactCard = computed(
+  () => accountPage.value || (props.hideIllustration && ['login', 'current', 'password'].includes(props.step))
+)
 const cardSize = computed(() => {
   if (mobile.value) return props.management ? 'max-w-250' : 'max-w-96'
   if (split.value) return 'max-w-250 min-h-150'
-  if (props.step === 'verify') return 'max-w-128'
-  return props.step === 'manage' ? 'max-w-184 min-h-120' : 'max-w-128 min-h-120'
+  if (compactCard.value) return props.step === 'manage' ? 'max-w-184' : 'max-w-128'
+  return 'max-w-128 min-h-120'
 })
 const entry = computed(() => props.step === 'login' || props.step === 'current')
 const showLogo = computed(() => entry.value || props.step === 'other' || (split.value && props.step === 'password'))
 const contentWidth = computed(() => {
-  if (entry.value || props.step === 'other' || props.step === 'password') {
+  if (entry.value || props.step === 'other' || props.step === 'password' || props.step === 'proof') {
     // Keep the original sign-in width (295px / 330px) plus the section's horizontal padding.
     return mobile.value ? 'max-w-[335px]' : 'max-w-[378px]'
   }
@@ -73,8 +82,9 @@ watch(
     :style="{ backgroundImage }"
   >
     <header class="flex items-center justify-end px-4 py-2 tablet:px-8 tablet:py-0">
-      <div v-if="management" class="mr-auto flex items-center gap-2.5 text-xl">
-        <img :src="logo" class="size-8" alt="" />XBuilder {{ $t({ zh: '账号', en: 'Account' }) }}
+      <div v-if="accountPage" class="mr-auto flex items-center gap-2.5 text-xl">
+        <img :src="logo" class="size-8" alt="" />
+        {{ $t({ zh: 'XBuilder 账号', en: 'XBuilder Account' }) }}
       </div>
       <UITooltip placement="bottom">
         <template #trigger>
@@ -118,9 +128,11 @@ watch(
           ref="content"
           class="mx-auto flex w-full min-w-0 flex-col justify-center"
           :class="[
-            mobile ? 'px-5 pb-7' : 'px-6 pb-8',
-            mobile && step === 'create' ? 'gap-3' : (mobile && step !== 'add') || entry ? 'gap-5' : 'gap-6',
-            !showLogo && cancelLabel && mobile ? 'pt-14' : mobile ? 'pt-7' : 'pt-8',
+            mobile ? 'px-5' : 'px-6',
+            compactCard || !mobile ? 'py-8' : !showLogo && cancelLabel ? 'pt-14 pb-7' : 'py-7',
+            !compactCard && (mobile || entry) ? 'gap-5' : 'gap-6',
+            compactCard && step === 'login' && '[&_ul]:gap-3',
+            split && step === 'password' && 'tablet:[&>form]:mt-10',
             contentWidth
           ]"
         >
@@ -134,13 +146,14 @@ watch(
           >
             <UIIcon type="close" class="size-6" />
           </button>
-          <div v-if="entry" class="mb-11 flex flex-col items-center gap-3">
-            <img :src="logo" alt="" class="size-18" />
-            <h1
-              class="m-0 text-center text-[24px]/7 font-semibold"
-              :aria-label="$t({ zh: '登录 XBuilder', en: 'Sign in to XBuilder' })"
-            >
-              {{ split ? 'XBuilder' : $t({ zh: '登录 XBuilder', en: 'Sign in to XBuilder' }) }}
+          <div
+            v-if="entry"
+            class="flex flex-col items-center gap-3"
+            :class="!compactCard && (step === 'login' ? 'mb-11' : 'mb-1')"
+          >
+            <img :src="appLogo ?? logo" alt="" class="size-18" :class="compactCard && step === 'login' && 'mt-3'" />
+            <h1 class="m-0 text-center text-[24px]/7 font-semibold" :aria-label="signInTitle">
+              {{ split ? application : signInTitle }}
             </h1>
           </div>
           <img
@@ -154,7 +167,7 @@ watch(
           <AccountBack
             v-if="back"
             :label="backLabel"
-            class="-mt-2 tablet:-mt-3"
+            :class="compactCard ? '-mt-3' : '-mt-2 tablet:-mt-3'"
             :disabled="backDisabled"
             @click="$emit('back')"
           />

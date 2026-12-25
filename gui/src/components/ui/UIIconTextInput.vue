@@ -9,10 +9,12 @@ withDefaults(
     type?: string
     placeholder: string
     iconUrl: string
+    rightIconLabel?: string
     rightIconUrl?: string | null
   }>(),
   {
     type: 'text',
+    rightIconLabel: undefined,
     rightIconUrl: null
   }
 )
@@ -37,6 +39,7 @@ function handleInput(event: Event) {
       <img :src="iconUrl" alt="" aria-hidden="true" class="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
       <input
         :type="type"
+        :aria-label="placeholder"
         :placeholder="placeholder"
         :value="modelValue"
         v-bind="controlBindings"
@@ -54,6 +57,8 @@ function handleInput(event: Event) {
         v-if="rightIconUrl != null"
         type="button"
         class="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
+        :aria-label="rightIconLabel"
+        @mousedown.prevent
         @click="$emit('right-icon-click')"
       >
         <img :src="rightIconUrl" alt="" aria-hidden="true" class="h-full w-full" />

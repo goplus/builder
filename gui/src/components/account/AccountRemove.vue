@@ -9,8 +9,9 @@ import AccountMethodIdentity from './AccountMethodIdentity.vue'
 const props = defineProps<{
   en: boolean
   methods: AccountMethod[]
+  expanded?: boolean
+  expired?: boolean
   selectedId: string
-  icons: Record<string, string>
 }>()
 
 const emit = defineEmits<{ confirm: [] }>()
@@ -20,25 +21,20 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
 </script>
 
 <template>
-  <div class="flex flex-col gap-3 text-left text-base text-text tablet:gap-5">
+  <div class="flex flex-col gap-6 text-left text-base text-text">
     <template v-if="selected != null">
-      <section class="flex flex-col gap-2">
+      <section class="flex flex-col gap-3">
         <p class="m-0 text-balance">
           {{
             en
               ? 'You won’t be able to sign in this way. Your projects will stay.'
-              : '移除后不能再用它登录，作品会保留。'
+              : '解绑后不能再用它登录，作品会保留。'
           }}
         </p>
-        <AccountMethodIdentity
-          :method="selected"
-          :icon="icons[selected.provider]"
-          :en="en"
-          class="rounded-md bg-grey-200 p-3"
-        />
+        <AccountMethodIdentity :method="selected" :en="en" card />
       </section>
       <section v-if="retained.length">
-        <details>
+        <details :open="expanded">
           <summary class="cursor-pointer py-2 text-title">
             {{ en ? 'Sign-in methods you’ll keep' : '查看保留的登录方式' }} ({{ retained.length }})
           </summary>
@@ -48,7 +44,7 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
               :key="method.id"
               class="border-t border-grey-400 px-3 py-2 first:border-t-0 first:pt-0 last:pb-0"
             >
-              <AccountMethodIdentity :method="method" :icon="icons[method.provider]" :en="en" retained />
+              <AccountMethodIdentity :method="method" :en="en" retained />
             </li>
           </ul>
         </details>
@@ -57,14 +53,16 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
     <p v-if="!allowed" role="alert" class="m-0">
       {{ en ? 'Sign-in methods have changed. Go back and choose again.' : '登录方式已变更，请返回重新选择。' }}
     </p>
+    <slot v-if="expired" name="expired" />
     <UIButton
+      v-else
       type="red"
       size="large"
       class="min-h-[50px] w-full rounded-lg text-xl"
       :disabled="!allowed"
       @click="emit('confirm')"
     >
-      {{ en ? 'Remove method' : '确认移除' }}
+      {{ en ? 'Unlink account' : '确认解绑' }}
     </UIButton>
   </div>
 </template>

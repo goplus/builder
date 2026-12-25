@@ -11,6 +11,7 @@ import AccountDesign from './pages/AccountDesign.vue'
 const i18n = createI18n({ lang: 'zh' })
 watchEffect(() => {
   document.documentElement.lang = i18n.lang.value
+  document.title = i18n.lang.value === 'en' ? 'XBuilder Account · Interactive preview' : 'XBuilder 账号 · 交互预览'
 })
 const app = createApp({
   render: () => h(UIConfigProvider, { config: getUIConfig(i18n) }, () => h(AccountDesign))

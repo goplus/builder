@@ -39,6 +39,7 @@ import arrowAlt from './arrow-alt.svg?raw'
 import arrowMini from './arrow-mini.svg?raw'
 import arrowRightSmall from './arrow-right-small.svg?raw'
 import doubleArrowDown from './double-arrow-down.svg?raw'
+import offline from './offline.svg?raw'
 import clock from './clock.svg?raw'
 import timer from './timer.svg?raw'
 import status from './status.svg?raw'
@@ -135,6 +136,7 @@ const typeIconMap = {
   arrowMini,
   arrowRightSmall,
   doubleArrowDown,
+  offline,
   clock,
   timer,
   status,

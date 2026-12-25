@@ -2,20 +2,22 @@
 import dayjs from 'dayjs'
 import { computed } from 'vue'
 
-import user from '@/components/account/sign-in/password-section/user.svg'
-
+import AccountAvatar from './sign-in/AccountAvatar.vue'
+import AccountSummary from './AccountSummary.vue'
 import AccountName from './AccountName.vue'
 import type { AccountMethod } from './account-method'
 
 const props = defineProps<{
   method: AccountMethod
   en: boolean
-  icon?: string
+  card?: boolean
   retained?: boolean
+  pending?: boolean
 }>()
 
 const provider = computed(() => (props.en && props.method.provider === '微信' ? 'WeChat' : props.method.provider))
 const status = computed(() => {
+  if (props.pending) return null
   if (!props.method.enabled) return props.en ? 'Disabled' : '已停用'
   if (props.retained) return props.en ? 'Available' : '可登录'
   return null
@@ -32,10 +34,17 @@ const dateLabel = computed(() => {
 </script>
 
 <template>
-  <div class="flex items-center gap-3 text-left text-text">
-    <span class="flex size-10 flex-none items-center justify-center">
-      <img :src="icon || user" alt="" class="size-6 object-contain" />
-    </span>
+  <AccountSummary v-if="pending || card" :name="provider" :avatar-url="method.avatar">
+    <template #details>
+      <AccountName v-if="method.nickname" class="text-sm text-grey-900" :text="method.nickname" />
+      <div v-if="!pending" class="text-sm text-hint-1">
+        {{ dateLabel }} <span v-if="linkedAt" class="inline-block">{{ linkedAt }}</span>
+      </div>
+    </template>
+    <span v-if="status" class="rounded-sm bg-grey-300 px-1.5 text-xs">{{ status }}</span>
+  </AccountSummary>
+  <div v-else class="flex items-center gap-3 text-left text-text">
+    <AccountAvatar :src="method.avatar" class="size-10" />
     <div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
       <div class="flex flex-wrap items-baseline gap-x-2">
         <span class="text-base text-title">{{ provider }}</span>

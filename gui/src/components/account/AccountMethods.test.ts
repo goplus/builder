@@ -9,8 +9,7 @@ function method(id: string, data: Partial<AccountMethod> = {}): AccountMethod {
   return { id, provider: 'GitHub', nickname: null, avatar: null, boundAt: '2026-06-08', enabled: true, ...data }
 }
 
-const icons = { GitHub: '/github.svg', 微信: '/wechat.svg' }
-const account = { en: false, icons, username: 'lin_jia', name: '林嘉' }
+const account = { en: false, username: 'lin_jia', name: '林嘉' }
 
 describe('canRemove', () => {
   it('requires a matching identity and another active identity, even for disabled targets', () => {
@@ -29,11 +28,11 @@ describe('AccountMethods', () => {
     const methods = [method('a'), method('b', { boundAt: '2026-06-09' })]
     const wrapper = mount(AccountMethods, { props: { ...account, methods } })
     const buttons = wrapper.findAll('li button')
-    expect(buttons[0].attributes('aria-label')).toBe('移除 GitHub 绑定于 2026-06-08')
-    expect(buttons[1].attributes('aria-label')).toBe('移除 GitHub 绑定于 2026-06-09')
+    expect(buttons[0].attributes('aria-label')).toBe('解绑 GitHub 绑定于 2026-06-08')
+    expect(buttons[1].attributes('aria-label')).toBe('解绑 GitHub 绑定于 2026-06-09')
     await buttons[1].trigger('click')
     expect(wrapper.emitted('remove')).toEqual([['b']])
-    expect(wrapper.text()).toContain('添加登录方式')
+    expect(wrapper.text()).toContain('绑定第三方账号')
   })
 
   it('allows removing the disabled row but protects the last usable identity', async () => {
@@ -45,24 +44,27 @@ describe('AccountMethods', () => {
     await disabled.get('button').trigger('click')
     expect(wrapper.emitted('remove')).toEqual([['b']])
     expect(wrapper.text()).toContain('至少保留一种可用的第三方登录方式。')
-    expect(wrapper.text()).not.toContain('添加登录方式')
+    expect(wrapper.text()).not.toContain('绑定第三方账号')
     await wrapper.setProps({ en: true })
     expect(active.text()).toContain('WeChat')
     expect(disabled.text()).toContain('Disabled')
   })
 
-  it('uses the provider icon even with a profile picture and never invents missing metadata', async () => {
+  it('shows the profile photo and falls back to the default avatar when loading fails', async () => {
     const methods = [method('a', { nickname: 'A'.repeat(80), avatar: '/preview', boundAt: '' })]
     const wrapper = mount(AccountMethods, { props: { ...account, methods, en: true } })
     const row = wrapper.get('li')
     expect(row.text()).toContain('A'.repeat(80))
     expect(row.text()).toContain('Link date unavailable')
-    expect(row.get('img').attributes('src')).toBe(icons.GitHub)
+    expect(row.get('img').attributes('src')).toBe('/preview')
+    await row.get('img').trigger('error')
+    expect(row.find('img').exists()).toBe(false)
+    expect(row.find('.default-avatar').exists()).toBe(true)
   })
 
   it('allows a password-only user to add the first identity or sign out', async () => {
     const wrapper = mount(AccountMethods, { props: { ...account, methods: [] } })
-    expect(wrapper.text()).toContain('还没有绑定第三方登录方式。')
+    expect(wrapper.text()).toContain('还没有绑定第三方账号。')
     expect(wrapper.find('li').exists()).toBe(false)
     const [logout, add] = wrapper.findAll('button')
     await add.trigger('click')
@@ -79,7 +81,7 @@ describe('AccountRemove', () => {
       method('b', { nickname: 'Bob' }),
       method('c', { provider: '微信', enabled: false })
     ]
-    const wrapper = mount(AccountRemove, { props: { methods, selectedId: 'b', icons, en: true } })
+    const wrapper = mount(AccountRemove, { props: { methods, selectedId: 'b', en: true } })
     const [target, remaining] = wrapper.findAll('section')
     expect(target.text()).toContain('Bob')
     expect(remaining.text()).not.toContain('Bob')
@@ -94,7 +96,7 @@ describe('AccountRemove', () => {
 
   it('blocks confirmation if the retained identity is disabled or the target disappears', async () => {
     const methods = [method('a'), method('b')]
-    const wrapper = mount(AccountRemove, { props: { methods, selectedId: 'a', icons, en: false } })
+    const wrapper = mount(AccountRemove, { props: { methods, selectedId: 'a', en: false } })
     await wrapper.setProps({ methods: [method('a'), method('b', { enabled: false })] })
     expect(wrapper.get('button').attributes('disabled')).toBeDefined()
     await wrapper.setProps({ methods: [method('b')] })
