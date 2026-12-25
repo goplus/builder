@@ -43,6 +43,7 @@ import CourseManagementCourse from './course-management/course.vue'
 import User from './community/user/index.vue'
 import UserOverview from './community/user/overview.vue'
 import UserProjects from './community/user/projects.vue'
+import UserLessons from './community/user/lessons.vue'
 import UserLikes from './community/user/likes.vue'
 import Admin from './admin/index.vue'
 import AdminApps from './admin/apps.vue'
@@ -157,6 +158,7 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
           children: [
             { path: '', component: UserOverview, props: true },
             { path: 'projects', component: UserProjects, props: true },
+            { path: 'lessons', component: UserLessons, props: true },
             { path: 'likes', component: UserLikes, props: true },
             { path: 'followers', component: UserFollowers, props: true },
             { path: 'following', component: UserFollowing, props: true }

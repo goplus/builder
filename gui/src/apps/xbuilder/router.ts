@@ -110,6 +110,11 @@ const routes: Array<RouteRecordRaw> = [
             props: true
           },
           {
+            path: 'lessons',
+            component: () => import('./pages/community/user/lessons.vue'),
+            props: true
+          },
+          {
             path: 'likes',
             component: () => import('./pages/community/user/likes.vue'),
             props: true
