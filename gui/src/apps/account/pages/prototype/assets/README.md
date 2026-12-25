@@ -9,4 +9,4 @@ References: [Google branding guidelines](https://developers.google.com/identity/
 
 All providers reuse the project's white button styles, including its border, typography, and interaction states. Provider-specific handling is limited to the official logo artwork and its proportions.
 
-Using these assets does not resolve the equal-prominence concern when a provider is placed behind “More sign-in methods”. The two-page layout is a Demo for design review.
+All providers appear in one scrollable list on the initial sign-in page. No provider is placed behind a separate “More sign-in methods” page.

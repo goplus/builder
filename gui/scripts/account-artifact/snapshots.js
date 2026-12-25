@@ -26,10 +26,12 @@ export async function captureSnapshots() {
     ['H02-01', 'waiting', '等待登录验证'],
     ['H02-02', 'verify', '等待账号验证', 'waiting'],
     ['H02-03', 'addMethod', '等待绑定验证', 'waiting'],
+    ['H03-01', 'switchAccount', '切换到其他 XBuilder 账号'],
     ['H04-01', 'choose', '默认资料与账号选项'],
     ['H05-01', 'profile', '自定义新账号信息'],
     ['H07-01', 'verify', '第三方账号验证'],
     ['H07-02', 'verify', '用户名密码验证', 'password'],
+    ['H07-03', 'removeVerify', '移除登录方式前验证'],
     ['H08-01', 'link', '确认绑定'],
     ['H09-01', 'methods', '已有登录方式'],
     ['H10-01', 'addMethod', '选择第三方平台'],
@@ -52,14 +54,16 @@ export async function captureSnapshots() {
     select.dispatchEvent(new Event('change', { bubbles: true }))
     await flush()
     if (variant === 'signedIn') {
-      findText(host, '[role="button"]', '已登录 Jia').click()
+      const accountSelect = [...host.querySelectorAll('select')].find((select) =>
+        [...select.options].some((option) => option.textContent === '已登录 Jia')
+      )
+      accountSelect.value = 'jia'
+      accountSelect.dispatchEvent(new Event('change', { bubbles: true }))
       await flush()
     }
     findText(host, 'button', 'Demo 设置').click()
     await flush()
     if (variant === 'password') {
-      findText(host, 'a', scene === 'verify' ? '更多验证方式' : '更多登录方式').click()
-      await flush()
       findText(host, 'button', scene === 'verify' ? '使用密码验证' : '使用密码登录').click()
       await flush()
     }
