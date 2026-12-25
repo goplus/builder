@@ -6,7 +6,7 @@ import { isNavigationFailure, type Router } from 'vue-router'
 import { Cancelled } from '@/utils/exception'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import type { CourseKind, Course } from '@/apis/course'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { getLessonPlaygroundRoute, getCoursePageRoute, getLessonStartRoute } from '@/apps/xbuilder/router'
 
 import type { GuidedTutorial } from './guided/guided-tutorial'
@@ -101,10 +101,10 @@ export class Tutorial {
   async enterLesson(project: ProjectIdentifier, course: Course, signal: AbortSignal) {
     signal.throwIfAborted()
     if (course.kind === 'guided') {
-      const projectData = await cloudHelpers.load(project.owner, project.name, true, signal)
+      const cloudProject = await cloudStorage.open(project.owner, project.name, signal)
       signal.throwIfAborted()
-      assertLessonInCourse(course, projectData.metadata)
-      await this.guidedTutorial.enterLesson(projectData, course.id, signal)
+      assertLessonInCourse(course, cloudProject.projectData)
+      await this.guidedTutorial.enterLesson(cloudProject, course.id, signal)
       return
     }
     const failure = await this.router.replace(getLessonPlaygroundRoute({ ...project, courseID: course.id }))

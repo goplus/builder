@@ -10,7 +10,7 @@ import { useDragSortable } from '@/utils/drag-and-drop'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import { deleteProject, stringifyProjectFullName, type ProjectData } from '@/apis/project'
 import { getCourse, type Course, type CourseUnit } from '@/apis/course'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useLessonChangesInCourse, useDeleteCourse, useCourseWithLessons, useUpdateCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
 import {

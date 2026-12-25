@@ -17,7 +17,7 @@ import {
   TaskType,
   isTerminalTaskStatus
 } from '@/apis/aigc'
-import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
+import { createFileWithUniversalUrl, saveFile } from '../../common/cloud/file'
 import type { File, Files } from '../../common/file'
 import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
 import { ensureValidSpriteName, getAnimationName, getCostumeName, validateSpriteName } from '../common/asset-name'

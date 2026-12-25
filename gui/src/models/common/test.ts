@@ -1,10 +1,15 @@
 import { vi } from 'vitest'
-import { shallowRef } from 'vue'
+import { computed, shallowReactive, shallowRef } from 'vue'
 import { ProjectType } from '@/apis/project'
-import Mutex from '@/utils/mutex'
-import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
+import {
+  serializeProject,
+  projectMetadata,
+  type IProject,
+  type ProjectMetadata,
+  type ProjectSerialized
+} from '@/models/project'
 import { File, fromText, type Files } from '../common/file'
-import { createFileWithUniversalUrl } from './cloud'
+import { createFileWithUniversalUrl } from './cloud/file'
 
 export function mockFile(name = 'mocked') {
   return fromText(name, Math.random() + '')
@@ -12,30 +17,24 @@ export function mockFile(name = 'mocked') {
 
 export class MockProject implements IProject {
   readonly type = ProjectType.Game
-  mutex = new Mutex()
-  revision?: number
-
+  readonly metadata = shallowReactive(projectMetadata(this.type))
   private filesRef = shallowRef<Files>({})
   setFile(path: string, file: File): void {
     this.filesRef.value = { ...this.filesRef.value, [path]: file }
   }
 
-  constructor(
-    public owner?: string,
-    public name?: string,
-    files: Files = {}
-  ) {
+  constructor(files: Files = {}) {
     this.filesRef.value = files
   }
-  get metadata(): Readonly<PartialMetadata> {
-    return {
-      owner: this.owner,
-      name: this.name,
-      revision: this.revision
-    }
+
+  private snapshotRef = computed(() => serializeProject(this))
+
+  export() {
+    return this.snapshotRef.value
   }
-  setMetadata = vi.fn((metadata: PartialMetadata): void => {
-    Object.assign(this, metadata)
+
+  setMetadata = vi.fn((metadata: Partial<ProjectMetadata>): void => {
+    Object.assign(this.metadata, metadata)
   })
   loadFiles = vi.fn(async (files: Files, _signal?: AbortSignal): Promise<void> => {
     void _signal
@@ -44,18 +43,10 @@ export class MockProject implements IProject {
   exportFiles = vi.fn((): Files => {
     return this.filesRef.value
   })
-  export = vi.fn(async (_signal?: AbortSignal): Promise<ProjectSerialized> => {
-    void _signal
-    return this.mutex.runExclusive(async () => {
-      return { metadata: this.metadata, files: this.filesRef.value }
-    })
-  })
   load = vi.fn(async ({ metadata, files }: ProjectSerialized, _signal?: AbortSignal): Promise<void> => {
     void _signal
-    await this.mutex.runExclusive(async () => {
-      Object.assign(this, metadata)
-      this.filesRef.value = { ...files }
-    })
+    Object.assign(this.metadata, metadata)
+    this.filesRef.value = { ...files }
   })
 }
 

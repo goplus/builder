@@ -11,9 +11,6 @@ describe('lesson project models', () => {
   it('loads, edits and round-trips a Guided project through the shared project contract', async () => {
     const project = new GuidedLessonProject()
     project.setMetadata({
-      owner: 'curator',
-      name: 'lesson',
-      revision: 4,
       displayName: '程序的开关',
       aiDescription: 'Lesson summary',
       aiDescriptionHash: 'hash'
@@ -31,11 +28,8 @@ describe('lesson project models', () => {
     await nextTick()
     stop()
     expect(edits).toEqual([project.prompt])
-    expect(project.revision).toBe(4)
-    const serialized = await project.export()
+    const serialized = project.export()
     expect(serialized.metadata).toMatchObject({
-      owner: project.owner,
-      name: project.name,
       type: ProjectType.GuidedLesson
     })
     const decoded = await xbpHelpers.load(await xbpHelpers.save(serialized))
@@ -51,9 +45,9 @@ describe('lesson project models', () => {
     expect(imported.prompt).toBe(project.prompt)
   })
 
-  it('exports the modeled Playground files across edits and waits for edits to the learner project', async () => {
+  it('exports the modeled Playground files across edits', async () => {
     const project = new PlaygroundLessonProject()
-    const metadata = { type: project.type, owner: 'teacher', name: 'lesson', revision: 6 }
+    const metadata = project.export().metadata
     const files = {
       'index.json': fromConfig('index.json', {
         project: { type: 'spx', root: 'exercise' },
@@ -69,7 +63,6 @@ describe('lesson project models', () => {
       'assets/videos/story%25/original.webm': fromText('original.webm', 'video')
     }
     await project.load({ metadata, files: { ...files, 'README.md': fromText('README.md', 'Repository notes') } })
-    expect(project.revision).toBe(6)
     const learnerProject = project.project
     const originalVideo = project.videos[0]
     await expect(
@@ -83,12 +76,8 @@ describe('lesson project models', () => {
     expect(loaded['exercise/assets/index.json']).toBeDefined()
     expect(await toText(loaded['exercise/main.spx']!)).toBe('println "Hello"')
     expect(await toText(loaded['main_lesson.gox']!)).toBe('playVideo "story%25"')
-    const edit = project.project.mutex.runExclusive(async () => {
-      await Promise.resolve()
-      project.setLessonCode('playVideo "story%25"\n')
-    })
-    const exported = await project.export()
-    await edit
+    project.setLessonCode('playVideo "story%25"\n')
+    const exported = project.export()
     expect(exported.files).not.toBe(loaded)
     expect(project.exportFiles()).toBe(exported.files)
     expect(Object.keys(exported.files).sort()).toEqual(Object.keys(loaded).sort())
@@ -119,39 +108,70 @@ describe('lesson project models', () => {
     expect(project.project.isDisposed).toBe(true)
   })
 
-  it('serializes learner exports with lesson edits and exports the restored game when queued behind a reload', async () => {
+  it('round-trips independent metadata at the embedded root and clears it for a legacy game', async () => {
     const lesson = new PlaygroundLessonProject()
+    lesson.setConfig({ project: { type: 'spx', root: 'exercise' } })
+    lesson.setMetadata({
+      displayName: 'Lesson',
+      aiDescription: 'Outer',
+      aiDescriptionHash: 'outer'
+    })
     const game = lesson.project
-    expect(game.mutex).toBe(lesson.mutex)
-
-    const edit = lesson.mutex.runExclusive(() => game.stage.setCode('println "updated"'))
-    const exported = await game.export()
-    await edit
-    expect(await toText(exported.files['main.spx']!)).toBe('println "updated"')
-
-    const reload = lesson.mutex.runExclusive(() => lesson.loadFiles(lesson.exportFiles()))
-    const queuedExport = game.export()
-    await reload
-    expect(await toText((await queuedExport).files['main.spx']!)).toBe('println "updated"')
-    expect(lesson.project).toBe(game)
-    expect(lesson.project.mutex).toBe(lesson.mutex)
+    const initial = game.export()
+    const legacyFiles = { ...lesson.exportFiles() }
+    delete legacyFiles['exercise/builder-meta.json']
+    const original = lesson.exportFiles()
+    game.setMetadata({
+      displayName: 'Inner',
+      description: 'Game description',
+      instructions: 'Run',
+      thumbnail: fromText('game.png', 'picture'),
+      aiDescription: 'Game',
+      aiDescriptionHash: 'inner'
+    })
+    expect(lesson.exportFiles()).not.toBe(original)
+    const serialized = lesson.export()
+    expect(await toConfig(serialized.files['exercise/builder-meta.json']!)).toMatchObject({
+      type: ProjectType.Game,
+      displayName: 'Inner',
+      description: 'Game description',
+      instructions: 'Run'
+    })
+    const opened = new PlaygroundLessonProject()
+    await opened.load(await xbpHelpers.load(await xbpHelpers.save(serialized)))
+    expect(opened.metadata).toMatchObject({ displayName: 'Lesson', aiDescription: 'Outer', aiDescriptionHash: 'outer' })
+    expect(opened.project.metadata).toMatchObject({
+      displayName: 'Inner',
+      aiDescription: 'Game',
+      aiDescriptionHash: 'inner'
+    })
+    expect(opened.project).not.toHaveProperty('owner')
+    expect(await toText(opened.project.thumbnail!)).toBe('picture')
+    await opened.loadFiles(legacyFiles)
+    expect(opened.project.export().metadata).toEqual(initial.metadata)
+    expect(opened.metadata.displayName).toBe('Lesson')
+    opened.dispose()
     lesson.dispose()
   })
 
   it('keeps a loaded project intact after an invalid import', async () => {
     const guided = new GuidedLessonProject()
     guided.setPrompt('original')
-    await expect(guided.load({ metadata: { type: ProjectType.Game }, files: {} })).rejects.toThrow()
+    await expect(
+      guided.load({ metadata: { ...guided.export().metadata, type: ProjectType.Game }, files: {} })
+    ).rejects.toThrow()
     expect(guided.prompt).toBe('original')
     const playground = new PlaygroundLessonProject()
     const before = playground.project
-    await expect(playground.load({ metadata: { name: 'invalid' }, files: {} })).rejects.toThrow()
+    await expect(
+      playground.load({ metadata: { ...playground.export().metadata, displayName: 'invalid' }, files: {} })
+    ).rejects.toThrow()
     expect(playground.project).toBe(before)
-    expect(playground.name).toBeUndefined()
+    expect(playground.metadata.displayName).toBe('')
     playground.dispose()
 
     const game = new GameProject()
-    await expect(game.load({ metadata: { type: guided.type }, files: {} })).rejects.toThrow(
+    await expect(game.load({ metadata: guided.export().metadata, files: {} })).rejects.toThrow(
       'Expected game project, received guided-lesson'
     )
     expect(game.type).toBe(ProjectType.Game)

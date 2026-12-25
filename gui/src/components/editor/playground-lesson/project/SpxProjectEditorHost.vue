@@ -7,7 +7,6 @@ import { computed, nextTick, queuePostFlushCb, shallowRef, useTemplateRef, watch
 import type { IScopedRouter, PathSegments } from '@/utils/route'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
-import { noLocalCache } from '@/components/editor/common/editing'
 import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
@@ -15,7 +14,7 @@ import type { ProjectEditorHostProps } from '.'
 
 const props = defineProps<ProjectEditorHostProps>()
 
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 
 const retainedPath = shallowRef<PathSegments>([])
 const editorRouter: IScopedRouter = {
@@ -54,10 +53,9 @@ const stateQuery = useQueryV2({
     await nextTick()
     signal.throwIfAborted()
     retainedPath.value = props.active ? props.router.currentPath.value : []
-    const state = createEditorState(project, { history: props.history })
+    const state = createEditorState(project, { editing: props.editing, history: props.history })
     // The old editor UI may still reference this state during its unmount.
     signal.addEventListener('abort', () => queuePostFlushCb(() => state.dispose()), { once: true })
-    state.editing.startEditing()
     state.syncWithRouter(editorRouter)
     return state
   },

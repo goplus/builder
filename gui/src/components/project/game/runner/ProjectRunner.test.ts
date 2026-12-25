@@ -56,7 +56,7 @@ describe('ProjectRunner', () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     const project = new GameProject()
     project.stage.setCode('var player ai.Player')
-    vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A test game')
+    project.setMetadata({ aiDescription: 'A test game' })
     const wrapper = mount(ProjectRunner, {
       attachTo: document.body,
       global: { mocks: { $t: (msg: { en: string }) => msg.en } },
@@ -248,7 +248,7 @@ describe('ProjectRunner', () => {
     }
 
     function projectWithKey(key: string | null) {
-      const project = new GameProject('owner', 'name')
+      const project = new GameProject()
       project.setKey(key)
       return project
     }

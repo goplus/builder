@@ -2,7 +2,7 @@
 import { useTemplateRef } from 'vue'
 
 import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { UIButton, UIImg } from '@/components/ui'
 import { useFileUrl } from '@/utils/file'
 import stageBgUrl from '@/assets/images/stage-bg.svg'

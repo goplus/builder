@@ -60,7 +60,7 @@ import {
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { useProjectConfig } from './config'
 import { createDefaultProject } from './default-project'
 import type { ProjectSerialized } from '@/models/project'
@@ -90,7 +90,7 @@ const title = computed(() => {
 })
 
 function getInitialProjectName() {
-  if (props.sourceProject != null) return props.sourceProject.metadata.name ?? ''
+  if (props.sourceProject != null) return props.sourceProject.metadata.displayName
   if (props.remixSource != null) return parseRemixSource(props.remixSource).project
   return ''
 }
@@ -108,19 +108,10 @@ const handleSubmit = useMessageHandle(
     const projectName = form.value.name.trim()
     const username = signedIn.username
     if (username == null) throw new Error('login required')
+    const target = { owner: username, name: projectName, visibility: Visibility.Private }
     if (props.sourceProject != null) {
       const { files, metadata } = props.sourceProject
-      await cloudHelpers.save({
-        files,
-        metadata: {
-          owner: username,
-          name: projectName,
-          displayName: projectName,
-          type: metadata.type ?? ProjectType.Game,
-          visibility: Visibility.Private,
-          thumbnail: metadata.thumbnail
-        }
-      })
+      await cloudStorage.create({ files, metadata: { ...metadata, displayName: projectName } }, target)
     } else if (props.remixSource != null) {
       await addProject({
         name: projectName,
@@ -131,12 +122,9 @@ const handleSubmit = useMessageHandle(
         remixSource: props.remixSource
       })
     } else {
-      const project = await createDefaultProject(username, projectName, defaultFontPreferences)
+      const project = await createDefaultProject(defaultFontPreferences)
       project.setDisplayName(projectName)
-      project.setVisibility(Visibility.Private)
-      const exported = await project.export()
-      const saved = await cloudHelpers.save(exported)
-      project.setMetadata(saved.metadata)
+      await cloudStorage.create(project.export(), target)
     }
     emit('resolved', projectName)
     return projectName

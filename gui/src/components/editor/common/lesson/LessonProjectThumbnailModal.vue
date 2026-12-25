@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
-import { saveFile } from '@/models/common/cloud'
 import type { File } from '@/models/common/file'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
 import { UIButton, UIForm, UIFormItem, UIFormDialog, useForm } from '@/components/ui'
@@ -8,7 +7,7 @@ import { UIButton, UIForm, UIFormItem, UIFormDialog, useForm } from '@/component
 const props = defineProps<{
   visible: boolean
   thumbnail: File | null
-  save: (thumbnail: string) => Promise<void>
+  save: (thumbnail: File | null) => Promise<void>
 }>()
 const emit = defineEmits<{ resolved: []; cancelled: [] }>()
 const form = useForm({ thumbnail: [props.thumbnail] })
@@ -16,7 +15,7 @@ const form = useForm({ thumbnail: [props.thumbnail] })
 const submit = useMessageHandle(
   async () => {
     const { thumbnail } = form.value
-    await props.save(thumbnail == null ? '' : await saveFile(thumbnail))
+    await props.save(thumbnail)
     emit('resolved')
   },
   { en: 'Failed to change cover', zh: '更换封面失败' }

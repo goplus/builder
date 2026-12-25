@@ -1,11 +1,11 @@
 import { vi } from 'vitest'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import type { TaskType } from '@/apis/aigc'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import type { MockAigcApis } from './aigc-mock'
 
 export function mockSaveFile() {
-  cloud.cloudHelpers.setConfig({
+  cloud.cloudFileHelpers.setConfig({
     baseUrl: 'https://bucket.example.com',
     bucket: 'mock-bucket'
   })

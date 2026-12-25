@@ -29,7 +29,7 @@ import { useI18n } from '@/utils/i18n'
 import { filename } from '@/utils/path'
 import { useQuery } from '@/utils/query'
 import { GameProject } from '@/models/game/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { History } from '@/components/editor/common/history'
 import * as spxDefinitionsByName from '@/components/editor/game/spx-code-editor/document-base'
 import { keys as spxKeyDefinitions } from '@/components/editor/game/spx-code-editor/document-base/key'
@@ -61,13 +61,14 @@ const {
   refetch
 } = useQuery({
   queryFn: async (ctx) => {
-    const [monaco, serialized] = await Promise.all([
+    const [monaco, cloudProject] = await Promise.all([
       loadMonaco(i18n.lang.value),
-      cloudHelpers.load(widgetProjectOwner, widgetProjectName, true)
+      cloudStorage.open(widgetProjectOwner, widgetProjectName)
     ])
 
     const project = new GameProject()
-    await project.load(serialized)
+    project.setKey('project:' + cloudProject.projectData.id)
+    await project.load(await cloudProject.getProject({ preferPublished: true }))
 
     const history = new History(project)
     const editorProject = new SpxCodeEditorProject(project, history)

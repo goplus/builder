@@ -6,7 +6,7 @@ import { stringifyDataUrl } from '@/utils/universal-url'
 import { XGoExecutor } from '@/utils/xgoexec'
 import { getCourse, listAllCourseLessons } from '@/apis/course'
 import { getProject, ProjectType, type ProjectData } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
 import { EditingMode } from '@/components/editor/common/editing'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import { Tutorial } from '@/components/tutorials/tutorial'
@@ -125,7 +125,7 @@ describe('lesson Playground', () => {
     const first = makeLesson()
     const second = { ...first, id: 'next-id', name: 'second', displayName: 'Second lesson' }
     vi.mocked(getProject).mockImplementation(async (_owner, name) => (name === first.name ? first : second))
-    const loadProject = vi.spyOn(cloudHelpers, 'load')
+    const loadProject = vi.spyOn(cloudStorage, 'open')
     const course = await getCourse('space')
     vi.mocked(listAllCourseLessons).mockResolvedValue([first, second])
     vi.mocked(getCourse).mockResolvedValue({
@@ -143,7 +143,7 @@ describe('lesson Playground', () => {
       expect(router.currentRoute.value.fullPath).toBe(projectPath + '/playground/stage/code?course=space')
     )
     await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
-    expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', true, expect.any(AbortSignal))
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Lesson next"]').trigger('click')
@@ -152,7 +152,7 @@ describe('lesson Playground', () => {
     )
     await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledTimes(2)
-    expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', true, expect.any(AbortSignal))
+    expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson exit"]').exists()).toBe(true))
     expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(false)

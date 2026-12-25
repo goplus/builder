@@ -1,8 +1,12 @@
 <script lang="ts">
 import type { Course } from '@/apis/course'
-import EditorStateProvider, { useEditorState, type IEditorState } from '../EditorStateProvider.vue'
+import EditorStateProvider, {
+  useEditorState,
+  type CloudEditorState,
+  type IEditorState
+} from '../EditorStateProvider.vue'
 
-export interface ILessonEditorState extends IEditorState {
+export interface ILessonEditorState extends CloudEditorState {
   /** The course this lesson is opened from, or null when editing it independently. */
   readonly course: Course | null
 }

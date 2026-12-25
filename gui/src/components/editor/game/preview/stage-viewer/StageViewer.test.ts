@@ -1,3 +1,4 @@
+import { ThumbnailUpdater } from '../../thumbnail-updater'
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, shallowRef } from 'vue'
@@ -21,12 +22,13 @@ describe('Stage Viewer thumbnail capture', () => {
     const project = new GameProject()
     const sprite = new Sprite('Lita')
     project.addSprite(sprite)
-    let capture!: (name: string, signal?: AbortSignal) => Promise<unknown>
-    vi.spyOn(project, 'bindScreenshotTaker').mockImplementation((taker) => {
+    let capture!: (name: string, signal: AbortSignal) => Promise<unknown>
+    const thumbnailUpdater = new ThumbnailUpdater(project)
+    vi.spyOn(thumbnailUpdater, 'bindScreenshotTaker').mockImplementation((taker) => {
       capture = taker
       return () => {}
     })
-    useGameEditorState.mockReturnValue({ project, selectedSprite: sprite, selectedWidget: null })
+    useGameEditorState.mockReturnValue({ project, thumbnailUpdater, selectedSprite: sprite, selectedWidget: null })
     const toBlob = vi.fn<() => Promise<Blob>>()
     const withHidden = vi.fn((fn: () => Promise<Blob>) => fn())
     const wrapper = shallowMount(StageViewer, {

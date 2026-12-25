@@ -102,6 +102,9 @@ export const reader: CourseArchiveReader = {
       }
       const metadata = {
         type: lessonProjectTypes[kind],
+        description: '',
+        instructions: '',
+        extraSettings: {},
         displayName: [...lesson.title.trim()].slice(0, projectDisplayNameMaxLength).join('').trimEnd(),
         thumbnail: archive.file(lesson.thumbnail.path),
         ...(await extractAIDescription(files))

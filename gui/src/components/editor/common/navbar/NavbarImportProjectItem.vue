@@ -1,14 +1,14 @@
 <script lang="ts">
 import { DefaultException } from '@/utils/exception'
 import { xbpHelpers } from '@/models/common/xbp'
-import type { IProject } from '@/models/project'
 import type { Editing } from '../editing'
 import type { History } from '../history'
 
 const importProjectFileMessage = { en: 'Import project file', zh: '导入项目文件' }
 
 /** Replace the editable content and portable metadata. */
-export async function replaceProjectFromXbp(project: IProject, editing: Editing, file: File, history: History) {
+export async function replaceProjectFromXbp(editing: Editing, history: History, file: File) {
+  const { project } = editing
   const signal = editing.getSignal()
   const serialized = await xbpHelpers.load(file)
   signal.throwIfAborted()
@@ -19,11 +19,9 @@ export async function replaceProjectFromXbp(project: IProject, editing: Editing,
     })
   }
 
-  // TODO: An in-flight autosave can apply older metadata while an import is replacing the draft.
-  // TODO: Persist metadata-only imports when unchanged files leave no autosave scheduled.
-  // https://github.com/goplus/builder/issues/3896
   await history.doAction({ name: importProjectFileMessage }, async () => {
     signal.throwIfAborted()
+    serialized.metadata.displayName ||= project.metadata.displayName
     await project.load(serialized, signal)
     signal.throwIfAborted()
   })
@@ -38,7 +36,7 @@ import { UIMenuItem, useConfirmDialog, useMessage } from '@/components/ui'
 import { useEditorState } from '../EditorStateProvider.vue'
 import importProjectIcon from './icons/import-project.svg'
 
-const { project, editing, history } = useEditorState()
+const { editing, history } = useEditorState()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
@@ -56,7 +54,7 @@ const importProject = useMessageHandle(
       cancelText: t({ en: 'Cancel', zh: '取消' })
     })
     await message.withLoading(
-      replaceProjectFromXbp(project, editing, file, history),
+      replaceProjectFromXbp(editing, history, file),
       t({ en: 'Importing project file', zh: '正在导入项目文件' })
     )
   },

@@ -1,23 +1,15 @@
 import { describe, expect, it } from 'vitest'
 
 import { ProjectType } from '@/apis/project'
-import type { PartialMetadata } from '@/models/project'
+import { projectMetadata } from '@/models/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { Sprite } from '@/models/game/sprite'
 import { mainLessonFilePath, PlaygroundLessonProject } from './project'
 import { Image } from './image'
 import { Video } from './video'
 
-function makeMetadata(): PartialMetadata {
-  return {
-    id: 'lesson-id',
-    owner: 'teacher',
-    type: ProjectType.PlaygroundLesson,
-    displayName: 'Move Lita',
-    thumbnail: null,
-    createdAt: '2026-01-01T00:00:00Z',
-    updatedAt: '2026-01-02T00:00:00Z'
-  }
+function makeMetadata() {
+  return projectMetadata(ProjectType.PlaygroundLesson, { displayName: 'Move Lita' })
 }
 
 function makeFiles(): Files {
@@ -51,11 +43,8 @@ describe('PlaygroundLessonProject', () => {
   it('loads lesson metadata, code, project, videos and images', async () => {
     const tutorial = await loadProject()
 
-    expect(tutorial.metadata.id).toBe('lesson-id')
-    expect(tutorial.metadata.createdAt).toBe(makeMetadata().createdAt)
-    expect(tutorial.metadata.updatedAt).toBe(makeMetadata().updatedAt)
-    expect(tutorial.project.owner).toBeUndefined()
-    expect(tutorial.lessonCode).toBe('onStart => {}')
+    expect(tutorial.metadata).toEqual(makeMetadata())
+    expect(tutorial.project).not.toHaveProperty('owner')
     expect(tutorial.videos.map((video) => video.name)).toEqual(['step-to'])
     expect(tutorial.videos[0]._project).toBe(tutorial)
     expect(tutorial.images.map((image) => image.name)).toEqual(['map'])
@@ -85,45 +74,31 @@ describe('PlaygroundLessonProject', () => {
     expect(tutorial.project).toBe(project)
   })
 
-  it('keys the embedded SPX project by its Playground Lesson Project ID', async () => {
+  it('keeps the runtime key separate from lesson metadata', async () => {
     const tutorial = await loadProject()
-    expect(tutorial.project.key).toBe(`playground-lesson:${makeMetadata().id}`)
-    tutorial.setMetadata({ displayName: 'Updated title' })
-    expect(tutorial.project.key).toBe(`playground-lesson:${makeMetadata().id}`)
-    expect(new PlaygroundLessonProject().project.key).toBeNull()
+    expect(tutorial.project.key).toBeNull()
+    tutorial.project.setKey('playground-lesson:1')
+    tutorial.setMetadata({ displayName: 'Updated' })
+    expect(tutorial.project.key).toBe('playground-lesson:1')
   })
 
   it('loads and exports metadata with files', async () => {
     const tutorial = await loadProject()
-    tutorial.setMetadata({ displayName: 'Updated title', updatedAt: '2026-01-03T00:00:00Z' })
+    tutorial.setMetadata({ displayName: 'Updated title' })
 
-    const serialized = await tutorial.export()
+    const serialized = tutorial.export()
     expect(serialized.metadata).toEqual({
       ...makeMetadata(),
-      displayName: 'Updated title',
-      updatedAt: '2026-01-03T00:00:00Z'
+      displayName: 'Updated title'
     })
     expect(await toText(serialized.files[mainLessonFilePath]!)).toBe('onStart => {}')
   })
 
-  it('exports after transactions of the lesson and of the embedded project', async () => {
+  it('exports changes to the lesson and its embedded game together', async () => {
     const tutorial = await loadProject()
-    const order: string[] = []
-    const lessonEdit = tutorial.mutex.runExclusive(async () => {
-      await Promise.resolve()
-      tutorial.setLessonCode('onStart => { showVideo "step-to" }')
-      order.push('lesson')
-    })
-    const projectEdit = tutorial.project.mutex.runExclusive(async () => {
-      await Promise.resolve()
-      tutorial.project.addSprite(new Sprite('Lita'))
-      order.push('project')
-    })
-
-    const { files } = await tutorial.export()
-    await Promise.all([lessonEdit, projectEdit])
-
-    expect(order).toEqual(['lesson', 'project'])
+    tutorial.setLessonCode('onStart => { showVideo "step-to" }')
+    tutorial.project.addSprite(new Sprite('Lita'))
+    const { files } = tutorial.export()
     expect(await toText(files[mainLessonFilePath]!)).toBe('onStart => { showVideo "step-to" }')
     expect(Object.keys(files)).toContain('project/assets/sprites/Lita/index.json')
   })

@@ -23,6 +23,7 @@ Each Go module specifies its Go version in its `go.mod`.
 
 ### Frontend Development
 
+- [Editing a project](./project-editing.md)
 - [Component initialization with queries](./gui-component-initialization.md)
 - [GUI Apps](./gui-apps.md)
 - [Account Local Debugging](./account-local-debugging.md)

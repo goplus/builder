@@ -129,9 +129,9 @@ import {
   useAsyncComputedLegacy
 } from '@/utils/utils'
 import { getProjectEditorRoute, getProjectPageRoute } from '@/apps/xbuilder/router'
-import { Visibility, type ProjectData } from '@/apis/project'
+import { getPublishedContent, Visibility, type ProjectData } from '@/apis/project'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { createFileWithUniversalUrl, getPublishedContent } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useSignedIn } from '@/stores/user'
 import { useIsLikingProject } from '@/stores/liking'
 import { UIImg, UIDropdown, UIIcon, UIMenu, UIMenuItem } from '@/components/ui'

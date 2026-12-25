@@ -19,7 +19,8 @@ import {
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { createAIDescriptionFiles } from '@/models/common'
-import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { cloudStorage } from '@/models/common/cloud/storage'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
@@ -68,7 +69,8 @@ export async function exportCourseFile(
     for (const fullName of course.lessons) {
       const { owner, project: name } = parseProjectFullName(fullName)
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(owner, name, false, signal)
+      const cloudProject = await cloudStorage.open(owner, name, signal)
+      const project = await cloudProject.getProject()
       checkType(project, lessonProjectTypes[course.kind], name)
       if (course.kind === 'guided') {
         const lessonProject = new GuidedLessonProject()
@@ -86,7 +88,8 @@ export async function exportCourseFile(
   async function* loadProjects() {
     for (const address of examples.values()) {
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(address.owner, address.name, true, signal)
+      const cloudProject = await cloudStorage.open(address.owner, address.name, signal)
+      const project = await cloudProject.getProject({ preferPublished: true })
       checkType(project, ProjectType.Game, address.owner + '/' + address.name)
       yield { ...address, project }
       reportDownload()

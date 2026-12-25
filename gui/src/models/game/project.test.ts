@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
-import { TimeoutException } from '@/utils/exception'
-import { ProjectType } from '@/apis/project'
+import * as aigc from '@/apis/aigc'
 import { History } from '@/components/editor/common/history'
-import { cloudHelpers, getFiles } from '../common/cloud'
+import { cloudFileHelpers, getFiles } from '../common/cloud/file'
 import { Sprite, State } from './sprite'
 import { Animation } from './animation'
 import { Sound } from './sound'
@@ -13,14 +12,14 @@ import { Backdrop } from './backdrop'
 import { SpriteGen } from './gen/sprite-gen'
 import { BackdropGen } from './gen/backdrop-gen'
 import { Monitor } from './widget/monitor'
-import { GameProject, projectConfigFilePath, type RawProjectConfig, type ScreenshotTaker } from './project'
+import { GameProject, projectConfigFilePath, type RawProjectConfig } from './project'
 import { FontFamily } from './font'
 
 function mockFile(name = 'mocked') {
   return fromText(name, Math.random() + '')
 }
 
-function makeProject(screenshotTaker: ScreenshotTaker | null = async () => mockFile()) {
+function makeProject() {
   const project = new GameProject()
   const sound = new Sound('sound', mockFile())
   project.addSound(sound)
@@ -42,18 +41,40 @@ function makeProject(screenshotTaker: ScreenshotTaker | null = async () => mockF
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
-  if (screenshotTaker != null) project.bindScreenshotTaker(screenshotTaker)
   return project
 }
 
 describe('Project', () => {
+  it('starts with complete metadata and isolates exported settings from live edits', () => {
+    const project = new GameProject()
+    try {
+      const initial = project.export()
+      expect(project.metadata).toStrictEqual({
+        type: project.type,
+        displayName: '',
+        description: '',
+        instructions: '',
+        extraSettings: {},
+        thumbnail: null,
+        aiDescription: null,
+        aiDescriptionHash: null
+      })
+      expect(initial.metadata).toStrictEqual(project.metadata)
+      project.setMetadata({ displayName: 'Draft' })
+      expect(project.metadata).toStrictEqual({ ...initial.metadata, displayName: 'Draft' })
+      expect(initial.metadata.extraSettings).not.toBe(project.extraSettings)
+    } finally {
+      project.dispose()
+    }
+  })
+
   it('keeps the existing metadata when loading project files fails', async () => {
     const project = new GameProject()
     project.setDisplayName('Original')
     try {
       await expect(
         project.load({
-          metadata: { displayName: 'Imported' },
+          metadata: { ...project.export().metadata, displayName: 'Imported' },
           files: { [projectConfigFilePath]: fromText(projectConfigFilePath, 'invalid JSON') }
         })
       ).rejects.toThrow()
@@ -64,7 +85,7 @@ describe('Project', () => {
   })
 
   it.each(['png', 'svg'])('preserves empty image names across cloud save and reload (%s)', async (ext) => {
-    cloudHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
+    cloudFileHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
     const project = new GameProject()
     const sprite = new Sprite('thumbnail')
     const contents = ['blank costume', 'named costume', 'blank backdrop', 'named backdrop', 'animation frame']
@@ -360,15 +381,15 @@ describe('Project', () => {
     expect(hash).toBe(hash2)
   })
 
-  it('keys the project by its ID unless a key is set', () => {
+  it('uses the key assigned by the caller', () => {
     const project = makeProject()
     expect(project.key).toBeNull()
-    project.setMetadata({ id: '42' })
+    project.setKey('project:42')
     expect(project.key).toBe('project:42')
     project.setKey('course:7')
     expect(project.key).toBe('course:7')
     project.setKey(null)
-    expect(project.key).toBe('project:42')
+    expect(project.key).toBeNull()
   })
 
   it('preserves project and monitor font preferences and bundled font files', async () => {
@@ -411,54 +432,19 @@ describe('Project', () => {
     )
   })
 
-  it('should export with existing thumbnail after screenshot taker unbound', async () => {
-    const project = makeProject(null)
-    const thumbnail = mockFile('thumbnail')
-    const unbindScreenshotTaker = project.bindScreenshotTaker(async () => thumbnail)
-
-    // Schedule the debounced update first, then flush it immediately for a deterministic assertion.
-    project['updateThumbnail']()
-    await project['updateThumbnail'].flush()
-    unbindScreenshotTaker()
-
-    const { metadata } = await project.export()
-    expect(metadata.type).toBe(ProjectType.Game)
-    expect(metadata.thumbnail).toBe(thumbnail)
-  })
-
-  it('should stop waiting for screenshot after timeout when exporting', async () => {
-    vi.useFakeTimers()
-    const project = makeProject(null)
-    const signalPromise = new Promise<AbortSignal>((resolve) => {
-      project.bindScreenshotTaker((_name, signal) => {
-        if (signal == null) throw new Error('abort signal expected')
-        resolve(signal)
-        return new Promise((_, reject) => {
-          signal.addEventListener('abort', () => reject(signal.reason))
-        })
-      })
-    })
-
-    let settled = false
-    const exportPromise = project.export().then((result) => {
-      settled = true
-      return result
-    })
-
-    const signal = await signalPromise
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(2999)
-    expect(settled).toBe(false)
-
-    await vi.advanceTimersByTimeAsync(100)
-    expect(settled).toBe(true)
-
-    const { metadata } = await exportPromise
-    expect(signal.aborted).toBe(true)
-    expect(signal.reason).toBeInstanceOf(TimeoutException)
-    expect(metadata.thumbnail).toBeUndefined()
-    vi.useRealTimers()
+  it('exports the same snapshot synchronously without generating an AI description', () => {
+    const project = new GameProject()
+    const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('AI')
+    try {
+      project.stage.setCode('var player ai.Player')
+      const exported = project.export()
+      expect(project.export()).toBe(exported)
+      expect(exported.metadata.aiDescription).toBeNull()
+      expect(generate).not.toHaveBeenCalled()
+    } finally {
+      generate.mockRestore()
+      project.dispose()
+    }
   })
 
   it('should move sprites correctly', async () => {

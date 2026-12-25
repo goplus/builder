@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
 import { Visibility } from '@/apis/project'
-import type { IProject } from '@/models/project'
+import type { CloudEditorState } from '../EditorStateProvider.vue'
 import ReleaseDescriptionField, {
   useReleaseDescriptionField
 } from '@/components/project/common/ReleaseDescriptionField.vue'
@@ -9,15 +9,18 @@ import { UIButton, UIForm, UIFormDialog, useForm } from '@/components/ui'
 
 const props = defineProps<{
   visible: boolean
-  project: IProject
-  publish: (description: string) => Promise<void>
+  editor: CloudEditorState
 }>()
 const emit = defineEmits<{ resolved: []; cancelled: [] }>()
-const form = useForm({ releaseDescription: useReleaseDescriptionField(props.project.metadata.releaseCount === 0) })
+const form = useForm({
+  releaseDescription: useReleaseDescriptionField(props.editor.cloudProject.projectData.releaseCount === 0)
+})
 
 const submit = useMessageHandle(
   async () => {
-    await props.publish(form.value.releaseDescription)
+    const { editor } = props
+    await editor.flushSaving()
+    await editor.cloudProject.publish(form.value.releaseDescription, editor.editing.getSignal())
     emit('resolved')
   },
   { en: 'Failed to publish lesson', zh: '发布这节课失败' }
@@ -39,7 +42,7 @@ function cancel() {
     <UIForm :form="form" @submit="!submit.isLoading.value && submit.fn()">
       <p class="mb-5">
         {{
-          project.metadata.visibility === Visibility.Private
+          editor.cloudProject.projectData.visibility === Visibility.Private
             ? $t({
                 en: 'Publishing will make this lesson public. Learners will see the version you publish.',
                 zh: '发布后，这节课将公开。学员将看到本次发布的版本。'

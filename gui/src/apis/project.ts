@@ -89,6 +89,10 @@ export type ProjectData = {
   remixCount: number
 }
 
+export function getPublishedContent(project: ProjectData) {
+  return project.visibility === Visibility.Public ? project.latestRelease ?? null : null
+}
+
 export type AddProjectByRemixParams = Prettify<
   Pick<ProjectData, 'name' | 'visibility' | 'type'> &
     Partial<Pick<ProjectData, 'displayName'>> & {

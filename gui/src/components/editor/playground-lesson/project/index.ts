@@ -9,6 +9,7 @@ import type { GameProject } from '@/models/game/project'
 import type { PlaygroundLessonProjectConfig } from '@/models/playground-lesson/project'
 import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { History } from '@/components/editor/common/history'
+import type { Editing } from '@/components/editor/common/editing'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
 export type TutorialProjectType = PlaygroundLessonProjectConfig['project']['type']
@@ -18,6 +19,7 @@ export type ProjectEditorHostProps = {
   project: GameProject
   /** Navigation scoped to the embedded project editor. */
   router: IScopedRouter
+  editing: Editing
   /** Where the edits of the project are recorded, together with those of the rest of the lesson. */
   history: History
   /**

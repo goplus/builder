@@ -157,7 +157,8 @@ import { registerPlayer } from '@/utils/player-registry'
 import { addPrefetchLink } from '@/utils/dom'
 import type { Files } from '@/models/common/file'
 import { hashFiles } from '@/models/common/hash'
-import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
+import { ensureAIDescription } from '../ai-description'
+import type { GameProject } from '@/models/game/project'
 import { UIImg, UIDetailedLoading } from '@/components/ui'
 import { useSignedIn } from '@/stores/user'
 import { capture, Cancelled } from '@/utils/exception'
@@ -277,7 +278,7 @@ async function reloadIframe() {
 }
 
 async function prepareAIInteraction(project: GameProject, reporter: ProgressReporter, signal: AbortSignal) {
-  const description = isProjectUsingAIInteraction(project) ? await project.ensureAIDescription(false, signal) : null
+  const description = await ensureAIDescription(project, false, signal)
   reporter.report(1)
   return description
 }

@@ -3,35 +3,45 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { DefaultException, useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
 import { projectDisplayNameMaxLength } from '@/apis/project'
-import type { IProject } from '@/models/project'
 import { useSignedIn, useUser } from '@/stores/user'
-import { updateProjectMetadata } from '@/components/project/common/write'
 import { UIIcon, UITextInput } from '@/components/ui'
-import type { Editing } from '../editing'
+import { CloudEditing, EditingMode } from '../editing'
+import type { IEditorState } from '../EditorStateProvider.vue'
 
 const props = defineProps<{
-  project: IProject
-  projectEditing: Editing | null
+  editor: IEditorState
+  disabled?: boolean
 }>()
 
 const { isOnline } = useNetwork()
 
 const signedIn = useSignedIn()
+const owner = computed(() =>
+  props.editor.editing instanceof CloudEditing && props.editor.editing.project === props.editor.project
+    ? props.editor.editing.cloudProject?.projectData.owner
+    : null
+)
 const isOwnedByCurrentUser = computed(() => {
   const currentUsername = signedIn.username
-  const projectOwnerUsername = props.project.owner
+  const projectOwnerUsername = owner.value
   if (currentUsername == null || projectOwnerUsername == null) return false
   return currentUsername === projectOwnerUsername
 })
 
-const editable = computed(() => isOwnedByCurrentUser.value && props.projectEditing != null && isOnline.value)
-const { data: projectOwner } = useUser(() => props.project.owner ?? null)
+const editable = computed(
+  () =>
+    !props.disabled &&
+    props.editor.editing.mode === EditingMode.AutoSave &&
+    props.editor.editing.project === props.editor.project &&
+    isOnline.value
+)
+const { data: projectOwner } = useUser(() => owner.value ?? null)
 const ownerDisplayName = computed(() => {
   if (isOwnedByCurrentUser.value) return null // Don't display owner info if the project is owned by the current user
   return projectOwner.value?.displayName ?? null
 })
 
-const displayName = ref(props.project.metadata.displayName ?? '')
+const displayName = ref(props.editor.project.metadata.displayName)
 const editing = ref(false)
 const inputRef = ref<InstanceType<typeof UITextInput>>()
 
@@ -42,18 +52,18 @@ const inputRef = ref<InstanceType<typeof UITextInput>>()
  */
 function reset() {
   editing.value = false
-  displayName.value = props.project.metadata.displayName ?? ''
+  displayName.value = props.editor.project.metadata.displayName
 }
 
 // Keep displayName in sync with project.displayName when not editing
 watch(
-  () => props.project.metadata.displayName,
+  () => props.editor.project.metadata.displayName,
   (newName) => {
     if (!editing.value) displayName.value = newName ?? ''
   }
 )
 // Reset editing state if the project changed
-watch(() => props.project.metadata.id, reset)
+watch(() => props.editor.project, reset)
 // If it becomes non-editable while editing (e.g. goes offline), cancel the edit
 watch(editable, (editable) => !editable && reset())
 
@@ -70,7 +80,7 @@ async function handleEdit() {
 
 const handleSubmit = useMessageHandle(
   async () => {
-    const project = props.project
+    const project = props.editor.project
     const newName = displayName.value.trim()
     if (newName === '' || newName === project.metadata.displayName) {
       reset()
@@ -84,12 +94,10 @@ const handleSubmit = useMessageHandle(
     }
     try {
       editing.value = false // Optimistically update UI before the async operation
-      const { projectEditing } = props
-      if (projectEditing == null) throw new Error('Editor state expected')
-      await projectEditing.writeToCloud(async () => {
-        if (newName === project.metadata.displayName) return
-        projectEditing.applyWriteMetadata(await updateProjectMetadata(project, { displayName: newName }))
+      await props.editor.history.doAction({ name: { en: 'Change project title', zh: '修改项目标题' } }, () => {
+        project.setMetadata({ displayName: newName })
       })
+      await props.editor.flushSaving()
     } catch (e) {
       reset()
       throw e

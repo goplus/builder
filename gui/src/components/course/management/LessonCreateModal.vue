@@ -5,7 +5,8 @@ import { useMessageHandle } from '@/utils/exception'
 import type { CourseKind, Course } from '@/apis/course'
 import { Visibility, projectNameMaxLength, projectDisplayNameMaxLength } from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { saveFile, saveFiles } from '@/models/common/cloud'
+import { saveFile, saveFiles } from '@/models/common/cloud/file'
+import { writePortableProject } from '@/models/common/portable-layout'
 import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -74,9 +75,9 @@ async function buildStarterContent(kind: CourseKind) {
       project.dispose()
     }
   }
-  const project = await createDefaultProject('', '', [])
+  const project = await createDefaultProject([])
   try {
-    const { fileCollection } = await saveFiles(createStarterLessonFiles(project.exportFiles()))
+    const { fileCollection } = await saveFiles(createStarterLessonFiles(writePortableProject(project.export())))
     return fileCollection
   } finally {
     project.dispose()

@@ -204,9 +204,9 @@ describe('Editor bindings', () => {
     const first = get()
     await router.push('/explore')
     await vi.waitFor(() => expect(first.isDisposed).toBe(true))
-    expect(first.editing.isDisposed).toBe(true)
+    expect(first.editing.getSignal().aborted).toBe(true)
     await router.push('/editor/alice/' + name + '/stage/code')
-    await vi.waitFor(() => expect(get().project.name).toBe(name))
+    await vi.waitFor(() => expect(get().cloudProject?.projectData.name).toBe(name))
     const second = get()
     expect(second).not.toBe(first)
     expect(second.project.stage.code).toBe(name === 'A' ? original : edited)
@@ -232,7 +232,7 @@ describe('Editor bindings', () => {
     const editor = wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
     const doc = editor.getTextDocument(getTextDocumentId('main.spx'))!
     const state = get()
-    const unlock = await state.project.mutex.lock()
+    const unlock = await state.editing.mutex.lock()
     try {
       await button()!.trigger('click')
       doc.setValue(edited)
@@ -240,7 +240,7 @@ describe('Editor bindings', () => {
     } finally {
       unlock()
     }
-    await state.project.mutex.runExclusive(() => {})
+    await state.editing.mutex.runExclusive(() => {})
     expect(state.history.getUndoAction()).toBeNull()
     expect(state.project.stage.code).toBe(edited)
   })
@@ -270,7 +270,7 @@ describe('switching while work is in flight', () => {
     vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
     const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
     const get = () => wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(get().project.name).toBe('A'), { timeout: 4000 })
+    await vi.waitFor(() => expect(get().cloudProject?.projectData.name).toBe('A'), { timeout: 4000 })
     await fillFeedbackForm(wrapper)
     const first = get()
     await router.push(path)

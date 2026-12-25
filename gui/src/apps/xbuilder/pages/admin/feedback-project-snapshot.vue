@@ -12,7 +12,6 @@ import * as feedbackAdminApis from '@/apis/admin/feedback'
 import { GameProject } from '@/models/game/project'
 import { useConfirmDialogWithResult } from '@/components/ui'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
-import { noLocalCache } from '@/components/editor/common/editing'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -30,7 +29,7 @@ const { t } = useI18n()
 const confirm = useConfirmDialogWithResult()
 usePrefetchMonaco()
 
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 
 usePageTitle({ en: 'Project snapshot', zh: '项目快照' })
 

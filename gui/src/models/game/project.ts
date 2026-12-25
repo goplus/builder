@@ -3,21 +3,14 @@
  * @desc Object-model definition for Project
  */
 
-import { computed, reactive, watch, type ComputedRef, toRaw, toValue, effectScope } from 'vue'
+import { computed, reactive, type ComputedRef, toValue } from 'vue'
 
 import { join } from '@/utils/path'
-import { debounce } from 'lodash'
-import { Disposable, getCleanupSignal, withTimeout } from '@/utils/disposable'
-import Mutex from '@/utils/mutex'
-import { Cancelled, capture } from '@/utils/exception'
-import { getSpxProjectKnowledge } from '@/utils/spx'
-import { getStringLengthInCodePoints, unicodeSafeSlice } from '@/utils/utils'
-import { ProjectType, Visibility, type ProjectExtraSettings } from '@/apis/project'
-import { generateProjectDescription } from '@/apis/aigc'
-import { toConfig, type Files, fromConfig, File, toText, getImageSize } from '../common/file'
+import { Disposable } from '@/utils/disposable'
+import { ProjectType, type ProjectExtraSettings } from '@/apis/project'
+import { toConfig, type Files, fromConfig, File, getImageSize } from '../common/file'
 import { assign } from '../common'
 import { ensureValidSpriteName, ensureValidSoundName } from './common/asset-name'
-import { hashFiles } from '../common/hash'
 import { defaultMapSize, Stage, type RawStageConfig } from './stage'
 import { DumbTilemap as Tilemap } from './tilemap'
 import { Sprite } from './sprite'
@@ -25,28 +18,11 @@ import { SpriteGen } from './gen/sprite-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
 import type { RawWidgetConfig } from './widget'
-import type { Metadata, IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
-
-/**
- * A Project loaded from cloud.
- * TODO: better organization & type derivation
- */
-export type CloudProject = GameProject & Metadata
+import { serializeProject, type IProject, type ProjectMetadata, type ProjectSerialized } from '@/models/project'
 
 const projectConfigFileName = 'index.json'
 const assetsDir = 'assets'
 export const projectConfigFilePath = join(assetsDir, projectConfigFileName)
-
-const aiDescriptionMaxContentLength = 150_000 // Keep in sync with maxContentLength in spx-backend/internal/controller/aidescription.go
-const aiDescriptionTruncationNotice = '\n[TRUNCATED]\n'
-const aiDescriptionTruncationNoticeLength = getStringLengthInCodePoints(aiDescriptionTruncationNotice)
-const mainFileMaxLength = 60_000
-const spriteFileMaxLength = 20_000
-const projectConfigMaxLength = 15_000
-const spriteConfigMaxLength = 5_000
-
-// The maximum time to wait for screenshot taking before giving up, in milliseconds
-const screenshotTimeout = 3000
 
 type RawRunConfig = {
   width?: number
@@ -91,13 +67,6 @@ export type RawProjectConfig = RawStageConfig &
     fontPreferences?: string[]
   }
 
-export type ScreenshotTaker = (
-  /** File name without extention */
-  name: string,
-  /** Signal for aborting the operation */
-  signal?: AbortSignal
-) => Promise<File>
-
 export type ViewportSize = {
   width: number
   height: number
@@ -108,28 +77,19 @@ const maxAudioAttenuationViewportScale = 1.6 // The maximum scaling factor for t
 const disabledAudioAttenuationFlag = 0
 
 export class GameProject extends Disposable implements IProject {
-  id?: string
-  createdAt?: string
-  updatedAt?: string
-  owner?: string
-  remixedFrom?: string | null
-  name?: string
   readonly type = ProjectType.Game
   displayName = ''
-  revision = 0
-  visibility?: Visibility
-  description?: string
-  instructions?: string
+  description = ''
+  instructions = ''
   /**
    * Thumbnail image file.
    * It may not be synced with game content when project is under editing. See details in https://github.com/goplus/builder/issues/1807 .
    */
-  thumbnail?: File | null
-  extraSettings?: ProjectExtraSettings
-  viewCount?: number
-  likeCount?: number
-  releaseCount?: number
-  remixCount?: number
+  thumbnail: File | null = null
+  extraSettings: ProjectExtraSettings = {}
+  /** Generated summary and the hash of the game files it describes. */
+  aiDescription: string | null
+  aiDescriptionHash: string | null
   maxFPS?: number
   private customKey: string | null = null
 
@@ -147,10 +107,9 @@ export class GameProject extends Disposable implements IProject {
 
   /**
    * Identifies the project to features that keep data for it, such as the `runstate` entries of its runs.
-   * It is `project:<id>` unless set with `setKey`, and null when neither gives one.
    */
   get key() {
-    return this.customKey ?? (this.id ? `project:${this.id}` : null)
+    return this.customKey
   }
 
   setKey(key: string | null) {
@@ -158,7 +117,7 @@ export class GameProject extends Disposable implements IProject {
   }
 
   setThumbnail(thumbnail: File | null) {
-    this.thumbnail = thumbnail
+    this.setMetadata({ thumbnail })
   }
 
   setFontPreferences(fontPreferences: string[]) {
@@ -169,9 +128,6 @@ export class GameProject extends Disposable implements IProject {
     if (this.fonts.some((item) => item.name === font.name)) throw new Error(`font ${font.name} already exists`)
     this.fonts.push(font)
   }
-
-  private aiDescription: string | null
-  private aiDescriptionHash: string | null
 
   removeSprite(id: string) {
     const idx = this.sprites.findIndex((s) => s.id === id)
@@ -378,10 +334,6 @@ export class GameProject extends Disposable implements IProject {
     this.displayName = displayName
   }
 
-  setVisibility(visibility: Visibility) {
-    this.visibility = visibility
-  }
-
   setDescription(description: string) {
     this.description = description
   }
@@ -390,63 +342,11 @@ export class GameProject extends Disposable implements IProject {
     this.instructions = instructions
   }
 
-  /**
-   * Mutex for transaction operations on the project.
-   * Use this to ensure transactional operations atomicity.
-   */
-  readonly mutex: Mutex
+  readonly export: () => ProjectSerialized
 
-  // In project editor, we use `bindScreenshotTaker` to register a screenshot taker and
-  // update thumbnail automatically. That way, the thumbnail will always reflect the latest changes
-  // made to the project (game) content. While there're issues with the current flow,
-  // see details in https://github.com/goplus/builder/issues/1807 . TODO: improve the flow.
-
-  private screenshotTaker: ScreenshotTaker | null = null
-
-  private updateThumbnail = debounce(async (signal?: AbortSignal) => {
-    try {
-      const reactiveThis = reactive(this) as this
-      const screenshotTaker = reactiveThis.screenshotTaker
-      if (screenshotTaker == null) return
-      reactiveThis.thumbnail = await withTimeout(screenshotTimeout, (s) => screenshotTaker('thumbnail', s), signal)
-    } catch (e) {
-      capture(e, 'failed to update thumbnail')
-    }
-  }, 300)
-
-  bindScreenshotTaker(st: ScreenshotTaker) {
-    if (this.screenshotTaker != null) throw new Error('screenshotTaker already bound')
-    const disposable = new Disposable()
-
-    this.screenshotTaker = st
-    disposable.addDisposer(() => (this.screenshotTaker = null))
-
-    // Use detached scope to prevent vue component setup from capturing watch-effects below, which are expected to be handled by `bindScreenshotTaker` itself.
-    // If not, error `TypeError: Cannot read properties of undefined (reading 'stop')` will be thrown when component unmounted.
-    // TODO: we may extract this pattern as a method of class `Disposable`, e.g. `runWithDetachedEffectScope`, to simplify the usage.
-    const scope = effectScope(true)
-    scope.run(() =>
-      watch(
-        () => this.exportGameFiles(),
-        (_, __, onCleanup) => this.updateThumbnail(getCleanupSignal(onCleanup)),
-        { immediate: true }
-      )
-    )
-    disposable.addDisposer(() => scope.stop())
-
-    this.addDisposable(disposable)
-    return () => disposable.dispose()
-  }
-
-  constructor(owner?: string, name?: string, mutex = new Mutex()) {
+  constructor() {
     super()
-    this.mutex = mutex
     const reactiveThis = reactive(this) as this
-    this.owner = owner
-    this.name = name
-    if (name != null) {
-      this.displayName = name
-    }
     this.zorder = []
     this.fonts = []
     this.fontPreferences = ['default']
@@ -469,46 +369,30 @@ export class GameProject extends Disposable implements IProject {
     this.aiDescriptionHash = null
     this.exportGameFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(false))
     this.exportFilesComputed = computed(() => reactiveThis.exportFilesWithoutMemo(true))
+    const snapshot = computed(() => serializeProject(reactiveThis))
+    this.export = () => snapshot.value
     return reactiveThis
   }
 
-  private checkType(type: PartialMetadata['type']) {
+  private checkType(type: ProjectType | undefined) {
     if (type != null && type !== this.type) {
       throw new Error(`Expected ${this.type} project, received ${type}`)
     }
   }
 
-  setMetadata({ type, ...metadata }: PartialMetadata) {
+  setMetadata({ type, ...metadata }: Partial<ProjectMetadata>) {
     this.checkType(type)
     assign<GameProject>(this, metadata)
   }
 
-  get metadata(): Readonly<PartialMetadata> {
+  get metadata(): Readonly<ProjectMetadata> {
     return {
-      ...this.exportMetadata(),
-      remixedFrom: this.remixedFrom,
-      viewCount: this.viewCount,
-      likeCount: this.likeCount,
-      releaseCount: this.releaseCount,
-      remixCount: this.remixCount
-    }
-  }
-
-  private exportMetadata(): PartialMetadata {
-    return {
-      id: this.id,
-      createdAt: this.createdAt,
-      updatedAt: this.updatedAt,
-      owner: this.owner,
-      name: this.name,
       type: this.type,
       displayName: this.displayName,
-      revision: this.revision,
-      visibility: this.visibility,
       description: this.description,
       instructions: this.instructions,
       thumbnail: this.thumbnail,
-      extraSettings: toRaw(this.extraSettings),
+      extraSettings: this.extraSettings,
       aiDescription: this.aiDescription,
       aiDescriptionHash: this.aiDescriptionHash
     }
@@ -672,171 +556,6 @@ export class GameProject extends Disposable implements IProject {
     this.checkType(metadata.type)
     await this.loadFiles(files)
     this.setMetadata(metadata)
-  }
-
-  /** Export metadata & project files */
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(async () => {
-      this.getSignal().throwIfAborted()
-      // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
-      // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
-      // For more details, see https://github.com/goplus/builder/issues/1807 .
-      await this.updateThumbnail.flush()
-      if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
-      return { metadata: this.exportMetadata(), files: this.exportFiles() }
-    })
-  }
-
-  /** Ensure AI description is available */
-  async ensureAIDescription(checkForUpdate = false, signal?: AbortSignal) {
-    if (this.aiDescription != null && !checkForUpdate) return this.aiDescription
-
-    const files = this.exportGameFiles()
-    const currentHash = await hashFiles(files, signal)
-
-    // Generate or update if necessary
-    if (this.aiDescription == null || this.aiDescriptionHash !== currentHash) {
-      try {
-        const content = await this.serializeForAI()
-        const spxKnowledge = getSpxProjectKnowledge()
-        this.aiDescription = await generateProjectDescription(content, spxKnowledge, signal)
-        this.aiDescriptionHash = currentHash
-      } catch (e) {
-        if (e instanceof Cancelled) throw e
-        throw new Error(`failed to generate AI description: ${e instanceof Error ? e.message : String(e)}`)
-      }
-    }
-
-    return this.aiDescription
-  }
-
-  /** Serialize for AI use */
-  private async serializeForAI() {
-    const files = this.exportGameFiles()
-    let remaining = aiDescriptionMaxContentLength
-    let result = ''
-    const skippedSections: string[] = []
-
-    const appendKnownLength = (value: string, valueLength: number) => {
-      if (remaining <= 0) return false
-      if (valueLength === 0) return true
-      const toWrite = Math.min(valueLength, remaining)
-      result += unicodeSafeSlice(value, 0, toWrite)
-      remaining -= toWrite
-      return toWrite === valueLength
-    }
-    const append = (value: string) => appendKnownLength(value, getStringLengthInCodePoints(value))
-    const appendLine = (line: string) => append(`${line}\n`)
-    const appendBlankLine = () => append('\n')
-
-    const appendBody = (body: string) => {
-      const bodyLength = getStringLengthInCodePoints(body)
-      if (bodyLength === 0) return true
-      if (bodyLength <= remaining) {
-        return appendKnownLength(body, bodyLength)
-      }
-      if (remaining < aiDescriptionTruncationNoticeLength) {
-        return false
-      }
-      const allowedLength = remaining - aiDescriptionTruncationNoticeLength
-      if (allowedLength > 0) {
-        appendKnownLength(unicodeSafeSlice(body, 0, allowedLength), allowedLength)
-      }
-      appendKnownLength(aiDescriptionTruncationNotice, aiDescriptionTruncationNoticeLength)
-      return false
-    }
-
-    const appendSection = async (title: string, file: File, maxBodyLength?: number) => {
-      if (remaining <= 0) {
-        skippedSections.push(title)
-        return
-      }
-
-      const header = `=== ${title} ===`
-      const headerLine = `${header}\n`
-      const headerLength = getStringLengthInCodePoints(headerLine)
-      if (remaining <= headerLength) {
-        skippedSections.push(title)
-        return
-      }
-
-      const body = await toText(file)
-      const bodyLength = getStringLengthInCodePoints(body)
-      let sectionBudget = remaining - headerLength
-      if (maxBodyLength != null) sectionBudget = Math.min(sectionBudget, maxBodyLength)
-      if (sectionBudget <= 0) {
-        skippedSections.push(title)
-        return
-      }
-      let bodyToAppend = body
-      let bodyToAppendLength = bodyLength
-      if (bodyLength > sectionBudget) {
-        const sliceLength = sectionBudget - aiDescriptionTruncationNoticeLength
-        if (sliceLength <= 0) {
-          skippedSections.push(title)
-          return
-        }
-        bodyToAppend = unicodeSafeSlice(body, 0, sliceLength) + aiDescriptionTruncationNotice
-        bodyToAppendLength = sliceLength + aiDescriptionTruncationNoticeLength
-      }
-
-      appendKnownLength(headerLine, headerLength)
-      appendKnownLength(bodyToAppend, bodyToAppendLength)
-      if (remaining > 0) appendBlankLine()
-    }
-
-    const metadataLines: string[] = []
-    if (this.name != null && this.name !== '') {
-      metadataLines.push(`Game: ${this.name}`)
-    }
-    if (this.description != null && this.description !== '') {
-      metadataLines.push(`Description: ${this.description}`)
-    }
-    if (this.instructions != null && this.instructions !== '') {
-      metadataLines.push(`Instructions: ${this.instructions}`)
-    }
-    if (metadataLines.length > 0) {
-      appendBody(`${metadataLines.join('\n')}\n`)
-      if (remaining > 0) appendBlankLine()
-    }
-
-    const mainSpxFile = files['main.spx']
-    if (mainSpxFile != null) {
-      await appendSection('File: main.spx', mainSpxFile, mainFileMaxLength)
-    }
-
-    for (const sprite of this.sprites) {
-      const spriteFile = files[`${sprite.name}.spx`]
-      if (spriteFile != null) {
-        await appendSection(`File: ${sprite.name}.spx`, spriteFile, spriteFileMaxLength)
-      }
-    }
-
-    const projectConfig = files[projectConfigFilePath]
-    if (projectConfig != null) {
-      await appendSection('Project Config (assets/index.json)', projectConfig, projectConfigMaxLength)
-    }
-
-    for (const sprite of this.sprites) {
-      const spriteConfigPath = join('assets', 'sprites', sprite.name, 'index.json')
-      const spriteConfig = files[spriteConfigPath]
-      if (spriteConfig != null) {
-        await appendSection(`Sprite Config: ${spriteConfigPath}`, spriteConfig, spriteConfigMaxLength)
-      }
-    }
-
-    if (skippedSections.length > 0 && remaining > 0) {
-      const header = '=== Skipped Sections ==='
-      if (remaining > getStringLengthInCodePoints(`${header}\n`)) {
-        appendLine(header)
-        for (const name of skippedSections) {
-          if (remaining <= 0) break
-          appendLine(name)
-        }
-      }
-    }
-
-    return result
   }
 
   /**

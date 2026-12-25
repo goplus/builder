@@ -3,7 +3,7 @@ import { computed } from 'vue'
 
 import type { Course } from '@/apis/course'
 import { getCoursePageRoute } from '@/apps/xbuilder/router'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIImg } from '@/components/ui'
 import { courseCardHeight } from '@/components/course/card-layout'

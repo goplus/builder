@@ -1,3 +1,5 @@
+import type { CloudProject } from '@/models/common/cloud/storage'
+import { mockCloudProject } from '@/models/common/cloud/test'
 import { computed, defineComponent, nextTick, ref, watch, type PropType, type WatchSource } from 'vue'
 import { afterEach, beforeEach, describe, expect, vi, it } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -22,36 +24,13 @@ import * as editing from '../common/editing'
 import { History } from '../common/history'
 import { EditMode, GameEditorState, type Selected } from './editor-state'
 
-function makeCloudHelpers(): editing.CloudHelpers {
-  return {
-    load: vi.fn().mockResolvedValue({ metadata: { owner: 'test-owner', name: 'test-project' }, files: {} }),
-    save: vi.fn().mockResolvedValue({
-      metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-      files: {}
-    })
-  }
-}
-
-function makeLocalCache(): editing.ILocalCache {
-  return {
-    load: vi.fn().mockResolvedValue(undefined),
-    save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined)
-  }
-}
-
 function makeEmptyProject(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
 function makeProjectWithResources(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
 
   // Add sounds
   const sound1 = new Sound('sound1', mockFile())
@@ -103,7 +82,6 @@ function makeProjectWithResources(): GameProject {
   sprite2.addCostume(new Costume('costume4', mockFile()))
   project.addSprite(sprite2)
 
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
@@ -119,15 +97,21 @@ function makeEditorState(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
-  cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
-  localCache: editing.ILocalCache = makeLocalCache()
-): GameEditorState {
-  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
-    confirmOpenTargetWithAnotherInCache: vi.fn(),
-    confirmDiscardStaleCache: vi.fn(),
-    openProject: vi.fn()
-  })
-  const state = new GameEditorState(project, projectEditing, new History(project))
+  cloudProject?: CloudProject
+): GameEditorState<editing.CloudEditing> {
+  const signedIn = makeSignedInMock(userQuery)
+  const projectEditing = new editing.CloudEditing(
+    project,
+    isOnline,
+    signedIn,
+    {
+      confirmDiscardOtherBackup: vi.fn(),
+      confirmDiscardStaleBackup: vi.fn(),
+      openProject: vi.fn()
+    },
+    cloudProject
+  )
+  const state = new GameEditorState(project, projectEditing, new History(project, projectEditing.mutex), signedIn)
   state.addDisposable(projectEditing)
   return state
 }
@@ -789,7 +773,6 @@ describe('GameEditorState', () => {
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
         const loaded = new GameProject()
-        loaded.bindScreenshotTaker(async () => mockFile())
         let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
@@ -800,16 +783,13 @@ describe('GameEditorState', () => {
           source.dispose()
 
           injectTaskNotFound(aigcMock)
-          const cloudHelpers: editing.CloudHelpers = {
-            load: vi.fn().mockResolvedValue({
-              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-              files: persistedFiles
-            }),
-            save: vi.fn()
-          }
-          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
-          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await editor.editing.loadProject(cloudData, {
+          const cloudProject = mockCloudProject({ owner: 'test-owner', name: 'test-project' })
+          vi.spyOn(cloudProject, 'getProject').mockResolvedValue({
+            metadata: source.export().metadata,
+            files: persistedFiles
+          })
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudProject)
+          await editor.editing.loadProject({
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })

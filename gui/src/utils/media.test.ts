@@ -2,7 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, shallowRef, type EffectScope } from 'vue'
 import { File } from '@/models/common/file'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import * as exceptions from './exception'
 import { useFileMediaUrl } from './media'
 
@@ -26,7 +26,7 @@ describe('useFileMediaUrl', () => {
     let resolveOld!: (url: string) => void
     let resolveNew!: (url: string) => void
     const resolver = vi
-      .spyOn(cloudHelpers, 'getFileWebUrl')
+      .spyOn(cloudFileHelpers, 'getFileWebUrl')
       .mockImplementationOnce(() => new Promise((done) => (resolveOld = done)))
       .mockImplementationOnce(() => new Promise((done) => (resolveNew = done)))
     const media = setup(new File('old.mp4', async () => new ArrayBuffer(0)))
@@ -46,7 +46,7 @@ describe('useFileMediaUrl', () => {
   it.each(['https://example.com/lesson.mp4', 'data:video/mp4;base64,dmlkZW8='])(
     'uses WebUrl %s without reading the file bytes',
     async (webUrl) => {
-      vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue(webUrl)
+      vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockResolvedValue(webUrl)
       const loader = vi.fn(async () => new ArrayBuffer(0))
       const media = setup(new File('lesson.mp4', loader))
       await flushPromises()
@@ -57,7 +57,7 @@ describe('useFileMediaUrl', () => {
   )
 
   it('acquires and releases an object URL for a file without a WebUrl', async () => {
-    vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue(null)
+    vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockResolvedValue(null)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:lesson')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     const media = setup(new File('lesson.mp4', async () => new TextEncoder().encode('video').buffer))
@@ -69,7 +69,7 @@ describe('useFileMediaUrl', () => {
   })
 
   it('clears the URL and loading state when no file is selected', async () => {
-    vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
+    vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
     const media = setup(new File('lesson.mp4', async () => new ArrayBuffer(0)))
     await flushPromises()
     media.source.value = null
@@ -80,7 +80,7 @@ describe('useFileMediaUrl', () => {
 
   it('reports an acquisition failure and finishes URL loading', async () => {
     const error = new Error('offline')
-    vi.spyOn(cloudHelpers, 'getFileWebUrl').mockRejectedValue(error)
+    vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockRejectedValue(error)
     const capture = vi.spyOn(exceptions, 'capture').mockImplementation(() => {})
     const media = setup(new File('lesson.mp4', async () => new ArrayBuffer(0)))
     await flushPromises()

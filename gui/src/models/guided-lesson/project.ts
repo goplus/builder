@@ -1,10 +1,15 @@
-import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
+import { computed, reactive, toValue, type ComputedRef } from 'vue'
 import { z } from 'zod'
 import { Disposable } from '@/utils/disposable'
-import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '../common/file'
-import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
+import {
+  projectMetadata,
+  serializeProject,
+  type IProject,
+  type ProjectMetadata,
+  type ProjectSerialized
+} from '../project'
 
 const configFilePath = 'index.json'
 const promptFilePath = 'prompt.md'
@@ -18,26 +23,15 @@ type RawGuidedLessonConfig = z.infer<typeof rawGuidedLessonConfigSchema>
 /** A lesson in which Copilot guides the learner from an author-selected starting page. */
 export class GuidedLessonProject extends Disposable implements IProject {
   readonly type = ProjectType.GuidedLesson
-  readonly mutex = new Mutex()
+  readonly export: () => ProjectSerialized
 
-  readonly metadata: PartialMetadata = {}
-  get owner() {
-    return this.metadata.owner
-  }
+  readonly metadata = projectMetadata(this.type)
 
-  get name() {
-    return this.metadata.name
-  }
-
-  get revision() {
-    return this.metadata.revision
-  }
-
-  private checkType(type: PartialMetadata['type']) {
+  private checkType(type: ProjectType | undefined) {
     if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
   }
 
-  setMetadata(metadata: PartialMetadata) {
+  setMetadata(metadata: Partial<ProjectMetadata>) {
     this.checkType(metadata.type)
     Object.assign(this.metadata, metadata)
   }
@@ -58,6 +52,8 @@ export class GuidedLessonProject extends Disposable implements IProject {
     super()
     const project = reactive(this) as this
     this.exportFilesComputed = computed(() => project.exportFilesWithoutMemo())
+    const snapshot = computed(() => serializeProject(project))
+    this.export = () => snapshot.value
     return project
   }
 
@@ -90,12 +86,5 @@ export class GuidedLessonProject extends Disposable implements IProject {
   private exportFilesComputed: ComputedRef<Files>
   exportFiles() {
     return toValue(this.exportFilesComputed)
-  }
-
-  export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(() => {
-      signal?.throwIfAborted()
-      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
-    })
   }
 }

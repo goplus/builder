@@ -6,7 +6,8 @@ import { Sound } from '../game/sound'
 import { Costume } from '../game/costume'
 import { fromText, toText } from './file'
 import { GameProject } from '../game/project'
-import { ProjectExtraSettingsSource, ProjectType, Visibility } from '@/apis/project'
+import { ProjectExtraSettingsSource, ProjectType } from '@/apis/project'
+import { projectMetadata } from '../project'
 import { load, save } from './xbp'
 import { unzip, zip } from '@/utils/zip'
 
@@ -19,8 +20,9 @@ function mockFile(name = 'mocked', type = 'text/plain') {
   return fromText(name, Math.random() + '', { type })
 }
 
-function makeProject(name?: string, screenshotTaker = async () => mockFile()) {
-  const project = new GameProject(undefined, name)
+function makeProject(name?: string) {
+  const project = new GameProject()
+  if (name) project.setDisplayName(name)
   const sound = new Sound('sound', mockFile())
   project.addSound(sound)
 
@@ -31,7 +33,6 @@ function makeProject(name?: string, screenshotTaker = async () => mockFile()) {
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
-  project.bindScreenshotTaker(screenshotTaker)
   return project
 }
 
@@ -55,13 +56,13 @@ describe('save', () => {
     [ProjectType.GuidedLesson, 'guided-lesson'],
     [ProjectType.PlaygroundLesson, 'playground-lesson']
   ] as const)('round-trips the %s project type', async (type, expected) => {
-    const file = await save({ type }, {})
+    const file = await save(projectMetadata(type), {})
     expect((await load(file)).metadata.type).toBe(expected)
   })
 
   it('should get xbp file correctly', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     expect(projectFile.name).toBe('test.xbp')
   })
@@ -70,12 +71,12 @@ describe('save', () => {
 describe('save & load', () => {
   it('should save & load project correctly', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject(undefined, 'test2')
+    const project2 = new GameProject()
     await project2.load(loaded)
-    expect(project2.name).toBe('test2')
+    expect(project2).not.toHaveProperty('name')
     expect(project2.sprites.length).toBe(1)
     expect(project2.sounds.length).toBe(1)
   })
@@ -85,20 +86,20 @@ describe('save & load', () => {
     project.setDisplayName('Test Project')
     project.setDescription('test description')
     project.setInstructions('test instructions')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject(undefined, 'test2')
+    const project2 = new GameProject()
     await project2.load(loaded)
-    expect(project2.name).toBe('test2')
+    expect(project2).not.toHaveProperty('name')
     expect(project2.type).toBe(ProjectType.Game)
     expect(project2.displayName).toBe('Test Project')
     expect(project2.description).toBe('test description')
     expect(project2.instructions).toBe('test instructions')
   })
 
-  it('imports portable metadata without replacing the destination identity', async () => {
-    const file = await save({ type: ProjectType.Game, displayName: 'Imported' }, {})
+  it('ignores cloud fields injected into portable metadata', async () => {
+    const file = await save(projectMetadata(ProjectType.Game, { displayName: 'Imported' }), {})
     const archive = await rewriteBuilderMetadata(file, (metadata) => ({
       ...metadata,
       owner: 'someone-else',
@@ -108,26 +109,20 @@ describe('save & load', () => {
       visibility: 'public',
       releaseCount: 10
     }))
-    const project = new GameProject('alice', 'destination')
+    const project = new GameProject()
     project.setMetadata({
-      id: 'destination-id',
-      revision: 2,
-      visibility: Visibility.Private,
-      releaseCount: 1,
       description: 'Old description',
       instructions: 'Old instructions',
       extraSettings: { source: ProjectExtraSettingsSource.Manual },
       thumbnail: mockFile('old-cover.png', 'image/png')
     })
     try {
-      await project.load(await load(archive))
+      const serialized = await load(archive)
+      for (const key of ['owner', 'name', 'id', 'revision', 'visibility', 'releaseCount']) {
+        expect(serialized.metadata).not.toHaveProperty(key)
+      }
+      await project.load(serialized)
       expect(project.metadata).toMatchObject({
-        owner: 'alice',
-        name: 'destination',
-        id: 'destination-id',
-        revision: 2,
-        visibility: Visibility.Private,
-        releaseCount: 1,
         displayName: 'Imported',
         description: '',
         instructions: '',
@@ -142,7 +137,7 @@ describe('save & load', () => {
 
   it('should default missing metadata type to game when loading', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const legacyProjectFile = await rewriteBuilderMetadata(projectFile, (builderMetadata) => {
       const { type: _type, ...rest } = builderMetadata
@@ -150,7 +145,7 @@ describe('save & load', () => {
     })
 
     const loaded = await load(legacyProjectFile)
-    const project2 = new GameProject(undefined, 'test2')
+    const project2 = new GameProject()
     await project2.load(loaded)
 
     expect(project2.type).toBe(ProjectType.Game)
@@ -158,7 +153,7 @@ describe('save & load', () => {
 
   it('should reject unsupported metadata type when loading', async () => {
     const project = makeProject('test')
-    const { metadata, files } = await project.export()
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const invalidProjectFile = await rewriteBuilderMetadata(projectFile, (builderMetadata) => ({
       ...builderMetadata,
@@ -176,12 +171,12 @@ describe('save & load', () => {
 
   it('should save & load project with thumbnail correctly', async () => {
     const thumbnail = mockFile('thumbnail', 'image/jpeg')
-    const project = makeProject('test', async () => thumbnail)
-    await project['updateThumbnail']()
-    const { metadata, files } = await project.export()
+    const project = makeProject('test')
+    project.setThumbnail(thumbnail)
+    const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject(undefined, 'test2')
+    const project2 = new GameProject()
     await project2.load(loaded)
 
     expect(await toText(project2.thumbnail!)).toBe(await toText(thumbnail))

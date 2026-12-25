@@ -28,7 +28,7 @@ const saveProjectAs = useSaveProjectAs()
 const handleSaveAs = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    const snapshot = await state.project.export(state.project.getSignal())
+    const snapshot = await state.export()
     const name = await saveProjectAs(
       snapshot,
       t({

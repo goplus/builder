@@ -7,6 +7,7 @@ import { Cancelled } from '@/utils/exception'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UITextInput } from '@/components/ui'
+import Mutex from '@/utils/mutex'
 import { History } from '@/components/editor/common/history'
 import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 
@@ -53,19 +54,16 @@ const ButtonStub = defineComponent({
 async function mountDoc() {
   const project = new PlaygroundLessonProject()
   await project.load({
-    metadata: {
-      id: '2338',
-      owner: 'alice',
-      displayName: 'Move Lita',
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-02T00:00:00Z'
-    },
+    metadata: { ...project.export().metadata, displayName: 'Move Lita' },
     files: makeFiles()
   })
-  const history = new History(project)
+  const mutex = new Mutex()
+  const history = new History(project, mutex)
   const shown = ref(true)
   // Rendered by a parent, as in the editor, which also lets a test take it away.
-  const Page = defineComponent(() => () => (shown.value ? h(LessonProjectConfigDoc, { project, history }) : null))
+  const Page = defineComponent(
+    () => () => (shown.value ? h(LessonProjectConfigDoc, { project, history, mutex }) : null)
+  )
   const wrapper = mount(Page, {
     global: {
       plugins: [createI18n({ lang: 'en' })],
@@ -136,15 +134,17 @@ describe('LessonProjectConfigDoc', () => {
   })
 
   it('locks the settings from reading the working copy until generation finishes', async () => {
-    const { project, inputs, generate } = await mountDoc()
-    const unlock = await project.mutex.lock()
+    const { history, inputs, generate } = await mountDoc()
+    const lock = pending<void>()
+    const edit = history.doAction({ name: { en: 'Edit', zh: '编辑' } }, () => lock.promise)
     const answer = pending<string>()
     generateTextResponse.mockReturnValue(answer.promise)
 
     await generate()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
 
-    unlock()
+    lock.resolve()
+    await edit
     await flushPromises()
     expect(generateTextResponse).toHaveBeenCalledOnce()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])

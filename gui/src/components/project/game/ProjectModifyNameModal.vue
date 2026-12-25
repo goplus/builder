@@ -10,15 +10,12 @@ import {
   type FormValidationResult
 } from '@/components/ui'
 import { isProjectNameTaken, projectNameMaxLength } from '@/apis/project'
-import type { GameProject } from '@/models/game/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { Editing } from '@/components/editor/common/editing'
-import { updateProjectMetadata, writeProject } from '../common/write'
+import type { CloudProject } from '@/models/common/cloud/storage'
 
 const props = defineProps<{
-  project: GameProject
-  editing?: Pick<Editing, 'applyWriteMetadata' | 'flushSaving' | 'writeToCloud'>
+  cloudProject: CloudProject
   visible: boolean
 }>()
 
@@ -28,7 +25,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const currentName = computed(() => props.project.name ?? '')
+const currentName = computed(() => props.cloudProject.projectData.name)
 
 const form = useForm({
   name: [currentName.value, validateName]
@@ -41,13 +38,7 @@ function handleCancel() {
 const handleSubmit = useMessageHandle(
   async () => {
     const nextName = form.value.name.trim()
-    if (nextName !== currentName.value) {
-      const { project, editing } = props
-      await editing?.flushSaving()
-      await writeProject(project, editing, async (applyWriteMetadata) => {
-        applyWriteMetadata(await updateProjectMetadata(project, { name: nextName }))
-      })
-    }
+    if (nextName !== currentName.value) await props.cloudProject.rename(nextName)
     emit('resolved')
   },
   { en: 'Failed to update project name', zh: '更新项目名失败' }
@@ -72,8 +63,7 @@ async function validateName(name: string): Promise<FormValidationResult> {
 
   if (name.toLowerCase() === currentName.value.toLowerCase()) return
 
-  const owner = props.project.owner
-  if (owner == null) throw new Error('Project owner is not loaded')
+  const owner = props.cloudProject.projectData.owner
   if (await isProjectNameTaken(owner, name))
     return t({
       en: `Project ${name} already exists.`,

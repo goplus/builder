@@ -7,6 +7,7 @@ import { useI18n } from '@/utils/i18n'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
+import type Mutex from '@/utils/mutex'
 import type { Action, History } from '@/components/editor/common/history'
 import { buildLessonCopilotContextPrompt } from './copilot/lesson-context'
 
@@ -15,6 +16,7 @@ const props = defineProps<{
   project: PlaygroundLessonProject
   /** The lesson's own history, which records every change made here. */
   history: History
+  mutex: Mutex
 }>()
 
 // Typing in one field is recorded as one step, as long as nothing else is done in between.
@@ -32,8 +34,8 @@ const m = useMessage()
 const copilot = useCopilot()
 
 async function generateCopilotContext(signal: AbortSignal) {
-  const { metadata, files } = await props.project.export(signal)
-  const prompt = await buildLessonCopilotContextPrompt(metadata.displayName || metadata.name || '', files, signal)
+  const { metadata, files } = await props.mutex.runExclusive(() => props.project.export())
+  const prompt = await buildLessonCopilotContextPrompt(metadata.displayName || '', files, signal)
   const result = await withTimeout(150 * 1000, (signal) => copilot.generateTextResponse(prompt, signal), signal)
   const context = result.trim()
   if (context === '') throw new DefaultException({ en: 'Copilot returned no text', zh: 'Copilot 未返回文本' })

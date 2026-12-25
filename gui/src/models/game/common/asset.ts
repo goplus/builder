@@ -7,7 +7,7 @@ import { Backdrop, type BackdropInits } from '../backdrop'
 import type { SpriteGen } from '../gen/sprite-gen'
 import type { BackdropGen } from '../gen/backdrop-gen'
 import { fromConfig, toConfig } from '../../common/file'
-import { getFiles, saveFiles } from '../../common/cloud'
+import { getFiles, saveFiles } from '../../common/cloud/file'
 import { resourceBackdropName, resourceSoundName, resourceSpriteName } from './resource'
 
 export type AssetMetadata = Partial<Omit<AssetData, 'files'>>

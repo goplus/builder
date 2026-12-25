@@ -7,6 +7,7 @@ import { createReadinessScope, useProvideReadiness } from '@/utils/readiness'
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
 import type { GameProject } from '@/models/game/project'
+import type { Editing } from '@/components/editor/common/editing'
 import type { History } from '@/components/editor/common/history'
 import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
@@ -65,6 +66,7 @@ async function mountHost(path: PathSegments) {
         project,
         router,
         active: active.value,
+        editing: markRaw({}) as Editing,
         history
       })
   })

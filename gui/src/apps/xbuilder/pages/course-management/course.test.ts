@@ -9,7 +9,7 @@ import { OAuthFlow } from '@/utils/oauth'
 import * as projectApis from '@/apis/project'
 import * as courseApis from '@/apis/course'
 import type { Course, CourseUnit, UpdateCourseParams } from '@/apis/course'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { toConfig } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -131,8 +131,8 @@ function delayThumbnail(thumbnail: string) {
   const previewUrl = new Promise<string>((resolve) => {
     finish = () => resolve('data:image/jpeg;base64,AA==')
   })
-  const resolveUrl = cloud.cloudHelpers.universalUrlToWebUrl.bind(cloud.cloudHelpers)
-  vi.spyOn(cloud.cloudHelpers, 'universalUrlToWebUrl').mockImplementation((url) =>
+  const resolveUrl = cloud.cloudFileHelpers.universalUrlToWebUrl.bind(cloud.cloudFileHelpers)
+  vi.spyOn(cloud.cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation((url) =>
     url === thumbnail ? previewUrl : resolveUrl(url)
   )
   return finish
@@ -336,7 +336,7 @@ describe('course management course page', () => {
     const thumbnail = makeLesson('first-flight', 'First flight').thumbnail
     const finish = delayThumbnail(thumbnail)
     const { router } = await mountCoursePage()
-    expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
+    expect(cloud.cloudFileHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
     await click(document.querySelector('[aria-label^="Lesson item"]')!)
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?course=space'))
     finish()
