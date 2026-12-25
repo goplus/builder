@@ -10,6 +10,7 @@
         <UIMenu>
           <NavbarNewProjectItem />
           <NavbarOpenProjectItem />
+          <NavbarLocalProjectItem />
         </UIMenu>
       </NavbarDropdown>
       <NavbarLang v-if="!signedIn.isSignedIn" />
@@ -40,6 +41,7 @@ import { UIMenu, UITextInput, UIIcon } from '@/components/ui'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '../navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
+import NavbarLocalProjectItem from '@/components/navbar/NavbarLocalProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
 import { searchKeywordQueryParamName } from '@/apps/xbuilder/pages/community/search.vue'
 import { getSearchRoute } from '@/apps/xbuilder/router'

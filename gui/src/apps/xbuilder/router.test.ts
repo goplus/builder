@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { repeatableParamToPathSegments } from '@/utils/route'
-import { getProjectEditorRoute, initRouter } from './router'
+import { getLocalProjectEditorRoute, getProjectEditorRoute, initRouter } from './router'
 
 function makeRouter() {
   return createRouter({
@@ -12,7 +12,17 @@ function makeRouter() {
   })
 }
 
-describe('Course and lesson routes', () => {
+describe('Editor and lesson routes', () => {
+  it('opens the local editor with or without an editor subpath', async () => {
+    const router = initRouter(createApp({ render: () => null }))
+    await router.isReady()
+    const entry = getLocalProjectEditorRoute()
+    expect(entry).toBe('/local-editor')
+    const nested = router.resolve(entry + '/sprites/A%2FB/code')
+    expect(nested.matched[0]).toBe(router.resolve(entry).matched[0])
+    expect(nested.params.inEditorPath).toEqual(['sprites', 'A/B', 'code'])
+  })
+
   it('resolves the project edit URL to the same editor with the same props', async () => {
     const router = initRouter(createApp({ render: () => null }))
     await router.isReady()

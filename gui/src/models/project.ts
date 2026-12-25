@@ -24,6 +24,14 @@ export type ProjectSerialized<M extends PartialMetadata = PartialMetadata> = {
   files: Files
 }
 
+/** Optional work performed when exporting a game. Both options default to true. */
+export type ProjectExportOptions = {
+  /** Finish any pending thumbnail update before exporting. */
+  updateThumbnail?: boolean
+  /** Generate a missing AI description if the game uses AI interaction. */
+  ensureAIDescription?: boolean
+}
+
 export interface IProject {
   readonly type: ProjectType
 
@@ -85,7 +93,7 @@ export interface IProject {
    * Implementations may combine them to ensure transactional exporting, control ordering, or perform
    * additional work before, during, or after exporting.
    */
-  export(signal?: AbortSignal): Promise<ProjectSerialized>
+  export(signal?: AbortSignal, options?: ProjectExportOptions): Promise<ProjectSerialized>
 }
 
 /** Creates a semver release name for a user-initiated publication. */

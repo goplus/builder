@@ -1,6 +1,7 @@
 import { inject, provide, ref } from 'vue'
 import type { InjectionKey, WritableComputedRef } from 'vue'
-import { isNavigationFailure, type Router } from 'vue-router'
+import { isValidEntrypoint, type LocalTrial } from './local-trial'
+import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
 import type { Metadata, ProjectSerialized } from '@/models/project'
@@ -71,22 +72,7 @@ export class GuidedTutorial {
       this.currentLessonRef.value = { owner, name, courseID }
       this.abandonPredictionCountRef.value = 0
 
-      if (lessonProject.entrypoint) {
-        const failure = await this.router.replace(lessonProject.entrypoint)
-        if (isNavigationFailure(failure)) throw failure
-        await this.routeReadiness.untilReady()
-      }
-
-      this.copilot.open()
-      await this.copilot.startSession(topic)
-
-      this.copilot.notifyUserEvent(
-        {
-          en: 'Lesson Started',
-          zh: '开始学习本课'
-        },
-        'Now the lesson has just started.'
-      )
+      await this.begin(lessonProject.entrypoint, topic)
     } catch (error) {
       console.error('Failed to enter lesson:', error)
       this.endCurrentLesson()
@@ -94,7 +80,36 @@ export class GuidedTutorial {
     }
   }
 
-  protected generateTopic(lessonProject: GuidedLessonProject): GuidedTutorialTopic {
+  async startLocalTrial({ entrypoint, prompt, title }: LocalTrial) {
+    if (!isValidEntrypoint(entrypoint)) throw new Error('Invalid entrypoint')
+    const topic = this.generateTopic({ entrypoint, prompt, metadata: { id: 'local', displayName: title } }, true)
+    this.copilot.endCurrentSession()
+    await this.begin(entrypoint, { ...topic, endable: true })
+  }
+
+  private async begin(entrypoint: string, topic: GuidedTutorialTopic) {
+    if (entrypoint) {
+      const failure = await this.router.replace(entrypoint)
+      if (isNavigationFailure(failure) && !isNavigationFailure(failure, NavigationFailureType.duplicated)) throw failure
+      await this.routeReadiness.untilReady()
+    }
+
+    this.copilot.open()
+    await this.copilot.startSession(topic)
+
+    this.copilot.notifyUserEvent(
+      {
+        en: 'Lesson Started',
+        zh: '开始学习本课'
+      },
+      'Now the lesson has just started.'
+    )
+  }
+
+  protected generateTopic(
+    lessonProject: Pick<GuidedLessonProject, 'entrypoint' | 'prompt' | 'metadata'>,
+    trial = false
+  ): GuidedTutorialTopic {
     const { id, displayName: title } = lessonProject.metadata
     if (id == null || title == null) throw new Error('Expected a loaded Guided lesson project')
     const { prompt, entrypoint } = lessonProject
@@ -139,7 +154,10 @@ Then guide the user through each step. For each step:
 4. If the user has any questions, answer them based on the lesson information provided. If the question is outside the scope of the lesson, redirect the user to the core lesson content.
 5. If the user finished current step, move on to the next step.
 
-If all steps are completed according to the criteria, invoke a success dialog using <${tutorialLessonSuccessTagName} />.
+${
+  trial
+    ? 'When all steps are complete, congratulate the author in chat. This is a trial without learner progress.'
+    : `If all steps are completed according to the criteria, invoke a success dialog using <${tutorialLessonSuccessTagName} />.
 
 **Lesson Abandon-Prediction and Dismissal**
 **Rules:**
@@ -149,7 +167,8 @@ Predict abandon when:
 
 **Protocol:**
 When deviation is detected based on the rules above, insert <${tutorialLessonAbandonPrediction.tagName} /> in your response.
-When the user returns to the lesson (by clicking "return to lesson" or showing clear intent to continue), insert <${tutorialLessonAbandonDismissal.tagName} /> in your response to dismiss and continue.
+When the user returns to the lesson (by clicking "return to lesson" or showing clear intent to continue), insert <${tutorialLessonAbandonDismissal.tagName} /> in your response to dismiss and continue.`
+}
 
 When coding tasks are involved:
 
@@ -204,7 +223,7 @@ This is an example for messages between you and the user in a lesson:
 
   Great job! You have successfully removed the project.
 
-  <${tutorialLessonSuccessTagName} />
+  ${trial ? '' : `<${tutorialLessonSuccessTagName} />`}
 `,
       reactToEvents: true,
       endable: false

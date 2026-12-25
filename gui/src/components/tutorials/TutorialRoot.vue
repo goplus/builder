@@ -1,9 +1,10 @@
 <script lang="ts">
 import { useUserSessionStorage } from '@/utils/user-storage'
+import { guidedLessonStorageKey } from './guided/local-trial'
 import type { LessonIdentifier } from './tutorial'
 
 export function useGuidedTutorialStorage() {
-  return useUserSessionStorage<LessonIdentifier | null>('builder-guided-lesson-project', null)
+  return useUserSessionStorage<LessonIdentifier | null>(guidedLessonStorageKey, null)
 }
 </script>
 

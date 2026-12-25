@@ -58,6 +58,8 @@ export async function updateLessonThumbnail(project: IProject, editing: Editing,
 </script>
 
 <script setup lang="ts">
+import DirectoryStatus from '../../local/DirectoryStatus.vue'
+import { useDirectory } from '../../local/context'
 import { computed, useId, useTemplateRef } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
@@ -78,6 +80,7 @@ import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
 const { project, editing, course } = useLessonEditorState()
+const directory = useDirectory()
 const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
@@ -145,7 +148,7 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
         </template>
         <template #tooltip-content>{{ $t({ en: 'Switch lesson', zh: '切换到其他课' }) }}</template>
       </UIDropdownWithTooltip>
-      <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open lesson project options' }">
+      <NavbarDropdown v-if="!directory" :trigger-radar="{ name: 'project-menu', desc: 'Open lesson project options' }">
         <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>
         <UIMenu>
           <UIMenuGroup :disabled="infoDisabled">
@@ -179,7 +182,8 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
       <slot name="history" />
     </template>
     <template #center>
-      <div class="flex items-center justify-center gap-2">
+      <DirectoryStatus v-if="directory" :directory="directory" />
+      <div v-else class="flex items-center justify-center gap-2">
         <EditorProjectDisplayName :project="project" :project-editing="canSave && !infoDisabled ? editing : null" />
         <EditorAutoSaveStateIcon />
       </div>

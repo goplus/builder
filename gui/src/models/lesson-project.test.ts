@@ -61,6 +61,13 @@ describe('lesson project models', () => {
         inEditorPath: ''
       }),
       'main_lesson.gox': fromText('main_lesson.gox', 'playVideo "story%25"'),
+      'exercise/builder-meta.json': fromConfig('builder-meta.json', {
+        type: ProjectType.Game,
+        displayName: 'Practice',
+        owner: 'other'
+      }),
+      'exercise/builder-ai-description.md': fromText('builder-ai-description.md', 'Game description'),
+      'exercise/builder-thumbnail.jpg': fromText('builder-thumbnail.jpg', 'thumbnail', { type: 'image/jpeg' }),
       'exercise/assets/index.json': fromConfig('index.json', { fontPreferences: ['default'] }),
       'exercise/main.spx': fromText('main.spx', 'println "Hello"'),
       'assets/images/封面%2F.1/index.json': fromConfig('index.json', { path: 'media/original.svg' }),
@@ -71,6 +78,8 @@ describe('lesson project models', () => {
     await project.load({ metadata, files: { ...files, 'README.md': fromText('README.md', 'Repository notes') } })
     expect(project.revision).toBe(6)
     const learnerProject = project.project
+    expect(learnerProject.displayName).toBe('Practice')
+    expect(learnerProject.owner).toBeUndefined()
     const originalVideo = project.videos[0]
     await expect(
       project.loadFiles({ ...files, 'assets/images/封面%2F.1/index.json': fromConfig('index.json', {}) })
@@ -85,6 +94,7 @@ describe('lesson project models', () => {
     expect(await toText(loaded['main_lesson.gox']!)).toBe('playVideo "story%25"')
     const edit = project.project.mutex.runExclusive(async () => {
       await Promise.resolve()
+      learnerProject.setDisplayName('Edited practice')
       project.setLessonCode('playVideo "story%25"\n')
     })
     const exported = await project.export()
@@ -96,6 +106,10 @@ describe('lesson project models', () => {
     expect(decoded.metadata.type).toBe(project.type)
     const imported = new PlaygroundLessonProject()
     await imported.load(decoded)
+    expect(imported.project.displayName).toBe('Edited practice')
+    expect(imported.project.metadata.aiDescription).toBe('Game description')
+    expect(await toText(imported.project.metadata.thumbnail!)).toBe('thumbnail')
+    expect(imported.metadata.displayName).not.toBe('Edited practice')
     expect(imported.lessonCode).toBe('playVideo "story%25"\n')
     expect(imported.images[0].name).toBe('封面%2F.1')
     expect(imported.videos[0].name).toBe('story%25')

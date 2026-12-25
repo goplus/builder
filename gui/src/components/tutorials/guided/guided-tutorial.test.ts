@@ -74,6 +74,20 @@ beforeEach(() => {
 })
 
 describe('Guided Tutorial persistence and identity', () => {
+  it('uses the local prompt without starting a published lesson or recording progress', async () => {
+    const trial = { entrypoint: '/explore', prompt: 'Updated local prompt', title: 'Local lesson' }
+    await expect(tutorial.startLocalTrial({ ...trial, entrypoint: '//other.example/path' })).rejects.toThrow()
+    expect(copilot.startSession).not.toHaveBeenCalled()
+    await tutorial.startLocalTrial(trial)
+    expect(replace).toHaveBeenCalledWith(trial.entrypoint)
+    const [topic] = copilot.startSession.mock.calls[0]
+    expect(topic.description).toContain(trial.prompt)
+    expect(topic.description).not.toContain('tutorial-lesson-success')
+    expect(topic.endable).toBe(true)
+    expect(tutorial.currentLesson).toBeNull()
+    expect(sessionStorage.getItem('builder-guided-lesson-project')).toBeNull()
+  })
+
   it('starts and persists a lesson before user information loads', async () => {
     await tutorial.enterLesson(lessonData, course.id, new AbortController().signal)
     expect(auth.data.value).toBeNull()

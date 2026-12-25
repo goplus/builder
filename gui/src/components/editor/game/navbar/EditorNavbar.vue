@@ -2,6 +2,7 @@
   <NavbarWrapper>
     <template #left>
       <NavbarDropdown
+        v-if="!directory"
         :trigger-radar="{
           name: 'project-menu',
           desc: 'Click to see project options (create/open/publish/unpublish/remove project, import/export project file, import Scratch project file, import assets from Scratch, etc.)'
@@ -16,6 +17,7 @@
               <NavbarNewProjectItem />
               <NavbarOpenProjectItem />
             </UIMenuGroup>
+            <NavbarLocalProjectItem />
             <UIMenuGroup>
               <NavbarImportProjectItem />
               <UIMenuItem class="p-2" :disabled="!isOnline" @click="handleImportFromScratch">
@@ -60,12 +62,13 @@
         </UIMenu>
       </NavbarDropdown>
 
-      <NavbarTutorials />
+      <NavbarTutorials v-if="!directory" />
 
       <EditorHistoryButtons v-if="!state.codeReadOnly" />
     </template>
     <template #center>
-      <div class="flex items-center justify-center gap-2">
+      <DirectoryStatus v-if="directory" :directory="directory" />
+      <div v-else class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
         <EditorProjectDisplayName v-else :project="project" :project-editing="state.editing" />
         <EditorAutoSaveStateIcon />
@@ -91,6 +94,8 @@
 </template>
 
 <script setup lang="ts">
+import DirectoryStatus from '../../local/DirectoryStatus.vue'
+import type { DirectorySession } from '../../local/session'
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { toProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
@@ -110,6 +115,7 @@ import { useLoadFromScratchModal } from '@/components/asset'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'
+import NavbarLocalProjectItem from '@/components/navbar/NavbarLocalProjectItem.vue'
 import NavbarOpenProjectItem from '@/components/navbar/NavbarOpenProjectItem.vue'
 import NavbarTutorials from '@/components/navbar/NavbarTutorials.vue'
 import EditorAutoSaveStateIcon from '../../common/navbar/EditorAutoSaveStateIcon.vue'
@@ -130,6 +136,7 @@ import importAssetsScratchSvg from './icons/import-assets-scratch.svg'
 import publishSvg from './icons/publish.svg'
 
 defineProps<{
+  directory?: DirectorySession | null
   title?: string
 }>()
 

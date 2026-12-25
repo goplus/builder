@@ -25,7 +25,7 @@ import { SpriteGen } from './gen/sprite-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
 import type { RawWidgetConfig } from './widget'
-import type { Metadata, IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
+import type { Metadata, IProject, PartialMetadata, ProjectSerialized, ProjectExportOptions } from '@/models/project'
 
 /**
  * A Project loaded from cloud.
@@ -675,14 +675,15 @@ export class GameProject extends Disposable implements IProject {
   }
 
   /** Export metadata & project files */
-  async export(signal?: AbortSignal): Promise<ProjectSerialized> {
+  async export(
+    signal?: AbortSignal,
+    { updateThumbnail = true, ensureAIDescription = true }: ProjectExportOptions = {}
+  ): Promise<ProjectSerialized> {
     return this.mutex.runExclusive(async () => {
       this.getSignal().throwIfAborted()
-      // Do flush pending thumbnail updates to ensure the exported thumbnail up-to-date.
-      // So the caller of `export` (cloud-saving, local-saving, xbp-exporting, etc.) always get the latest thumbnail.
-      // For more details, see https://github.com/goplus/builder/issues/1807 .
-      await this.updateThumbnail.flush()
-      if (isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal) // Ensure AI description is available if needed
+      // Wait for a pending screenshot by default. See https://github.com/goplus/builder/issues/1807.
+      if (updateThumbnail) await this.updateThumbnail.flush()
+      if (ensureAIDescription && isProjectUsingAIInteraction(this)) await this.ensureAIDescription(undefined, signal)
       return { metadata: this.exportMetadata(), files: this.exportFiles() }
     })
   }

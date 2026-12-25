@@ -75,7 +75,11 @@ export class History {
   }
 
   redo() {
-    return this.project.mutex.runExclusive(() => this.goto(this.index + 1))
+    const index = this.index + 1
+    const target = this.states[index]
+    return this.project.mutex.runExclusive(() => {
+      if (index === this.index + 1 && target === this.states[index]) return this.goto(index)
+    })
   }
 
   getUndoAction() {
@@ -84,7 +88,11 @@ export class History {
   }
 
   undo() {
-    return this.project.mutex.runExclusive(() => this.goto(this.index - 1))
+    const index = this.index - 1
+    const target = this.states[index]
+    return this.project.mutex.runExclusive(() => {
+      if (index === this.index - 1 && target === this.states[index]) return this.goto(index)
+    })
   }
 
   doAction<T>(

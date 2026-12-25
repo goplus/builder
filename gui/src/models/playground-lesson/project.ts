@@ -4,6 +4,7 @@ import { Disposable } from '@/utils/disposable'
 import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
+import { readPortableProject, writePortableProject } from '../common/portable-layout'
 import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
 import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
@@ -163,7 +164,10 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     // does not recreate its editor state.
     // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
     // practice project out of sync with the rest of the lesson.
-    await this.project.loadFiles(unprefixFiles(files, config.project.root))
+    // Older lessons embedded game content without a metadata file.
+    const game = await readPortableProject(unprefixFiles(files, config.project.root), ProjectType.Game)
+    game.metadata.displayName ??= ''
+    await this.project.load(game)
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
     this.config = config
@@ -183,7 +187,7 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     const files: Files = {
       [configFilePath]: fromConfig(configFilePath, this.config),
       [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode),
-      ...prefixFiles(this.project.exportFiles(), this.config.project.root)
+      ...prefixFiles(writePortableProject(this.project.metadata, this.project.exportFiles()), this.config.project.root)
     }
     for (const video of this.videos) Object.assign(files, video.export())
     for (const image of this.images) Object.assign(files, image.export())

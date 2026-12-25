@@ -411,6 +411,23 @@ describe('Project', () => {
     )
   })
 
+  it('controls thumbnail and AI work independently without changing export defaults', async () => {
+    const project = makeProject(null)
+    project.stage.setCode('var player ai.Player')
+    const flush = vi.spyOn(project['updateThumbnail'], 'flush')
+    const ensure = vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('description')
+    await project.export(undefined, { updateThumbnail: false })
+    expect(flush).not.toHaveBeenCalled()
+    expect(ensure).toHaveBeenCalledOnce()
+    await project.export(undefined, { ensureAIDescription: false })
+    expect(flush).toHaveBeenCalledOnce()
+    expect(ensure).toHaveBeenCalledOnce()
+    await project.export()
+    expect(flush).toHaveBeenCalledTimes(2)
+    expect(ensure).toHaveBeenCalledTimes(2)
+    project.dispose()
+  })
+
   it('should export with existing thumbnail after screenshot taker unbound', async () => {
     const project = makeProject(null)
     const thumbnail = mockFile('thumbnail')
