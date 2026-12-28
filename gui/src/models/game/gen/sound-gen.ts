@@ -56,34 +56,24 @@ export type SpeechSettingsState = {
   tone: SpeechTone | null
 }
 
-export type SoundGenVersion = {
-  taskId: string
-  settings: SoundSettingsState
-  /** Index of the selected candidate, or `null` when none is selected. */
-  soundIndex: number | null
-}
-
-export type SpeechGenVersion = {
-  taskId: string
-  settings: SpeechSettingsState
-}
-
 export type SoundGenSubmitInput =
   | { mode: 'sound'; settings: SoundSettingsState }
   | { mode: 'speech'; settings: SpeechSettingsState }
 
+export type SoundGenVersion = SoundGenSubmitInput & {
+  taskId: string
+  /** Index of the selected candidate, or `null` when none is selected. A voiceover has a single one, always selected. */
+  soundIndex: number | null
+}
+
 export type SoundGenInits = {
   id?: string
-  mode?: SoundGenMode
-  soundVersions?: GenVersions<SoundGenVersion>
-  speechVersions?: GenVersions<SpeechGenVersion>
+  versions?: GenVersions<SoundGenVersion>
 }
 
 export type RawSoundGenConfig = {
-  id?: string
-  mode?: SoundGenMode
-  soundVersionsSerialized?: StoredGenVersions<SoundGenVersion>
-  speechVersionsSerialized?: StoredGenVersions<SpeechGenVersion>
+  id: string
+  versionsSerialized: StoredGenVersions<SoundGenVersion>
 }
 
 /** Holds the configs of all sound generations as a list, since they have no unique name to be stored by. */
@@ -98,33 +88,23 @@ export function toSoundGenSettings({ name, description, category, duration }: So
   return { name: name || undefined, description, category, duration: duration ?? undefined }
 }
 
-/** `SoundGen` holds persisted data for a sound generation, with separate versions for each mode. */
+/** `SoundGen` holds persisted data for a sound generation. */
 export class SoundGen extends Disposable {
   id: string
 
   constructor(inits: SoundGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
-    this.mode = inits.mode ?? 'sound'
-    this.soundVersions = inits.soundVersions ?? new GenVersions()
-    this.speechVersions = inits.speechVersions ?? new GenVersions()
+    this.versions = inits.versions ?? new GenVersions()
     return reactive(this) as this
   }
 
-  /** Mode of the results on view. */
-  mode: SoundGenMode
-  setMode(mode: SoundGenMode) {
-    this.mode = mode
+  readonly versions: GenVersions<SoundGenVersion>
+  /** Mode it was submitted with, or `null` before that. */
+  get mode() {
+    return this.versions.current?.mode ?? null
   }
-
-  readonly soundVersions: GenVersions<SoundGenVersion>
-  readonly speechVersions: GenVersions<SpeechGenVersion>
-
-  /** Versions of the current mode. */
-  private get versions() {
-    return this.mode === 'speech' ? this.speechVersions : this.soundVersions
-  }
-  /** Index of the selected version in the current mode, or `-1` when there are no versions. */
+  /** Index of the currently selected version, or `-1` when there are no versions. */
   get versionIndex() {
     return this.versions.index
   }
@@ -135,17 +115,17 @@ export class SoundGen extends Disposable {
     return this.versions.previous()
   }
 
-  /** Selects a candidate of the current sound version. */
+  /** Selects a candidate of the current version. */
   setSoundIndex(soundIndex: number | null) {
-    this.soundVersions.updateCurrent({ soundIndex })
+    this.versions.updateCurrent({ soundIndex })
   }
 
   /** Title derived from what the current version was generated with. */
   getTitle(defaultTitle: string) {
-    if (this.mode === 'speech')
-      return derivePromptBaseName(this.speechVersions.current?.settings.text ?? '', defaultTitle)
-    const settings = this.soundVersions.current?.settings
-    return settings?.name || derivePromptBaseName(settings?.description ?? '', defaultTitle)
+    const version = this.versions.current
+    if (version == null) return defaultTitle
+    if (version.mode === 'speech') return derivePromptBaseName(version.settings.text, defaultTitle)
+    return version.settings.name || derivePromptBaseName(version.settings.description, defaultTitle)
   }
 
   /** Creates a sound from a generated file of the current version. */
@@ -154,18 +134,16 @@ export class SoundGen extends Disposable {
   }
 
   private buildAssetMetadata(): AssetMetadata {
-    if (this.mode === 'speech') {
-      const settings = this.speechVersions.current?.settings
-      if (settings == null) throw new Error('voiceover not generated yet')
-      const { text, voice, speed, tone } = settings
+    const version = this.versions.current
+    if (version == null) throw new Error('sound not generated yet')
+    if (version.mode === 'speech') {
+      const { text, voice, speed, tone } = version.settings
       return {
         description: text,
         extraSettings: { category: SoundCategory.Speech, voice, speed, ...(tone != null ? { tone } : {}) }
       }
     }
-    const settings = this.soundVersions.current?.settings
-    if (settings == null) throw new Error('sound not generated yet')
-    const { description, category } = settings
+    const { description, category } = version.settings
     if (category === SoundGenCategory.Unspecified) return { description }
     return {
       description,
@@ -174,21 +152,11 @@ export class SoundGen extends Disposable {
   }
 
   private export(): RawSoundGenConfig {
-    return {
-      id: this.id,
-      mode: this.mode,
-      soundVersionsSerialized: this.soundVersions.export((version) => version),
-      speechVersionsSerialized: this.speechVersions.export((version) => version)
-    }
+    return { id: this.id, versionsSerialized: this.versions.export((version) => version) }
   }
 
-  private static load({ id, mode, soundVersionsSerialized, speechVersionsSerialized }: RawSoundGenConfig) {
-    return new SoundGen({
-      id,
-      mode,
-      soundVersions: GenVersions.load(soundVersionsSerialized, (version) => version),
-      speechVersions: GenVersions.load(speechVersionsSerialized, (version) => version)
-    })
+  private static load({ id, versionsSerialized }: RawSoundGenConfig) {
+    return new SoundGen({ id, versions: GenVersions.load(versionsSerialized, (version) => version) })
   }
 
   static exportAll(gens: SoundGen[]): Files {

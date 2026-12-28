@@ -694,6 +694,10 @@ export class GenState extends Disposable {
     input: SoundGenSubmitInput,
     runCommit: GenCommitRunner
   ): Promise<{ completion: Promise<File[]> }> {
+    const commit = (taskId: string, replaceCurrent: boolean) =>
+      runCommit(() =>
+        gen.versions.push({ ...input, taskId, soundIndex: input.mode === 'speech' ? 0 : null }, replaceCurrent)
+      )
     if (input.mode === 'speech') {
       const { settings } = input
       return this.runStartGenerate(
@@ -705,11 +709,7 @@ export class GenState extends Disposable {
             { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
             signal
           ),
-        (taskId, replaceCurrent) =>
-          runCommit(() => {
-            gen.setMode('speech')
-            gen.speechVersions.push({ taskId, settings }, replaceCurrent)
-          })
+        commit
       )
     }
     const { settings } = input
@@ -718,11 +718,7 @@ export class GenState extends Disposable {
       this.soundTasks,
       (signal) =>
         createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
-      (taskId, replaceCurrent) =>
-        runCommit(() => {
-          gen.setMode('sound')
-          gen.soundVersions.push({ taskId, settings, soundIndex: null }, replaceCurrent)
-        })
+      commit
     )
   }
 

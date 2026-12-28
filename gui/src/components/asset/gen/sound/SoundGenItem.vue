@@ -22,7 +22,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const editorState = useGameEditorState()
 const generateState = computed(() => editorState.genState.getGenerateState(props.gen))
-const title = computed(() => props.gen.getTitle(t(DEFAULT_SOUND_TITLES[props.gen.mode])))
+const title = computed(() => props.gen.getTitle(t(DEFAULT_SOUND_TITLES[props.gen.mode ?? 'sound'])))
 </script>
 
 <template>

@@ -16,7 +16,8 @@ export type SoundDraft = SoundSettingsState & {
 }
 
 export function makeSoundDraft(gen: SoundGen): SoundDraft {
-  const settings = gen.soundVersions.current?.settings
+  const version = gen.versions.current
+  const settings = version?.mode === 'sound' ? version.settings : null
   return reactive({
     name: '',
     description: '',
@@ -55,25 +56,27 @@ export function applyEnrichedSoundSettings(draft: SoundDraft, enriched: SoundGen
   })
 }
 
-/** Returns the sound draft, which starts over from the current sound version whenever that changes. */
+/** Returns the sound draft, which starts over from the current version whenever that changes. */
 export function useSoundDraft(getGen: () => SoundGen) {
   return useWatchResult(
-    () => [getGen(), getGen().soundVersions.current?.taskId] as const,
+    () => [getGen(), getGen().currentTaskId] as const,
     ([gen]) => makeSoundDraft(gen)
   )
 }
 
-/** Returns the voiceover draft, which starts over from the current voiceover version whenever that changes. */
+/** Returns the voiceover draft, which starts over from the current version whenever that changes. */
 export function useSpeechDraft(getGen: () => SoundGen) {
   return useWatchResult(
-    () => [getGen(), getGen().speechVersions.current?.taskId] as const,
-    ([gen]) =>
-      reactive<SpeechSettingsState>({
+    () => [getGen(), getGen().currentTaskId] as const,
+    ([gen]) => {
+      const version = gen.versions.current
+      return reactive<SpeechSettingsState>({
         text: '',
         voice: SpeechVoice.GentleFemale,
         speed: 1,
         tone: null,
-        ...gen.speechVersions.current?.settings
+        ...(version?.mode === 'speech' ? version.settings : null)
       })
+    }
   )
 }

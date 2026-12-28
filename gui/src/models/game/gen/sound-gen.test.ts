@@ -105,25 +105,6 @@ describe('SoundGen', () => {
     expect(sound.assetMetadata).toEqual({ description: '清脆金币音效', ...expected })
   })
 
-  it('switches mode along with the results', async () => {
-    const { genState, gen, submit, untilStatus } = setup()
-    await submit(soundInput)
-    await untilStatus('finished')
-    aigcMock.injectErrorOnce('createTask', new Error('quota exceeded'))
-    await expect(submit(speechInput)).rejects.toThrow('quota exceeded')
-    expect(genState.getGenerateState(gen).status).toBe('failed')
-    expect(gen.mode).toBe('sound')
-
-    genState.previousVersion(gen)
-    expect(genState.getGenerateState(gen).result).toHaveLength(soundCandidateCount)
-    await submit(speechInput)
-    await untilStatus('finished')
-    expect(genState.getGenerateState(gen).result).toHaveLength(1)
-    expect(gen.getTitle('')).toBe('出发吧')
-    gen.setMode('sound')
-    expect(gen.getTitle('')).toBe('清脆金币音效')
-  })
-
   it('goes back to the previous candidates and selection after a failed regeneration', async () => {
     const { genState, gen, submit, untilStatus } = setup()
     await submit(soundInput)
@@ -137,7 +118,7 @@ describe('SoundGen', () => {
     await untilStatus('failed')
     genState.previousVersion(gen)
     expect(genState.getGenerateState(gen).result).toBe(files)
-    expect(gen.soundVersions.current?.soundIndex).toBe(2)
+    expect(gen.versions.current?.soundIndex).toBe(2)
   })
 
   it('restores generations in order from project files without changing them on completion', async () => {
@@ -153,7 +134,7 @@ describe('SoundGen', () => {
     expect(loaded.soundGens.map((g) => g.id)).toEqual(project.soundGens.map((g) => g.id))
     const [, loadedGen] = loaded.soundGens
     expect(loadedGen.mode).toBe('speech')
-    expect(loadedGen.speechVersions.current).toEqual(gen.speechVersions.current)
+    expect(loadedGen.versions.current).toEqual(gen.versions.current)
 
     const genState = new GenState(loaded)
     await vi.waitFor(() => expect(genState.getGenerateState(loadedGen).status).toBe('running'))
