@@ -207,6 +207,12 @@ describe('stage asset generation', () => {
     await vi.waitFor(() => expect(has('Sound generation modal')).toBe(false))
     await get('Sound generation item').trigger('click')
     await untilShown('Sound candidate item')
+
+    await get('Mode speech').trigger('click')
+    await untilShown('Speech result')
+    await get('Use').trigger('click')
+    await vi.waitFor(() => expect(project.sounds.map((s) => s.name)).toEqual([expect.stringMatching(/off we go/i)]))
+    expect(project.soundGens).toEqual([])
   })
 
   it('shows a failure only with the settings it came from', async () => {
