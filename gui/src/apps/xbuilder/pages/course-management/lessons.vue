@@ -1,25 +1,83 @@
+<script lang="ts">
+import type { ByPage, PaginationParams } from '@/apis/common'
+import { listSignedInUserCourses, type Course } from '@/apis/course'
+import { listSignedInUserProjects, parseProjectFullName, ProjectType } from '@/apis/project'
+
+const title = { en: 'My lessons', zh: '我的课' }
+
+async function listAll<T extends { id: string }>(list: (params: PaginationParams) => Promise<ByPage<T>>) {
+  const items: T[] = []
+  let total: number | null = null
+  for (let pageIndex = 1; ; pageIndex++) {
+    const page = await list({ pageIndex, pageSize: 100 })
+    total ??= page.total
+    if (page.total !== total) throw new Error('List changed during pagination')
+    items.push(...page.data)
+    if (page.data.length === 0 || items.length >= total) break
+  }
+  if (items.length !== total || new Set(items.map((item) => item.id)).size !== total) {
+    throw new Error('Inconsistent lesson or course list')
+  }
+  return items
+}
+
+async function coursesByLesson(owner: string, signal: AbortSignal) {
+  const courses = await listAll((params) =>
+    listSignedInUserCourses({ ...params, orderBy: 'createdAt', sortOrder: 'asc' }, signal)
+  )
+  const byName = new Map<string, Course>()
+  for (const course of courses) {
+    if (course.owner !== owner) throw new Error('Unexpected course owner')
+    for (const fullName of course.lessons) {
+      const lesson = parseProjectFullName(fullName)
+      if (lesson.owner !== owner) throw new Error('Unexpected lesson owner')
+      byName.set(lesson.project, course)
+    }
+  }
+  return byName
+}
+
+async function listLessons(owner: string, signal: AbortSignal) {
+  const projects = (type: ProjectType) =>
+    listAll((params) => listSignedInUserProjects({ ...params, type, orderBy: 'updatedAt', sortOrder: 'desc' }, signal))
+  const [guided, playground, courses] = await Promise.all([
+    projects(ProjectType.GuidedLesson),
+    projects(ProjectType.PlaygroundLesson),
+    coursesByLesson(owner, signal)
+  ])
+  return [...guided, ...playground]
+    .filter(
+      (project) =>
+        project.owner === owner &&
+        (project.type === ProjectType.GuidedLesson || project.type === ProjectType.PlaygroundLesson)
+    )
+    .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
+    .map((project) => ({ project, course: courses.get(project.name) ?? null }))
+}
+</script>
+
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
+import { forEachConcurrently } from '@/utils/concurrency-limit'
 import { getCleanupSignal } from '@/utils/disposable'
-import { useMessageHandle } from '@/utils/exception'
+import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
-import { ProjectType, type ProjectData } from '@/apis/project'
+import { deleteProject, type ProjectData } from '@/apis/project'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIIcon, UIError, UILoading, useConfirmDialog, useMessage } from '@/components/ui'
-import { deleteUnassignedLessons, listLessons } from '@/components/course/management/lessons'
 import LessonItem from '@/components/course/management/LessonItem.vue'
 import { courseKindNames } from '@/components/course/management/kind'
-import { getCourseManagementRoute, getProjectPageRoute } from '../../router'
+import { getCourseManagementRoute, getLessonEditorRoute } from '../../router'
 
-const title = { en: 'My lessons', zh: '我的课' }
 usePageTitle(title)
 const { t } = useI18n()
 const signedIn = useSignedIn()
-const owner = computed(() => signedIn.user?.username ?? null)
+const currentOwner = computed(() => signedIn.user?.username ?? null)
+
 const { data, error, isLoading, refetch } = useQueryV2({
-  queryFn: async ({ signal }) => (owner.value == null ? [] : listLessons(owner.value, signal)),
+  queryFn: async ({ signal }) => (currentOwner.value == null ? [] : listLessons(currentOwner.value, signal)),
   failureSummaryMessage: { en: 'Failed to load lessons and courses', zh: '加载列表失败' }
 })
 const onlyUnassigned = ref(true)
@@ -29,12 +87,44 @@ const shown = computed(() => (onlyUnassigned.value ? unassigned.value : data.val
 const confirm = useConfirmDialog()
 const message = useMessage()
 const pageSignal = getCleanupSignal(onUnmounted)
+
+function isActiveOwner(owner: string) {
+  return !pageSignal.aborted && currentOwner.value === owner
+}
+
+async function deleteUnassignedLessons(owner: string, lessons: ProjectData[]) {
+  const latest = await listLessons(owner, pageSignal)
+  const byId = new Map(latest.map((row) => [row.project.id, row]))
+  let deleted = 0
+  await forEachConcurrently(lessons, 8, async (lesson) => {
+    if (!isActiveOwner(owner)) throw new Cancelled()
+    // DELETE uses the project name. Only delete the unchanged project the user confirmed.
+    const row = byId.get(lesson.id)
+    if (
+      row == null ||
+      row.course != null ||
+      row.project.name !== lesson.name ||
+      row.project.type !== lesson.type ||
+      row.project.revision !== lesson.revision
+    ) {
+      return
+    }
+    try {
+      await deleteProject(owner, lesson.name)
+      deleted++
+    } catch (error) {
+      capture(error, 'Failed to delete an unassigned lesson')
+    }
+  })
+  return deleted
+}
+
 const { fn: remove, isLoading: deleting } = useMessageHandle(
   async (lesson?: ProjectData) => {
     const targets = lesson == null ? unassigned.value.map((row) => row.project) : [lesson]
     const count = targets.length
     if (count === 0) return
-    const { displayName, name } = targets[0]
+    const { owner, displayName, name } = targets[0]
     const label = displayName && displayName !== name ? `${displayName} (${name})` : name
     await confirm({
       type: 'warning',
@@ -56,12 +146,13 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
       ),
       confirmText: t({ en: 'Delete', zh: '删除' })
     })
+    if (!isActiveOwner(owner)) return
     try {
       const deleted = await message.withLoading(
-        deleteUnassignedLessons(targets, () => owner.value, pageSignal),
+        deleteUnassignedLessons(owner, targets),
         t({ en: 'Deleting lessons', zh: '正在删除' })
       )
-      if (pageSignal.aborted || owner.value !== targets[0].owner) return
+      if (!isActiveOwner(owner)) return
       if (deleted === count)
         message.success(t({ en: `Deleted ${count} lesson${count === 1 ? '' : 's'}.`, zh: `已删除 ${count} 节课。` }))
       else
@@ -72,7 +163,7 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
           })
         )
     } finally {
-      if (!pageSignal.aborted) refetch()
+      if (isActiveOwner(owner)) refetch()
     }
   },
   { en: 'Failed to delete lessons', zh: '删除失败' }
@@ -131,9 +222,9 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
         <LessonItem v-for="{ project, course } in shown" :key="project.id" :lesson="project">
           <template #footer>
             <RouterLink
-              v-radar="{ name: 'lesson-link', attrs: { name: project.name }, desc: 'View lesson details' }"
+              v-radar="{ name: 'lesson-link', attrs: { name: project.name }, desc: 'Open the lesson editor' }"
               class="flex flex-none flex-col gap-1 bg-grey-100 px-4 pb-3 text-sm text-grey-800 no-underline after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary-main"
-              :to="getProjectPageRoute(project.owner, project.name)"
+              :to="getLessonEditorRoute({ owner: project.owner, name: project.name, courseID: course?.id })"
               :title="[project.displayName, project.name, course?.title].filter(Boolean).join(' · ')"
             >
               <span class="truncate">
