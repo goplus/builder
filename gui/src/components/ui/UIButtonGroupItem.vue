@@ -2,6 +2,7 @@
   <div
     role="button"
     :aria-pressed="isActive"
+    :aria-disabled="disabled || undefined"
     tabindex="0"
     :class="rootClass"
     @click="handleClick"
@@ -23,10 +24,17 @@ import {
   variantInjectionKey
 } from './UIButtonGroup.vue'
 
-const props = defineProps<{
-  value: string
-  class?: ClassValue
-}>()
+const props = withDefaults(
+  defineProps<{
+    value: string
+    disabled?: boolean
+    class?: ClassValue
+  }>(),
+  {
+    disabled: false,
+    class: undefined
+  }
+)
 
 const selectedValue = inject(selectedValueInjectionKey)
 const updateValue = inject(updateValueInjectionKey)
@@ -59,12 +67,13 @@ const rootClass = computed(() =>
     styles[variant()][isActive.value ? 'active' : 'default'],
     styles[variant()][type()],
     isActive.value ? 'cursor-default' : 'cursor-pointer',
+    props.disabled && 'cursor-not-allowed text-disabled-text hover:text-disabled-text',
     props.class
   )
 )
 
 const handleClick = () => {
-  if (!isActive.value) {
+  if (!isActive.value && !props.disabled) {
     updateValue?.(props.value)
   }
 }

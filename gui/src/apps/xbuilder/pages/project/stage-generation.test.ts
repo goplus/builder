@@ -128,7 +128,9 @@ describe('stage asset generation', () => {
     await untilShown('Speech result')
     await vi.waitFor(() => expect(project.soundGens).toHaveLength(1))
     expect(get('Sound generation item').text()).toContain('Off we go')
-    expect(has('Mode sound')).toBe(false)
+    expect(get('Mode sound').attributes('aria-disabled')).toBe('true')
+    await get('Mode sound').trigger('click')
+    expect(get('Mode speech').attributes('aria-pressed')).toBe('true')
     await vi.waitFor(() => expect(get('Use').attributes('disabled')).toBeUndefined())
   })
 

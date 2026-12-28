@@ -47,7 +47,7 @@ import {
   type SoundSettingsState
 } from '@/models/game/gen/sound-gen'
 import type { Sound } from '@/models/game/sound'
-import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
+import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
@@ -98,6 +98,10 @@ const { project, genState, history } = useGameEditorState()
 
 const selectedMode = ref<SoundGenMode>('sound')
 const mode = computed(() => props.gen.mode ?? selectedMode.value)
+
+function isModeDisabled(value: SoundGenMode) {
+  return props.gen.mode != null && props.gen.mode !== value
+}
 
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
@@ -235,7 +239,6 @@ const handleSubmit = useMessageHandle(
     <LayoutWithPreview :has-preview="false">
       <div class="flex flex-col items-center gap-3">
         <UIButtonGroup
-          v-if="gen.versions.current == null"
           v-radar="{ name: 'sound-gen-mode', desc: 'Switch between Sound & Music and Voiceover generation modes' }"
           variant="secondary"
           type="text"
@@ -245,16 +248,25 @@ const handleSubmit = useMessageHandle(
           :class="{ 'opacity-60': inputDisabled }"
           @update:value="handleSelectMode"
         >
-          <UIButtonGroupItem
-            v-for="tab in MODE_TABS"
-            :key="tab.value"
-            v-radar="tab.radar"
-            :value="tab.value"
-            class="h-8 gap-1.5 px-4 text-sm font-medium"
-          >
-            <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
-            <span>{{ $t(tab.label) }}</span>
-          </UIButtonGroupItem>
+          <UITooltip v-for="tab in MODE_TABS" :key="tab.value" :disabled="!isModeDisabled(tab.value)">
+            {{
+              $t({
+                zh: '提交后不能更改类型。要生成另一种，请重新添加声音。',
+                en: 'The type can’t be changed after submission. To generate the other type, add another sound.'
+              })
+            }}
+            <template #trigger>
+              <UIButtonGroupItem
+                v-radar="tab.radar"
+                :value="tab.value"
+                :disabled="isModeDisabled(tab.value)"
+                class="h-8 gap-1.5 px-4 text-sm font-medium"
+              >
+                <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
+                <span>{{ $t(tab.label) }}</span>
+              </UIButtonGroupItem>
+            </template>
+          </UITooltip>
         </UIButtonGroup>
 
         <div v-if="mode === 'sound'" class="flex w-full flex-col gap-6">
