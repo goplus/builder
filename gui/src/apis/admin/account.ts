@@ -209,8 +209,8 @@ export type CreateAccountAppParams = {
   displayName?: string
   /** Optional plain-text app description */
   description?: string | null
-  /** Approved scopes for app-only access */
-  clientCredentialsScopes?: AccountAppOnlyScope[]
+  /** Approved app-only scopes, defaulting to an empty array */
+  appOnlyScopes?: AccountAppOnlyScope[]
   /** Administrator-provided reason retained in the audit log */
   reason?: string
 }
@@ -230,8 +230,8 @@ export type UpdateAccountAppParams = {
   description?: string | null
   /** Target app status */
   status?: AccountAppStatus
-  /** Target app-only scopes, with an empty array removing app-only access */
-  clientCredentialsScopes?: AccountAppOnlyScope[]
+  /** Replacement app-only scopes. Omit to keep the current scopes or pass an empty array to remove app-only access */
+  appOnlyScopes?: AccountAppOnlyScope[]
   /** Administrator-provided reason retained in the audit log */
   reason?: string
 }

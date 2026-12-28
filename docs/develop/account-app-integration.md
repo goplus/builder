@@ -71,7 +71,7 @@ fields have no database defaults and are explicitly written by business code at 
 | `avatar` | `text`, nullable | Avatar object reference managed by Account |
 | `description` | `text`, nullable | Short description |
 | `status` | `smallint` | `active` or `disabled` |
-| `client_credentials_scopes` | `text[]` | Platform-approved app-only scopes |
+| `app_only_scopes` | `text[]` | Platform-approved app-only scopes |
 
 `name` has a unique index and follows the existing management name matching contract. `display_name` is nonempty
 single-line text without leading or trailing whitespace, limited to 100 Unicode code points. `description` is limited to
@@ -81,8 +81,8 @@ Avatar uploads reuse Account's image processing and storage capabilities. Object
 to HTTP URLs in DTOs. Responses return `null` for `avatar` or `description` when absent. Creating an app does not also
 create an OAuth client.
 
-`client_credentials_scopes` is a set without duplicates. An omitted value at creation is stored as an empty array.
-Allowed elements are `account:app:read` and `account:user:read`. Confidential clients of the same app allowing
+`app_only_scopes` is a set without duplicates. An omitted value at creation is stored as an empty array. Allowed
+elements are `account:app:read` and `account:user:read`. Confidential clients of the same app allowing
 `client_credentials` share this set.
 
 ### OAuth client
@@ -271,7 +271,7 @@ must not roll back the revocation.
 App backends use confidential client `client_secret_basic` authentication, with the public `clientID` as the username
 and the secret as the password, and explicitly request a nonempty scope. In the issuance transaction, Account validates
 credentials, app and client status, the `client_credentials` grant type, and whether the requested scopes are within the
-app's current `clientCredentialsScopes`.
+app's current `appOnlyScopes`.
 
 ```mermaid
 sequenceDiagram
@@ -324,7 +324,7 @@ unrevoked access token, and the app and client must be active.
 | Subject | Additional validation | Accessible Account endpoints |
 | - | - | - |
 | User | Valid user grant and a client configured for user authorization, with the required scope in both token and grant | Own profile reads and permitted profile updates |
-| App | Client configured for `client_credentials`, with the required scope in both token and the owning app's current `clientCredentialsScopes` | App directory and profile queries by user ID |
+| App | Client configured for `client_credentials`, with the required scope in both token and the owning app's current `appOnlyScopes` | App directory and profile queries by user ID |
 
 Both own-profile reads and queries by user ID use `account:user:read`. The former determines the target user from the
 user subject. The latter accepts only app subjects and reads the target user from the path. Authentication and
@@ -415,8 +415,8 @@ over and lock clients. The app lock serializes these updates with token issuance
 | - | - |
 | Disable an app | Invalidate unfinished authorization flows for its clients and revoke all user tokens and app-only access tokens |
 | Disable a client | Invalidate that client's unfinished authorization flows and revoke its tokens, preserving the app's user grants and other clients' tokens |
-| Narrow or clear an app's `clientCredentialsScopes` | Revoke app-only access tokens containing removed scopes across all clients of that app, preserving user tokens |
-| Expand an app's `clientCredentialsScopes` | Preserve existing token scopes. New permissions require a new token request |
+| Narrow or clear an app's `appOnlyScopes` | Revoke app-only access tokens containing removed scopes across all clients of that app, preserving user tokens |
+| Expand an app's `appOnlyScopes` | Preserve existing token scopes. New permissions require a new token request |
 | Revoke a client secret | Revoke the secret. Existing tokens are validated against their own state |
 | Revoke an `app_grant` | Write the grant's `revoked_at`, and invalidate its unredeemed authorization codes and all user tokens |
 
@@ -437,8 +437,8 @@ authentication and permission checks. App-only permissions cannot access these e
 
 | Operation | Request or result |
 | - | - |
-| `POST /admin/account/apps` | Require `name`, optionally accept `displayName`, `description`, and `clientCredentialsScopes`, and return `201` with `AdminAccountApp` |
-| `PATCH /admin/account/apps/{appID}` | Update `displayName`, `description`, `status`, or `clientCredentialsScopes`, and return `AdminAccountApp` |
+| `POST /admin/account/apps` | Require `name`, optionally accept `displayName`, `description`, and `appOnlyScopes`, and return `201` with `AdminAccountApp` |
+| `PATCH /admin/account/apps/{appID}` | Update `displayName`, `description`, `status`, or `appOnlyScopes`, and return `AdminAccountApp` |
 | `PUT /admin/account/apps/{appID}/avatar` | Upload an avatar and return `204` on success |
 | `GET /admin/account/apps/{appID}/oauth-clients` | Return the app's OAuth client list |
 | `POST /admin/account/apps/{appID}/oauth-clients` | Create a client and return `201` with `AccountOAuthClient` |
@@ -448,9 +448,8 @@ authentication and permission checks. App-only permissions cannot access these e
 `AccountApp` returns `id`, `createdAt`, `updatedAt`, `name`, `displayName`, `avatar`, `description`, and `status`.
 Nested `app` objects in user grants use the same structure.
 
-App management endpoints return `AdminAccountApp`, containing the `AccountApp` registration fields and
-`clientCredentialsScopes`. Ordinary directory responses and nested apps in user grants omit the app-only permission
-configuration.
+App management endpoints return `AdminAccountApp`, containing the `AccountApp` registration fields and `appOnlyScopes`.
+Ordinary directory responses and nested apps in user grants omit the app-only permission configuration.
 
 `AccountOAuthClient` returns `id`, `createdAt`, `updatedAt`, `appID`, `clientID`, `name`, `clientType`, `status`,
 `grantTypes`, `redirectURIs`, and `redirectURIPatterns`. The `id` field and management parameter `oauthClientID` use the
@@ -499,9 +498,9 @@ Content-Type: application/json
 }
 ```
 
-PATCH updates only supplied fields. In app updates, `description: null` clears the description, and
-`clientCredentialsScopes: []` revokes the app's app-only permissions. Non-nullable fields reject `null`. Empty requests,
-unknown fields, read-only fields, and configurations inconsistent with the integration purpose return `400`.
+PATCH updates only supplied fields. In app updates, `description: null` clears the description, and `appOnlyScopes: []`
+revokes the app's app-only permissions. Non-nullable fields reject `null`. Empty requests, unknown fields, read-only
+fields, and configurations inconsistent with the integration purpose return `400`.
 
 App avatars use the same `multipart/form-data` file field `file`, image formats, and size limits as user avatars. After
 the upload, registration changes and management audits commit in a database transaction, and the frontend queries app
@@ -615,9 +614,9 @@ logs do not participate in permission decisions and are archived and removed und
 
 ## Frontend and integration configuration
 
-Admin app lists and details display registration data and status. App creation and editing forms manage
-`clientCredentialsScopes`. App creation omits `displayName` when no display name is entered. Approving or revoking
-app-only scopes collects a purpose description and submits it through `reason`.
+Admin app lists and details display registration data and status. App creation and editing forms manage `appOnlyScopes`.
+App creation omits `displayName` when no display name is entered. Approving or revoking app-only scopes collects a
+purpose description and submits it through `reason`.
 
 OAuth clients appear under app details, display a copyable `clientID`, and separately manage callbacks, status, and
 secrets. Client creation forms validate configuration by integration purpose.
@@ -643,11 +642,11 @@ result's interface state and are not written to persistent browser storage.
 
 ### Migration mapping
 
-Existing app `id`, `name`, `displayName`, status, and user grants remain stable, with `clientCredentialsScopes`
-initialized to an empty set. Each existing app is migrated to one OAuth client whose numeric primary key `id` equals the
-original app ID. Its public `client_id` stores the original app ID's decimal string, its name is `default`, and its
-initial status is `active`. Client type and callback configuration come from the app. The client's `grantTypes` are
-`authorization_code` and `refresh_token`. Disabled apps remain restricted by their own app status.
+Existing app `id`, `name`, `displayName`, status, and user grants remain stable, with `appOnlyScopes` initialized to an
+empty set. Each existing app is migrated to one OAuth client whose numeric primary key `id` equals the original app ID.
+Its public `client_id` stores the original app ID's decimal string, its name is `default`, and its initial status is
+`active`. Client type and callback configuration come from the app. The client's `grantTypes` are `authorization_code`
+and `refresh_token`. Disabled apps remain restricted by their own app status.
 
 OAuth client numeric primary keys use an independent sequence. After backfill, advance the sequence beyond the current
 maximum primary key.
