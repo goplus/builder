@@ -76,6 +76,7 @@ async function open(target: CourseWithLessons | null) {
       stubs: {
         UIModalDialog: { name: 'UIModalDialog', emits: ['update:visible'], template: '<div><slot /></div>' },
         UIButton: { template: '<button><slot /></button>' },
+        UIIcon: { template: '<span />' },
         UICheckbox: {
           props: ['checked'],
           emits: ['update:checked'],
@@ -132,6 +133,22 @@ describe('course import confirmation', () => {
         signal: expect.any(AbortSignal)
       })
     )
+    wrapper.unmount()
+  })
+
+  it('collapses the lesson deletion list until its summary is expanded', async () => {
+    const wrapper = await open(makeTarget())
+    const details = wrapper.get('details')
+    expect(details.element.open).toBe(false)
+    expect(details.get('summary').text()).toBe('Importing this file will delete 1 lesson project.')
+    expect(wrapper.text()).toContain('Publish all lessons on import')
+
+    await details.get('summary').trigger('click')
+    expect(details.element.open).toBe(true)
+    expect(details.text()).toContain('alice/old-course')
+
+    await details.get('summary').trigger('click')
+    expect(details.element.open).toBe(false)
     wrapper.unmount()
   })
 
