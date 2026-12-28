@@ -152,6 +152,20 @@ describe('course import confirmation', () => {
     wrapper.unmount()
   })
 
+  it('uses plural wording for multiple lesson projects', async () => {
+    const target = makeTarget()
+    target.course.lessons.push('alice/second-course')
+    target.lessons.push({
+      ...target.lessons[0],
+      id: '11',
+      name: 'second-course',
+      displayName: 'Second course'
+    })
+    const wrapper = await open(target)
+    expect(wrapper.get('summary').text()).toBe('Importing this file will delete 2 lesson projects.')
+    wrapper.unmount()
+  })
+
   it('cancels the target reads before the author confirms the import', async () => {
     const target = makeTarget()
     vi.mocked(getCourse).mockImplementationOnce(

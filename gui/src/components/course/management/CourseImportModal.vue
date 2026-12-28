@@ -52,7 +52,7 @@ const deletionSummary = computed<LocaleMessage>(() => {
   const count = target.value?.lessons.length ?? 0
   return {
     en: `Importing this file will delete ${count} lesson ${count === 1 ? 'project' : 'projects'}.`,
-    zh: `将删除以下 ${count} 节课对应的项目：`
+    zh: `将删除 ${count} 节课对应的项目。`
   }
 })
 const result = shallowRef<Course | null>(null)
@@ -303,7 +303,7 @@ const summary = computed<LocaleMessage | null>(() => {
               }"
               class="lesson-deletion-summary flex cursor-pointer items-center gap-3 rounded-md p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-main"
             >
-              <span class="min-w-0 flex-1 truncate">{{ $t(deletionSummary) }}</span>
+              <span class="min-w-0 flex-1 line-clamp-2">{{ $t(deletionSummary) }}</span>
               <UIIcon type="arrowDown" class="shrink-0 group-open:rotate-180" aria-hidden="true" />
             </summary>
             <ul class="m-0 list-disc space-y-1 pr-3 pb-3 pl-8">
