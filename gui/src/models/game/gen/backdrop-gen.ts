@@ -64,13 +64,11 @@ export class BackdropGen extends Disposable {
     this.parent = parent
   }
 
-  private versionHistory: GenVersions<BackdropGenVersion>
-
   constructor(inits: BackdropGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
     this.name = inits.name ?? ''
-    this.versionHistory = inits.versions ?? new GenVersions()
+    this.versions = inits.versions ?? new GenVersions()
     const reactiveThis = reactive(this) as this
     this.addDisposer(() => {
       reactiveThis.setParent(null)
@@ -86,31 +84,26 @@ export class BackdropGen extends Disposable {
     this.name = name
   }
 
+  readonly versions: GenVersions<BackdropGenVersion>
   /** Index of the currently selected version, or `-1` when there are no versions. */
   get versionIndex() {
-    return this.versionHistory.index
-  }
-  get currentVersion() {
-    return this.versionHistory.current
+    return this.versions.index
   }
   get currentTaskId() {
-    return this.versionHistory.current?.taskId ?? null
-  }
-  pushVersion(version: BackdropGenVersion, replaceCurrent = false) {
-    this.versionHistory.push(version, replaceCurrent)
+    return this.versions.current?.taskId ?? null
   }
   previousVersion() {
-    return this.versionHistory.previous()
+    return this.versions.previous()
   }
 
   /** Selects a candidate of the current version. */
   setImageIndex(imageIndex: number | null) {
-    this.versionHistory.updateCurrent({ imageIndex })
+    this.versions.updateCurrent({ imageIndex })
   }
 
   /** Creates a backdrop from a candidate image of the current version. */
   async finish(image: File) {
-    const settings = this.currentVersion?.settings
+    const settings = this.versions.current?.settings
     if (settings == null) throw new Error('backdrop not generated yet')
     const { description, category, artStyle, perspective } = settings
     return Backdrop.create(this.name, image, {
@@ -124,7 +117,7 @@ export class BackdropGen extends Disposable {
     const config: RawBackdropGenConfig = {
       id: this.id,
       name: this.name,
-      versionsSerialized: this.versionHistory.export(({ referenceImage, ...version }, i) => ({
+      versionsSerialized: this.versions.export(({ referenceImage, ...version }, i) => ({
         ...version,
         referenceImagePath:
           referenceImage == null

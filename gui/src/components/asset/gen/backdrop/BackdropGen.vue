@@ -41,7 +41,7 @@ const emit = defineEmits<{
 
 const { genState } = useGameEditorState()
 const generateState = computed(() => genState.getGenerateState(props.gen))
-const imageIndex = computed(() => props.gen.currentVersion?.imageIndex ?? null)
+const imageIndex = computed(() => props.gen.versions.current?.imageIndex ?? null)
 const image = computed(() => (imageIndex.value == null ? null : generateState.value.result?.[imageIndex.value] ?? null))
 
 const handleSubmit = useMessageHandle(
@@ -66,7 +66,7 @@ function handleImageSelect(index: number) {
 }
 
 const isLibrarySearchEnabled = computed(
-  () => props.librarySearchEnabled && props.gen.currentVersion == null && generateState.value.status === 'initial'
+  () => props.librarySearchEnabled && props.gen.versions.current == null && generateState.value.status === 'initial'
 )
 
 const {

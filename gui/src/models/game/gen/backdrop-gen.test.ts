@@ -139,11 +139,11 @@ describe('BackdropGen', () => {
     })
     await submit(makeInput('Snowy forest'))
     await untilStatus('failed')
-    expect(gen.currentVersion?.imageIndex).toBeNull()
+    expect(gen.versions.current?.imageIndex).toBeNull()
 
     genState.previousVersion(gen)
     expect(genState.getGenerateState(gen).result).toBe(images)
-    expect(gen.currentVersion).toMatchObject({ settings: { description: 'Dark forest' }, imageIndex: 1 })
+    expect(gen.versions.current).toMatchObject({ settings: { description: 'Dark forest' }, imageIndex: 1 })
   })
 
   it('restores a running generation from project files without changing them on completion', async () => {
@@ -155,8 +155,8 @@ describe('BackdropGen', () => {
     await loaded.loadFiles(sndFiles(project.exportFiles()))
     const [loadedGen] = loaded.stage.backdropGens
     expect(loadedGen.id).toBe(gen.id)
-    expect(loadedGen.currentVersion).toMatchObject({ settings: gen.currentVersion!.settings, imageIndex: null })
-    expect(loadedGen.currentVersion?.referenceImage?.name).toBe('reference.png')
+    expect(loadedGen.versions.current).toMatchObject({ settings: gen.versions.current!.settings, imageIndex: null })
+    expect(loadedGen.versions.current?.referenceImage?.name).toBe('reference.png')
 
     const genState = new GenState(loaded)
     await vi.waitFor(() => expect(genState.getGenerateState(loadedGen).status).toBe('running'))
@@ -238,7 +238,7 @@ describe('BackdropGen', () => {
     })
     expect(gen.id).toBe('legacy')
     expect(gen.name).toBe('forest')
-    expect(gen.currentVersion).toMatchObject({ taskId: 'task-1', settings, imageIndex: 1 })
-    expect(gen.currentVersion?.referenceImage?.name).toBe('reference.png')
+    expect(gen.versions.current).toMatchObject({ taskId: 'task-1', settings, imageIndex: 1 })
+    expect(gen.versions.current?.referenceImage?.name).toBe('reference.png')
   })
 })

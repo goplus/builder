@@ -692,7 +692,7 @@ export class GenState extends Disposable {
       (taskId, replaceCurrent) =>
         runCommit(() => {
           if (name !== gen.name) gen.setName(ensureValidBackdropName(name, gen.parent))
-          gen.pushVersion({ taskId, settings, referenceImage, imageIndex: null }, replaceCurrent)
+          gen.versions.push({ taskId, settings, referenceImage, imageIndex: null }, replaceCurrent)
         })
     )
   }

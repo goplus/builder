@@ -9,7 +9,7 @@ export type BackdropGenDraft = BackdropGenSubmitInput & {
 }
 
 function makeDraft(gen: BackdropGen): BackdropGenDraft {
-  const version = gen.currentVersion
+  const version = gen.versions.current
   return reactive({
     name: gen.name,
     settings: {

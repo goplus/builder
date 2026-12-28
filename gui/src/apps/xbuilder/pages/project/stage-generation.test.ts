@@ -34,7 +34,7 @@ const cases = [
     candidate: 'Backdrop image item',
     getAssets: ({ stage }: GameProject) => stage.backdrops,
     getGens: ({ stage }: GameProject) => stage.backdropGens,
-    getSelected: ({ stage }: GameProject) => stage.backdropGens[0].currentVersion?.imageIndex,
+    getSelected: ({ stage }: GameProject) => stage.backdropGens[0].versions.current?.imageIndex,
     makeFile: (meta: Metadata) =>
       fromText('forest.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"/>', {
         meta: { ...meta, imgSize: { width: 480, height: 360 } }
