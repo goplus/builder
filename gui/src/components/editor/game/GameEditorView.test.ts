@@ -4,8 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GameProject } from '@/models/game/project'
 import GameEditorView from './GameEditorView.vue'
 
-const { useEditorCtx } = vi.hoisted(() => ({ useEditorCtx: vi.fn() }))
-vi.mock('./EditorContextProvider.vue', () => ({ useEditorCtx }))
+const { useGameEditorState } = vi.hoisted(() => ({ useGameEditorState: vi.fn() }))
+vi.mock('./GameEditorStateProvider.vue', () => ({ useGameEditorState }))
 vi.mock('./copilot', () => ({ useSpxEditorCopilot: vi.fn() }))
 vi.mock('./spx-code-editor', () => ({
   CodeEditorUI: {
@@ -27,12 +27,13 @@ afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 function mountEditor(mode = 'simple') {
   const project = new GameProject()
   const state = reactive({
+    project,
     selectedEditMode: mode,
     selected: { type: 'sprite', sprite: { codeFilePath: 'Cat.spx' } },
     codeReadOnly: false,
     codeReadOnlyReason: { en: 'Read-only reason', zh: '只读原因' }
   })
-  useEditorCtx.mockReturnValue({ project, state })
+  useGameEditorState.mockReturnValue(state)
   const wrapper = shallowMount(GameEditorView, { global: { directives: { radar: {} }, renderStubDefaultSlot: true } })
   disposers.push(() => wrapper.unmount())
   return { wrapper, state }

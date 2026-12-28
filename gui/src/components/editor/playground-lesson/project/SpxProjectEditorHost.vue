@@ -1,33 +1,21 @@
-<script lang="ts">
-import type { IScopedRouter, PathSegments } from '@/utils/route'
-import type { ILocalCache } from '@/components/editor/common/editing'
-
-// The embedded learner project has no owner, so editing runs in EffectFree mode and never uses the local cache.
-const noopLocalCache: ILocalCache = {
-  async load() {
-    return null
-  },
-  async save() {},
-  async clear() {}
-}
-</script>
-
 <script setup lang="ts">
 /**
- * Hosts the Project Editor for the learner project embedded in a lesson. It owns the project's `EditorState`, which
+ * Hosts the Project Editor for the learner project embedded in a lesson. It owns the project's `GameEditorState`, which
  * outlives the editor UI and retains its local path while another lesson view is active.
  */
 import { computed, nextTick, queuePostFlushCb, shallowRef, useTemplateRef, watch } from 'vue'
+import type { IScopedRouter, PathSegments } from '@/utils/route'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
+import { noLocalCache } from '@/components/editor/common/editing'
+import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/editor-state'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
 import type { ProjectEditorHostProps } from '.'
 
 const props = defineProps<ProjectEditorHostProps>()
 
-const createEditorState = useCreateGameEditorState(noopLocalCache)
+const createEditorState = useCreateGameEditorState(noLocalCache)
 
 const retainedPath = shallowRef<PathSegments>([])
 const editorRouter: IScopedRouter = {
@@ -87,6 +75,7 @@ const initQuery = useQueryV2({
     return state
   }
 })
+const state = stateQuery.data
 defineExpose({ initQuery })
 useRegisterLoading(() => props.active && initQuery.isLoading.value)
 </script>
@@ -94,7 +83,9 @@ useRegisterLoading(() => props.active && initQuery.isLoading.value)
 <template>
   <EditorPageQueryOverlay v-show="active" :query="initQuery" class="min-w-0 flex-1">
     <div class="flex min-w-0 flex-1 gap-xl">
-      <GameEditor ref="gameEditor" :state="active ? stateQuery.data.value : null" />
+      <GameEditorStateProvider v-if="active && state != null" :state="state">
+        <GameEditor ref="gameEditor" />
+      </GameEditorStateProvider>
     </div>
   </EditorPageQueryOverlay>
 </template>

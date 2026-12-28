@@ -1,0 +1,45 @@
+<script lang="ts">
+import { inject, provide, type InjectionKey } from 'vue'
+import type { IProject } from '@/models/project'
+import type { Editing } from './editing'
+import type { History } from './history'
+
+/** Represents a single project editing session through the state common to all project types. */
+export interface IEditorState {
+  /** The project being edited here, which may be embedded in another project. */
+  readonly project: IProject
+  /** Manages loading, dirty tracking and saving for this project. */
+  readonly editing: Editing
+  /** Records edits made in this editor and supports undo and redo. */
+  readonly history: History
+}
+
+const key: InjectionKey<() => IEditorState> = Symbol('editor-state')
+
+/** For components used both inside and outside an editor. Returns null when no editor state is provided. */
+export function useOptionalEditorState() {
+  return inject(key, null)?.() ?? null
+}
+
+/** For components that require an editor. Throws when no editor state is provided. */
+export function useEditorState() {
+  const state = useOptionalEditorState()
+  if (state == null) throw new Error('Missing editor state')
+  return state
+}
+</script>
+
+<script setup lang="ts">
+import { useRemountKey } from '@/utils/utils'
+import { UIModalProvider } from '@/components/ui/modal'
+
+const props = defineProps<{ state: IEditorState }>()
+provide(key, () => props.state)
+
+// Consumers capture the state during setup. Remount them and their modals when it changes.
+const subtreeKey = useRemountKey(() => props.state)
+</script>
+
+<template>
+  <UIModalProvider :key="subtreeKey"><slot /></UIModalProvider>
+</template>

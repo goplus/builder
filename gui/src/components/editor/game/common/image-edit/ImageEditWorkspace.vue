@@ -10,7 +10,7 @@ import type { ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIError, UIImg, useConfirmDialog, useMessage } from '@/components/ui'
 import GenLoading from '@/components/asset/gen/common/GenLoading.vue'
 import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import EditorItemDetail from '../EditorItemDetail.vue'
 import VersionBar from '../VersionBar.vue'
 import ImageEditComments from './ImageEditComments.vue'
@@ -25,7 +25,7 @@ const emit = defineEmits<{
   rename: []
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
@@ -60,12 +60,12 @@ const commenting = ref(false)
 const expanded = ref(false)
 
 const edit = computed(() => props.target.edit)
-const phase = computed(() => editorCtx.state.genState.getEditState(props.target))
-const versionState = computed(() => editorCtx.state.genState.getEditVersionState(props.target))
-const media = computed(() => editorCtx.state.genState.getEditMedia(props.target))
+const phase = computed(() => editorState.genState.getEditState(props.target))
+const versionState = computed(() => editorState.genState.getEditVersionState(props.target))
+const media = computed(() => editorState.genState.getEditMedia(props.target))
 const generating = computed(() => phase.value.status === 'running')
 const failedPhase = computed(() => (phase.value.status === 'failed' ? phase.value : null))
-const applyState = computed(() => editorCtx.state.genState.getApplyState(props.target))
+const applyState = computed(() => editorState.genState.getApplyState(props.target))
 const applying = computed(() => applyState.value.status === 'running')
 const failedApply = computed(() => (applyState.value.status === 'failed' ? applyState.value : null))
 // After a reload the viewed draft is probed first; until then neither it nor the original should show.
@@ -73,14 +73,14 @@ const loadingDraft = computed(() => edit.value?.current != null && versionState.
 const busy = computed(() => generating.value || applying.value || loadingDraft.value)
 
 const hasSession = computed(() => edit.value != null || generating.value || failedPhase.value != null)
-const canGoPrevious = computed(() => editorCtx.state.genState.canGoPreviousEditVersion(props.target))
-const canGoNext = computed(() => editorCtx.state.genState.canGoNextEditVersion(props.target))
+const canGoPrevious = computed(() => editorState.genState.canGoPreviousEditVersion(props.target))
+const canGoNext = computed(() => editorState.genState.canGoNextEditVersion(props.target))
 const canApply = computed(() => !busy.value && media.value != null)
 
 const displayImage = computed(() => {
   if (loadingDraft.value) return null
   // After a failure, new points describe changes to the image that a retry starts from.
-  if (failedPhase.value != null) return editorCtx.state.genState.getEditBaseImage(props.target)
+  if (failedPhase.value != null) return editorState.genState.getEditBaseImage(props.target)
   return media.value ?? props.target.img
 })
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => displayImage.value)
@@ -111,11 +111,11 @@ watch(
 )
 
 function handlePreviousVersion() {
-  editorCtx.state.genState.previousEditVersion(props.target)
+  editorState.genState.previousEditVersion(props.target)
 }
 
 function handleNextVersion() {
-  editorCtx.state.genState.nextEditVersion(props.target)
+  editorState.genState.nextEditVersion(props.target)
 }
 
 async function handleSelectComment(comment: ImageEditComment) {
@@ -132,20 +132,20 @@ const handleSubmit = useMessageHandle(async () => {
   commenting.value = false
   const action = { name: copy.editAction(props.target.name) }
   try {
-    await editorCtx.state.genState.startEdit(props.target, input, (commit, validate) =>
-      editorCtx.state.history.doAction(action, commit, validate)
+    await editorState.genState.startEdit(props.target, input, (commit, validate) =>
+      editorState.history.doAction(action, commit, validate)
     )
   } catch (err) {
     // `failedPhase` already renders an inline cover error with Back.
-    if (editorCtx.state.genState.getEditState(props.target).status !== 'failed') throw err
+    if (editorState.genState.getEditState(props.target).status !== 'failed') throw err
   }
 }, copy.editFailed).fn
 
 const handleApply = useMessageHandle(async () => {
   const target = props.target
   try {
-    await editorCtx.state.genState.applyEdit(target, (commit, validate) =>
-      editorCtx.state.history.doAction({ name: copy.applyAction(target.name) }, commit, validate)
+    await editorState.genState.applyEdit(target, (commit, validate) =>
+      editorState.history.doAction({ name: copy.applyAction(target.name) }, commit, validate)
     )
   } catch {
     // `failedApply` renders the failure inline with Retry and Back.
@@ -166,13 +166,13 @@ const handleDiscard = useMessageHandle(async () => {
     cancelText: t({ en: 'Cancel', zh: '取消' }),
     confirmText: t({ en: 'Discard changes', zh: '放弃修改' })
   })
-  await editorCtx.state.history.doAction(
+  await editorState.history.doAction(
     { name: copy.discardAction(target.name) },
     () => {
-      void editorCtx.state.genState.cancelEdit(target)
+      void editorState.genState.cancelEdit(target)
       target.setEdit(null)
     },
-    () => editorCtx.state.genState.assertEditTargetCurrent(target)
+    () => editorState.genState.assertEditTargetCurrent(target)
   )
 }).fn
 </script>
@@ -233,7 +233,7 @@ const handleDiscard = useMessageHandle(async () => {
           v-else-if="failedApply != null"
           cover
           :retry="handleApply"
-          :back="() => editorCtx.state.genState.resetApplyState(target)"
+          :back="() => editorState.genState.resetApplyState(target)"
         >
           {{ $t(failedApply.error.userMessage) }}
         </UIError>

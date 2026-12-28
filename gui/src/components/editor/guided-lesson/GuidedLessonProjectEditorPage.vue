@@ -9,9 +9,9 @@ import { stringifyProjectFullName } from '@/apis/project'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useCourse } from '@/stores/course'
-import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
-import { useTutorial } from '@/components/tutorials/tutorial'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
+import { useTutorial } from '@/components/tutorials/tutorial'
+import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
@@ -42,26 +42,22 @@ const projectQuery = useQueryV2({
 useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
 const courseID = useRouteQueryParamStr('course', '')
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
-const sessionQuery = useQueryV2({
+const stateQueryRet = useQueryV2({
   queryFn: async (ctx) => {
-    const [projectSession, course] = await Promise.all([
-      composeQuery(ctx, projectQuery),
-      composeQuery(ctx, courseQuery)
-    ])
-    return { ...projectSession, course }
+    const [projectState, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
+    return { ...projectState, course }
   }
 })
-const session = sessionQuery.data
-defineExpose({ initQuery: sessionQuery })
+const state = stateQueryRet.data
+const course = computed(() => state.value?.course)
+defineExpose({ initQuery: stateQueryRet })
 
 const tutorial = useTutorial()
 const lesson = computed(() => {
-  const current = session.value
-  const course = current?.course
-  const { owner, name } = current?.project.metadata ?? {}
-  if (course?.kind !== 'guided' || owner == null || name == null) return null
-  if (!course.lessons.includes(stringifyProjectFullName(owner, name))) return null
-  return { owner, name, courseID: course.id }
+  const { owner, name } = state.value?.project.metadata ?? {}
+  if (course.value?.kind !== 'guided' || owner == null || name == null) return null
+  if (!course.value.lessons.includes(stringifyProjectFullName(owner, name))) return null
+  return { owner, name, courseID: course.value.id }
 })
 const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
   async () => {
@@ -97,13 +93,8 @@ const entrypointError = computed(() =>
 </script>
 
 <template>
-  <EditorPageLayout v-if="session != null" :key="session.project.metadata.id" class="h-full min-h-0">
-    <LessonProjectEditorNavbar
-      :project="session.project"
-      :editing="session.editing"
-      :history="session.history"
-      :course="session.course"
-    >
+  <LessonEditorPageLayout v-if="state != null" :state="state">
+    <LessonProjectEditorNavbar>
       <template #actions>
         <UIButton
           v-if="lesson != null"
@@ -124,9 +115,9 @@ const entrypointError = computed(() =>
           <span>{{ $t({ en: 'Entrypoint', zh: '起始地址' }) }}</span>
           <UITextInput
             v-radar="{ name: 'entrypoint-input', desc: 'XBuilder path the learner starts at' }"
-            :value="session.project.entrypoint"
+            :value="state.project.entrypoint"
             :placeholder="$t({ en: 'e.g., /editor/owner/project', zh: '例如 /editor/owner/project' })"
-            @update:value="session.project.setEntrypoint($event)"
+            @update:value="state.project.setEntrypoint($event)"
           />
           <span v-if="entrypointError != null" class="text-red-main" role="status">{{ $t(entrypointError) }}</span>
         </label>
@@ -136,11 +127,11 @@ const entrypointError = computed(() =>
             v-radar="{ name: 'prompt-input', desc: 'Instructions Copilot follows when guiding the learner' }"
             type="textarea"
             :rows="12"
-            :value="session.project.prompt"
-            @update:value="session.project.setPrompt($event)"
+            :value="state.project.prompt"
+            @update:value="state.project.setPrompt($event)"
           />
         </label>
       </UICard>
     </main>
-  </EditorPageLayout>
+  </LessonEditorPageLayout>
 </template>

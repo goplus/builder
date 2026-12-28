@@ -11,7 +11,7 @@ import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { Sprite } from '@/models/game/sprite'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import ImageEditComments from '@/components/editor/game/common/image-edit/ImageEditComments.vue'
 
 const api = setupAigcMock()
@@ -48,7 +48,8 @@ describe('in-place AI editing for costumes and backdrops', () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project } = state
     const sprite = Sprite.create('Fox', '')
     const originalImg = makeSvg('idle.svg', 100, 100)
     const costume = new Costume('idle', originalImg, { bitmapResolution: 1, pivot: { x: 50, y: 80 } })
@@ -99,7 +100,8 @@ describe('in-place AI editing for costumes and backdrops', () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage panel"]').exists()).toBe(true), { timeout: 4000 })
 
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project } = state
     const originalImg = makeSvg('sky.svg', 480, 360, 'skyblue')
     const backdrop = new Backdrop('sky', originalImg, { bitmapResolution: 1, pivot: { x: 240, y: 180 } })
     project.stage.addBackdrop(backdrop)
@@ -140,7 +142,8 @@ describe('in-place AI editing for costumes and backdrops', () => {
   async function openCostume() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project } = state
     const sprite = Sprite.create('Owl', '')
     const costume = new Costume('idle', makeSvg('owl.svg', 100, 100))
     sprite.addCostume(costume)

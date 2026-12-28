@@ -5,7 +5,7 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { GameProject } from '@/models/game/project'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
-import SettingsInput from '../common/SettingsInput.vue'
+import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
@@ -75,7 +75,7 @@ const submitText = computed(() => {
 </script>
 
 <template>
-  <SettingsInput
+  <EnrichableSettingsInput
     v-radar="{
       name: 'backdrop-generation-settings',
       desc: 'Enter a backdrop description, or enrich details to generate a backdrop'
@@ -105,5 +105,5 @@ const submitText = computed(() => {
         >{{ $t(submitText) }}</EnrichableSubmitButton
       >
     </template>
-  </SettingsInput>
+  </EnrichableSettingsInput>
 </template>

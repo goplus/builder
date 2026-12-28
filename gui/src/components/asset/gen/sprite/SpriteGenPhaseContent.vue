@@ -8,12 +8,13 @@
 import { computed, watch } from 'vue'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
+import { humanizeListWithLimit } from '@/utils/utils'
 import type { GameProject } from '@/models/game/project'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { UIButton, UITooltip, useConfirmDialog, type ConfirmDialogOptions } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { useRenameAnimationGen, useRenameCostumeGen } from '../..'
 import CostumeSettingInput from '../costume/CostumeSettingsInput.vue'
 import AnimationSettingInput from '../animation/AnimationSettingsInput.vue'
@@ -22,7 +23,6 @@ import CostumeGenItem from '../costume/CostumeGenItem.vue'
 import AnimationGenItem from '../animation/AnimationGenItem.vue'
 import CostumeGenPreview from '../costume/CostumeGenPreview.vue'
 import AnimationGenPreview from '../animation/AnimationGenPreview.vue'
-import { humanizeListWithLimit } from '@/utils/utils'
 
 const props = defineProps<{
   gen: SpriteGen
@@ -75,11 +75,11 @@ const handleRenameCostume = useMessageHandle(renameCostume, {
   zh: '重命名造型失败'
 }).fn
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const handleRemoveCostume = useMessageHandle(
   (costumeGen: CostumeGen) => {
-    void editorCtx.state.genState.cancel(costumeGen)
+    void editorState.genState.cancel(costumeGen)
     props.gen.removeCostume(costumeGen.id)
   },
   {
@@ -101,7 +101,7 @@ const handleRenameAnimation = useMessageHandle(renameAnimation, {
 
 const handleRemoveAnimation = useMessageHandle(
   (animationGen: AnimationGen) => {
-    void editorCtx.state.genState.cancel(animationGen)
+    void editorState.genState.cancel(animationGen)
     props.gen.removeAnimation(animationGen.id)
   },
   {
@@ -119,7 +119,7 @@ const i18n = useI18n()
 const confirm = useConfirmDialog()
 
 function isGenProcessing(gen: CostumeGen | AnimationGen) {
-  return editorCtx.state.genState.getGenerateState(gen).status !== 'initial' && gen.result == null
+  return editorState.genState.getGenerateState(gen).status !== 'initial' && gen.result == null
 }
 function toCapitalize(str: string) {
   return str.charAt(0).toUpperCase() + str.slice(1)

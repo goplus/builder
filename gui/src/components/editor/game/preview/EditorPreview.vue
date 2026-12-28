@@ -55,7 +55,7 @@
       </UITooltip>
     </UICardHeader>
 
-    <div v-if="editorCtx.state.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
+    <div v-if="editorState.rulerEnabled" class="flex flex-none items-start bg-grey-100 pt-3 pr-3 pl-3">
       <UITooltip placement="bottom-start">
         <template #trigger>
           <RulerToggle
@@ -90,7 +90,7 @@
           <ProjectRunnerSurface
             ref="projectRunnerSurfaceRef"
             :track-execution-location="simpleMode"
-            :project="editorCtx.project"
+            :project="editorState.project"
             :runner-state="runnerState"
             :on-run="handleRun.fn"
             :run-loading="handleRun.isLoading.value"
@@ -152,7 +152,7 @@ import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import {
   useCodeEditor,
   DiagnosticSeverity,
@@ -180,10 +180,10 @@ const simpleMode = computed(() => props.simpleMode)
 // Code Editor operations may take a long time for some projects and block project execution.
 const CODE_EDITOR_OPERATION_TIMEOUT = 3_000 // ms
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const codeEditor = useCodeEditor()
 
-const runtime = computed(() => editorCtx.state.runtime)
+const runtime = computed(() => editorState.runtime)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
 const rulerActive = ref(false)
 const rulerTip = computed(() => {
@@ -193,7 +193,7 @@ const rulerTip = computed(() => {
     : { en: 'Measure distance and angle', zh: '测量距离和角度' }
 })
 
-watch([() => editorCtx.state.rulerEnabled, runnerState], ([enabled, state]) => {
+watch([() => editorState.rulerEnabled, runnerState], ([enabled, state]) => {
   if (!enabled || state !== 'initial') rulerActive.value = false
 })
 
@@ -273,7 +273,7 @@ async function checkAndNotifyCodeError() {
 }
 
 async function checkAndNotifyMonitorError() {
-  const { sprites, stage } = editorCtx.project
+  const { sprites, stage } = editorState.project
   const monitors = stage.widgets.filter((w) => w.type === 'monitor')
   const spriteNames = new Set(sprites.map((s) => s.name))
   const invalidMonitors = await withTimeout(CODE_EDITOR_OPERATION_TIMEOUT, (signal) =>

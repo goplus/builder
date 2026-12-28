@@ -7,7 +7,9 @@ import type {
   ArtStyle,
   SpriteCategory,
   BackdropCategory,
-  SoundCategory
+  SoundCategory,
+  SpeechTone,
+  SpeechVoice
 } from './common'
 import { client, Visibility } from './common'
 
@@ -21,20 +23,27 @@ export enum AssetType {
   Sound = 'sound'
 }
 
-export type AssetExtraSettings = {
+export type VisualAssetExtraSettings = {
   /** Generation category for the asset */
-  category?: SpriteCategory | BackdropCategory | SoundCategory
-  /**
-   * Art style indicates the visual style or aesthetic approach used in the creation of graphics.
-   * NOTE: Not available for Sound assets.
-   */
+  category?: SpriteCategory | BackdropCategory
+  /** Art style indicates the visual style or aesthetic approach used in the creation of graphics. */
   artStyle?: ArtStyle
-  /**
-   * Perspective indicates the viewpoint from which the "game world" is viewed.
-   * NOTE: Not available for Sound assets.
-   */
+  /** Perspective indicates the viewpoint from which the "game world" is viewed. */
   perspective?: Perspective
 }
+
+export type SoundAssetExtraSettings = {
+  /** Generation category for the asset */
+  category?: SoundCategory
+  /** Voice identifier used for speech synthesis. */
+  voice?: SpeechVoice
+  /** Playback speed multiplier used for speech synthesis. */
+  speed?: number
+  /** Emotional tone used for speech synthesis. */
+  tone?: SpeechTone
+}
+
+export type AssetExtraSettings = VisualAssetExtraSettings | SoundAssetExtraSettings
 
 export type AssetData = {
   /** Unique identifier */

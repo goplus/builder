@@ -21,7 +21,7 @@ export type AccountUser = AccountModel & {
   preferredLanguage: Lang | null
 }
 
-export type AccountIdentityProviderName = 'wechat' | 'qq' | 'github' | 'apple' | 'google' | 'x'
+export type AccountIdentityProviderName = 'wechat' | 'qq' | 'apple' | 'google' | 'x' | 'github'
 
 export type AccountIdentityProvider = {
   /** Identity provider name */

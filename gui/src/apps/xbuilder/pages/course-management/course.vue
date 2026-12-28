@@ -351,11 +351,13 @@ function openInLessonEditor(course: Course, lesson: ProjectIdentifier) {
   return router.push(getLessonEditorRoute({ owner: lesson.owner, name: lesson.name, courseID: course.id }))
 }
 
-const handleCreateLesson = useMessageHandle(async (course: Course, unitID: string | null = null) => {
-  // A queued lesson or unit edit could overwrite the lesson list written by the creation modal.
-  const name = await openAfterEdits(() => invokeLessonCreateModal({ course, unitID }))
-  await openInLessonEditor(course, { owner: course.owner, name })
-}).fn
+const handleCreateLesson = useMessageHandle(
+  async (course: Course, options: { unitID?: string; source?: ProjectData } = {}) => {
+    // A queued lesson or unit edit could overwrite the lesson list written by the creation modal.
+    const name = await openAfterEdits(() => invokeLessonCreateModal({ course, lessons: lessons.value, ...options }))
+    await openInLessonEditor(course, { owner: course.owner, name })
+  }
+).fn
 
 const handleRemoveLesson = useMessageHandle(
   async (lesson: ProjectData) => {
@@ -571,6 +573,7 @@ const handleRemoveCourse = useMessageHandle(
                   :move-targets="getMoveTargets(fullName(lesson))"
                   :can-split="canSplitAt(fullName(lesson))"
                   @edit="openInLessonEditor(course, lesson)"
+                  @duplicate="handleCreateLesson(course, { source: lesson })"
                   @split="handleSplitUnit(course, lesson)"
                   @move-to-unit="handleMoveLessonToUnit(course, lesson, $event)"
                   @remove="handleRemoveLesson(lesson)"
@@ -599,7 +602,7 @@ const handleRemoveCourse = useMessageHandle(
               :lesson-count="units[item.unitIndex].lessons.length"
               :can-move-up="item.unitIndex > 0"
               :can-move-down="item.unitIndex < units.length - 1"
-              @create-lesson="handleCreateLesson(course, units[item.unitIndex].id)"
+              @create-lesson="handleCreateLesson(course, { unitID: units[item.unitIndex].id })"
               @rename="handleRenameUnit(course, units[item.unitIndex].id)"
               @move-up="handleMoveUnit(course, item.unitIndex, -1)"
               @move-down="handleMoveUnit(course, item.unitIndex, 1)"
@@ -619,6 +622,7 @@ const handleRemoveCourse = useMessageHandle(
                 :move-targets="getMoveTargets(fullName(item.lesson))"
                 :can-split="canSplitAt(fullName(item.lesson))"
                 @edit="openInLessonEditor(course, item.lesson)"
+                @duplicate="handleCreateLesson(course, { source: item.lesson })"
                 @split="handleSplitUnit(course, item.lesson)"
                 @move-to-unit="handleMoveLessonToUnit(course, item.lesson, $event)"
                 @remove="handleRemoveLesson(item.lesson)"
@@ -643,7 +647,11 @@ const handleRemoveCourse = useMessageHandle(
             :lesson="lesson"
             @click="openInLessonEditor(course, lesson)"
           >
-            <LessonItemCornerMenu @edit="openInLessonEditor(course, lesson)" @remove="handleRemoveLesson(lesson)" />
+            <LessonItemCornerMenu
+              @edit="openInLessonEditor(course, lesson)"
+              @duplicate="handleCreateLesson(course, { source: lesson })"
+              @remove="handleRemoveLesson(lesson)"
+            />
           </LessonItem>
         </ul>
       </section>

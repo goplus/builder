@@ -6,16 +6,18 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { spacingLocaleZhMessage } from '@/utils/utils'
 import { UIFullWidthButton } from '@/components/ui'
 
-import googleProviderLogoColorful from './google-colorful.svg'
-import googleProviderMonochromeLogo from './google-monochrome.svg'
-import githubProviderLogoColorful from './github-colorful.svg'
-import githubProviderMonochromeLogo from './github-monochrome.svg'
-import xProviderLogoColorful from './x-colorful.svg'
-import xProviderMonochromeLogo from './x-monochrome.svg'
-import qqProviderLogoColorful from './qq-colorful.svg'
-import qqProviderMonochromeLogo from './qq-monochrome.svg'
 import wechatProviderLogoColorful from './wechat-colorful.svg'
 import wechatProviderMonochromeLogo from './wechat-monochrome.svg'
+import qqProviderLogoColorful from './qq-colorful.svg'
+import qqProviderMonochromeLogo from './qq-monochrome.svg'
+import appleProviderLogoColorful from './apple-colorful.svg'
+import appleProviderMonochromeLogo from './apple-monochrome.svg'
+import googleProviderLogoColorful from './google-colorful.svg'
+import googleProviderMonochromeLogo from './google-monochrome.svg'
+import xProviderLogoColorful from './x-colorful.svg'
+import xProviderMonochromeLogo from './x-monochrome.svg'
+import githubProviderLogoColorful from './github-colorful.svg'
+import githubProviderMonochromeLogo from './github-monochrome.svg'
 
 const props = withDefaults(
   defineProps<{
@@ -38,32 +40,36 @@ type Logos = {
   monochrome: string
 }
 
-const providerTypeLogosMap: Record<string, Logos> = {
-  google: {
-    colorful: googleProviderLogoColorful,
-    monochrome: googleProviderMonochromeLogo
-  },
-  github: {
-    colorful: githubProviderLogoColorful,
-    monochrome: githubProviderMonochromeLogo
-  },
-  twitter: {
-    colorful: xProviderLogoColorful,
-    monochrome: xProviderMonochromeLogo
-  },
-  x: {
-    colorful: xProviderLogoColorful,
-    monochrome: xProviderMonochromeLogo
+const providerTypeLogosMap: Record<string, Logos | undefined> = {
+  wechat: {
+    colorful: wechatProviderLogoColorful,
+    monochrome: wechatProviderMonochromeLogo
   },
   qq: {
     colorful: qqProviderLogoColorful,
     monochrome: qqProviderMonochromeLogo
   },
-  wechat: {
-    colorful: wechatProviderLogoColorful,
-    monochrome: wechatProviderMonochromeLogo
+  apple: {
+    colorful: appleProviderLogoColorful,
+    monochrome: appleProviderMonochromeLogo
+  },
+  google: {
+    colorful: googleProviderLogoColorful,
+    monochrome: googleProviderMonochromeLogo
+  },
+  x: {
+    colorful: xProviderLogoColorful,
+    monochrome: xProviderMonochromeLogo
+  },
+  twitter: {
+    colorful: xProviderLogoColorful,
+    monochrome: xProviderMonochromeLogo
+  },
+  github: {
+    colorful: githubProviderLogoColorful,
+    monochrome: githubProviderMonochromeLogo
   }
-}
+} satisfies Record<IdentityProvider['name'] | 'twitter', Logos>
 
 const logo = computed(() => {
   const logos = providerTypeLogosMap[props.provider.name.toLowerCase()]

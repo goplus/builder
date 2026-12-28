@@ -11,7 +11,7 @@
       :costume="costume"
       operable
       :selectable="{ selected: state.selected?.id === costume.id }"
-      :loading="editorCtx.state.genState.isEditBusy(costume)"
+      :loading="editorState.genState.isEditBusy(costume)"
       @click="handleSelect(costume)"
     />
     <template v-if="sprite.costumeGens.length > 0" #gens>
@@ -137,7 +137,7 @@ import type { Sprite } from '@/models/game/sprite'
 import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddCostumeFromLocalFile, useRenameCostume, useRenameCostumeGen } from '@/components/asset'
 import CostumeGenItem from '@/components/asset/gen/costume/CostumeGenItem.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import EditorList from '../common/EditorList.vue'
 import ImageEditWorkspace from '../common/image-edit/ImageEditWorkspace.vue'
 import CostumeItem from './CostumeItem.vue'
@@ -148,7 +148,7 @@ const props = defineProps<{
   state: CostumesEditorState
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const i18n = useI18n()
 const ensureSignedIn = useEnsureSignedIn()
 const handleAddGen = useMessageHandle(
@@ -161,7 +161,7 @@ const handleAddGen = useMessageHandle(
       referenceCostumeId: props.sprite.defaultCostume?.id
     })
     const action = { name: { en: 'Add costume', zh: '添加造型' } }
-    await editorCtx.state.history.doAction(action, () => props.sprite.addCostumeGen(gen))
+    await editorState.history.doAction(action, () => props.sprite.addCostumeGen(gen))
     props.state.select(gen.id)
   },
   { en: 'Failed to add costume', zh: '添加造型失败' }
@@ -173,8 +173,8 @@ const handleRenameGen = useMessageHandle(useRenameCostumeGen(), {
 const handleRemoveGen = useMessageHandle(
   async (gen: CostumeGen) => {
     const action = { name: { en: 'Remove costume', zh: '删除造型' } }
-    await editorCtx.state.history.doAction(action, () => {
-      void editorCtx.state.genState.cancel(gen)
+    await editorState.history.doAction(action, () => {
+      void editorState.genState.cancel(gen)
       props.sprite.removeCostumeGen(gen.id)
     })
   },
@@ -187,7 +187,7 @@ function handleSelect(costume: Costume) {
     return
   }
   const action = { name: { en: 'Set default costume', zh: '设置默认造型' } }
-  editorCtx.state.history.doAction(action, () => props.state.select(costume.id))
+  editorState.history.doAction(action, () => props.state.select(costume.id))
 }
 
 const addFromLocalFile = useAddCostumeFromLocalFile()
@@ -199,7 +199,7 @@ const handleAddFromLocalFile = useMessageHandle(() => addFromLocalFile(props.spr
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update costume order', zh: '更新造型顺序' } }
-    await editorCtx.state.history.doAction(action, () => props.sprite.moveCostume(oldIdx, newIdx))
+    await editorState.history.doAction(action, () => props.sprite.moveCostume(oldIdx, newIdx))
   },
   {
     en: 'Failed to update costume order',

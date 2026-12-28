@@ -8,6 +8,9 @@ import {
   BackdropCategory,
   client,
   Perspective,
+  SoundCategory,
+  SpeechTone,
+  SpeechVoice,
   SpriteCategory,
   type UniversalUrl
 } from './common'
@@ -64,12 +67,49 @@ export type BackdropSettings = {
   referenceImageUrl: UniversalUrl | null
 }
 
+/**
+ * Category for AIGC sound generation.
+ * Distinct from `SoundCategory` in `@/apis/common` because sound generation targets
+ * effects, music, or automatic detection (`Unspecified`).
+ */
+export const enum SoundGenCategory {
+  Effect = 'effect',
+  Music = 'music',
+  Unspecified = 'unspecified'
+}
+
+export type SoundGenSettings = {
+  /** Suggested or user-provided name for the sound. */
+  name?: string
+  /** Prompt describing the sound effect or background music to generate. */
+  description: string
+  /** Target sound category; defaults to automatic detection when omitted or unspecified. */
+  category?: SoundGenCategory
+  /** Target duration in milliseconds (effect: 1000-10000, music: 5000-30000, unspecified: 1000-30000). */
+  duration?: number
+}
+
+export type SpeechSettings = {
+  /** Fixed category discriminator required by the speech generation endpoint. */
+  category: SoundCategory.Speech
+  /** Dialogue lines to synthesize into character voiceover. */
+  text: string
+  /** Voice actor identifier. */
+  voice?: SpeechVoice
+  /** Playback speed multiplier (e.g. 0.8, 1, 1.25). */
+  speed?: number
+  /** Optional emotional tone for the synthesized speech. */
+  tone?: SpeechTone
+}
+
 export const enum TaskType {
   RemoveBackground = 'removeBackground',
   GenerateCostume = 'generateCostume',
   GenerateAnimationVideo = 'generateAnimationVideo',
   ExtractVideoFrames = 'extractVideoFrames',
   GenerateBackdrop = 'generateBackdrop',
+  GenerateSound = 'generateSound',
+  GenerateSpeech = 'generateSpeech',
   EditCostume = 'editCostume',
   EditBackdrop = 'editBackdrop'
 }
@@ -121,6 +161,14 @@ export type TaskResultGenerateBackdrop = {
   imageUrls: UniversalUrl[]
 }
 
+export type TaskResultGenerateSound = {
+  audioUrls: UniversalUrl[]
+}
+
+export type TaskResultGenerateSpeech = {
+  audioUrl: UniversalUrl
+}
+
 export type TaskResultEditImage = {
   imageUrl: UniversalUrl
 }
@@ -131,6 +179,8 @@ export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.GenerateAnimationVideo]: TaskResultGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskResultExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskResultGenerateBackdrop
+  [TaskType.GenerateSound]: TaskResultGenerateSound
+  [TaskType.GenerateSpeech]: TaskResultGenerateSpeech
   [TaskType.EditCostume]: TaskResultEditImage
   [TaskType.EditBackdrop]: TaskResultEditImage
 }[T]
@@ -181,6 +231,16 @@ export type TaskParamsGenerateBackdrop = {
   n: number
 }
 
+export type TaskParamsGenerateSound = {
+  settings: SoundGenSettings
+  /** Number of sound audio files to generate. Defaults to 1. */
+  n?: number
+}
+
+export type TaskParamsGenerateSpeech = {
+  settings: SpeechSettings
+}
+
 /** Localized edit point on a 0–999 scale with (0, 0) at top-left. */
 export type ImageEditPoint = {
   x: number
@@ -200,6 +260,8 @@ export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.GenerateAnimationVideo]: TaskParamsGenerateAnimationVideo
   [TaskType.ExtractVideoFrames]: TaskParamsExtractVideoFrames
   [TaskType.GenerateBackdrop]: TaskParamsGenerateBackdrop
+  [TaskType.GenerateSound]: TaskParamsGenerateSound
+  [TaskType.GenerateSpeech]: TaskParamsGenerateSpeech
   [TaskType.EditCostume]: TaskParamsEditImage
   [TaskType.EditBackdrop]: TaskParamsEditImage
 }[T]
@@ -282,7 +344,8 @@ export const enum AIGCAssetType {
   Sprite = 'sprite',
   Costume = 'costume',
   Animation = 'animation',
-  Backdrop = 'backdrop'
+  Backdrop = 'backdrop',
+  Sound = 'sound'
 }
 
 export type Lang = 'en' | 'zh'
@@ -290,13 +353,18 @@ export type Lang = 'en' | 'zh'
 export type EnrichAssetSettingsParams = {
   assetType: AIGCAssetType
   input: string
-  settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings
+  settings?: SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings | SoundGenSettings
   spriteSettings?: SpriteSettings
   projectSettings?: ProjectSettings
   lang?: Lang
 }
 
-export type EnrichAssetSettingsResult = SpriteSettings | CostumeSettings | AnimationSettings | BackdropSettings
+export type EnrichAssetSettingsResult =
+  | SpriteSettings
+  | CostumeSettings
+  | AnimationSettings
+  | BackdropSettings
+  | SoundGenSettings
 
 export function enrichAssetSettings(
   params: EnrichAssetSettingsParams,
@@ -404,4 +472,23 @@ export function enrichSpriteSettings(
     },
     signal
   ) as Promise<SpriteSettings>
+}
+
+export function enrichSoundSettings(
+  input: string,
+  settings?: SoundGenSettings,
+  projectSettings?: ProjectSettings,
+  lang?: Lang,
+  signal?: AbortSignal
+): Promise<SoundGenSettings> {
+  return enrichAssetSettings(
+    {
+      assetType: AIGCAssetType.Sound,
+      input,
+      settings,
+      projectSettings,
+      lang
+    },
+    signal
+  ) as Promise<SoundGenSettings>
 }

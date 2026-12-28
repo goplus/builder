@@ -10,7 +10,7 @@ import { UIButton } from '@/components/ui'
 import BackdropItem from '@/components/asset/library/BackdropItem.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
-import ImageSelector from '../common/ImageSelector.vue'
+import GenResultSelector from '../common/GenResultSelector.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import BackdropSettingInput from './BackdropSettingsInput.vue'
@@ -107,7 +107,7 @@ const handleUseAsset = useMessageHandle(
             <BackdropItem :asset="asset" :selected="selected" @click="onClick" />
           </template>
         </AssetSuggestions>
-        <ImageSelector
+        <GenResultSelector
           :state="gen.imagesGenState"
           :selected="gen.imageIndex"
           :disabled="handleSubmit.isLoading.value"
@@ -132,7 +132,7 @@ const handleUseAsset = useMessageHandle(
               }}
             </template>
           </template>
-        </ImageSelector>
+        </GenResultSelector>
       </div>
 
       <template #preview>

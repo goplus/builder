@@ -1,5 +1,5 @@
 import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
-import { defineComponent, h, nextTick, onUnmounted, ref } from 'vue'
+import { defineComponent, h, inject, provide, nextTick, onUnmounted, ref } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
 import UIConfigProvider from '../UIConfigProvider.vue'
@@ -106,6 +106,60 @@ function mountCancellableModal() {
 }
 
 describe('UIModalProvider', () => {
+  it('renders in the nearest scope, shares events and cancels only the unmounted scope', async () => {
+    const key = Symbol('owner')
+    const active = ref(true)
+    const events: string[] = []
+    const Modal = defineComponent({
+      props: { visible: { type: Boolean, required: true } },
+      emits: { resolved: (_value: string) => true, cancelled: () => true },
+      setup(_, { emit }) {
+        const owner = inject<string>(key)
+        return () => h('button', { 'data-test-id': owner, onClick: () => emit('resolved', 'ok') })
+      }
+    })
+    let openInner!: () => Promise<unknown>
+    let openOuter!: () => Promise<unknown>
+    const Caller = defineComponent({
+      setup() {
+        const open = useModal(Modal)
+        openInner = () => open({})
+        return () => null
+      }
+    })
+    const Outer = defineComponent({
+      setup() {
+        const open = useModal(Modal)
+        openOuter = () => open({})
+        const emitter = useModalEvents()
+        for (const name of ['open', 'resolved', 'cancelled'] as const) {
+          emitter.on(name, () => events.push(name))
+        }
+        provide(key, 'inner')
+        return () => (active.value ? h(UIModalProvider, null, { default: () => h(Caller) }) : null)
+      }
+    })
+    mountWithModalProvider(
+      defineComponent({
+        setup() {
+          provide(key, 'outer')
+          return () => h(UIModalProvider, null, { default: () => h(Outer) })
+        }
+      })
+    )
+    const outer = openOuter()
+    const inner = openInner()
+    await flushModalProvider()
+    expect(getByTestId('inner')).not.toBeNull()
+    const cancelled = expect(inner).rejects.toBeInstanceOf(Cancelled)
+    active.value = false
+    await cancelled
+    await expect(openInner()).rejects.toBeInstanceOf(Cancelled)
+    await clickByTestId('outer')
+    await outer
+    expect(events).toEqual(['open', 'open', 'cancelled', 'resolved'])
+  })
+
   it('renders a declarative drawer inside an already fullscreen preview', async () => {
     const visible = ref(false)
     const wrapper = mountWithModalProvider(

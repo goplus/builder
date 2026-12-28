@@ -70,12 +70,8 @@ export interface ICodeEditorUIController {
   cursorPosition: Position | null
   /** Current selection (in current active text document) */
   selection: Selection | null
-  /** Open a text document in the editor. */
-  open(textDocument: TextDocumentIdentifier): void
-  /** Open a text document in the editor,and scroll to given position */
-  open(textDocument: TextDocumentIdentifier, position: Position): void
-  /** Open a text document in the editor, and select the given range */
-  open(textDocument: TextDocumentIdentifier, range: Range): void
+  /** Open a document, optionally scrolling to a position or selecting a range. */
+  open(textDocument: TextDocumentIdentifier, positionOrRange?: Position | Range): void
 
   insertBlockText(text: string, range?: Range): Promise<void>
   insertInlineText(text: string, range?: Range): Promise<void>
@@ -142,9 +138,6 @@ export class CodeEditorUIController extends Disposable implements ICodeEditorUIC
     }
   }
 
-  open(textDocument: TextDocumentIdentifier): void
-  open(textDocument: TextDocumentIdentifier, position: Position): void
-  open(textDocument: TextDocumentIdentifier, range: Range): void
   open(textDocument: TextDocumentIdentifier, positionOrRange?: Position | Range): void {
     this.setActiveTextDocument(textDocument)
     if (positionOrRange == null) return

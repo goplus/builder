@@ -87,6 +87,7 @@ paths:
                   - data
                 properties:
                   data:
+                    description: Identity providers in registration order. Clients should display them in this order.
                     type: array
                     items:
                       $ref: "#/components/schemas/AccountIdentityProvider"
@@ -8183,10 +8184,10 @@ components:
           enum:
             - wechat
             - qq
-            - github
             - apple
             - google
             - x
+            - github
           examples:
             - github
         displayName:
@@ -11115,7 +11116,7 @@ components:
             - After I renamed the sprite, pressing the arrow keys no longer moves it.
         context:
           description: |
-            Diagnostic information the user chose to share, captured when the feedback was submitted.
+            Diagnostic information the user chose to share.
 
             Its structure is defined by the client. Omitted if the user did not share it.
           type: object

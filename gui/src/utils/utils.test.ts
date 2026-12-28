@@ -12,10 +12,31 @@ import {
   humanizeFileSize,
   withRetry,
   spacingTextZh,
-  usePageTitle
+  usePageTitle,
+  useRemountKey
 } from './utils'
 import { createI18n } from './i18n'
 import { sleep } from './test'
+
+describe('useRemountKey', () => {
+  it('changes the key on replacement, including when returning to the original object', async () => {
+    const source = ref({ count: 0 })
+    const original = source.value
+    const key = useRemountKey(source)
+    const first = key.value
+    source.value.count++
+    await nextTick()
+    expect(key.value).toBe(first)
+    source.value = { count: 1 }
+    await nextTick()
+    const second = key.value
+    expect(second).not.toBe(first)
+    source.value = original
+    await nextTick()
+    expect(key.value).not.toBe(first)
+    expect(key.value).not.toBe(second)
+  })
+})
 
 describe('usePageTitle', () => {
   it.each([false, true])('updates localized titles on language changes (getter: %s)', async (getter) => {

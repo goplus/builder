@@ -35,9 +35,10 @@ import { useMessageHandle } from '@/utils/exception'
 import { selectFile } from '@/utils/file'
 import { useI18n } from '@/utils/i18n'
 import { UIMenuItem, useConfirmDialog, useMessage } from '@/components/ui'
+import { useEditorState } from '../EditorStateProvider.vue'
 import importProjectIcon from './icons/import-project.svg'
 
-const props = defineProps<{ project: IProject; editing: Editing; history: History }>()
+const { project, editing, history } = useEditorState()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
@@ -55,7 +56,7 @@ const importProject = useMessageHandle(
       cancelText: t({ en: 'Cancel', zh: '取消' })
     })
     await message.withLoading(
-      replaceProjectFromXbp(props.project, props.editing, file, props.history),
+      replaceProjectFromXbp(project, editing, file, history),
       t({ en: 'Importing project file', zh: '正在导入项目文件' })
     )
   },

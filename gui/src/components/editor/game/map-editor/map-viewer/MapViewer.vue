@@ -6,8 +6,6 @@ import type { KonvaEventObject } from 'konva/lib/Node'
 import type { LayerConfig } from 'konva/lib/Layer'
 import type { RectConfig } from 'konva/lib/shapes/Rect'
 
-import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { UILoading } from '@/components/ui'
 import { useContentSize } from '@/utils/dom'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { until, untilTaskScheduled } from '@/utils/utils'
@@ -15,6 +13,8 @@ import { getCleanupSignal } from '@/utils/disposable'
 import type { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { MapMode } from '@/models/game/stage'
+import stageBgUrl from '@/assets/images/stage-bg.svg'
+import { UILoading } from '@/components/ui'
 import NodeTransformer from '@/components/editor/game/common/viewer/NodeTransformer.vue'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
 import SpriteNode, { type CameraScrollNotifyFn } from '@/components/editor/game/common/viewer/SpriteNode.vue'
@@ -27,7 +27,7 @@ import QuickConfigWrapper, {
 import SpriteQuickConfig from '@/components/editor/game/common/viewer/quick-config/SpriteQuickConfig.vue'
 import { SpriteLocalConfig } from '@/components/editor/game/common/viewer/quick-config/utils'
 import type { TransformOp } from '@/components/editor/game/common/viewer/custom-transformer'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
 
 const props = defineProps<{
   project: GameProject
@@ -38,7 +38,7 @@ const emit = defineEmits<{
   'update:selectedSprite': [sprite: Sprite | null]
 }>()
 
-const editorCtx = useEditorCtx()
+const editorState = useEditorState()
 
 const container = ref<HTMLElement | null>(null)
 const containerSizeRef = useContentSize(container)
@@ -340,7 +340,7 @@ const visibleSpriteLocalConfigs = computed(() => {
   return zorder
     .map((id) => sprites.find((s) => s.id === id))
     .filter(Boolean)
-    .map((sprite) => new SpriteLocalConfig(sprite!, editorCtx.state.history)) as SpriteLocalConfig[]
+    .map((sprite) => new SpriteLocalConfig(sprite!, editorState.history)) as SpriteLocalConfig[]
 })
 
 let cameraEdgeScrollCheckTimer: ReturnType<typeof setInterval> | null = null

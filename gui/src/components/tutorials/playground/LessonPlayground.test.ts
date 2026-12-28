@@ -1,5 +1,5 @@
 import { mount, flushPromises } from '@vue/test-utils'
-import { defineComponent, h, inject, nextTick, provide, ref, shallowReactive, shallowRef, type InjectionKey } from 'vue'
+import { defineComponent, h, nextTick, ref, shallowReactive, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import saveAs from 'file-saver'
@@ -8,12 +8,14 @@ import { DefaultException } from '@/utils/exception/base'
 import { ActionException } from '@/utils/exception'
 import { useRegisterLoading } from '@/utils/readiness'
 import type { Progress } from '@/utils/progress'
-import { createResolvedQueryRet, type QueryRet } from '@/utils/query'
+import { useQueryV2, type QueryRet } from '@/utils/query'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Copilot } from '@/components/copilot/copilot'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import { InMemorySkillRegistry } from '@/components/copilot/skills/registry'
-import { useEditorCtx, type EditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
+import { GameEditorState } from '@/components/editor/game/editor-state'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import { provideFeedback, useFeedbackContextCollector } from '@/components/feedback'
 import type { PlaygroundLessonProgramOptions } from './program'
 import type { PlaygroundLessonSessionOptions } from './session'
 import LessonPlayground from './LessonPlayground.vue'
@@ -40,18 +42,22 @@ vi.mock('@/components/copilot/CopilotChat.vue', () => ({ default: { template: '<
 vi.mock('@/components/copilot/CopilotTrigger.vue', () => ({ default: { template: '<button>Copilot</button>' } }))
 vi.mock('@/utils/radar', () => ({ useRadar: () => ({ select: vi.fn() }) }))
 vi.mock('@/utils/spotlight', () => ({ useSpotlight: () => ({ reveal: vi.fn() }) }))
-vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn() }))
-vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/components/editor/game/editor-state')>()),
-  useCreateGameEditorState: () => () =>
-    shallowReactive({
+vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn(), usePublishProject: () => vi.fn() }))
+vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/editor/game/GameEditorStateProvider.vue')>()),
+  useCreateGameEditorState: () => (project: GameEditorState['project']) => {
+    const state = shallowReactive({
+      project,
+      runtime: { outputSnapshot: [] },
       editing: shallowReactive({
+        disposeOnSignal: vi.fn(),
         dirty: false,
         startEditing: vi.fn(),
         resetDirty() {
           this.dirty = false
         }
       }),
+      publishRequested: false,
       apiWhitelist: null as string[] | null,
       setAPIWhitelist(apis: string[] | null) {
         this.apiWhitelist = apis
@@ -63,24 +69,13 @@ vi.mock('@/components/editor/game/editor-state', async (importOriginal) => ({
       disposeOnSignal: vi.fn(),
       syncWithRouter: vi.fn()
     })
-}))
-vi.mock('@/components/editor/game/EditorContextProvider.vue', () => {
-  const key: InjectionKey<EditorCtx> = Symbol('editor-context')
-  return {
-    useEditorCtx: () => inject(key)!,
-    default: defineComponent({
-      props: { project: { type: Object, required: true }, state: { type: Object, required: true } },
-      setup(props, { slots }) {
-        provide(key, props as EditorCtx)
-        return () => slots.default?.()
-      }
-    })
+    return Object.setPrototypeOf(state, GameEditorState.prototype)
   }
-})
+}))
+vi.mock('@/components/navbar/NavbarWrapper.vue', () => ({ default: { template: '<nav />' } }))
 vi.mock('@/components/editor/game/navbar/EditorNavbar.vue', () => ({
   default: defineComponent({
     name: 'EditorNavbar',
-    props: { project: { type: Object, default: null }, state: { type: Object, default: null } },
     setup:
       (_, { slots }) =>
       () =>
@@ -108,29 +103,35 @@ vi.mock('@/components/ui', () => ({
   useModal: () => vi.fn()
 }))
 vi.mock('@/components/editor/game/spx-code-editor', () => ({
-  loadMonaco: mocks.loadMonaco,
+  usePrefetchMonaco: vi.fn(),
   CodeEditorProvider: defineComponent({
     setup(_, { slots, expose }) {
-      const editorCtx = useEditorCtx()
+      const editorState = useGameEditorState()
       const ready = ref(false)
-      mocks.editors.push(ready)
       useRegisterLoading(() => !ready.value)
-      expose({ initQuery: createResolvedQueryRet(shallowRef({ formatWorkspace: vi.fn() })) })
+      const initQuery = useQueryV2({
+        queryFn: async ({ reporter, signal }) => {
+          reporter.startAutoReport(1000, { signal })
+          await mocks.loadMonaco()
+          signal.throwIfAborted()
+          mocks.editors.push(ready)
+          return { formatWorkspace: vi.fn(), diagnosticWorkspace: vi.fn().mockResolvedValue({ items: [] }) }
+        }
+      })
+      expose({ initQuery })
       return () =>
-        h('div', [h('p', { class: 'apis' }, JSON.stringify(editorCtx.state.apiWhitelist)), slots.default?.()])
+        initQuery.data.value == null
+          ? null
+          : h('div', [h('p', { class: 'apis' }, JSON.stringify(editorState.apiWhitelist)), slots.default?.()])
     }
   })
 }))
 vi.mock('@/components/editor/game/GameEditorView.vue', () => ({
   default: defineComponent({
     setup() {
-      const editorCtx = useEditorCtx()
+      const editorState = useGameEditorState()
       return () =>
-        h(
-          'div',
-          { class: 'editor' },
-          mocks.copilot == null ? `Ruler: ${editorCtx.state.rulerEnabled}` : h(DockedCopilotUI)
-        )
+        h('div', { class: 'editor' }, mocks.copilot == null ? `Ruler: ${editorState.rulerEnabled}` : h(DockedCopilotUI))
     }
   })
 }))
@@ -209,6 +210,42 @@ function mountPlayground(queryRet = createProjectQueryRet()) {
   wrappers.push(wrapper)
   return wrapper
 }
+
+it('collects feedback from the running game and unregisters on exit', async () => {
+  const lesson = makeLessonProject()
+  const projectQueryRet = createProjectQueryRet(lesson)
+  const router = { currentPath: ref([]), push: vi.fn() }
+  let collector!: ReturnType<typeof useFeedbackContextCollector>
+  const Probe = defineComponent({
+    setup() {
+      collector = useFeedbackContextCollector()
+      return () => null
+    }
+  })
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        provideFeedback()
+        return () => [h(Probe), h(LessonPlayground, { projectQueryRet, router })]
+      }
+    }),
+    { global: { mocks: { $t: (message: { en: string }) => message.en }, directives: { radar: {} } } }
+  )
+  const initialCollector = collector?.value
+  expect(await initialCollector?.collect()).toBeNull()
+  await flushPromises()
+  expect(collector?.value).toBe(initialCollector)
+  const session = mocks.sessions[0]
+  lesson.project.setDisplayName('My game')
+  session.editorState.runtime.outputSnapshot = [{ id: 1, kind: 'log', time: 0, message: 'Running' }]
+  const context = await collector?.value?.collect()
+  expect(context?.project?.displayName).toBe('My game')
+  expect(context?.files).toEqual(lesson.project.exportFiles())
+  expect(context?.runtimeOutputs).toMatchObject([{ message: 'Running' }])
+  expect(session.codeEditor.diagnosticWorkspace).toHaveBeenCalledOnce()
+  wrapper.unmount()
+  expect(collector?.value).toBeNull()
+})
 
 describe('Playground Copilot on lesson exit', () => {
   it.each([
@@ -360,12 +397,10 @@ describe('Playground startup rendering', () => {
     let loaded!: (monaco: object) => void
     mocks.loadMonaco.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)))
     const wrapper = mountPlayground()
-    const navbar = wrapper.findComponent({ name: 'EditorNavbar' })
+    expect(wrapper.findComponent({ name: 'EditorNavbar' }).exists()).toBe(false)
     expect(wrapper.find('header nav').exists()).toBe(true)
     expect(wrapper.find('header').attributes('inert')).toBeUndefined()
-    expect(wrapper.find('[role="status"]').element.parentElement).toBe(wrapper.find('main').element)
-    expect(navbar.props('project')).toBeNull()
-    expect(navbar.props('state')).toBeNull()
+    expect(wrapper.find('[role="status"]').exists()).toBe(true)
     await flushPromises()
     expect(wrapper.find('.editor').exists()).toBe(false)
     expect(wrapper.find('header nav').exists()).toBe(true)
@@ -487,6 +522,8 @@ describe('Playground startup rendering', () => {
     expect(wrapper.findAll('[role="status"] .detailed-loading')).toHaveLength(1)
     expect(wrapper.find('.editor').exists()).toBe(false)
 
+    await flushPromises()
+    expect(mocks.loadMonaco).toHaveBeenCalledTimes(2)
     loaded({})
     await flushPromises()
     expect(mocks.sessions).toHaveLength(2)

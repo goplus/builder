@@ -5,11 +5,11 @@ import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
+import { UIDetailedLoading, UIError } from '@/components/ui'
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
 import { requireCourse } from '@/components/tutorials/lesson-navigation'
 import { useTutorial } from '@/components/tutorials/tutorial'
-import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import { UIDetailedLoading, UIError } from '@/components/ui'
+import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 
 const props = defineProps<{ ownerInput: string; nameInput: string }>()
 const tutorial = useTutorial()
@@ -36,9 +36,7 @@ const query = useQueryV2({
 
 <template>
   <EditorPageLayout class="h-full">
-    <EditorNavbar :project="null" :state="null">
-      <template #project-menu />
-    </EditorNavbar>
+    <NavbarWrapper />
     <main class="flex min-w-0 flex-[1_1_0] items-center justify-center">
       <UIDetailedLoading v-if="query.isLoading.value" :percentage="query.progress.value.percentage">
         <span>{{ $t(query.progress.value.desc ?? { zh: '跳转中...', en: 'Redirecting...' }) }}</span>

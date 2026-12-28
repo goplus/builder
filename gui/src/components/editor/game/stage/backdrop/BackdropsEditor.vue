@@ -11,7 +11,7 @@
       :backdrop="backdrop"
       :selectable="{ selected: state.selected?.id === backdrop.id }"
       operable
-      :loading="editorCtx.state.genState.isEditBusy(backdrop)"
+      :loading="editorState.genState.isEditBusy(backdrop)"
       @click="handleSelect(backdrop)"
     />
     <template #add-options>
@@ -79,14 +79,14 @@ export class BackdropsEditorState {
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { UIMenu, UIMenuItem } from '@/components/ui'
 import { capture, useMessageHandle } from '@/utils/exception'
 import { shiftPath, type PathSegments } from '@/utils/route'
+import { AssetType } from '@/apis/asset'
 import type { Stage } from '@/models/game/stage'
 import { Backdrop } from '@/models/game/backdrop'
+import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddBackdropByGen, useAddBackdropFromLocalFile } from '@/components/asset'
-import { AssetType } from '@/apis/asset'
-import { useEditorCtx } from '../../EditorContextProvider.vue'
+import { useGameEditorState } from '../../GameEditorStateProvider.vue'
 import EditorList from '../../common/EditorList.vue'
 import BackdropItem from './BackdropItem.vue'
 import BackdropDetail from './BackdropDetail.vue'
@@ -95,19 +95,19 @@ const props = defineProps<{
   state: BackdropsEditorState
 }>()
 
-const editorCtx = useEditorCtx()
-const stage = computed(() => editorCtx.project.stage)
+const editorState = useGameEditorState()
+const stage = computed(() => editorState.project.stage)
 
 function handleSelect(backdrop: Backdrop) {
   const action = { name: { en: 'Set default backdrop', zh: '设置默认背景' } }
-  editorCtx.state.history.doAction(action, () => stage.value.setDefaultBackdrop(backdrop.id))
+  editorState.history.doAction(action, () => stage.value.setDefaultBackdrop(backdrop.id))
 }
 
 const addBackdropFromLocalFile = useAddBackdropFromLocalFile()
 
 const handleAddFromLocalFile = useMessageHandle(
   async () => {
-    const backdrop = await addBackdropFromLocalFile(editorCtx.project)
+    const backdrop = await addBackdropFromLocalFile()
     props.state.select(backdrop.id)
   },
   {
@@ -120,7 +120,7 @@ const addAssetFromLibrary = useAddAssetFromLibrary()
 
 const handleAddFromAssetLibrary = useMessageHandle(
   async () => {
-    const { models: backdrops } = await addAssetFromLibrary(editorCtx.project, AssetType.Backdrop)
+    const { models: backdrops } = await addAssetFromLibrary(AssetType.Backdrop)
     props.state.select(backdrops[0].id)
   },
   {
@@ -132,7 +132,7 @@ const handleAddFromAssetLibrary = useMessageHandle(
 const addBackdropByGen = useAddBackdropByGen()
 const handleGenerate = useMessageHandle(
   async () => {
-    const backdrop = await addBackdropByGen(editorCtx.project)
+    const backdrop = await addBackdropByGen()
     props.state.select(backdrop.id)
   },
   {
@@ -144,7 +144,7 @@ const handleGenerate = useMessageHandle(
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {
     const action = { name: { en: 'Update backdrop order', zh: '更新背景顺序' } }
-    await editorCtx.state.history.doAction(action, () => stage.value.moveBackdrop(oldIdx, newIdx))
+    await editorState.history.doAction(action, () => stage.value.moveBackdrop(oldIdx, newIdx))
   },
   {
     en: 'Failed to update backdrop order',

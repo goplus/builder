@@ -1,12 +1,11 @@
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, h, ref, shallowRef, watchEffect } from 'vue'
-import { createAppState } from '@/utils/app-state'
 import type { CodeEditor } from './code-editor'
 import { useCodeEditorRef, useProvideCodeEditor } from './context'
 
 describe('Code Editor context', () => {
-  it('keeps a local lesson editor independent of the app-wide SPX editor', async () => {
+  it('keeps a local lesson editor independent of the outer SPX editor', async () => {
     const spx = { name: 'spx' } as unknown as CodeEditor
     const tutorial = { name: 'tutorial' } as unknown as CodeEditor
     const localActive = ref(true)
@@ -24,19 +23,14 @@ describe('Code Editor context', () => {
       return () => null
     })
     const LocalProvider = defineComponent(() => {
-      useProvideCodeEditor(() => tutorial, { appWide: false })
+      useProvideCodeEditor(() => tutorial)
       return () => h(LocalReader)
     })
     const SpxProvider = defineComponent(() => {
       useProvideCodeEditor(() => spx)
-      return () => null
+      return () => h('div', [localActive.value ? h(LocalProvider) : null, h(GlobalReader)])
     })
-    const wrapper = mount(
-      defineComponent(
-        () => () => h('div', [h(SpxProvider), localActive.value ? h(LocalProvider) : null, h(GlobalReader)])
-      ),
-      { global: { plugins: [createAppState()] } }
-    )
+    const wrapper = mount(defineComponent(() => () => h(SpxProvider)))
     expect(localValue.value).toBe(tutorial)
     expect(globalValue.value).toBe(spx)
     localActive.value = false

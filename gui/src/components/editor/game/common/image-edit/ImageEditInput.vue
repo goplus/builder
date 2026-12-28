@@ -166,11 +166,10 @@ function handleFocusIn(event: FocusEvent) {
           name: resourceType === 'backdrop' ? 'backdrop-edit-instructions' : 'costume-edit-instructions',
           desc: 'Describe changes to the selected image'
         }"
-        :description="instruction"
+        :value="instruction"
         :placeholder="$t(placeholder)"
-        :enrichable="false"
         :disabled="busy"
-        @update:description="emit('update:instruction', $event)"
+        @update:value="emit('update:instruction', $event)"
         @focusin="handleFocusIn"
       >
         <template #extra>
@@ -306,7 +305,7 @@ function handleFocusIn(event: FocusEvent) {
   transition-duration: 150ms, 0s;
 }
 
-.image-edit-panel :deep(.description-input) {
+.image-edit-panel :deep(.settings-input) {
   height: 138px;
   min-height: 138px;
   border: none;
@@ -314,7 +313,7 @@ function handleFocusIn(event: FocusEvent) {
   padding: 16px 16px 12px;
 }
 
-.image-edit-panel :deep(.description-input .footer) {
+.image-edit-panel :deep(.settings-input .footer) {
   padding-right: calc(var(--edit-submit-width) + 12px);
 }
 

@@ -1,5 +1,5 @@
 import type { LocaleMessage } from '@/utils/i18n'
-import { validatePathSegment } from '@/utils/path'
+import { normalizePathSegment, validatePathSegment } from '@/utils/path'
 import { assetDisplayNameMaxLength } from '@/apis/asset'
 import { getValidName } from '@/models/common/name'
 import { getStringLengthInCodePoints, lowFirst, unicodeSafeSlice, upFirst } from '@/utils/utils'
@@ -197,7 +197,7 @@ export function ensureValidAnimationName(name: string, parent: AnimationLikePare
 }
 
 export function getSoundName(parent: SoundLikeParent | null, base: string) {
-  base = normalizeAssetName(base, 'camel') || 'sound1'
+  base = normalizeAssetName(normalizePathSegment(base), 'camel') || 'sound1'
   return getValidName(base, (n) => validateSoundName(n, parent) == null)
 }
 
