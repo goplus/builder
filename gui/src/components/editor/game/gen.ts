@@ -712,28 +712,38 @@ export class GenState extends Disposable {
 
   private startSoundTask(gen: SoundMusicGen, settings: SoundSettingsState, runCommit: GenCommitRunner) {
     if (gen.parent != null) this.setSoundMode(gen.parent, 'sound')
+    const normalized: SoundSettingsState = {
+      ...settings,
+      name: settings.name.trim(),
+      description: settings.description.trim()
+    }
     return this.runStartGenerate(
       gen,
       this.soundTasks,
       (signal) =>
-        createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
+        createTask(
+          TaskType.GenerateSound,
+          { settings: toSoundGenSettings(normalized), n: soundCandidateCount },
+          signal
+        ),
       (taskId, replaceCurrent) =>
-        runCommit(() => gen.pushVersion({ taskId, settings, soundIndex: null }, replaceCurrent))
+        runCommit(() => gen.pushVersion({ taskId, settings: normalized, soundIndex: null }, replaceCurrent))
     )
   }
 
   private startSpeechTask(gen: SpeechGen, settings: SpeechSettingsState, runCommit: GenCommitRunner) {
     if (gen.parent != null) this.setSoundMode(gen.parent, 'speech')
+    const normalized: SpeechSettingsState = { ...settings, text: settings.text.trim() }
     return this.runStartGenerate(
       gen,
       this.speechTasks,
       (signal) =>
         createTask(
           TaskType.GenerateSpeech,
-          { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
+          { settings: { ...normalized, category: SoundCategory.Speech, tone: normalized.tone ?? undefined } },
           signal
         ),
-      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings }, replaceCurrent))
+      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings: normalized }, replaceCurrent))
     )
   }
 

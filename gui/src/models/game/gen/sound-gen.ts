@@ -91,7 +91,7 @@ export function derivePromptBaseName(prompt: string, defaultBaseName: string): s
 }
 
 export function toSoundGenSettings({ name, description, category, duration }: SoundSettingsState): SoundGenSettings {
-  return { name: name || undefined, description, category, duration: duration ?? undefined }
+  return { name: name.trim() || undefined, description: description.trim(), category, duration: duration ?? undefined }
 }
 
 class SoundSubGen<V extends { taskId: string }> {
