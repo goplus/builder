@@ -436,8 +436,10 @@ export class GenState extends Disposable {
     if (gen instanceof CostumeGen) return this.costumeTasks
     if (gen instanceof AnimationGen) return this.animationTasks
     if (gen instanceof BackdropGen) return this.backdropTasks
+    if (gen instanceof SoundMusicGen) return this.soundTasks
     if (gen instanceof SpeechGen) return this.speechTasks
-    return this.soundTasks
+    const unexpected: never = gen
+    throw new Error(`unsupported generation: ${String(unexpected)}`)
   }
 
   private getTaskState(gen: Gen): PhaseState<File | File[]> {
