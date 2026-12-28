@@ -31,6 +31,7 @@ import {
   SoundGen,
   soundCandidateCount,
   toSoundGenSettings,
+  type SoundGenMode,
   type SoundGenSubmitInput
 } from '@/models/game/gen/sound-gen'
 import {
@@ -241,6 +242,8 @@ class GenTaskStore<T extends TaskType, R> {
 }
 
 type StartEntry = {
+  /** Tells which mode of a `SoundGen` is starting. */
+  store: GenTaskStore<any, any>
   phase: Phase<unknown>
   controller: AbortController | null
   pendingTaskId: string | null
@@ -367,8 +370,15 @@ export class GenState extends Disposable {
       ...soundGens
     ]
     const taskIds: ActiveProjectGens['taskIds'] = new Map(this.taskStores.map((store) => [store, new Set()]))
+    const addTask = (store: GenTaskStore<any, any>, taskId: string | null | undefined) => {
+      if (taskId != null) taskIds.get(store)?.add(taskId)
+    }
     for (const gen of gens) {
-      if (gen.currentTaskId != null) taskIds.get(this.getTaskStore(gen))?.add(gen.currentTaskId)
+      if (gen instanceof SoundGen) {
+        // Both modes stay tracked, so that switching between them does not fetch results again.
+        addTask(this.soundTasks, gen.soundVersions.current?.taskId)
+        addTask(this.speechTasks, gen.speechVersions.current?.taskId)
+      } else addTask(this.getTaskStore(gen), gen.currentTaskId)
     }
     return { genIds: new Set(gens.map((g) => g.id)), taskIds }
   }
@@ -429,6 +439,18 @@ export class GenState extends Disposable {
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
   }
 
+  /** Drops the failure of a submission which created no task, if any. */
+  dismissStartFailure(gen: Gen) {
+    if (this.isStartFailed(gen)) this.startingMap.delete(gen.id)
+  }
+
+  /** Mode that `getGenerateState` tells about, which is that of the submission not through yet, if any. */
+  getSoundMode(gen: SoundGen): SoundGenMode {
+    const store = this.startingMap.get(gen.id)?.store
+    if (store == null) return gen.mode
+    return store === this.speechTasks ? 'speech' : 'sound'
+  }
+
   getGenerateState(gen: CostumeGen | AnimationGen): PhaseState<File>
   /** The result is the candidates to choose from, which is a single file for a voiceover. */
   getGenerateState(gen: BackdropGen | SoundGen): PhaseState<File[]>
@@ -480,7 +502,7 @@ export class GenState extends Disposable {
   previousVersion(gen: Gen) {
     if (!this.canGoPreviousVersion(gen)) return
     if (this.isStartFailed(gen)) {
-      this.startingMap.delete(gen.id)
+      this.dismissStartFailure(gen)
       return
     }
     if (gen.previousVersion() != null) this.clearTransientState(gen)
@@ -529,6 +551,7 @@ export class GenState extends Disposable {
 
     const controller = new AbortController()
     const entry: StartEntry = {
+      store,
       phase: new Phase(store.actionName),
       controller,
       pendingTaskId: null
@@ -694,10 +717,6 @@ export class GenState extends Disposable {
     input: SoundGenSubmitInput,
     runCommit: GenCommitRunner
   ): Promise<{ completion: Promise<File[]> }> {
-    const commit = (taskId: string, replaceCurrent: boolean) =>
-      runCommit(() =>
-        gen.versions.push({ ...input, taskId, soundIndex: input.mode === 'speech' ? 0 : null }, replaceCurrent)
-      )
     if (input.mode === 'speech') {
       const { settings } = input
       return this.runStartGenerate(
@@ -709,7 +728,11 @@ export class GenState extends Disposable {
             { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
             signal
           ),
-        commit
+        (taskId, replaceCurrent) =>
+          runCommit(() => {
+            gen.setMode('speech')
+            gen.speechVersions.push({ taskId, settings }, replaceCurrent)
+          })
       )
     }
     const { settings } = input
@@ -718,7 +741,11 @@ export class GenState extends Disposable {
       this.soundTasks,
       (signal) =>
         createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
-      commit
+      (taskId, replaceCurrent) =>
+        runCommit(() => {
+          gen.setMode('sound')
+          gen.soundVersions.push({ taskId, settings, soundIndex: null }, replaceCurrent)
+        })
     )
   }
 

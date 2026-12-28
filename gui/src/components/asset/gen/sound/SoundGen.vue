@@ -30,14 +30,14 @@ function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { enrichSoundSettings } from '@/apis/aigc'
 import { asset2Sound } from '@/models/game/common/asset'
-import { getProjectSettings } from '@/models/game/gen/common'
+import { getProjectSettings, initialPhaseState } from '@/models/game/gen/common'
 import {
   maxSoundDescriptionLength,
   maxSpeechTextLength,
@@ -47,7 +47,7 @@ import {
   type SoundSettingsState
 } from '@/models/game/gen/sound-gen'
 import type { Sound } from '@/models/game/sound'
-import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon, UITooltip } from '@/components/ui'
+import { UIButton, UIButtonGroup, UIButtonGroupItem, UIIcon } from '@/components/ui'
 import SoundItem from '@/components/asset/library/SoundItem.vue'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
@@ -96,12 +96,11 @@ const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
 const { project, genState, history } = useGameEditorState()
 
-const selectedMode = ref<SoundGenMode>('sound')
-const mode = computed(() => props.gen.mode ?? selectedMode.value)
-
-function isModeDisabled(value: SoundGenMode) {
-  return props.gen.mode != null && props.gen.mode !== value
-}
+/** Mode that the state of the generation is about, ahead of `gen.mode` until a submission succeeds. */
+const stateMode = computed(() => genState.getSoundMode(props.gen))
+/** Mode of the settings on view, which the generation takes on only once it has results for it. */
+const mode = ref(stateMode.value)
+watch(stateMode, (value) => (mode.value = value))
 
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
@@ -118,16 +117,20 @@ onMounted(() => {
 const soundDraft = useSoundDraft(() => props.gen)
 const speechDraft = useSpeechDraft(() => props.gen)
 
-const generateState = computed(() => genState.getGenerateState(props.gen))
+const generateState = computed(() =>
+  mode.value === stateMode.value ? genState.getGenerateState(props.gen) : initialPhaseState
+)
 const generating = computed(() => generateState.value.status === 'running')
-const back = computed(() =>
-  genState.canGoPreviousVersion(props.gen) ? () => genState.previousVersion(props.gen) : null
-)
+const back = computed(() => {
+  if (mode.value !== stateMode.value || !genState.canGoPreviousVersion(props.gen)) return null
+  return () => genState.previousVersion(props.gen)
+})
 
-const soundIndex = computed(() => props.gen.versions.current?.soundIndex ?? null)
-const selectedFile = computed(() =>
-  soundIndex.value == null ? null : generateState.value.result?.[soundIndex.value] ?? null
-)
+const soundIndex = computed(() => props.gen.soundVersions.current?.soundIndex ?? null)
+const selectedFile = computed(() => {
+  const index = mode.value === 'speech' ? 0 : soundIndex.value
+  return index == null ? null : generateState.value.result?.[index] ?? null
+})
 
 const durationOptions = computed(() => getSoundDurationOptions(soundDraft.value.category))
 
@@ -135,7 +138,7 @@ const isLibrarySearchEnabled = computed(
   () =>
     props.librarySearchEnabled &&
     mode.value === 'sound' &&
-    props.gen.versions.current == null &&
+    props.gen.soundVersions.current == null &&
     generateState.value.status === 'initial'
 )
 
@@ -147,15 +150,15 @@ const {
   toggle: toggleSelectedLibraryAsset
 } = useAssetSuggestions(AssetType.Sound, () => soundDraft.value.description, isLibrarySearchEnabled)
 
-const resultTitle = computed(() => props.gen.getTitle(t(DEFAULT_SOUND_TITLES[mode.value])))
+const resultTitle = computed(() => {
+  const defaultTitle = t(DEFAULT_SOUND_TITLES[mode.value])
+  return mode.value === props.gen.mode ? props.gen.getTitle(defaultTitle) : defaultTitle
+})
 
 function finishGenerated() {
   if (selectedFile.value == null) throw new Error('sound file expected')
-  const version = props.gen.versions.current
-  const nameBase =
-    version?.mode === 'speech'
-      ? `${resultTitle.value} ${t(findSpeechVoice(version.settings.voice).label)}`
-      : resultTitle.value
+  const voice = props.gen.mode === 'speech' ? props.gen.speechVersions.current?.settings.voice : null
+  const nameBase = voice != null ? `${resultTitle.value} ${t(findSpeechVoice(voice).label)}` : resultTitle.value
   return props.gen.finish(nameBase, selectedFile.value)
 }
 
@@ -172,9 +175,15 @@ const inputDisabled = computed(() => generating.value || adopting.value)
 const speechSubmitDisabled = computed(() => inputDisabled.value || speechDraft.value.text.trim() === '')
 
 async function handleSelectMode(value: string) {
-  selectedMode.value = value as SoundGenMode
-  // Drop the failure of a submission in the other mode, if any.
-  void genState.cancel(props.gen)
+  const { gen } = props
+  const nextMode = value as SoundGenMode
+  const versions = nextMode === 'speech' ? gen.speechVersions : gen.soundVersions
+  if (nextMode !== stateMode.value && versions.current != null) {
+    // The failure of the other mode would otherwise stand in for these results.
+    genState.dismissStartFailure(gen)
+    gen.setMode(nextMode)
+  }
+  mode.value = nextMode
   // Wait for the switched mode's input component to mount before focusing its textarea.
   await nextTick()
   focusInput()
@@ -248,25 +257,16 @@ const handleSubmit = useMessageHandle(
           :class="{ 'opacity-60': inputDisabled }"
           @update:value="handleSelectMode"
         >
-          <UITooltip v-for="tab in MODE_TABS" :key="tab.value" :disabled="!isModeDisabled(tab.value)">
-            {{
-              $t({
-                zh: '提交后不能更改类型。要生成另一种，请重新添加声音。',
-                en: 'The type can’t be changed after submission. To generate the other type, add another sound.'
-              })
-            }}
-            <template #trigger>
-              <UIButtonGroupItem
-                v-radar="tab.radar"
-                :value="tab.value"
-                :disabled="isModeDisabled(tab.value)"
-                class="h-8 gap-1.5 px-4 text-sm font-medium"
-              >
-                <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
-                <span>{{ $t(tab.label) }}</span>
-              </UIButtonGroupItem>
-            </template>
-          </UITooltip>
+          <UIButtonGroupItem
+            v-for="tab in MODE_TABS"
+            :key="tab.value"
+            v-radar="tab.radar"
+            :value="tab.value"
+            class="h-8 gap-1.5 px-4 text-sm font-medium"
+          >
+            <UIIcon :type="tab.icon" class="h-4 w-4 flex-none" />
+            <span>{{ $t(tab.label) }}</span>
+          </UIButtonGroupItem>
         </UIButtonGroup>
 
         <div v-if="mode === 'sound'" class="flex w-full flex-col gap-6">

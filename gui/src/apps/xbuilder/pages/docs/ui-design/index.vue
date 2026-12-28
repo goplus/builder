@@ -200,7 +200,6 @@
                 >
                   <UIButtonGroupItem value="grid">{{ $t({ en: 'Grid', zh: '网格' }) }}</UIButtonGroupItem>
                   <UIButtonGroupItem value="list">{{ $t({ en: 'List', zh: '列表' }) }}</UIButtonGroupItem>
-                  <UIButtonGroupItem value="map" disabled>{{ $t({ en: 'Map', zh: '地图' }) }}</UIButtonGroupItem>
                 </UIButtonGroup>
               </div>
               <div :class="surfaceCardClass">
