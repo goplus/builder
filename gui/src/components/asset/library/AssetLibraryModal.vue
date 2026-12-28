@@ -266,7 +266,7 @@ const GenComp = computed(() => {
       h(BackdropGenComp, {
         ...attrs,
         gen: g,
-        draft: backdropGenDraft.value!,
+        draft: backdropGenDraft.value,
         collapsible: isGenPersisted.value,
         descriptionPlaceholder: keyword.value.trim(),
         onCollapse: handleModalClose,

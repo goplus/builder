@@ -1,7 +1,7 @@
 import type { Ref } from 'vue'
 import type { OnCleanup } from '@/utils/disposable'
 import { useI18n } from '@/utils/i18n'
-import type { AssetType } from '@/apis/asset'
+import { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
@@ -68,10 +68,17 @@ export function useLeaveGen(modalRef: Ref<InstanceType<typeof UIModalDialog> | n
       return
     }
     m.info(
-      i18n.t({
-        en: `You can find the generation in the stage's ${en} list.`,
-        zh: `可以在舞台的${zh}列表中查看生成任务。`
-      })
+      i18n.t(
+        type === AssetType.Sprite
+          ? {
+              en: 'You can find the generation in the sprite list.',
+              zh: '可以在精灵列表中查看生成任务。'
+            }
+          : {
+              en: `You can find the generation in the stage's ${en} list.`,
+              zh: `可以在舞台的${zh}列表中查看生成任务。`
+            }
+      )
     )
   }
 }

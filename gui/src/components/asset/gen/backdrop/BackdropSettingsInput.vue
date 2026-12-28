@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { computed } from 'vue'
+import { computed, onScopeDispose, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
@@ -48,21 +48,42 @@ const i18n = useI18n()
 
 const ensureSignedIn = useEnsureSignedIn()
 
+let enrichController: AbortController | null = null
+function abortEnrich() {
+  enrichController?.abort(new Cancelled('enrich cancelled'))
+  enrichController = null
+}
+onScopeDispose(abortEnrich)
+watch(() => props.gen.currentTaskId, abortEnrich)
+
 const { fn: handleEnrich, isLoading: enriching } = useMessageHandle(
   async () => {
     const draft = props.draft
     await ensureSignedIn()
-    const {
-      name,
-      referenceImageUrl: _,
-      ...settings
-    } = await enrichBackdropSettings(
-      draft.settings.description,
-      { ...draft.settings, name: draft.name, referenceImageUrl: null },
-      getProjectSettings(project),
-      i18n.lang.value
-    )
-    Object.assign(draft, { name, settings, enriched: true })
+    if (props.draft !== draft) return
+    abortEnrich()
+    const controller = new AbortController()
+    enrichController = controller
+    try {
+      const {
+        name,
+        referenceImageUrl: _,
+        ...settings
+      } = await enrichBackdropSettings(
+        draft.settings.description,
+        { ...draft.settings, name: draft.name, referenceImageUrl: null },
+        getProjectSettings(project),
+        i18n.lang.value,
+        controller.signal
+      )
+      if (controller.signal.aborted) return
+      Object.assign(draft, { name, settings, enriched: true })
+    } catch (err) {
+      if (controller.signal.aborted || err instanceof Cancelled) return
+      throw err
+    } finally {
+      if (enrichController === controller) enrichController = null
+    }
   },
   {
     en: 'Failed to enrich backdrop details',

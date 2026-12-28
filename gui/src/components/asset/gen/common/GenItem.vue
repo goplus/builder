@@ -54,7 +54,7 @@ withDefaults(
 
 /* Keep operations visible on touch devices, where they can not be revealed by hovering. */
 @media (hover: hover) {
-  .gen-item:not(:hover) .operations {
+  .gen-item:not(:hover) .operations:not(:has([data-open])) {
     visibility: hidden;
   }
 }

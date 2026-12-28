@@ -27,7 +27,10 @@ function makeDraft(gen: BackdropGen): BackdropGenDraft {
 /** Returns the draft for the generation, which starts over from the current version whenever that changes. */
 export function useBackdropGenDraft(getGen: () => BackdropGen | null) {
   return useWatchResult(
-    () => [getGen(), getGen()?.currentTaskId] as const,
-    ([gen]) => (gen == null ? null : makeDraft(gen))
+    () => [getGen()?.id, getGen()?.currentTaskId] as const,
+    () => {
+      const gen = getGen()
+      return gen == null ? null : makeDraft(gen)
+    }
   )
 }

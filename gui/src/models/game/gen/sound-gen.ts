@@ -97,14 +97,19 @@ export function toSoundGenSettings({ name, description, category, duration }: So
 class SoundSubGen<V extends { taskId: string }> {
   readonly id: string
   readonly versions: GenVersions<V>
+  parent: SoundGen | null = null
 
   constructor(
-    readonly parent: SoundGen,
-    mode: SoundGenMode,
+    protected readonly parentId: string,
+    private readonly mode: SoundGenMode,
     versions?: GenVersions<V>
   ) {
-    this.id = `${parent.id}:${mode}`
+    this.id = `${parentId}:${mode}`
     this.versions = versions ?? new GenVersions()
+  }
+
+  setParent(parent: SoundGen | null) {
+    this.parent = parent
   }
 
   /** Index of the currently selected version, or `-1` when there are no versions. */
@@ -117,6 +122,10 @@ class SoundSubGen<V extends { taskId: string }> {
   get currentTaskId() {
     return this.versions.current?.taskId ?? null
   }
+  pushVersion(version: V, replaceCurrent = false) {
+    this.parent?.setMode(this.mode)
+    this.versions.push(version, replaceCurrent)
+  }
   previousVersion() {
     return this.versions.previous()
   }
@@ -124,8 +133,8 @@ class SoundSubGen<V extends { taskId: string }> {
 
 /** Sub-generation of a `SoundGen` for sound effects and background music. */
 export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
-  constructor(parent: SoundGen, versions?: GenVersions<SoundGenVersion>) {
-    super(parent, 'sound', versions)
+  constructor(parentId: string, versions?: GenVersions<SoundGenVersion>) {
+    super(parentId, 'sound', versions)
   }
 
   /** Selects a candidate of the current version. */
@@ -153,14 +162,14 @@ export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
               category: category === SoundGenCategory.Effect ? SoundCategory.Effect : SoundCategory.Music
             }
           }
-    return Sound.create(nameBase, file, { id: this.parent.id, assetMetadata })
+    return Sound.create(nameBase, file, { id: this.parentId, assetMetadata })
   }
 }
 
 /** Sub-generation of a `SoundGen` for character voiceover synthesis. */
 export class SpeechGen extends SoundSubGen<SpeechGenVersion> {
-  constructor(parent: SoundGen, versions?: GenVersions<SpeechGenVersion>) {
-    super(parent, 'speech', versions)
+  constructor(parentId: string, versions?: GenVersions<SpeechGenVersion>) {
+    super(parentId, 'speech', versions)
   }
 
   /** Title derived from what the current version was generated with. */
@@ -177,7 +186,7 @@ export class SpeechGen extends SoundSubGen<SpeechGenVersion> {
       description: text,
       extraSettings: { category: SoundCategory.Speech, voice, speed, ...(tone != null ? { tone } : {}) }
     }
-    return Sound.create(nameBase, file, { id: this.parent.id, assetMetadata })
+    return Sound.create(nameBase, file, { id: this.parentId, assetMetadata })
   }
 }
 
@@ -193,13 +202,11 @@ export class SoundGen extends Disposable {
     super()
     this.id = inits.id ?? nanoid()
     this.mode = inits.mode ?? 'sound'
-    this.sound = null!
-    this.speech = null!
+    this.sound = new SoundMusicGen(this.id, inits.soundVersions)
+    this.speech = new SpeechGen(this.id, inits.speechVersions)
     const reactiveThis = reactive(this) as this
-    Object.assign(reactiveThis, {
-      sound: new SoundMusicGen(reactiveThis, inits.soundVersions),
-      speech: new SpeechGen(reactiveThis, inits.speechVersions)
-    })
+    reactiveThis.sound.setParent(reactiveThis)
+    reactiveThis.speech.setParent(reactiveThis)
     return reactiveThis
   }
 

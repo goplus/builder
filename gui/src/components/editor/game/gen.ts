@@ -705,28 +705,25 @@ export class GenState extends Disposable {
       (taskId, replaceCurrent) =>
         runCommit(() => {
           if (name !== gen.name) gen.setName(ensureValidBackdropName(name, gen.parent))
-          gen.versions.push({ taskId, settings, referenceImage, imageIndex: null }, replaceCurrent)
+          gen.pushVersion({ taskId, settings, referenceImage, imageIndex: null }, replaceCurrent)
         })
     )
   }
 
   private startSoundTask(gen: SoundMusicGen, settings: SoundSettingsState, runCommit: GenCommitRunner) {
-    this.setSoundMode(gen.parent, 'sound')
+    if (gen.parent != null) this.setSoundMode(gen.parent, 'sound')
     return this.runStartGenerate(
       gen,
       this.soundTasks,
       (signal) =>
         createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
       (taskId, replaceCurrent) =>
-        runCommit(() => {
-          gen.parent.setMode('sound')
-          gen.versions.push({ taskId, settings, soundIndex: null }, replaceCurrent)
-        })
+        runCommit(() => gen.pushVersion({ taskId, settings, soundIndex: null }, replaceCurrent))
     )
   }
 
   private startSpeechTask(gen: SpeechGen, settings: SpeechSettingsState, runCommit: GenCommitRunner) {
-    this.setSoundMode(gen.parent, 'speech')
+    if (gen.parent != null) this.setSoundMode(gen.parent, 'speech')
     return this.runStartGenerate(
       gen,
       this.speechTasks,
@@ -736,11 +733,7 @@ export class GenState extends Disposable {
           { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
           signal
         ),
-      (taskId, replaceCurrent) =>
-        runCommit(() => {
-          gen.parent.setMode('speech')
-          gen.versions.push({ taskId, settings }, replaceCurrent)
-        })
+      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings }, replaceCurrent))
     )
   }
 

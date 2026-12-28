@@ -89,6 +89,9 @@ export class BackdropGen extends Disposable {
   get currentTaskId() {
     return this.versions.current?.taskId ?? null
   }
+  pushVersion(version: BackdropGenVersion, replaceCurrent = false) {
+    this.versions.push(version, replaceCurrent)
+  }
   previousVersion() {
     return this.versions.previous()
   }

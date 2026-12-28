@@ -30,7 +30,7 @@ function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useEnsureSignedIn } from '@/utils/user'
@@ -191,15 +191,39 @@ function getSoundSettings(): SoundSettingsState {
   return { name: name.trim(), description: description.trim(), category, duration }
 }
 
+let enrichController: AbortController | null = null
+function abortEnrich() {
+  enrichController?.abort(new Cancelled('enrich cancelled'))
+  enrichController = null
+}
+onScopeDispose(abortEnrich)
+watch(() => props.gen.sound.currentTaskId, abortEnrich)
+
 const { fn: handleEnrich, isLoading: soundEnriching } = useMessageHandle(
   async () => {
     const draft = soundDraft.value
     await ensureSignedIn()
-    const settings = toSoundGenSettings(getSoundSettings())
-    applyEnrichedSoundSettings(
-      draft,
-      await enrichSoundSettings(settings.description, settings, getProjectSettings(project), i18n.lang.value)
-    )
+    if (soundDraft.value !== draft) return
+    abortEnrich()
+    const controller = new AbortController()
+    enrichController = controller
+    try {
+      const settings = toSoundGenSettings(getSoundSettings())
+      const enriched = await enrichSoundSettings(
+        settings.description,
+        settings,
+        getProjectSettings(project),
+        i18n.lang.value,
+        controller.signal
+      )
+      if (controller.signal.aborted) return
+      applyEnrichedSoundSettings(draft, enriched)
+    } catch (err) {
+      if (controller.signal.aborted || err instanceof Cancelled) return
+      throw err
+    } finally {
+      if (enrichController === controller) enrichController = null
+    }
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
 )

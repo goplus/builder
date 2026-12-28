@@ -59,22 +59,22 @@ export function applyEnrichedSoundSettings(draft: SoundDraft, enriched: SoundGen
 /** Returns the sound draft, which starts over from the current sound version whenever that changes. */
 export function useSoundDraft(getGen: () => SoundMusicGen) {
   return useWatchResult(
-    () => [getGen(), getGen().currentTaskId] as const,
-    ([gen]) => makeSoundDraft(gen)
+    () => [getGen().id, getGen().currentTaskId] as const,
+    () => makeSoundDraft(getGen())
   )
 }
 
 /** Returns the voiceover draft, which starts over from the current voiceover version whenever that changes. */
 export function useSpeechDraft(getGen: () => SpeechGen) {
   return useWatchResult(
-    () => [getGen(), getGen().currentTaskId] as const,
-    ([gen]) =>
+    () => [getGen().id, getGen().currentTaskId] as const,
+    () =>
       reactive<SpeechSettingsState>({
         text: '',
         voice: SpeechVoice.GentleFemale,
         speed: 1,
         tone: null,
-        ...gen.versions.current?.settings
+        ...getGen().versions.current?.settings
       })
   )
 }
