@@ -320,7 +320,11 @@ const summary = computed<LocaleMessage | null>(() => {
               })
             }}
           </p>
-          <div v-if="archive.lessons.length > 0" class="mt-2 flex flex-col gap-1">
+          <div
+            v-if="archive.lessons.length > 0"
+            class="flex flex-col gap-1"
+            :class="{ 'mt-2': target != null && target.lessons.length > 0 }"
+          >
             <UICheckbox
               v-model:checked="createReleases"
               v-radar="{ name: 'create-releases-checkbox', desc: 'Publish the imported lessons' }"

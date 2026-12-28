@@ -145,7 +145,8 @@ describe('course import confirmation', () => {
 
     await details.get('summary').trigger('click')
     expect(details.element.open).toBe(true)
-    expect(details.text()).toContain('alice/old-course')
+    expect(details.findAll('li')).toHaveLength(1)
+    expect(details.get('li').text()).toContain('alice/old-course')
 
     await details.get('summary').trigger('click')
     expect(details.element.open).toBe(false)
