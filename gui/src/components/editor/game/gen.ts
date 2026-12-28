@@ -1048,6 +1048,11 @@ export class GenState extends Disposable {
     else if (taskId != null) await this.getEditStore(target).cancel(taskId)
   }
 
+  discardEdit(target: Costume | Backdrop) {
+    void this.cancelEdit(target)
+    target.setEdit(null)
+  }
+
   async cancelSprite(sprite: Sprite) {
     await Promise.all([
       ...sprite.costumeGens.map((g) => this.cancel(g)),

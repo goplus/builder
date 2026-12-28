@@ -164,10 +164,7 @@ const handleDiscard = useMessageHandle(async () => {
   })
   await editorState.history.doAction(
     { name: copy.discardAction(target.name) },
-    () => {
-      void editorState.genState.cancelEdit(target)
-      target.setEdit(null)
-    },
+    () => editorState.genState.discardEdit(target),
     () => editorState.genState.assertEditTargetCurrent(target)
   )
 }).fn
