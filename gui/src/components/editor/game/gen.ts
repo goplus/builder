@@ -329,6 +329,8 @@ export class GenState extends Disposable {
   private taskStores = [this.costumeTasks, this.animationTasks, this.backdropTasks, this.soundTasks, this.speechTasks]
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
+  /** Mode last viewed for each `SoundGen`. Like the viewed version, it is neither saved nor subject to undo. */
+  private viewedSoundModes = shallowReactive(new Map<string, SoundGenMode>())
 
   constructor(
     private project: GameProject,
@@ -370,15 +372,8 @@ export class GenState extends Disposable {
       ...soundGens
     ]
     const taskIds: ActiveProjectGens['taskIds'] = new Map(this.taskStores.map((store) => [store, new Set()]))
-    const addTask = (store: GenTaskStore<any, any>, taskId: string | null | undefined) => {
-      if (taskId != null) taskIds.get(store)?.add(taskId)
-    }
     for (const gen of gens) {
-      if (gen instanceof SoundGen) {
-        // Both modes stay tracked, so that switching between them does not fetch results again.
-        addTask(this.soundTasks, gen.soundVersions.current?.taskId)
-        addTask(this.speechTasks, gen.speechVersions.current?.taskId)
-      } else addTask(this.getTaskStore(gen), gen.currentTaskId)
+      for (const { store, taskId } of this.getCurrentTasks(gen)) taskIds.get(store)?.add(taskId)
     }
     return { genIds: new Set(gens.map((g) => g.id)), taskIds }
   }
@@ -423,45 +418,68 @@ export class GenState extends Disposable {
     for (const store of this.taskStores) store.clear()
   }
 
-  private getTaskStore(gen: Gen) {
+  /** Returns the mode of a `SoundGen` to show: the one last viewed if it has been submitted, or the latest submitted. */
+  getSoundMode(gen: SoundGen): SoundGenMode {
+    const viewed = this.viewedSoundModes.get(gen.id)
+    if (viewed == null) return gen.mode
+    const submitted = gen.getVersions(viewed).current != null || this.getStart(gen, viewed) != null
+    return submitted ? viewed : gen.mode
+  }
+  setSoundMode(gen: SoundGen, mode: SoundGenMode) {
+    this.viewedSoundModes.set(gen.id, mode)
+  }
+
+  // The modes of a `SoundGen` are generated separately. `mode` tells which one is meant, by default the one to show.
+
+  private getTaskStore(gen: Gen, mode?: SoundGenMode) {
     if (gen instanceof CostumeGen) return this.costumeTasks
     if (gen instanceof AnimationGen) return this.animationTasks
     if (gen instanceof BackdropGen) return this.backdropTasks
-    return gen.mode === 'speech' ? this.speechTasks : this.soundTasks
+    return (mode ?? this.getSoundMode(gen)) === 'speech' ? this.speechTasks : this.soundTasks
   }
 
-  private getTaskState(gen: Gen): PhaseState<File | File[]> {
-    return gen.currentTaskId == null ? initialPhaseState : this.getTaskStore(gen).getState(gen.currentTaskId)
+  private getVersions(gen: Gen, mode?: SoundGenMode) {
+    if (gen instanceof SoundGen) return gen.getVersions(mode ?? this.getSoundMode(gen))
+    if (gen instanceof BackdropGen) return gen.versions
+    return { index: gen.versionIndex, current: gen.currentVersion, previous: () => gen.previousVersion() }
   }
 
-  private isStartFailed(gen: Gen) {
-    const state = this.startingMap.get(gen.id)?.phase.state
+  /** Returns the submission which has not created its task yet, or failed to. */
+  private getStart(gen: Gen, mode?: SoundGenMode) {
+    const start = this.startingMap.get(gen.id)
+    return start?.store === this.getTaskStore(gen, mode) ? start : null
+  }
+
+  /** Returns the tasks of the current versions, covering both modes of a `SoundGen`. */
+  private getCurrentTasks(gen: Gen): Array<{ store: GenTaskStore<any, any>; taskId: string }> {
+    const modes: Array<SoundGenMode | undefined> = gen instanceof SoundGen ? ['sound', 'speech'] : [undefined]
+    return modes.flatMap((mode) => {
+      const version = this.getVersions(gen, mode).current
+      return version == null ? [] : [{ store: this.getTaskStore(gen, mode), taskId: version.taskId }]
+    })
+  }
+
+  private getTaskState(gen: Gen, mode?: SoundGenMode): PhaseState<File | File[]> {
+    const version = this.getVersions(gen, mode).current
+    return version == null ? initialPhaseState : this.getTaskStore(gen, mode).getState(version.taskId)
+  }
+
+  private isStartFailed(gen: Gen, mode?: SoundGenMode) {
+    const state = this.getStart(gen, mode)?.phase.state
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
-  }
-
-  /** Drops the failure of a submission which created no task, if any. */
-  dismissStartFailure(gen: Gen) {
-    if (this.isStartFailed(gen)) this.startingMap.delete(gen.id)
-  }
-
-  /** Mode that `getGenerateState` tells about, which is that of the submission not through yet, if any. */
-  getSoundMode(gen: SoundGen): SoundGenMode {
-    const store = this.startingMap.get(gen.id)?.store
-    if (store == null) return gen.mode
-    return store === this.speechTasks ? 'speech' : 'sound'
   }
 
   getGenerateState(gen: CostumeGen | AnimationGen): PhaseState<File>
   /** The result is the candidates to choose from, which is a single file for a voiceover. */
-  getGenerateState(gen: BackdropGen | SoundGen): PhaseState<File[]>
-  getGenerateState(gen: Gen): PhaseState<File | File[]>
-  getGenerateState(gen: Gen): PhaseState<File | File[]> {
-    const startState = this.startingMap.get(gen.id)?.phase.state
+  getGenerateState(gen: BackdropGen | SoundGen, mode?: SoundGenMode): PhaseState<File[]>
+  getGenerateState(gen: Gen, mode?: SoundGenMode): PhaseState<File | File[]>
+  getGenerateState(gen: Gen, mode?: SoundGenMode): PhaseState<File | File[]> {
+    const startState = this.getStart(gen, mode)?.phase.state
     if (startState != null) {
       if (startState.status === 'running') return startState
       if (startState.status === 'failed' && !(startState.error instanceof Cancelled)) return startState
     }
-    return normalizePhaseState(this.getTaskState(gen))
+    return normalizePhaseState(this.getTaskState(gen, mode))
   }
 
   getMedia(gen: CostumeGen | AnimationGen): File | null {
@@ -479,19 +497,21 @@ export class GenState extends Disposable {
     return initialPhaseState
   }
 
-  isBusy(gen: Gen) {
+  isBusy(gen: Gen, mode?: SoundGenMode) {
     return (
-      this.getGenerateState(gen).status === 'running' || this.finishingMap.get(gen.id)?.phase.state.status === 'running'
+      this.getGenerateState(gen, mode).status === 'running' ||
+      this.finishingMap.get(gen.id)?.phase.state.status === 'running'
     )
   }
 
-  canGoPreviousVersion(gen: Gen) {
-    if (this.isBusy(gen)) return false
-    return this.isStartFailed(gen) ? gen.versionIndex >= 0 : gen.versionIndex > 0
+  canGoPreviousVersion(gen: Gen, mode?: SoundGenMode) {
+    if (this.isBusy(gen, mode)) return false
+    const { index } = this.getVersions(gen, mode)
+    return this.isStartFailed(gen, mode) ? index >= 0 : index > 0
   }
 
-  private clearTransientState(gen: Gen) {
-    const start = this.startingMap.get(gen.id)
+  private clearTransientState(gen: Gen, mode?: SoundGenMode) {
+    const start = this.getStart(gen, mode)
     if (start != null) {
       abortController(start, new Cancelled('task cancelled'))
       this.startingMap.delete(gen.id)
@@ -499,13 +519,13 @@ export class GenState extends Disposable {
     if (gen instanceof CostumeGen || gen instanceof AnimationGen) this.resetFinishState(gen)
   }
 
-  previousVersion(gen: Gen) {
-    if (!this.canGoPreviousVersion(gen)) return
-    if (this.isStartFailed(gen)) {
-      this.dismissStartFailure(gen)
+  previousVersion(gen: Gen, mode?: SoundGenMode) {
+    if (!this.canGoPreviousVersion(gen, mode)) return
+    if (this.isStartFailed(gen, mode)) {
+      this.startingMap.delete(gen.id)
       return
     }
-    if (gen.previousVersion() != null) this.clearTransientState(gen)
+    if (this.getVersions(gen, mode).previous() != null) this.clearTransientState(gen, mode)
   }
 
   nextVersion(gen: CostumeGen | AnimationGen) {
@@ -545,8 +565,9 @@ export class GenState extends Disposable {
       prevFinish.extractTask?.dispose()
       this.finishingMap.delete(gen.id)
     }
-    if (gen.currentTaskId != null && store.getState(gen.currentTaskId).status === 'running') {
-      void store.cancel(gen.currentTaskId)
+    const currentTaskId = this.getCurrentTasks(gen).find((task) => task.store === store)?.taskId
+    if (currentTaskId != null && store.getState(currentTaskId).status === 'running') {
+      void store.cancel(currentTaskId)
     }
 
     const controller = new AbortController()
@@ -580,7 +601,7 @@ export class GenState extends Disposable {
           return task
         })
       )) as TaskData<T>
-      const replaceCurrent = this.getTaskState(gen).status === 'failed'
+      const replaceCurrent = currentTaskId != null && store.getState(currentTaskId).status === 'failed'
       await commit(createdTask.id, replaceCurrent)
       signal.throwIfAborted()
     } catch (err) {
@@ -717,6 +738,7 @@ export class GenState extends Disposable {
     input: SoundGenSubmitInput,
     runCommit: GenCommitRunner
   ): Promise<{ completion: Promise<File[]> }> {
+    this.setSoundMode(gen, input.mode)
     if (input.mode === 'speech') {
       const { settings } = input
       return this.runStartGenerate(
@@ -866,14 +888,11 @@ export class GenState extends Disposable {
       extractTask?.dispose()
     }
 
-    const taskId = gen.currentTaskId
-    const mediaCancel =
+    const mediaCancels =
       pendingTaskId != null
-        ? cancelTaskBestEffort(pendingTaskId)
-        : taskId != null
-          ? this.getTaskStore(gen).cancel(taskId)
-          : undefined
-    await Promise.all([mediaCancel, extractTask?.tryCancel()])
+        ? [cancelTaskBestEffort(pendingTaskId)]
+        : this.getCurrentTasks(gen).map(({ store, taskId }) => store.cancel(taskId))
+    await Promise.all([...mediaCancels, extractTask?.tryCancel()])
   }
 
   async cancelSprite(sprite: Sprite) {

@@ -79,15 +79,8 @@ export class BackdropGen extends Disposable {
   }
 
   readonly versions: GenVersions<BackdropGenVersion>
-  /** Index of the currently selected version, or `-1` when there are no versions. */
-  get versionIndex() {
-    return this.versions.index
-  }
   get currentTaskId() {
     return this.versions.current?.taskId ?? null
-  }
-  previousVersion() {
-    return this.versions.previous()
   }
 
   /** Selects a candidate of the current version. */

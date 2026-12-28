@@ -145,17 +145,13 @@ describe('stage asset generation', () => {
     await get('Mode speech').trigger('click')
     await get('Speech text').setValue('Off we go')
     await get('Submit').trigger('click')
-    await vi.waitFor(() => get('Speech result').get('button').trigger('click'))
-    expect(project.exportFiles()).toBe(files)
-    await untilShown('Sound candidate item')
-
-    api.injectErrorOnce('createTask', new Error('quota exceeded'))
-    await get('Mode speech').trigger('click')
-    await get('Speech text').setValue('Off we go')
-    await get('Submit').trigger('click')
     await vi.waitFor(() => expect(get('Speech result').text()).toMatch(/failed/i))
     await get('Mode sound').trigger('click')
     await untilShown('Sound candidate item')
+    expect(get('Sound generation item').text()).toContain('Coin')
+    await get('Mode speech').trigger('click')
+    expect(get('Speech result').text()).toMatch(/failed/i)
+    expect(project.exportFiles()).toBe(files)
   })
 
   it('remembers the latest mode with results, including one submitted right before collapsing', async () => {

@@ -70,7 +70,7 @@ describe('SoundGen', () => {
     })
 
     gen.setSoundIndex(1)
-    const sound = await gen.finish(gen.getTitle('声音'), files[1])
+    const sound = await gen.finish('sound', gen.getTitle('sound', '声音'), files[1])
     expect(sound.id).toBe(gen.id)
     expect(sound.name).toBe('清脆金币音效')
     expect(sound.file).toBe(files[1])
@@ -88,7 +88,7 @@ describe('SoundGen', () => {
     expect([...aigcMock.tasks.values()][0].params).toEqual({ settings })
 
     const [file] = genState.getGenerateState(gen).result!
-    const sound = await gen.finish(`${gen.getTitle('角色配音')} 磁性男声`, file)
+    const sound = await gen.finish('speech', `${gen.getTitle('speech', '角色配音')} 磁性男声`, file)
     expect(sound.name).toBe('出发吧 磁性男声')
     const { text, ...extraSettings } = settings as typeof settings & { text: string }
     expect(sound.assetMetadata).toEqual({ description: text, extraSettings })
@@ -101,27 +101,50 @@ describe('SoundGen', () => {
     const { genState, gen, submit, untilStatus } = setup()
     await submit({ mode: 'sound', settings: { ...soundInput.settings, category } as SoundSettingsState })
     await untilStatus('finished')
-    const sound = await gen.finish('sound', genState.getGenerateState(gen).result![0])
+    const sound = await gen.finish('sound', 'sound', genState.getGenerateState(gen).result![0])
     expect(sound.assetMetadata).toEqual({ description: '清脆金币音效', ...expected })
   })
 
-  it('switches mode along with the results', async () => {
+  it('keeps the results and failures of each mode apart', async () => {
     const { genState, gen, submit, untilStatus } = setup()
     await submit(soundInput)
     await untilStatus('finished')
     aigcMock.injectErrorOnce('createTask', new Error('quota exceeded'))
     await expect(submit(speechInput)).rejects.toThrow('quota exceeded')
+    expect(genState.getSoundMode(gen)).toBe('speech')
     expect(genState.getGenerateState(gen).status).toBe('failed')
+    expect(genState.canGoPreviousVersion(gen)).toBe(false)
+    expect(genState.getGenerateState(gen, 'sound').result).toHaveLength(soundCandidateCount)
     expect(gen.mode).toBe('sound')
 
-    genState.previousVersion(gen)
-    expect(genState.getGenerateState(gen).result).toHaveLength(soundCandidateCount)
     await submit(speechInput)
     await untilStatus('finished')
     expect(genState.getGenerateState(gen).result).toHaveLength(1)
-    expect(gen.getTitle('')).toBe('出发吧')
-    gen.setMode('sound')
-    expect(gen.getTitle('')).toBe('清脆金币音效')
+    expect(gen.getTitle('speech', '')).toBe('出发吧')
+    genState.setSoundMode(gen, 'sound')
+    expect(genState.getGenerateState(gen).result).toHaveLength(soundCandidateCount)
+    expect(gen.getTitle('sound', '')).toBe('清脆金币音效')
+    expect(gen.mode).toBe('speech')
+  })
+
+  it('keeps the viewed mode when undoing, unless that takes its submission away', async () => {
+    const { project, genState, history, gen, submit, untilStatus } = setup()
+    await submit(soundInput)
+    await untilStatus('finished')
+    await submit(speechInput)
+    await untilStatus('finished')
+    await history.doAction({ name: { en: 'Unrelated', zh: '无关操作' } }, () => project.addSoundGen(new SoundGen()))
+    genState.setSoundMode(gen, 'sound')
+    await history.undo()
+    expect(project.soundGens).toHaveLength(1)
+    expect(genState.getSoundMode(project.soundGens[0])).toBe('sound')
+
+    genState.setSoundMode(project.soundGens[0], 'speech')
+    await history.undo()
+    expect(genState.getSoundMode(project.soundGens[0])).toBe('sound')
+    expect(genState.getGenerateState(project.soundGens[0]).result).toHaveLength(soundCandidateCount)
+    await history.redo()
+    expect(genState.getSoundMode(project.soundGens[0])).toBe('speech')
   })
 
   it('goes back to the previous candidates and selection after a failed regeneration', async () => {
@@ -178,8 +201,7 @@ describe('SoundGen', () => {
     await vi.waitFor(() => expect(genState.getGenerateState(loadedGen).result).toHaveLength(1))
 
     // Both tasks are tracked already, so switching shows the results at once.
-    loadedGen.setMode('sound')
-    expect(genState.getGenerateState(loadedGen).result).toHaveLength(soundCandidateCount)
+    expect(genState.getGenerateState(loadedGen, 'sound').result).toHaveLength(soundCandidateCount)
   })
 
   it('undoes and redoes a submission as one step', async () => {

@@ -111,7 +111,7 @@ export class SoundGen extends Disposable {
     return reactive(this) as this
   }
 
-  /** Mode of the results on view. */
+  /** Mode of the latest submission. */
   mode: SoundGenMode
   setMode(mode: SoundGenMode) {
     this.mode = mode
@@ -120,19 +120,8 @@ export class SoundGen extends Disposable {
   readonly soundVersions: GenVersions<SoundGenVersion>
   readonly speechVersions: GenVersions<SpeechGenVersion>
 
-  /** Versions of the current mode. */
-  private get versions() {
-    return this.mode === 'speech' ? this.speechVersions : this.soundVersions
-  }
-  /** Index of the selected version in the current mode, or `-1` when there are no versions. */
-  get versionIndex() {
-    return this.versions.index
-  }
-  get currentTaskId() {
-    return this.versions.current?.taskId ?? null
-  }
-  previousVersion() {
-    return this.versions.previous()
+  getVersions(mode: SoundGenMode) {
+    return mode === 'speech' ? this.speechVersions : this.soundVersions
   }
 
   /** Selects a candidate of the current sound version. */
@@ -140,21 +129,20 @@ export class SoundGen extends Disposable {
     this.soundVersions.updateCurrent({ soundIndex })
   }
 
-  /** Title derived from what the current version was generated with. */
-  getTitle(defaultTitle: string) {
-    if (this.mode === 'speech')
-      return derivePromptBaseName(this.speechVersions.current?.settings.text ?? '', defaultTitle)
+  /** Title derived from what the current version of the mode was generated with. */
+  getTitle(mode: SoundGenMode, defaultTitle: string) {
+    if (mode === 'speech') return derivePromptBaseName(this.speechVersions.current?.settings.text ?? '', defaultTitle)
     const settings = this.soundVersions.current?.settings
     return settings?.name || derivePromptBaseName(settings?.description ?? '', defaultTitle)
   }
 
-  /** Creates a sound from a generated file of the current version. */
-  async finish(nameBase: string, file: File) {
-    return Sound.create(nameBase, file, { id: this.id, assetMetadata: this.buildAssetMetadata() })
+  /** Creates a sound from a generated file of the current version of the mode. */
+  async finish(mode: SoundGenMode, nameBase: string, file: File) {
+    return Sound.create(nameBase, file, { id: this.id, assetMetadata: this.buildAssetMetadata(mode) })
   }
 
-  private buildAssetMetadata(): AssetMetadata {
-    if (this.mode === 'speech') {
+  private buildAssetMetadata(mode: SoundGenMode): AssetMetadata {
+    if (mode === 'speech') {
       const settings = this.speechVersions.current?.settings
       if (settings == null) throw new Error('voiceover not generated yet')
       const { text, voice, speed, tone } = settings

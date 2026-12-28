@@ -201,7 +201,7 @@ describe('BackdropGen', () => {
 
     await genState.startGenerate(gen, makeInput())
     await vi.waitFor(() => expect(genState.getGenerateState(gen).status).toBe('finished'))
-    expect(gen.versionIndex).toBe(0)
+    expect(gen.versions.index).toBe(0)
   })
 
   it('keeps its name unique in the stage', async () => {
