@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskErrorReason, TaskEventType, TaskType, type TaskParamsEditImage } from '@/apis/aigc'
@@ -135,6 +136,20 @@ describe('GenState image edit', () => {
 
     expect(saveFile.mock.lastCall![0].meta.universalUrl).toBe(v1!.meta.universalUrl)
     expect(reloadedCostume.edit!.items.map((v) => v.instruction)).toEqual(['v1', 'v2 retry'])
+  })
+
+  it('stops before creating a task if its costume disappears during upload', async () => {
+    const { project, sprite, costume } = makeProject()
+    genState = new GenState(project)
+    mockSaveFile().mockImplementationOnce(async () => {
+      sprite.removeCostume(costume.id)
+      await nextTick()
+      return 'kodo://mock-bucket/idle.png'
+    })
+
+    await expect(genState.startEdit(costume, { instruction: 'add a hat', comments: [] })).rejects.toThrow(Cancelled)
+    expect(api.createTask).not.toHaveBeenCalled()
+    expect(genState.isEditBusy(costume)).toBe(false)
   })
 
   it('cancels a running edit when its sprite is removed', async () => {
