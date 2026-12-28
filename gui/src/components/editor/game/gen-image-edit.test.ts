@@ -5,6 +5,7 @@ import { Cancelled } from '@/utils/exception'
 import * as imgUtils from '@/utils/img'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
+import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { GameProject } from '@/models/game/project'
@@ -198,4 +199,30 @@ describe('GenState image edit', () => {
     source.retry()
     await vi.waitFor(() => expect(genState!.getEditSource(live).result?.meta.universalUrl).toBe(firstUrl))
   })
+
+  it.each(['costume', 'backdrop'] as const)(
+    'keeps the %s size and pivot when the edit has a different aspect ratio',
+    async (kind) => {
+      const { project, costume } = makeProject()
+      const portrait = fromText('portrait.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"/>', {
+        meta: { imgSize: { width: 200, height: 400 } }
+      })
+      const target = kind === 'costume' ? costume : new Backdrop('forest', portrait)
+      if (target instanceof Backdrop) project.stage.addBackdrop(target)
+      else target.setImg(portrait)
+      target.setBitmapResolution(2)
+      target.setPivot({ x: 25, y: 175 })
+      genState = new GenState(project)
+      await genState.startEdit(target, { instruction: 'make it green', comments: [] })
+      await vi.waitFor(() => expect(genState!.getEditState(target).status).toBe('finished'))
+      await genState.applyEdit(target)
+      expect(await target.getSize()).toEqual({ width: 100, height: 200 })
+      expect(target.pivot).toEqual({ x: 25, y: 175 })
+      expect(imgUtils.toPng).toHaveBeenLastCalledWith(
+        expect.any(Blob),
+        { width: 200, height: 400 },
+        kind === 'costume' ? 'contain' : 'cover'
+      )
+    }
+  )
 })

@@ -2,6 +2,8 @@ import { effectScope, shallowReactive, watch } from 'vue'
 import { Disposable, mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
+import { toPng } from '@/utils/img'
+import { stripExt } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
 import { AssetType } from '@/apis/asset'
 import {
@@ -17,7 +19,7 @@ import {
   type TaskResult
 } from '@/apis/aigc'
 import { createFileWithUniversalUrl, saveFile } from '@/models/common/cloud'
-import { getImageSize, type File } from '@/models/common/file'
+import { fromBlob, getImageSize, toNativeFile, type File } from '@/models/common/file'
 import type { AssetGenModel } from '@/models/game/common/asset'
 import { Backdrop } from '@/models/game/backdrop'
 import type { GameProject } from '@/models/game/project'
@@ -289,12 +291,17 @@ async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
   if (sourceSize.width === 0 || sourceSize.height === 0) {
     return { img, bitmapResolution: 2, pivot: { x: rawSize.width / 4, y: rawSize.height / 4 } }
   }
-  const bitmapResolution = Math.max(rawSize.width / sourceSize.width, rawSize.height / sourceSize.height)
-  const pivot = {
-    x: (target.pivot.x / sourceSize.width) * (rawSize.width / bitmapResolution),
-    y: (target.pivot.y / sourceSize.height) * (rawSize.height / bitmapResolution)
+  const original = await target.getRawSize()
+  if (rawSize.width * original.height === rawSize.height * original.width) {
+    return { img, bitmapResolution: rawSize.width / sourceSize.width, pivot: target.pivot }
   }
-  return { img, bitmapResolution, pivot }
+
+  // A single bitmap resolution cannot compensate for a change in aspect ratio.
+  const size = { width: Math.max(1, Math.round(original.width)), height: Math.max(1, Math.round(original.height)) }
+  const png = await toPng(await toNativeFile(img), size, target instanceof Costume ? 'contain' : 'cover')
+  const fitted = fromBlob(`${stripExt(img.name)}.png`, png)
+  fitted.meta.imgSize = size
+  return { img: fitted, bitmapResolution: target.bitmapResolution, pivot: target.pivot }
 }
 
 async function uploadCostumeReferenceImage(
