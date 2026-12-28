@@ -98,8 +98,8 @@ importers:
         specifier: 1.0.4
         version: 1.0.4
       '@xgo-pkgs/spx':
-        specifier: 4.0.4
-        version: 4.0.4
+        specifier: 4.1.0
+        version: 4.1.0
       bowser:
         specifier: ^2.14.1
         version: 2.14.1
@@ -1285,8 +1285,8 @@ packages:
   '@xgo-pkgs/sb2xbp@1.0.4':
     resolution: {integrity: sha512-VIHlAhj9SutgmvX7Z9jwSZvOqrlApV7Qu/CnmDVwEUvYSVxV0AY22j3UN1i5/SULGvHbN6RcasniXB6kUErO5Q==}
 
-  '@xgo-pkgs/spx@4.0.4':
-    resolution: {integrity: sha512-tN2sqUhvw81EF9IrwCqHP+tyrv3u8O//wj4oshdKYNUrISxsAtaArYQwOEiPBcVda0spvYzjICM9iLFym1sHHw==}
+  '@xgo-pkgs/spx@4.1.0':
+    resolution: {integrity: sha512-faIotc7bg0u1v/ufi04G4hfcdQd/aljwalWYB62NE1uUhUYFWZof2sPGztp1yveg15zVQs30k/0agkqeGXCaRA==}
 
   abbrev@2.0.0:
     resolution: {integrity: sha512-6/mh1E2u2YgEsCHdY0Yx5oW+61gZU+1vXaoiHHrpKeuRNNgFvS+/jrwHiQhB5apAf5oB7UB7E19ol2R2LKH8hQ==}
@@ -4319,7 +4319,7 @@ snapshots:
 
   '@xgo-pkgs/sb2xbp@1.0.4': {}
 
-  '@xgo-pkgs/spx@4.0.4': {}
+  '@xgo-pkgs/spx@4.1.0': {}
 
   abbrev@2.0.0: {}
 

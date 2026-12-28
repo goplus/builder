@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/goplus/builder/tools/hosthttp v0.0.0
-	github.com/goplus/spx/v4 v4.0.4
+	github.com/goplus/spx/v4 v4.1.0
 )
 
 require (
