@@ -157,13 +157,13 @@ const setGenItemRef = useGenItemPos(AssetType.Backdrop)
 
 const handleRemoveGen = useMessageHandle(
   async (gen: BackdropGen) => {
-    const action = { name: { en: 'Remove backdrop', zh: '删除背景' } }
+    const action = { name: { en: 'Remove backdrop generation', zh: '删除背景生成任务' } }
     await editorState.history.doAction(action, () => {
       void editorState.genState.cancel(gen)
       stage.value.removeBackdropGen(gen.id)
     })
   },
-  { en: 'Failed to remove backdrop', zh: '删除背景失败' }
+  { en: 'Failed to remove backdrop generation', zh: '删除背景生成任务失败' }
 ).fn
 
 const handleSorted = useMessageHandle(

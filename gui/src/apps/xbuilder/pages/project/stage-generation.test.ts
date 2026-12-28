@@ -169,7 +169,7 @@ describe('stage asset generation', () => {
         decodeAudioData = async () => ({ numberOfChannels: 1, length: 0, getChannelData: () => new Float32Array() })
       }
     )
-    const { get, has, untilShown, project } = await openEditor('stage/sounds')
+    const { get, has, untilShown, project, history } = await openEditor('stage/sounds')
     await untilShown('Add sound')
     await get('Add sound').trigger('click')
     await get('Generate sound').trigger('click')
@@ -198,6 +198,7 @@ describe('stage asset generation', () => {
 
     release()
     await vi.waitFor(() => expect(project.soundGens[0].mode).toBe('speech'))
+    expect(history.getUndoAction()?.name.en).toBe('Generate voiceover')
     await vi.waitFor(() => expect(get('Sound generation item').text()).toContain('Off we go'))
 
     await get('Mode sound').trigger('click')

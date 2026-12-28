@@ -85,13 +85,13 @@ const handleGenClick = useMessageHandle(
 
 const handleRemoveGen = useMessageHandle(
   async (gen: SoundGen) => {
-    const action = { name: { en: 'Remove sound', zh: '删除声音' } }
+    const action = { name: { en: 'Remove sound generation', zh: '删除声音生成任务' } }
     await editorState.history.doAction(action, () => {
       void editorState.genState.cancel(gen)
       editorState.project.removeSoundGen(gen.id)
     })
   },
-  { en: 'Failed to remove sound', zh: '删除声音失败' }
+  { en: 'Failed to remove sound generation', zh: '删除声音生成任务失败' }
 ).fn
 
 const handleSorted = useMessageHandle(

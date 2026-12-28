@@ -24,6 +24,11 @@ const MODE_TABS: Array<{
   }
 ]
 
+const SUBMIT_ACTION_NAMES: Record<SoundGenMode, LocaleMessage> = {
+  sound: { zh: '生成声音', en: 'Generate sound' },
+  speech: { zh: '生成角色配音', en: 'Generate voiceover' }
+}
+
 function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
   return state.status === 'initial' ? { zh: '生成', en: 'Generate' } : { zh: '重新生成', en: 'Regenerate' }
 }
@@ -224,8 +229,9 @@ const handleSubmit = useMessageHandle(
     const { gen } = props
     await ensureSignedIn()
     try {
-      await genState.startGenerate(gen, getSubmitInput(), (commit) =>
-        history.doAction({ name: { en: 'Generate sound', zh: '生成声音' } }, () => {
+      const input = getSubmitInput()
+      await genState.startGenerate(gen, input, (commit) =>
+        history.doAction({ name: SUBMIT_ACTION_NAMES[input.mode] }, () => {
           commit()
           if (!project.soundGens.some((g) => g.id === gen.id)) project.addSoundGen(gen)
         })
