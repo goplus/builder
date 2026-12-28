@@ -140,6 +140,13 @@ class GenTaskStore<T extends TaskType, R> {
     void this.probeTask(entry, controller.signal)
   }
 
+  retryProbe(taskId: string) {
+    const entry = this.entries.get(taskId)
+    if (entry?.phase.state.status !== 'failed' || entry.terminal) return
+    this.entries.delete(taskId)
+    this.ensure(taskId)
+  }
+
   /** Stops local streams for non-terminal tasks no longer referenced by any active generation. */
   retainOnly(activeTaskIds: Set<string>) {
     for (const [taskId, entry] of this.entries) {
@@ -871,20 +878,21 @@ export class GenState extends Disposable {
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
   }
 
-  /**
-   * The image a new edit starts from: the viewed draft, or the closest finished one before it when it failed.
-   * `null` while such a draft is still loading.
-   */
-  getEditBaseImage(target: Costume | Backdrop): File | null {
+  /** Preview and submission must use the same image, even after a failed or cancelled edit. */
+  getEditSource(target: Costume | Backdrop) {
     const edit = target.edit
-    if (edit == null) return target.img
-    for (let i = edit.index; i >= 0; i -= 1) {
-      const state = this.getEditStore(target).getState(edit.items[i].taskId)
-      if (state.status === 'finished') return state.result
-      // Still loading after a reload: falling back further would silently edit the wrong image.
-      if (state.status === 'initial') return null
+    const store = this.getEditStore(target)
+    if (edit != null) {
+      for (let i = edit.index; i >= 0; i--) {
+        const { taskId } = edit.items[i]
+        const state = store.getState(taskId)
+        if (state.status !== 'failed') return state
+        // Only confirmed task failures and cancellations allow falling back to an earlier version.
+        if (state.error instanceof Cancelled || state.error.cause instanceof TaskException) continue
+        return { ...state, retry: () => store.retryProbe(taskId) }
+      }
     }
-    return target.img
+    return { status: 'finished', result: target.img } as const
   }
 
   getEditState(target: Costume | Backdrop): PhaseState<File> {
@@ -951,8 +959,8 @@ export class GenState extends Disposable {
   ) {
     const instruction = input.instruction.trim()
     const points = toImageEditPoints(input.comments)
-    const baseImg = this.getEditBaseImage(target)
-    if (baseImg == null) throw new Error('edit draft is still loading')
+    const baseImg = this.getEditSource(target).result
+    if (baseImg == null) throw new Error('edit source is not ready')
     const baseTaskId = target.edit?.current?.taskId ?? null
     this.resetApplyState(target)
     // Undo can restore a different original with the same target id and no drafts.
@@ -961,7 +969,7 @@ export class GenState extends Disposable {
       if (
         live == null ||
         (live.edit?.current?.taskId ?? null) !== baseTaskId ||
-        this.getEditBaseImage(live) !== baseImg
+        this.getEditSource(live).result !== baseImg
       ) {
         throw new Cancelled('edit source changed')
       }

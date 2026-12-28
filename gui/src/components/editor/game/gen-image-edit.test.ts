@@ -166,4 +166,36 @@ describe('GenState image edit', () => {
     expect(costume.img).toBe(original)
     expect(costume.edit?.current?.instruction).toBe('red hat')
   })
+
+  it('does not fall back to the original when a completed parent draft cannot be probed', async () => {
+    const { project, costume } = makeProject()
+    genState = new GenState(project)
+    await genState.startEdit(costume, { instruction: 'add a hat', comments: [] })
+    await waitForStatus(costume, 'finished')
+    api.registerTaskHandler(TaskType.EditCostume, async function* () {
+      yield {
+        type: TaskEventType.Failed,
+        data: { error: { reason: TaskErrorReason.GenerationFailed, message: 'edit failed' } }
+      }
+    })
+    await genState.startEdit(costume, { instruction: 'make the hat red', comments: [] })
+    await waitForStatus(costume, 'failed')
+    const files = project.exportFiles()
+    genState.dispose()
+    const reloaded = new GameProject()
+    await reloaded.loadFiles(files)
+    api.injectErrorOnce('subscribeTaskEvents', new TypeError('network interruption on first draft'))
+    genState = new GenState(reloaded)
+    const live = reloaded.sprites[0].costumes[0]
+    await waitForStatus(live, 'failed')
+    const first = await api.getTask(live.edit!.items[0].taskId)
+    if (first.result == null || !('imageUrl' in first.result)) throw new Error('expected a completed draft')
+    const firstUrl = first.result.imageUrl
+    const source = genState.getEditSource(live)
+    if (source.status !== 'failed') throw new Error('expected an interrupted subscription')
+    await expect(genState.startEdit(live, { instruction: 'retry', comments: [] })).rejects.toThrow()
+    expect(api.createTask).toHaveBeenCalledTimes(2)
+    source.retry()
+    await vi.waitFor(() => expect(genState!.getEditSource(live).result?.meta.universalUrl).toBe(firstUrl))
+  })
 })

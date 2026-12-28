@@ -77,12 +77,8 @@ const canGoPrevious = computed(() => editorState.genState.canGoPreviousEditVersi
 const canGoNext = computed(() => editorState.genState.canGoNextEditVersion(props.target))
 const canApply = computed(() => !busy.value && media.value != null)
 
-const displayImage = computed(() => {
-  if (loadingDraft.value) return null
-  // After a failure, new points describe changes to the image that a retry starts from.
-  if (failedPhase.value != null) return editorState.genState.getEditBaseImage(props.target)
-  return media.value ?? props.target.img
-})
+const source = computed(() => editorState.genState.getEditSource(props.target))
+const displayImage = computed(() => source.value.result ?? null)
 const [imgSrc, imgLoading] = useRenderableImageUrl(() => displayImage.value)
 
 const backToPreviousVersion = computed(() => (canGoPrevious.value ? handlePreviousVersion : null))
@@ -200,8 +196,11 @@ const handleDiscard = useMessageHandle(async () => {
     <div
       class="relative mx-auto mb-[152px] flex min-h-0 w-full max-w-160 flex-[1_1_0] items-center justify-center overflow-hidden rounded-sm"
     >
+      <UIError v-if="source.status === 'failed'" :retry="source.retry">
+        {{ $t(source.error.userMessage) }}
+      </UIError>
       <GenStateFailed
-        v-if="failedPhase != null && !commenting"
+        v-else-if="failedPhase != null && !commenting"
         :state-failed="failedPhase"
         :back="backToPreviousVersion"
       />
@@ -248,7 +247,7 @@ const handleDiscard = useMessageHandle(async () => {
         v-model:expanded="expanded"
         class="pointer-events-auto"
         :resource-type="kind"
-        :busy="busy"
+        :busy="busy || displayImage == null"
         :generating="generating"
         :has-session="hasSession"
         :submit-type="media != null ? 'secondary' : 'primary'"

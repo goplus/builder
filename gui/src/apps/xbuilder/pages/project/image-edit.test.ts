@@ -554,4 +554,46 @@ describe('in-place AI editing for costumes and backdrops', () => {
     expect(costume.img).not.toBe(v1)
     expect(costume.edit?.current?.instruction).toBe('new crown')
   })
+
+  it('shows the retry source for local edits after undo restores a cancelled second draft', async () => {
+    const { wrapper, state, costume, submit } = await openCostume()
+    const sprite = costume.parent as Sprite
+    sprite.addCostume(new Costume('walk', makeSvg('walk.svg', 100, 100)))
+    await submit('red hat')
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Finish generation"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    const v1 = state.genState.getEditMedia(costume)
+    const release = blockFirstTask(api, TaskType.EditCostume)
+    await submit('turn the hat blue')
+    await vi.waitFor(() => expect(costume.edit?.items).toHaveLength(2))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Generating...'))
+    await wrapper.get('[aria-label="Costumes management"] [aria-label="Options button"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Remove"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Remove"]').trigger('click')
+    await vi.waitFor(() => expect(sprite.costumes).toHaveLength(1))
+    release()
+    await state.history.undo()
+    state.selectCostume(sprite.id, costume.id)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Not generated'))
+    await wrapper.get('[aria-label="Local edit tool"]').trigger('click')
+    const live = state.project.sprites.at(-1)!.costumes[0]
+    const shown = wrapper.getComponent(ImageEditComments).props('image')
+    expect(state.genState.getEditSource(live).result).toBe(v1)
+    expect(shown?.name).toEqual(v1?.name)
+  })
+
+  it('retries an interrupted subscription without starting another paid edit', async () => {
+    const { wrapper, costume, submit } = await openCostume()
+    api.injectErrorOnce('subscribeTaskEvents', new TypeError('connection lost'))
+    await submit('add a hat')
+    await vi.waitFor(() => expect(findButton(wrapper, 'Retry')).toBeDefined())
+    expect((wrapper.get('[aria-label="Edit costume submit"]').element as HTMLButtonElement).disabled).toBe(true)
+    await findButton(wrapper, 'Retry')!.trigger('click')
+    await vi.waitFor(() =>
+      expect((wrapper.get('[aria-label="Finish generation"]').element as HTMLButtonElement).disabled).toBe(false)
+    )
+    expect(api.createTask).toHaveBeenCalledTimes(1)
+    expect(costume.edit?.items).toHaveLength(1)
+  })
 })
