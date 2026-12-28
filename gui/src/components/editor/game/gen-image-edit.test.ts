@@ -1,4 +1,4 @@
-import { nextTick } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskErrorReason, TaskEventType, TaskType, type TaskParamsEditImage } from '@/apis/aigc'
@@ -164,6 +164,33 @@ describe('GenState image edit', () => {
     expect(genState.isEditBusy(costume)).toBe(false)
     release()
   })
+
+  it.each(['edit', 'apply'] as const)(
+    'cancels a pending %s when the account changes in the same editor',
+    async (op) => {
+      const { project, costume } = makeProject()
+      const signedIn = reactive({ username: 'alice' })
+      genState = new GenState(project, signedIn)
+      const input = { instruction: 'add a hat', comments: [] }
+      if (op === 'apply') {
+        await genState.startEdit(costume, input)
+        await waitForStatus(costume, 'finished')
+      }
+      const original = costume.img
+      const draft = costume.edit
+      const switchAccount = async (commit: () => void, validate?: () => void) => {
+        signedIn.username = 'bob'
+        await nextTick()
+        validate?.()
+        commit()
+      }
+      const action =
+        op === 'edit' ? genState.startEdit(costume, input, switchAccount) : genState.applyEdit(costume, switchAccount)
+      await expect(action).rejects.toThrow(Cancelled)
+      expect(costume.img).toBe(original)
+      expect(costume.edit).toBe(draft)
+    }
+  )
 
   it('does not apply a stale draft after the selected version changes before commit', async () => {
     const { project, costume } = makeProject()

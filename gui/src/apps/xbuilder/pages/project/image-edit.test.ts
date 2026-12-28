@@ -96,7 +96,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     expect(restoredCostume.pivot).toEqual({ x: 50, y: 80 })
   })
 
-  it('edits a backdrop, discards with confirmation, and applies a new edited version', async () => {
+  async function openBackdrop() {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage panel"]').exists()).toBe(true), { timeout: 4000 })
 
@@ -108,30 +108,28 @@ describe('in-place AI editing for costumes and backdrops', () => {
     state.selectBackdrop(backdrop.id)
 
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Ai edit entry"]').exists()).toBe(true))
-
-    // Generate Version 1 for backdrop
     await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
-    await wrapper.get('[aria-label="Backdrop edit instructions"] textarea').setValue('Make it sunset')
-    await wrapper.get('[aria-label="Edit backdrop submit"]').trigger('click')
+    const submit = async (instruction: string) => {
+      await wrapper.get('[aria-label="Backdrop edit instructions"] textarea').setValue(instruction)
+      await wrapper.get('[aria-label="Edit backdrop submit"]').trigger('click')
+    }
+    return { wrapper, state, backdrop, submit }
+  }
+
+  it('edits a backdrop, discards with confirmation, and applies a new edited version', async () => {
+    const { wrapper, backdrop, submit } = await openBackdrop()
+    const originalImg = backdrop.img
+    await submit('Make it sunset')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
     expect(backdrop.img).toBe(originalImg)
 
-    // Discard with confirmation dialog
-    await wrapper.get('[aria-label="Discard results"]').trigger('click')
-    await vi.waitFor(() => {
-      const confirmBtn = Array.from(document.body.querySelectorAll('button')).find(
-        (b) => b.textContent?.trim() === 'Discard changes'
-      )
-      expect(confirmBtn).toBeDefined()
-      confirmBtn!.click()
-    })
+    await confirmDiscard(wrapper)
     await vi.waitFor(() => expect(backdrop.edit).toBeNull())
     expect(backdrop.img).toBe(originalImg)
 
     // Edit again and Apply
     await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
-    await wrapper.get('[aria-label="Backdrop edit instructions"] textarea').setValue('Starry night')
-    await wrapper.get('[aria-label="Edit backdrop submit"]').trigger('click')
+    await submit('Starry night')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
 
     await wrapper.get('[aria-label="Finish generation"]').trigger('click')
@@ -595,5 +593,35 @@ describe('in-place AI editing for costumes and backdrops', () => {
     )
     expect(api.createTask).toHaveBeenCalledTimes(1)
     expect(costume.edit?.items).toHaveLength(1)
+  })
+
+  it.each(['edit', 'apply', 'discard'] as const)('drops a queued backdrop %s on sign-out', async (op) => {
+    const { wrapper, state, backdrop, submit } = await openBackdrop()
+    const apply = () => wrapper.get('[aria-label="Finish generation"]')
+    if (op !== 'edit') {
+      await submit('Make it sunset')
+      await vi.waitFor(() => expect((apply().element as HTMLButtonElement).disabled).toBe(false))
+    }
+    const original = backdrop.img
+    const draft = backdrop.edit
+    const previous = state.history.getUndoAction()
+    const run = vi.spyOn(state.history, 'doAction')
+    const unlock = await state.project.mutex.lock()
+    try {
+      if (op === 'edit') await submit('Make it sunset')
+      else if (op === 'apply') await apply().trigger('click')
+      else await confirmDiscard(wrapper)
+      await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1))
+      localStorage.removeItem('builder-user')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
+      await vi.waitFor(() => expect(state.genState.isDisposed).toBe(true))
+    } finally {
+      unlock()
+    }
+    await flushPromises()
+    expect(state.history.getUndoAction()).toBe(previous)
+    expect(backdrop.img).toBe(original)
+    expect(backdrop.edit).toBe(draft)
+    if (op === 'edit') expect(api.cancelTask).toHaveBeenCalledTimes(1)
   })
 })

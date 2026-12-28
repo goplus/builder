@@ -594,7 +594,7 @@ export class GenState extends Disposable {
     isCurrentFailed: () => boolean,
     store: GenTaskStore<T, File>,
     create: (signal: AbortSignal) => Promise<TaskData<T>>,
-    commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
+    commit: (taskId: string, replaceCurrent: boolean, signal: AbortSignal) => void | Promise<void>
   ): Promise<{ completion: Promise<File> }> {
     this.replaceStart(key)
     store.cancelRunning(currentTaskId)
@@ -618,7 +618,7 @@ export class GenState extends Disposable {
           entry.pendingTaskId = created.id
           return created
         })
-        await commit(task.id, isCurrentFailed())
+        await commit(task.id, isCurrentFailed(), signal)
         signal.throwIfAborted()
         return { completion: store.register(task) }
       })
@@ -916,6 +916,7 @@ export class GenState extends Disposable {
 
   /** Undo and redo replace model objects; cancel the action rather than write to a detached one. */
   assertEditTargetCurrent(target: Costume | Backdrop) {
+    this.getSignal().throwIfAborted()
     if (this.findEditTarget(target.id) !== target) throw new Cancelled('edit target changed')
   }
 
@@ -957,7 +958,8 @@ export class GenState extends Disposable {
     const replaceFailed = this.getEditVersionState(target).status === 'failed'
     this.resetApplyState(target)
     // Undo can restore a different original with the same target id and no drafts.
-    const assertSourceCurrent = () => {
+    const assertSourceCurrent = (signal: AbortSignal) => {
+      signal.throwIfAborted()
       const live = this.findEditTarget(target.id)
       if (live == null || editTaskId(live) !== baseTaskId || this.getEditSource(live).result !== baseImg) {
         throw new Cancelled('edit source changed')
@@ -983,13 +985,16 @@ export class GenState extends Disposable {
           signal
         )
       },
-      (taskId, replaceCurrent) =>
-        runCommit(() => {
-          const live = this.findEditTarget(target.id)!
-          const edit = live.edit ?? new GenVersions<ImageEditVersion>()
-          edit.push({ ...input, taskId }, replaceCurrent)
-          live.setEdit(edit)
-        }, assertSourceCurrent)
+      (taskId, replaceCurrent, signal) =>
+        runCommit(
+          () => {
+            const live = this.findEditTarget(target.id)!
+            const edit = live.edit ?? new GenVersions<ImageEditVersion>()
+            edit.push({ ...input, taskId }, replaceCurrent)
+            live.setEdit(edit)
+          },
+          () => assertSourceCurrent(signal)
+        )
     )
     completion.catch(() => {})
   }
@@ -1019,6 +1024,7 @@ export class GenState extends Disposable {
         },
         () => {
           this.assertEditTargetCurrent(target)
+          if (this.applyingMap.get(taskId) !== phase) throw new Cancelled('apply cancelled')
           if (editTaskId(target) !== taskId) throw new Cancelled('edit version changed')
         }
       )
