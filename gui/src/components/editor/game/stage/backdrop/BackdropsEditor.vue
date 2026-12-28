@@ -13,6 +13,16 @@
       operable
       @click="handleSelect(backdrop)"
     />
+    <template v-if="stage.backdropGens.length > 0" #gens>
+      <BackdropGenItem
+        v-for="gen in stage.backdropGens"
+        :key="gen.id"
+        :ref="(el) => setGenItemRef(el, gen)"
+        :gen="gen"
+        @click="handleGenerate(gen)"
+        @remove="handleRemoveGen(gen)"
+      />
+    </template>
     <template #add-options>
       <UIMenu>
         <UIMenuItem
@@ -29,7 +39,7 @@
         </UIMenuItem>
         <UIMenuItem
           v-radar="{ name: 'generate-backdrop', desc: 'Click to generate backdrop with AI' }"
-          @click="handleGenerate"
+          @click="handleGenerate()"
         >
           {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
         </UIMenuItem>
@@ -83,9 +93,12 @@ import { shiftPath, type PathSegments } from '@/utils/route'
 import { AssetType } from '@/apis/asset'
 import type { Stage } from '@/models/game/stage'
 import { Backdrop } from '@/models/game/backdrop'
+import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import { UIMenu, UIMenuItem } from '@/components/ui'
 import { useAddAssetFromLibrary, useAddBackdropByGen, useAddBackdropFromLocalFile } from '@/components/asset'
+import BackdropGenItem from '@/components/asset/gen/backdrop/BackdropGenItem.vue'
 import { useGameEditorState } from '../../GameEditorStateProvider.vue'
+import { useGenItemPos } from '../../use-gen-item-pos'
 import EditorList from '../../common/EditorList.vue'
 import BackdropItem from './BackdropItem.vue'
 import BackdropDetail from './BackdropDetail.vue'
@@ -130,14 +143,27 @@ const handleAddFromAssetLibrary = useMessageHandle(
 
 const addBackdropByGen = useAddBackdropByGen()
 const handleGenerate = useMessageHandle(
-  async () => {
-    const backdrop = await addBackdropByGen()
+  async (gen?: BackdropGen) => {
+    const backdrop = await addBackdropByGen(gen)
     props.state.select(backdrop.id)
   },
   {
     en: 'Failed to generate backdrop',
     zh: '生成背景失败'
   }
+).fn
+
+const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerBackdropPosProvider(provider))
+
+const handleRemoveGen = useMessageHandle(
+  async (gen: BackdropGen) => {
+    const action = { name: { en: 'Remove backdrop', zh: '删除背景' } }
+    await editorState.history.doAction(action, () => {
+      void editorState.genState.cancel(gen)
+      stage.value.removeBackdropGen(gen.id)
+    })
+  },
+  { en: 'Failed to remove backdrop', zh: '删除背景失败' }
 ).fn
 
 const handleSorted = useMessageHandle(

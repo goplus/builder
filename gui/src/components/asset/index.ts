@@ -69,15 +69,22 @@ export function useAddSpriteByGen() {
   }
 }
 
+/** Adds the backdrop, replacing the generation it was created from if that is in the project. */
+function addBackdrop({ stage }: GameProject, backdrop: Backdrop) {
+  if (stage.backdropGens.some((g) => g.id === backdrop.id)) stage.removeBackdropGen(backdrop.id)
+  stage.addBackdrop(backdrop)
+}
+
 export function useAddBackdropByGen() {
   const { project, history } = useGameEditorState()
+  const helpers = useGenHelpers()
   const invokeModal = useModal(BackdropGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function addBackdropByGen() {
+  return async function addBackdropByGen(gen?: BackdropGen) {
     await ensureSignedIn()
-    const backdrop = await invokeModal({ project })
+    const backdrop = await invokeModal({ gen, helpers })
     await history.doAction({ name: { en: 'Add backdrop', zh: '添加背景' } }, () => {
-      project.stage.addBackdrop(backdrop)
+      addBackdrop(project, backdrop)
     })
     return backdrop
   }
@@ -99,9 +106,10 @@ export function useAddSoundByGen() {
 
 export function useAddAssetFromLibrary() {
   const { project, history } = useGameEditorState()
+  const helpers = useGenHelpers()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
   return async function addAssetFromLibrary<T extends AssetType>(type: T) {
-    const { models, generated } = await invokeAssetLibraryModal({ project, type })
+    const { models, generated } = await invokeAssetLibraryModal({ project, type, helpers })
     const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
     await history.doAction(
@@ -114,7 +122,7 @@ export function useAddAssetFromLibrary() {
             project.addSprite(model)
             await model.autoFit()
           } else if (model instanceof Backdrop) {
-            project.stage.addBackdrop(model)
+            addBackdrop(project, model)
           } else if (model instanceof Sound) {
             project.addSound(model)
           }

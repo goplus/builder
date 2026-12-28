@@ -50,11 +50,13 @@ import {
   useConfirmDialog
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpriteSettingsInput from '@/components/asset/gen/sprite/SpriteSettingsInput.vue'
 import BackdropSettingsInput from '@/components/asset/gen/backdrop/BackdropSettingsInput.vue'
 import SpriteGenPhaseSettings from '../gen/sprite/SpriteGenPhaseSettings.vue'
 import BackdropGenComp from '../gen/backdrop/BackdropGen.vue'
-import { initBackdropGen, initSpriteGen } from '../gen/modal'
+import { useBackdropGenDraft } from '../gen/backdrop/draft'
+import { initBackdropGen, initSpriteGen, useCollapseTarget, type GenHelpers } from '../gen/modal'
 import { getAssetListEmptyMessage } from './empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
@@ -70,6 +72,7 @@ const props = defineProps<{
   type: AssetType
   visible: boolean
   project: GameProject
+  helpers: GenHelpers
 }>()
 
 const emit = defineEmits<{
@@ -95,6 +98,7 @@ const ItemComponent = computed(
       [AssetType.Backdrop]: BackdropItem
     })[props.type]
 )
+const { genState } = useGameEditorState()
 const genVersion = ref(0)
 function resetGen() {
   genVersion.value++
@@ -104,11 +108,19 @@ const gen = useWatchResult(
   () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project], onCleanup) => {
     if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
-    if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
+    if (type === AssetType.Backdrop) return initBackdropGen(genState, props.helpers, onCleanup)
     if (type === AssetType.Sound) return null
     throw new Error(`Unsupported asset type: ${type}`)
   }
 )
+
+const backdropGenDraft = useBackdropGenDraft(() => (gen.value instanceof BackdropGen ? gen.value : null))
+
+/** The generation that goes on in the project after the modal is closed, if any. */
+const persistedGen = computed(() => {
+  const g = gen.value
+  return g instanceof BackdropGen && props.helpers.isPersisted(g) ? g : null
+})
 
 // When search results are empty, SettingsInput is shown inline and may modify gen state.
 // Reset gen on keyword change to avoid stale state if the user searches again without entering gen phase.
@@ -215,14 +227,16 @@ const handleGenStart = useMessageHandle(
 // reset search criteria and recreate gen to prevent unexpected intermediate states.
 const handleBackFromGen = useMessageHandle(
   async () => {
-    await confirm({
-      title: i18n.t({ zh: '返回素材库', en: 'Return to asset library' }),
-      content: i18n.t({
-        zh: '当前内容不会被保存，确定要返回吗？',
-        en: 'Current progress will not be saved. Are you sure to return?'
-      }),
-      confirmText: i18n.t({ en: 'Return', zh: '返回' })
-    })
+    if (persistedGen.value == null) {
+      await confirm({
+        title: i18n.t({ zh: '返回素材库', en: 'Return to asset library' }),
+        content: i18n.t({
+          zh: '当前内容不会被保存，确定要返回吗？',
+          en: 'Current progress will not be saved. Are you sure to return?'
+        }),
+        confirmText: i18n.t({ en: 'Return', zh: '返回' })
+      })
+    }
 
     searchInput.value = ''
     keyword.value = ''
@@ -255,8 +269,10 @@ const GenComp = computed(() => {
       h(BackdropGenComp, {
         ...attrs,
         gen: g,
-        project: props.project,
+        draft: backdropGenDraft.value!,
+        collapsible: persistedGen.value != null,
         descriptionPlaceholder: keyword.value.trim(),
+        onCollapse: handleModalClose,
         onResolved: handleGenResolved
       })
   }
@@ -265,9 +281,17 @@ const GenComp = computed(() => {
 
 const confirm = useConfirmDialog()
 
+const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
+const setCollapseTarget = useCollapseTarget(modalRef, () => props.helpers)
+
 const handleModalClose = useMessageHandle(
   async () => {
     if (gen.value == null || !isGenerating.value) {
+      emit('cancelled')
+      return
+    }
+    if (persistedGen.value != null) {
+      await setCollapseTarget(props.type, persistedGen.value)
       emit('cancelled')
       return
     }
@@ -294,6 +318,7 @@ const title = computed(() => {
 
 <template>
   <UIModalDialog
+    ref="modalRef"
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -378,10 +403,10 @@ const title = computed(() => {
                       @submit="handleGenStart"
                     />
                     <BackdropSettingsInput
-                      v-else-if="gen instanceof BackdropGen"
+                      v-else-if="gen instanceof BackdropGen && backdropGenDraft != null"
                       class="w-146!"
                       :gen="gen"
-                      :project="project"
+                      :draft="backdropGenDraft"
                       :description-placeholder="keyword"
                       @submit="handleGenStart"
                     />

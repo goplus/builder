@@ -237,6 +237,7 @@ export class MockAigcApis {
   }
 
   async createTask<T extends TaskType>(type: T, params: TaskParams<T>): Promise<Task<T>> {
+    this.checkAndThrowError('createTask')
     const task = this.createTaskRecord(type, params)
     queueMicrotask(() => {
       void this.processTask(task.id)

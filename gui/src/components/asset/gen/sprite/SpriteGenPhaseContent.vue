@@ -13,11 +13,12 @@ import type { GameProject } from '@/models/game/project'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
-import { UIButton, UITooltip, useConfirmDialog, type ConfirmDialogOptions } from '@/components/ui'
+import { UIButton, useConfirmDialog, type ConfirmDialogOptions } from '@/components/ui'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { useRenameAnimationGen, useRenameCostumeGen } from '../..'
 import CostumeSettingInput from '../costume/CostumeSettingsInput.vue'
 import AnimationSettingInput from '../animation/AnimationSettingsInput.vue'
+import GenMinimizeButton from '../common/GenMinimizeButton.vue'
 import ListItemWrapper from '../common/ListItemWrapper.vue'
 import CostumeGenItem from '../costume/CostumeGenItem.vue'
 import AnimationGenItem from '../animation/AnimationGenItem.vue'
@@ -236,27 +237,7 @@ const handleSubmit = useMessageHandle(async () => {
       </div>
     </div>
     <footer class="w-full flex-none px-6 py-5 flex justify-end gap-4">
-      <UITooltip>
-        {{
-          $t({
-            zh: '收起弹窗，任务将在后台继续进行，可随时查看',
-            en: 'Minimize the popup, the task will continue in the background and can be viewed at any time'
-          })
-        }}
-        <template #trigger>
-          <UIButton
-            v-radar="{
-              name: 'minimize',
-              desc: 'Click to minimize the sprite generation modal'
-            }"
-            type="secondary"
-            size="large"
-            @click="emit('collapse')"
-          >
-            {{ $t({ en: 'Minimize', zh: '收起' }) }}
-          </UIButton>
-        </template>
-      </UITooltip>
+      <GenMinimizeButton @click="emit('collapse')" />
       <!-- TODO: Consider adding a "cancel" button here to cancel the generation process -->
       <UIButton
         v-radar="{ name: 'use', desc: 'Click to finish and use the generated sprite in the project' }"

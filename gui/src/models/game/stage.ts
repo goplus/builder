@@ -174,10 +174,7 @@ export class Stage extends Disposable {
     return this.backdrops.some((b) => b.name === name) || this.backdropGens.some((g) => g.name === name)
   }
   private prepareAddBackdropGen(gen: BackdropGen, preserve: boolean) {
-    if (!preserve) {
-      const newName = ensureValidBackdropName(gen.settings.name, this)
-      gen.setSettings({ name: newName })
-    }
+    if (!preserve) gen.setName(ensureValidBackdropName(gen.name, this))
     gen.setParent(this)
   }
   /** Add given backdrop generation to stage. */
