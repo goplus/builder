@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
+import { AssetType } from '@/apis/asset'
 import { Sprite } from '@/models/game/sprite'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty, UIScrollArea } from '@/components/ui'
@@ -23,7 +24,7 @@ function handleSpriteClick(sprite: Sprite) {
   editorState.selectSprite(sprite.id)
 }
 
-const setSpriteGenItemRef = useGenItemPos((provider) => editorState.genState.registerSpritePosProvider(provider))
+const setSpriteGenItemRef = useGenItemPos(AssetType.Sprite)
 
 const list = computed(() => [...editorState.project.sprites, ...editorState.project.spriteGens])
 const listWrapper = ref<HTMLElement | null>(null)

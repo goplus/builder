@@ -674,7 +674,7 @@ export class GenState extends Disposable {
   private startBackdropTask(
     gen: BackdropGen,
     { name, settings, referenceImage }: BackdropGenSubmitInput,
-    runCommit: GenCommitRunner = (commit) => commit()
+    runCommit: GenCommitRunner
   ) {
     if (referenceImage != null) validateReferenceImage(referenceImage)
     return this.runStartGenerate(
@@ -700,7 +700,7 @@ export class GenState extends Disposable {
   private startSoundTask(
     gen: SoundGen,
     input: SoundGenSubmitInput,
-    runCommit: GenCommitRunner = (commit) => commit()
+    runCommit: GenCommitRunner
   ): Promise<{ completion: Promise<File[]> }> {
     if (input.mode === 'speech') {
       const { settings } = input
@@ -741,7 +741,7 @@ export class GenState extends Disposable {
   async startGenerate(
     gen: Gen,
     input?: CostumeGenSubmitInput | AnimationGenSubmitInput | BackdropGenSubmitInput | SoundGenSubmitInput,
-    runCommit?: GenCommitRunner
+    runCommit: GenCommitRunner = (commit) => commit()
   ) {
     const { completion } =
       gen instanceof BackdropGen
@@ -870,7 +870,7 @@ export class GenState extends Disposable {
   }
 
   private genPosProviderMap = shallowReactive(new Map<AssetType, GenPosProvider<AssetType>[]>())
-  private registerGenPosProvider<T extends AssetType>(type: T, provider: GenPosProvider<T>) {
+  registerGenPosProvider<T extends AssetType>(type: T, provider: GenPosProvider<T>) {
     const providers = this.genPosProviderMap.get(type) ?? []
     this.genPosProviderMap.set(type, [...providers, provider])
     return () => {
@@ -880,32 +880,14 @@ export class GenState extends Disposable {
       )
     }
   }
-  registerSpritePosProvider(provider: GenPosProvider<AssetType.Sprite>) {
-    return this.registerGenPosProvider(AssetType.Sprite, provider)
-  }
-  registerBackdropPosProvider(provider: GenPosProvider<AssetType.Backdrop>) {
-    return this.registerGenPosProvider(AssetType.Backdrop, provider)
-  }
-  registerSoundPosProvider(provider: GenPosProvider<AssetType.Sound>) {
-    return this.registerGenPosProvider(AssetType.Sound, provider)
-  }
   /**
    * Retrieves the position for the given generation.
    * Acts as a consumer of positions, returning the result from a registered provider
    * for the generation's asset type, or null if no providers are available.
    */
-  private async getGenPos<T extends AssetType>(assetType: T, gen: AssetGenModel<T>) {
+  async getGenPos<T extends AssetType>(assetType: T, gen: AssetGenModel<T>) {
     const providers = this.genPosProviderMap.get(assetType) ?? []
     const provider = providers.at(-1)
     return provider != null ? provider(gen) : null
-  }
-  getSpritePos(gen: SpriteGen) {
-    return this.getGenPos(AssetType.Sprite, gen)
-  }
-  getBackdropPos(gen: BackdropGen) {
-    return this.getGenPos(AssetType.Backdrop, gen)
-  }
-  getSoundPos(gen: SoundGen) {
-    return this.getGenPos(AssetType.Sound, gen)
   }
 }

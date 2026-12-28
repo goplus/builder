@@ -4,10 +4,10 @@ import { useI18n } from '@/utils/i18n'
 import type { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
-import { BackdropGen } from '@/models/game/gen/backdrop-gen'
-import { SoundGen } from '@/models/game/gen/sound-gen'
+import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import type { SoundGen } from '@/models/game/gen/sound-gen'
 import { humanizeAssetType, type AssetGenModel } from '@/models/game/common/asset'
-import { useMessage, type UIModalDialog } from '@/components/ui'
+import { useConfirmDialog, useMessage, type UIModalDialog } from '@/components/ui'
 import type { GenState } from '@/components/editor/game/gen'
 
 export interface GenHelpers {
@@ -25,43 +25,47 @@ export function initSpriteGen(project: GameProject, onCleanup: OnCleanup) {
   return g
 }
 
-/**
- * Init a backdrop-gen instance for asset generation modals.
- * Unless it is persisted to the project by then, the generation is dropped on cleanup.
- */
-export function initBackdropGen(genState: GenState, helpers: GenHelpers, onCleanup: OnCleanup) {
-  const g = new BackdropGen()
-  onCleanup(() => dropUnlessPersisted(g, genState, helpers))
-  return g
-}
-
-/** Init a sound-gen instance for asset generation modals. See `initBackdropGen` for its lifecycle. */
-export function initSoundGen(genState: GenState, helpers: GenHelpers, onCleanup: OnCleanup) {
-  const g = new SoundGen()
-  onCleanup(() => dropUnlessPersisted(g, genState, helpers))
-  return g
-}
-
-function dropUnlessPersisted(gen: BackdropGen | SoundGen, genState: GenState, helpers: GenHelpers) {
-  if (helpers.isPersisted(gen)) return
-  void genState.cancel(gen)
-  gen.dispose()
-}
-
-/** Shrinks the modal towards the generation's item in the editor, or tells where to find it if the list is not in view. */
-export function useCollapseTarget(
-  modalRef: Ref<InstanceType<typeof UIModalDialog> | null>,
-  getHelpers: () => GenHelpers
+/** Handles the lifecycle of a new generation in a modal, which is dropped on cleanup unless persisted to the project by then. */
+export function initGen<T extends BackdropGen | SoundGen>(
+  gen: T,
+  genState: GenState,
+  helpers: GenHelpers,
+  onCleanup: OnCleanup
 ) {
+  onCleanup(() => {
+    if (helpers.isPersisted(gen)) return
+    void genState.cancel(gen)
+    gen.dispose()
+  })
+  return gen
+}
+
+/**
+ * Prepares a modal for leaving its generation. A persisted one goes on in the project, so the modal shrinks towards
+ * its item in the editor, or tells where to find it if the list is not in view. Otherwise the user confirms the loss.
+ */
+export function useLeaveGen(modalRef: Ref<InstanceType<typeof UIModalDialog> | null>, getHelpers: () => GenHelpers) {
   const i18n = useI18n()
   const m = useMessage()
-  return async function setCollapseTarget(type: AssetType, gen: AssetGenModel) {
+  const confirm = useConfirmDialog()
+  return async function leaveGen(type: AssetType, gen: AssetGenModel) {
+    const { en, zh } = humanizeAssetType(type)
+    if (!getHelpers().isPersisted(gen)) {
+      await confirm({
+        title: i18n.t({ zh: `退出${zh}生成？`, en: `Exit ${en} generation?` }),
+        content: i18n.t({
+          zh: '当前内容不会被保存，确定要退出吗？',
+          en: 'Current progress will not be saved. Are you sure to exit?'
+        }),
+        confirmText: i18n.t({ en: 'Exit', zh: '退出' })
+      })
+      return
+    }
     const pos = await getHelpers().getPos(gen)
     if (pos != null) {
       modalRef.value?.setTransformOrigin(pos)
       return
     }
-    const { en, zh } = humanizeAssetType(type)
     m.info(
       i18n.t({
         en: `You can find the generation in the stage's ${en} list.`,

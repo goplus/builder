@@ -51,6 +51,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
+import { AssetType } from '@/apis/asset'
 import type { SoundGen } from '@/models/game/gen/sound-gen'
 import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import { useAddSoundByGen } from '@/components/asset'
@@ -71,7 +72,7 @@ const editorState = useGameEditorState()
 const sounds = computed(() => editorState.project.sounds)
 const soundGens = computed(() => editorState.project.soundGens)
 
-const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerSoundPosProvider(provider))
+const setGenItemRef = useGenItemPos(AssetType.Sound)
 
 const addSoundByGen = useAddSoundByGen()
 const handleGenClick = useMessageHandle(

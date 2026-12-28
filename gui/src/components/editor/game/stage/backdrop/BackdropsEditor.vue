@@ -153,7 +153,7 @@ const handleGenerate = useMessageHandle(
   }
 ).fn
 
-const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerBackdropPosProvider(provider))
+const setGenItemRef = useGenItemPos(AssetType.Backdrop)
 
 const handleRemoveGen = useMessageHandle(
   async (gen: BackdropGen) => {

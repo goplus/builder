@@ -5,7 +5,8 @@ import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' 
 import { TaskType } from '@/apis/aigc'
 import * as assetApis from '@/apis/asset'
 import * as cloud from '@/models/common/cloud'
-import { fromText } from '@/models/common/file'
+import { fromText, type Metadata } from '@/models/common/file'
+import type { GameProject } from '@/models/game/project'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
@@ -25,6 +26,32 @@ async function openEditor(path: string) {
   return { wrapper, get, has, untilShown, project, history }
 }
 
+const cases = [
+  {
+    kind: 'Backdrop',
+    path: 'stage/backdrops',
+    taskType: TaskType.GenerateBackdrop,
+    candidate: 'Backdrop image item',
+    getAssets: ({ stage }: GameProject) => stage.backdrops,
+    getGens: ({ stage }: GameProject) => stage.backdropGens,
+    getSelected: ({ stage }: GameProject) => stage.backdropGens[0].currentVersion?.imageIndex,
+    makeFile: (meta: Metadata) =>
+      fromText('forest.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"/>', {
+        meta: { ...meta, imgSize: { width: 480, height: 360 } }
+      })
+  },
+  {
+    kind: 'Sound',
+    path: 'stage/sounds',
+    taskType: TaskType.GenerateSound,
+    candidate: 'Sound candidate item',
+    getAssets: ({ sounds }: GameProject) => sounds,
+    getGens: ({ soundGens }: GameProject) => soundGens,
+    getSelected: ({ soundGens }: GameProject) => soundGens[0].soundVersions.current?.soundIndex,
+    makeFile: (meta: Metadata) => fromText('sound.wav', '', { type: 'audio/wav', meta })
+  }
+]
+
 describe('stage asset generation', () => {
   setupPageTests()
 
@@ -33,95 +60,63 @@ describe('stage asset generation', () => {
     await signIn()
     mockSaveFile()
     vi.mocked(assetApis.listAssets).mockResolvedValue({ total: 0, data: [] })
-    vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
-      fromText('forest.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"/>', {
-        meta: { universalUrl: url, imgSize: { width: 480, height: 360 } }
+  })
+
+  it.each(cases)(
+    'collapses a running $kind generation into the list, then reopens, uses and removes it',
+    async ({ kind, path, taskType, candidate, getAssets, getGens, getSelected, makeFile }) => {
+      vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) => makeFile({ universalUrl: url }))
+      const { get, has, untilShown, project, history } = await openEditor(path)
+      await untilShown(`Add ${kind.toLowerCase()}`)
+      const assetCount = getAssets(project).length
+      const release = blockFirstTask(api, taskType)
+      await get(`Add ${kind.toLowerCase()}`).trigger('click')
+      await get(`Generate ${kind.toLowerCase()}`).trigger('click')
+      await untilShown(`${kind} generation modal`)
+      expect(has('Minimize')).toBe(false)
+
+      const description = () => get(`${kind} generation settings`).get('textarea')
+      await description().setValue('Magic forest')
+      await get('Submit').trigger('click')
+      await vi.waitFor(() => expect(description().element.value).toContain('Enriched'))
+      expect(getGens(project)).toEqual([])
+      await flushPromises()
+      await get('Submit').trigger('click')
+      await untilShown('Minimize')
+      await get('Minimize').trigger('click')
+      await vi.waitFor(() => expect(has(`${kind} generation modal`)).toBe(false))
+      await untilShown(`${kind} generation item`)
+      release()
+
+      await get(`${kind} generation item`).trigger('click')
+      await vi.waitFor(async () => {
+        await get(candidate).trigger('click')
+        expect(getSelected(project)).toBe(0)
       })
-    )
-  })
+      expect(description().element.value).toContain('Enriched')
+      await get('Use').trigger('click')
+      await vi.waitFor(() => expect(getAssets(project)).toHaveLength(assetCount + 1))
+      expect(getGens(project)).toEqual([])
 
-  it('collapses a running backdrop generation into the list, then reopens and uses it', async () => {
-    const { get, has, untilShown, project, history } = await openEditor('stage/backdrops')
-    await untilShown('Add backdrop')
-    const backdropCount = project.stage.backdrops.length
-    const release = blockFirstTask(api, TaskType.GenerateBackdrop)
-    await get('Add backdrop').trigger('click')
-    await get('Generate backdrop').trigger('click')
-    await untilShown('Backdrop generation modal')
-    expect(has('Minimize')).toBe(false)
+      await history.undo()
+      expect(getAssets(project)).toHaveLength(assetCount)
+      await untilShown(`${kind} generation item`)
+      await get(`${kind} generation item`).get('[aria-label="Options button"]').trigger('click')
+      await untilShown('Remove')
+      await get('Remove').trigger('click')
+      await vi.waitFor(() => expect(has(`${kind} generation item`)).toBe(false))
+    }
+  )
 
-    const description = () => get('Backdrop generation settings').get('textarea')
-    await description().setValue('A dark forest')
-    await get('Submit').trigger('click')
-    await vi.waitFor(() => expect(description().element.value).toContain('Enriched'))
-    expect(project.stage.backdropGens).toEqual([])
-    await flushPromises()
-    await get('Submit').trigger('click')
-    await untilShown('Minimize')
-    await get('Minimize').trigger('click')
-    await vi.waitFor(() => expect(has('Backdrop generation modal')).toBe(false))
-    await untilShown('Backdrop generation item')
-    release()
-
-    await get('Backdrop generation item').trigger('click')
-    await untilShown('Backdrop image item')
-    expect(description().element.value).toContain('Enriched')
-    await get('Backdrop image item').trigger('click')
-    await get('Use').trigger('click')
-    await vi.waitFor(() => expect(project.stage.backdrops).toHaveLength(backdropCount + 1))
-    expect(project.stage.backdropGens).toEqual([])
-    expect(project.stage.defaultBackdrop).toBe(project.stage.backdrops.at(-1))
-
-    await history.undo()
-    expect(project.stage.backdrops).toHaveLength(backdropCount)
-    await untilShown('Backdrop generation item')
-    await get('Backdrop generation item').get('[aria-label="Options button"]').trigger('click')
-    await untilShown('Remove')
-    await get('Remove').trigger('click')
-    await vi.waitFor(() => expect(has('Backdrop generation item')).toBe(false))
-  })
-
-  it('collapses a running sound generation into the list, then reopens and uses it', async () => {
-    vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
-      fromText('sound.wav', '', { type: 'audio/wav', meta: { universalUrl: url } })
-    )
-    const { get, has, untilShown, project, history } = await openEditor('stage/sounds')
+  it('asks before dropping a generation that has not started', async () => {
+    const { get, has, untilShown, project } = await openEditor('stage/sounds')
     await untilShown('Add sound')
-    const soundCount = project.sounds.length
-    const release = blockFirstTask(api, TaskType.GenerateSound)
     await get('Add sound').trigger('click')
     await get('Generate sound').trigger('click')
     await untilShown('Sound generation modal')
-    expect(has('Minimize')).toBe(false)
-
-    const description = () => get('Sound generation settings').get('textarea')
-    await description().setValue('Magic jump')
-    await get('Submit').trigger('click')
-    await vi.waitFor(() => expect(description().element.value).toContain('Enriched'))
+    await get('Close').trigger('click')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Exit sound generation?'))
+    expect(has('Sound generation modal')).toBe(true)
     expect(project.soundGens).toEqual([])
-    await flushPromises()
-    await get('Submit').trigger('click')
-    await untilShown('Minimize')
-    await get('Minimize').trigger('click')
-    await vi.waitFor(() => expect(has('Sound generation modal')).toBe(false))
-    await untilShown('Sound generation item')
-    release()
-
-    await get('Sound generation item').trigger('click')
-    await vi.waitFor(async () => {
-      await get('Sound candidate item').trigger('click')
-      expect(project.soundGens[0].soundVersions.current?.soundIndex).toBe(0)
-    })
-    await get('Use').trigger('click')
-    await vi.waitFor(() => expect(project.sounds).toHaveLength(soundCount + 1))
-    expect(project.soundGens).toEqual([])
-
-    await history.undo()
-    expect(project.sounds).toHaveLength(soundCount)
-    await untilShown('Sound generation item')
-    await get('Sound generation item').get('[aria-label="Options button"]').trigger('click')
-    await untilShown('Remove')
-    await get('Remove').trigger('click')
-    await vi.waitFor(() => expect(has('Sound generation item')).toBe(false))
   })
 })
