@@ -26,6 +26,9 @@ withDefaults(
       <slot v-else name="preview"></slot>
     </div>
     <slot></slot>
+    <div v-if="$slots.operations != null" class="operations">
+      <slot name="operations"></slot>
+    </div>
   </UIBlockItem>
 </template>
 
@@ -47,5 +50,12 @@ withDefaults(
   width: 24px;
   height: 24px;
   color: var(--ui-color-grey-700);
+}
+
+/* Keep operations visible on touch devices, where they can not be revealed by hovering. */
+@media (hover: hover) {
+  .gen-item:not(:hover) .operations {
+    visibility: hidden;
+  }
 }
 </style>

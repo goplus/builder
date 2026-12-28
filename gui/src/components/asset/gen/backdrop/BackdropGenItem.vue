@@ -34,11 +34,13 @@ const generateState = computed(() => editorState.genState.getGenerateState(props
     @click="emit('click')"
   >
     <UIBlockItemTitle :title="gen.name">{{ gen.name }}</UIBlockItemTitle>
-    <CornerMenu>
-      <RemoveMenuItem
-        v-radar="{ name: 'remove', desc: 'Click to remove the backdrop generation' }"
-        @click="emit('remove')"
-      />
-    </CornerMenu>
+    <template #operations>
+      <CornerMenu>
+        <RemoveMenuItem
+          v-radar="{ name: 'remove', desc: 'Click to remove the backdrop generation' }"
+          @click="emit('remove')"
+        />
+      </CornerMenu>
+    </template>
   </GenItem>
 </template>

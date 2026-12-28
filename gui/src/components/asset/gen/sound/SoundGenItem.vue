@@ -38,11 +38,13 @@ const title = computed(() => props.gen.getTitle(t(DEFAULT_SOUND_TITLES[props.gen
     @click="emit('click')"
   >
     <UIBlockItemTitle :title="title">{{ title }}</UIBlockItemTitle>
-    <CornerMenu>
-      <RemoveMenuItem
-        v-radar="{ name: 'remove', desc: 'Click to remove the sound generation' }"
-        @click="emit('remove')"
-      />
-    </CornerMenu>
+    <template #operations>
+      <CornerMenu>
+        <RemoveMenuItem
+          v-radar="{ name: 'remove', desc: 'Click to remove the sound generation' }"
+          @click="emit('remove')"
+        />
+      </CornerMenu>
+    </template>
   </GenItem>
 </template>
