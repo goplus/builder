@@ -1,5 +1,5 @@
 <template>
-  <UIEmpty v-if="sounds.length === 0" size="extra-large">
+  <UIEmpty v-if="sounds.length === 0 && soundGens.length === 0" size="extra-large">
     {{ $t({ en: 'No sounds', zh: '没有声音' }) }}
     <template #op>
       <UIDropdown trigger="click">
@@ -30,6 +30,16 @@
       operable
       @click="state.select(sound.id)"
     />
+    <template v-if="soundGens.length > 0" #gens>
+      <SoundGenItem
+        v-for="gen in soundGens"
+        :key="gen.id"
+        :ref="(el) => setGenItemRef(el, gen)"
+        :gen="gen"
+        @click="handleGenClick(gen)"
+        @remove="handleRemoveGen(gen)"
+      />
+    </template>
     <template #add-options>
       <AddSoundMenu :state="state" />
     </template>
@@ -41,20 +51,47 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
+import type { SoundGen } from '@/models/game/gen/sound-gen'
 import { UIEmpty, UIButton, UIDropdown, UIIcon } from '@/components/ui'
+import { useAddSoundByGen } from '@/components/asset'
+import SoundGenItem from '@/components/asset/gen/sound/SoundGenItem.vue'
 import { useGameEditorState } from '../../GameEditorStateProvider.vue'
+import { useGenItemPos } from '../../use-gen-item-pos'
 import { SoundsEditorState } from './sounds-editor-state'
 import EditorList from '../../common/EditorList.vue'
 import SoundItem from './SoundItem.vue'
 import SoundDetail from './SoundDetail.vue'
 import AddSoundMenu from './AddSoundMenu.vue'
 
-defineProps<{
+const props = defineProps<{
   state: SoundsEditorState
 }>()
 
 const editorState = useGameEditorState()
 const sounds = computed(() => editorState.project.sounds)
+const soundGens = computed(() => editorState.project.soundGens)
+
+const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerSoundPosProvider(provider))
+
+const addSoundByGen = useAddSoundByGen()
+const handleGenClick = useMessageHandle(
+  async (gen: SoundGen) => {
+    const sound = await addSoundByGen(gen)
+    props.state.select(sound.id)
+  },
+  { en: 'Failed to add generated sound', zh: '添加生成的声音失败' }
+).fn
+
+const handleRemoveGen = useMessageHandle(
+  async (gen: SoundGen) => {
+    const action = { name: { en: 'Remove sound', zh: '删除声音' } }
+    await editorState.history.doAction(action, () => {
+      void editorState.genState.cancel(gen)
+      editorState.project.removeSoundGen(gen.id)
+    })
+  },
+  { en: 'Failed to remove sound', zh: '删除声音失败' }
+).fn
 
 const handleSorted = useMessageHandle(
   async (oldIdx: number, newIdx: number) => {

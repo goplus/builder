@@ -20,6 +20,7 @@ import { Costume } from '@/models/game/costume'
 import type { Widget } from '@/models/game/widget'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { SoundGen } from '@/models/game/gen/sound-gen'
 import type { CostumeGen } from '@/models/game/gen/costume-gen'
 import type { AnimationGen } from '@/models/game/gen/animation-gen'
 import { useMessage, useModal } from '@/components/ui'
@@ -92,12 +93,14 @@ export function useAddBackdropByGen() {
 
 export function useAddSoundByGen() {
   const { project, history } = useGameEditorState()
+  const helpers = useGenHelpers()
   const invokeModal = useModal(SoundGenModal)
   const ensureSignedIn = useEnsureSignedIn()
-  return async function addSoundByGen() {
+  return async function addSoundByGen(gen?: SoundGen) {
     await ensureSignedIn()
-    const sound = await invokeModal({})
+    const sound = await invokeModal({ gen, helpers })
     await history.doAction({ name: { en: 'Add sound', zh: '添加声音' } }, () => {
+      if (project.soundGens.some((g) => g.id === sound.id)) project.removeSoundGen(sound.id)
       project.addSound(sound)
     })
     return sound
@@ -502,11 +505,13 @@ function useGenHelpers(): GenHelpers {
   function isPersisted(gen: AssetGenModel) {
     if (gen instanceof SpriteGen) return editorState.project.spriteGens.some((s) => s.id === gen.id)
     if (gen instanceof BackdropGen) return editorState.project.stage.backdropGens.some((b) => b.id === gen.id)
+    if (gen instanceof SoundGen) return editorState.project.soundGens.some((s) => s.id === gen.id)
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {
     if (gen instanceof SpriteGen) return editorState.genState.getSpritePos(gen)
     if (gen instanceof BackdropGen) return editorState.genState.getBackdropPos(gen)
+    if (gen instanceof SoundGen) return editorState.genState.getSoundPos(gen)
     throw new Error('Unsupported gen type')
   }
   return { isPersisted, getPos }

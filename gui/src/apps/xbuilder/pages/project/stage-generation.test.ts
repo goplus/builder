@@ -9,6 +9,10 @@ import { fromText } from '@/models/common/file'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
+vi.mock('@/components/editor/game/stage/sound/waveform/WaveformPlayer.vue', () => ({
+  default: { render: () => null }
+}))
+
 const api = setupAigcMock()
 
 async function openEditor(path: string) {
@@ -75,5 +79,49 @@ describe('stage asset generation', () => {
     await untilShown('Remove')
     await get('Remove').trigger('click')
     await vi.waitFor(() => expect(has('Backdrop generation item')).toBe(false))
+  })
+
+  it('collapses a running sound generation into the list, then reopens and uses it', async () => {
+    vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
+      fromText('sound.wav', '', { type: 'audio/wav', meta: { universalUrl: url } })
+    )
+    const { get, has, untilShown, project, history } = await openEditor('stage/sounds')
+    await untilShown('Add sound')
+    const soundCount = project.sounds.length
+    const release = blockFirstTask(api, TaskType.GenerateSound)
+    await get('Add sound').trigger('click')
+    await get('Generate sound').trigger('click')
+    await untilShown('Sound generation modal')
+    expect(has('Minimize')).toBe(false)
+
+    const description = () => get('Sound generation settings').get('textarea')
+    await description().setValue('Magic jump')
+    await get('Submit').trigger('click')
+    await vi.waitFor(() => expect(description().element.value).toContain('Enriched'))
+    expect(project.soundGens).toEqual([])
+    await flushPromises()
+    await get('Submit').trigger('click')
+    await untilShown('Minimize')
+    await get('Minimize').trigger('click')
+    await vi.waitFor(() => expect(has('Sound generation modal')).toBe(false))
+    await untilShown('Sound generation item')
+    release()
+
+    await get('Sound generation item').trigger('click')
+    await vi.waitFor(async () => {
+      await get('Sound candidate item').trigger('click')
+      expect(project.soundGens[0].soundVersions.current?.soundIndex).toBe(0)
+    })
+    await get('Use').trigger('click')
+    await vi.waitFor(() => expect(project.sounds).toHaveLength(soundCount + 1))
+    expect(project.soundGens).toEqual([])
+
+    await history.undo()
+    expect(project.sounds).toHaveLength(soundCount)
+    await untilShown('Sound generation item')
+    await get('Sound generation item').get('[aria-label="Options button"]').trigger('click')
+    await untilShown('Remove')
+    await get('Remove').trigger('click')
+    await vi.waitFor(() => expect(has('Sound generation item')).toBe(false))
   })
 })

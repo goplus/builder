@@ -2,6 +2,7 @@ import { effectScope, shallowReactive, watch } from 'vue'
 import { Disposable, mergeSignals } from '@/utils/disposable'
 import { Cancelled } from '@/utils/exception'
 import type { LocaleMessage } from '@/utils/i18n'
+import { SoundCategory } from '@/apis/common'
 import { AssetType } from '@/apis/asset'
 import {
   createTask,
@@ -26,6 +27,12 @@ import { Animation } from '@/models/game/animation'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { BackdropGen, type BackdropGenSubmitInput } from '@/models/game/gen/backdrop-gen'
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
+import {
+  SoundGen,
+  soundCandidateCount,
+  toSoundGenSettings,
+  type SoundGenSubmitInput
+} from '@/models/game/gen/sound-gen'
 import {
   AnimationGen,
   getFramesDuration,
@@ -59,7 +66,7 @@ export type GenPos = { x: number; y: number }
 export type GenPosProvider<T extends AssetType> = (gen: AssetGenModel<T>) => Promise<GenPos | null>
 type GenCommitRunner = (commit: () => void) => void | Promise<void>
 /** Generations tracked by `GenState`. */
-type Gen = CostumeGen | AnimationGen | BackdropGen
+type Gen = CostumeGen | AnimationGen | BackdropGen | SoundGen
 
 function abortController(target: { controller: AbortController | null }, reason: Cancelled) {
   target.controller?.abort(reason)
@@ -234,6 +241,8 @@ class GenTaskStore<T extends TaskType, R> {
 }
 
 type StartEntry = {
+  /** Tells which mode of a `SoundGen` is starting. */
+  store: GenTaskStore<any, any>
   phase: Phase<unknown>
   controller: AbortController | null
   pendingTaskId: string | null
@@ -253,6 +262,8 @@ const generateCostumeActionName = { en: 'generate costume image', zh: '生成造
 const generateVideoActionName = { en: 'generate animation video', zh: '生成动画视频' }
 const backdropCandidateCount = 4
 const generateBackdropActionName = { en: 'generate backdrop images', zh: '生成背景图片' }
+const generateSoundActionName = { en: 'generate sounds', zh: '生成声音' }
+const generateSpeechActionName = { en: 'generate voiceover', zh: '生成角色配音' }
 
 async function uploadCostumeReferenceImage(
   sprite: Sprite | null,
@@ -308,7 +319,13 @@ export class GenState extends Disposable {
   private backdropTasks = new GenTaskStore(TaskType.GenerateBackdrop, generateBackdropActionName, ({ imageUrls }) =>
     imageUrls.map((url) => createFileWithUniversalUrl(url))
   )
-  private taskStores = [this.costumeTasks, this.animationTasks, this.backdropTasks]
+  private soundTasks = new GenTaskStore(TaskType.GenerateSound, generateSoundActionName, ({ audioUrls }) =>
+    audioUrls.map((url) => createFileWithUniversalUrl(url))
+  )
+  private speechTasks = new GenTaskStore(TaskType.GenerateSpeech, generateSpeechActionName, ({ audioUrl }) => [
+    createFileWithUniversalUrl(audioUrl)
+  ])
+  private taskStores = [this.costumeTasks, this.animationTasks, this.backdropTasks, this.soundTasks, this.speechTasks]
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
 
@@ -344,11 +361,12 @@ export class GenState extends Disposable {
   }
 
   private collectActiveGens(): ActiveProjectGens {
-    const { sprites, spriteGens, stage } = this.project
+    const { sprites, spriteGens, soundGens, stage } = this.project
     const gens: Gen[] = [
       ...sprites.flatMap((s) => [...s.costumeGens, ...s.animationGens]),
       ...spriteGens.flatMap((g) => [...g.costumes, ...g.animations]),
-      ...stage.backdropGens
+      ...stage.backdropGens,
+      ...soundGens
     ]
     const taskIds: ActiveProjectGens['taskIds'] = new Map(this.taskStores.map((store) => [store, new Set()]))
     for (const gen of gens) {
@@ -400,24 +418,30 @@ export class GenState extends Disposable {
   private getTaskStore(gen: Gen) {
     if (gen instanceof CostumeGen) return this.costumeTasks
     if (gen instanceof AnimationGen) return this.animationTasks
-    return this.backdropTasks
+    if (gen instanceof BackdropGen) return this.backdropTasks
+    return gen.mode === 'speech' ? this.speechTasks : this.soundTasks
   }
 
   private getTaskState(gen: Gen): PhaseState<File | File[]> {
     return gen.currentTaskId == null ? initialPhaseState : this.getTaskStore(gen).getState(gen.currentTaskId)
   }
 
+  private getStartState(gen: Gen) {
+    const entry = this.startingMap.get(gen.id)
+    return entry?.store === this.getTaskStore(gen) ? entry.phase.state : null
+  }
+
   private isStartFailed(gen: Gen) {
-    const state = this.startingMap.get(gen.id)?.phase.state
+    const state = this.getStartState(gen)
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
   }
 
   getGenerateState(gen: CostumeGen | AnimationGen): PhaseState<File>
-  /** For a backdrop, the result is its candidate images. */
-  getGenerateState(gen: BackdropGen): PhaseState<File[]>
+  /** The result is the candidates to choose from, which is a single file for a voiceover. */
+  getGenerateState(gen: BackdropGen | SoundGen): PhaseState<File[]>
   getGenerateState(gen: Gen): PhaseState<File | File[]>
   getGenerateState(gen: Gen): PhaseState<File | File[]> {
-    const startState = this.startingMap.get(gen.id)?.phase.state
+    const startState = this.getStartState(gen)
     if (startState != null) {
       if (startState.status === 'running') return startState
       if (startState.status === 'failed' && !(startState.error instanceof Cancelled)) return startState
@@ -457,12 +481,12 @@ export class GenState extends Disposable {
       abortController(start, new Cancelled('task cancelled'))
       this.startingMap.delete(gen.id)
     }
-    if (!(gen instanceof BackdropGen)) this.resetFinishState(gen)
+    if (gen instanceof CostumeGen || gen instanceof AnimationGen) this.resetFinishState(gen)
   }
 
   previousVersion(gen: Gen) {
     if (!this.canGoPreviousVersion(gen)) return
-    if (this.isStartFailed(gen) && gen.currentVersion != null) {
+    if (this.isStartFailed(gen)) {
       this.startingMap.delete(gen.id)
       return
     }
@@ -512,6 +536,7 @@ export class GenState extends Disposable {
 
     const controller = new AbortController()
     const entry: StartEntry = {
+      store,
       phase: new Phase(store.actionName),
       controller,
       pendingTaskId: null
@@ -672,6 +697,36 @@ export class GenState extends Disposable {
     )
   }
 
+  private startSoundTask(
+    gen: SoundGen,
+    input: SoundGenSubmitInput,
+    runCommit: GenCommitRunner = (commit) => commit()
+  ): Promise<{ completion: Promise<File[]> }> {
+    if (input.mode === 'speech') {
+      const { settings } = input
+      return this.runStartGenerate(
+        gen,
+        this.speechTasks,
+        (signal) =>
+          createTask(
+            TaskType.GenerateSpeech,
+            { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
+            signal
+          ),
+        (taskId, replaceCurrent) => runCommit(() => gen.speechVersions.push({ taskId, settings }, replaceCurrent))
+      )
+    }
+    const { settings } = input
+    return this.runStartGenerate(
+      gen,
+      this.soundTasks,
+      (signal) =>
+        createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
+      (taskId, replaceCurrent) =>
+        runCommit(() => gen.soundVersions.push({ taskId, settings, soundIndex: null }, replaceCurrent))
+    )
+  }
+
   /** Start generation and track completion in the background. */
   startGenerate(gen: CostumeGen, input?: CostumeGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
   startGenerate(gen: AnimationGen, input?: AnimationGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
@@ -681,15 +736,19 @@ export class GenState extends Disposable {
     runCommit?: GenCommitRunner
   ): Promise<void>
   startGenerate(gen: BackdropGen, input: BackdropGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
+  /** `input` is expected to be for the current mode of `gen`. */
+  startGenerate(gen: SoundGen, input: SoundGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
   async startGenerate(
     gen: Gen,
-    input?: CostumeGenSubmitInput | AnimationGenSubmitInput | BackdropGenSubmitInput,
+    input?: CostumeGenSubmitInput | AnimationGenSubmitInput | BackdropGenSubmitInput | SoundGenSubmitInput,
     runCommit?: GenCommitRunner
   ) {
     const { completion } =
       gen instanceof BackdropGen
         ? await this.startBackdropTask(gen, input as BackdropGenSubmitInput, runCommit)
-        : await this.startGenerateTask(gen, input as CostumeGenSubmitInput | AnimationGenSubmitInput, runCommit)
+        : gen instanceof SoundGen
+          ? await this.startSoundTask(gen, input as SoundGenSubmitInput, runCommit)
+          : await this.startGenerateTask(gen, input as CostumeGenSubmitInput | AnimationGenSubmitInput, runCommit)
     completion.catch(() => {})
   }
 
@@ -827,6 +886,9 @@ export class GenState extends Disposable {
   registerBackdropPosProvider(provider: GenPosProvider<AssetType.Backdrop>) {
     return this.registerGenPosProvider(AssetType.Backdrop, provider)
   }
+  registerSoundPosProvider(provider: GenPosProvider<AssetType.Sound>) {
+    return this.registerGenPosProvider(AssetType.Sound, provider)
+  }
   /**
    * Retrieves the position for the given generation.
    * Acts as a consumer of positions, returning the result from a registered provider
@@ -842,5 +904,8 @@ export class GenState extends Disposable {
   }
   getBackdropPos(gen: BackdropGen) {
     return this.getGenPos(AssetType.Backdrop, gen)
+  }
+  getSoundPos(gen: SoundGen) {
+    return this.getGenPos(AssetType.Sound, gen)
   }
 }

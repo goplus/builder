@@ -1,15 +1,20 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useWatchResult } from '@/utils/utils'
+import { AssetType } from '@/apis/asset'
 import type { Sound } from '@/models/game/sound'
+import type { SoundGen } from '@/models/game/gen/sound-gen'
 import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
-import { initSoundGen } from '../modal'
+import { initSoundGen, useCollapseTarget, type GenHelpers } from '../modal'
 import SoundGenComp from './SoundGen.vue'
 
-defineProps<{
+const props = defineProps<{
   visible: boolean
+  gen?: SoundGen | null
+  helpers: GenHelpers
 }>()
 
 const emit = defineEmits<{
@@ -19,23 +24,30 @@ const emit = defineEmits<{
 
 const i18n = useI18n()
 const confirm = useConfirmDialog()
+const { genState } = useGameEditorState()
 
-const editorState = useGameEditorState()
 const gen = useWatchResult(
-  () => editorState.project,
-  (_, onCleanup) => initSoundGen(onCleanup)
+  () => props.gen,
+  (gen, onCleanup) => gen ?? initSoundGen(genState, props.helpers, onCleanup)
 )
+
+const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
+const setCollapseTarget = useCollapseTarget(modalRef, () => props.helpers)
 
 const handleModalClose = useMessageHandle(
   async () => {
-    await confirm({
-      title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
-      content: i18n.t({
-        zh: '当前内容不会被保存，确定要退出吗？',
-        en: 'Current progress will not be saved. Are you sure to exit?'
-      }),
-      confirmText: i18n.t({ zh: '退出', en: 'Exit' })
-    })
+    if (props.helpers.isPersisted(gen.value)) {
+      await setCollapseTarget(AssetType.Sound, gen.value)
+    } else {
+      await confirm({
+        title: i18n.t({ zh: '退出声音生成？', en: 'Exit sound generation?' }),
+        content: i18n.t({
+          zh: '当前内容不会被保存，确定要退出吗？',
+          en: 'Current progress will not be saved. Are you sure to exit?'
+        }),
+        confirmText: i18n.t({ zh: '退出', en: 'Exit' })
+      })
+    }
     emit('cancelled')
   },
   { zh: '退出失败', en: 'Failed to exit modal' }
@@ -44,6 +56,7 @@ const handleModalClose = useMessageHandle(
 
 <template>
   <UIModalDialog
+    ref="modalRef"
     style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     :radar="{ name: 'sound-generation-modal', desc: 'Modal for generating sounds and character voiceovers' }"
@@ -61,7 +74,9 @@ const handleModalClose = useMessageHandle(
       v-if="gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
+      :collapsible="helpers.isPersisted(gen)"
       library-search-enabled
+      @collapse="handleModalClose"
       @resolved="emit('resolved', $event)"
     />
   </UIModalDialog>

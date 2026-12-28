@@ -31,22 +31,21 @@ export function initSpriteGen(project: GameProject, onCleanup: OnCleanup) {
  */
 export function initBackdropGen(genState: GenState, helpers: GenHelpers, onCleanup: OnCleanup) {
   const g = new BackdropGen()
-  onCleanup(() => {
-    if (helpers.isPersisted(g)) return
-    void genState.cancel(g)
-    g.dispose()
-  })
+  onCleanup(() => dropUnlessPersisted(g, genState, helpers))
   return g
 }
 
-/** Init a sound-gen instance for asset generation modals, and handle its lifecycle properly. */
-export function initSoundGen(onCleanup: OnCleanup) {
+/** Init a sound-gen instance for asset generation modals. See `initBackdropGen` for its lifecycle. */
+export function initSoundGen(genState: GenState, helpers: GenHelpers, onCleanup: OnCleanup) {
   const g = new SoundGen()
-  onCleanup(() => {
-    g.cancel()
-    g.dispose()
-  })
+  onCleanup(() => dropUnlessPersisted(g, genState, helpers))
   return g
+}
+
+function dropUnlessPersisted(gen: BackdropGen | SoundGen, genState: GenState, helpers: GenHelpers) {
+  if (helpers.isPersisted(gen)) return
+  void genState.cancel(gen)
+  gen.dispose()
 }
 
 /** Shrinks the modal towards the generation's item in the editor, or tells where to find it if the list is not in view. */

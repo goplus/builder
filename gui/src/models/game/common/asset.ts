@@ -6,6 +6,7 @@ import { Sprite } from '../sprite'
 import { Backdrop, type BackdropInits } from '../backdrop'
 import type { SpriteGen } from '../gen/sprite-gen'
 import type { BackdropGen } from '../gen/backdrop-gen'
+import type { SoundGen } from '../gen/sound-gen'
 import { fromConfig, toConfig } from '../../common/file'
 import { getFiles, saveFiles } from '../../common/cloud'
 import { resourceBackdropName, resourceSoundName, resourceSpriteName } from './resource'
@@ -31,7 +32,9 @@ export type AssetGenModel<T extends AssetType = AssetType> = T extends AssetType
   ? SpriteGen
   : T extends AssetType.Backdrop
     ? BackdropGen
-    : never
+    : T extends AssetType.Sound
+      ? SoundGen
+      : never
 
 const assetTypeMessages = {
   [AssetType.Backdrop]: resourceBackdropName,

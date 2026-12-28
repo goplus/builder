@@ -22,6 +22,7 @@ import { defaultMapSize, Stage, type RawStageConfig } from './stage'
 import { DumbTilemap as Tilemap } from './tilemap'
 import { Sprite } from './sprite'
 import { SpriteGen } from './gen/sprite-gen'
+import { SoundGen } from './gen/sound-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
 import type { RawWidgetConfig } from './widget'
@@ -138,6 +139,8 @@ export class GameProject extends Disposable implements IProject {
   sprites: Sprite[]
   /** Ongoing sprite generations in this project. */
   spriteGens: SpriteGen[]
+  /** Ongoing sound generations in this project. */
+  soundGens: SoundGen[]
   // Sounds are kept at the project level (not in Stage) because sprite animations
   // reference sounds by ID, and `removeSound` must clean up those cross-sprite references.
   sounds: Sound[]
@@ -287,6 +290,16 @@ export class GameProject extends Disposable implements IProject {
     const idx = this.spriteGens.findIndex((g) => g.id === id)
     if (idx < 0) throw new Error(`sprite gen ${id} not found`)
     const [gen] = this.spriteGens.splice(idx, 1)
+    gen.dispose()
+  }
+
+  addSoundGen(gen: SoundGen) {
+    this.soundGens.push(gen)
+  }
+  removeSoundGen(id: string) {
+    const idx = this.soundGens.findIndex((g) => g.id === id)
+    if (idx < 0) throw new Error(`sound gen ${id} not found`)
+    const [gen] = this.soundGens.splice(idx, 1)
     gen.dispose()
   }
 
@@ -453,10 +466,12 @@ export class GameProject extends Disposable implements IProject {
     this.stage = new Stage()
     this.sprites = []
     this.spriteGens = []
+    this.soundGens = []
     this.sounds = []
     this.addDisposer(() => {
       this.sprites.splice(0).forEach((s) => s.dispose())
       this.spriteGens.splice(0).forEach((g) => g.dispose())
+      this.soundGens.splice(0).forEach((g) => g.dispose())
       this.sounds.splice(0).forEach((s) => s.dispose())
       this.zorder = []
       this.fonts.splice(0)
@@ -538,6 +553,7 @@ export class GameProject extends Disposable implements IProject {
     const sprites = await Sprite.loadAll(files, { sounds })
     const fonts = await FontFamily.loadAll(files)
     const spriteGens = await SpriteGen.loadAll(this, files)
+    const soundGens = await SoundGen.loadAll(files)
     // Projects created before project-font support have no font config, but may rely on Builder's
     // previous Chinese SVG fallback. Materialize the equivalent project font on their next save.
     if (fontPreferences == null && fonts.length === 0) {
@@ -579,6 +595,10 @@ export class GameProject extends Disposable implements IProject {
     this.spriteGens.splice(0).forEach((g) => g.dispose())
     for (const gen of spriteGens) {
       this.addSpriteGen(gen, true)
+    }
+    this.soundGens.splice(0).forEach((g) => g.dispose())
+    for (const gen of soundGens) {
+      this.addSoundGen(gen)
     }
     this.sounds.splice(0).forEach((s) => s.dispose())
     for (const sound of orderBy(sounds, soundOrder)) {
@@ -634,6 +654,7 @@ export class GameProject extends Disposable implements IProject {
     Object.assign(files, ...this.sprites.map((s) => s.export({ sounds: this.sounds, includeGens })))
     if (includeGens) {
       Object.assign(files, ...this.spriteGens.map((g) => g.export()))
+      Object.assign(files, SoundGen.exportAll(this.soundGens))
     }
     Object.assign(files, ...this.sounds.map((s) => s.export()))
     Object.assign(files, ...this.fonts.map((fontFamily) => fontFamily.export()))
