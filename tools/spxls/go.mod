@@ -14,12 +14,12 @@ require (
 require (
 	github.com/goplus/builder/tools/xgoexec v0.0.0 // indirect
 	github.com/goplus/gogen v1.26.6 // indirect
-	github.com/goplus/ixgo v1.2.6 // indirect
+	github.com/goplus/ixgo v1.2.12 // indirect
 	github.com/goplus/mod v0.22.1 // indirect
-	github.com/goplus/reflectx v1.8.3 // indirect
+	github.com/goplus/reflectx v1.8.6 // indirect
 	github.com/goplus/spbase v0.1.1 // indirect
-	github.com/goplus/spx/v4 v4.0.4 // indirect
-	github.com/goplus/xgo v1.7.6-0.20261117032613-ab944d438e3a // indirect
+	github.com/goplus/spx/v4 v4.1.0 // indirect
+	github.com/goplus/xgo v1.8.0 // indirect
 	github.com/qiniu/x v1.19.3 // indirect
 	github.com/visualfc/funcval v0.1.5 // indirect
 	github.com/visualfc/gid v0.3.6 // indirect
@@ -28,7 +28,7 @@ require (
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 )
 
 replace github.com/goplus/builder/tools/ai => ../ai

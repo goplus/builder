@@ -85,7 +85,7 @@ func TestExecutionTrackerRestoresCallerAfterHostCallback(t *testing.T) {
 func TestExecutionTrackerConcurrentCallbacks(t *testing.T) {
 	snapshots := make(chan []executionLocation, 16)
 	i, _ := newTrackedInterp(t, func(locations []executionLocation) { snapshots <- locations })
-	fn, ok := i.GetFunc("Wait")
+	fn, ok := i.GetSymbol("Wait")
 	if !ok {
 		t.Fatal("missing function")
 	}
