@@ -5,7 +5,6 @@ import { TaskStatus, TaskType } from '@/apis/aigc'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import * as cloud from '@/models/common/cloud'
 import * as fileHelpers from '@/models/common/file'
-import { fromConfig } from '@/models/common/file'
 import { mockFile, sndFiles } from '@/models/common/test'
 import { GenState } from '@/components/editor/game/gen'
 import { History } from '@/components/editor/common/history'
@@ -220,25 +219,5 @@ describe('BackdropGen', () => {
     expect(Object.keys(files)).toEqual(['assets/backdrop-gens/a%2Fb/index.json'])
     const [loaded] = await BackdropGen.loadAll(files)
     expect(loaded.name).toBe('a/b')
-  })
-
-  it('loads a generation saved with its task and phases', async () => {
-    const { name, settings } = makeInput()
-    const [gen] = await BackdropGen.loadAll({
-      'assets/backdrop-gens/forest/index.json': fromConfig('index.json', {
-        id: 'legacy',
-        settings: { ...settings, name, referenceImageUrl: null },
-        referenceImagePath: 'gen/assets/backdrops/forest/reference_image.png',
-        imageIndex: 1,
-        enrichPhaseSerialized: { state: { status: 'initial' }, actionName: { en: '', zh: '' } },
-        generateTaskSerialized: { type: TaskType.GenerateBackdrop, data: { id: 'task-1', status: 'completed' } },
-        generatePhaseSerialized: { state: { status: 'finished', result: [] }, actionName: { en: '', zh: '' } }
-      }),
-      'gen/assets/backdrops/forest/reference_image.png': mockFile('reference.png')
-    })
-    expect(gen.id).toBe('legacy')
-    expect(gen.name).toBe('forest')
-    expect(gen.versions.current).toMatchObject({ taskId: 'task-1', settings, imageIndex: 1 })
-    expect(gen.versions.current?.referenceImage?.name).toBe('reference.png')
   })
 })

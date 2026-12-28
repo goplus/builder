@@ -1,7 +1,6 @@
 import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import type { Prettify } from '@/utils/types'
 import { encodePathSegment } from '@/utils/path'
 import type { BackdropSettings } from '@/apis/aigc'
 import type { File, Files } from '../../common/file'
@@ -38,16 +37,11 @@ type StoredBackdropGenVersion = Omit<BackdropGenVersion, 'referenceImage'> & {
   referenceImagePath?: string
 }
 
-export type RawBackdropGenConfig = Prettify<
-  Omit<BackdropGenInits, 'versions'> & {
-    versionsSerialized?: StoredGenVersions<StoredBackdropGenVersion>
-    /** Read only for migration from older saves, which held a single set of settings with its task. */
-    settings?: BackdropSettings
-    generateTaskSerialized?: { data?: { id: string } | null }
-    referenceImagePath?: string
-    imageIndex?: number
-  }
->
+export type RawBackdropGenConfig = {
+  id: string
+  name: string
+  versionsSerialized: StoredGenVersions<StoredBackdropGenVersion>
+}
 
 export const backdropGenAssetPath = 'assets/backdrop-gens'
 const backdropGenConfigFileName = 'index.json'
@@ -140,31 +134,14 @@ export class BackdropGen extends Disposable {
   static async load(dir: string, files: Files) {
     const configFile = files[`${backdropGenAssetPath}/${dir}/${backdropGenConfigFileName}`]
     if (configFile == null) throw new Error(`config file not found for backdrop gen ${dir}`)
-    const config = (await toConfig(configFile)) as RawBackdropGenConfig
-    const name = config.name ?? config.settings?.name
-    if (name == null) throw new Error('name expected in backdrop gen config')
+    const { id, name, versionsSerialized } = (await toConfig(configFile)) as RawBackdropGenConfig
     return new BackdropGen({
-      id: config.id,
+      id,
       name,
-      versions: GenVersions.load(
-        config.versionsSerialized ?? migrateToVersions(config),
-        ({ referenceImagePath, ...version }) => ({
-          ...version,
-          referenceImage: referenceImagePath == null ? null : files[referenceImagePath] ?? null
-        })
-      )
+      versions: GenVersions.load(versionsSerialized, ({ referenceImagePath, ...version }) => ({
+        ...version,
+        referenceImage: referenceImagePath == null ? null : files[referenceImagePath] ?? null
+      }))
     })
   }
-}
-
-function migrateToVersions({
-  settings,
-  generateTaskSerialized,
-  referenceImagePath,
-  imageIndex
-}: RawBackdropGenConfig): StoredGenVersions<StoredBackdropGenVersion> | null {
-  const taskId = generateTaskSerialized?.data?.id
-  if (settings == null || taskId == null) return null
-  const { name: _, referenceImageUrl: __, ...versionSettings } = settings
-  return { items: [{ taskId, settings: versionSettings, referenceImagePath, imageIndex: imageIndex ?? null }] }
 }
