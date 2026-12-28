@@ -111,6 +111,7 @@ export class SoundGen extends Disposable {
     return reactive(this) as this
   }
 
+  /** Mode of the results on view. */
   mode: SoundGenMode
   setMode(mode: SoundGenMode) {
     this.mode = mode

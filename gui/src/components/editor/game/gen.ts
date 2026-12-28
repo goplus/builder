@@ -241,8 +241,6 @@ class GenTaskStore<T extends TaskType, R> {
 }
 
 type StartEntry = {
-  /** Tells which mode of a `SoundGen` is starting. */
-  store: GenTaskStore<any, any>
   phase: Phase<unknown>
   controller: AbortController | null
   pendingTaskId: string | null
@@ -426,13 +424,8 @@ export class GenState extends Disposable {
     return gen.currentTaskId == null ? initialPhaseState : this.getTaskStore(gen).getState(gen.currentTaskId)
   }
 
-  private getStartState(gen: Gen) {
-    const entry = this.startingMap.get(gen.id)
-    return entry?.store === this.getTaskStore(gen) ? entry.phase.state : null
-  }
-
   private isStartFailed(gen: Gen) {
-    const state = this.getStartState(gen)
+    const state = this.startingMap.get(gen.id)?.phase.state
     return state?.status === 'failed' && !(state.error instanceof Cancelled)
   }
 
@@ -441,7 +434,7 @@ export class GenState extends Disposable {
   getGenerateState(gen: BackdropGen | SoundGen): PhaseState<File[]>
   getGenerateState(gen: Gen): PhaseState<File | File[]>
   getGenerateState(gen: Gen): PhaseState<File | File[]> {
-    const startState = this.getStartState(gen)
+    const startState = this.startingMap.get(gen.id)?.phase.state
     if (startState != null) {
       if (startState.status === 'running') return startState
       if (startState.status === 'failed' && !(startState.error instanceof Cancelled)) return startState
@@ -536,7 +529,6 @@ export class GenState extends Disposable {
 
     const controller = new AbortController()
     const entry: StartEntry = {
-      store,
       phase: new Phase(store.actionName),
       controller,
       pendingTaskId: null
@@ -713,7 +705,11 @@ export class GenState extends Disposable {
             { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
             signal
           ),
-        (taskId, replaceCurrent) => runCommit(() => gen.speechVersions.push({ taskId, settings }, replaceCurrent))
+        (taskId, replaceCurrent) =>
+          runCommit(() => {
+            gen.setMode('speech')
+            gen.speechVersions.push({ taskId, settings }, replaceCurrent)
+          })
       )
     }
     const { settings } = input
@@ -723,7 +719,10 @@ export class GenState extends Disposable {
       (signal) =>
         createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
       (taskId, replaceCurrent) =>
-        runCommit(() => gen.soundVersions.push({ taskId, settings, soundIndex: null }, replaceCurrent))
+        runCommit(() => {
+          gen.setMode('sound')
+          gen.soundVersions.push({ taskId, settings, soundIndex: null }, replaceCurrent)
+        })
     )
   }
 
@@ -736,7 +735,6 @@ export class GenState extends Disposable {
     runCommit?: GenCommitRunner
   ): Promise<void>
   startGenerate(gen: BackdropGen, input: BackdropGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
-  /** `input` is expected to be for the current mode of `gen`. */
   startGenerate(gen: SoundGen, input: SoundGenSubmitInput, runCommit?: GenCommitRunner): Promise<void>
   async startGenerate(
     gen: Gen,

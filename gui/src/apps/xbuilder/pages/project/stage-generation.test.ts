@@ -2,11 +2,13 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' // Initializes page mocks before app modules load
-import { TaskType } from '@/apis/aigc'
+import { createTask, SoundGenCategory, TaskType } from '@/apis/aigc'
 import * as assetApis from '@/apis/asset'
 import * as cloud from '@/models/common/cloud'
 import { fromText, type Metadata } from '@/models/common/file'
 import type { GameProject } from '@/models/game/project'
+import { SoundGen } from '@/models/game/gen/sound-gen'
+import { GenVersions } from '@/models/game/gen/versions'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
@@ -107,6 +109,64 @@ describe('stage asset generation', () => {
       await vi.waitFor(() => expect(has(`${kind} generation item`)).toBe(false))
     }
   )
+
+  it('leaves a generated sound as it is while looking at voiceover settings', async () => {
+    vi.spyOn(cloud, 'createFileWithUniversalUrl').mockImplementation((url) =>
+      fromText('sound.wav', '', { type: 'audio/wav', meta: { universalUrl: url } })
+    )
+    const { get, has, untilShown, project } = await openEditor('stage/sounds')
+    await untilShown('Add sound')
+    const gen = new SoundGen({
+      soundVersions: new GenVersions([
+        {
+          taskId: (await createTask(TaskType.GenerateSound, { settings: { description: 'Coin' }, n: 4 })).id,
+          settings: { name: '', description: 'Coin', category: SoundGenCategory.Effect, duration: null },
+          soundIndex: 0
+        }
+      ])
+    })
+    project.addSoundGen(gen)
+    await untilShown('Sound generation item')
+    await get('Sound generation item').trigger('click')
+    await untilShown('Sound candidate item')
+    const files = project.exportFiles()
+
+    await get('Mode speech').trigger('click')
+    await untilShown('Speech synthesis settings')
+    expect(has('Sound candidate item')).toBe(false)
+    expect(get('Use').attributes('disabled')).toBeDefined()
+    expect(get('Sound generation item').text()).toContain('Coin')
+    expect(project.exportFiles()).toBe(files)
+
+    await get('Mode sound').trigger('click')
+    await untilShown('Sound candidate item')
+
+    api.injectErrorOnce('createTask', new Error('quota exceeded'))
+    await get('Mode speech').trigger('click')
+    await get('Speech text').setValue('Off we go')
+    await get('Submit').trigger('click')
+    await vi.waitFor(() => get('Speech result').get('button').trigger('click'))
+    expect(project.exportFiles()).toBe(files)
+    await untilShown('Sound candidate item')
+  })
+
+  it('shows a failure only with the settings it came from', async () => {
+    const { get, has, untilShown } = await openEditor('stage/sounds')
+    await untilShown('Add sound')
+    await get('Add sound').trigger('click')
+    await get('Generate sound').trigger('click')
+    await untilShown('Mode speech')
+    await get('Mode speech').trigger('click')
+    await get('Speech text').setValue('Off we go')
+    api.injectErrorOnce('createTask', new Error('quota exceeded'))
+    await get('Submit').trigger('click')
+    await vi.waitFor(() => expect(get('Speech result').text()).toMatch(/failed/i))
+
+    await get('Mode sound').trigger('click')
+    expect(has('Gen result selector')).toBe(false)
+    await get('Mode speech').trigger('click')
+    expect(has('Speech result')).toBe(true)
+  })
 
   it('asks before dropping a generation that has not started', async () => {
     const { get, has, untilShown, project } = await openEditor('stage/sounds')

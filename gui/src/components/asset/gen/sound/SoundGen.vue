@@ -30,14 +30,14 @@ function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useEnsureSignedIn } from '@/utils/user'
 import { AssetType } from '@/apis/asset'
 import { enrichSoundSettings } from '@/apis/aigc'
 import { asset2Sound } from '@/models/game/common/asset'
-import { getProjectSettings } from '@/models/game/gen/common'
+import { getProjectSettings, initialPhaseState } from '@/models/game/gen/common'
 import {
   maxSoundDescriptionLength,
   maxSpeechTextLength,
@@ -96,11 +96,20 @@ const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
 const { project, genState, history } = useGameEditorState()
 
+/** Mode of the settings on view, which the generation takes on only once it has results for it. */
+const mode = ref(props.gen.mode)
+/** Mode that the state of the generation is about, ahead of `gen.mode` until a submission succeeds. */
+const stateMode = ref(props.gen.mode)
+function showResults() {
+  mode.value = stateMode.value = props.gen.mode
+}
+watch(() => props.gen.mode, showResults)
+
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
 
 function focusInput() {
-  if (props.gen.mode === 'speech') speechInputRef.value?.focus()
+  if (mode.value === 'speech') speechInputRef.value?.focus()
   else soundInputRef.value?.focus()
 }
 
@@ -111,15 +120,21 @@ onMounted(() => {
 const soundDraft = useSoundDraft(() => props.gen)
 const speechDraft = useSpeechDraft(() => props.gen)
 
-const generateState = computed(() => genState.getGenerateState(props.gen))
-const generating = computed(() => generateState.value.status === 'running')
-const back = computed(() =>
-  genState.canGoPreviousVersion(props.gen) ? () => genState.previousVersion(props.gen) : null
+const generateState = computed(() =>
+  mode.value === stateMode.value ? genState.getGenerateState(props.gen) : initialPhaseState
 )
+const generating = computed(() => generateState.value.status === 'running')
+const back = computed(() => {
+  if (!genState.canGoPreviousVersion(props.gen)) return null
+  return () => {
+    genState.previousVersion(props.gen)
+    showResults()
+  }
+})
 
 const soundIndex = computed(() => props.gen.soundVersions.current?.soundIndex ?? null)
 const selectedFile = computed(() => {
-  const index = props.gen.mode === 'speech' ? 0 : soundIndex.value
+  const index = mode.value === 'speech' ? 0 : soundIndex.value
   return index == null ? null : generateState.value.result?.[index] ?? null
 })
 
@@ -128,8 +143,8 @@ const durationOptions = computed(() => getSoundDurationOptions(soundDraft.value.
 const isLibrarySearchEnabled = computed(
   () =>
     props.librarySearchEnabled &&
-    props.gen.mode === 'sound' &&
-    props.gen.currentTaskId == null &&
+    mode.value === 'sound' &&
+    props.gen.soundVersions.current == null &&
     generateState.value.status === 'initial'
 )
 
@@ -162,8 +177,14 @@ const { fn: adopt, isLoading: adopting } = useMessageHandle(
 const inputDisabled = computed(() => generating.value || adopting.value)
 const speechSubmitDisabled = computed(() => inputDisabled.value || speechDraft.value.text.trim() === '')
 
-async function handleSelectMode(nextMode: string) {
-  props.gen.setMode(nextMode as SoundGenMode)
+async function handleSelectMode(value: string) {
+  const { gen } = props
+  mode.value = value as SoundGenMode
+  const versions = mode.value === 'speech' ? gen.speechVersions : gen.soundVersions
+  if (versions.current != null) {
+    gen.setMode(mode.value)
+    showResults()
+  }
   // Wait for the switched mode's input component to mount before focusing its textarea.
   await nextTick()
   focusInput()
@@ -192,7 +213,7 @@ const soundSubmitDisabled = computed(
 )
 
 function getSubmitInput(): SoundGenSubmitInput {
-  if (props.gen.mode === 'speech') {
+  if (mode.value === 'speech') {
     const { text, ...settings } = speechDraft.value
     return { mode: 'speech', settings: { ...settings, text: text.trim() } }
   }
@@ -203,6 +224,7 @@ const handleSubmit = useMessageHandle(
   async () => {
     const { gen } = props
     await ensureSignedIn()
+    stateMode.value = mode.value
     try {
       await genState.startGenerate(gen, getSubmitInput(), (commit) =>
         history.doAction({ name: { en: 'Generate sound', zh: '生成声音' } }, () => {
@@ -231,7 +253,7 @@ const handleSubmit = useMessageHandle(
           v-radar="{ name: 'sound-gen-mode', desc: 'Switch between Sound & Music and Voiceover generation modes' }"
           variant="secondary"
           type="text"
-          :value="gen.mode"
+          :value="mode"
           :inert="inputDisabled"
           class="h-10 items-center p-1 select-none"
           :class="{ 'opacity-60': inputDisabled }"
@@ -249,7 +271,7 @@ const handleSubmit = useMessageHandle(
           </UIButtonGroupItem>
         </UIButtonGroup>
 
-        <div v-if="gen.mode === 'sound'" class="flex w-full flex-col gap-6">
+        <div v-if="mode === 'sound'" class="flex w-full flex-col gap-6">
           <EnrichableSettingsInput
             ref="soundInputRef"
             v-radar="{

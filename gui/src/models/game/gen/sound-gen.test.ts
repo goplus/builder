@@ -33,15 +33,13 @@ function setup() {
   const history = new History(project)
   const gen = new SoundGen()
   /** Submits like the generation modal, which adds the generation to the project once its task is created. */
-  const submit = (input: SoundGenSubmitInput) => {
-    gen.setMode(input.mode)
-    return genState.startGenerate(gen, input, (commit) =>
+  const submit = (input: SoundGenSubmitInput) =>
+    genState.startGenerate(gen, input, (commit) =>
       history.doAction({ name: { en: 'Generate sound', zh: '生成声音' } }, () => {
         commit()
         if (!project.soundGens.includes(gen)) project.addSoundGen(gen)
       })
     )
-  }
   const untilStatus = (status: string, target = gen) =>
     vi.waitFor(() => expect(genState.getGenerateState(target).status).toBe(status))
   return { project, genState, history, gen, submit, untilStatus }
@@ -107,15 +105,16 @@ describe('SoundGen', () => {
     expect(sound.assetMetadata).toEqual({ description: '清脆金币音效', ...expected })
   })
 
-  it('keeps the results and failures of each mode apart', async () => {
+  it('switches mode along with the results', async () => {
     const { genState, gen, submit, untilStatus } = setup()
     await submit(soundInput)
     await untilStatus('finished')
     aigcMock.injectErrorOnce('createTask', new Error('quota exceeded'))
     await expect(submit(speechInput)).rejects.toThrow('quota exceeded')
     expect(genState.getGenerateState(gen).status).toBe('failed')
+    expect(gen.mode).toBe('sound')
 
-    gen.setMode('sound')
+    genState.previousVersion(gen)
     expect(genState.getGenerateState(gen).result).toHaveLength(soundCandidateCount)
     await submit(speechInput)
     await untilStatus('finished')
