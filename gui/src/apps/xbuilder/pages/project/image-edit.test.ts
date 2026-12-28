@@ -501,4 +501,57 @@ describe('in-place AI editing for costumes and backdrops', () => {
 
     expect(wrapper.text()).not.toContain('Failed to apply costume')
   })
+
+  it('rejects a pending edit if undo restores a different original with no drafts', async () => {
+    const { wrapper, state, costume, submit } = await openCostume()
+    await submit('red hat')
+    const apply = () => wrapper.get('[aria-label="Finish generation"]')
+    await vi.waitFor(() => expect((apply().element as HTMLButtonElement).disabled).toBe(false))
+    await apply().trigger('click')
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
+    expect(costume.img.name).toMatch(/edited/)
+    await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
+    const creation = gate()
+    const createTask = vi.mocked(api.createTask).getMockImplementation()!
+    vi.mocked(api.createTask).mockImplementationOnce(async (...args) => {
+      await creation.opened
+      return createTask(...args)
+    })
+    await submit('turn the hat blue')
+    await vi.waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(2))
+    await state.history.undo()
+    await state.history.undo()
+    const live = state.project.sprites.at(-1)!.costumes[0]
+    expect(live.img.name).toBe('owl.svg')
+    expect(live.edit).toBeNull()
+    creation.open()
+    await vi.waitFor(() => expect(live.edit != null || vi.mocked(api.cancelTask).mock.calls.length > 0).toBe(true))
+    expect(api.cancelTask).toHaveBeenCalledTimes(1)
+    expect(live.edit).toBeNull()
+    expect(state.history.getRedoAction()).not.toBeNull()
+  })
+
+  it('keeps Apply disabled until a newly created task is recorded in history', async () => {
+    const { wrapper, state, costume, submit } = await openCostume()
+    await submit('red hat')
+    const apply = () => wrapper.get('[aria-label="Finish generation"]')
+    await vi.waitFor(() => expect((apply().element as HTMLButtonElement).disabled).toBe(false))
+    const v1 = state.genState.getEditMedia(costume)
+    // Hold the project lock as a concurrent project export would.
+    const unlock = await state.project.mutex.lock()
+    const release = blockFirstTask(api, TaskType.EditCostume)
+    try {
+      await submit('new crown')
+      await vi.waitFor(() => expect(api.createTask).toHaveBeenCalledTimes(2))
+      await flushPromises()
+      expect((apply().element as HTMLButtonElement).disabled).toBe(true)
+    } finally {
+      unlock()
+      await flushPromises()
+      release()
+    }
+    await flushPromises()
+    expect(costume.img).not.toBe(v1)
+    expect(costume.edit?.current?.instruction).toBe('new crown')
+  })
 })

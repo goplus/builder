@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskErrorReason, TaskEventType, TaskType, type TaskParamsEditImage } from '@/apis/aigc'
+import { Cancelled } from '@/utils/exception'
 import * as imgUtils from '@/utils/img'
 import * as cloud from '@/models/common/cloud'
 import { fromText } from '@/models/common/file'
@@ -146,5 +147,23 @@ describe('GenState image edit', () => {
     expect(api.cancelTask).toHaveBeenCalledTimes(1)
     expect(genState.isEditBusy(costume)).toBe(false)
     release()
+  })
+
+  it('does not apply a stale draft after the selected version changes before commit', async () => {
+    const { project, costume } = makeProject()
+    genState = new GenState(project)
+    for (const instruction of ['red hat', 'blue hat']) {
+      await genState.startEdit(costume, { instruction, comments: [] })
+      await waitForStatus(costume, 'finished')
+    }
+    const original = costume.img
+    const applying = genState.applyEdit(costume, (commit, validate) => {
+      costume.edit!.previous()
+      validate!()
+      commit()
+    })
+    await expect(applying).rejects.toThrow(Cancelled)
+    expect(costume.img).toBe(original)
+    expect(costume.edit?.current?.instruction).toBe('red hat')
   })
 })

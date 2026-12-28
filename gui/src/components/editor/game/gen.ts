@@ -565,16 +565,7 @@ export class GenState extends Disposable {
     gen.setResult(null)
   }
 
-  private async runStartTask<
-    T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.EditCostume | TaskType.EditBackdrop
-  >(
-    key: string,
-    currentTaskId: string | null,
-    isCurrentFailed: () => boolean,
-    store: GenTaskStore<T, File>,
-    create: (signal: AbortSignal) => Promise<TaskData<T>>,
-    commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
-  ): Promise<{ completion: Promise<File> }> {
+  private replaceStart(key: string) {
     const prevStart = this.startingMap.get(key)
     if (prevStart != null) {
       abortController(prevStart, new Cancelled('task replaced'))
@@ -585,61 +576,59 @@ export class GenState extends Disposable {
       prevFinish.extractTask?.dispose()
       this.finishingMap.delete(key)
     }
+  }
+
+  private async runStartTask<
+    T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.EditCostume | TaskType.EditBackdrop
+  >(
+    key: string,
+    currentTaskId: string | null,
+    isCurrentFailed: () => boolean,
+    store: GenTaskStore<T, File>,
+    create: (signal: AbortSignal) => Promise<TaskData<T>>,
+    commit: (taskId: string, replaceCurrent: boolean) => void | Promise<void>
+  ): Promise<{ completion: Promise<File> }> {
+    this.replaceStart(key)
     if (currentTaskId != null && store.getState(currentTaskId).status === 'running') {
       void store.cancel(currentTaskId)
     }
 
     const controller = new AbortController()
-    const entry: StartEntry = {
-      phase: new Phase(store.actionName),
-      controller,
-      pendingTaskId: null
-    }
+    const phase = new Phase<{ completion: Promise<File> }>(store.actionName)
+    const entry: StartEntry = { phase, controller, pendingTaskId: null }
     this.startingMap.set(key, entry)
     const signal = mergeSignals(this.getSignal(), controller.signal)
-    const isCurrent = () => this.startingMap.get(key) === entry
-    const clearHandle = () => {
-      if (isCurrent()) {
-        entry.controller = null
-        entry.pendingTaskId = null
-      }
-    }
 
-    let createdTask: TaskData<T> | null = null
+    // A task waiting for the history lock still owns the start, including the busy state.
     try {
-      createdTask = (await entry.phase.track(
-        runWithSignal(signal, async (s) => {
-          const task = await create(s)
-          if (isCurrent()) entry.pendingTaskId = task.id
-          // `runWithSignal` races with `s`, so cancel here if `s` aborted before `create` settled.
+      const result = await phase.run(async () => {
+        const task = await runWithSignal(signal, async (s) => {
+          const created = await create(s)
+          // The request may finish after cancellation has already won the race.
           if (s.aborted) {
-            await cancelTaskBestEffort(task.id)
+            await cancelTaskBestEffort(created.id)
             s.throwIfAborted()
           }
-          return task
+          entry.pendingTaskId = created.id
+          return created
         })
-      )) as TaskData<T>
-      const replaceCurrent = isCurrentFailed()
-      await commit(createdTask.id, replaceCurrent)
-      signal.throwIfAborted()
+        await commit(task.id, isCurrentFailed())
+        signal.throwIfAborted()
+        return { completion: store.register(task) }
+      })
+      if (this.startingMap.get(key) === entry) this.startingMap.delete(key)
+      return result
     } catch (err) {
-      clearHandle()
-      if (createdTask != null) await cancelTaskBestEffort(createdTask.id)
-      if (isCurrent()) {
-        if (err instanceof Cancelled || signal.aborted) this.startingMap.delete(key)
-        else if (entry.phase.state.status !== 'failed') entry.phase.fail(err)
+      entry.controller = null
+      const taskId = entry.pendingTaskId
+      entry.pendingTaskId = null
+      if (this.startingMap.get(key) === entry && (err instanceof Cancelled || signal.aborted)) {
+        this.startingMap.delete(key)
       }
-      if (err instanceof Cancelled) throw err
-      if (signal.aborted) {
-        throw signal.reason instanceof Cancelled ? signal.reason : new Cancelled('task cancelled')
-      }
+      if (taskId != null) await cancelTaskBestEffort(taskId)
+      signal.throwIfAborted()
       throw err
     }
-
-    clearHandle()
-    const completion = store.register(createdTask)
-    if (isCurrent()) this.startingMap.delete(key)
-    return { completion }
   }
 
   private runStartGenerate<T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo>(
@@ -966,10 +955,14 @@ export class GenState extends Disposable {
     if (baseImg == null) throw new Error('edit draft is still loading')
     const baseTaskId = target.edit?.current?.taskId ?? null
     this.resetApplyState(target)
-    // Undo or redo may remove the draft this one is made from, and appending it would then mix two histories.
+    // Undo can restore a different original with the same target id and no drafts.
     const assertSourceCurrent = () => {
       const live = this.findEditTarget(target.id)
-      if (live == null || (live.edit?.current?.taskId ?? null) !== baseTaskId) {
+      if (
+        live == null ||
+        (live.edit?.current?.taskId ?? null) !== baseTaskId ||
+        this.getEditBaseImage(live) !== baseImg
+      ) {
         throw new Cancelled('edit source changed')
       }
     }
@@ -1026,7 +1019,10 @@ export class GenState extends Disposable {
           target.setPivot(applied.pivot)
           target.setEdit(null)
         },
-        () => this.assertEditTargetCurrent(target)
+        () => {
+          this.assertEditTargetCurrent(target)
+          if (target.edit?.current?.taskId !== taskId) throw new Cancelled('edit version changed')
+        }
       )
     })
   }
