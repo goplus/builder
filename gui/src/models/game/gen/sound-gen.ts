@@ -68,10 +68,6 @@ export type SpeechGenVersion = {
   settings: SpeechSettingsState
 }
 
-export type SoundGenSubmitInput =
-  | { mode: 'sound'; settings: SoundSettingsState }
-  | { mode: 'speech'; settings: SpeechSettingsState }
-
 export type SoundGenInits = {
   id?: string
   mode?: SoundGenMode
@@ -98,75 +94,125 @@ export function toSoundGenSettings({ name, description, category, duration }: So
   return { name: name || undefined, description, category, duration: duration ?? undefined }
 }
 
-/** `SoundGen` holds persisted data for a sound generation, with separate versions for each mode. */
+class SoundSubGen<V extends { taskId: string }> {
+  readonly id: string
+  readonly versions: GenVersions<V>
+
+  constructor(
+    readonly parent: SoundGen,
+    mode: SoundGenMode,
+    versions?: GenVersions<V>
+  ) {
+    this.id = `${parent.id}:${mode}`
+    this.versions = versions ?? new GenVersions()
+  }
+
+  /** Index of the currently selected version, or `-1` when there are no versions. */
+  get versionIndex() {
+    return this.versions.index
+  }
+  get currentVersion() {
+    return this.versions.current
+  }
+  get currentTaskId() {
+    return this.versions.current?.taskId ?? null
+  }
+  previousVersion() {
+    return this.versions.previous()
+  }
+}
+
+/** Sub-generation of a `SoundGen` for sound effects and background music. */
+export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
+  constructor(parent: SoundGen, versions?: GenVersions<SoundGenVersion>) {
+    super(parent, 'sound', versions)
+  }
+
+  /** Selects a candidate of the current version. */
+  setSoundIndex(soundIndex: number | null) {
+    this.versions.updateCurrent({ soundIndex })
+  }
+
+  /** Title derived from what the current version was generated with. */
+  getTitle(defaultTitle: string) {
+    const settings = this.versions.current?.settings
+    return settings?.name || derivePromptBaseName(settings?.description ?? '', defaultTitle)
+  }
+
+  /** Creates a sound from a generated candidate of the current version. */
+  finish(nameBase: string, file: File) {
+    const settings = this.versions.current?.settings
+    if (settings == null) throw new Error('sound not generated yet')
+    const { description, category } = settings
+    const assetMetadata: AssetMetadata =
+      category === SoundGenCategory.Unspecified
+        ? { description }
+        : {
+            description,
+            extraSettings: {
+              category: category === SoundGenCategory.Effect ? SoundCategory.Effect : SoundCategory.Music
+            }
+          }
+    return Sound.create(nameBase, file, { id: this.parent.id, assetMetadata })
+  }
+}
+
+/** Sub-generation of a `SoundGen` for character voiceover synthesis. */
+export class SpeechGen extends SoundSubGen<SpeechGenVersion> {
+  constructor(parent: SoundGen, versions?: GenVersions<SpeechGenVersion>) {
+    super(parent, 'speech', versions)
+  }
+
+  /** Title derived from what the current version was generated with. */
+  getTitle(defaultTitle: string) {
+    return derivePromptBaseName(this.versions.current?.settings.text ?? '', defaultTitle)
+  }
+
+  /** Creates a sound from the generated voiceover of the current version. */
+  finish(nameBase: string, file: File) {
+    const settings = this.versions.current?.settings
+    if (settings == null) throw new Error('voiceover not generated yet')
+    const { text, voice, speed, tone } = settings
+    const assetMetadata: AssetMetadata = {
+      description: text,
+      extraSettings: { category: SoundCategory.Speech, voice, speed, ...(tone != null ? { tone } : {}) }
+    }
+    return Sound.create(nameBase, file, { id: this.parent.id, assetMetadata })
+  }
+}
+
+/** `SoundGen` holds persisted data for a sound generation, with separate sub-generations for each mode. */
 export class SoundGen extends Disposable {
   id: string
+  /** Mode of the latest submission. */
+  mode: SoundGenMode
+  readonly sound: SoundMusicGen
+  readonly speech: SpeechGen
 
   constructor(inits: SoundGenInits = {}) {
     super()
     this.id = inits.id ?? nanoid()
     this.mode = inits.mode ?? 'sound'
-    this.soundVersions = inits.soundVersions ?? new GenVersions()
-    this.speechVersions = inits.speechVersions ?? new GenVersions()
-    return reactive(this) as this
+    this.sound = null!
+    this.speech = null!
+    const reactiveThis = reactive(this) as this
+    Object.assign(reactiveThis, {
+      sound: new SoundMusicGen(reactiveThis, inits.soundVersions),
+      speech: new SpeechGen(reactiveThis, inits.speechVersions)
+    })
+    return reactiveThis
   }
 
-  /** Mode of the latest submission. */
-  mode: SoundGenMode
   setMode(mode: SoundGenMode) {
     this.mode = mode
-  }
-
-  readonly soundVersions: GenVersions<SoundGenVersion>
-  readonly speechVersions: GenVersions<SpeechGenVersion>
-
-  getVersions(mode: SoundGenMode) {
-    return mode === 'speech' ? this.speechVersions : this.soundVersions
-  }
-
-  /** Selects a candidate of the current sound version. */
-  setSoundIndex(soundIndex: number | null) {
-    this.soundVersions.updateCurrent({ soundIndex })
-  }
-
-  /** Title derived from what the current version of the mode was generated with. */
-  getTitle(mode: SoundGenMode, defaultTitle: string) {
-    if (mode === 'speech') return derivePromptBaseName(this.speechVersions.current?.settings.text ?? '', defaultTitle)
-    const settings = this.soundVersions.current?.settings
-    return settings?.name || derivePromptBaseName(settings?.description ?? '', defaultTitle)
-  }
-
-  /** Creates a sound from a generated file of the current version of the mode. */
-  async finish(mode: SoundGenMode, nameBase: string, file: File) {
-    return Sound.create(nameBase, file, { id: this.id, assetMetadata: this.buildAssetMetadata(mode) })
-  }
-
-  private buildAssetMetadata(mode: SoundGenMode): AssetMetadata {
-    if (mode === 'speech') {
-      const settings = this.speechVersions.current?.settings
-      if (settings == null) throw new Error('voiceover not generated yet')
-      const { text, voice, speed, tone } = settings
-      return {
-        description: text,
-        extraSettings: { category: SoundCategory.Speech, voice, speed, ...(tone != null ? { tone } : {}) }
-      }
-    }
-    const settings = this.soundVersions.current?.settings
-    if (settings == null) throw new Error('sound not generated yet')
-    const { description, category } = settings
-    if (category === SoundGenCategory.Unspecified) return { description }
-    return {
-      description,
-      extraSettings: { category: category === SoundGenCategory.Effect ? SoundCategory.Effect : SoundCategory.Music }
-    }
   }
 
   private export(): RawSoundGenConfig {
     return {
       id: this.id,
       mode: this.mode,
-      soundVersionsSerialized: this.soundVersions.export((version) => version),
-      speechVersionsSerialized: this.speechVersions.export((version) => version)
+      soundVersionsSerialized: this.sound.versions.export((version) => version),
+      speechVersionsSerialized: this.speech.versions.export((version) => version)
     }
   }
 

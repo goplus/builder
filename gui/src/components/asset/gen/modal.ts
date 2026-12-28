@@ -5,7 +5,7 @@ import type { AssetType } from '@/apis/asset'
 import type { GameProject } from '@/models/game/project'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
-import type { SoundGen } from '@/models/game/gen/sound-gen'
+import { SoundGen } from '@/models/game/gen/sound-gen'
 import { humanizeAssetType, type AssetGenModel } from '@/models/game/common/asset'
 import { useConfirmDialog, useMessage, type UIModalDialog } from '@/components/ui'
 import type { GenState } from '@/components/editor/game/gen'
@@ -34,7 +34,8 @@ export function initGen<T extends BackdropGen | SoundGen>(
 ) {
   onCleanup(() => {
     if (helpers.isPersisted(gen)) return
-    void genState.cancel(gen)
+    if (gen instanceof SoundGen) void genState.cancelSoundGen(gen)
+    else void genState.cancel(gen)
     gen.dispose()
   })
   return gen

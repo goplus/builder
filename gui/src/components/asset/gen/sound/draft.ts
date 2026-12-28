@@ -5,8 +5,9 @@ import { SoundGenCategory, type SoundGenSettings } from '@/apis/aigc'
 import {
   defaultSoundDurationByCategory,
   soundDurationPresetsByCategory,
-  type SoundGen,
+  type SoundMusicGen,
   type SoundSettingsState,
+  type SpeechGen,
   type SpeechSettingsState
 } from '@/models/game/gen/sound-gen'
 
@@ -15,8 +16,8 @@ export type SoundDraft = SoundSettingsState & {
   enriched: boolean
 }
 
-export function makeSoundDraft(gen: SoundGen): SoundDraft {
-  const settings = gen.soundVersions.current?.settings
+export function makeSoundDraft(gen: SoundMusicGen): SoundDraft {
+  const settings = gen.versions.current?.settings
   return reactive({
     name: '',
     description: '',
@@ -56,24 +57,24 @@ export function applyEnrichedSoundSettings(draft: SoundDraft, enriched: SoundGen
 }
 
 /** Returns the sound draft, which starts over from the current sound version whenever that changes. */
-export function useSoundDraft(getGen: () => SoundGen) {
+export function useSoundDraft(getGen: () => SoundMusicGen) {
   return useWatchResult(
-    () => [getGen(), getGen().soundVersions.current?.taskId] as const,
+    () => [getGen(), getGen().currentTaskId] as const,
     ([gen]) => makeSoundDraft(gen)
   )
 }
 
 /** Returns the voiceover draft, which starts over from the current voiceover version whenever that changes. */
-export function useSpeechDraft(getGen: () => SoundGen) {
+export function useSpeechDraft(getGen: () => SpeechGen) {
   return useWatchResult(
-    () => [getGen(), getGen().speechVersions.current?.taskId] as const,
+    () => [getGen(), getGen().currentTaskId] as const,
     ([gen]) =>
       reactive<SpeechSettingsState>({
         text: '',
         voice: SpeechVoice.GentleFemale,
         speed: 1,
         tone: null,
-        ...gen.speechVersions.current?.settings
+        ...gen.versions.current?.settings
       })
   )
 }

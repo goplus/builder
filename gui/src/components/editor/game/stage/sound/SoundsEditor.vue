@@ -87,7 +87,7 @@ const handleRemoveGen = useMessageHandle(
   async (gen: SoundGen) => {
     const action = { name: { en: 'Remove sound generation', zh: '删除声音生成任务' } }
     await editorState.history.doAction(action, () => {
-      void editorState.genState.cancel(gen)
+      void editorState.genState.cancelSoundGen(gen)
       editorState.project.removeSoundGen(gen.id)
     })
   },

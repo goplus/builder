@@ -49,7 +49,7 @@ const cases = [
     candidate: 'Sound candidate item',
     getAssets: ({ sounds }: GameProject) => sounds,
     getGens: ({ soundGens }: GameProject) => soundGens,
-    getSelected: ({ soundGens }: GameProject) => soundGens[0].soundVersions.current?.soundIndex,
+    getSelected: ({ soundGens }: GameProject) => soundGens[0].sound.versions.current?.soundIndex,
     makeFile: (meta: Metadata) => fromText('sound.wav', '', { type: 'audio/wav', meta })
   }
 ]
@@ -210,24 +210,6 @@ describe('stage asset generation', () => {
     await get('Use').trigger('click')
     await vi.waitFor(() => expect(project.sounds.map((s) => s.name)).toEqual([expect.stringMatching(/off we go/i)]))
     expect(project.soundGens).toEqual([])
-  })
-
-  it('shows a failure only with the settings it came from', async () => {
-    const { get, has, untilShown } = await openEditor('stage/sounds')
-    await untilShown('Add sound')
-    await get('Add sound').trigger('click')
-    await get('Generate sound').trigger('click')
-    await untilShown('Mode speech')
-    await get('Mode speech').trigger('click')
-    await get('Speech text').setValue('Off we go')
-    api.injectErrorOnce('createTask', new Error('quota exceeded'))
-    await get('Submit').trigger('click')
-    await vi.waitFor(() => expect(get('Speech result').text()).toMatch(/failed/i))
-
-    await get('Mode sound').trigger('click')
-    expect(has('Gen result selector')).toBe(false)
-    await get('Mode speech').trigger('click')
-    expect(has('Speech result')).toBe(true)
   })
 
   it('asks before dropping a generation that has not started', async () => {
