@@ -2,6 +2,22 @@ import { Disposable } from '@/utils/disposable'
 import { isSvgMimeType } from '@/utils/file'
 import { getImgDrawingCtx } from './canvas'
 
+/** Position an image in the target rectangle. With no fit mode it stretches to fill the target. */
+export function getImageRect(
+  image: { naturalWidth: number; naturalHeight: number },
+  target: { width: number; height: number },
+  fit?: 'contain' | 'cover'
+): Rect {
+  if (fit == null) return { x: 0, y: 0, width: target.width, height: target.height }
+  const scale = (fit === 'contain' ? Math.min : Math.max)(
+    target.width / image.naturalWidth,
+    target.height / image.naturalHeight
+  )
+  const width = image.naturalWidth * scale
+  const height = image.naturalHeight * scale
+  return { x: (target.width - width) / 2, y: (target.height - height) / 2, width, height }
+}
+
 /** Convert arbitrary-type (supported by current browser) image content to another type. */
 export function convertImg(
   /** Input image */
@@ -25,17 +41,8 @@ export function convertImg(
         }
         const canvas = new OffscreenCanvas(size.width, size.height)
         const ctx = getImgDrawingCtx(canvas)
-        if (fit == null) {
-          ctx.drawImage(img, 0, 0, size.width, size.height)
-        } else {
-          const scale = (fit === 'contain' ? Math.min : Math.max)(
-            size.width / img.naturalWidth,
-            size.height / img.naturalHeight
-          )
-          const width = img.naturalWidth * scale
-          const height = img.naturalHeight * scale
-          ctx.drawImage(img, (size.width - width) / 2, (size.height - height) / 2, width, height)
-        }
+        const { x, y, width, height } = getImageRect(img, size, fit)
+        ctx.drawImage(img, x, y, width, height)
         resolve(await canvas.convertToBlob({ type }))
       } catch (e) {
         reject(e)

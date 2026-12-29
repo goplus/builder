@@ -77,19 +77,6 @@ describe('GenState image edit', () => {
     expect(genState.canGoNextEditVersion(costume)).toBe(true)
   })
 
-  it('records no draft when task creation fails, and lets the failure be dismissed', async () => {
-    const { project, costume } = makeProject()
-    genState = new GenState(project)
-    vi.mocked(api.createTask).mockRejectedValueOnce(new Error('backend unavailable'))
-
-    await expect(genState.startEdit(costume, { instruction: 'Change color', comments: [] })).rejects.toThrow()
-
-    expect(costume.edit).toBeNull()
-    expect(genState.getEditState(costume).status).toBe('failed')
-    genState.previousEditVersion(costume)
-    expect(genState.getEditState(costume).status).toBe('initial')
-  })
-
   it('lets Next leave a failed start attempt made on an earlier draft', async () => {
     const { project, costume } = makeProject()
     genState = new GenState(project)
@@ -215,6 +202,8 @@ describe('GenState image edit', () => {
     genState = new GenState(project)
     await genState.startEdit(costume, { instruction: 'add a hat', comments: [] })
     await waitForStatus(costume, 'finished')
+    const firstUrl = genState.getEditMedia(costume)!.meta.universalUrl
+    expect(firstUrl).toBeDefined()
     api.registerTaskHandler(TaskType.EditCostume, async function* () {
       yield {
         type: TaskEventType.Failed,
@@ -231,9 +220,6 @@ describe('GenState image edit', () => {
     genState = new GenState(reloaded)
     const live = reloaded.sprites[0].costumes[0]
     await waitForStatus(live, 'failed')
-    const first = await api.getTask(live.edit!.items[0].taskId)
-    if (first.result == null || !('imageUrl' in first.result)) throw new Error('expected a completed draft')
-    const firstUrl = first.result.imageUrl
     const source = genState.getEditSource(live)
     if (source.status !== 'failed') throw new Error('expected an interrupted subscription')
     await expect(genState.startEdit(live, { instruction: 'retry', comments: [] })).rejects.toThrow()

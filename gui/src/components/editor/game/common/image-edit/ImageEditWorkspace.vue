@@ -90,7 +90,7 @@ watch(
   ([taskId, status]) => {
     const version = status === 'running' || status === 'failed' ? edit.value?.current ?? null : null
     instruction.value = version?.instruction ?? ''
-    comments.value = version?.comments.map((c) => ({ ...c })) ?? []
+    comments.value = version?.comments ?? []
     // A failed draft shows its error until the user turns to the points.
     commenting.value = false
     if (taskId == null) expanded.value = false
@@ -110,10 +110,6 @@ function handlePreviousVersion() {
   editorState.genState.previousEditVersion(props.target)
 }
 
-function handleNextVersion() {
-  editorState.genState.nextEditVersion(props.target)
-}
-
 async function handleSelectComment(comment: ImageEditComment) {
   commenting.value = true
   // Wait for the point overlay to mount when it replaces the error of a failed draft.
@@ -122,7 +118,7 @@ async function handleSelectComment(comment: ImageEditComment) {
 }
 
 const handleSubmit = useMessageHandle(async () => {
-  const input = { instruction: instruction.value, comments: comments.value.map((c) => ({ ...c })) }
+  const input = { instruction: instruction.value, comments: comments.value }
 
   await ensureSignedIn()
   commenting.value = false
@@ -184,7 +180,7 @@ const handleDiscard = useMessageHandle(async () => {
         :can-apply="canApply"
         :applying="applying"
         @previous="handlePreviousVersion"
-        @next="handleNextVersion"
+        @next="editorState.genState.nextEditVersion(target)"
         @discard="handleDiscard"
         @apply="handleApply"
       />

@@ -77,8 +77,8 @@ watch(
 
 watch(
   () => props.comments.length,
-  async (count, previousCount) => {
-    if (count !== 0 || previousCount === 0) return
+  async (count) => {
+    if (count !== 0) return
     commentsVisible.value = false
     // The parent leaves commenting mode itself when it clears comments; only a user removal may move focus.
     if (!props.commenting) return

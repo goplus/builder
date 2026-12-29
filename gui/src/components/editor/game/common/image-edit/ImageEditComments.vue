@@ -8,6 +8,7 @@ const vAutofocus = {
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { nanoid } from 'nanoid'
 import { useContentSize } from '@/utils/dom'
+import { getImageRect } from '@/utils/img'
 import { useRenderableImage } from '@/utils/img-rendering'
 import { getStringLengthInCodePoints } from '@/utils/utils'
 import type { File } from '@/models/common/file'
@@ -32,22 +33,14 @@ const area = computed(() => {
   const box = size.value
   const img = renderedImage.value
   if (box == null || img == null || img.naturalWidth <= 0 || img.naturalHeight <= 0) return null
-  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight)
-  const width = img.naturalWidth * scale
-  const height = img.naturalHeight * scale
-  return {
-    left: (box.width - width) / 2,
-    top: (box.height - height) / 2,
-    width,
-    height
-  }
+  return getImageRect(img, box, 'contain')
 })
 
 const areaStyle = computed(() => {
   if (area.value == null) return undefined
   return {
-    left: `${area.value.left}px`,
-    top: `${area.value.top}px`,
+    left: `${area.value.x}px`,
+    top: `${area.value.y}px`,
     width: `${area.value.width}px`,
     height: `${area.value.height}px`
   }
@@ -272,7 +265,7 @@ function markerPosition(comment: ImageEditComment) {
       v-if="showHint"
       class="absolute inset-x-0 flex justify-center"
       :class="area == null ? 'bottom-3' : null"
-      :style="area != null ? { top: `${area.top + 12}px` } : undefined"
+      :style="area != null ? { top: `${area.y + 12}px` } : undefined"
     >
       <span :id="hintId" role="status" class="rounded-md bg-grey-100 px-3 py-2 text-sm text-text shadow-sm">
         {{
