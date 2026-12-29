@@ -4,6 +4,7 @@ import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
 import { getImageSize, type File, type Files } from '../common/file'
+import { ImageAsset } from './common/image-asset'
 import { getBackdropName, validateBackdropName } from './common/asset-name'
 import type { AssetMetadata } from './common/asset'
 import type { Pivot } from './costume'
@@ -56,7 +57,7 @@ export type BackdropExportLoadOptions = {
   assetPath?: string
 }
 
-export class Backdrop {
+export class Backdrop extends ImageAsset {
   id: string
 
   stage: Stage | null = null
@@ -71,31 +72,9 @@ export class Backdrop {
     this.name = name
   }
 
-  img: File
-  setImg(img: File) {
-    this.img = img
-  }
-
   pivot: Pivot
   setPivot(pivot: Pivot) {
     this.pivot = pivot
-  }
-
-  bitmapResolution: number
-  setBitmapResolution(bitmapResolution: number) {
-    this.bitmapResolution = bitmapResolution
-  }
-
-  async getRawSize() {
-    return getImageSize(this.img)
-  }
-
-  async getSize() {
-    const rawSize = await this.getRawSize()
-    return {
-      width: rawSize.width / this.bitmapResolution,
-      height: rawSize.height / this.bitmapResolution
-    }
   }
 
   assetMetadata: AssetMetadata | null
@@ -104,10 +83,9 @@ export class Backdrop {
   }
 
   constructor(name: string, file: File, inits?: BackdropInits) {
+    super(file, inits?.bitmapResolution)
     this.name = name
-    this.img = file
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
-    this.bitmapResolution = inits?.bitmapResolution ?? 1
     this.id = inits?.id ?? nanoid()
     this.assetMetadata = inits?.assetMetadata ?? null
     return reactive(this) as this
@@ -211,10 +189,9 @@ export class Backdrop {
     if (includeAssetMetadata && this.assetMetadata != null) {
       config.builder_assetMetadata = this.assetMetadata
     }
-    if (this.img.meta.imgSize != null) {
-      const imgSize = this.img.meta.imgSize
-      config.imageWidth = imgSize.width
-      config.imageHeight = imgSize.height
+    if (this.rawSize != null) {
+      config.imageWidth = this.rawSize.width
+      config.imageHeight = this.rawSize.height
     }
     const files = {
       [resolve(assetPath, filename)]: this.img

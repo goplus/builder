@@ -1,11 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { ensureValidVideoName, validateVideoName } from './asset-name'
 import { Video } from './video'
-import { readVideoDimensions } from '@/utils/video'
-
-vi.mock('@/utils/video', () => ({ readVideoDimensions: vi.fn() }))
 
 function makeFiles(): Files {
   return {
@@ -140,43 +137,5 @@ describe('optional video dimensions', () => {
     const video = await Video.load('step-to', files)
     expect(video?.aspectRatio).toBeNull()
     expect(await toConfig(video!.export()['assets/videos/step-to/index.json']!)).not.toHaveProperty('width')
-  })
-
-  it('extracts missing dimensions and clears them on media replacement', async () => {
-    vi.mocked(readVideoDimensions).mockResolvedValue({ width: 640, height: 480 })
-    const video = new Video('intro', fromText('intro.mp4', 'video'))
-    await video.ensureDimensions()
-    expect(video.aspectRatio).toBe(4 / 3)
-    expect(video.file.meta.videoSize).toEqual({ width: 640, height: 480 })
-    video.setFile(fromText('other.mp4', 'other'))
-    expect(video.width).toBeNull()
-    await video.ensureDimensions()
-    expect(video.width).toBe(640)
-  })
-
-  it('ignores a result for replaced media', async () => {
-    let complete!: (value: { width: number; height: number }) => void
-    vi.mocked(readVideoDimensions).mockReturnValue(
-      new Promise((resolve) => {
-        complete = resolve
-      })
-    )
-    const video = new Video('intro', fromText('intro.mp4', 'video'))
-    const pending = video.ensureDimensions()
-    video.setFile(fromText('other.mp4', 'other'))
-    complete({ width: 640, height: 480 })
-    await pending
-    expect(video.width).toBeNull()
-  })
-
-  it('keeps failed extraction optional and retries later', async () => {
-    vi.mocked(readVideoDimensions)
-      .mockRejectedValueOnce(new Error('Metadata unavailable'))
-      .mockResolvedValueOnce({ width: 640, height: 480 })
-    const video = new Video('intro', fromText('intro.mp4', 'video'))
-    await video.ensureDimensions()
-    expect(video.aspectRatio).toBeNull()
-    await video.ensureDimensions()
-    expect(video.width).toBe(640)
   })
 })

@@ -5,7 +5,7 @@ import { getProjectEditorRouteParams, isSameProjectIdentifier, type ProjectIdent
 import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
 import { useRegisterLoading } from '@/utils/readiness'
 import { ProjectType } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { useCloudStorage } from '@/stores/cloud'
 import { useSignedIn } from '@/stores/user'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
@@ -18,16 +18,12 @@ const props = defineProps<{
 
 const router = useRouter()
 const signedIn = useSignedIn()
-const projectQuery = useQueryV2({
+const cloudStorage = useCloudStorage()
+const cloudRecordQuery = useQueryV2({
+  queryKey: () => [props.ownerNameInput, props.projectNameInput, signedIn.username],
   queryFn: ({ reporter, signal }) => {
-    const { username } = signedIn
     reporter.startAutoReport(1000, { signal })
-    return cloudHelpers.load(
-      props.ownerNameInput,
-      props.projectNameInput,
-      (project) => username !== project.owner,
-      signal
-    )
+    return cloudStorage.openWithLocalBackup(props.ownerNameInput, props.projectNameInput, signal)
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
@@ -40,10 +36,10 @@ function syncProjectRoute(project: ProjectIdentifier) {
   return router.replace({ params: getProjectEditorRouteParams(params, project), query, hash })
 }
 
-const projectData = projectQuery.data
+const cloudRecord = cloudRecordQuery.data
 // The editor may set its default subpath while the address replacement is pending.
-watch([projectData, () => props.inEditorPath], ([project]) => {
-  if (project != null) void syncProjectRoute(project.metadata)
+watch([cloudRecord, () => props.inEditorPath], ([record]) => {
+  if (record != null) void syncProjectRoute(record.data)
 })
 
 async function getProjectEditorPageComponent(type: ProjectType) {
@@ -61,8 +57,8 @@ async function getProjectEditorPageComponent(type: ProjectType) {
 
 const editorPageComponentQuery = useQueryV2({
   queryFn: async (ctx) => {
-    const projectData = await composeQuery(ctx, projectQuery)
-    return getProjectEditorPageComponent(projectData.metadata.type)
+    const record = await composeQuery(ctx, cloudRecordQuery)
+    return getProjectEditorPageComponent(record.data.type)
   },
   failureSummaryMessage: { en: 'Failed to load editor', zh: '加载编辑器失败' }
 })
@@ -73,7 +69,7 @@ const initQuery = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
       composeQuery(ctx, editorPageComponentQuery, [{ en: 'Loading project...', zh: '加载项目中...' }]),
-      composeQuery(ctx, editorPageInitQuery)
+      composeQuery(ctx, editorPageInitQuery, [{ en: 'Loading editor...', zh: '加载编辑器中...' }])
     ])
 })
 useRegisterLoading(initQuery.isLoading)
@@ -86,10 +82,10 @@ useRegisterLoading(initQuery.isLoading)
     </template>
     <component
       :is="editorPageComponent"
-      v-if="editorPageComponent != null && projectData != null"
+      v-if="editorPageComponent != null && cloudRecord != null"
       ref="editorPage"
       v-bind="props"
-      :project-data="projectData"
+      :cloud-record="cloudRecord"
       @project-renamed="syncProjectRoute"
     />
   </EditorPageQueryOverlay>

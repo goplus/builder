@@ -22,8 +22,9 @@ const icon = computed(() => {
       return null
     case EditingMode.AutoSave: {
       if (!isOnline.value) return { svg: offlineSvg, desc: { en: 'No internet connection', zh: '无网络连接' } }
-      if (!editing.dirty || editing.saving == null) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
-      switch (editing.saving.state) {
+      if (!editing.dirty) return { svg: cloudCheckSvg, desc: { en: 'Saved', zh: '已保存' } }
+      switch (editing.saving?.state) {
+        case undefined:
         case SavingState.Pending:
           return {
             svg: savingSvg,

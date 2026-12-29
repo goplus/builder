@@ -49,7 +49,7 @@ describe('editor API filter preset resolution', () => {
     const defaultDefinitions = [stepTo0, stepTo3, turn0].map((item) => item.definition)
     const project = new GameProject()
     const history = new History(project)
-    const runtime = new Runtime(project)
+    const runtime = new Runtime()
     const state = shallowReactive({ project, history, runtime, apiWhitelist: apis })
     mocks.editorState = state
     const documentBase = new DocumentBase(documentations)

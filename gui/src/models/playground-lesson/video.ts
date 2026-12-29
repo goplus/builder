@@ -2,7 +2,6 @@ import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { z } from 'zod'
 
-import { readVideoDimensions } from '@/utils/video'
 import { extname, join, resolve } from '@/utils/path'
 import { fromConfig, listDirs, toConfig, type File, type Files } from '@/models/common/file'
 
@@ -64,20 +63,6 @@ export class Video {
     this.width = valid ? width : null
     this.height = valid ? height : null
     if (valid) this.file.meta.videoSize = { width: width!, height: height! }
-  }
-
-  /** Reads missing dimensions from the current video file when available. */
-  async ensureDimensions(signal?: AbortSignal) {
-    if (this.width != null && this.height != null) return
-    const file = this.file
-    try {
-      const dimensions = await readVideoDimensions(file, signal)
-      if (this.file === file && !signal?.aborted) {
-        this.setDimensions(dimensions.width, dimensions.height)
-      }
-    } catch {
-      // Dimensions are optional; failed extraction must not prevent editing or saving.
-    }
   }
 
   /** The source file for this video. */

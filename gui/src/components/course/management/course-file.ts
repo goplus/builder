@@ -19,11 +19,12 @@ import {
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { createAIDescriptionFiles } from '@/models/common'
-import { cloudHelpers } from '@/models/common/cloud'
+import type { CloudStorage } from '@/stores/cloud'
 import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
-import { generateReleaseName, type ProjectSerialized } from '@/models/project'
+import { generateReleaseName } from '@/models/common/cloud/storage'
+import { cloudKey, type ProjectSerialized } from '@/models/project'
 import type { CourseWithLessons } from '@/stores/course'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
 import { lessonProjectTypes } from './kind'
@@ -47,6 +48,7 @@ const manifestFileNames = [...new Set(readers.map((reader) => reader.manifestFil
 export const courseArchiveExtensions = [...new Set(readers.map((reader) => reader.extension))]
 
 export async function exportCourseFile(
+  cloudStorage: CloudStorage,
   course: Course,
   { signal, onProgress }: CourseFileTaskOptions = {}
 ): Promise<globalThis.File> {
@@ -69,12 +71,13 @@ export async function exportCourseFile(
     for (const fullName of course.lessons) {
       const { owner, project: name } = parseProjectFullName(fullName)
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(owner, name, false, signal)
+      const cloudRecord = await cloudStorage.open(owner, name, signal)
+      const project = await cloudRecord.read({ version: 'current' })
       checkType(project, lessonProjectTypes[course.kind], name)
       if (course.kind === 'guided') {
-        const lessonProject = new GuidedLessonProject()
+        const lessonProject = new GuidedLessonProject(cloudKey(cloudRecord.data.id))
         try {
-          await lessonProject.loadFiles(project.files, signal)
+          await lessonProject.load(project, signal)
           addExample(examples, lessonProject.entrypoint)
         } finally {
           lessonProject.dispose()
@@ -87,7 +90,8 @@ export async function exportCourseFile(
   async function* loadProjects() {
     for (const address of examples.values()) {
       signal?.throwIfAborted()
-      const project = await cloudHelpers.load(address.owner, address.name, true, signal)
+      const cloudRecord = await cloudStorage.open(address.owner, address.name, signal)
+      const project = await cloudRecord.read()
       checkType(project, ProjectType.Game, address.owner + '/' + address.name)
       yield { ...address, project }
       reportDownload()
@@ -399,6 +403,8 @@ export async function importCourseFile(
       else createdLessons.push(record)
       signal?.throwIfAborted()
       if (publish) {
+        // TODO: Migrate project creation and publishing to CloudStorage and CloudRecord.
+        // Keep the release name available to verify an uncertain response before rollback.
         const releaseName = generateReleaseName()
         try {
           const release = await createProjectRelease(project.owner, project.name, {
@@ -532,7 +538,7 @@ export async function rewriteGuidedExample(
 ): Promise<ProjectSerialized> {
   const lessonProject = new GuidedLessonProject()
   try {
-    await lessonProject.loadFiles(project.files, signal)
+    await lessonProject.load(project, signal)
     const source = getGuidedExample(lessonProject.entrypoint)
     if (source == null) return project
     // The archive reader requires a sample for every referenced editor project.
@@ -541,7 +547,7 @@ export async function rewriteGuidedExample(
     const entrypoint = lessonProject.entrypoint.replace(editorProjectPrefix, () => prefix)
     if (entrypoint === lessonProject.entrypoint) return project
     lessonProject.setEntrypoint(entrypoint)
-    return { ...project, files: { ...project.files, 'index.json': lessonProject.exportFiles()['index.json'] } }
+    return { ...project, files: { ...project.files, 'index.json': lessonProject.export().files['index.json'] } }
   } finally {
     lessonProject.dispose()
   }

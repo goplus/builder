@@ -1,19 +1,27 @@
-import { watchEffect, type WatchSource, watch, ref, shallowRef } from 'vue'
+import { ref, toValue, type WatchSource, watch, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from '@/utils/i18n'
 import { useNetwork } from '@/utils/network'
-import { Disposable, getCleanupSignal } from '@/utils/disposable'
-import { ProgressCollector, type ProgressReporter } from '@/utils/progress'
+import { Disposable, getCleanupSignal, promiseForSignal, type Disposer } from '@/utils/disposable'
+import type { ProgressReporter } from '@/utils/progress'
+import { Cancelled, capture } from '@/utils/exception'
 import { timeout, until } from '@/utils/utils'
-import { Cancelled, capture, DefaultException, type Exception } from '@/utils/exception'
 import Mutex from '@/utils/mutex'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import type { IProject, Metadata, PartialMetadata, ProjectSerialized } from '@/models/project'
-import { cloudHelpers, type CloudHelpers as RawCloudHelpers } from '@/models/common/cloud'
-import { localHelpers } from '@/models/common/local'
-import { useSignedIn, type SignedIn } from '@/stores/user'
+import type { IProject, ProjectSerialized } from '@/models/project'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
 import { useConfirmDialogWithResult } from '@/components/ui'
 import { getProjectEditorRoute } from '@/apps/xbuilder/router'
+import { History } from '../history'
+
+export type AutoUpdateContext = { isInit: boolean; signal: AbortSignal }
+
+/** Editor-owned automatic work. Start or schedule a round synchronously. Only flush waits for it. */
+export interface IAutoUpdater {
+  /** Called once on initialization and after each edit. Check signal under the session lock before writing. */
+  update(ctx: AutoUpdateContext): void
+  /** Skip any debounce and await this round. Do not start a new round or flush the session recursively. */
+  flush(): Promise<void>
+}
 
 export enum SavingState {
   Pending,
@@ -22,111 +30,75 @@ export enum SavingState {
   Failed
 }
 
-export interface ILocalCache {
-  load(signal?: AbortSignal): Promise<ProjectSerialized | null>
-  save(serialized: ProjectSerialized, signal?: AbortSignal): Promise<void>
-  clear(): Promise<void>
+/** Observe a save without depending on its storage or controlling its lifecycle. */
+export interface ISaving {
+  readonly state: SavingState
+  readonly error: unknown
 }
 
-export const noLocalCache: ILocalCache = {
-  load: async () => null,
-  save: async () => {},
-  clear: async () => {}
-}
-
-export type CloudHelpers = Pick<RawCloudHelpers, 'load' | 'save'>
-
-export class Saving {
+/** One snapshot's save attempts. Only CloudEditing drives the task's lifecycle. */
+class Saving implements ISaving {
   private stateRef = ref(SavingState.Pending)
   get state() {
-    return this.editing.conflict == null ? this.stateRef.value : SavingState.Failed
+    return this.cloudRecord.conflict == null ? this.stateRef.value : SavingState.Failed
   }
 
   private errorRef = shallowRef<unknown | null>(null)
   get error() {
-    return this.editing.conflict ?? this.errorRef.value
+    return this.cloudRecord.conflict ?? this.errorRef.value
   }
 
+  private readonly controller = new AbortController()
+
   constructor(
-    private project: IProject,
-    private cloudHelper: CloudHelpers,
-    private editing: Editing,
-    private isOnline: WatchSource<boolean>,
-    private signal: AbortSignal
+    readonly project: ProjectSerialized,
+    private cloudRecord: CloudRecordWithLocalBackup,
+    private isOnline: WatchSource<boolean>
   ) {}
 
   async start() {
-    timeout(1000, this.signal)
-      .then(() => {
-        if (this.stateRef.value !== SavingState.Completed) return this.saveToLocalCache()
-      })
-      .catch((e) => capture(e, 'Failed to save to local cache'))
-    if (this.editing.conflict != null) return
-    await timeout(1500, this.signal)
-    await until(this.isOnline, this.signal) // Wait until online
+    await timeout(1500, this.controller.signal)
     await this.saveToCloudWithRetry()
   }
 
-  private saveToLocalCachePromise: Promise<void> | null = null
-
-  private saveToLocalCache() {
-    return (this.saveToLocalCachePromise ??= this.editing.saveLocalCache(this.signal))
-  }
-
-  refreshLocalCache() {
-    if (this.stateRef.value === SavingState.Completed) return
-    this.saveToLocalCachePromise = this.editing.saveLocalCache(this.signal)
-    this.saveToLocalCachePromise.catch((e) => capture(e, 'Failed to refresh local cache'))
-  }
-
   private async saveToCloudOnce(): Promise<void> {
-    const signal = this.signal
-    await this.editing.writeToCloud(async () => {
+    const { signal } = this.controller
+    signal.throwIfAborted()
+    this.errorRef.value = null
+    this.stateRef.value = SavingState.InProgress
+    try {
+      await this.cloudRecord.write(this.project, signal)
       signal.throwIfAborted()
-      this.errorRef.value = null
-      this.stateRef.value = SavingState.InProgress
-      const serialized = await this.project.export(signal)
-      const { metadata } = await this.cloudHelper.save(serialized, signal)
-      if (signal.aborted) {
-        // A superseded save can still commit. Pass its revision to the next save.
-        const { owner, name, revision, updatedAt } = metadata
-        this.editing.applyWriteMetadata({ owner, name, revision, updatedAt })
-        return
-      }
-      this.project.setMetadata(metadata)
       this.stateRef.value = SavingState.Completed
-      void this.editing.clearLocalCache(signal).catch((e) => capture(e, 'Failed to clear local cache'))
-    })
+    } catch (error) {
+      this.errorRef.value = error
+      this.stateRef.value = SavingState.Failed
+      throw error
+    }
   }
 
   private saveToCloudPromise: Promise<void> | null = null
 
   private saveToCloud(): Promise<void> {
-    if (this.saveToCloudPromise != null) return this.saveToCloudPromise
-    const promise = this.saveToCloudOnce()
-      .catch(async (error) => {
-        if (this.editing.conflict != null) {
-          await this.saveToLocalCache().catch((e) => capture(e, 'Failed to save to local cache'))
-        } else if (!(error instanceof Cancelled)) {
-          this.errorRef.value = error
-          this.stateRef.value = SavingState.Failed
-        }
-        throw error
-      })
-      .finally(() => (this.saveToCloudPromise = null))
-    this.saveToCloudPromise = promise
-    return promise
+    if (this.stateRef.value === SavingState.Completed) return Promise.resolve()
+    return (this.saveToCloudPromise ??= this.saveToCloudOnce().finally(() => (this.saveToCloudPromise = null)))
   }
 
   private async saveToCloudWithRetry(): Promise<void> {
+    const { signal } = this.controller
     while (true) {
+      const online = toValue(this.isOnline)
       try {
+        // The first attempt also protects offline and conflicted drafts.
         await this.saveToCloud()
         return
-      } catch (err) {
-        if (err instanceof Cancelled || this.editing.conflict != null) return
-        capture(err, 'Failed to save project to cloud')
-        await timeout(5000, this.signal)
+      } catch (error) {
+        if (signal.aborted || this.cloudRecord.conflict != null) return
+        if (online) {
+          capture(error, 'Failed to save project to cloud')
+          await timeout(5000, signal)
+        }
+        await until(this.isOnline, signal)
       }
     }
   }
@@ -134,281 +106,287 @@ export class Saving {
   flush() {
     return this.saveToCloud()
   }
+
+  cancel() {
+    this.controller.abort(new Cancelled('Save superseded'))
+  }
 }
 
 export enum EditingMode {
   /**
-   * Updates will be saved to cloud automatically.
+   * Updates will be saved automatically.
    * The default mode.
    */
   AutoSave,
   /**
-   * Updates will not be saved to cloud.
+   * Edits still participate in history and dirty tracking, but are not written back.
    * Typically when editing a project that is not owned by the user.
    */
   EffectFree
 }
 
-export type UIHelpersForLoadingProject = {
-  confirmOpenTargetWithAnotherInCache: (targetName: string, cachedName: string) => Promise<boolean>
-  confirmDiscardStaleCache: () => Promise<boolean>
-  openProject: (owner: string, name: string) => void
-}
+type LoadProjectContext = { reporter: ProgressReporter; signal: AbortSignal }
 
 /**
- * `Editing` manages the lifecycle of editing a project, including:
- * - Determining the editing mode (AutoSave vs EffectFree) based on user ownership
- * - Loading the project from cloud/local cache on initialization
- * - Monitoring dirty state and triggering auto-saves
- * - Pre-loading project files for performance
- *
- * TODO: Since history is not included in `Editing` now, which is counterintuitive, consider
- * renaming it with a more accurate name.
+ * One working copy, shared by the root editor and its embedded editors.
+ * The session coordinates edits, registered updaters and persistence of the root.
+ * Editors supply project-specific work. Storage handles how each snapshot is written.
  */
-export class Editing extends Disposable {
-  private readonly cloudWrites = new Mutex()
-  private readonly localWrites = new Mutex()
-  private conflictRef = shallowRef<Exception | null>(null)
+export interface IEditing {
+  /**
+   * Serialize project mutations and reads that require a consistent working copy, such as
+   * taking a snapshot for saving. Even a synchronous write can interrupt an async edit.
+   * Use history.doAction for undoable changes and mutex.runExclusive for other writes and
+   * consistent reads. Never reacquire the lock within a transaction.
+   *
+   * UI decisions that can use the current state, such as checking dirty before prompting
+   * the user to leave, read it directly without waiting for pending edits.
+   *
+   * Keep transactions short. Wait for user input, network requests and expensive work
+   * outside the lock. Recheck that the result still applies under the lock before writing it.
+   */
+  readonly mutex: Mutex
+  /** Use doAction for undoable edits. One step restores the root, including embedded projects. */
+  readonly history: History
+  readonly mode: EditingMode
+  /** The current snapshot differs from the session baseline, including in EffectFree mode. */
+  readonly dirty: boolean
+  /** Observe the current snapshot's task. Use flushSaving() to request a save. */
+  readonly saving: ISaving | null
+  /** Initialize the root before tracking changes. Preloaded working copies may skip this. */
+  loadProject(ctx: LoadProjectContext): Promise<void>
+  /** Initialize once after loading. A recovered draft starts dirty. */
+  init(): void
+  /** Register for initialization and subsequent edits. Unregister when the editor goes away. */
+  registerUpdater(updater: IAutoUpdater): Disposer
+  /** Wait for queued transactions, then flush the entire session outside the lock. */
+  flushEdits(): Promise<void>
+  /** Finish edits and immediately persist the root in AutoSave mode. Call outside transactions. */
+  flushSaving(): Promise<void>
+  /** Accept the current snapshot as the baseline without a write, e.g. after Save As in EffectFree mode. */
+  resetDirty(): void
+  dispose(): void
+}
 
-  get conflict() {
-    return this.conflictRef.value
-  }
+/** Schedule, retry and supersede saves. CloudRecord owns revisions, conflicts and backup consistency. */
+export class CloudEditing extends Disposable implements IEditing {
+  /** See {@link IEditing.mutex} for when to acquire the session lock. */
+  readonly mutex = new Mutex()
+  readonly history: History
 
   constructor(
-    readonly project: IProject,
-    private cloudHelpers: CloudHelpers,
-    private localCacheHelper: ILocalCache,
+    private readonly project: IProject,
     private isOnline: WatchSource<boolean>,
-    readonly signedIn: Pick<SignedIn, 'username'>,
-    private uiHelpers: UIHelpersForLoadingProject
+    private uiHelpers: ReturnType<typeof useUIHelpersForLoadingProject>,
+    private readonly cloudRecord: CloudRecordWithLocalBackup | null = null
   ) {
     super()
-  }
-
-  get mode() {
-    const username = this.signedIn.username
-    if (username == null || this.project.owner == null || username !== this.project.owner) return EditingMode.EffectFree
-    return EditingMode.AutoSave
-  }
-
-  saveLocalCache(signal: AbortSignal) {
-    return this.localWrites.runExclusive(async () => {
-      signal.throwIfAborted()
-      const serialized = await this.project.export(signal)
-      signal.throwIfAborted()
-      await this.localCacheHelper.save(serialized, signal)
+    this.history = new History(project, this.mutex)
+    this.addDisposable(this.history)
+    this.addDisposer(() => {
+      for (const round of this.updaters.values()) round?.abort(new Cancelled('Editing disposed'))
+      this.updaters.clear()
     })
   }
 
-  clearLocalCache(signal: AbortSignal) {
-    return this.localWrites.runExclusive(() => {
-      signal.throwIfAborted()
-      return this.localCacheHelper.clear()
-    })
-  }
+  private readonly updaters = new Map<IAutoUpdater, AbortController | null>()
 
-  /** Apply committed metadata and refresh any pending local draft when its base revision advances. */
-  applyWriteMetadata(metadata: PartialMetadata & { revision: number }) {
-    const revision = this.project.revision
-    this.project.setMetadata(metadata)
-    if (metadata.revision !== revision) this.saving?.refreshLocalCache()
-  }
-
-  writeToCloud<T>(write: () => Promise<T>) {
-    return this.cloudWrites.runExclusive(async () => {
-      this.getSignal().throwIfAborted()
-      if (this.mode !== EditingMode.AutoSave) throw new Cancelled('Project is no longer owned by the signed-in user')
-      if (this.conflict != null) throw this.conflict
-      try {
-        return await write()
-      } catch (error) {
-        if (error instanceof ApiException && error.code === ApiExceptionCode.errorProjectStateMismatch) {
-          this.conflictRef.value = error
-        }
-        throw error
-      }
-    })
-  }
-
-  private startAutoPreload() {
-    this.addDisposer(
-      watchEffect((onCleanup) => {
-        const signal = getCleanupSignal(onCleanup)
-        const files = this.project.exportFiles()
-        Object.values(files).forEach((file) => {
-          if (file == null) return
-          file.arrayBuffer(signal).catch((e) => {
-            capture(e, 'Failed to preload file ' + file.name)
-          })
-        })
-      })
-    )
-  }
-
-  private dirtyRef = shallowRef(false)
-
-  get dirty() {
-    return this.dirtyRef.value
-  }
-
-  /** Clear the dirty flag without changing the project content. */
-  resetDirty() {
-    this.dirtyRef.value = false
-  }
-
-  private startDirtyMonitoring() {
-    this.addDisposer(
-      watch(
-        () => this.project.exportFiles(),
-        () => (this.dirtyRef.value = true)
-      )
-    )
-    this.addDisposer(
-      watch(
-        () => this.saving?.state,
-        (state) => {
-          if (state === SavingState.Completed) {
-            this.dirtyRef.value = false
-          }
-        }
-      )
-    )
-  }
-
-  private savingRef = shallowRef<Saving | null>(null)
-
-  get saving() {
-    return this.savingRef.value
-  }
-
-  async flushSaving() {
-    while (this.dirty && this.saving != null) {
-      const saving = this.saving
-      try {
-        await saving.flush()
-      } catch (error) {
-        if (this.saving === saving) throw error
-      }
-      if (this.saving === saving) return
+  registerUpdater(updater: IAutoUpdater) {
+    this.getSignal().throwIfAborted()
+    if (this.updaters.has(updater)) throw new Error('Updater already registered')
+    this.updaters.set(updater, null)
+    if (this.initialized) this.startUpdate(updater, true)
+    return () => {
+      this.updaters.get(updater)?.abort(new Cancelled('Updater unregistered'))
+      this.updaters.delete(updater)
     }
   }
 
-  private startAutoSave() {
+  // Called under the history lock. Schedule each updater without waiting for its work.
+  private onEdit() {
+    for (const updater of this.updaters.keys()) this.startUpdate(updater, false)
+  }
+
+  private startUpdate(updater: IAutoUpdater, isInit: boolean) {
+    this.updaters.get(updater)?.abort(new Cancelled('Edit superseded'))
+    const round = new AbortController()
+    this.updaters.set(updater, round)
+    try {
+      updater.update({ isInit, signal: round.signal })
+    } catch (error) {
+      capture(error, 'Failed to start automatic update')
+    }
+  }
+
+  async flushEdits() {
+    const signal = this.getSignal()
+    await this.mutex.runExclusive(() => signal.throwIfAborted())
+    // Updaters acquire this same lock to apply results. Start them together after releasing it.
+    const tasks = Array.from(this.updaters.keys(), async (updater) => {
+      let round
+      while ((round = this.updaters.get(updater))) {
+        try {
+          await Promise.race([updater.flush(), promiseForSignal(round.signal)])
+          if (round === this.updaters.get(updater)) return
+        } catch (error) {
+          if (!round.signal.aborted) {
+            capture(error, 'Failed to complete automatic update')
+            return
+          }
+        }
+      }
+    })
+    await Promise.allSettled(tasks)
+    signal.throwIfAborted()
+  }
+
+  get mode() {
+    return this.cloudRecord?.isOwnedByCurrentUser ? EditingMode.AutoSave : EditingMode.EffectFree
+  }
+
+  /** Warm lazy files for later reads. This never changes the snapshot or gates a save. */
+  private startAutoPreload() {
     this.addDisposer(
       watch(
-        [() => this.project.exportFiles(), () => this.mode],
-        ([, mode], __, onCleanup) => {
-          if (mode === EditingMode.EffectFree || !this.dirty) return
-
+        () => this.project.export().files,
+        (files, _, onCleanup) => {
           const signal = getCleanupSignal(onCleanup)
-          const saving = new Saving(this.project, this.cloudHelpers, this, this.isOnline, signal)
-
-          this.savingRef.value = saving
-          signal.addEventListener('abort', () => (this.savingRef.value = null))
-          void saving.start().catch((e) => capture(e, 'Failed to auto-save project'))
+          Object.values(files).forEach((file) => {
+            if (file == null) return
+            file.arrayBuffer(signal).catch((e) => {
+              capture(e, 'Failed to preload file ' + file.name)
+            })
+          })
         },
         { immediate: true }
       )
     )
   }
 
-  async loadProject(
-    cloudData: ProjectSerialized<Metadata>,
-    { reporter, signal }: { reporter: ProgressReporter; signal: AbortSignal }
-  ) {
-    const helpers = this.uiHelpers
-    const collector = ProgressCollector.collectorFor(reporter)
-    const loadFromLocalCacheReporter = collector.getSubReporter(
-      { en: 'Reading local cache...', zh: '读取本地缓存中...' },
-      1
-    )
-    const projectLoadReporter = collector.getSubReporter({ en: 'Loading project...', zh: '加载项目中...' }, 5)
+  // A local draft is already dirty on open, before a clean snapshot exists.
+  private saved = shallowRef<ProjectSerialized | 'unsaved' | null>(null)
+  private initialized = false
 
-    // For details about local-cache saving & restoring
-    // https://github.com/goplus/builder/issues/259
-    // https://github.com/goplus/builder/issues/393
-    let localData: ProjectSerialized | null = null
-    try {
-      localData = await this.localCacheHelper.load(signal)
-    } catch (e) {
-      if (e instanceof Cancelled) throw e
-      capture(e, 'Failed to load local cache')
-      this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
-    }
-    if (localData != null) {
-      const { owner: localOwner, name: localName } = localData.metadata
-      const { owner: cloudOwner, name: cloudName } = cloudData.metadata
-      // If no owner/name info or owner mismatch, ignore & clear the cached data
-      if (localOwner == null || localName == null || localOwner !== cloudOwner) {
-        localData = null
-        this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
-      } else if (localName !== cloudName) {
-        // If project name mismatch, ask user whether to open the cached project or not, to avoid potential data loss by clearing cache
-        const stillOpenTarget = await helpers.confirmOpenTargetWithAnotherInCache(cloudName, localName)
-        signal.throwIfAborted()
-        if (stillOpenTarget) {
-          localData = null
-          this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
-        } else {
-          helpers.openProject(localOwner, localName)
-          throw new Cancelled('Open another project')
-        }
-      }
-    }
-    signal.throwIfAborted()
-    loadFromLocalCacheReporter.report(1)
-
-    let restoredFromLocalCache = false
-    let finalData: ProjectSerialized = cloudData
-    if (localData != null) {
-      const staleCache = cloudData.metadata.revision !== localData.metadata.revision
-      if (staleCache && (await helpers.confirmDiscardStaleCache())) {
-        signal.throwIfAborted()
-        this.localCacheHelper.clear().catch((e) => capture(e, 'Failed to clear local cache'))
-      } else {
-        finalData = localData
-        restoredFromLocalCache = true
-        if (staleCache) this.conflictRef.value = staleProject()
-      }
-    }
-    // Published files can carry the current draft's revision. Using that revision to save could overwrite the draft.
-    // The editor only loads releases for effect-free viewers and reloads the project when the signed-in user changes.
-    signal.throwIfAborted()
-    projectLoadReporter.startAutoReport(1000, { signal })
-    await this.project.load(finalData, signal)
-    signal.throwIfAborted()
-    projectLoadReporter.report(1)
-    if (restoredFromLocalCache) this.dirtyRef.value = true
+  get dirty() {
+    return this.saved.value != null && this.saved.value !== this.project.export()
   }
 
-  startEditing() {
-    this.startDirtyMonitoring()
+  resetDirty() {
+    this.saved.value = this.project.export()
+  }
+
+  private savingRef = shallowRef<Saving | null>(null)
+
+  get saving(): ISaving | null {
+    const saving = this.savingRef.value
+    return saving?.project === this.project.export() ? saving : null
+  }
+
+  async flushSaving() {
+    if (!this.initialized || this.mode !== EditingMode.AutoSave) throw new Cancelled('Saving is unavailable')
+    await this.flushEdits()
+    // Recheck after each write, including changes the Vue watcher hasn't observed yet.
+    while (true) {
+      const saving = await this.mutex.runExclusive(() => {
+        this.getSignal().throwIfAborted()
+        if (this.mode !== EditingMode.AutoSave) throw new Cancelled('Saving is unavailable')
+        return this.scheduleSaving()
+      })
+      if (saving == null) return
+      try {
+        await saving.flush()
+      } catch (error) {
+        if (this.saving === saving) throw error
+      }
+    }
+  }
+
+  private cancelSaving() {
+    this.savingRef.value?.cancel()
+    this.savingRef.value = null
+  }
+
+  // Called under the editing mutex. Only take the snapshot here, never wait for I/O.
+  private scheduleSaving() {
+    if (this.isDisposed || this.mode !== EditingMode.AutoSave || !this.dirty) return null
+    if (this.saving != null) return this.savingRef.value
+    this.cancelSaving()
+    const saving = new Saving(this.project.export(), this.cloudRecord!, this.isOnline)
+    this.savingRef.value = saving
+    // Save without waiting for flushEdits(): slow maintenance (e.g. AI generation) would
+    // also delay the local backup. Maintenance writes naturally schedule another save.
+    // TODO: Revisit waiting for maintenance to reduce uploads if we can bound the delay
+    // and avoid superseding this save with the maintenance changes it requested.
+    void saving.start().catch((e) => capture(e, 'Failed to auto-save project'))
+    return saving
+  }
+
+  private startAutoSave() {
+    this.addDisposer(() => this.cancelSaving())
+    this.addDisposer(
+      watch(
+        () => this.savingRef.value?.state,
+        (state) => {
+          if (state === SavingState.Completed) this.saved.value = this.savingRef.value!.project
+        },
+        { flush: 'sync' }
+      )
+    )
+    this.addDisposer(
+      watch(
+        [() => this.project.export(), () => this.mode],
+        ([, mode]) => {
+          if (mode !== EditingMode.AutoSave) return this.cancelSaving()
+          void this.mutex.runExclusive(() => this.scheduleSaving()).catch((e) => capture(e, 'Failed to schedule save'))
+        },
+        { immediate: true }
+      )
+    )
+  }
+
+  async loadProject({ reporter, signal }: LoadProjectContext) {
+    const { cloudRecord } = this
+    if (cloudRecord == null) return
+    reporter.startAutoReport(1000, { signal })
+    const { project: data, isBackup } = await cloudRecord.readWithLocalBackup(
+      {
+        version: this.mode === EditingMode.EffectFree ? 'publishedOrCurrent' : 'current',
+        onOtherProjectBackup: async ({ owner, name }) => {
+          const discard = await this.uiHelpers.confirmDiscardOtherBackup(cloudRecord.data.name, name)
+          signal.throwIfAborted()
+          if (discard) return 'discard'
+          this.uiHelpers.openProject(owner, name)
+          return 'cancel'
+        },
+        onStaleBackup: async () => ((await this.uiHelpers.confirmDiscardStaleBackup()) ? 'discard' : 'restore')
+      },
+      signal
+    )
+    signal.throwIfAborted()
+    await this.project.load(data, signal)
+    signal.throwIfAborted()
+    reporter.report(1)
+    if (isBackup) this.saved.value = 'unsaved'
+  }
+
+  init() {
+    if (this.initialized) throw new Error('Editing already initialized')
+    this.initialized = true
+    // Updater writes change the snapshot but do not trigger another history action.
+    this.history.on('action', () => this.onEdit())
+    if (this.saved.value == null) this.resetDirty()
+    for (const updater of this.updaters.keys()) this.startUpdate(updater, true)
     this.startAutoPreload()
     this.startAutoSave()
   }
 }
 
-function staleProject() {
-  return new DefaultException({
-    en: 'The local version differs from the cloud version',
-    zh: '本地版本与云端版本不一致'
-  })
-}
-
-/** Creates Editing instances with the shared project draft cache by default. */
-export function useCreateEditing(localCache?: ILocalCache) {
-  const signedIn = useSignedIn()
-  const { isOnline } = useNetwork()
+/** A preloaded project without cloud data is edited without writing to a local backup or the cloud. */
+export function useCreateEditing(isOnline: WatchSource<boolean> = useNetwork().isOnline) {
   const uiHelpers = useUIHelpersForLoadingProject()
 
-  const localCacheKey = 'XBUILDER_CACHED_PROJECT'
-  const cache: ILocalCache = localCache ?? {
-    load: (signal) => localHelpers.load(localCacheKey, signal),
-    save: (serialized, signal) => localHelpers.save(localCacheKey, serialized, signal),
-    clear: () => localHelpers.clear(localCacheKey)
-  }
-
-  return (project: IProject) => new Editing(project, cloudHelpers, cache, isOnline, signedIn, uiHelpers)
+  return (project: IProject, cloudRecord: CloudRecordWithLocalBackup | null = null) =>
+    new CloudEditing(project, isOnline, uiHelpers, cloudRecord)
 }
 
 function useUIHelpersForLoadingProject() {
@@ -416,24 +394,24 @@ function useUIHelpersForLoadingProject() {
   const confirm = useConfirmDialogWithResult()
   const router = useRouter()
 
-  function confirmOpenTargetWithAnotherInCache(targetName: string, cachedName: string) {
+  function confirmDiscardOtherBackup(targetName: string, backupName: string) {
     return confirm({
       title: t({
         en: `Open project ${targetName}?`,
         zh: `打开项目 ${targetName}？`
       }),
       content: t({
-        en: `There are unsaved changes for project ${cachedName}. The changes will be discarded if you continue to open project ${targetName}. Are you sure to continue?`,
-        zh: `项目 ${cachedName} 存在未保存的变更，若继续打开项目 ${targetName}，项目 ${cachedName} 的变更将被丢弃。确定继续吗？`
+        en: `There are unsaved changes for project ${backupName}. The changes will be discarded if you continue to open project ${targetName}. Are you sure to continue?`,
+        zh: `项目 ${backupName} 存在未保存的变更，若继续打开项目 ${targetName}，项目 ${backupName} 的变更将被丢弃。确定继续吗？`
       }),
       cancelText: t({
-        en: `Open project ${cachedName}`,
-        zh: `打开项目 ${cachedName}`
+        en: `Open project ${backupName}`,
+        zh: `打开项目 ${backupName}`
       })
     })
   }
 
-  function confirmDiscardStaleCache() {
+  function confirmDiscardStaleBackup() {
     return confirm({
       title: t({ en: 'Open the cloud version?', zh: '打开云端版本？' }),
       content: t({
@@ -446,8 +424,8 @@ function useUIHelpersForLoadingProject() {
   }
 
   return {
-    confirmOpenTargetWithAnotherInCache,
-    confirmDiscardStaleCache,
+    confirmDiscardOtherBackup,
+    confirmDiscardStaleBackup,
     openProject(owner: string, name: string) {
       void router.push(getProjectEditorRoute(owner, name))
     }

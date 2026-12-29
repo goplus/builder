@@ -60,7 +60,7 @@ import {
 import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useSignedIn } from '@/stores/user'
-import { cloudHelpers } from '@/models/common/cloud'
+import { useCloudStorage } from '@/stores/cloud'
 import { useProjectConfig } from './config'
 import { createDefaultProject } from './default-project'
 import type { ProjectSerialized } from '@/models/project'
@@ -83,6 +83,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { defaultFontPreferences } = useProjectConfig()
 const signedIn = useSignedIn()
+const cloudStorage = useCloudStorage()
 const title = computed(() => {
   if (props.sourceProject != null) return { en: 'Save as my project', zh: '另存为我的项目' }
   if (props.remixSource == null) return { en: 'Create a new project', zh: '创建新的项目' }
@@ -90,7 +91,7 @@ const title = computed(() => {
 })
 
 function getInitialProjectName() {
-  if (props.sourceProject != null) return props.sourceProject.metadata.name ?? ''
+  if (props.sourceProject != null) return props.sourceProject.metadata.displayName
   if (props.remixSource != null) return parseRemixSource(props.remixSource).project
   return ''
 }
@@ -106,21 +107,14 @@ function handleCancel() {
 const handleSubmit = useMessageHandle(
   async () => {
     const projectName = form.value.name.trim()
-    const username = signedIn.username
-    if (username == null) throw new Error('login required')
+    if (signedIn.username == null) throw new Error('login required')
     if (props.sourceProject != null) {
       const { files, metadata } = props.sourceProject
-      await cloudHelpers.save({
-        files,
-        metadata: {
-          owner: username,
-          name: projectName,
-          displayName: projectName,
-          type: metadata.type ?? ProjectType.Game,
-          visibility: Visibility.Private,
-          thumbnail: metadata.thumbnail
-        }
-      })
+      await cloudStorage.create(
+        { files, metadata: { ...metadata, displayName: projectName } },
+        projectName,
+        Visibility.Private
+      )
     } else if (props.remixSource != null) {
       await addProject({
         name: projectName,
@@ -131,12 +125,9 @@ const handleSubmit = useMessageHandle(
         remixSource: props.remixSource
       })
     } else {
-      const project = await createDefaultProject(username, projectName, defaultFontPreferences)
+      const project = await createDefaultProject(defaultFontPreferences)
       project.setDisplayName(projectName)
-      project.setVisibility(Visibility.Private)
-      const exported = await project.export()
-      const saved = await cloudHelpers.save(exported)
-      project.setMetadata(saved.metadata)
+      await cloudStorage.create(project.export(), projectName, Visibility.Private)
     }
     emit('resolved', projectName)
     return projectName

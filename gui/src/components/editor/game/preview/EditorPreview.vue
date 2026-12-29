@@ -90,7 +90,7 @@
           <ProjectRunnerSurface
             ref="projectRunnerSurfaceRef"
             :track-execution-location="simpleMode"
-            :project="editorState.project"
+            :project="runnableProject"
             :runner-state="runnerState"
             :on-run="handleRun.fn"
             :run-loading="handleRun.isLoading.value"
@@ -145,11 +145,12 @@
 <script lang="ts" setup>
 import dayjs from 'dayjs'
 import { computed, nextTick, ref, watch } from 'vue'
-import { withTimeout } from '@/utils/disposable'
+import { promiseForSignal, withTimeout } from '@/utils/disposable'
 import { Cancelled, capture, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { humanizeListWithLimit, untilNotNull } from '@/utils/utils'
 import { UICard, UICardHeader, UIButton, UIIcon, useConfirmDialog, UITooltip } from '@/components/ui'
+import type { IRunnableProject } from '@/components/project/game/runner/ProjectRunner.vue'
 import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunnerSurface.vue'
 import type { SpxExecutionLocation, SpxLog } from '@/components/project/game/runner/spx-log'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -297,6 +298,32 @@ async function checkAndNotifyMonitorError() {
 async function checkAndNotifyPreRunErrors() {
   await checkAndNotifyCodeError()
   await checkAndNotifyMonitorError()
+}
+
+const runnableProject: IRunnableProject = {
+  get key() {
+    return editorState.project.key
+  },
+  get displayName() {
+    return editorState.project.displayName
+  },
+  get thumbnail() {
+    return editorState.project.thumbnail
+  },
+  usesAIInteraction: () => editorState.project.usesAIInteraction(),
+  async exportGame({ reporter, signal }) {
+    signal.throwIfAborted()
+    reporter.startAutoReport(15_000, { signal })
+    const { editing } = editorState
+    // Stop waiting without cancelling automatic updates shared with other operations.
+    const gamePromise = editing.flushEdits().then(() =>
+      editing.mutex.runExclusive(() => {
+        signal.throwIfAborted()
+        return editorState.project.exportGame()
+      })
+    )
+    return Promise.race([gamePromise, promiseForSignal(signal)]).finally(() => reporter.report(1))
+  }
 }
 
 async function executeRun(action: 'run' | 'rerun') {

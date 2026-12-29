@@ -17,6 +17,7 @@ export type MessageApi = {
   success(content: string): void
   warning(content: string): void
   error(content: string): void
+  /** Show a loading message only if the promise is still pending after 200 ms. */
   withLoading<T>(promise: Promise<T>, content: string): Promise<T>
 }
 
@@ -47,41 +48,46 @@ import { onBeforeUnmount, ref } from 'vue'
 import { useOverlayContainer } from '../utils'
 import UIMessageItem from './UIMessageItem.vue'
 
+const loadingMessageDelayMs = 200
+
 const attachTo = useOverlayContainer()
 const emitter: MessageEvents = new Emitter()
 const messages = ref<MessageRecord[]>([])
-const hideTimers = new Map<number, number>()
+const messageTimers = new Map<number, number>()
 let nextMessageId = 0
 
-function clearHideTimer(id: number) {
-  const timer = hideTimers.get(id)
+function clearMessageTimer(id: number) {
+  const timer = messageTimers.get(id)
   if (timer == null) return
   window.clearTimeout(timer)
-  hideTimers.delete(id)
+  messageTimers.delete(id)
 }
 
 function removeMessage(id: number) {
-  clearHideTimer(id)
+  clearMessageTimer(id)
   const index = messages.value.findIndex((item) => item.id === id)
   if (index === -1) return
   messages.value.splice(index, 1)
 }
 
-function createMessage(type: MessageType, content: string, duration = 3000) {
+function createMessage(type: MessageType, content: string) {
   nextMessageId += 1
   const message: MessageRecord = {
     id: nextMessageId,
     type,
     content
   }
-  messages.value.push(message)
-
-  if (duration > 0) {
-    hideTimers.set(
+  if (type === 'loading') {
+    const timer = window.setTimeout(() => {
+      messageTimers.delete(message.id)
+      messages.value.push(message)
+    }, loadingMessageDelayMs)
+    messageTimers.set(message.id, timer)
+  } else {
+    messages.value.push(message)
+    messageTimers.set(
       message.id,
-      window.setTimeout(() => {
-        removeMessage(message.id)
-      }, duration)
+      window.setTimeout(() => removeMessage(message.id), 3000)
     )
   }
 
@@ -110,7 +116,7 @@ const messageApi: MessageApi = {
     emitter.emit('message', { type: 'error', content })
   },
   withLoading<T>(promise: Promise<T>, content: string): Promise<T> {
-    const loading = createMessage('loading', content, 0)
+    const loading = createMessage('loading', content)
     return promise.finally(() => loading.destroy())
   }
 }
@@ -119,10 +125,10 @@ provide(messageEventsInjectKey, emitter)
 provide(messageApiInjectKey, messageApi)
 
 onBeforeUnmount(() => {
-  hideTimers.forEach((timer) => {
+  messageTimers.forEach((timer) => {
     window.clearTimeout(timer)
   })
-  hideTimers.clear()
+  messageTimers.clear()
 })
 
 /**

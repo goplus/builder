@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
 import * as projectApis from '@/apis/project'
@@ -165,7 +165,9 @@ describe('community project', () => {
 
     it('keeps sign-in required for the toolbar and exits to the initial preview', async () => {
       const { surface, enter, button, exit, signedIn } = await mountPreview()
-      surface.props('project').stage.setCode('var player ai.Player')
+      const project = surface.props('project')
+      assert.instanceOf(project, GameProject)
+      project.stage.setCode('var player ai.Player')
       const signIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
       await enter.trigger('click', { detail: 1 })
       await button('Run').trigger('click')
@@ -274,7 +276,65 @@ describe('community project', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true), { timeout: 4000 })
   })
 
-  it('likes and unlikes a public project', async () => {
+  async function runGame(wrapper: Awaited<ReturnType<typeof mountPages>>['wrapper']) {
+    const surface = wrapper.getComponent(ProjectRunnerSurface)
+    const game = surface.props('project')
+    const iframe = surface.get('iframe').element
+    const runner = surface.vm.$.exposed as InstanceType<typeof ProjectRunnerSurface>
+    vi.spyOn(runner, 'run').mockResolvedValue('files-hash')
+    await surface.get('button[aria-label="Run button"]').trigger('click')
+    await vi.waitFor(() => expect(surface.props('runnerState')).toBe('running'))
+    return function expectSameGameRunning() {
+      const current = wrapper.getComponent(ProjectRunnerSurface)
+      expect(current.props('project')).toBe(game)
+      expect(current.get('iframe').element).toBe(iframe)
+      expect(current.props('runnerState')).toBe('running')
+    }
+  }
+
+  it('keeps the game running after unpublish and loads the draft on reopening', async () => {
+    await signIn()
+    const data = makeProject('Space')
+    data.latestRelease = {
+      id: 'release',
+      projectFullName: 'alice/Space',
+      name: '1.0.0',
+      description: 'First release',
+      files: {},
+      thumbnail: 'data:image/png;base64,AA==',
+      remixCount: 0,
+      createdAt: data.createdAt,
+      updatedAt: data.updatedAt
+    }
+    vi.mocked(projectApis.getProject).mockResolvedValueOnce(data)
+    const draft = { ...data, visibility: projectApis.Visibility.Private, revision: 2 }
+    vi.mocked(projectApis.updateProject).mockResolvedValueOnce(draft)
+    const path = '/project/alice/Space'
+    const { wrapper } = await mountPages(path)
+    await vi.waitFor(() => expect(wrapper.getComponent(ProjectRunnerSurface).props('project').thumbnail).not.toBeNull())
+    const expectSameGameRunning = await runGame(wrapper)
+    vi.mocked(releaseApis.listProjectReleases).mockClear()
+    await wrapper.get('[aria-label="More options button"]').trigger('click')
+    const option = '[aria-label="Unpublish option"]'
+    await vi.waitFor(() => expect(wrapper.find(option).exists()).toBe(true))
+    await wrapper.get(option).trigger('click')
+    const confirmation = () =>
+      wrapper.findAll('[role="dialog"]').find((item) => item.text().includes('Unpublish project'))
+    await vi.waitFor(() => expect(confirmation()).toBeDefined())
+    await confirmation()!.get('[aria-label="Confirm button"]').trigger('click')
+    await vi.waitFor(() => expect(projectApis.updateProject).toHaveBeenCalled())
+    await vi.waitFor(() => expect(releaseApis.listProjectReleases).toHaveBeenCalled())
+    expectSameGameRunning()
+
+    wrapper.unmount()
+    vi.mocked(projectApis.getProject).mockResolvedValueOnce(draft)
+    const reopened = await mountPages(path)
+    await vi.waitFor(() =>
+      expect(reopened.wrapper.getComponent(ProjectRunnerSurface).props('project').thumbnail).toBeNull()
+    )
+  })
+
+  it('refreshes details after likes and unlikes without replacing the running game', async () => {
     await signIn()
     let liking = false
     vi.mocked(projectApis.isLiking).mockImplementation(async () => liking)
@@ -287,12 +347,19 @@ describe('community project', () => {
     const { wrapper } = await mountPages('/project/bob/Space')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Like button"]').exists()).toBe(true))
     const like = wrapper.get('[aria-label="Like button"]')
+    const expectSameGameRunning = await runGame(wrapper)
+    const updated = { ...makeProject('Space'), owner: 'bob', displayName: 'Updated', revision: 2 }
+    vi.mocked(projectApis.getProject).mockResolvedValueOnce(updated)
     await like.trigger('click')
     await vi.waitFor(() => expect(projectApis.likeProject).toHaveBeenCalledWith('bob', 'Space'))
     await vi.waitFor(() => expect(like.classes()).toContain('text-red-main!'))
+    await vi.waitFor(() => expect(wrapper.get('h2').text()).toBe('Updated'))
+    vi.mocked(projectApis.getProject).mockResolvedValueOnce({ ...updated, displayName: 'Updated again', revision: 3 })
     await like.trigger('click')
     await vi.waitFor(() => expect(projectApis.unlikeProject).toHaveBeenCalledWith('bob', 'Space'))
     await vi.waitFor(() => expect(like.classes()).not.toContain('text-red-main!'))
+    await vi.waitFor(() => expect(wrapper.get('h2').text()).toBe('Updated again'))
+    expectSameGameRunning()
   })
 
   it.each([projectApis.ProjectType.GuidedLesson, projectApis.ProjectType.PlaygroundLesson])(

@@ -30,7 +30,7 @@ export class SpxCodeEditorProject implements IXGoProject {
   }
 
   exportFiles(): Files {
-    return this.project.exportGameFiles()
+    return this.project.exportGame().files
   }
 
   getCodeOwner(filePath: string): ICodeOwner | null {

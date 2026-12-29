@@ -135,11 +135,9 @@ describe('Backdrop', () => {
         }
       }
     })
-    const backdrop = new Backdrop('BackdropRawSize', file)
-
-    const rawSize = await backdrop.getRawSize()
-
-    expect(rawSize).toEqual({ width: 512, height: 288 })
+    const backdrop = new Backdrop('BackdropRawSize', file, { bitmapResolution: 2 })
+    expect(backdrop.rawSize).toEqual({ width: 512, height: 288 })
+    expect(await backdrop.getSize()).toEqual({ width: 256, height: 144 })
   })
 
   it('should export a slash-containing name with a safe path', () => {

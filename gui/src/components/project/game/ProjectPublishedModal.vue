@@ -3,19 +3,19 @@ import { computed } from 'vue'
 import { UIButton, UIFormDialog, UITextInput, UILink } from '@/components/ui'
 import { useMessageHandle } from '@/utils/exception'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
-import { GameProject } from '@/models/game/project'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 
-const props = defineProps<{
-  visible: boolean
-  project: GameProject
-}>()
+defineProps<{ visible: boolean }>()
 
 const emit = defineEmits<{
   cancelled: []
   resolved: []
 }>()
 
-const projectPageRoute = computed(() => getProjectPageRoute(props.project.owner!, props.project.name!))
+const { project, cloudRecord } = useGameEditorState()
+if (cloudRecord == null) throw new Error('Publishing requires a cloud record')
+
+const projectPageRoute = computed(() => getProjectPageRoute(cloudRecord.data.owner, cloudRecord.data.name))
 const projectPageLink = computed(() => `${location.origin}${projectPageRoute.value}`)
 
 const handleCopy = useMessageHandle(
@@ -29,7 +29,7 @@ const handleCopy = useMessageHandle(
   <UIFormDialog
     :radar="{ name: 'project-published-modal', desc: 'Modal showing project published successfully' }"
     :title="$t({ en: `Project ${project.displayName} published`, zh: `项目 ${project.displayName} 发布成功` })"
-    :visible="props.visible"
+    :visible="visible"
     :auto-focus="false"
     @update:visible="emit('cancelled')"
   >

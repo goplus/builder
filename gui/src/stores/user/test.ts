@@ -38,14 +38,13 @@ export function makeSignedInUserQuery(initialUser: SignedInUser | null, isLoadin
 }
 
 export function makeSignedInMock(
-  userQuery = makeSignedInUserQuery(null, true),
-  username: Readonly<Ref<string | null>> = computed(() => userQuery.data.value?.username ?? null)
-): Pick<
-  SignedIn,
-  'getUser' | 'user' | 'isSignedIn' | 'username' | 'signIn' | 'setPreferredLanguage' | 'canUseAdminConsole'
-> {
+  user: ReturnType<typeof makeSignedInUserQuery> | string | null = makeSignedInUserQuery(null, true),
+  localUsername?: Readonly<Ref<string | null>>
+): SignedIn {
+  const userQuery = typeof user === 'string' || user == null ? makeSignedInUserQuery(makeSignedInUser(user)) : user
+  const username = localUsername ?? computed(() => userQuery.data.value?.username ?? null)
   const signedIn = computed(() => username.value != null)
-  return {
+  const mock: Partial<SignedIn> = {
     getUser: async ({ signal } = {}) => {
       void userQuery.data.value
       await until(() => !userQuery.isLoading.value, signal)
@@ -71,6 +70,7 @@ export function makeSignedInMock(
       )
     }
   }
+  return mock as SignedIn
 }
 
 export function mockCompleteSignIn(signedIn: SignedIn, accessToken: string) {

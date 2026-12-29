@@ -1,7 +1,8 @@
+import { flushPromises } from '@vue/test-utils'
 import saveAs from 'file-saver'
-import { onTestFinished, beforeAll, describe, expect, it, vi } from 'vitest'
+import { onTestFinished, beforeAll, describe, expect, it, vi, beforeEach } from 'vitest'
 // Register page-test mocks before loading modules that use them.
-import { makeProject, mountPages, setupPageTests, signIn } from '../test'
+import { makeProject, mountPages, setupPageTests, mockProjectUploads, signIn } from '../test'
 import * as fileUtils from '@/utils/file'
 import { getCourse, listAllCourseLessons } from '@/apis/course'
 import {
@@ -14,16 +15,16 @@ import {
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { getSignedInUser } from '@/apis/user'
+import { defaultProjectMetadata } from '@/models/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
-import { cloudHelpers } from '@/models/common/cloud'
 import * as cloud from '@/models/common/cloud/file'
-import { localHelpers } from '@/models/common/local'
+import { LocalBackup } from '@/models/common/cloud/local-backup'
 import * as courseStore from '@/stores/course'
 import { UIDetailedLoading, UIError } from '@/components/ui'
 import LessonEditorStateProvider from '@/components/editor/common/lesson/LessonEditorStateProvider.vue'
 import LessonProjectEditorNavbar from '@/components/editor/common/lesson/LessonProjectEditorNavbar.vue'
-import { EditingMode } from '@/components/editor/common/editing'
+import { CloudEditing, EditingMode } from '@/components/editor/common/editing'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import { XGoLSPClient } from '@/components/xgo-code-editor'
@@ -32,6 +33,7 @@ vi.mock('file-saver', () => ({ default: vi.fn() }))
 
 describe('editor project selection', () => {
   setupPageTests()
+  beforeEach(mockProjectUploads)
 
   const autoSaveDelay = 1500
   const overlayNavbar = '[inert] + * > nav'
@@ -78,9 +80,12 @@ describe('editor project selection', () => {
         timeout: 6000
       }
     )
-    const { project, editing } = wrapper.getComponent(GameEditorStateProvider).props('state')
-    expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
-    expect(project.revision).toBe(sample.revision)
+    const state = wrapper.getComponent(GameEditorStateProvider).props('state')
+    const { project, editing } = state
+    expect(LocalBackup.prototype.load).toHaveBeenCalledWith(expect.any(AbortSignal))
+    expect(state.cloudRecord?.data.revision).toBe(sample.revision)
+    expect(project.key).toBe('project:' + sample.id)
+    expect(project.export().metadata).not.toHaveProperty('owner')
     expect(editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
   })
 
@@ -107,12 +112,9 @@ describe('editor project selection', () => {
       .mockResolvedValueOnce(project)
       .mockImplementationOnce(() => ownerLoad)
       .mockResolvedValue(project)
-    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
-      const { metadata: stored } = await cloudHelpers.load('alice', 'sample')
-      return {
-        metadata: { ...stored, ...metadata, latestRelease: project.latestRelease, revision: stored.revision + 1 },
-        files
-      }
+    const save = vi.mocked(updateProject).mockImplementation(async (owner, name) => {
+      const record = await getProject(owner, name)
+      return { ...record, revision: record.revision + 1 }
     })
     const { wrapper } = await mountPages('/editor/alice/sample/stage/code')
     const getState = () => wrapper.getComponent(GameEditorStateProvider).props('state')
@@ -139,8 +141,8 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(owner.editing.saving).not.toBeNull())
     await owner.editing.flushSaving()
     expect(save).toHaveBeenCalledOnce()
-    const [saved] = save.mock.calls[0]
-    expect(await toText(saved.files['main.spx']!)).toBe('owner edit')
+    const saved = cloud.getFiles(save.mock.calls[0][2].files!)
+    expect(await toText(saved['main.spx']!)).toBe('owner edit')
   })
 
   it('mounts the Game editor while its project address is being corrected', async () => {
@@ -175,6 +177,22 @@ describe('editor project selection', () => {
     expect(initialState.isDisposed).toBe(true)
   })
 
+  it('labels editor startup at 50% until the editor reports its own description', async () => {
+    await signIn()
+    vi.mocked(getProject).mockResolvedValue({ ...makeProject('lesson'), type: ProjectType.GuidedLesson })
+    // Keep both lesson queries pending so editor initialization stays at zero.
+    vi.mocked(getCourse).mockReturnValueOnce(new Promise(() => {}))
+    const load = vi.spyOn(CloudEditing.prototype, 'loadProject').mockReturnValueOnce(new Promise(() => {}))
+    onTestFinished(() => load.mockRestore())
+    const { wrapper } = await mountPages('/editor/alice/lesson?course=space')
+    const loading = () => wrapper.getComponent(UIDetailedLoading)
+    await vi.waitFor(() => expect(loading().props('percentage')).toBe(0.5))
+    expect(loading().text()).toContain('Loading editor...')
+    await vi.waitFor(() => expect(load).toHaveBeenCalled())
+    load.mock.calls[0][0].reporter.report(0.2, { en: 'Loading lesson...', zh: '加载课时中...' })
+    await vi.waitFor(() => expect(loading().text()).toContain('Loading lesson...'))
+  })
+
   it('retries a failed project load from the startup overlay', async () => {
     await signIn()
     vi.mocked(getProject).mockRejectedValueOnce(new Error('Project unavailable')).mockResolvedValue(makeProject('game'))
@@ -183,7 +201,7 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load project'))
     await wrapper.getComponent(UIError).get('button').trigger('click')
     await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
-    expect(wrapper.getComponent(GameEditorStateProvider).props('state').project.name).toBe('game')
+    expect(wrapper.getComponent(GameEditorStateProvider).props('state').cloudRecord?.data.name).toBe('game')
   })
 
   it('retries a code editor construction failure with a fresh instance', async () => {
@@ -272,11 +290,14 @@ describe('editor project selection', () => {
       }
     }
     vi.mocked(getProject).mockResolvedValue(lesson)
-    vi.mocked(localHelpers.load).mockResolvedValue({
-      ...(await cloudHelpers.load(lesson.owner, lesson.name)),
-      files: {
-        'index.json': fromConfig('index.json', { entrypoint: '/' }),
-        'prompt.md': fromText('prompt.md', 'Restored draft')
+    vi.mocked(LocalBackup.prototype.load).mockResolvedValue({
+      record: lesson,
+      project: {
+        metadata: { ...defaultProjectMetadata, type: lesson.type },
+        files: {
+          'index.json': fromConfig('index.json', { entrypoint: '/' }),
+          'prompt.md': fromText('prompt.md', 'Restored draft')
+        }
       }
     })
     vi.mocked(updateProject).mockImplementation(async (_owner, _name, changes) => ({
@@ -295,7 +316,7 @@ describe('editor project selection', () => {
         'Restored draft'
       )
     )
-    expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
+    expect(LocalBackup.prototype.load).toHaveBeenCalledWith(expect.any(AbortSignal))
     await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2].files?.['prompt.md']).toContain('Restored')
@@ -327,15 +348,18 @@ describe('editor project selection', () => {
         files: { ...lesson.files, 'prompt.md': 'data:text/plain,Released' }
       }
     })
-    vi.mocked(localHelpers.load).mockResolvedValue({ metadata: { owner: 'alice', name: 'game' }, files: {} })
+    vi.mocked(LocalBackup.prototype.load).mockResolvedValue({
+      record: { owner: 'alice', name: 'game' },
+      project: { metadata: { ...defaultProjectMetadata }, files: {} }
+    })
     const { wrapper, router } = await mountPages('/editor/bob/lesson')
     const promptSelector = '[aria-label="Prompt input"] textarea'
     await vi.waitFor(() => expect(wrapper.get<HTMLTextAreaElement>(promptSelector).element.value).toBe('Released'))
-    const { project, editing } = wrapper.getComponent(LessonEditorStateProvider).props('state')
-    expect(project.revision).toBe(lesson.revision)
+    const { editing, cloudRecord } = wrapper.getComponent(LessonEditorStateProvider).props('state')
+    expect(cloudRecord.data.revision).toBe(lesson.revision)
     expect(editing.mode).toBe(EditingMode.EffectFree)
-    expect(localHelpers.clear).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT')
-    expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
+    expect(LocalBackup.prototype.clear).toHaveBeenCalledOnce()
+    expect(LocalBackup.prototype.load).toHaveBeenCalledWith(expect.any(AbortSignal))
     expect(wrapper.find('[aria-label="Publish button"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Project display name trigger"]').exists()).toBe(false)
     await wrapper.get(promptSelector).setValue('My temporary edit')
@@ -368,7 +392,7 @@ describe('editor project selection', () => {
     const { wrapper } = await mountPages('/editor/bob/lesson')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Preview button"]').exists()).toBe(true))
     expect(wrapper.find('[aria-label="Publish button"]').exists()).toBe(false)
-    expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
+    expect(LocalBackup.prototype.load).toHaveBeenCalledWith(expect.any(AbortSignal))
     expect(updateProject).not.toHaveBeenCalled()
   })
 
@@ -397,9 +421,9 @@ describe('editor project selection', () => {
               }
       })
       vi.mocked(getProject).mockImplementation(async (_owner, name) => lesson(name))
-      vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
-        const { metadata: stored } = await cloudHelpers.load(metadata.owner!, metadata.name!)
-        return { metadata: { ...stored, ...metadata, latestRelease: null, revision: stored.revision + 1 }, files }
+      vi.mocked(updateProject).mockImplementation(async (owner, name) => {
+        const record = await getProject(owner, name)
+        return { ...record, revision: record.revision + 1 }
       })
       const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?course=space')
       const trigger = '[aria-label="Lesson list button"]'
@@ -480,7 +504,6 @@ describe('editor project selection', () => {
     const path = '/editor/alice/first-flight?course=space#editor'
     const initialCover = 'data:image/png;base64,AQ=='
     const updatedCover = 'kodo://test/new-cover.png'
-    const coverPreview = 'data:image/png;base64,Ag=='
     const lesson: ProjectRecordData = {
       ...makeProject('first-flight'),
       displayName: 'First flight',
@@ -493,7 +516,8 @@ describe('editor project selection', () => {
             JSON.stringify({ project: { type: 'spx', root: 'project' }, inEditorPath: '', copilotContext: '' })
           ),
         'main_lesson.gox': 'data:text/plain,onStart%20%3D%3E%20%7B%7D',
-        'project/assets/index.json': 'data:application/json,%7B%7D'
+        'project/assets/index.json':
+          'data:application/json,' + encodeURIComponent(JSON.stringify({ fontPreferences: ['default'] }))
       }
     }
     vi.mocked(getProject).mockResolvedValue(lesson)
@@ -514,10 +538,7 @@ describe('editor project selection', () => {
       revision: ++revision
     }))
     vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['cover'], 'new-cover.png'))
-    const saveFile = vi.spyOn(cloud, 'saveFile').mockResolvedValue(updatedCover)
-    vi.spyOn(cloud.cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
-      url === updatedCover ? coverPreview : url
-    )
+    const upload = vi.spyOn(cloud, 'saveFile').mockResolvedValue(updatedCover)
 
     const { wrapper, router } = await mountPages('/editor/ALICE/FIRST-FLIGHT?course=space#editor')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe(path))
@@ -547,25 +568,34 @@ describe('editor project selection', () => {
       expect(preview).toMatch(/^blob:/)
       expect(preview).not.toBe(initialPreview)
     })
-    expect(saveFile).not.toHaveBeenCalled()
+    expect(upload).not.toHaveBeenCalled()
     expect(updateProject).not.toHaveBeenCalled()
     await wrapper.get(modal).get('button[type="submit"]').trigger('click')
     await vi.waitFor(() =>
-      expect(updateProject).toHaveBeenCalledWith('alice', 'first-flight', {
-        thumbnail: updatedCover,
-        expectedRevision: lesson.revision
-      })
+      expect(updateProject).toHaveBeenCalledWith(
+        'alice',
+        'first-flight',
+        expect.objectContaining({
+          thumbnail: updatedCover,
+          expectedRevision: lesson.revision
+        })
+      )
     )
-    expect(saveFile).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ name: 'new-cover.png' }))
+    expect(upload).toHaveBeenCalledOnce()
+    expect(upload.mock.lastCall?.[0].name).toBe('new-cover.png')
     await wrapper.get('[aria-label="Project display name trigger"]').trigger('click')
     const input = wrapper.get('[aria-label="Project display name input"] input')
     await input.setValue('Learning to fly')
     await input.trigger('blur')
     await vi.waitFor(() =>
-      expect(updateProject).toHaveBeenCalledWith('alice', 'first-flight', {
-        displayName: 'Learning to fly',
-        expectedRevision: lesson.revision + 1
-      })
+      expect(updateProject).toHaveBeenCalledWith(
+        'alice',
+        'first-flight',
+        expect.objectContaining({
+          displayName: 'Learning to fly',
+          expectedRevision: lesson.revision + 1
+        })
+      )
     )
     expect(wrapper.get('nav').text()).toContain('Learning to fly')
     await vi.waitFor(() => expect(document.title).toBe('Learning to fly - Lesson editor - XBuilder'))
@@ -618,6 +648,15 @@ describe('editor project selection', () => {
     expect(createProjectRelease).not.toHaveBeenCalled()
 
     await description.setValue('Added a guided stage exercise')
+    const editor = wrapper.getComponent(LessonEditorStateProvider).props('state')
+    const flush = vi.spyOn(editor.editing, 'flushSaving').mockRejectedValueOnce(new Error('offline'))
+    await dialog.get(publish).trigger('click')
+    await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce())
+    await flushPromises()
+    expect(updateProject).not.toHaveBeenCalled()
+    expect(createProjectRelease).not.toHaveBeenCalled()
+    expect(wrapper.find(modal).exists()).toBe(true)
+
     await dialog.get(publish).trigger('click')
     await vi.waitFor(() =>
       expect(createProjectRelease).toHaveBeenCalledWith(
@@ -730,7 +769,7 @@ describe('editor project selection', () => {
       revision: project.revision + 1
     }))
     const archive = await xbpHelpers.save({
-      metadata: {},
+      metadata: { ...defaultProjectMetadata },
       files: {
         'assets/index.json': fromConfig('index.json', { fontPreferences: ['default'] }),
         'main.spx': fromText('main.spx', 'Imported')
@@ -818,7 +857,7 @@ describe('editor project selection', () => {
         incomingFiles['exercise/main.spx'] = fromText('main.spx', 'println "Take flight"')
       }
       const incoming = await xbpHelpers.save({
-        metadata: { type, displayName: 'Flight school' },
+        metadata: { ...defaultProjectMetadata, type, displayName: 'Flight school' },
         files: incomingFiles
       })
       vi.spyOn(fileUtils, 'selectFile').mockResolvedValue(incoming)

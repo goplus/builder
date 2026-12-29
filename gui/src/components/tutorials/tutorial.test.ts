@@ -2,6 +2,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { describe, expect, it, vi } from 'vitest'
 
 import { Cancelled } from '@/utils/exception'
+import { makeSignedInMock } from '@/stores/user/test'
+import { CloudStorage } from '@/stores/cloud'
 
 import { LessonState, Tutorial, type LessonIdentifier } from './tutorial'
 
@@ -19,10 +21,12 @@ function makeControllers() {
   }
 }
 
+const cloudStorage = new CloudStorage(makeSignedInMock('alice'))
+
 describe('Tutorial', () => {
   it('opens the Start page without entering the lesson', async () => {
     const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
 
     await tutorial.startLesson(lesson)
 
@@ -32,7 +36,7 @@ describe('Tutorial', () => {
 
   it('replaces the Start route when restarting the current lesson', async () => {
     const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
     tutorial.notifyPlaygroundLessonStarted(lesson)
 
     await tutorial.startLesson(lesson)
@@ -45,7 +49,7 @@ describe('Tutorial', () => {
   it('replaces the Start route when restarting a Guided lesson', async () => {
     const { guided, router } = makeControllers()
     guided.currentLesson = lesson
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
 
     await tutorial.startLesson(lesson)
 
@@ -64,7 +68,7 @@ describe('Tutorial', () => {
     await router.push('/')
     router.beforeEach(() => false)
     const { guided } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
 
     await expect(tutorial.startLesson(lesson)).rejects.toBeInstanceOf(Cancelled)
     expect(guided.endCurrentLesson).not.toHaveBeenCalled()
@@ -72,7 +76,7 @@ describe('Tutorial', () => {
 
   it('exits an active Playground lesson to its course page', async () => {
     const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
     tutorial.notifyPlaygroundLessonStarted(lesson)
 
     await tutorial.endCurrentLesson()
@@ -84,7 +88,7 @@ describe('Tutorial', () => {
   it('replaces Guided learning with a Playground and preserves its course routes', async () => {
     const { guided, router } = makeControllers()
     guided.currentLesson = lesson
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
     const project = { owner: 'alice', name: 'lesson', courseID: 'course-2' }
     tutorial.notifyPlaygroundLessonStarted(project)
     expect(guided.endCurrentLesson).toHaveBeenCalledOnce()
@@ -99,7 +103,7 @@ describe('Tutorial', () => {
 describe('Tutorial initial state', () => {
   it('uses the Guided Tutorial determination for a Guided lesson', () => {
     const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
 
     guided.currentLesson = lesson
@@ -111,7 +115,7 @@ describe('Tutorial initial state', () => {
 
   it('has progress once the current Playground lesson reports it, until the lesson starts again', () => {
     const { guided, router } = makeControllers()
-    const tutorial = new Tutorial(guided, router)
+    const tutorial = new Tutorial(guided, router, cloudStorage)
     tutorial.notifyPlaygroundLessonStarted(lesson)
     expect(tutorial.isCurrentLessonInInitialState()).toBe(true)
 

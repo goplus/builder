@@ -56,8 +56,8 @@
       </div>
       <div class="p-4">
         <div class="flex items-center gap-1">
-          <h5 class="min-w-0 shrink truncate text-lg/6 text-title" :title="project.displayName">
-            {{ project.displayName }}
+          <h5 class="min-w-0 shrink truncate text-lg/6 text-title" :title="projectData.displayName">
+            {{ projectData.displayName }}
           </h5>
           <template v-if="context !== 'public' && isOwner">
             <i
@@ -131,8 +131,8 @@ import {
 import { getProjectEditorRoute, getProjectPageRoute } from '@/apps/xbuilder/router'
 import { Visibility, type ProjectRecordData } from '@/apis/project'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
-import { getPublishedContent } from '@/models/common/cloud'
 import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
+import { selectProjectData } from '@/models/common/cloud/storage'
 import { useSignedIn } from '@/stores/user'
 import { useIsLikingProject } from '@/stores/liking'
 import { UIImg, UIDropdown, UIIcon, UIMenu, UIMenuItem } from '@/components/ui'
@@ -174,8 +174,9 @@ const to = computed(() => {
   return props.context === 'edit' ? getProjectEditorRoute(owner, name) : getProjectPageRoute(owner, name)
 })
 
+const projectData = computed(() => selectProjectData(props.project))
 const thumbnailUrl = useAsyncComputedLegacy(async (onCleanup) => {
-  const thumbnailUniversalUrl = getPublishedContent(props.project)?.thumbnail ?? props.project.thumbnail
+  const thumbnailUniversalUrl = projectData.value.thumbnail
   if (thumbnailUniversalUrl === '') return null
   const thumbnail = createFileWithUniversalUrl(thumbnailUniversalUrl)
   return thumbnail.url(onCleanup)

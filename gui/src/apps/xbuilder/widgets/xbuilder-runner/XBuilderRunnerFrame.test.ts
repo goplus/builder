@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
+import { mockCloudRecord } from '@/models/common/cloud/test'
 import { Cancelled } from '@/utils/exception'
 import { Visibility, type ProjectRecordData } from '@/apis/project'
 import type { XBuilderRunnerIntent, XBuilderRunnerState } from './protocol'
@@ -21,9 +22,9 @@ const mocks = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
-  cloudHelpers: { load: mocks.load }
+vi.mock('@/stores/cloud', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/stores/cloud')>()),
+  useCloudStorage: () => ({ open: mocks.load })
 }))
 
 vi.mock('@/models/game/project', () => ({
@@ -86,23 +87,18 @@ vi.mock('@/components/project/game/runner/ProjectRunner.vue', async () => {
 })
 
 function publishedProject(): ProjectRecordData {
-  return { visibility: Visibility.Public, latestRelease: {} } as ProjectRecordData
+  return { visibility: Visibility.Public, latestRelease: { files: {}, thumbnail: '' } } as ProjectRecordData
 }
 
 /** Resolves the project load with the given project data, which decides whether published content is used. */
 function deferLoad() {
   let settle!: (data: ProjectRecordData | Error) => void
   mocks.load.mockImplementation(
-    (_owner: string, _name: string, preferPublished: (data: ProjectRecordData) => boolean) =>
+    () =>
       new Promise((resolve, reject) => {
         settle = (data) => {
           if (data instanceof Error) return reject(data)
-          try {
-            preferPublished(data)
-            resolve({ metadata: {}, files: {} })
-          } catch (err) {
-            reject(err)
-          }
+          resolve(mockCloudRecord(data))
         }
       })
   )
@@ -159,7 +155,7 @@ describe('XBuilderRunnerFrame', () => {
     await settle(publishedProject())
     // Equal states may be posted more than once; the element ignores repeats.
     expect(lastState()).toEqual({ type: 'idle' })
-    expect(mocks.load).toHaveBeenCalledWith('alice', 'demo', expect.any(Function))
+    expect(mocks.load).toHaveBeenCalledWith('alice', 'demo')
   })
 
   it('fails for a project without published content', async () => {

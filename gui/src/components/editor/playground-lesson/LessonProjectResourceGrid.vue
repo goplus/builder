@@ -19,6 +19,7 @@ const acceptedExts = {
 import { computed, onUnmounted } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
+import { readVideoDimensions } from '@/utils/video'
 import { stripExt } from '@/utils/path'
 import { selectFilesWithUploadLimit } from '@/models/common/cloud/file'
 import { fromNativeFile } from '@/models/common/file'
@@ -71,7 +72,9 @@ const handleAdd = useMessageHandle(
         const file = fromNativeFile(nativeFile)
         if (props.view !== 'videos') return new Image(stripExt(file.name), file)
         const video = new Video(stripExt(file.name), file)
-        await video.ensureDimensions()
+        // Still detached. The history action below adds the prepared video under the session lock.
+        const size = await readVideoDimensions(file).catch(() => null)
+        if (size) video.setDimensions(size.width, size.height)
         return video
       })
     )

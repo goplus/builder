@@ -6,6 +6,7 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { Cancelled, capture, Exception } from '@/utils/exception'
 import { humanizeFileSize } from '@/utils/utils'
 import type { Course } from '@/apis/course'
+import { useCloudStorage } from '@/stores/cloud'
 import { UIButton, UIModalDialog } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
 import { exportCourseFile, type CourseFileProgress, type CourseFileStep } from './course-file'
@@ -21,6 +22,7 @@ const emit = defineEmits<{
 }>()
 
 type Phase = 'exporting' | 'done' | 'failed'
+const cloudStorage = useCloudStorage()
 const phase = ref<Phase>('exporting')
 const progress = shallowRef<CourseFileProgress | null>(null)
 const exported = shallowRef<File | null>(null)
@@ -46,7 +48,7 @@ const steps = computed(() => {
 
 onMounted(async () => {
   try {
-    const file = await exportCourseFile(props.course, {
+    const file = await exportCourseFile(cloudStorage, props.course, {
       signal: ctrl.signal,
       onProgress: (p) => (progress.value = p)
     })

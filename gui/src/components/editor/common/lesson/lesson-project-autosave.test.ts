@@ -5,12 +5,12 @@ import { DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { updateProject, Visibility, type ProjectRecordData } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
 import EditorStateProvider from '../EditorStateProvider.vue'
-import { History } from '../history'
-import { Editing } from '../editing'
+import { CloudEditing } from '../editing'
+import { LessonEditorState } from './editor-state'
 
 vi.mock('@/models/common/hash', async (original) => ({
   ...(await original<typeof import('@/models/common/hash')>()),
@@ -22,28 +22,26 @@ vi.mock('@/apis/project', async (original) => ({
 }))
 function setup() {
   const project = new GuidedLessonProject()
-  project.setMetadata({
-    owner: 'alice',
-    name: 'lesson',
-    id: 'lesson-id',
-    displayName: 'Lesson',
-    revision: 1,
-    visibility: Visibility.Private
-  })
+  project.setDisplayName('Lesson')
   const wrapper = mount(
     defineComponent({
       setup() {
-        const editing = new Editing(
+        const cloudRecord = mockCloudRecord({
+          owner: 'alice',
+          name: 'lesson',
+          id: 'lesson-id',
+          visibility: Visibility.Private
+        })
+        const editing = new CloudEditing(
           project,
-          cloudHelpers,
-          { load: async () => null, save: async () => {}, clear: async () => {} },
+
           () => navigator.onLine,
-          { username: 'alice' },
-          { confirmOpenTargetWithAnotherInCache: vi.fn(), confirmDiscardStaleCache: vi.fn(), openProject: vi.fn() }
+          { confirmDiscardOtherBackup: vi.fn(), confirmDiscardStaleBackup: vi.fn(), openProject: vi.fn() },
+          cloudRecord
         )
         editing.disposeOnSignal(project.getSignal())
-        editing.startEditing()
-        const state = { project, editing, history: new History(project) }
+        editing.init()
+        const state = new LessonEditorState(project, editing, cloudRecord, () => null)
         return () => h(EditorStateProvider, { state }, () => h(EditorAutoSaveStateIcon))
       }
     }),

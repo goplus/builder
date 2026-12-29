@@ -39,11 +39,11 @@ export const enum ProjectExtraSettingsSource {
  */
 export type ProjectExtraSettings = {
   /** Source of settings */
-  source?: ProjectExtraSettingsSource
+  readonly source?: ProjectExtraSettingsSource
   /** Art style indicates the visual style or aesthetic approach used in the creation of graphics */
-  artStyle?: ArtStyle
+  readonly artStyle?: ArtStyle
   /** Perspective indicates the viewpoint from which the "game world" is viewed */
-  perspective?: Perspective
+  readonly perspective?: Perspective
 }
 
 export type ProjectRecordData = {

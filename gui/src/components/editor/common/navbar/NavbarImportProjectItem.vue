@@ -1,15 +1,14 @@
 <script lang="ts">
 import { DefaultException } from '@/utils/exception'
 import { xbpHelpers } from '@/models/common/xbp'
-import type { IProject } from '@/models/project'
-import type { Editing } from '../editing'
-import type { History } from '../history'
+import type { IEditorState } from '../editor-state'
 
 const importProjectFileMessage = { en: 'Import project file', zh: '导入项目文件' }
 
 /** Replace the editable content and portable metadata. */
-export async function replaceProjectFromXbp(project: IProject, editing: Editing, file: File, history: History) {
-  const signal = editing.getSignal()
+export async function replaceProjectFromXbp(editor: IEditorState, file: File) {
+  const { project, history } = editor
+  const signal = editor.getSignal()
   const serialized = await xbpHelpers.load(file)
   signal.throwIfAborted()
   if (serialized.metadata.type !== project.type) {
@@ -19,11 +18,9 @@ export async function replaceProjectFromXbp(project: IProject, editing: Editing,
     })
   }
 
-  // TODO: An in-flight autosave can apply older metadata while an import is replacing the draft.
-  // TODO: Persist metadata-only imports when unchanged files leave no autosave scheduled.
-  // https://github.com/goplus/builder/issues/3896
   await history.doAction({ name: importProjectFileMessage }, async () => {
     signal.throwIfAborted()
+    serialized.metadata.displayName ||= project.displayName
     await project.load(serialized, signal)
     signal.throwIfAborted()
   })
@@ -38,7 +35,7 @@ import { UIMenuItem, useConfirmDialog, useMessage } from '@/components/ui'
 import { useEditorState } from '../EditorStateProvider.vue'
 import importProjectIcon from './icons/import-project.svg'
 
-const { project, editing, history } = useEditorState()
+const editor = useEditorState()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
@@ -56,7 +53,7 @@ const importProject = useMessageHandle(
       cancelText: t({ en: 'Cancel', zh: '取消' })
     })
     await message.withLoading(
-      replaceProjectFromXbp(project, editing, file, history),
+      replaceProjectFromXbp(editor, file),
       t({ en: 'Importing project file', zh: '正在导入项目文件' })
     )
   },

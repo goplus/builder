@@ -129,6 +129,22 @@ describe('ui message api regression', () => {
     expect(document.body.textContent).not.toContain('auto dismiss me')
   })
 
+  it('skips loading messages for quick success and failure without delaying either result', async () => {
+    const { messageApi } = mountMessageHarness()
+    await expect(messageApi.withLoading(Promise.resolve('done'), 'Quick success')).resolves.toBe('done')
+    const error = new Error('failed')
+    await expect(messageApi.withLoading(Promise.reject(error), 'Quick failure')).rejects.toBe(error)
+    await vi.advanceTimersByTimeAsync(200)
+    expect(document.body.textContent).not.toContain('Quick')
+  })
+
+  it('clears pending loading timers when the provider unmounts', () => {
+    const { wrapper, messageApi } = mountMessageHarness()
+    messageApi.withLoading(new Promise(() => {}), 'Pending')
+    wrapper.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('withLoading resolves the original promise result, shows a loading message while pending, and does not emit messageEvents', async () => {
     const { messageApi, received } = mountMessageHarness()
 
@@ -139,11 +155,13 @@ describe('ui message api regression', () => {
       'Loading message...'
     )
 
-    await flushMessage()
+    await vi.advanceTimersByTimeAsync(199)
+    expect(document.body.textContent).not.toContain('Loading message...')
+    await vi.advanceTimersByTimeAsync(1)
     expect(received).toEqual([])
     expect(document.body.textContent).toContain('Loading message...')
 
-    await vi.advanceTimersByTimeAsync(1200)
+    await vi.advanceTimersByTimeAsync(1000)
     await expect(resultPromise).resolves.toBe('done')
     await flushMessage()
     expect(document.body.textContent).not.toContain('Loading message...')
@@ -161,11 +179,11 @@ describe('ui message api regression', () => {
     )
     const rejectionAssertion = expect(resultPromise).rejects.toThrow(error)
 
-    await flushMessage()
+    await vi.advanceTimersByTimeAsync(200)
     expect(received).toEqual([])
     expect(document.body.textContent).toContain('Loading message...')
 
-    await vi.advanceTimersByTimeAsync(1200)
+    await vi.advanceTimersByTimeAsync(1000)
     await rejectionAssertion
     await flushMessage()
     expect(document.body.textContent).not.toContain('Loading message...')

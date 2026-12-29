@@ -3,13 +3,13 @@ import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
-import { humanizeCount, humanizeExactCount, untilNotNull } from '@/utils/utils'
+import { humanizeCount, humanizeExactCount } from '@/utils/utils'
 import { useEnsureSignedIn } from '@/utils/user'
 import { ProjectType, listProjects, stringifyRemixSource, Visibility } from '@/apis/project'
 import { listProjectReleases } from '@/apis/project-release'
-import { isSignInRequiredForProject, GameProject, type CloudProject } from '@/models/game/project'
-import type { Metadata, ProjectSerialized } from '@/models/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudKey } from '@/models/project'
+import { GameProject } from '@/models/game/project'
+import type { CloudRecord } from '@/models/common/cloud/storage'
 import { useIsLikingProject, useLikeProject, useUnlikeProject } from '@/stores/liking'
 import { useSignedIn } from '@/stores/user'
 import {
@@ -40,7 +40,7 @@ import TextView from '@/components/community/TextView.vue'
 import { getOwnProjectEditorRoute, getProjectEditorRoute, getUserPageRoute } from '@/apps/xbuilder/router'
 
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  cloudRecord: CloudRecord
 }>()
 
 const router = useRouter()
@@ -51,13 +51,14 @@ const {
   error,
   refetch
 } = useQuery({
-  queryKey: () => [props.projectData.metadata.id, props.projectData.metadata.revision],
+  // Refreshing the record (e.g. after a like) must not interrupt the game in progress.
+  queryKey: () => [props.cloudRecord.data.id],
   queryFn: async ({ signal }) => {
-    const p = new GameProject()
+    const p = new GameProject(cloudKey(props.cloudRecord.data.id))
     p.disposeOnSignal(signal)
     ;(window as any).project = p // for debug purpose, TODO: remove me
-    await p.load(props.projectData)
-    return p as CloudProject
+    await p.load(await props.cloudRecord.read())
+    return p
   },
   failureSummaryMessage: {
     en: 'Failed to load project',
@@ -65,32 +66,28 @@ const {
   }
 })
 
+const recordData = computed(() => props.cloudRecord.data)
 const runnerState = ref<'initial' | 'loading' | 'running'>('initial')
-const isOwner = computed(() => {
-  const signedInUsername = signedIn.username
-  const projectOwner = project.value?.owner
-  if (signedInUsername == null || projectOwner == null) return false
-  return projectOwner === signedInUsername
-})
-const { data: liking } = useIsLikingProject(() => props.projectData.metadata)
+const isOwner = computed(() => props.cloudRecord.isOwnedByCurrentUser)
+const { data: liking } = useIsLikingProject(() => recordData.value)
 
 const projectRunnerRef = ref<InstanceType<typeof ProjectRunnerSurface> | null>(null)
 
 const likeCount = computed(() => {
   if (project.value == null) return null
-  const count = humanizeExactCount(project.value.likeCount)
+  const count = humanizeExactCount(recordData.value.likeCount)
   return {
     title: {
       en: `Liked by ${count.en} users`,
       zh: `${count.zh} 个用户喜欢`
     },
-    text: humanizeCount(project.value.likeCount)
+    text: humanizeCount(recordData.value.likeCount)
   }
 })
 
 const viewCount = computed(() => {
   if (project.value == null) return null
-  const count = humanizeCount(project.value.viewCount)
+  const count = humanizeCount(recordData.value.viewCount)
   return {
     title: {
       en: `Viewed ${count.en} times`,
@@ -102,7 +99,7 @@ const viewCount = computed(() => {
 
 const remixCount = computed(() => {
   if (project.value == null) return null
-  const count = humanizeCount(project.value.remixCount)
+  const count = humanizeCount(recordData.value.remixCount)
   return {
     title: {
       en: `Remixed ${count.en} times`,
@@ -115,7 +112,7 @@ const remixCount = computed(() => {
 const ensureSignedIn = useEnsureSignedIn()
 
 const needsSignInToRun = computed(
-  () => !signedIn.isSignedIn && project.value != null && isSignInRequiredForProject(project.value)
+  () => !signedIn.isSignedIn && project.value != null && project.value.requiresSignInToRun()
 )
 
 function handleSignIn() {
@@ -165,7 +162,7 @@ const handleRerun = useMessageHandle(
 
 const handleEdit = useMessageHandle(
   async () => {
-    const projectEditorRoute = getProjectEditorRoute(props.projectData.metadata.owner, props.projectData.metadata.name)
+    const projectEditorRoute = getProjectEditorRoute(recordData.value.owner, recordData.value.name)
     await router.push(projectEditorRoute)
   },
   { en: 'Failed to open editor', zh: '打开编辑器失败' }
@@ -175,12 +172,8 @@ const likeProject = useLikeProject()
 const handleLike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await likeProject(props.projectData.metadata.owner, props.projectData.metadata.name)
-    if (project.value != null) {
-      // refresh project info (likeCount)
-      const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
-      await project.value.load(serialized)
-    }
+    await likeProject(recordData.value.owner, recordData.value.name)
+    if (project.value != null) await props.cloudRecord.refresh()
   },
   { en: 'Failed to like', zh: '标记喜欢失败' }
 )
@@ -189,12 +182,8 @@ const unlikeProject = useUnlikeProject()
 const handleUnlike = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    await unlikeProject(props.projectData.metadata.owner, props.projectData.metadata.name)
-    if (project.value != null) {
-      // refresh project info (likeCount)
-      const serialized = await cloudHelpers.load(project.value.owner!, project.value.name!, true)
-      await project.value.load(serialized)
-    }
+    await unlikeProject(recordData.value.owner, recordData.value.name)
+    if (project.value != null) await props.cloudRecord.refresh()
   },
   { en: 'Failed to unlike', zh: '取消喜欢失败' }
 )
@@ -207,22 +196,17 @@ function handleToggleLike() {
 
 const shareProject = useShareProject()
 
-const handleShare = useMessageHandle(
-  () => shareProject(props.projectData.metadata.owner, props.projectData.metadata.name),
-  {
-    en: 'Failed to share project',
-    zh: '分享项目失败'
-  }
-)
+const handleShare = useMessageHandle(() => shareProject(recordData.value.owner, recordData.value.name), {
+  en: 'Failed to share project',
+  zh: '分享项目失败'
+})
 
 const createProject = useCreateProject()
 
 const handleRemix = useMessageHandle(
   async () => {
     await ensureSignedIn()
-    const name = await createProject(
-      stringifyRemixSource(props.projectData.metadata.owner, props.projectData.metadata.name)
-    )
+    const name = await createProject(stringifyRemixSource(recordData.value.owner, recordData.value.name))
     router.push(getOwnProjectEditorRoute(name))
   },
   { en: 'Failed to remix project', zh: '改编项目失败' }
@@ -230,7 +214,7 @@ const handleRemix = useMessageHandle(
 
 const releasesRet = useQuery({
   queryFn: async () => {
-    const { owner, name } = props.projectData.metadata
+    const { owner, name } = recordData.value
     const { data } = await listProjectReleases(owner, name, {
       orderBy: 'createdAt',
       sortOrder: 'desc',
@@ -247,8 +231,7 @@ const hasRelease = computed(() => releasesRet.data.value != null && releasesRet.
 const unpublishProject = useUnpublishProject()
 const handleUnpublish = useMessageHandle(
   async () => {
-    const p = await untilNotNull(project)
-    await unpublishProject(p)
+    await unpublishProject(props.cloudRecord)
     releasesRet.refetch()
   },
   { en: 'Failed to unpublish project', zh: '取消发布项目失败' },
@@ -261,14 +244,14 @@ const handleUnpublish = useMessageHandle(
 const handlePublish = useMessageHandle(
   // there may be no thumbnail for some projects (see details in https://github.com/goplus/builder/issues/1025),
   // to ensure thumbnail for project-release, we jump to editor where we are able to generate thumbnails and then finish publishing
-  async () => router.push(getOwnProjectEditorRoute(props.projectData.metadata.name, true)),
+  async () => router.push(getOwnProjectEditorRoute(recordData.value.name, true)),
   { en: 'Failed to publish project', zh: '发布项目失败' }
 )
 
 const removeProject = useRemoveProject()
 const handleRemove = useMessageHandle(
   async () => {
-    await removeProject(props.projectData.metadata.owner, props.projectData.metadata.name, project.value!.displayName)
+    await removeProject(recordData.value.owner, recordData.value.name, recordData.value.displayName)
     const username = signedIn.username
     if (username != null) await router.push(getUserPageRoute(username, 'projects'))
   },
@@ -284,7 +267,7 @@ const remixesRet = useQuery({
     const { data: projects } = await listProjects({
       type: ProjectType.Game,
       visibility: Visibility.Public,
-      remixedFrom: stringifyRemixSource(props.projectData.metadata.owner, props.projectData.metadata.name),
+      remixedFrom: stringifyRemixSource(recordData.value.owner, recordData.value.name),
       pageIndex: 1,
       pageSize: remixNumInRow.value,
       orderBy: 'likeCount',
@@ -311,7 +294,7 @@ const remixesRet = useQuery({
           <template v-if="project != null">
             <ProjectRunnerSurface
               ref="projectRunnerRef"
-              :key="`${project.owner}/${project.name}`"
+              :key="recordData.id"
               :project="project"
               :runner-state="runnerState"
               :on-run="handleRun.fn"
@@ -425,10 +408,10 @@ const remixesRet = useQuery({
       </div>
       <div class="right flex-[1_1_456px] min-w-0 flex flex-col pr-5">
         <template v-if="project != null">
-          <h2 class="text-2xl/[1.4] text-title break-all">{{ project.displayName }}</h2>
-          <RemixedFrom v-if="project.remixedFrom != null" class="mt-2" :remixed-from="project.remixedFrom" />
+          <h2 class="text-2xl/[1.4] text-title break-all">{{ recordData.displayName }}</h2>
+          <RemixedFrom v-if="recordData.remixedFrom != null" class="mt-2" :remixed-from="recordData.remixedFrom" />
           <div class="mt-4 flex items-center justify-between">
-            <OwnerInfo :owner="project.owner!" />
+            <OwnerInfo :owner="recordData.owner" />
             <p class="flex items-center gap-2">
               <span class="flex items-center gap-1 text-hint-2" :title="$t(viewCount!.title)">
                 <UIIcon class="w-3.5 h-3.5" type="eye" />
@@ -462,7 +445,7 @@ const remixesRet = useQuery({
                 {{ $t({ en: 'Edit', zh: '编辑' }) }}
               </UIButton>
               <UIButton
-                v-if="project.visibility === Visibility.Public"
+                v-if="recordData.visibility === Visibility.Public"
                 v-radar="{ name: 'share-button', desc: 'Click to share the project' }"
                 style="flex: 1 1 0"
                 type="secondary"
@@ -496,7 +479,7 @@ const remixesRet = useQuery({
                 </template>
                 <UIMenu>
                   <UIMenuItem
-                    v-if="project.visibility === Visibility.Public"
+                    v-if="recordData.visibility === Visibility.Public"
                     v-radar="{ name: 'unpublish-option', desc: 'Click to unpublish the project' }"
                     @click="handleUnpublish.fn"
                   >
@@ -558,11 +541,14 @@ const remixesRet = useQuery({
             :default-expanded-names="['description', 'instructions', 'releases']"
           >
             <UICollapseItem :title="$t({ en: 'Description', zh: '描述' })" name="description">
-              <TextView :text="project.description" :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })" />
+              <TextView
+                :text="recordData.description"
+                :placeholder="$t({ en: 'No description yet', zh: '暂无描述' })"
+              />
             </UICollapseItem>
             <UICollapseItem :title="$t({ en: 'Play instructions', zh: '操作说明' })" name="instructions">
               <TextView
-                :text="project.instructions"
+                :text="recordData.instructions"
                 :placeholder="$t({ en: 'No instructions yet', zh: '暂无操作说明' })"
               />
             </UICollapseItem>

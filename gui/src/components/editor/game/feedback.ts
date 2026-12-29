@@ -2,6 +2,7 @@ import { toValue, type WatchSource } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { capture } from '@/utils/exception'
 import { unicodeSafeSlice } from '@/utils/utils'
+import type { ProjectIdentifier } from '@/utils/project-route'
 import { fullName, type GameProject } from '@/models/game/project'
 import { useRegisterFeedbackContextCollector } from '@/components/feedback'
 import type { FeedbackContextInput } from '@/components/feedback/context'
@@ -43,16 +44,17 @@ async function collectDiagnostics(codeEditor: CodeEditor) {
 export async function collectGameEditorFeedbackContext(
   project: GameProject,
   outputs: readonly RuntimeOutput[],
-  codeEditor: CodeEditor | null
+  codeEditor: CodeEditor | null,
+  identity?: ProjectIdentifier | null
 ): Promise<FeedbackContextInput> {
   const input: FeedbackContextInput = {
     project: {
-      identifier: project.owner != null && project.name != null ? fullName(project.owner, project.name) : null,
+      identifier: identity ? fullName(identity.owner, identity.name) : null,
       displayName: project.displayName
     }
   }
   try {
-    input.files = project.exportFiles()
+    input.files = project.export().files
   } catch (e) {
     capture(e, 'failed to export project snapshot for feedback')
   }
@@ -80,7 +82,12 @@ export function useRegisterGameEditorFeedbackContextCollector(
     async collect() {
       const editor = toValue(state)
       if (editor == null) return null
-      return collectGameEditorFeedbackContext(editor.project, editor.runtime.outputSnapshot, toValue(codeEditor))
+      return collectGameEditorFeedbackContext(
+        editor.project,
+        editor.runtime.outputSnapshot,
+        toValue(codeEditor),
+        editor.cloudRecord?.data
+      )
     }
   })
 }

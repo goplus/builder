@@ -16,15 +16,15 @@ import {
 } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { parseProjectFullName, stringifyProjectFullName } from '@/apis/project'
-import type { Metadata, ProjectSerialized } from '@/models/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
+import { useCloudStorage } from '@/stores/cloud'
+import { cloudKey } from '@/models/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICard, UIDetailedLoading, UIError, UILoading, useModal } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
 import type { SessionExported } from '@/components/copilot/copilot'
-import { History } from '@/components/editor/common/history'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
 import EditorModeSwitch from '@/components/editor/common/navbar/EditorModeSwitch.vue'
 import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
@@ -32,6 +32,7 @@ import LessonPlaygroundCompletionModal from '@/components/tutorials/playground/L
 import type { PlaygroundLessonCompletion } from '@/components/tutorials/playground/program'
 import { getCourseManagementRoute, getCoursePageRoute } from '@/apps/xbuilder/router'
 import LessonProjectActivityBar from './LessonProjectActivityBar.vue'
+import { VideoDimensionsUpdater } from './video-dimensions-updater'
 import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 import LessonProjectResourceGrid from './LessonProjectResourceGrid.vue'
 import LessonProjectProgramDoc from './LessonProjectProgramDoc.vue'
@@ -41,48 +42,54 @@ import { getProjectEditorHost, type ProjectEditorHost } from './project'
 import { getViewPath, resolveView, type LessonView } from './lesson-views'
 import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
+import { LessonEditorState } from '../common/lesson/editor-state'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  cloudRecord: CloudRecordWithLocalBackup
   inEditorPath: string | string[]
 }>()
 const previewPathPrefix = 'preview'
 const router = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 const signedIn = useSignedIn()
+const cloudStorage = useCloudStorage()
 const createEditing = useCreateEditing()
-const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+const courseID = useRouteQueryParamStr('course', '')
+const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
+
+const editorStateQuery = useQueryV2({
+  queryKey: () => [props.cloudRecord.data.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new PlaygroundLessonProject()
+    const { cloudRecord } = props
+    const project = new PlaygroundLessonProject(cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
-    const editing = createEditing(project)
+    const editing = createEditing(project, cloudRecord)
     editing.disposeOnSignal(signal)
-    await editing.loadProject(props.projectData, ctx)
-    editing.startEditing()
-    // Record edits to the lesson and its embedded project in one history.
-    return { project, editing, history: new History(project) }
+    await editing.loadProject(ctx)
+    editing.init()
+    const editor = new LessonEditorState(project, editing, cloudRecord, courseQuery.data)
+    editor.addDisposer(editing.registerUpdater(new VideoDimensionsUpdater(project, editing.mutex)))
+    editor.disposeOnSignal(signal)
+    return editor
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
-useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-useInvalidateCourseLessons(() => projectQuery.data.value?.project ?? null)
-const courseID = useRouteQueryParamStr('course', '')
-const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
-const stateQueryRet = useQueryV2({
+useEditorPageNavigationGuard(() => editorStateQuery.data.value?.editing ?? null)
+useInvalidateCourseLessons(() => editorStateQuery.data.value?.cloudRecord ?? null)
+const initQuery = useQueryV2({
   queryFn: async (ctx) => {
-    const [projectState, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
-    return { ...projectState, course }
+    const [editor] = await Promise.all([composeQuery(ctx, editorStateQuery), composeQuery(ctx, courseQuery)])
+    return editor
   }
 })
-defineExpose({ initQuery: stateQueryRet })
-const state = stateQueryRet.data
+defineExpose({ initQuery })
+const state = initQuery.data
 const course = computed(() => state.value?.course)
 const route = useRoute()
 
@@ -93,7 +100,7 @@ const codeEditorQuery = useLessonCodeEditor(state)
 
 const isPreviewRoute = computed(() => router.currentPath.value[0] === previewPathPrefix)
 usePageTitle(() => {
-  const title = projectQuery.data.value?.project.metadata.displayName ?? props.projectData.metadata.displayName
+  const title = editorStateQuery.data.value?.project.displayName ?? props.cloudRecord.data.displayName
   const page = isPreviewRoute.value
     ? { en: 'Lesson preview', zh: '预览这节课' }
     : { en: 'Lesson editor', zh: '编辑这节课' }
@@ -109,7 +116,7 @@ const activeEditorState = computed(() =>
 )
 let returnPath: string[] = []
 watch(
-  () => projectQuery.data.value?.project.metadata.id,
+  () => editorStateQuery.data.value?.cloudRecord?.data.id,
   () => {
     returnPath = []
   }
@@ -129,6 +136,7 @@ function exitPreview() {
 
 // Silent while previewing: there the Copilot belongs to the learner's session and must see what a learner's would.
 useLessonEditorCopilot(
+  () => props.cloudRecord.data.id,
   () => state.value!.project,
   open,
   () => state.value != null && !isPreviewRoute.value
@@ -152,12 +160,12 @@ watch(
   { immediate: true }
 )
 
-// Preview runs the real Tutorial lifecycle on a snapshot of the author's current work, so learner-side
+// Preview runs the real Tutorial lifecycle on a copy of the author's current work, so learner-side
 // edits and lesson execution never touch the working copy. The playground drives its scoped editor path;
 // entering and leaving preview, also through browser history, drives the state below.
 const preview = shallowRef<PlaygroundLessonProject | null>(null)
 const previewProjectQueryRet = createResolvedQueryRet(preview)
-// The editor owns every snapshot it hands the playground, which runs it but does not dispose it: one taken off
+// The editor owns every copy it hands the playground, which runs it but does not dispose it: one taken off
 // the screen is disposed once the playground has unmounted, and the one on screen when the editor goes, in
 // `onUnmounted`.
 watch(preview, (_, previous) => {
@@ -168,7 +176,7 @@ const previewError = shallowRef<ActionException | null>(null)
 
 // Only the lesson being edited has a working copy; its neighbors are loaded from their saved projects.
 const workingLessonName = computed(() => {
-  const { owner, name } = state.value?.project.metadata ?? {}
+  const { owner, name } = state.value?.cloudRecord?.data ?? {}
   return owner == null || name == null ? null : stringifyProjectFullName(owner, name)
 })
 const previewLessonName = ref<string | null>(null)
@@ -188,28 +196,27 @@ async function startPreviewedLesson(lessonName: string | null, fromStart = true)
   previewLessonName.value = lessonName
   previewError.value = null
   preview.value = null
-  const snapshot = new PlaygroundLessonProject()
+  let previewProject: PlaygroundLessonProject | undefined
   try {
     const selected =
       lessonName == null || lessonName === workingLessonName.value ? null : parseProjectFullName(lessonName)
-    const serialized =
+    const cloudRecord =
+      selected == null ? current.cloudRecord : await cloudStorage.open(selected.owner, selected.project, signal)
+    const snapshot =
       selected == null
-        ? await current.project.export(signal)
-        : await cloudHelpers.load(
-            selected.owner,
-            selected.project,
-            (project) => project.owner !== signedIn.username,
-            signal
-          )
-    await snapshot.load(serialized, signal)
+        ? await current.exportProject()
+        : await cloudRecord.read({ version: cloudRecord.isOwnedByCurrentUser ? 'current' : 'publishedOrCurrent' })
+    signal.throwIfAborted()
+    previewProject = new PlaygroundLessonProject(cloudKey(cloudRecord.data.id))
+    await previewProject.load(snapshot, signal)
     signal.throwIfAborted()
     if (fromStart || inPreviewRouter.currentPath.value.length === 0) {
-      await inPreviewRouter.push(path2PathSegments(snapshot.config.inEditorPath), { replace: true })
+      await inPreviewRouter.push(path2PathSegments(previewProject.config.inEditorPath), { replace: true })
     }
     signal.throwIfAborted()
-    preview.value = snapshot
+    preview.value = previewProject
   } catch (error) {
-    snapshot.dispose()
+    previewProject?.dispose()
     if (signal.aborted) return
     capture(error, 'Failed to load lesson preview')
     previewError.value = new ActionException(error, { en: 'Failed to load lesson preview', zh: '加载预览失败' })
@@ -329,8 +336,7 @@ onUnmounted(() => {
         class="flex items-center gap-3 bg-primary-100 px-4 py-1 text-sm"
       >
         <span class="flex-1 truncate"
-          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} ·
-          {{ preview?.metadata.displayName || preview?.name }}</span
+          >{{ $t({ en: 'Lesson preview', zh: '预览这节课' }) }} · {{ preview?.displayName }}</span
         >
         <template v-if="course != null">
           <RouterLink
@@ -379,7 +385,7 @@ onUnmounted(() => {
           </UIDetailedLoading>
         </template>
         <UICard v-else-if="open.view !== 'project'" class="min-w-0 flex-[1_1_0] flex flex-col overflow-hidden">
-          <LessonProjectConfigDoc v-if="open.view === 'lesson'" :project="state.project" :history="state.history" />
+          <LessonProjectConfigDoc v-if="open.view === 'lesson'" />
           <!-- Keyed so each page starts fresh. -->
           <LessonProjectResourceGrid
             v-else-if="open.view === 'videos' || open.view === 'images'"
@@ -403,7 +409,7 @@ onUnmounted(() => {
           ref="projectEditorHost"
           :project="state.project.project"
           :router="inProjectEditorRouter"
-          :history="state.history"
+          :editing="state.editing"
           :active="!isPreviewRoute && open.view === 'project'"
         />
       </div>

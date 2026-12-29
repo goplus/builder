@@ -306,7 +306,7 @@ export class GenState extends Disposable {
 
   constructor(
     private project: GameProject,
-    signedIn?: Pick<SignedIn, 'username'>
+    signedIn?: SignedIn
   ) {
     super()
 

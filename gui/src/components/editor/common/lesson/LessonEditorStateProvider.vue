@@ -1,25 +1,16 @@
 <script lang="ts">
-import type { Course } from '@/apis/course'
-import EditorStateProvider, { useEditorState, type IEditorState } from '../EditorStateProvider.vue'
+import EditorStateProvider, { useEditorState } from '../EditorStateProvider.vue'
+import { LessonEditorState } from './editor-state'
 
-export interface ILessonEditorState extends IEditorState {
-  /** The course this lesson is opened from, or null when editing it independently. */
-  readonly course: Course | null
-}
-
-function isLessonEditorState(state: IEditorState): state is ILessonEditorState {
-  return 'course' in state
-}
-
-export function useLessonEditorState() {
+export function useLessonEditorState(): LessonEditorState {
   const state = useEditorState()
-  if (!isLessonEditorState(state)) throw new Error('Expected Lesson editor state')
+  if (!(state instanceof LessonEditorState)) throw new Error('Expected Lesson editor state')
   return state
 }
 </script>
 
 <script setup lang="ts">
-defineProps<{ state: ILessonEditorState }>()
+defineProps<{ state: LessonEditorState }>()
 </script>
 
 <template>

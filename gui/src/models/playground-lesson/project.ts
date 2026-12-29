@@ -1,10 +1,9 @@
-import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
+import { computed, reactive } from 'vue'
 import { z } from 'zod'
-import { Disposable } from '@/utils/disposable'
-import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, prefixFiles, toConfig, toText, unprefixFiles, type Files } from '../common/file'
-import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
+import { fromPortableLayout, toPortableLayout } from '../common/portable-layout'
+import { Project } from '../project'
 import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
 import { Image } from './image'
@@ -29,35 +28,8 @@ const playgroundLessonProjectConfigSchema = z.object({
 export type PlaygroundLessonProjectConfig = z.infer<typeof playgroundLessonProjectConfigSchema>
 
 /** A lesson that runs an author-written tutorial program alongside the learner’s embedded game. */
-export class PlaygroundLessonProject extends Disposable implements IProject {
+export class PlaygroundLessonProject extends Project {
   readonly type = ProjectType.PlaygroundLesson
-  readonly mutex = new Mutex()
-
-  readonly metadata: PartialMetadata = {}
-  get owner() {
-    return this.metadata.owner
-  }
-
-  get name() {
-    return this.metadata.name
-  }
-
-  get revision() {
-    return this.metadata.revision
-  }
-
-  private checkType(type: PartialMetadata['type']) {
-    if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
-  }
-
-  setMetadata(metadata: PartialMetadata) {
-    this.checkType(metadata.type)
-    Object.assign(this.metadata, metadata)
-    const { id } = this.metadata
-    // The project ID and the legacy course ID belong to different namespaces.
-    this.project.setKey(id ? `playground-lesson:${id}` : null)
-  }
-
   /** XGo source for the author-written program that drives the lesson. */
   lessonCode = ''
   setLessonCode(code: string) {
@@ -65,7 +37,7 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
   }
 
   /** The embedded SPX game that the learner edits and runs. */
-  project = new GameProject(undefined, undefined, this.mutex)
+  readonly project = new GameProject(this.key == null ? null : `${this.key}/game`)
 
   /** Lesson settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundLessonProjectConfig = {
@@ -116,12 +88,15 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     this.images.splice(0).forEach((image) => image.setProject(null))
   }
 
-  private files: ComputedRef<Files>
-
-  constructor() {
-    super()
+  constructor(key: string | null = null) {
+    super(key)
     const lesson = reactive(this) as this
-    this.files = computed(() => lesson.exportFilesWithoutMemo())
+    const lessonFiles = computed(() => lesson.exportLessonFiles())
+    const gameFiles = computed(() => toPortableLayout(lesson.project.export()))
+    this.exportFiles = () => ({
+      ...lessonFiles.value,
+      ...prefixFiles(gameFiles.value, lesson.config.project.root)
+    })
     this.addDisposer(() => {
       lesson.project.dispose()
       lesson.clearMedia()
@@ -129,13 +104,9 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     return lesson
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    this.checkType(metadata.type)
-    await this.loadFiles(files, signal)
-    this.setMetadata(metadata)
-  }
+  protected readonly exportFiles: () => Files
 
-  async loadFiles(files: Files, signal?: AbortSignal) {
+  protected async loadFiles(files: Files, signal?: AbortSignal) {
     signal?.throwIfAborted()
     const index = files[configFilePath]
     if (index == null) throw new Error(`file ${configFilePath} not found`)
@@ -163,7 +134,9 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     // does not recreate its editor state.
     // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
     // practice project out of sync with the rest of the lesson.
-    await this.project.loadFiles(unprefixFiles(files, config.project.root))
+    const gameFiles = unprefixFiles(files, config.project.root)
+    const game = await fromPortableLayout(gameFiles, ProjectType.Game)
+    await this.project.load(game, signal)
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
     this.config = config
@@ -179,26 +152,13 @@ export class PlaygroundLessonProject extends Disposable implements IProject {
     }
   }
 
-  private exportFilesWithoutMemo(): Files {
+  private exportLessonFiles(): Files {
     const files: Files = {
       [configFilePath]: fromConfig(configFilePath, this.config),
-      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode),
-      ...prefixFiles(this.project.exportFiles(), this.config.project.root)
+      [mainLessonFilePath]: fromText(mainLessonFilePath, this.lessonCode)
     }
     for (const video of this.videos) Object.assign(files, video.export())
     for (const image of this.images) Object.assign(files, image.export())
     return files
-  }
-
-  exportFiles(): Files {
-    return toValue(this.files)
-  }
-
-  export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(async () => {
-      await Promise.all(this.videos.map((video) => video.ensureDimensions(signal)))
-      signal?.throwIfAborted()
-      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
-    })
   }
 }

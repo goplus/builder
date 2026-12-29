@@ -15,6 +15,7 @@ import {
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
+import { toPortableLayout } from '@/models/common/portable-layout'
 import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
@@ -114,14 +115,14 @@ async function buildStarterContent(kind: CourseKind) {
     const project = new GuidedLessonProject()
     try {
       project.setEntrypoint('/')
-      return (await saveFiles(project.exportFiles())).fileCollection
+      return (await saveFiles(project.export().files)).fileCollection
     } finally {
       project.dispose()
     }
   }
-  const project = await createDefaultProject('', '', [])
+  const project = await createDefaultProject([])
   try {
-    const { fileCollection } = await saveFiles(createStarterLessonFiles(project.exportFiles()))
+    const { fileCollection } = await saveFiles(createStarterLessonFiles(toPortableLayout(project.export())))
     return fileCollection
   } finally {
     project.dispose()

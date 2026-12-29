@@ -40,8 +40,8 @@ function makeFiles(): Files {
 
 async function loadProject() {
   const project = new PlaygroundLessonProject()
-  await project.loadFiles(makeFiles())
-  project.setMetadata({ id: '2337', displayName: 'Move Lita to Mushroom' })
+  await project.load({ metadata: project.export().metadata, files: makeFiles() })
+  project.setDisplayName('Move Lita to Mushroom')
   return project
 }
 
@@ -64,7 +64,14 @@ function runInScope(
   isPreviewing: WatchSource<boolean> = () => false
 ) {
   const scope = effectScope()
-  scope.run(() => useLessonEditorCopilot(shallowRef(project), open, () => !toValue(isPreviewing)))
+  scope.run(() =>
+    useLessonEditorCopilot(
+      () => '2337',
+      shallowRef(project),
+      open,
+      () => !toValue(isPreviewing)
+    )
+  )
   return scope
 }
 

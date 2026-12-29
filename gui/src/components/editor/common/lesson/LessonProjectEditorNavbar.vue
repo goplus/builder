@@ -1,64 +1,6 @@
-<script lang="ts">
-import { nextTick } from 'vue'
-import { ActionException } from '@/utils/exception'
-import { Visibility } from '@/apis/project'
-import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import { createProjectRelease } from '@/apis/project-release'
-import { generateReleaseName, type IProject } from '@/models/project'
-import { updateProjectMetadata } from '@/components/project/common/write'
-import { EditingMode, type Editing } from '@/components/editor/common/editing'
-
-export async function publishLesson(project: IProject, editing: Editing, description: string) {
-  const signal = editing.getSignal()
-  // Let the autosave watcher schedule any pending edits before flushing the draft.
-  await nextTick()
-  await editing.flushSaving()
-  await editing.writeToCloud(async () => {
-    const { owner, name, visibility } = project.metadata
-    if (owner == null || name == null) throw new Error('Expected a saved lesson project')
-    const wasPrivate = visibility === Visibility.Private
-    const revision = project.revision
-    if (revision == null) throw new Error('Expected a saved lesson revision')
-    let publishedRevision = revision
-    if (wasPrivate) {
-      const updated = await updateProjectMetadata(project, { visibility: Visibility.Public })
-      editing.applyWriteMetadata(updated)
-      publishedRevision = updated.revision
-    }
-    try {
-      const release = await createProjectRelease(
-        owner,
-        name,
-        { name: generateReleaseName(), description, expectedProjectRevision: publishedRevision },
-        signal
-      )
-      signal.throwIfAborted()
-      editing.applyWriteMetadata({
-        revision: release.projectRevision,
-        releaseCount: (project.metadata.releaseCount ?? 0) + 1
-      })
-    } catch (error) {
-      if (!wasPrivate || (error instanceof ApiException && error.code === ApiExceptionCode.errorProjectStateMismatch)) {
-        throw error
-      }
-      throw new ActionException(error, {
-        en: 'the lesson is public, but we couldn’t confirm whether this version was published',
-        zh: '这节课已公开，但无法确认本次发布是否成功'
-      })
-    }
-  })
-}
-
-export async function updateLessonThumbnail(project: IProject, editing: Editing, thumbnail: string) {
-  await editing.writeToCloud(async () => {
-    if (thumbnail === (project.metadata.thumbnail?.meta.universalUrl ?? '')) return
-    editing.applyWriteMetadata(await updateProjectMetadata(project, { thumbnail }))
-  })
-}
-</script>
-
 <script setup lang="ts">
 import { computed, useId, useTemplateRef } from 'vue'
+import { Visibility } from '@/apis/project'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
 import { useSignedIn } from '@/stores/user'
@@ -77,7 +19,7 @@ import { useLessonEditorState } from './LessonEditorStateProvider.vue'
 import LessonProjectThumbnailModal from './LessonProjectThumbnailModal.vue'
 import LessonProjectPublishModal from './LessonProjectPublishModal.vue'
 
-const { project, editing, course } = useLessonEditorState()
+const editor = useLessonEditorState()
 const lessonListID = useId()
 const lessonListTrigger = useTemplateRef<HTMLButtonElement>('lessonListTrigger')
 const { isOnline } = useNetwork()
@@ -85,35 +27,20 @@ const signedIn = useSignedIn()
 const openThumbnailModal = useModal(LessonProjectThumbnailModal)
 const openPublishModal = useModal(LessonProjectPublishModal)
 
-const changeCover = useMessageHandle(() =>
-  openThumbnailModal({
-    thumbnail: project.metadata.thumbnail ?? null,
-    save: (thumbnail) => updateLessonThumbnail(project, editing, thumbnail)
-  })
-)
+const changeCover = useMessageHandle(() => openThumbnailModal({}))
 
 const publish = useMessageHandle(
-  () =>
-    openPublishModal({
-      project,
-      publish: (description) => publishLesson(project, editing, description)
-    }),
+  () => openPublishModal({}),
   { en: 'Failed to publish lesson', zh: '发布这节课失败' },
   { en: 'Lesson published', zh: '这节课已发布' }
 )
-const unpublishProjectItem = useTemplateRef<InstanceType<typeof NavbarUnpublishProjectItem>>('unpublishProjectItem')
-const makingPrivate = computed(() => unpublishProjectItem.value?.isLoading ?? false)
-const canSave = computed(() => editing.mode === EditingMode.AutoSave)
-const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value || makingPrivate.value)
+const isOwner = computed(() => editor.cloudRecord.isOwnedByCurrentUser)
 </script>
 
 <template>
   <NavbarWrapper>
     <template #left>
-      <UIDropdownWithTooltip
-        v-if="course != null && project.owner != null && project.name != null"
-        placement="bottom-start"
-      >
+      <UIDropdownWithTooltip v-if="editor.course != null" placement="bottom-start">
         <template #trigger="{ dropdownVisible }">
           <button
             ref="lessonListTrigger"
@@ -135,10 +62,10 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
           <TutorialControlPanel
             :id="lessonListID"
             :editing-lesson="{
-              owner: project.owner,
-              name: project.name,
-              courseID: course.id,
-              canManageCourse: canSave
+              owner: editor.cloudRecord.data.owner,
+              name: editor.cloudRecord.data.name,
+              courseID: editor.course.id,
+              canManageCourse: isOwner
             }"
             @keydown.esc="lessonListTrigger?.focus()"
           />
@@ -148,18 +75,17 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
       <NavbarDropdown :trigger-radar="{ name: 'project-menu', desc: 'Open lesson project options' }">
         <template #trigger><UIIcon class="h-5 w-5" type="file" /></template>
         <UIMenu>
-          <UIMenuGroup :disabled="infoDisabled">
+          <UIMenuGroup>
             <NavbarImportProjectItem />
           </UIMenuGroup>
           <UIMenuGroup>
             <NavbarExportProjectItem
               v-radar="{ name: 'export-project-button', desc: 'Download the current project as an XBP file' }"
-              :project="project"
             />
           </UIMenuGroup>
-          <UIMenuGroup :disabled="infoDisabled">
+          <UIMenuGroup :disabled="!isOnline">
             <UIMenuItem
-              v-if="canSave"
+              v-if="isOwner"
               v-radar="{ name: 'change-cover-button', desc: 'Change the project cover' }"
               @click="changeCover.fn"
             >
@@ -167,12 +93,10 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
               {{ $t({ en: 'Change cover', zh: '更换封面' }) }}
             </UIMenuItem>
             <NavbarUnpublishProjectItem
-              v-if="canSave && project.metadata.visibility === Visibility.Public"
-              ref="unpublishProjectItem"
-              :project="project"
-              :editing="editing"
+              v-if="isOwner && editor.cloudRecord.data.visibility === Visibility.Public"
+              :cloud-record="editor.cloudRecord"
             />
-            <NavbarOpenProjectDetailsItem :project="project" />
+            <NavbarOpenProjectDetailsItem :cloud-record="editor.cloudRecord" />
           </UIMenuGroup>
         </UIMenu>
       </NavbarDropdown>
@@ -180,19 +104,19 @@ const infoDisabled = computed(() => !isOnline.value || publish.isLoading.value |
     </template>
     <template #center>
       <div class="flex items-center justify-center gap-2">
-        <EditorProjectDisplayName :project="project" :project-editing="canSave && !infoDisabled ? editing : null" />
+        <EditorProjectDisplayName />
         <EditorAutoSaveStateIcon />
       </div>
     </template>
     <template #right>
       <slot name="actions" />
       <UIButton
-        v-if="canSave"
+        v-if="isOwner"
         v-radar="{ name: 'publish-button', desc: 'Publish a release of this lesson' }"
         class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
         icon="publish"
-        :disabled="makingPrivate"
+        :disabled="!isOnline"
         :loading="publish.isLoading.value"
         @click="publish.fn"
       >

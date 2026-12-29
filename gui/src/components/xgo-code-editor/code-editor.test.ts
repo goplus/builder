@@ -1,9 +1,10 @@
 import * as monaco from 'monaco-editor'
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { describe, expect, it, onTestFinished } from 'vitest'
-import Mutex from '@/utils/mutex'
 import { parseGoxMod } from '@/utils/xgo/gox-mod'
-import { fromText, type Files } from '@/models/common/file'
+import { fromText } from '@/models/common/file'
+import { GameProject } from '@/models/game/project'
+import Mutex from '@/utils/mutex'
 import { History } from '@/components/editor/common/history'
 import type { ICodeOwner } from './text-document'
 import type { CodeAction } from './code-action'
@@ -22,7 +23,10 @@ function makeEditor(presetPackages?: CodeEditorParams['presetPackages']) {
 function makeCodeActionEditor() {
   const source = 'var score int\nvar speed int\n'
   const merged = 'var (\n\tscore int\n\tspeed int\n)\n'
-  const code = ref(source)
+  const game = new GameProject()
+  onTestFinished(() => game.dispose())
+  game.stage.setCode(source)
+  const code = computed({ get: () => game.stage.code, set: (value: string) => game.stage.setCode(value) })
   let exists = true
   const files = computed(() => ({ 'main.spx': fromText('main.spx', code.value) }))
   const owner: ICodeOwner = {
@@ -38,13 +42,10 @@ function makeCodeActionEditor() {
     classFramework: parseGoxMod('project main.spx Game github.com/goplus/spx/v4').projects[0],
     getCodeFiles: () => ['main.spx'],
     getCodeOwner: (path: string) => (exists && path === 'main.spx' ? owner : null),
-    exportFiles: () => files.value,
-    mutex: new Mutex(),
-    loadFiles: async (snapshot: Files) => {
-      code.value = new TextDecoder().decode(await snapshot['main.spx']!.arrayBuffer())
-    }
+    exportFiles: () => files.value
   }
-  const history = new History(project)
+  const mutex = new Mutex()
+  const history = new History(game, mutex)
   const editor = new CodeEditor({
     project,
     history,
@@ -67,6 +68,7 @@ function makeCodeActionEditor() {
   const document = editor.getTextDocument(action.textDocument)!
   return {
     editor,
+    mutex,
     history,
     document,
     action,
@@ -113,11 +115,14 @@ describe('CodeEditor code actions', () => {
   })
 
   it('rechecks source after waiting for another project operation', async () => {
-    const { editor, history, project, action, code } = makeCodeActionEditor()
-    const unlock = await project.mutex.lock()
+    const { editor, history, mutex, action, code } = makeCodeActionEditor()
+    let resolve!: () => void
+    const promise = new Promise<void>((done) => (resolve = done))
+    const pending = mutex.runExclusive(() => promise)
     const applying = editor.applyCodeAction(action)
     code.value = 'println 1\n'
-    unlock()
+    resolve()
+    await pending
     await expect(applying).rejects.toThrow('The code has changed')
     expect(code.value).toBe('println 1\n')
     expect(history.getUndoAction()).toBeNull()

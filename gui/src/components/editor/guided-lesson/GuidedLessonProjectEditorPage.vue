@@ -6,55 +6,59 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
+import { cloudKey } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { useCourse } from '@/stores/course'
 import { UIButton, UICard, UITextInput } from '@/components/ui'
 import { useTutorial } from '@/components/tutorials/tutorial'
 import LessonEditorPageLayout from '../common/lesson/LessonEditorPageLayout.vue'
 import LessonProjectEditorNavbar from '../common/lesson/LessonProjectEditorNavbar.vue'
+import { LessonEditorState } from '../common/lesson/editor-state'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useCreateEditing } from '../common/editing'
-import { History } from '../common/history'
 import { useInvalidateCourseLessons } from '../common/lesson/lesson-editing'
 
 defineOptions({ inheritAttrs: false })
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  cloudRecord: CloudRecordWithLocalBackup
   inEditorPath: string | string[]
 }>()
 const createEditing = useCreateEditing()
-const projectQuery = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+const courseID = useRouteQueryParamStr('course', '')
+const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
+const editorStateQuery = useQueryV2({
+  queryKey: () => [props.cloudRecord.data.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new GuidedLessonProject()
+    const { cloudRecord } = props
+    const project = new GuidedLessonProject(cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
-    const editing = createEditing(project)
+    const editing = createEditing(project, cloudRecord)
     editing.disposeOnSignal(signal)
-    await editing.loadProject(props.projectData, ctx)
-    editing.startEditing()
-    return { project, editing, history: new History(project) }
+    await editing.loadProject(ctx)
+    editing.init()
+    const editor = new LessonEditorState(project, editing, cloudRecord, courseQuery.data)
+    editor.disposeOnSignal(signal)
+    return editor
   },
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
-useEditorPageNavigationGuard(() => projectQuery.data.value?.editing ?? null)
-const courseID = useRouteQueryParamStr('course', '')
-const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
-const stateQueryRet = useQueryV2({
+useEditorPageNavigationGuard(() => editorStateQuery.data.value?.editing ?? null)
+const initQuery = useQueryV2({
   queryFn: async (ctx) => {
-    const [projectState, course] = await Promise.all([composeQuery(ctx, projectQuery), composeQuery(ctx, courseQuery)])
-    return { ...projectState, course }
+    const [editor] = await Promise.all([composeQuery(ctx, editorStateQuery), composeQuery(ctx, courseQuery)])
+    return editor
   }
 })
-const state = stateQueryRet.data
+const state = initQuery.data
 const course = computed(() => state.value?.course)
-defineExpose({ initQuery: stateQueryRet })
+defineExpose({ initQuery })
 
 const tutorial = useTutorial()
 const lesson = computed(() => {
-  const { owner, name } = state.value?.project.metadata ?? {}
+  const { owner, name } = state.value?.cloudRecord?.data ?? {}
   if (course.value?.kind !== 'guided' || owner == null || name == null) return null
   if (!course.value.lessons.includes(stringifyProjectFullName(owner, name))) return null
   return { owner, name, courseID: course.value.id }
@@ -66,10 +70,10 @@ const { fn: learn, isLoading: isStartingLesson } = useMessageHandle(
   { en: 'Failed to preview lesson', zh: '无法预览这节课' }
 )
 
-const project = computed(() => projectQuery.data.value?.project ?? null)
-useInvalidateCourseLessons(project)
+const project = computed(() => editorStateQuery.data.value?.project ?? null)
+useInvalidateCourseLessons(() => editorStateQuery.data.value?.cloudRecord ?? null)
 usePageTitle(() => {
-  const title = project.value?.metadata.displayName ?? props.projectData.metadata.displayName
+  const title = project.value?.displayName ?? props.cloudRecord.data.displayName
   return [
     { en: title, zh: title },
     { en: 'Lesson editor', zh: '编辑这节课' }

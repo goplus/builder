@@ -48,7 +48,7 @@ vi.mock('@/utils/xgoexec', async (importOriginal) => {
 
 function makeProject() {
   const project = new PlaygroundLessonProject()
-  project.setMetadata({ displayName: 'Build a game' })
+  project.setDisplayName('Build a game')
   project.config = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '/sprites/Bird/code',
@@ -99,7 +99,7 @@ afterEach(() => {
 
 function makeHarness() {
   const project = makeProject()
-  const editorRuntime = new Runtime(project.project)
+  const editorRuntime = new Runtime()
   const editing = shallowReactive({ dirty: false, resetDirty: vi.fn() })
   editing.resetDirty.mockImplementation(() => (editing.dirty = false))
   const editorState = {

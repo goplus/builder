@@ -14,7 +14,7 @@ describe('createStarterLessonFiles', () => {
     const files = createStarterLessonFiles(projectFiles())
 
     const project = new PlaygroundLessonProject()
-    await project.loadFiles(files)
+    await project.load({ metadata: project.export().metadata, files })
 
     expect(project.config).toEqual({
       project: { type: 'spx', root: 'project' },
@@ -22,7 +22,7 @@ describe('createStarterLessonFiles', () => {
       copilotContext: ''
     })
     // Everything a new lesson carries is part of the model, so saving it keeps all of it.
-    expect(Object.keys(project.exportFiles())).toEqual(expect.arrayContaining(Object.keys(files)))
+    expect(Object.keys(project.export().files)).toEqual(expect.arrayContaining(Object.keys(files)))
     expect(project.videos).toEqual([])
   })
 
