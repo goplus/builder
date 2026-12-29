@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from '@/components/project/game/runner/spx-log'
-import { Runtime, type RunningState } from '../runtime'
+import { Runtime, type RunningState } from '../editor-state/runtime'
 import EditorPreview from './EditorPreview.vue'
 
 const { useGameEditorState } = vi.hoisted(() => ({ useGameEditorState: vi.fn() }))

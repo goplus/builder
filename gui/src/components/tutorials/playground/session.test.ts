@@ -10,7 +10,7 @@ import { Sprite } from '@/models/game/sprite'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
-import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { Runtime, RuntimeOutputKind } from '@/components/editor/game/editor-state/runtime'
 import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { Copilot } from '@/components/copilot/copilot'
 

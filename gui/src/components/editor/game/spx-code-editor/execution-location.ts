@@ -1,5 +1,5 @@
 import Emitter from '@/utils/emitter'
-import type { Runtime } from '@/components/editor/game/runtime'
+import type { Runtime } from '@/components/editor/game/editor-state/runtime'
 import type { ExecutionLocation, IExecutionLocationProvider } from '@/components/xgo-code-editor'
 
 export class SpxExecutionLocationProvider

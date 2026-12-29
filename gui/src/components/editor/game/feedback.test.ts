@@ -4,7 +4,7 @@ import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { DiagnosticSeverity, type CodeEditor } from '@/components/xgo-code-editor'
 import { collectGameEditorFeedbackContext } from './feedback'
-import { RuntimeOutputKind, type RuntimeOutput } from './runtime'
+import { RuntimeOutputKind, type RuntimeOutput } from './editor-state/runtime'
 
 function makeProject({ saved = true } = {}) {
   const project = saved ? new GameProject('alice', 'space') : new GameProject()

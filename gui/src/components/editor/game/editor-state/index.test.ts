@@ -18,9 +18,9 @@ import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
-import { EditMode, GameEditorState, type Selected } from './editor-state'
+import * as editing from '../../common/editing'
+import { History } from '../../common/history'
+import { EditMode, GameEditorState, type Selected } from './index'
 
 function makeCloudHelpers(): editing.CloudHelpers {
   return {

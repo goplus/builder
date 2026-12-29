@@ -4,7 +4,7 @@ import { computed, ref } from 'vue'
 import { useBottomSticky } from '@/utils/dom'
 import { useI18n } from '@/utils/i18n'
 import { UICard, UICardHeader, UIEmpty } from '@/components/ui'
-import type { RuntimeOutput } from '@/components/editor/game/runtime'
+import type { RuntimeOutput } from '@/components/editor/game/editor-state/runtime'
 import { useGameEditorState } from '../GameEditorStateProvider.vue'
 import { CodeLink, textDocumentId2CodeFileName } from '../spx-code-editor'
 

@@ -7,7 +7,7 @@ import { useRegisterFeedbackContextCollector } from '@/components/feedback'
 import type { FeedbackContextInput } from '@/components/feedback/context'
 import { getCodeFilePath, type CodeEditor } from '@/components/xgo-code-editor'
 import type { GameEditorState } from './editor-state'
-import type { RuntimeOutput } from './runtime'
+import type { RuntimeOutput } from './editor-state/runtime'
 
 const diagnosticsTimeout = 3_000 // ms
 const maxDiagnostics = 50
