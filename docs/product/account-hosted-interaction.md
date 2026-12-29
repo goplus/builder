@@ -22,13 +22,14 @@ user can first prove control of it through WeChat and then confirm linking the G
 
 Goals include:
 
+- Ask users signing in with a bound third-party identity to confirm which XBuilder account to use
 - Let users signing in with an unbound third-party identity choose whether to create an account or link the identity to
   an existing account
 - Have users confirm their username and initial profile before account creation
 - Require users to prove control of an existing account and confirm the link before binding an identity to that account
-- Ask users to confirm a switch when they sign in with a third-party identity bound to a different account
 - Let users view and manage linked third-party accounts in Account Web
-- Let users decide whether to authorize the integrating app after completing an account operation
+- Keep account operations separate from user authorization and ask for consent only when effective permissions are
+  insufficient
 - Prevent page refreshes, back navigation, and retries from repeating committed operations
 
 Non-goals include:
@@ -65,7 +66,7 @@ Interactions use the following account resources:
 | `user_identity` | A binding between an XBuilder account and a third-party identity |
 | `user_identity_source` | The app-specific identifier, display data, and verification time obtained when verifying an identity through a particular third-party app |
 | `user_session` | The user's sign-in session in Account Web, referred to as the Account session |
-| `app_grant` | Permissions a user grants to an app, recorded per user and app |
+| `app_grant` | A user grant for an account and an app, including its scope and revocation status |
 
 Identity bindings, sessions, user OAuth tokens, and user-owned product resources reference `user.id`, not the mutable
 username. Third-party usernames, display names, avatars, and email addresses do not participate in identity matching.
@@ -80,8 +81,8 @@ app.
 | Party | Responsibility |
 | - | - |
 | Integrating app | Initiate OAuth authorization, validate the callback, exchange the authorization code for tokens, and manage its own sign-in state and application pages |
-| Account Web | Display the requesting app, accounts, and available actions, collect input, and guide users through authentication and confirmation |
-| Account backend | Verify passwords or third-party authentication results, resolve identity ownership, manage interaction progress and sessions, perform account operations, and issue authorization codes and tokens based on the request and the user's decision |
+| Account Web | Show the account, identity, and authorization details needed for the current step, collect input, and guide users through authentication and confirmation |
+| Account backend | Verify passwords or third-party authentication results, resolve identity ownership, manage interaction progress and sessions, perform account operations, and issue authorization codes and tokens based on the request and the effective permissions |
 | Third-party identity provider | Authenticate the user's third-party identity and return the result to Account |
 
 Integrating apps do not collect passwords or third-party credentials used to sign in to XBuilder accounts. They never
@@ -92,13 +93,9 @@ The source and purpose of an interaction are fixed at creation:
 
 | Source | Purpose | Return destination |
 | - | - | - |
-| An integrating app initiates OAuth authorization | Choose or sign in to an account and decide whether to authorize the app | The app's redirect URI validated for this request |
+| An integrating app initiates OAuth authorization | Choose an account or sign in and, if prompted, decide whether to authorize the app | The app's redirect URI validated for this request |
 | A user signs in directly through Account Web | View the account profile and linked third-party accounts | Account Web home page |
 | A signed-in user starts an operation on the account page | Link a third-party account to the current XBuilder account or unlink one | The list of linked accounts in Account Web |
-
-When an integrating app requests OAuth authorization, the user must confirm in Account Web which account to use with the
-app. Even when the user is signed in and an existing grant covers the request, Account does not issue an authorization
-code without this confirmation.
 
 Signing in directly through Account Web and managing linked accounts are local operations. No integrating app or OAuth
 client is involved, and Account issues no authorization code. The browser cannot specify a return destination.
@@ -109,15 +106,24 @@ request that an identity be linked.
 
 ## Sign-in and account selection
 
-Account Web shows the sign-in methods available in the current browser. When an integrating app initiates sign-in, the
-sign-in page also shows the app's registered name. A signed-in user can continue with the current account or choose
-another sign-in method. Starting authentication does not end the current session.
+When users visit Account Web directly or sign in from XBuilder, the page uses XBuilder branding. For other integrating
+apps, the page highlights the app's icon and name and retains the "XBuilder Account" label. For example, users coming
+from XAtom see the heading "Sign in to XAtom".
+
+The OAuth request's `ui_locales` and the language the user selects on the sign-in page affect only the interface.
+Neither changes the account's `preferredLanguage`.
+
+For signed-out users, Account Web shows the sign-in methods available in the current browser. For signed-in users, it
+first shows the current account's avatar, display name, and username. They can choose "Continue" or select "Use another
+account" to open the list of sign-in methods.
+
+Choosing another sign-in method or starting authentication does not end the current session. Even if the effective
+permissions cover the request, Account never issues an authorization code based on an existing session alone.
 
 | User choice or authentication result | Next action |
 | - | - |
 | The user chooses the current account | Continue with the current session |
-| The third-party identity is bound to an account, and the user is either signed out or signed in to that account | Sign in to the account that owns the identity |
-| The third-party identity belongs to a different account | Show both accounts and ask the user to confirm the switch |
+| The third-party identity is bound to an account | Ask the user to confirm sign-in to that account |
 | The third-party identity is unbound | Let the user create an account, link the identity to an existing account, or cancel |
 | The user authenticates successfully with a username and an admin-managed password | Use the account identified by the username without another account selection |
 
@@ -125,19 +131,19 @@ The backend verifies admin-managed passwords directly without creating a third-p
 it signs the user in or issues proof of account control according to the current step. On failure, the original session
 and pending identity remain unchanged.
 
-The OAuth request's `ui_locales` and the language the user selects on the sign-in page affect only the interface.
-Neither changes the account's `preferredLanguage`.
+### Bound identities
 
-### Bound identity conflicts with the current account
+When choosing a sign-in method, users may not know which XBuilder account they will sign in to. The identity provider
+may reuse their session on its platform without asking them to choose a third-party account.
 
-If the user is signed in to account A and the newly authenticated third-party identity is bound to account B, Account
-Web shows the username, display name, and avatar of both accounts. It identifies the provider that authenticated the
-third-party identity and explains that switching ends the Account session for A in this browser. The user can switch to
-B, return to the sign-in page, or cancel the interaction.
+The Account Web confirmation page uses "Sign in with this account?" as its heading. It shows the target XBuilder
+account's avatar, display name, and username, not the previous account. When users authenticate directly in the current
+browser, the page omits the third-party identity. Whether the user is signed out, signed in to that account, or signed
+in to a different account, sign-in takes effect only when they choose "Confirm sign-in". They do not need to
+authenticate again.
 
-Switching to B requires no further authentication. Returning to the sign-in page discards the authentication result and
-keeps the session for A. The user can then continue with A or choose another sign-in method. Neither switching nor going
-back changes the identity binding.
+"Choose another sign-in method" discards the authentication result and returns to the list of sign-in methods. "Cancel
+sign-in" ends the interaction. Neither action changes the existing sign-in state or identity bindings.
 
 ### Unbound identities
 
@@ -151,7 +157,8 @@ target or authenticate to determine the target. If the operation will switch acc
 the user will sign in to before asking for confirmation.
 
 Before the user confirms account creation or linking, the backend does not create an account, identity binding, or
-source record. It does not create or replace a session or use a candidate account for OAuth authorization.
+source record. It does not create or replace a session or use a candidate account for OAuth authorization. Successful
+creation or linking signs the user in to that account without a separate sign-in confirmation.
 
 ## Account creation and initial profile
 
@@ -331,8 +338,9 @@ try another existing sign-in method. If the target account has no usable sign-in
 administrator.
 
 Authentication errors do not reveal whether the username is unknown, no password is set, the password is incorrect, or
-the third-party identity is unbound. Account Web can display necessary information about the current account. It can
-display details of another account only after the user proves control of it through authentication in this interaction.
+the third-party identity is unbound. Account Web can display necessary information about the current account. When
+verifying another account through a third-party identity or password, Account Web can display its details only after the
+user proves control of that account in this interaction.
 
 ### Proof scope and invalidation
 
@@ -354,15 +362,12 @@ account again before confirming the operation.
 When a user signs in directly through Account Web or manages linked accounts, the interaction ends when the account
 operation completes.
 
-When an integrating app requests OAuth authorization, the user can make two decisions in one interaction: which account
-to sign in to and whether to let the app access the requested resources on their behalf. Confirming an account operation
-does not imply consent to grant new permissions.
+When an integrating app requests OAuth authorization, the user first chooses an account or signs in. When the user
+confirms sign-in, creates an account, proves account control, or confirms a link, Account Web shows only the account and
+third-party identity details needed for that operation.
 
-During account creation, verification of account control, or link confirmation, Account Web shows the account or
-third-party identity involved in the operation without repeating the integrating app's name.
-
-By the time sign-in succeeds, the backend has committed the account and session changes, even if the user has not yet
-decided whether to authorize the app. An OAuth interaction completes successfully only when the backend issues an
+Account and session changes take effect as soon as sign-in succeeds. Confirming an account operation does not grant the
+integrating app new permissions. An OAuth interaction completes successfully only when the backend issues an
 authorization code.
 
 ### Account session
@@ -372,10 +377,10 @@ sessions or sign-in state already established by integrating apps.
 
 | Operation | Session handling |
 | - | - |
-| Continue with the current account or sign in with an identity bound to it | Keep the original session |
-| While signed out, sign in with a bound identity, create an account, or link an identity to an existing account | Create a session for the account used to sign in |
+| Choose "Continue" on the sign-in page or confirm sign-in to the current account after third-party authentication | Keep the original session |
+| While signed out, confirm sign-in, create an account, or link an identity to an existing account | Create a session for the account used to sign in |
+| Switch from account A to B after sign-in confirmation, account creation, or linking | Revoke A's session in the current browser and create a session for B |
 | Sign in with an admin-managed password | Create a new session and revoke any existing session in the current browser |
-| Switch from account A to B after account selection, account creation, or linking | Revoke A's session in the current browser and create a session for B |
 | Link a new third-party identity to the current account | Rotate the current session |
 | Attempt to link an identity already bound to the current account or unlink a third-party account | Keep the original session |
 
@@ -386,22 +391,41 @@ time. Any proof of account control used for the operation becomes invalid.
 The backend sends new session credentials to the browser in a cookie only after the operation succeeds. If the operation
 fails, it leaves the original session unchanged and creates no new session.
 
+### Effective permissions
+
+[Delegated user access](account-app-integration.md#delegated-user-access) applies to an app, not an individual OAuth
+client. For each app, administrators can preauthorize any scopes that Account supports for delegated user access. No
+permissions are preauthorized by default. Preauthorization does not affect app-only access.
+
+Account determines the app's effective permissions for the selected account from the user grant and the app's
+preauthorized scopes:
+
+| User grant | Effective permissions |
+| - | - |
+| No grant | Only the app's preauthorized permissions |
+| Active | The union of the user's grant and the app's preauthorized permissions |
+| Revoked | None. The user must approve the request even if preauthorization covers it |
+
+Changing preauthorization does not change the scope of a user grant. When an administrator narrows preauthorization,
+Account immediately invalidates outstanding authorization codes and user tokens whose scopes exceed the app's effective
+permissions for that account. Restoring preauthorization does not reactivate those codes or tokens.
+
 ### Authorization confirmation
 
-The user authorizes the app, not an individual OAuth client. Once the account is known, the backend checks the
-[scope of the user's active grant for the app](account-app-integration.md#delegated-user-access) to determine whether
-the user needs to approve the requested permissions.
+Once users choose "Continue" on the sign-in page or sign in, they cannot switch accounts in this interaction.
 
-When asking the user to confirm access, Account Web identifies the account and the requesting app. It lists all
-requested permissions only when the user needs to decide whether to authorize the app.
+If the effective permissions cover the request, Account Web
+[requests an authorization code](#authorization-code-issuance) without expanding the user's grant. When Account issues a
+code based solely on preauthorization and no grant exists, it creates a revocable grant with an empty scope.
 
-| Authorization status | User action |
-| - | - |
-| First authorization, revoked grant, or additional permissions requested | Review the account, requesting app, and all requested permissions and explicitly approve or deny the request |
-| An existing grant covers the request | Choosing to continue with the current account is sufficient. After signing in, switching accounts, creating an account, or linking an identity, confirm access separately. Neither path requires approving the same permissions again |
+If the effective permissions do not cover the request, the consent page shows the selected account, the app's display
+name, and all requested permissions, with separate buttons for "Allow access" and "Deny access". Once the user reaches
+this page, Account Web waits for their decision even if the effective permissions later cover the request:
 
-Neither approving nor denying the request withdraws existing permissions. If the original grant was revoked,
-reauthorization grants only the permissions approved for the current request and does not restore revoked tokens.
+- Allow access: Account adds all requested permissions to the user's grant, including any already covered by
+  preauthorization. If the grant was revoked, Account records only the newly approved permissions without restoring
+  revoked tokens
+- Deny access: Account issues no authorization code and leaves existing grants intact
 
 Completed account operations remain in effect even if the user denies or cancels authorization, the interaction expires,
 or the callback is lost.
@@ -439,22 +463,31 @@ progresses.
 
 The backend determines the next step from the interaction's purpose and the results it has verified or committed. The
 browser can submit only actions currently allowed by the backend and their inputs. It cannot specify the next step,
-target account ID, third-party identity ownership, or authorization result.
+third-party identity ownership, or authorization result. It cannot change the target account when confirming sign-in or
+linking.
 
-Users can cancel an unfinished interaction. When users refresh the page or navigate back or forward in the browser,
-Account Web reads the latest state without resubmitting previous actions. Reading progress does not change interaction
-state.
+When users refresh the page or navigate back or forward in the browser, Account Web reads the latest state without
+resubmitting previous actions. Reading progress does not change interaction state.
 
-Expanding or collapsing a form or editing unsubmitted profile data does not change interaction progress. The page can
-temporarily keep input for the same identity but need not restore it after a refresh.
+Account Web submits only two kinds of actions automatically: processing a third-party authentication result and
+requesting an authorization code after sign-in when no user approval is needed. Each tab submits automatically at most
+once per interaction revision. If automatic submission is unavailable or interrupted, Account Web rereads progress. The
+user can continue manually if the action remains available at the same revision.
 
-When a user returns to an earlier step or changes a selection in Account Web, the backend updates interaction progress,
-clears the previous proof of account control, and invalidates unfinished authentication attempts and unused results from
-the previous step. Going back cannot repeat or undo a committed account operation.
+Showing or hiding the list of sign-in methods, expanding or collapsing a form, and editing unsubmitted profile data do
+not change interaction progress. The page can temporarily keep input for the same identity but need not restore it after
+a refresh.
+
+Users can cancel an unfinished interaction. Account Web places text buttons such as "Cancel sign-in", "Cancel linking",
+and "Cancel unlinking" at the bottom of the page, separate from back navigation and with enough space to tap.
+
+When the backend accepts a request to go back or change a selection, it updates interaction progress, clears the
+previous proof of account control, and invalidates unfinished authentication attempts and unused results from the
+previous step. Going back cannot repeat or undo a committed account operation.
 
 | Scenario | User action | Backend handling |
 | - | - | - |
-| Choosing an account, handling an unbound identity, verifying an existing account, or confirming a link during sign-in | Return to the initial choice of sign-in method | Clear the pending identity and linking target |
+| Confirming sign-in, resolving an unbound identity, verifying an existing account, or confirming a link during sign-in | Return to the initial choice of sign-in method | Clear the pending identity and linking target |
 | Verifying an existing account or confirming a link during sign-in | Return to the choice between account creation and identity linking | Keep the pending identity and clear the linking target |
 | Linking a third-party account from the account page | Choose another identity to link | Keep the initiating account and clear the previous pending identity |
 | Linking an identity to an existing account during sign-in or linking a third-party account from the account page | Verify account control again | Keep the pending identity and any target account already established |
@@ -482,17 +515,14 @@ time.
    saves the result only while the attempt is still valid. On success, it saves the verified identity and necessary
    source data. On failure, it saves only a predefined error category.
 4. Account Web first reads interaction progress when the browser returns from the provider. It does the same when the
-   user returns manually or refreshes the page. If the backend allows continuation, each tab submits at most one
-   automatic request per result. If automatic submission is unavailable or interrupted, Account Web rereads progress.
-   The user can continue manually if the backend still allows it.
+   user returns manually or refreshes the page. When the backend allows the page to process the result, the page follows
+   the [automatic submission rules](#progress-and-back-navigation).
 5. On receiving the request to continue, the backend checks the interaction revision, current session, authentication
    attempt, and expiry. If the checks pass, it processes the result for the original purpose, ends the attempt, and
    increments the interaction revision.
 
-Automatic submission only processes the authentication result. If a
-[bound identity conflicts with the current account](#bound-identity-conflicts-with-the-current-account), the user still
-decides whether to switch accounts. Creating an account, linking a third-party account, and unlinking one still require
-user confirmation. Successful authentication does not imply consent to authorize the integrating app.
+Automatic processing of an authentication result cannot [confirm sign-in](#bound-identities), create an account, link or
+unlink a third-party account, or authorize the integrating app on the user's behalf.
 
 The callback updates only the authentication attempt. It does not change interaction progress or revision and does not
 depend on an Account session. The backend does not create accounts, change bindings, create sessions, or complete user
@@ -542,8 +572,8 @@ authorize different apps in the two tabs.
 
 A third-party identity can have at most one valid binding. The backend rechecks only the bindings the operation relies
 on. Once the user returns to the sign-in page, the backend no longer checks the discarded identity. If the binding used
-to switch accounts or the binding selected for unlinking has been removed or replaced, the interaction becomes invalid.
-It cannot proceed with a new binding.
+for sign-in or the binding selected for unlinking has been removed or replaced, the interaction becomes invalid. It
+cannot proceed with a new binding.
 
 Removing or replacing the binding used to verify account control invalidates the proof. If the operation is still
 permitted, the user can verify control of the same target account again in the original interaction.
@@ -575,8 +605,12 @@ Closing a page or leaving the browser does not cancel an interaction. When the u
 Account Web resumes unfinished operations from the progress saved by the backend. If the interaction cannot be
 recovered, the user must start again. An old link cannot bind the interaction to another browser.
 
-If an account operation committed but the browser did not receive the new session credential, the user must sign in
-again. Account uses the saved account and bindings without repeating the operation.
+If the automatic return to the integrating app is unavailable or interrupted after sign-in, Account Web shows the
+destination next to "Continue" whenever the interaction still allows the user to continue manually. The user can also
+choose "Cancel access" to end the interaction and stay signed in.
+
+If an account operation has committed but the browser did not receive the new session credential or could not save it,
+the user must sign in again. Account uses the saved account and bindings without repeating the operation.
 
 ## OAuth integration
 
@@ -595,8 +629,8 @@ initiating browser or app instance. Native apps open the authorization URL in th
    OAuth client, grant type, redirect URI, scope, and PKCE and returns `request_uri` and `expires_in`.
 2. The app directs the browser to `GET /account/oauth/authorize` with only `client_id` and `request_uri`. Account
    verifies their association and redirects the browser to `/sign-in` in Account Web.
-3. Account Web creates the interaction. The user chooses an account, authenticates if needed, and
-   [confirms access or decides whether to authorize the app](#authorization-confirmation).
+3. Account Web creates the interaction. The user chooses an account or signs in and, if prompted,
+   [decides whether to authorize the app](#authorization-confirmation).
 4. Account redirects the browser to the app's validated redirect URI. The app validates the result. On success, it calls
    `POST /account/oauth/token` with the original OAuth client, redirect URI, and PKCE verifier to exchange the
    authorization code for tokens.
@@ -635,10 +669,9 @@ Before issuing a code, the backend uses the saved request to revalidate the inte
 client, grant type, callback configuration, and requested scope. The account the user chose, the account that owns the
 current session, and the account authorizing the app must match.
 
-If the user explicitly approved all requested permissions in this interaction, no further confirmation is needed. If the
-user only confirmed access to the app, the backend must recheck that an existing grant still covers the request. If
-there is no active grant or its scope is insufficient, the backend does not issue a code. Account Web lists all
-requested permissions and asks the user to explicitly approve or deny the request.
+Unless the user explicitly approved all requested permissions in this interaction, the backend recalculates the
+[effective permissions](#effective-permissions). If they do not cover the request, the backend issues no code and
+Account Web shows the consent page.
 
 Once validation succeeds, the grant update, interaction completion, and authorization code issuance take effect
 together. The backend can issue only one code per interaction. It binds the code to the selected account, that account's
@@ -647,8 +680,8 @@ the permissions approved for this request.
 
 ### Results and errors
 
-Account Web submits the user's authorization decision through a `POST` form. The backend saves the terminal state before
-returning the result to the integrating app through a
+Account Web requests delivery of the authorization result through a `POST` form. The backend saves the terminal state
+before returning the result to the integrating app through a
 [`303` redirect](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.12). The redirect only delivers the result
 already determined by the backend. It does not change interaction state or repeat an account operation.
 
@@ -668,8 +701,9 @@ At the authorization endpoint or during interaction creation, Account returns an
 request ownership or no longer trusts the redirect URI. Neither case redirects the browser to the app.
 
 If an OAuth interaction ends in `expired`, `invalidated`, or `failed`, the user can still choose to return to the app
-from the original browser during the result retention period. The backend verifies the browser binding, terminal state,
-and redirect URI and returns only the corresponding error. It does not resume the interaction.
+from the original browser during the result retention period. Account Web names the destination in the return option,
+for example, "Return to XAtom". The backend verifies the browser binding, terminal state, and redirect URI and returns
+only the corresponding error. It does not resume the interaction.
 
 Account Web handles field errors, username conflicts, failed account control verification, cancellation of an individual
 authentication attempt, and recoverable third-party service failures. A provider's `access_denied` does not mean the
@@ -723,25 +757,30 @@ A third-party callback or the expiry of a proof can change the allowed actions w
 Web uses the latest response.
 
 While an interaction is active, the backend returns the data needed for the current step, such as available sign-in
-methods, display data for candidate accounts and third-party identities, or initial profile suggestions. For OAuth
-interactions, it also returns the integrating app's name and the requested permissions. Interaction state responses
-exclude internal user IDs, credentials, proofs of account control, raw PARs, redirect URIs, and OAuth `state`.
+methods, XBuilder account summaries, display data for third-party identities, or initial profile suggestions. Account
+Web uses the user ID in each summary to distinguish accounts and shows the avatar, display name, and username.
+
+For active OAuth interactions, the backend also returns the integrating app's management name and display name along
+with the requested permissions. The response includes the app's avatar URL only at the sign-in step.
+
+After an interaction ends, the only possible action is to [return an error to the integrating app](#results-and-errors).
+The interaction state response omits the requested permissions. It includes the app's display name to identify the
+return destination only if this action is still available during the result retention period.
+
+Interaction state responses exclude credentials, proofs of account control, raw PARs, redirect URIs, and OAuth `state`.
 
 Interaction state responses can include field errors for invalid input. When a user cancels an authentication attempt,
 authentication fails, or the identity to link is already in use, Account Web displays a message based on the result
 category. The backend does not return raw provider errors or internal diagnostics.
 
-Account Web submits a same-origin `POST` form to start or retry third-party authentication, process the result, confirm
-access to the integrating app, approve authorization, cancel an OAuth interaction, or return an error to the app. The
-backend redirects the browser with `303`. On recoverable errors, the browser returns to the appropriate Account Web
-page.
+Account Web submits a same-origin `POST` form to start or retry direct authentication, process a direct authentication
+result, continue to the integrating app, approve authorization, cancel an OAuth interaction, or return an error to the
+app. When navigation is needed, the backend uses `303` to redirect the browser to the appropriate Account Web page, the
+provider, or the integrating app.
 
 Other actions use JSON and normally return the latest interaction state. For username checks, the backend checks
 interaction state, revision, expiry, and allowed actions as usual, but returns only availability or the relevant field
 error. It neither saves profile data nor changes progress or revision.
-
-After an interaction ends, the only possible action is to [return an error to the integrating app](#results-and-errors).
-This action is available for eligible OAuth interactions during the result retention period.
 
 For each binding, `GET /account/user/identities` returns an opaque reference, the provider and its enabled status, the
 display name, avatar preview, binding time, and whether the user can unlink the account. To start unlinking, the backend
@@ -753,8 +792,8 @@ confirmation action and the revision from that response, not the list.
 
 The user's list of linked accounts and the administrator's identity binding list use different response structures. Both
 the interaction APIs and the user's list of linked accounts omit stable subject identifiers, subject namespaces,
-third-party app-specific identifiers, internal binding IDs, and original third-party avatar URLs. Administrator
-endpoints retain their existing permissions and field restrictions.
+third-party app-specific identifiers, internal binding IDs, and original third-party avatar URLs. The administrator
+endpoint for listing identity bindings retains its existing permissions and field restrictions.
 
 ### Third-party identity providers
 
@@ -865,6 +904,9 @@ Existing third-party identity bindings remain valid. The backend can locate the 
 legacy mappings but normalizes only bindings that still exist. It cannot restore removed bindings. Introducing
 interactions does not require bulk migration of existing bindings. Account does not retroactively identify, merge, or
 reassign legacy accounts.
+
+Account counts unrevoked grants when [calculating effective permissions](#effective-permissions). The previous flow
+could record a grant on sign-in, so an existing grant does not necessarily indicate explicit user approval.
 
 Integrating apps that previously submitted third-party credentials through PAR switch to Account Web for authentication
 in environments that support a browser or system authentication session.

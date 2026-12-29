@@ -21,7 +21,7 @@ XBuilder 作为接入 app 时，产品后端负责[小程序登录请求](#接�
 
 ### 前端
 
-[goplus/builder](https://github.com/goplus/builder) 中的 Account Web 位于 `gui/`，XBuilder 主小程序使用 `miniprogram/` 下新增的独立 TypeScript 工程。
+[goplus/builder](https://github.com/goplus/builder) 中的 Account Web 位于 `gui/`，XBuilder 主小程序使用 `miniprogram/` 下的独立 TypeScript 工程。
 
 | 模块 | 职责 |
 | - | - |
@@ -35,24 +35,24 @@ Account Web 支持 `authorize`、`signIn`、`addIdentity` 和 `removeIdentity` �
 
 Account WeChat 只创建 `authorize` 交互。授权页使用交互句柄读取进度，协助认证页使用协助引用定位一次认证尝试。打开协助认证页不替换授权页保存的请求。
 
-只有发起入口负责授权确认。Account WeChat 沿用 [Account Web 展示请求方和权限的规则](account-hosted-interaction.zh.md#account-web)，但还需核实[原调用关系](#恢复原调用关系)。
+用户只在发起入口确认登录和授权。Account WeChat 沿用 [Account Web 展示账号、接入 app 和权限的规则](account-hosted-interaction.zh.md#account-web)，还须核实[原调用关系](#恢复原调用关系)。
 
 接入 app 只通过 OAuth 请求用户授权，不调用交互或协助认证接口。XBuilder 主小程序的产品模块和需要独立授权的内嵌网页分别向产品后端发起登录，保存原业务页面与登录请求的关联。即使产品模块与 Account 模块在同一个小程序中运行，产品模块也不能用 Account session 访问产品 API。
 
 ## 接入配置
 
-接入 app 按[接入用途](account-app-integration.zh.md#oauth-client)分别登记 OAuth client。用于用户授权的 client 还要区分应用类型，同一 app 的这些 client 共用[用户授权](account-app-integration.zh.md#用户授权)。
+接入 app 按[接入用途](account-app-integration.zh.md#oauth-client)分别登记 OAuth client。用于用户授权的 client 还须按应用类型分别登记。同一 app 的这些 client 共用[预授权配置和用户授权](account-hosted-interaction.zh.md#app-预授权与用户授权)。
 
 ### OAuth client 登记
 
-[创建 OAuth client 的请求和 `AccountOAuthClient`](account-app-integration.zh.md#app-与-client-管理)新增两个字段，创建后均不可修改。两个字段都不适用于仅支持 `client_credentials` 的 client。不适用的字段不得提交，响应中省略，对应的 `account_oauth_client` 列为 `NULL`。
+[创建 OAuth client 的请求和 `AccountOAuthClient`](account-app-integration.zh.md#app-与-client-管理)包含以下两个字段，创建后均不可修改。两者都不适用于仅支持 `client_credentials` 的 client。不适用的字段不得提交，响应中省略，对应的 `account_oauth_client` 列为 `NULL`。
 
 | 字段 | PostgreSQL 列 | 含义 |
 | - | - | - |
 | `applicationType` | `application_type`，`smallint` | 接入应用类型，支持 `authorization_code` 的 client 必填 |
 | `wechatMiniProgramAppID` | `wechat_mini_program_app_id`，`text` | 发起调用并接收回调的微信小程序 AppID。应用类型为 `wechatMiniProgram` 时必填，其他类型不适用 |
 
-在创建请求和响应中，`applicationType` 紧跟 `clientType`，`wechatMiniProgramAppID` 排在回调配置之后。创建请求中的可选审计原因 `reason` 仍放在最后。
+在创建请求和响应中，`applicationType` 紧跟 `clientType`，`wechatMiniProgramAppID` 排在回调配置之后。创建请求中的可选审计原因 `reason` 放在最后。
 
 `clientType` 表示 client 能否安全保管自己的凭证，`applicationType` 决定可用的授权入口和回调规则。管理台和后端按下表校验登记信息：
 
@@ -107,7 +107,9 @@ Account Web 通过同源 `/api/*` 访问后端，沿用[浏览器绑定](account
 
 ### 入口绑定
 
-将 `account_browser_binding` 更名为 `account_facade_binding`，将 `account_interaction.browser_binding_id` 更名为 `facade_binding_id`，保留原有外键和索引。绑定表和 `account_user_session` 各增加非空的 `facade_type` 列，类型为 `smallint`。`0` 表示 `web`，`1` 表示 `wechat`。交互通过绑定记录确定发起入口，不重复保存绑定值摘要或入口类型。
+`account_facade_binding` 将[浏览器绑定](account-hosted-interaction.zh.md#浏览器绑定)扩展到不同入口。`account_interaction.facade_binding_id` 引用 `account_facade_binding.id`，并建立索引。交互通过绑定记录确定发起入口，不重复保存绑定值摘要或入口类型。
+
+`account_facade_binding` 和 `account_user_session` 的 `facade_type` 列均为 `smallint NOT NULL`。`0` 表示 `web`，`1` 表示 `wechat`。
 
 主小程序的 Account 模块在首次请求交互或协助认证接口前调用 [`wx.getRandomValues`](https://developers.weixin.qq.com/miniprogram/dev/api/device/crypto/wx.getRandomValues.html) 生成 32 字节安全随机值，以无填充 Base64url 编码后与会话凭证分开保存。同一实例的页面共用一个绑定值，初始化时串行读写。无法生成或保存绑定值时不发起请求。产品模块与 Account 模块共用运行环境，代码和存储属于同一应用的信任边界。
 
@@ -119,7 +121,7 @@ Account Web 通过同源 `/api/*` 访问后端，沿用[浏览器绑定](account
 
 两个入口沿用[交互的提交条件](account-hosted-interaction.zh.md#提交条件)。每次交互都记录发起时的 `session_version` 和会话 ID。创建、切换或轮换会话时，后端递增入口绑定的 `session_version`。若交互仍在进行，后端只将新的会话版本和会话 ID 写回本次交互。
 
-后端只在[会话变更事务](account-hosted-interaction.zh.md#会话与审计)提交后向发起入口返回新凭证。Account Web 通过会话 cookie 接收，Account WeChat 通过本次操作响应中的 `sessionToken` 接收。读取或恢复交互不能取回凭证，协助入口也不会收到凭证。账号操作已提交但发起入口未收到新凭证时，用户需要重新登录，不重复创建账号或绑定身份。
+创建、切换或轮换会话时，后端在[会话变更事务](account-hosted-interaction.zh.md#会话与审计)提交后向发起入口返回新凭证。Account Web 通过会话 cookie 接收。Account WeChat 通过本次操作响应中的 `sessionToken` 接收，必须先保存该凭证，再提交下一步操作。沿用原会话时，响应不含 `sessionToken`。读取或恢复交互不能取回凭证，协助入口也不会收到凭证。发起入口未收到或未能保存新凭证时，用户需要重新登录，不重复创建账号或绑定身份。
 
 Account WeChat 只向交互接口、`GET /account/session` 和 `DELETE /account/session` 提交本入口的会话凭证。主小程序设置中的 Account 模块通过后两个接口查看当前账号和结束当前会话。这两项操作不创建交互，也不使用或清除产品令牌。
 
@@ -167,9 +169,11 @@ https://api.xbuilder.com/account/oauth/authorize?client_id=zl5FoWK_Daqkhgu6BfuDC
 
 接入 app [只能用同一个 `request_uri` 发起一次授权](https://www.rfc-editor.org/rfc/rfc9126.html#section-4)。两个入口沿用 [PAR 的消费与恢复规则](account-hosted-interaction.zh.md#par-的消费与恢复)。首次创建交互返回 `201`。刷新原授权页时，如果尚未取得句柄，可以在 PAR 有效期内再次提交创建请求。恢复成功时返回 `200` 和原交互。
 
-取得句柄后，两个入口都通过 `GET /account/interactions/{handle}` [读取进度](account-hosted-interaction.zh.md#读取进度)，不再提交 `request_uri`。交互路径使用 `handle`，不使用 `id`。向 `POST /account/interactions/{handle}/actions` 提交操作时，`expectedRevision` 取自展示该操作的交互响应中的 `revision`。
-
 接入 app 在 PAR 中指定 `ui_locales` 时，Account Web 从 `/sign-in` 的查询参数取得 `uiLocales`，Account WeChat 从创建请求的响应取得 `uiLocales`。若首次响应丢失，后端在恢复原交互的 `200` 响应中仍从有效的 PAR 读取该字段。两个入口都只在首次进入时按偏好顺序选择界面语言，不改写账号的 `preferredLanguage`。
+
+取得句柄后，两个入口都通过 `GET /account/interactions/{handle}` [读取进度](account-hosted-interaction.zh.md#读取进度)，不再提交 `request_uri`。交互路径使用 `handle`，不使用 `id`。两个入口按相同的[操作提交规则](account-hosted-interaction.zh.md#提交操作)设置 `expectedRevision`。
+
+Account WeChat 沿用[自动提交规则](account-hosted-interaction.zh.md#自动提交)，但以小程序实例为单位保存标记。同一实例按交互 `id` 串行检查和更新标记，每个修订号最多自动提交一次。提交 `continueToApp` 还需核实[原调用关系](#恢复原调用关系)。
 
 ### 回调 URL
 
@@ -180,7 +184,7 @@ https://app.example.com/account/callback?code=vyTviuMD-2wTUWM3ynuf81i32RA2QeyD9U
 https://app.example.com/account/callback?error=access_denied&state=b1QNXsYUO0wCWaq_I9EhB7DzU-V8al0QYi95qyGloxM
 ```
 
-授权交互中的 `continueToApp`、`approve`、`cancel` 和 `returnToApp` 沿用[结果返回规则](account-hosted-interaction.zh.md#结果返回)。只有交互已结束且可以安全返回时，后端才交付回调 URL。例如，已有授权不足时，`continueToApp` 只使交互进入 `reviewPermissions`。无法确认请求归属或回调地址已不再可信时，只在当前入口显示错误。
+授权交互中的 `continueToApp`、`approve`、`cancel` 和 `returnToApp` 沿用[结果返回规则](account-hosted-interaction.zh.md#结果返回)。只有交互已结束且可以安全返回时，后端才交付回调 URL。后端处理 `continueToApp` 时会复核有效权限。若权限不足，交互进入 `reviewPermissions`，不返回回调 URL。无法确认请求归属或回调地址已不再可信时，只在当前入口显示错误。
 
 | 入口 | 提交方式 | 返回接入 app | 仍需用户操作 |
 | - | - | - | - |
@@ -197,7 +201,7 @@ https://app.example.com/account/callback?error=access_denied&state=b1QNXsYUO0wCW
 
 ### 认证尝试的数据模型
 
-`account_interaction_attempt` 只保存每次交互的当前尝试，保留 `interaction_id` 的唯一索引。以下字段新增或调整，类型和空值处理遵循[交互数据模型](account-hosted-interaction.zh.md#数据模型)。
+`account_interaction_attempt` 通过 `interaction_id` 上的唯一索引保证每次交互最多保留一次认证尝试。与认证方式和协助认证有关的字段见下表，其他字段沿用[第三方认证尝试的数据模型](account-hosted-interaction.zh.md#第三方认证尝试)。
 
 | 字段 | PostgreSQL 类型 | 含义 |
 | - | - | - |
@@ -288,9 +292,10 @@ Account Web 的 `/authenticate` 和主小程序的 `pages/account/verify` 通过
 - `purpose` 和 `provider` 分别表示认证用途和身份提供方，与发起入口在 `awaitAuthentication` 步骤收到的字段一致
 - `status` 表示本次认证的状态，`expiresAt` 与原交互中的 `attemptExpiresAt` 相同
 - `actions` 列出协助入口可以提交的操作
-- 只有 `authorize` 交互返回 `app.displayName`，用于展示请求方
+- 只有 `authorize` 交互返回 `app`，其中仅包含 `displayName`
+- 主小程序配对成功或读取已配对的认证尝试时，响应还包含[入口绑定](#入口绑定)的过期时间 `bindingExpiresAt`
 
-协助入口不接收原交互的 `scope`、账号、第三方身份资料或交互进度。主小程序配对成功或读取已配对的认证尝试时，响应还包含[入口绑定](#入口绑定)的过期时间 `bindingExpiresAt`。
+协助入口不接收原交互的 `scope`、账号、第三方身份资料或交互进度。
 
 后端根据当前尝试计算 `status`，不单独存储。已有 `result` 时，认证成功、取消和失败分别对应 `completed`、`cancelled` 和 `failed`。尚无结果时，`consumed_at` 非空表示正在验证（`processing`），否则表示等待认证（`pending`）。
 
@@ -311,7 +316,7 @@ Account Web 的 `/authenticate` 和主小程序的 `pages/account/verify` 通过
 
 配对前，后端按[认证方式的筛选规则](#选择认证方式)检查当前浏览器能否完成指定的第三方认证。若不支持，读取请求返回 `200`，`status` 为 `pending`，`actions` 为空数组。页面不显示校验码输入框，提示用户在受支持的浏览器中打开原链接。
 
-协助认证页展示发起入口、身份提供方和认证用途。原交互为 `authorize` 时，页面还展示 `app.displayName`。页面提示用户[确认操作由自己发起](https://www.rfc-editor.org/rfc/rfc8628.html#section-5.4)，不要输入他人提供的校验码。
+协助认证页展示发起入口、身份提供方和认证用途，说明验证后将在发起入口展示相关账号。原交互为 `authorize` 时，页面仅在用途说明中用 `app.displayName` 标明接入 app。页面提示用户[确认操作由自己发起](https://www.rfc-editor.org/rfc/rfc8628.html#section-5.4)，不要输入他人提供的校验码。
 
 `purpose` 为 `proveAccountControl` 时，页面根据 `interactionType` 说明本次验证的用途。`removeIdentity` 表示解绑前的验证，其他类型表示绑定前的验证。用户不能用待绑定的第三方账号[验证账号控制权](../product/account-hosted-interaction.zh.md#认证方式)，但可以用仍可登录的待解绑账号完成验证。
 
@@ -357,22 +362,44 @@ Account Web 提交 `confirm` 时，后端校验请求来源，忽略浏览器自
 
 ### 处理认证结果
 
-在 `awaitAuthentication` 步骤，只有尝试仍有效且 `result` 非空时，后端才在发起入口的 `actions` 中提供以下操作之一。
-
-| 操作 | 适用情况 | 发起入口的行为 |
-| - | - | - |
-| `continueAuthentication` | 直接认证已有结果，或协助认证失败、取消 | Account Web 沿用[自动提交规则](account-hosted-interaction.zh.md#account-web)。Account WeChat 在同一实例内对同一交互的每个修订号最多自动提交一次 |
-| `confirmAuthentication` | 协助认证成功 | 展示身份提供方、认证用途和本次验证取得的身份资料，用户确认使用结果后才提交 |
-
-只有允许 `confirmAuthentication` 时，发起入口的交互响应才包含 `authenticatedIdentity`。它与 `pendingIdentity` 共用[第三方身份的展示结构](account-hosted-interaction.zh.md#读取进度)，依次包含 `provider`、`displayName` 和 `avatar`。后端从当前尝试的 `result` 取得这些资料，不据此查询或展示所属账号。昵称缺失或[头像预览](account-hosted-interaction.zh.md#创建账号)不可用时，对应字段为 `null`。验证账号控制权时，`authenticatedIdentity` 不替换原交互中保留的待绑定身份。
-
-两种操作都只提交 `action` 和 `expectedRevision`。Account Web 处理直接认证结果时使用同源表单，处理协助认证结果时使用 JSON。Account WeChat 始终使用 JSON。
-
-后端复核发起入口的绑定、当前会话、交互修订号和允许的操作。提供方已停用、用户取消认证或验证失败时，交互返回发起认证的步骤。若本次认证用于验证账号控制权，则保留待处理身份和已确定的目标账号。认证成功且提供方仍可用时，后端按[原认证用途](account-hosted-interaction.zh.md#身份查找与来源记录)处理结果。两种操作都在推进交互的事务中删除尝试。
-
-Account WeChat 在同一实例内按交互 `id` 串行检查并记录自动提交的 `revision` 和 `attemptExpiresAt`。标记到期后清除。标记无法可靠保存或自动提交中断时，页面重新读取进度，仍允许继续时由用户手动提交。
-
 Account Web 在页面重新可见或从浏览器缓存恢复时读取原交互。Account WeChat 在 `App.onShow` 时只恢复当前授权页对应的交互。用户可以在页面上主动检查结果。到达 `attemptExpiresAt` 时，页面重新读取进度，不轮询协助认证接口。同一修订号下的 `actions` 也可能变化，页面只使用当前交互的最新响应，遇到修订号冲突不重放操作。
+
+在 `awaitAuthentication` 步骤，只有尝试仍有效且 `result` 非空时，后端才在 `actions` 中提供 `continueAuthentication`。发起入口按[自动提交规则](account-hosted-interaction.zh.md#自动提交)处理，只提交 `action` 和 `expectedRevision`。Account Web 处理直接认证结果时使用同源表单，处理协助认证结果时使用 JSON。Account WeChat 始终使用 JSON。
+
+后端复核发起入口的绑定、当前会话、交互修订号、认证尝试和允许的操作，按[原认证用途](account-hosted-interaction.zh.md#身份查找与来源记录)处理结果，在推进交互的事务中删除本次尝试。此操作不改变会话，也不返回 `sessionToken`。
+
+提供方已停用、用户取消认证或验证失败时，交互返回发起认证的步骤。验证控制权失败时保留待处理身份和已确定的目标账号。
+
+### 协助认证的身份资料
+
+后端仅在以下情况下向发起入口返回 `authenticatedIdentity`，供用户核对本次协助认证的第三方身份。该字段与 `pendingIdentity` 共用[第三方身份的展示结构](account-hosted-interaction.zh.md#读取进度)，依次包含 `provider`、`displayName` 和 `avatar`。
+
+| 步骤 | 返回条件 | 展示位置 |
+| - | - | - |
+| `confirmSignIn` | 通过协助认证登录，且身份已绑定 | 在 `verifiedAccount` 下方注明登录所用的第三方账号 |
+| `confirmLink`、`confirmRemoval` | 当前有效的控制权证明来自协助认证 | 在操作对象旁注明用于验证账号控制权的第三方账号 |
+
+处理 `continueAuthentication` 时，后端从本次尝试的 `result` 取得第三方身份资料。登录时沿用 `pending_identity` 中的来源资料，验证账号控制权时将展示资料随 `control_proof` 保存。两者均记录认证方式，展示头像时只使用[预览引用](account-hosted-interaction.zh.md#创建账号)。昵称缺失或头像预览不可用时，对应字段为 `null`。
+
+用于创建账号或待绑定的身份由 `pendingIdentity` 表示。即使两个身份来自同一提供方，验证控制权也不替换待绑定身份。
+
+控制权证明失效、用户重新验证或完成账号操作后，响应不再包含原来的 `authenticatedIdentity`。发起入口按最新响应更新展示，不沿用先前的资料。
+
+### 协助认证结果的有效期
+
+协助认证的结果转为待处理身份时，后端在 `pending_identity` 中保留原尝试的过期时间，并通过 `attemptExpiresAt` 返回。要继续使用该身份，用户须在此期限内完成当前步骤对应的操作：
+
+| 步骤 | 使用该身份的操作 | 过期后省略的字段 | 过期后允许的操作 |
+| - | - | - | - |
+| `confirmSignIn` | `confirmSignIn` | `verifiedAccount`、`authenticatedIdentity` | `chooseSignInMethod`、`cancel` |
+| `resolveIdentity` | `createAccount` 或 `linkAccount` | `pendingIdentity`、`profileSuggestion` | `chooseSignInMethod`、`cancel` |
+| `addIdentity` 交互中的 `proveAccountControl` | `authenticate` 或 `proveWithPassword` | `pendingIdentity` | `chooseProvider`、`cancel` |
+
+后端在[提交时](account-hosted-interaction.zh.md#提交条件)复核期限。操作成功后，仍需绑定的身份按[交互期限](account-hosted-interaction.zh.md#过期与清理)保留，不再返回原尝试的 `attemptExpiresAt`。检查用户名、重试头像预览和刷新页面都不改变期限。
+
+待处理身份过期后，后端省略 `attemptExpiresAt` 和表中相应字段。页面发现当前步骤缺少 `verifiedAccount` 或 `pendingIdentity` 时，提示用户重新认证，按 `actions` 提供返回和取消操作。提交依赖过期身份的操作时，后端按[操作冲突](account-hosted-interaction.zh.md#错误处理)处理，页面重新读取进度。
+
+[控制权证明](account-hosted-interaction.zh.md#控制权证明)从认证成功时起算，不因处理结果而续期。
 
 ### 并发与清理
 
@@ -386,7 +413,9 @@ Account Web 在页面重新可见或从浏览器缓存恢复时读取原交互�
 
 ### 在小程序中绑定已有账号的示例
 
-以 XAtom 小程序为例，用户已有通过 GitHub 登录的 XBuilder 账号，希望将尚未绑定的微信身份绑定到该账号。本次交互先后包含两次认证尝试：Account WeChat 直接验证微信身份，Account Web 协助验证 GitHub 身份。
+用户从 XAtom 小程序发起登录，希望将未绑定的微信身份绑定到原来通过 GitHub 登录的 XBuilder 账号。用户在 Account WeChat 中没有有效会话。XAtom 只请求 `account:user:read`，该账号对 XAtom 尚无授权记录，XAtom 也未配置预授权。
+
+本次交互先后包含两次认证尝试：Account WeChat 直接验证微信身份，Account Web 协助验证 GitHub 身份。
 
 | 操作 | 交互修订号 | 当前步骤 |
 | - | - | - |
@@ -440,18 +469,21 @@ Account Web 在页面重新可见或从浏览器缓存恢复时读取原交互�
 }
 ```
 
-配对成功后，Account Web 向同一接口提交 `action=authenticate` 表单，浏览器跳转到 GitHub。认证成功后，原交互修订号仍为 5，`actions` 中新增 `confirmAuthentication`。用户回到 Account WeChat，核对 `authenticatedIdentity` 中的 GitHub 身份并确认使用本次结果。Account WeChat 向原交互提交：
+配对成功后，Account Web 向同一接口提交 `action=authenticate` 表单，浏览器跳转到 GitHub。认证成功后，原交互修订号仍为 5。用户回到 Account WeChat，页面读取进度，发现 `actions` 包含 `continueAuthentication`，自动向原交互提交：
 
 ```json
 {
-  "action": "confirmAuthentication",
+  "action": "continueAuthentication",
   "expectedRevision": 5
 }
 ```
 
-后端根据已绑定的 GitHub 身份确定目标账号并生成控制权证明。交互进入 `confirmLink`，修订号为 6，待绑定的身份仍是微信身份。[证明有效期](account-hosted-interaction.zh.md#控制权证明)从 GitHub 认证成功时算起。
+后端根据已绑定的 GitHub 身份确定目标账号并生成控制权证明。交互进入 `confirmLink`，修订号为 6。页面展示待绑定的微信账号（`pendingIdentity`）和目标 XBuilder 账号（`targetAccount`），并注明用于验证的 GitHub 账号（`authenticatedIdentity`）。
 
-本例中，目标账号尚未向 XAtom 授权。用户确认绑定后，交互进入 `reviewPermissions`。
+用户确认绑定后，后端创建会话，将交互修订号递增到 7，并按[用户授权规则](account-hosted-interaction.zh.md#用户授权与授权码)确定下一步。Account WeChat 保存新会话凭证并核实原调用关系后，按响应中的 `step` 继续：
+
+- 本例中，`step` 为 `reviewPermissions`，由用户决定是否允许 XAtom 查看账号资料
+- 如果管理员已为 XAtom 配置 `account:user:read` 预授权，`step` 为 `completeAuthorization`，Account WeChat 自动提交 `continueToApp`
 
 ## 微信小程序接入
 
@@ -479,16 +511,21 @@ Account WeChat 只接受当前环境配置的 HTTPS 授权端点。主机、端�
 - 跨小程序调用时，`wx.getEnterOptionsSync` 返回的最近一次进入参数必须匹配原场景值、调用方 AppID 和授权 URL 摘要。仅凭缓存的 AppID 或仍在栈中的页面无法确定返回对象
 - 内部调用时，发起授权的本地请求及接收结果的模块或网页必须仍然有效，不使用跨小程序返回接口
 
-跨小程序调用关系丢失后，用户可以从接入小程序重新打开原授权页：
+后端的 `actions` 不反映微信的调用关系。主小程序在展示操作和提交请求前都要核实原调用关系。无法核实时：
+
+- 页面不列出权限，也不提供或提交 `continueToApp`、`approve` 或 `returnToApp`
+- 在 `signIn` 步骤，页面使用 XBuilder 标识，即使已有会话也不显示“继续”按钮
+- 在 `completeAuthorization` 步骤，主小程序不记录自动提交标记
+- 交互仍在进行时，用户可按 `actions` 继续账号操作或通过 `cancel` 结束交互。主小程序不向无法确认的调用方返回任何结果，包括取消结果
+
+跨小程序调用关系丢失后，主小程序引导用户回到原小程序。对于仍在进行的交互，提示中的 `app.displayName` 指接入 app，不一定是宿主小程序的名称。重新打开原授权页时：
 
 1. 接入小程序确认仍在等待本次回调，且内存中的原授权 URL 未超过接入 app 后端返回的有效期。
-2. 主小程序核对本次进入的场景值、调用方 AppID 和授权 URL 摘要。匹配后，凭原句柄和绑定调用 `GET /account/interactions/{handle}`，不重新提交 `request_uri`。原交互仍在进行时，授权页显示当前步骤。
+2. 主小程序核对本次进入的场景值、调用方 AppID 和授权 URL 摘要。匹配后，凭原句柄和绑定调用 `GET /account/interactions/{handle}`，不重新提交 `request_uri`。
+
+原交互仍在进行时，主小程序按最新步骤和自动提交标记继续。如果仍处于 `signIn` 步骤，主小程序等待用户选择账号或登录方式。
 
 原交互已结束时，主小程序只在允许 `returnToApp` 且原调用关系可信时提供返回错误的选项。如果无法恢复原交互，也无法返回结果，主小程序提示用户回到接入小程序重新发起登录，不生成新的回调 URL。
-
-后端的 `actions` 不反映微信的调用关系。主小程序在展示操作和提交请求前都要核实原调用关系。无法核实时，主小程序引导用户回到接入 app，不提供或提交 `continueToApp`、`approve` 或 `returnToApp`。即使交互已进入 `reviewPermissions`，页面也不列出权限。
-
-用户仍可按 `actions` 继续账号操作，或通过 `cancel` 结束进行中的交互。主小程序不向无法确认的调用方返回任何结果，包括取消结果。
 
 ### 交付与校验回调
 
@@ -517,7 +554,7 @@ Account WeChat 只接受当前环境配置的 HTTPS 授权端点。主机、端�
 
 接入 app 用自己的登录请求关联业务页面和 OAuth 回调，不持有交互句柄，也不向 Account 查询授权进度。接入小程序重新打开授权页后，如果仍未收到匹配的回调，登录请求继续等待。接入小程序不能根据导航结果推断交互是否已结束或用户是否拒绝了授权。
 
-用户可以取消本次登录，也可以重新发起登录。两种操作都使接入 app 停止接受原请求的回调。重新发起时，接入 app 使用新的 `state` 和 PKCE verifier 重新提交 PAR，不复用原请求。
+用户在接入 app 中取消或重新发起登录时，接入 app 停止接受原请求的回调。重新发起登录时，接入 app 使用新的 `state` 和 PKCE verifier 提交 PAR。用户在收到回调前关闭系统认证窗口时，原生应用也停止接受本次请求的回调。
 
 ### 请求与回调的关联
 
@@ -549,13 +586,19 @@ XBuilder 后端对临时保存的 PKCE verifier 和令牌加密。不再需要�
 
 迁移前按部署环境核对已有 client 的接入用途和应用类型，包括已停用的 client。不能仅凭 HTTPS 回调地址区分 Web 应用和原生应用。用途不明、两类应用共用同一 client 或配置不符合登记要求时，须先确认用途、拆分登记或修正配置，再执行迁移。
 
-新增 SQL 迁移，在一个显式事务中调整入口绑定、会话、交互、认证尝试和 OAuth client。非空字段完成以下回填后设置 `NOT NULL`，不保留数据库默认值：
+停止旧版本读写后，在一个显式事务中完成以下迁移。新增的非空列在回填后设置 `NOT NULL`，不保留数据库默认值。
 
-- 已有浏览器绑定和会话的入口类型回填为 `web`
-- 已有微信认证尝试的 `method` 回填为 `wechatWebsite`，其他提供方回填为 `redirect`，校验码错误次数均回填为 0
+- 已有会话的 `facade_type` 回填为 `web`
 - 用户授权 client 的 `application_type` 按核对结果回填为 `web` 或 `native`，仅用于 app 自主访问的 client 保留 `NULL`。所有已有 client 的 `wechat_mini_program_app_id` 均为 `NULL`
 
-表名和列名变更前停止旧版本读写，迁移后同步切换后端、管理台和 Account Web。已打开的旧版页面需要重新加载后再选择认证方式。已有账号、身份绑定、用户授权和令牌不需要迁移。
+首次部署交互服务时，按[数据库迁移步骤](account-hosted-interaction.zh.md#数据库与配置)建表，直接使用本文的[入口绑定](#入口绑定)和[认证尝试数据模型](#认证尝试的数据模型)。
+
+如果已有 `account_browser_binding` 表，则在回填会话和 client 的同一事务中迁移已有数据：
+
+- 将 `account_browser_binding` 更名为 `account_facade_binding`，将 `account_interaction.browser_binding_id` 更名为 `facade_binding_id`，保留外键和索引。已有绑定的 `facade_type` 回填为 `web`
+- 已有微信认证尝试的 `method` 回填为 `wechatWebsite`，其他提供方回填为 `redirect`，`verification_failures` 均回填为 0。将 `callback_url` 和 `state_hash` 改为可空列
+
+迁移后同步切换后端、管理台和 Account Web。已打开的旧版页面需要重新加载后再选择认证方式。已有账号、身份绑定、用户授权和令牌不需要迁移。
 
 XBuilder Web 读取到缺少 `clientID` 的旧登录凭证时，清除本地凭证并提示用户重新登录，不尝试用其他 client 刷新或撤销令牌。
 
@@ -569,10 +612,12 @@ XBuilder Web 读取到缺少 `clientID` 的旧登录凭证时，清除本地凭�
 | 回调地址 | 只有原生应用可在 PAR 中指定不同的回环 IP 端口，兑换授权码时端口必须与 PAR 一致，只有 Web 应用可使用预览规则 |
 | 交互与会话 | 迁移后恢复 Web 交互并复用会话，分别退出产品和 Account 会话，同一实例并发登录、切换账号和退出，拒绝跨实例接管交互或混用凭证 |
 | 认证方式 | 按入口和环境筛选方式，在不支持认证的浏览器中打开链接后仍可换用支持的浏览器配对，按所选方式提交表单或 JSON，切换配置后不改用其他应用验证凭证 |
-| 协助认证 | 并发配对、校验码错误次数达到上限、配对响应丢失、回调中断、取消后收到回调、重试后收到旧微信凭证、确认前停用提供方、修订号不变时更新可用操作、区分本次验证的身份和待绑定身份 |
+| 协助认证 | 并发配对、校验码错误次数达到上限、配对响应丢失、回调中断、取消后收到回调、重试后收到旧微信凭证、修订号不变时更新可用操作。处理 `continueAuthentication` 时，若提供方已停用，交互返回发起认证的步骤 |
+| 身份核对 | 自动处理不延长待处理身份的有效期。验证控制权不进入 `confirmSignIn`，同一提供方的验证身份和待绑定身份分别展示。证明失效或重新验证后，更新进度时清除旧身份 |
+| 登录确认 | 使用已绑定的身份登录时，直接认证和协助认证都进入 `confirmSignIn`，只有协助认证返回 `authenticatedIdentity`。恢复交互不自动确认登录 |
 | 身份与绑定 | 三种微信应用识别同一身份，缺少 `unionid` 时认证失败，验证控制权不替换待绑定身份，解绑时按绑定计数 |
-| 授权与返回 | 入口或调用方不符时不消费 PAR，同一会话向不同 app 授权，同一 app 的多个 client 共用授权，回调地址移除后重新登记，回调参数重复或缺失 |
-| 调用关系 | 区分同一小程序发起的不同请求，覆盖授权码签发前后原调用关系丢失的情况。丢失时不列出权限，恢复后展示最新步骤。PAR 过期后仍可凭句柄继续交互，但接入小程序不再打开原授权 URL |
-| 产品登录 | 原网页被替换、重复回调、取消与兑换并发、响应丢失后恢复登录结果，以及按原 client 刷新和撤销令牌 |
+| 授权与返回 | 入口或调用方不符时不消费 PAR，同一会话向不同 app 授权，同一 app 的多个 client 共用预授权配置和用户授权，回调地址移除后重新登记，回调参数重复或缺失 |
+| 调用关系 | 区分同一小程序发起的不同请求。调用关系丢失时不展示权限，也不记录 `continueToApp` 的自动提交标记。恢复后按最新步骤继续，不自动选择账号。授权码已签发但交付失败时不重发。PAR 过期后仍可凭句柄继续交互，但接入小程序不再打开原授权 URL |
+| 产品登录 | 关闭系统认证窗口后收到迟到的回调、原网页被替换、重复回调、取消与兑换并发、响应丢失后恢复登录结果，以及按原 client 刷新和撤销令牌 |
 
 在关闭调试的移动端和桌面端微信客户端上验证入口绑定值的生成与保存、主小程序内部调用、跨小程序全屏和半屏调用、内嵌网页授权及往返系统浏览器的协助认证，覆盖半屏不可用时的全屏行为。

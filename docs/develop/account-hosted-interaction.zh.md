@@ -29,6 +29,8 @@ Account 后端位于 [goplus/builder-backend](https://github.com/goplus/builder-
 | `gui/src/apps/account` | 展示交互页面和已绑定账号列表，处理用户输入、页面恢复和导航 |
 | `gui/src/apis/account` | 为 Account Web 封装同源请求和表单提交，为接入 app 封装 OAuth 请求 |
 | `gui/src/utils/oauth` | 在接入 app 中关联授权请求与回调，校验结果并兑换授权码 |
+| `gui/src/apps/xbuilder/pages/admin` | 配置 app 的预授权范围，展示用户授权记录 |
+| `gui/src/apis/admin/account.ts` | 封装 app、用户授权和令牌的管理接口 |
 
 ## 数据模型
 
@@ -110,6 +112,12 @@ SQL 迁移定义列、约束和索引。GORM 只负责运行时映射，可空�
 
 后端在处理认证结果、改选、重试或结束交互的事务中删除原尝试。重试会创建新的尝试，使用新的 ID 和 `state`。
 
+### App 预授权与用户授权
+
+`account_app.pre_authorized_delegated_scopes`（`text[] NOT NULL`）保存 app 的[预授权范围](../product/account-hosted-interaction.zh.md#有效权限)。同一 app 下用于用户授权的 OAuth client 共用该配置。App 的自主访问权限由 `appOnlyScopes` 单独配置，保存在 `account_app.app_only_scopes` 中。
+
+`account_app_grant.scope` 只记录用户授权范围，不包含仅由预授权提供的权限。用户授权范围为空时，该列存储空字符串。
+
 ## 交互入口
 
 ### 接入 app 发起授权
@@ -146,7 +154,7 @@ Account Web 通过同源 `/api/*` 访问后端的 `/account/*`。`POST /account/
 
 ### PAR 的消费与恢复
 
-[原授权流程](account-app-integration.zh.md#用户授权-1)在签发授权码时消费 PAR。引入交互后，后端在创建 `authorize` 交互时消费 PAR，签发授权码时使用交互中保存的授权请求。
+后端在创建 `authorize` 交互时消费 PAR，签发授权码时使用交互中保存的授权请求。
 
 Account Web 提交 `requestURI` 创建或恢复授权交互时，后端从中解析出句柄，在事务中按句柄摘要查找 PAR。查询必须区分已消费和不存在的记录。
 
@@ -184,17 +192,18 @@ Account Web 按 `step` 展示页面，按最新响应中的 `actions` 判断允�
 
 | 场景 | 响应字段 |
 | - | - |
-| 进行中的 `authorize` 交互 | `app.displayName` 是接入 app 的展示名称，`scope` 是本次请求的用户授权范围，多个权限以空格分隔 |
-| 已登录且交互仍在进行 | `currentAccount` 表示当前会话所属的账号 |
+| `authorize` 交互 | `app.name` 和 `app.displayName` 分别为接入 app 的管理名称和展示名称。`scope` 列出本次请求的全部权限，以空格分隔 |
+| `authorize` 交互的 `signIn` 步骤 | `app.avatar` 为 Account 提供的接入 app 头像 URL，未设置头像时为 `null` |
+| 用户已登录 | `currentAccount` 表示当前会话所属的账号 |
 | `signIn`、`addIdentity`、`proveAccountControl` | `providers` 按登记顺序列出当前浏览器可用的身份提供方。列表为空时，`actions` 不包含 `authenticate` |
 | `awaitAuthentication` | `provider` 表示本次认证的身份提供方，`attemptExpiresAt` 为本次认证尝试的过期时间。验证账号控制权时，若目标账号已确定，还返回 `targetAccount` |
-| `chooseAccount` | `verifiedAccount` 表示本次认证的身份所属账号，`pendingIdentity` 标明认证所用的身份 |
+| `confirmSignIn` | `verifiedAccount` 表示已验证的第三方身份所属的 XBuilder 账号 |
 | `resolveIdentity` | `pendingIdentity` 和 `profileSuggestion` 分别表示待处理身份和初始资料建议 |
 | `proveAccountControl` | 绑定操作返回 `pendingIdentity`。目标账号已确定时，绑定和解绑操作都返回 `targetAccount` |
 | `confirmLink` | `pendingIdentity` 和 `targetAccount` 分别表示待绑定身份和目标账号 |
 | `confirmRemoval` | `selectedIdentity` 和 `remainingIdentities` 分别表示待解绑和将保留的第三方账号 |
 
-账号摘要包含 `username`、`displayName` 和 `avatar`。除当前账号外，后端只返回用户在本次交互中已通过认证的账号摘要。
+`currentAccount`、`verifiedAccount` 和 `targetAccount` 均使用 XBuilder 账号摘要。这三个字段只能表示当前账号或用户在本次交互中已通过认证的账号。摘要包含 `id`、`username`、`displayName` 和 `avatar`，均为必填字符串，沿用 `AccountUser` 的字段定义。`id` 是稳定的用户 ID，沿用 `Model` 的十进制字符串格式。
 
 `provider` 和 `providers` 中的每一项均使用 `AccountIdentityProvider`，包含 `name`、`displayName` 和 `enabled`。`enabled` 表示当前部署是否启用该提供方，不代表当前浏览器一定能使用它。`providers` 不表示目标账号已绑定哪些第三方账号。
 
@@ -202,11 +211,13 @@ Account Web 按 `step` 展示页面，按最新响应中的 `actions` 判断允�
 
 `profileSuggestion` 包含 `username`、`displayName` 和 `defaultAvatar`。没有昵称建议时，`displayName` 为 `null`。创建表单分别使用 `defaultAvatar` 和 `pendingIdentity.avatar` 展示默认头像和第三方头像。
 
-交互响应只公开交互记录自身的 ID，不返回其他内部 ID、原始 PAR、回调地址、OAuth `state` 或控制权证明。
+交互结束后，响应省略 `scope`。只有 `actions` 包含 `returnToApp` 时，响应才包含 `app`。此时 `app` 仅含 `displayName`，用于标明返回目的地。
+
+除交互 ID 和账号摘要中的用户 ID 外，交互状态响应不包含其他内部 ID，也不包含原始 PAR、回调地址、OAuth `state` 或控制权证明。
 
 ### 提交操作
 
-`POST /account/interactions/{handle}/actions` 接受操作名 `action`、该操作所需的输入和 `expectedRevision`。Account Web 根据交互响应展示选项，提交用户选择时将同一响应中的 `revision` 作为 `expectedRevision`。页面不能指定下一步或账号 ID。
+`POST /account/interactions/{handle}/actions` 接受操作名 `action`、该操作所需的输入和 `expectedRevision`。手动提交时，页面将展示该选项时收到的 `revision` 作为 `expectedRevision`。自动提交时，页面使用最新响应的修订号，且该响应必须仍允许此操作。页面不能指定下一步，确认登录或绑定时也不能提交用户 ID。
 
 OpenAPI 用 `oneOf` 描述创建交互和提交操作的请求结构，分别按 `type` 和 `action` 区分。后端拒绝重复字段、未声明字段和格式错误的输入，并按交互的当前状态和修订号判断是否接受该操作。
 
@@ -217,7 +228,7 @@ OpenAPI 用 `oneOf` 描述创建交互和提交操作的请求结构，分别按
 | `signIn` | `signInWithPassword` | 提交 `username` 和 `password` |
 | `awaitAuthentication` | `continueAuthentication` | 处理当前认证尝试的结果 |
 | `awaitAuthentication` | `retryAuthentication` | 按原用途和提供方重新发起认证 |
-| `chooseAccount` | `switchAccount` | 切换到 `verifiedAccount`，无需再次认证 |
+| `confirmSignIn` | `confirmSignIn` | 确认使用 `verifiedAccount` 登录，无需再次认证 |
 | `resolveIdentity` | `checkUsername` | 提交 `username`，只检查格式和可用性 |
 | `resolveIdentity` | `retryAvatar` | 提供方已返回头像地址，但获取预览失败或预览已过期时，重新获取头像 |
 | `resolveIdentity` | `createAccount` | 提交 `username`、`displayName` 和 `avatarSource`，头像来源为 `provider` 或 `default` |
@@ -225,29 +236,29 @@ OpenAPI 用 `oneOf` 描述创建交互和提交操作的请求结构，分别按
 | `proveAccountControl` | `proveWithPassword` | 已返回 `targetAccount` 时只提交 `password`，否则提交 `username` 和 `password` |
 | `confirmLink` | `confirmLink` | 确认绑定到已验证的目标账号 |
 | `confirmRemoval` | `confirmRemoval` | 确认解绑选定的第三方账号 |
-| `signIn`、`confirmAccess` | `continueToApp` | 确认使用当前账号继续访问接入 app，不授予新权限 |
+| `signIn`、`completeAuthorization` | `continueToApp` | 在 `authorize` 交互中使用当前账号继续，不扩大用户授权范围 |
 | `reviewPermissions` | `approve` | 允许本次请求的全部权限 |
 
 `targetSource` 指定绑定目标的来源。选择 `currentSession` 时，后端在验证前将当前账号确定为目标。选择 `authentication` 时，后端根据本次验证结果确定目标账号。未登录时只能选择 `authentication`。两种方式都要求用户验证账号控制权并确认绑定。
 
-用户[返回或改选](../product/account-hosted-interaction.zh.md#进度与返回)时，后端终止当前认证尝试，清除旧证明和待确认的列表。其余数据按返回的步骤处理：
+后端接受[返回或改选](../product/account-hosted-interaction.zh.md#进度与返回)操作时，终止当前认证尝试，清除旧证明和待确认的列表。其余数据按返回的步骤处理：
 
 | 操作 | 适用场景 | 返回步骤 | 处理方式 |
 | - | - | - | - |
-| `chooseSignInMethod` | 登录时处于 `chooseAccount`、`resolveIdentity`、`proveAccountControl` 或 `confirmLink` | `signIn` | 保留原会话，清除待处理身份、资料建议和绑定目标 |
+| `chooseSignInMethod` | 登录时处于 `confirmSignIn`、`resolveIdentity`、`proveAccountControl` 或 `confirmLink` | `signIn` | 保留原会话，清除待处理身份、资料建议和绑定目标 |
 | `chooseResolution` | 登录时处于 `proveAccountControl` 或 `confirmLink` | `resolveIdentity` | 保留待处理身份和资料建议，清除绑定目标 |
 | `chooseProvider` | `addIdentity` 交互处于 `proveAccountControl` 或 `confirmLink` | `addIdentity` | 保留发起操作的账号和会话，清除待绑定身份 |
 | `verifyAgain` | 处于 `confirmLink` 或 `confirmRemoval` | `proveAccountControl` | 保留目标账号和待绑定身份或选定的绑定 |
 
 在 `awaitAuthentication` 步骤，用户可以返回发起认证的步骤：用 `chooseSignInMethod` 返回 `signIn`，用 `chooseProvider` 返回 `addIdentity`，用 `verifyAgain` 返回 `proveAccountControl`。返回 `proveAccountControl` 时保留已确定的目标账号。若目标尚未确定，则以下一次通过验证的账号为准。用户也可以直接执行发起认证的步骤允许的其他返回操作。
 
-进入 `confirmAccess` 或 `reviewPermissions` 后，用户不能返回登录步骤或更换账号。用户可以通过 `cancel` 取消进行中的交互。在 `reviewPermissions` 步骤，页面提供允许和拒绝两种选择，分别提交 `approve` 和 `cancel`。
+进入 `completeAuthorization` 或 `reviewPermissions` 后，用户不能返回登录步骤或更换账号。用户可以通过 `cancel` 取消进行中的交互。在 `reviewPermissions` 步骤，页面提供允许和拒绝两种选择，分别提交 `approve` 和 `cancel`。
 
 交互结束后，后端只可能提供 `returnToApp`。该操作仅适用于以 `expired`、`invalidated` 或 `failed` 结束的 OAuth 交互，且要求仍在[结果保留期](#过期与清理)内并可安全返回错误。
 
 需要跳转时，Account Web 通过同源 `application/x-www-form-urlencoded` 表单提交操作，后端通过 [`303 See Other`](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.12) 重定向浏览器。这些操作包括：
 
-- `authenticate`、`continueAuthentication` 和 `retryAuthentication`
+- 直接认证时的 `authenticate`、`continueAuthentication` 和 `retryAuthentication`
 - `continueToApp`、`approve`、`returnToApp` 和 OAuth 交互的 `cancel`
 
 其余操作使用 JSON。除 `checkUsername` 外，后端在处理操作后返回 `200` 和最新交互状态，包括需要重新验证、重新确认或交互失效的情况。
@@ -256,7 +267,7 @@ OpenAPI 用 `oneOf` 描述创建交互和提交操作的请求结构，分别按
 
 ### 创建账号并授权的示例
 
-用户从 XBuilder 进入 Account Web，当前未登录。以下示例使用浏览器访问的同源路径，省略 cookie 和部分展示字段。
+用户从 XBuilder 进入 Account Web，当前未登录，XBuilder 未配置预授权。以下示例使用浏览器访问的同源路径，省略 cookie 和部分展示字段。
 
 ```http
 POST /api/interactions HTTP/1.1
@@ -285,7 +296,7 @@ Content-Type: application/json
   "expiresAt": "2026-07-08T10:20:00Z",
   "step": "signIn",
   "actions": ["authenticate", "signInWithPassword", "cancel"],
-  "app": { "displayName": "XBuilder" },
+  "app": { "name": "xbuilder", "displayName": "XBuilder", "avatar": null },
   "scope": "account:user:read",
   "providers": [{ "name": "github", "displayName": "GitHub", "enabled": true }]
 }
@@ -335,9 +346,10 @@ Content-Type: application/json
   "expiresAt": "2026-07-08T10:20:00Z",
   "step": "reviewPermissions",
   "actions": ["approve", "cancel"],
-  "app": { "displayName": "XBuilder" },
+  "app": { "name": "xbuilder", "displayName": "XBuilder" },
   "scope": "account:user:read",
   "currentAccount": {
+    "id": "12486",
     "username": "alex",
     "displayName": "Alex",
     "avatar": "https://avatars.example.com/Fna2bQn2VId4jP88gmI9o7vX31tA-12486.png"
@@ -351,9 +363,7 @@ Content-Type: application/json
 
 `GET /account/user/identities` 只接受 Account session。每页请求都必须携带查询参数 `expectedSessionID`，取值为加载账号资料时的会话 ID。后端在读取列表的同一事务中核对当前会话的 ID，不按请求中的 ID 查找会话。
 
-每个有效的第三方身份绑定对应一个列表项。分页仍使用 `pageIndex` 和 `pageSize`，响应仍为 `{ total, data }`。
-
-`data` 中的列表项与原有的 `AccountUserIdentity` 不兼容。新列表项不再包含 `id`、`createdAt`、`updatedAt`、`subject` 和 `subjectNamespace`，新增 `identityRef`、`boundAt` 和 `removable`。`provider` 从字符串改为对象，调用方通过 `provider.name` 读取提供方名称。
+列表按 `pageIndex` 和 `pageSize` 分页。`total` 为当前账号的绑定总数，`data` 包含当前页的绑定，每个有效绑定对应一个列表项。
 
 ```json
 {
@@ -371,9 +381,9 @@ Content-Type: application/json
 }
 ```
 
-`total` 是该账号的绑定总数。用户接口与管理员接口共用 `ListUserIdentitiesByUserID` 查询，分别组装响应。查询按绑定 ID 升序分页，每个绑定只取 `last_verified_at` 最新的来源记录，时间相同时取来源 ID 较大的记录。
+用户接口与管理员接口共用 `ListUserIdentitiesByUserID` 查询，分别组装响应。查询按绑定 ID 升序分页，每个绑定只取 `last_verified_at` 最新的来源记录，时间相同时取来源 ID 较大的记录。
 
-提供方的展示名称来自内置配置，不依赖当前启用的适配器。提供方停用后，列表仍展示原绑定，并将 `provider.enabled` 设为 `false`。绑定的 `displayName` 和 `avatar` 分别为最新来源记录中的昵称和头像预览，缺失时对应字段为 `null`。
+`provider` 使用 `AccountIdentityProvider`，其中 `displayName` 来自内置配置，不依赖当前启用的适配器。提供方停用后，列表仍展示原绑定，并将 `provider.enabled` 设为 `false`。绑定的 `displayName` 和 `avatar` 分别为最新来源记录中的昵称和头像预览，缺失时对应字段为 `null`。
 
 `boundAt` 取绑定的 `created_at`。更新来源记录或规范化历史绑定不会改变绑定时间。解绑后重新绑定时，`boundAt` 取新绑定的创建时间。
 
@@ -411,11 +421,25 @@ JSON 接口的非成功响应沿用 `APIError`。页面根据 HTTP 状态和 `co
 | 请求的媒体类型不受支持 | 返回 `415` |
 | 超过请求频率限制 | 返回 `429` 和 `Retry-After` |
 
-表单提交会触发页面导航。遇到修订号不匹配、认证结果尚未就绪等可恢复错误时，后端核实请求来源和浏览器绑定，通过 `303` 返回 Account Web，页面重新读取状态。无法确认来源或归属时直接展示错误，不根据请求参数跳转。向接入 app 返回的错误遵循 [OAuth 结果与错误](../product/account-hosted-interaction.zh.md#结果与错误)，不使用 `APIError`。
+遇到修订号不匹配、认证结果尚未就绪等可恢复的表单提交冲突时，后端核实请求来源和浏览器绑定，通过 `303` 将浏览器重定向到 Account Web 重新读取进度。
+
+如果发生冲突的是当前步骤的[自动提交操作](#自动提交)，且 `revision` 与 `expectedRevision` 一致、`actions` 仍包含该操作，后端改为返回 `409`，避免循环跳转。用户通过浏览器返回原页面时，Account Web 重新读取进度。
+
+无法确认来源或归属时，后端直接展示错误，不根据请求参数跳转。向接入 app 返回的错误遵循 [OAuth 结果与错误](../product/account-hosted-interaction.zh.md#结果与错误)，不使用 `APIError`。
 
 创建交互的事务提交结果未知时，后端用本次生成的句柄和本次创建或复用的浏览器绑定重新读取交互。只有确认创建成功后才设置绑定 cookie，不再次消费 PAR。
 
-提交其他操作时，如果数据库提交结果未知，后端重新读取交互，不重放操作。无法确认最新状态时直接返回错误。处理 `continueAuthentication` 失败后，如果修订号未变且仍允许该操作，后端直接展示错误，避免重定向后页面反复自动提交。
+提交其他操作时，如果数据库提交结果未知，后端重新读取交互，不重放操作。无法确认最新状态时直接返回错误。
+
+## 管理接口
+
+配置预授权需要 `accountAdmin` 角色。[App 管理接口](account-app-integration.zh.md#app-与-client-管理)在创建或更新 app 时接受 `preAuthorizedDelegatedScopes`。该数组与用户授权请求的 `scope` 支持相同的权限，不接受重复值或 `null`。创建时默认为空数组。更新时可单独提交该字段，传入 `[]` 清空配置，省略则保留原值。响应中只有 `AdminAccountApp` 包含该字段，即使数组为空也不省略。
+
+调用方可通过 `reason` 说明配置原因。后端在创建或更新 app 的事务中写入审计记录，分别列出预授权和自主访问权限变更前后的范围。
+
+用户授权响应中的 `AccountAppGrant.scope` 为必填字符串，多个权限以空格分隔。空字符串表示该记录本身未授予任何权限，是否已撤销由 `revokedAt` 表示。授权请求和令牌的 `scope` 仍须符合 `OAuthScope` 的非空约束。
+
+管理员为有效授权创建用户访问令牌时，令牌只继承 `AccountAppGrant.scope` 中的权限。该字段为空时，创建接口返回 `400`，不签发令牌。
 
 ## 认证处理
 
@@ -452,16 +476,15 @@ JSON 接口的非成功响应沿用 `APIError`。页面根据 HTTP 状态和 `co
 
 | 用途 | 查找结果 | 处理方式 |
 | - | - | - |
+| 登录 | 已绑定 | 保存待处理身份、绑定 ID 和所属账号 ID，进入 `confirmSignIn` |
 | 登录 | 未绑定 | 保存待处理身份，进入 `resolveIdentity` |
-| 登录 | 已绑定，且当前登录的是其他账号 | 保存待处理身份、绑定 ID 和所属账号，进入 `chooseAccount` |
-| 登录 | 已绑定，且当前未登录或登录的是同一账号 | 使用该身份所属账号完成登录 |
 | 绑定第三方账号 | 未绑定 | 保存待处理身份，进入 `proveAccountControl` |
 | 绑定第三方账号 | 已绑定到当前账号 | 交互进入 `completed`，提示已绑定，不轮换会话 |
 | 绑定第三方账号 | 已绑定到其他账号 | 只提示身份已被占用，返回 `addIdentity` |
 | 验证控制权 | 已绑定到符合要求的账号，且不是待绑定身份 | 生成控制权证明，不改变待处理身份或会话 |
 | 验证控制权 | 其他情况 | 返回 `proveAccountControl`，不进入注册流程 |
 
-用户选择 `switchAccount` 时，后端按待处理身份中的绑定 ID 复核所属账号。原绑定已解除或替换时，交互失效，不能改用同一身份的新绑定登录。
+处理 `confirmSignIn` 时，后端按 `pending_identity` 中的绑定 ID 和所属账号 ID 复核绑定，核对通过后才完成登录。原绑定已解除或替换时，交互失效，不能改用同一身份的新绑定登录。
 
 实际使用该身份登录或建立绑定时，后端才在账号事务中规范化历史绑定并调用 `RecordUserIdentitySource`。规范化时，后端沿用原绑定的 `created_at` 创建新绑定，迁移来源记录后删除原绑定。其他交互记录的旧绑定 ID 和基于该绑定的证明不随之转移。
 
@@ -591,39 +614,47 @@ JSON 接口的非成功响应沿用 `APIError`。页面根据 HTTP 状态和 `co
 
 控制权验证成功时，安全事件和证明记录同一个内部关联标识。确认绑定或解绑时将该标识写入审计事件，不保存证明内容。删除绑定前提取审计所需的 ID，审计记录不通过外键依赖短期交互或已删除的绑定。
 
-账号变更、会话变更、证明的消费、审计记录和交互进度一起提交。审计写入失败时全部回滚。后端只在事务提交成功后通过 `__Host-xbuilder-account-session` 发送新会话凭证。浏览器未收到新凭证时，用户需要重新登录，后端不能从交互中恢复凭证。
+账号变更、会话变更、证明的消费、审计记录和交互进度一起提交。审计写入失败时全部回滚。后端只在事务提交成功后通过 `__Host-xbuilder-account-session` 发送新会话凭证。浏览器未收到或未能保存新凭证时，用户需要重新登录，后端不能从交互中恢复凭证。
 
 ### 用户授权与授权码
 
-本地交互在账号操作提交后结束。OAuth 交互还需确定用户是否同意授权。后端在确定登录账号时核实 `session_id` 指向的会话属于用户选定的账号，后续授权只接受该会话。
+本地交互在账号操作提交后结束。OAuth 交互确定登录账号后，后端核实 `session_id` 指向的会话属于该账号，后续授权只接受该会话。
 
-用户在 `signIn` 步骤选择使用当前账号继续访问 app 时，页面直接提交 `continueToApp`，无需再进入 `confirmAccess`。
+后端按账号和 app 查找 `account_app_grant`，根据该记录和 app 当前的预授权范围确定[有效权限](../product/account-hosted-interaction.zh.md#有效权限)。
 
-用户通过密码或第三方身份登录、切换账号、创建账号或确认绑定时，只确认了账号操作。后端在账号事务中根据该账号对 app 的有效授权确定下一步：
+- 在 `signIn` 步骤，只有用户选择“继续”时，页面才提交 `continueToApp`
+- 处理 `confirmSignIn`、`signInWithPassword`、`createAccount` 或 `confirmLink` 时，后端在账号事务中确定下一步。有效权限覆盖本次请求时进入 `completeAuthorization`，由页面自动提交 `continueToApp`。否则进入 `reviewPermissions`，等待用户决定是否授权
 
-- 已有授权覆盖本次请求时，进入 `confirmAccess`，请用户确认使用该账号继续访问 app
-- 否则进入 `reviewPermissions`，展示本次请求的全部权限，请用户明确允许或拒绝
-
-读取进度时，即使其他请求已变更授权，后端也不改变当前步骤。用户提交 `continueToApp` 或 `approve` 时，后端在事务中复核当前会话、app、OAuth client、授权方式、回调地址和请求范围，再按会话所属账号和 app 处理授权：
+即使权限发生变化，读取进度也不改变当前步骤。处理 `continueToApp` 或 `approve` 时，后端在事务中按[锁顺序](#读取与锁顺序)复核当前会话、app、OAuth client、授权方式、回调地址和请求范围，并重新计算有效权限。若其他事务已为同一账号和 app 创建授权记录，后端须锁定并复核该记录。
 
 | 操作 | 授权处理 |
 | - | - |
-| `continueToApp` | 锁定并复核已有授权，不创建或扩大授权。授权不存在、已撤销或范围不足时，进入 `reviewPermissions` 并递增修订号，返回 Account Web，不签发授权码 |
-| `approve` | 调用 `authorizeAppGrant` 创建授权，或将本次批准的权限并入有效授权。原授权已撤销时只授予本次批准的权限 |
+| `continueToApp` | 有效权限不足时，进入 `reviewPermissions` 并递增修订号，不签发授权码。否则沿用已有授权记录，没有记录时创建 `scope` 为空字符串的授权记录 |
+| `approve` | 调用 `authorizeAppGrant` 将本次请求的全部权限加入用户授权范围。没有记录或原授权已撤销时，创建或重新激活授权，只记录本次批准的权限 |
 
-授权覆盖本次请求后，后端在 `account_auth_flow` 中插入授权码记录，关联账号、授权和原 OAuth client，保存授权码摘要、回调地址、PKCE challenge、`S256` 和本次请求的权限。后端将交互标记为 `completed`，与授权变更和授权码记录一起提交。
-
-授权码只通过提交成功后的 `303` 响应返回。`POST /account/oauth/token` 按授权码记录兑换令牌，不读取交互。令牌只包含本次请求的权限。回调丢失时，后端不为同一次交互重发或另签授权码。
+有效权限覆盖本次请求后，后端在 `account_auth_flow` 中插入授权码记录，关联账号、授权和原 OAuth client，保存授权码摘要、回调地址、PKCE challenge、`S256` 和本次请求的权限。后端将交互标记为 `completed`，与授权变更和授权码记录一起提交。
 
 ### 结果返回
 
-向接入 app 返回结果前，后端核实请求归属，并按原 OAuth client 的当前配置复核已保存的回调地址。检查不通过时只在 Account Web 展示错误，不能改用其他已登记的地址。检查通过后，后端在原回调地址上添加 `code` 或 `error` 以及原始 `state`，在交互终态提交后重定向浏览器。
+向接入 app 返回结果前，后端核实请求归属，并按原 OAuth client 的当前配置复核已保存的回调地址。检查不通过时只在 Account Web 展示错误，不能改用其他已登记的地址。检查通过后，后端在原回调地址上添加 `code` 或 `error` 以及原始 `state`。
+
+对于 Account Web 发起的交互，后端在交互终态提交后通过 `303` 重定向浏览器。授权码只通过该响应返回。回调丢失时，后端不为同一次交互重发或另签授权码。
 
 用户提交 `cancel` 时，交互进入 `cancelled`。OAuth 请求返回 `error=access_denied`，不撤销已有授权。取消单次第三方认证则只返回 Account Web，不向接入 app 转发提供方的错误。
 
 只有服务或协议故障使交互无法继续时，后端才将交互标记为 `failed`。暂时故障的 `resultCode` 为 `temporarilyUnavailable`，不可恢复的内部错误为 `serverError`。
 
 原浏览器提交 `returnToApp` 时，后端核对浏览器绑定、终态和结果保留期，按[结果与错误](../product/account-hosted-interaction.zh.md#结果与错误)返回已确定的错误，不重新执行操作。拒绝授权、交互失败或结果未送达都不回滚已提交的账号操作。
+
+### 用户令牌与权限变更
+
+兑换授权码、刷新令牌、校验用户访问令牌或处理用户令牌的 introspection 请求时，后端要求授权记录仍然有效，且有效权限覆盖授权码或令牌的范围。
+
+`POST /account/oauth/token` 按授权码记录兑换令牌，不读取交互。令牌只包含原授权请求指定的权限。
+
+[刷新令牌](account-app-integration.zh.md#用户授权-1)时，新访问令牌的权限不得超出原刷新令牌的范围，新刷新令牌沿用原范围。
+
+收紧预授权时，后端锁定 app 记录，在同一事务中更新配置，并作废该 app 下有效权限不再覆盖的未兑换授权码、用户访问令牌和刷新令牌。同一 token family 中的令牌按各自的权限范围判断。恢复配置不会使已作废的授权码或令牌重新生效。
 
 ## 过期与清理
 
@@ -640,7 +671,7 @@ JSON 接口的非成功响应沿用 `APIError`。页面根据 HTTP 状态和 `co
 
 刷新、返回、改选和重试不延长交互。认证尝试、证明和临时头像的有效期均不超过所属交互的剩余时间。复用浏览器绑定创建新交互时，同步更新绑定记录和 cookie 的有效期，不改变绑定值。
 
-认证结果转为待处理身份后，不再受原认证尝试的期限限制，保留到用户放弃该身份、完成账号操作或交互结束。控制权证明按自身期限失效。
+直接认证的结果转为待处理身份后，不再受原认证尝试的期限限制，保留到用户放弃该身份、完成账号操作或交互结束。控制权证明按自身期限失效。
 
 进行中的交互在 `expires_at` 到期。如果只读快照显示交互已到期但状态仍为 `active`，可能有写事务在到期前通过了检查，尚未提交。后端结束只读事务，在新的 `READ COMMITTED` 事务中按锁顺序用 `FOR SHARE` 重新读取交互，等待并发写入完成。如果交互已结束，以提交后的终态为准，不能根据旧快照返回 `expired`。
 
@@ -667,21 +698,19 @@ JSON 接口的非成功响应沿用 `APIError`。页面根据 HTTP 状态和 `co
 | 直接访问不带交互句柄的首页 `/` | 通过 `GET /account/session` 查询会话。未登录时进入本地登录页，已登录时读取已绑定账号列表，按用户选择发起 `addIdentity` 或 `removeIdentity` 交互 |
 | `/sign-in#interaction={handle}` 或 `/#interaction={handle}` | 按句柄读取原交互，不再创建 |
 
-首页丢弃旧会话的迟到响应。读取列表或发起绑定、解绑时收到 `409`，页面清除旧列表，重新查询会话并从第一页加载列表，不自动重试绑定或解绑。收到 `401` 时，清除原账号资料和列表。
+授权参数不全、重复或与句柄并存，交互用途与入口不匹配，或原交互无法恢复时，页面直接展示错误，不改为本地登录。
 
 创建或恢复交互后，页面通过 `router.replace` 移除入口参数，在 URL 片段中只保留交互句柄。登录和授权使用 `/sign-in`，管理已绑定的账号使用 `/`。第三方回调或表单提交后，后端按相同规则生成返回 Account Web 的地址。
 
-授权参数不全、重复或与句柄并存，交互用途与入口不匹配，或原交互无法恢复时，页面直接展示错误，不改为本地登录。
+首页丢弃旧会话的迟到响应。读取列表或发起绑定、解绑时收到 `409`，页面清除旧列表，重新查询会话并从第一页加载列表，不自动重试绑定或解绑。收到 `401` 时，清除原账号资料和列表。
 
 登录页按 [`ui_locales` 的偏好顺序](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest)逐个匹配 `uiLocales` 中以空格分隔的语言标签，选择界面支持的第一种语言。没有匹配项时保留当前语言。按句柄恢复交互时不再应用初始偏好。界面语言不写入账号的 `preferredLanguage`。
 
-Account Web 的交互组件取代原有的 `gui/src/components/account/sign-in/SignInForm.vue`，根据交互状态展示账号和登录方式。用户改选登录方式时，页面不再调用 `revokeSession`。页面不再通过 `sessionStorage` 标记待完成的授权，也不在登录后重新访问授权入口。
+在 `signIn` 步骤，本地登录和 `app.name` 为 `xbuilder` 的授权请求使用 XBuilder 标识。比较时忽略大小写，结果只影响展示。其他接入 app 的名称和图标分别取自 `app.displayName` 和 `app.avatar`，页面同时保留“XBuilder 账号”标识。头像为 `null` 或加载失败时省略图标。
 
-在 `authorize` 交互中，Account Web 根据当前步骤和可用操作展示请求方和权限：
+在 `signIn` 步骤，若 `actions` 包含 `useCurrentAccount` 或 `continueToApp`，页面默认展示 `currentAccount`，主按钮为“继续”。选择“使用其他账号”只展开登录方式列表，不提交操作。通过 `chooseSignInMethod` 返回时，页面直接展示该列表。
 
-- 用户尚未登录时，`signIn` 页面用 `app.displayName` 标明登录后要访问的 app
-- 提供 `continueToApp` 时，页面展示 `currentAccount`，并在继续访问的选项中标明 `app.displayName`
-- 只有在 `reviewPermissions` 步骤，页面才列出 `scope` 中的全部权限，同时展示 `currentAccount` 和 `app.displayName`
+在 `confirmSignIn` 步骤，页面展示 `verifiedAccount` 的头像、昵称和用户名，不展示 `currentAccount`。用户选择“确认登录”后，页面才提交 `confirmSignIn`。
 
 创建账号时，页面按 `profileSuggestion` 预填资料。没有昵称建议时，昵称默认随用户名变化，直到用户自行编辑昵称。页面只展示与当前输入匹配的最新用户名检查结果。展开或收起表单不提交操作。草稿仅在当前页面内保留。改选身份或重新读取进度后无法确认仍是同一待处理身份时，页面清除草稿。
 
@@ -689,7 +718,9 @@ Account Web 的交互组件取代原有的 `gui/src/components/account/sign-in/S
 
 已确定的目标账号既没有密码，也没有可用于登录的第三方账号时，后端在 `actions` 中省略 `authenticate` 和 `proveWithPassword`。若两项操作都不可用，页面提示用户当前无法验证该账号，可联系管理员，并按 `actions` 提供返回或取消操作。
 
-用户确认创建账号或绑定已有账号前，页面明确说明操作后将登录哪个账号。已登录时，页面同时展示 `currentAccount`。
+登录过程中，页面在用户确认创建账号或绑定已有账号前说明将登录哪个账号。如果操作会切换账号，页面还展示 `currentAccount`。
+
+在 `completeAuthorization` 步骤需要手动继续时，页面在“继续”按钮旁用 `app.displayName` 标明返回目的地。只有在 `reviewPermissions` 步骤，页面才列出 `scope` 中的全部权限，同时展示 `currentAccount` 和 `app.displayName`。
 
 页面限制第三方用户名和昵称的显示长度，并按纯文本展示。密码只用于当次提交。
 
@@ -699,11 +730,20 @@ Account Web 的交互组件取代原有的 `gui/src/components/account/sign-in/S
 
 在 `awaitAuthentication` 步骤，用户可以在本次尝试到期前刷新进度。页面在 `attemptExpiresAt` 到期后重新读取进度，以后端返回的 `actions` 为准。
 
-只有 `continueAuthentication` 可以自动提交。每个标签页在 `sessionStorage` 中按交互 `id` 保存自动提交标记。尝试未过期且尚未记录当前或更高修订号时，页面先记录 `revision` 和 `attemptExpiresAt`，再提交请求。标记到期后清除。
-
-标记无法可靠保存或自动提交中断时，页面重新读取进度，仍允许继续时由用户手动提交。多个标签页可能提交同一结果，后端按[提交条件](#提交条件)最多处理一次。
-
 本地操作结束后，页面移除句柄并展示结果。本地登录成功后，或从账号页面发起的绑定、解绑操作结束后，页面返回首页，重新查询会话。只有会话有效时才读取已绑定账号列表。若本地登录未成功，或返回首页时没有有效会话，页面提供重新登录的入口，不自动创建交互。
+
+### 自动提交
+
+Account Web 只在以下步骤自动提交相应操作：
+
+| 步骤 | 操作 | 标记到期时间 |
+| - | - | - |
+| `awaitAuthentication` | `continueAuthentication` | `attemptExpiresAt` |
+| `completeAuthorization` | `continueToApp` | `expiresAt` |
+
+每个标签页在 `sessionStorage` 中按交互 `id` 保存自动提交标记。只有最新的 `actions` 包含相应操作、表中所列的期限未过且该标签页未记录当前或更高修订号时，页面才自动提交。页面先记录 `revision` 和到期时间，再提交请求。标记到期后清除。
+
+标记无法可靠保存或自动提交中断时，页面重新读取进度。若同一修订号下仍允许该操作，用户可以手动继续，页面不自动重试。刷新或返回页面时若已有该修订号的标记，也按此规则处理。多个标签页提交同一操作时，后端按[提交条件](#提交条件)最多处理一次。
 
 ### 接入 app
 
@@ -726,6 +766,12 @@ XBuilder 为每次登录生成独立的本地标识，分别随请求和登录�
 
 用户在接入 app 中取消登录时，清除对应的请求记录和 PKCE verifier，不再接受迟到的结果。
 
+### 管理台
+
+管理台在创建和编辑 app 时分别配置预授权和 app 自主访问权限。对于 `account:user:read`，预授权只允许读取登录用户本人的资料，自主访问权限则允许 app 按用户 ID 读取资料。设置或调整任一类权限时，管理台要求填写原因，通过[管理接口](#管理接口)的 `reason` 字段提交。
+
+用户授权列表和详情只展示 `scope` 中的权限。`scope` 为空时，页面注明该记录本身未授予任何权限，不提供复制授权范围或创建访问令牌的操作。管理员仍可查看和撤销有效令牌，也可撤销整项授权。
+
 ## 请求保护与可观测性
 
 Account Web 通过同源代理访问交互接口，代理保留浏览器发送的 `Origin`。创建交互和提交操作时，后端按部署配置精确校验 `Origin`，不以请求中的 `Host` 推导可信来源。第三方回调单独校验提供方、`state` 和浏览器绑定。
@@ -746,16 +792,22 @@ Account Web 通过同源代理访问交互接口，代理保留浏览器发送�
 
 ### 数据库与配置
 
-通过新的 SQL 迁移创建浏览器绑定、交互和认证尝试表，迁移在一个显式事务中完成。新表不改变现有记录的写入要求，无需批量迁移已有身份绑定。同一环境的各后端实例使用一致的提供方配置。
+迁移前暂停创建 app。后端在同一个显式事务中创建浏览器绑定、交互和认证尝试表，为 `account_app` 添加 `pre_authorized_delegated_scopes` 列，将已有记录回填为空数组后再设置 `NOT NULL`。无需批量迁移已有身份绑定。迁移不改变已有用户授权的范围或撤销状态。
+
+所有后端实例都能写入新列后，再恢复创建 app。只有授权码签发、令牌处理和管理台都支持预授权后，才能为 app 配置预授权。
+
+同一环境的各后端实例使用一致的提供方配置。
 
 切换前，检查已登记的回调地址和预览环境规则。对包含 `code`、`error` 或 `state` 查询参数的地址，先更新登记信息和接入 app 使用的回调地址。
 
 ### 切换登录入口
 
 1. 接入 app 先支持 OAuth 错误回调。通过 PAR 提交第三方凭证的接入方改用浏览器或系统认证会话，无法迁移的接入方停止使用该入口。
-2. 在 OpenAPI 中为 `GET /account/user/identities` 增加必填查询参数 `expectedSessionID`，为[列表项](#已绑定账号列表)单独定义模型，同步更新 `gui/src/apis/account`。切换前确认没有调用方仍依赖原接口。
-3. 所有后端实例都支持交互接口并按新结构返回已绑定账号列表后，统一切换授权入口、Account Web 和 PAR 消费逻辑。拒绝携带 `xbuilder_provider` 或 `xbuilder_provider_code` 的请求，返回 `invalid_request`。切换前已携带第三方认证结果的 PAR 不能用于创建交互。
-4. 移除 `GET /account/identity-providers`、`GET /account/identity-providers/{provider}/authorize` 和 `POST /account/session`。保留固定回调路径，只接受当前认证尝试的 `state`。旧页面或未完成的旧认证需要重新开始。
+2. 在 OpenAPI 中为 `GET /account/user/identities` 增加必填查询参数 `expectedSessionID`，为[列表项](#已绑定账号列表)单独定义模型，同步更新 `gui/src/apis/account`。切换前确认所有调用方都已传入会话 ID，使用 `provider.name` 代替原来的 `provider` 字符串，不再依赖列表项的 `id`、`createdAt`、`updatedAt`、`subject` 或 `subjectNamespace`。
+3. 在 Account Web 中用交互组件替换 `gui/src/components/account/sign-in/SignInForm.vue`，移除改选登录方式时对 `revokeSession` 的调用、`sessionStorage` 中的待授权标记和登录后重新访问授权入口的逻辑。
+4. 旧授权入口停止受理新请求，待已受理的请求处理完毕后，按 app 核对所有未撤销且包含 `account:user:write` 的[历史授权](../product/account-hosted-interaction.zh.md#现有账号与接入)。确认无需用户重新批准即可保留这些写权限后，才能切换入口。
+5. 所有后端实例都支持交互接口并按新结构返回已绑定账号列表后，同步切换授权入口和 Account Web，将 [PAR 的消费时机](account-app-integration.zh.md#用户授权-1)从签发授权码改为创建交互。拒绝携带 `xbuilder_provider` 或 `xbuilder_provider_code` 的请求，返回 `invalid_request`。切换前已携带第三方认证结果的 PAR 不能用于创建交互。
+6. 移除 `GET /account/identity-providers`、`GET /account/identity-providers/{provider}/authorize` 和 `POST /account/session`。保留固定回调路径，只接受当前认证尝试的 `state`。旧页面或未完成的旧认证需要重新开始。
 
 已签发的授权码仍按原流程兑换。清理 `account_auth_flow` 的旧认证类型时保留 PAR 和授权码原有的枚举值，不能因删除中间的枚举项而改变存量记录的含义。
 
@@ -767,14 +819,18 @@ Account Web 通过同源代理访问交互接口，代理保留浏览器发送�
 | 浏览器绑定 | 首次并发创建时，绑定被覆盖的交互不能继续。共用同一绑定且创建时 `session_version` 相同的交互最多只有一个能变更会话。不同版本的登录响应乱序到达后，拒绝会话或版本不匹配的操作。迟到的查询响应不清除新会话，两个沿用原会话的授权均可完成 |
 | 会话一致性 | 切换账号或轮换同一账号的会话后，用旧 `expectedSessionID` 读取列表或发起绑定时返回 `409`。会话失效时返回 `401`。页面不混用不同会话的数据，不自动重试绑定 |
 | 交互状态 | 恢复原交互时 `id`、`createdAt` 和 `handle` 不变，路径只接受 `handle`，不接受 `id`，旧修订号不能覆盖新进度，过期状态写入前后修订号一致 |
+| 账号摘要 | 同一账号更改用户名后用户 ID 不变，不同账号昵称相同时仍能区分。确认登录或绑定时拒绝页面传入的用户 ID |
 | 密码验证 | 密码登录和目标账号未确定时的控制权验证要求用户名和密码。目标已确定时只接受密码，拒绝携带用户名的请求。验证失败后步骤不变，修订号递增。验证期间凭证被替换时，不创建会话或生成证明 |
 | 第三方认证 | 查询参数和跨站表单回调、重复回调、消费 `state` 后中断、改选或重试与自动继续并发、认证取消、尝试过期后迟到的响应不触发自动提交、修订号不变时更新可用操作、多个标签页提交同一结果最多生效一次、自动提交中断后可手动继续且不循环跳转 |
+| 登录确认 | 使用已绑定的第三方身份登录时，无论用户尚未登录、已登录同一账号还是已登录其他账号，都须确认目标账号。预授权和页面刷新都不能代替用户确认。改选登录方式或取消登录不改变原会话。处理 `confirmSignIn` 时，若原绑定已解除或替换，或提供方已停用，交互失效 |
 | 账号创建 | 用户名大小写冲突、同一身份并发注册、改选身份后清除原草稿、预览过期或更新、头像写入失败、审计失败回滚、账号已创建但浏览器未收到会话 cookie 时不自动重新登录 |
 | 账号选择与绑定 | 保留或切换账号时的会话归属和审计记录、同一目标并发绑定、不同目标争用同一身份、历史绑定规范化、证明过期后重新验证原目标、等待认证时刷新页面仍显示已确定的目标账号、验证后替换密码或重新绑定 |
 | 已绑定账号列表 | 用户接口不返回内部绑定 ID、主体标识或主体命名空间，管理员接口的响应结构不变。停用提供方后仍展示原绑定。不同实例为同一会话下的同一绑定生成相同引用，会话轮换或身份重新绑定后旧引用失效 |
 | 解绑 | 跨页统计可用绑定、仅有密码或密码加一个绑定、同一提供方的多个绑定、可用身份变化、并发解绑和管理员修改 |
-| 授权页面 | 登录页标明要访问的 app，继续访问时明确账号和 app。只有 `reviewPermissions` 列出权限，包括本次请求中已获授权的权限 |
-| 用户授权 | 选择当前账号且已有授权覆盖请求时只确认一次、切换账号后确认访问、首次授权、确认前原授权被撤销、请求新增权限、拒绝授权后保留账号操作、停用再启用 app 或 client、回调丢失后不重发授权码 |
+| 登录与授权页面 | 登录页区分 XBuilder 和其他接入 app，缺少图标时仍显示接入 app 的名称。已有会话时须选择账号。登录后，`completeAuthorization` 每个修订号在同一标签页最多自动提交一次，手动继续时标明目的地。`reviewPermissions` 展示全部请求权限，即使有效权限随后覆盖本次请求也等待用户决定。终态仅在可返回错误时标明目的地 |
+| 用户授权 | 仅凭预授权首次签发授权码时，用户授权范围为空。并发首次授权只为同一账号和 app 创建一条记录。用户授权和预授权合计覆盖请求时无需批准。用户允许访问时记录全部请求权限。签发前授权已撤销时，即使有预授权也须重新批准。拒绝授权保留已完成的账号操作。回调丢失后不重发授权码 |
+| 权限变更 | 取消读取权限的预授权后，若用户只批准了写入，包含读写两项权限的授权码和刷新令牌失效，同一 token family 中仅有写入权限的访问令牌仍有效。若用户已批准读写两项权限，相应的授权码和令牌仍有效。两种情况均不影响 app 自主访问权限。恢复预授权或重新启用 app 或 client 不会恢复已失效的授权码和令牌 |
+| 管理台 | 创建时默认不预授权。可同时预授权 `account:user:read` 和 `account:user:write`，拒绝仅支持自主访问的 `account:app:read`。更新时可单独清空预授权，省略字段不改变配置。同时更新预授权和自主访问权限时，审计记录区分两者的变化。管理员创建的用户访问令牌不继承预授权。用户授权范围为空时，创建令牌返回 `400`，仍可撤销授权 |
 | 接入 app | 保留回调地址原有的查询参数、错误回调不兑换令牌、兑换结果未知时不使用其他请求的登录结果、拒绝包含重复 `state`、`code` 或 `error` 的回调、迟到的回调不清除新请求、成功后进入目标页、取消或失败后返回无需登录的页面 |
 | 清理 | 登录页打开后未操作、过期与提交并发时只观察到一个终态、清理任务延迟、多实例分批清理，以及清理交互不影响授权码兑换 |
 

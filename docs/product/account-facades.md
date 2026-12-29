@@ -1,8 +1,8 @@
 # XBuilder Account facades
 
-An Account facade is the unified sign-in entry point that XBuilder Account provides on each platform. It lets users sign
-in, choose an account, and decide whether to authorize the app. Integrating apps request user authorization through
-OAuth and do not need to integrate directly with third-party identity providers.
+An Account facade is the unified sign-in entry point that XBuilder Account provides on each platform. Users choose an
+account or sign in and, if necessary, decide whether to authorize the app. Integrating apps request user authorization
+through OAuth and do not need to integrate directly with third-party identity providers.
 
 This document defines the product and system boundaries for XBuilder Account facades. See
 [XBuilder Account hosted interaction](account-hosted-interaction.md) for account operations and authorization rules,
@@ -40,8 +40,8 @@ apps, native apps, and WeChat mini programs. Different application types can use
 | Account Web | `account.xbuilder.com` | Web apps use the current browser. Native apps use a [system browser or system authentication session](https://www.rfc-editor.org/rfc/rfc8252.html#section-6), not a WebView they control |
 | Account WeChat | The Account module in the XBuilder main mini program | Mini programs use WeChat navigation on mobile and desktop |
 
-Both facades let users choose an account during authorization. When signing in with an unbound third-party identity,
-users can create an account or link the identity to an existing one.
+All facades follow the same
+[sign-in and account selection rules](account-hosted-interaction.md#sign-in-and-account-selection).
 
 Users can also visit Account Web directly, sign in, view their profile, and link or unlink third-party accounts. These
 local operations involve no integrating app, and Account issues no authorization code. Account WeChat has no standalone
@@ -68,19 +68,21 @@ run in the same mini program, the product module must establish its own sign-in 
 
 ### User authorization
 
-Account records user grants per account and app. OAuth clients of the same app share the grant.
+All OAuth clients that an app uses for user authorization share the app's
+[preauthorization settings](account-hosted-interaction.md#effective-permissions). A user's grant to the app also applies
+across these clients.
 
-For example, a user allows XAtom to view their account profile on the web and later signs in to the XAtom mini program
-with the same account. If the grant is still active and the mini program requests the same permission, the user only
-needs to confirm access. If it also requests permission to edit the profile, the user reviews both permissions and
-decides whether to authorize XAtom.
+For example, a user grants XAtom read-only access to their profile on the web and later signs in to the XAtom mini
+program with the same account. If the mini program requests only read access and the grant is still active, the user
+need not approve it again. If the mini program requests both read and write access, the user reviews both permissions
+and decides whether to authorize XAtom.
 
 An authorization request proceeds as follows:
 
 1. The integrating app saves the location of the current page, pushes the authorization request to Account, and opens
    the authorization URL using the platform's navigation mechanism.
-2. In the facade, the user chooses an account, authenticates if needed, and
-   [confirms access or decides whether to authorize the app](account-hosted-interaction.md#authorization-confirmation).
+2. In the facade, the user chooses an account or signs in and, if prompted,
+   [decides whether to authorize the app](account-hosted-interaction.md#authorization-confirmation).
 3. The Account backend builds the callback URL from the validated redirect URI for this request and the authorization
    result. The facade that started the interaction returns the URL to the integrating app.
 4. The integrating app validates the callback. On success, it exchanges the authorization code for tokens, establishes
@@ -117,10 +119,9 @@ the current deployment, even if the current page cannot start authentication dir
 
 ## Cross-facade authentication
 
-When users complete [third-party authentication](account-hosted-interaction.md#third-party-authentication-attempts)
-directly in the facade that started the interaction, they do not need to confirm whether to use the result. If the
-current environment does not support direct authentication, users can authenticate in another facade. On success, they
-return to the initiating facade to confirm whether to use the result.
+When users complete [third-party authentication](account-hosted-interaction.md#third-party-authentication-attempts) in
+the facade that started the interaction, it processes the result directly. If the current environment does not support
+direct authentication, users can authenticate in another facade and return to the initiating facade to continue.
 
 The initiating facade retains the original interaction. The assisting facade handles only this authentication attempt
 and neither uses nor changes its own Account session. Account Web and Account WeChat can assist each other. When users
@@ -136,44 +137,47 @@ authentication takes place and how to return.
 1. When the user chooses assisted authentication, the initiating facade shows a verification code. For WeChat
    authentication, the user can open the main mini program directly. For authentication in the system browser, the user
    can copy an authentication link that does not include the code.
-2. The assisting facade shows the initiating facade, identity provider, and purpose of authentication. For OAuth
-   authorization requests, it also names the integrating app so the user can check the source of the request. Once the
-   user confirms that they initiated the operation, they enter the verification code shown on the original page to pair
-   the two facades.
+2. The assisting facade shows the initiating facade, identity provider, and purpose of authentication. It explains that
+   the initiating facade will show the accounts involved after verification. For OAuth requests, the description of the
+   purpose names the integrating app so the user can check the source of the request. Once the user confirms that they
+   initiated the operation, they enter the verification code shown on the original page to pair the two facades.
 3. The assisting facade starts third-party authentication and prompts the user to return to the initiating facade when
    it finishes.
-4. On success, the user returns to the initiating facade to review the identity provider, the purpose of authentication,
-   and the third-party display name and avatar obtained during this attempt. They can confirm that they want to use the
-   result or choose another method.
+4. When the user returns, the initiating facade processes the result automatically. This does not change the sign-in
+   state, link or unlink an identity, or grant the integrating app any permissions.
 
-If the display name or avatar is missing, the page omits it rather than substituting the current account's profile data.
-For example, when the main mini program helps verify a WeChat identity, the initiating facade explains that it will use
-the WeChat identity just verified in the main mini program. It does not show a WeChat display name or avatar.
+After successful authentication, users review the verified third-party identity on the page for the intended operation.
+They can proceed, choose another method, or cancel. What the page shows depends on the purpose of authentication:
 
-Confirming the result does not mean agreeing to link or unlink a third-party account or to authorize an integrating app.
-If the third-party identity used for sign-in belongs to an account other than the current one, the user must still
-[decide whether to switch accounts](account-hosted-interaction.md#bound-identity-conflicts-with-the-current-account).
+- When signing in with a bound identity, the [sign-in confirmation page](account-hosted-interaction.md#bound-identities)
+  identifies the third-party account used for sign-in below the target XBuilder account
+- When creating an account or linking an identity to an existing account, the page shows the third-party account to link
+- When verifying account control, the link or unlink confirmation page distinguishes the account being linked or
+  unlinked from the third-party account used for verification
+
+The page names the identity provider and uses only the display name and avatar obtained during this attempt. It omits
+any missing details. For example, when the main mini program helps verify a WeChat identity, the sign-in confirmation
+page shows "Verified with WeChat" below the target account.
 
 ### Linking a WeChat account with assisted authentication
 
-For example, a user signing in to the XAtom mini program with an unlinked WeChat account wants to keep using the
-XBuilder account they normally access through GitHub. They have not yet authorized XAtom with that account.
+A user signing in to the XAtom mini program with an unlinked WeChat account wants to keep using the XBuilder account
+they normally access through GitHub. In this example, XAtom requests only read access to the user's profile. XAtom has
+no preauthorized permissions and no grant for that account.
 
 1. In Account WeChat, the user chooses to link the WeChat account to an existing account and then selects GitHub to
    [prove account control](account-hosted-interaction.md#proof-of-account-control).
 2. The user copies the authentication link and opens it in the system browser. In Account Web, they check the purpose,
    enter the verification code, and authenticate with GitHub. An existing session for another account in that browser
    cannot replace GitHub authentication.
-3. The user returns to Account WeChat and confirms use of the GitHub authentication result. The page shows the target
-   XBuilder account verified through GitHub and the WeChat account to link.
-4. The user checks both accounts, confirms the link, and then decides whether to authorize XAtom. Denying authorization
-   does not undo the link.
+3. Back in Account WeChat, the user reviews the WeChat account to link, the target XBuilder account, and the GitHub
+   account used for verification on one page. They confirm the link and sign in.
+4. The user decides whether to authorize XAtom. Denying authorization does not undo the link.
 
 Users can also [link a WeChat account](account-hosted-interaction.md#linking-a-third-party-account) to their current
 XBuilder account in a mobile browser outside WeChat. In this case, the main mini program only helps verify the WeChat
-account to link. The user returns to Account Web and confirms use of the result. If the WeChat account is not yet
-linked, the user must then prove control of the current XBuilder account and confirm the link. No integrating app is
-involved.
+account to link. If the WeChat account is not yet linked, the user must prove control of the current XBuilder account
+and confirm the link after returning to Account Web. No integrating app is involved.
 
 ## WeChat mini program integration
 
@@ -214,9 +218,10 @@ When the host mini program and the web page belong to the same product, the prod
 sign-in state to establish a product session for the trusted page without requesting authorization from Account again.
 
 If the page needs separate authorization, the integrating app that owns the page initiates the request. The host mini
-program opens Account WeChat for the trusted page, verifies that the callback belongs to the request from that page, and
-opens the callback URL in the original `web-view`. The page and its backend complete sign-in. The host does not exchange
-the authorization code on the page's behalf.
+program opens Account WeChat for the trusted page. The sign-in page identifies the requesting app, not the host mini
+program. The host verifies that the callback belongs to the request from that page and opens the callback URL in the
+original `web-view`. The page and its backend complete sign-in. The host does not exchange the authorization code on the
+page's behalf.
 
 If the host does not support this integration, the user can open the page in the system browser and sign in again
 through Account Web. The browser does not automatically pass the result back to the mini program.
@@ -238,40 +243,58 @@ authentication link. Users can retry only if the original authentication method 
 | Before pairing, the browser does not support the requested authentication method | Open the original link in a supported browser and enter the verification code there |
 | Not yet paired | Continue with the original link and verification code. If either is lost, retry or choose another method in the initiating facade |
 | Paired but authentication is incomplete | Continue in the original assisting facade without reentering the code. If that is not possible, return to the initiating facade to retry or choose another method |
-| Assisted authentication succeeded and the result is still valid | Review and confirm the result in the initiating facade without authenticating again |
-| Authentication was cancelled, failed, or expired | If the original interaction is still valid, retry or choose another method in the initiating facade |
+| Assisted authentication succeeded and the result is still valid | Return to the initiating facade and continue from the current step without authenticating again |
+| Authentication was cancelled, failed, or expired while waiting for the result | If the original interaction is still valid, retry or choose another method in the initiating facade |
+| Verification expires while the user reviews the sign-in account or the identity to link | The initiating facade hides the expired identity details. The user can go back to choose a sign-in method or identity provider again, or cancel the operation |
 
 Cancelling authentication in the assisting facade does not end the original interaction. Once the user retries or
 chooses another method in the initiating facade, the previous link, verification code, and result are no longer valid.
 
 ### Resuming authorization
 
-If the integrating app has not received a callback when the user returns, the user can try to resume the original
-request, start a new one, or cancel sign-in. Once the user starts over or cancels, the app no longer accepts results for
-the original request. If the user cancels the interaction or denies authorization in the initiating facade, Account
-notifies the integrating app only if the return channel is still trusted.
+If the integrating app is still waiting for a callback when the user returns, the user can try to resume sign-in, start
+over, or cancel. After the user starts over or cancels, the app stops accepting callbacks for the original request.
+
+If the user closes the system authentication window before a native app receives a callback, the app ends the sign-in
+request without treating the dismissal as a denial of authorization. The user can start a new sign-in request.
+
+If the user cancels the interaction or denies authorization in the initiating facade, Account notifies the integrating
+app only if the return channel is still trusted.
 
 After an interaction expires, is invalidated, or fails, the original facade can still offer to return to the integrating
 app during the [result retention period](account-hosted-interaction.md#results-and-errors), but only if it is safe to do
 so. Returning delivers only the corresponding error. It does not resume the interaction.
 
-Expiry of the authorization URL does not affect an interaction in progress. Even if the calling relationship between
-mini programs is lost, the user can still sign in, create an account, or link an identity in the original interaction.
-Account WeChat explains that authorization is temporarily unavailable and directs the user back to the integrating mini
-program. Until the original calling relationship is restored, the page does not list permissions or offer the option to
-continue to the app or approve the request.
+If the callback does not arrive after Account issues a code or the outcome of code exchange is unknown, the integrating
+app follows the [interruption handling rules](account-hosted-interaction.md#interruption-handling-in-integrating-apps).
 
-| Situation | How to continue |
+### Restoring the calling relationship between mini programs
+
+If the calling relationship between mini programs is lost, Account WeChat pauses authorization even if the effective
+permissions cover the request. The user can still sign in, create an account, or link an identity in the original
+interaction.
+
+Until the original calling relationship is restored, Account WeChat uses XBuilder branding on the sign-in page. It does
+not list permissions or offer the option to continue to the app or approve the request. The page explains that
+authorization is temporarily unavailable and directs the user back to the integrating mini program.
+
+Expiry of the authorization URL does not affect an interaction in progress. Users can reopen the original authorization
+page from the integrating mini program only if it is still waiting for the callback and the original authorization URL
+is valid. Once the URL expires, the integrating mini program no longer offers this option. Users can start a new sign-in
+request.
+
+When the page reopens, the main mini program verifies that the caller and request match the originals before reading the
+interaction's progress:
+
+| Original interaction | How to continue |
 | - | - |
-| The interaction is in progress, the integrating mini program is waiting for the callback, and the original authorization URL is still valid | Reopen the original authorization page from the integrating mini program. Resume the interaction once the main mini program verifies that this is the same request from the original caller |
-| The calling relationship needs to be restored, but the authorization URL has expired | The integrating mini program no longer offers to reopen the original authorization page. The user can start a new sign-in request |
-| On reopening, the main mini program can neither resume the interaction nor return an authorization result | Account WeChat directs the user back to the integrating mini program to start a new sign-in request |
-| Account issued an authorization code but the callback URL could not be delivered | Restart authorization from the integrating app. Account does not resend the authorization code |
-| The integrating app submitted the authorization code but the exchange outcome is unknown | The app first checks its own sign-in result. If it cannot recover the result, restart authorization without exchanging the code again |
+| Still active | Resume at the current step. If the sign-in page opens, let the user choose the account or sign-in method |
+| Ended, with the option to [return an error](#resuming-authorization) | The user can choose to return the error to the integrating mini program |
+| Cannot be resumed and no result can be returned | Account WeChat directs the user back to the integrating mini program to start a new sign-in request |
 
 For example, a user starts sign-in from XAtom and chooses to
 [link an identity to an existing account](#linking-a-wechat-account-with-assisted-authentication). After authenticating
 with GitHub in the system browser, they open the XBuilder main mini program from WeChat's list of recently used mini
-programs. As long as the original interaction and authentication result are still valid, the user can confirm use of the
-result and complete the link. Even if they need to restart authorization from XAtom, they do not need to link the
+programs. As long as the original interaction and authentication result are still valid, the user can review the
+accounts and confirm the link. Even if they need to restart authorization from XAtom, they do not need to link the
 identity again.

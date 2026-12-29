@@ -40,6 +40,8 @@ apps handle only OAuth requests and results and never hold interaction handles.
 | `gui/src/apps/account` | Render interaction pages and the list of linked accounts and handle user input, page restoration, and navigation |
 | `gui/src/apis/account` | Encapsulate same-origin requests and form submissions for Account Web and OAuth requests for integrating apps |
 | `gui/src/utils/oauth` | Correlate authorization requests and callbacks in integrating apps, validate results, and exchange authorization codes |
+| `gui/src/apps/xbuilder/pages/admin` | Configure app preauthorization and display user grants |
+| `gui/src/apis/admin/account.ts` | Wrap the management APIs for apps, user grants, and tokens |
 
 ## Data model
 
@@ -148,6 +150,16 @@ each `state` matches at most one attempt.
 The backend deletes the original attempt in the transaction that processes its result, changes the selection, retries
 authentication, or ends the interaction. A retry creates a new attempt with a new ID and `state`.
 
+### App preauthorization and user grants
+
+The `account_app.pre_authorized_delegated_scopes` column (`text[] NOT NULL`) stores the app's
+[preauthorized scopes](../product/account-hosted-interaction.md#effective-permissions). All OAuth clients the app uses
+for user authorization share this configuration. The `appOnlyScopes` field, stored in `account_app.app_only_scopes`,
+controls app-only access independently.
+
+The `account_app_grant.scope` column stores only the scope of the user grant. It excludes permissions covered solely by
+preauthorization and stores an empty string if the grant confers no permissions.
+
 ## Interaction entry points
 
 ### Authorization initiated by an integrating app
@@ -206,9 +218,8 @@ new binding if the original is missing or does not match.
 
 ### PAR consumption and recovery
 
-In the [previous authorization flow](account-app-integration.md#user-authorization), the backend consumed the PAR when
-it issued the authorization code. It now consumes the PAR when it creates the `authorize` interaction and uses the
-authorization request stored in the interaction to issue the code.
+The backend consumes the PAR when it creates the `authorize` interaction. It uses the authorization request stored in
+the interaction to issue the code.
 
 When Account Web submits `requestURI` to create or resume an authorization interaction, the backend extracts the handle
 and looks up the PAR by handle digest in a transaction. The query must distinguish a consumed PAR from a missing one.
@@ -260,18 +271,21 @@ allowed. Only active interactions include the following fields, as needed.
 
 | Scenario | Response fields |
 | - | - |
-| Active `authorize` interaction | `app.displayName` is the integrating app's display name. `scope` lists the requested user permissions separated by spaces |
-| Signed in with an active interaction | `currentAccount` represents the account that owns the current session |
+| `authorize` interaction | `app.name` and `app.displayName` are the integrating app's management name and display name. `scope` lists all requested permissions separated by spaces |
+| `signIn` in an `authorize` interaction | `app.avatar` is the URL Account provides for the integrating app's avatar, or `null` if the app has no avatar |
+| The user is signed in | `currentAccount` represents the account that owns the current session |
 | `signIn`, `addIdentity`, `proveAccountControl` | `providers` lists providers available in this browser in registration order. If the list is empty, `actions` omits `authenticate` |
 | `awaitAuthentication` | `provider` identifies the provider and `attemptExpiresAt` gives the expiry time of this authentication attempt. When verifying account control, include `targetAccount` if the target is already known |
-| `chooseAccount` | `verifiedAccount` represents the account that owns the authenticated identity. `pendingIdentity` shows which identity was used |
+| `confirmSignIn` | `verifiedAccount` is the XBuilder account that owns the authenticated third-party identity |
 | `resolveIdentity` | `pendingIdentity` and `profileSuggestion` provide the pending identity and suggested initial profile |
 | `proveAccountControl` | Linking includes `pendingIdentity`. Both linking and unlinking include `targetAccount` once the target is known |
 | `confirmLink` | `pendingIdentity` and `targetAccount` identify the identity to link and the target account |
 | `confirmRemoval` | `selectedIdentity` and `remainingIdentities` identify the third-party account to unlink and the accounts that will remain linked |
 
-Account summaries contain `username`, `displayName`, and `avatar`. Except for the current account, the backend returns
-an account summary only if the user has authenticated to that account during this interaction.
+`currentAccount`, `verifiedAccount`, and `targetAccount` are XBuilder account summaries. Each refers to the current
+account or an account the user has authenticated to during this interaction. Each summary contains four required string
+fields from `AccountUser`: `id`, `username`, `displayName`, and `avatar`. The `id` field is the stable user ID as a
+decimal string, following `Model`.
 
 The `provider` field and each item in `providers` use `AccountIdentityProvider`, which contains `name`, `displayName`,
 and `enabled`. The `enabled` flag indicates whether the provider is enabled in this deployment, not whether it is
@@ -287,14 +301,18 @@ The `profileSuggestion` object contains `username`, `displayName`, and `defaultA
 `displayName` is `null`. The creation form displays the default avatar from `defaultAvatar` and the third-party avatar
 from `pendingIdentity.avatar`.
 
-Interaction responses expose only the interaction record's own ID. They exclude other internal IDs, raw PARs, redirect
-URIs, OAuth `state`, and proofs of account control.
+Once the interaction ends, responses omit `scope` and include `app` only if `actions` contains `returnToApp`. In that
+case, `app` contains only `displayName` to identify the return destination.
+
+The only internal IDs in interaction state responses are the interaction ID and the user IDs in account summaries.
+Responses also exclude raw PARs, redirect URIs, OAuth `state`, and proofs of account control.
 
 ### Submitting actions
 
 `POST /account/interactions/{handle}/actions` accepts the action name in `action`, the inputs for that action, and
-`expectedRevision`. Account Web displays the choices from an interaction response and submits that same response's
-`revision` as `expectedRevision`. It cannot specify the next step or an account ID.
+`expectedRevision`. For manual submissions, Account Web sets `expectedRevision` to the `revision` of the response used
+to display the option. For automatic submissions, it uses the latest response, which must allow the action. The page
+cannot specify the next step. When confirming sign-in or linking, it cannot supply a user ID.
 
 OpenAPI describes creation and action requests with `oneOf`, distinguishing variants by `type` and `action`
 respectively. The backend rejects duplicate fields, undeclared fields, and malformed inputs. It checks the current
@@ -307,7 +325,7 @@ interaction state and revision before accepting an action.
 | `signIn` | `signInWithPassword` | Submit `username` and `password` |
 | `awaitAuthentication` | `continueAuthentication` | Process the current authentication attempt's result |
 | `awaitAuthentication` | `retryAuthentication` | Start another attempt with the same purpose and provider |
-| `chooseAccount` | `switchAccount` | Switch to `verifiedAccount` without authenticating again |
+| `confirmSignIn` | `confirmSignIn` | Confirm sign-in to `verifiedAccount` without authenticating again |
 | `resolveIdentity` | `checkUsername` | Submit `username` to check only its format and availability |
 | `resolveIdentity` | `retryAvatar` | Fetch the avatar again if the provider supplied a URL but preview retrieval failed or the preview expired |
 | `resolveIdentity` | `createAccount` | Submit `username`, `displayName`, and `avatarSource`. The avatar source is `provider` or `default` |
@@ -315,20 +333,21 @@ interaction state and revision before accepting an action.
 | `proveAccountControl` | `proveWithPassword` | If the response includes `targetAccount`, submit only `password`. Otherwise, submit `username` and `password` |
 | `confirmLink` | `confirmLink` | Confirm linking to the verified target account |
 | `confirmRemoval` | `confirmRemoval` | Confirm unlinking the selected third-party account |
-| `signIn`, `confirmAccess` | `continueToApp` | Confirm the decision to continue to the app with the current account, without granting new permissions |
+| `signIn`, `completeAuthorization` | `continueToApp` | Continue an `authorize` interaction with the current account without expanding the user grant's scope |
 | `reviewPermissions` | `approve` | Approve all permissions in this request |
 
 With `targetSource` set to `currentSession`, the backend selects the current account as the target before verification.
 With `authentication`, the verification result determines the target. Only `authentication` is available when signed
 out. Both options require the user to prove account control and confirm the link.
 
-When a user [goes back or changes a selection](../product/account-hosted-interaction.md#progress-and-back-navigation),
-the backend ends the current authentication attempt and clears the previous proof and any list awaiting confirmation.
-The destination step determines what happens to the other data:
+When the backend accepts a request to
+[go back or change a selection](../product/account-hosted-interaction.md#progress-and-back-navigation), it ends the
+current authentication attempt and clears the previous proof and any list awaiting confirmation. The destination step
+determines what happens to the other data:
 
 | Action | When available | Destination | Handling |
 | - | - | - | - |
-| `chooseSignInMethod` | During sign-in at `chooseAccount`, `resolveIdentity`, `proveAccountControl`, or `confirmLink` | `signIn` | Keep the original session and clear the pending identity, profile suggestions, and linking target |
+| `chooseSignInMethod` | During sign-in at `confirmSignIn`, `resolveIdentity`, `proveAccountControl`, or `confirmLink` | `signIn` | Keep the original session and clear the pending identity, profile suggestions, and linking target |
 | `chooseResolution` | During sign-in at `proveAccountControl` or `confirmLink` | `resolveIdentity` | Keep the pending identity and profile suggestions and clear the linking target |
 | `chooseProvider` | In an `addIdentity` interaction at `proveAccountControl` or `confirmLink` | `addIdentity` | Keep the initiating account and session and clear the pending identity |
 | `verifyAgain` | At `confirmLink` or `confirmRemoval` | `proveAccountControl` | Keep the target account and either the pending identity or the binding selected for unlinking |
@@ -339,9 +358,9 @@ At `awaitAuthentication`, users can return to the step that started authenticati
 it. Users can also take any other back navigation action available at the originating step without first returning to
 it.
 
-After reaching `confirmAccess` or `reviewPermissions`, users cannot return to sign-in or change accounts. They can
-cancel an active interaction with `cancel`. At `reviewPermissions`, the page offers two choices. It submits `approve` to
-allow access or `cancel` to deny it.
+After reaching `completeAuthorization` or `reviewPermissions`, users cannot return to sign-in or change accounts. They
+can cancel an active interaction with `cancel`. At `reviewPermissions`, the page offers two choices. It submits
+`approve` to allow access or `cancel` to deny it.
 
 After the interaction ends, the only possible action is `returnToApp`. It is available only for OAuth interactions that
 ended in `expired`, `invalidated`, or `failed`. The [result retention period](#expiry-and-cleanup) must not have
@@ -351,7 +370,7 @@ For actions requiring navigation, Account Web submits a same-origin `application
 backend redirects the browser with [`303 See Other`](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.12). These
 actions include:
 
-- `authenticate`, `continueAuthentication`, and `retryAuthentication`
+- `authenticate`, `continueAuthentication`, and `retryAuthentication` for direct authentication
 - `continueToApp`, `approve`, `returnToApp`, and `cancel` for OAuth interactions
 
 Other actions use JSON. Except for `checkUsername`, the backend returns `200` and the latest interaction state after
@@ -363,8 +382,8 @@ format is invalid, the response contains only `"fieldErrors": { "username": "inv
 
 ### Example: account creation and authorization
 
-A signed-out user enters Account Web from XBuilder. The examples use the same-origin paths the browser accesses and omit
-cookies and some display fields.
+A signed-out user enters Account Web from XBuilder. In this example, XBuilder has no preauthorized permissions. The
+requests use the same-origin paths the browser accesses. Cookies and some display fields are omitted.
 
 ```http
 POST /api/interactions HTTP/1.1
@@ -393,7 +412,7 @@ A new interaction starts at revision 1:
   "expiresAt": "2026-07-08T10:20:00Z",
   "step": "signIn",
   "actions": ["authenticate", "signInWithPassword", "cancel"],
-  "app": { "displayName": "XBuilder" },
+  "app": { "name": "xbuilder", "displayName": "XBuilder", "avatar": null },
   "scope": "account:user:read",
   "providers": [{ "name": "github", "displayName": "GitHub", "enabled": true }]
 }
@@ -448,9 +467,10 @@ The response sets the new session cookie and returns the following state:
   "expiresAt": "2026-07-08T10:20:00Z",
   "step": "reviewPermissions",
   "actions": ["approve", "cancel"],
-  "app": { "displayName": "XBuilder" },
+  "app": { "name": "xbuilder", "displayName": "XBuilder" },
   "scope": "account:user:read",
   "currentAccount": {
+    "id": "12486",
     "username": "alex",
     "displayName": "Alex",
     "avatar": "https://avatars.example.com/Fna2bQn2VId4jP88gmI9o7vX31tA-12486.png"
@@ -469,12 +489,8 @@ If the user denies the request, the page submits `action=cancel&expectedRevision
 `expectedSessionID` query parameter set to the ID of the session that supplied the account profile. The backend checks
 the current session ID in the transaction that reads the list. It does not look up a session by the supplied ID.
 
-Each valid third-party identity binding corresponds to one list item. Pagination still uses `pageIndex` and `pageSize`,
-and the response still has the form `{ total, data }`.
-
-The items in `data` are no longer compatible with `AccountUserIdentity`. They omit `id`, `createdAt`, `updatedAt`,
-`subject`, and `subjectNamespace` and add `identityRef`, `boundAt`, and `removable`. The `provider` field is now an
-object rather than a string. Callers read the provider name from `provider.name`.
+The list uses `pageIndex` and `pageSize` for pagination. `total` counts all bindings for the current account. `data`
+contains the current page, with one item per valid binding.
 
 ```json
 {
@@ -492,13 +508,14 @@ object rather than a string. Callers read the provider name from `provider.name`
 }
 ```
 
-`total` counts all bindings for the account. The user and administrator endpoints share the `ListUserIdentitiesByUserID`
-query but assemble separate responses. The query paginates in ascending binding ID order. For each binding, it selects
-only the source record with the latest `last_verified_at`, breaking ties by the higher source ID.
+The user and administrator endpoints share the `ListUserIdentitiesByUserID` query but assemble separate responses. The
+query paginates in ascending binding ID order. For each binding, it selects only the source record with the latest
+`last_verified_at`, breaking ties by the higher source ID.
 
-Provider display names come from built-in configuration and do not depend on enabled adapters. When a provider is
-disabled, the list still shows its bindings with `provider.enabled` set to `false`. The binding's `displayName` and
-`avatar` give the display name and avatar preview from the latest source record. Each is `null` if unavailable.
+The `provider` object uses `AccountIdentityProvider`. Its `displayName` comes from built-in configuration and does not
+depend on enabled adapters. When a provider is disabled, the list still shows its bindings with `provider.enabled` set
+to `false`. The binding's `displayName` and `avatar` give the display name and avatar preview from the latest source
+record. Each is `null` if unavailable.
 
 `boundAt` comes from the binding's `created_at`. Updating source records or normalizing a legacy binding does not change
 the binding time. If the user unlinks and then relinks the account, `boundAt` reflects the creation time of the new
@@ -558,10 +575,16 @@ Unsuccessful JSON responses use `APIError`. The page handles errors by HTTP stat
 | Unsupported request media type | Return `415` |
 | Request rate limit exceeded | Return `429` and `Retry-After` |
 
-Form submission navigates the browser. For recoverable errors such as a revision mismatch or a result not yet available,
-the backend verifies the request origin and browser binding and redirects to Account Web with `303`. The page reloads
-the state. If the backend cannot verify the origin or ownership, it displays an error directly without redirecting based
-on request parameters. Errors returned to the integrating app follow
+For recoverable form submission conflicts such as a revision mismatch or an authentication result that is not yet
+available, the backend verifies the request origin and browser binding and redirects the browser to Account Web with
+`303` to reload progress.
+
+If the conflict involves the [automatic action](#automatic-submission) for the current step, `revision` matches
+`expectedRevision`, and `actions` still includes that action, the backend returns `409` instead to prevent a redirect
+loop. When the user navigates back to the original page, Account Web rereads progress.
+
+If the backend cannot verify the origin or ownership, it displays an error directly without redirecting based on request
+parameters. Errors returned to the integrating app follow
 [OAuth results and errors](../product/account-hosted-interaction.md#results-and-errors), not `APIError`.
 
 If the outcome of the interaction creation transaction is unknown, the backend rereads the interaction using the handle
@@ -569,8 +592,26 @@ it generated and the browser binding it created or reused for this request. It s
 confirming that creation succeeded. It does not consume the PAR again.
 
 If the commit outcome for another action is unknown, the backend rereads the interaction without replaying the action.
-If it cannot determine the latest state, it returns an error. If `continueAuthentication` fails but remains available at
-the same revision, the backend displays an error instead of redirecting to avoid a loop of automatic submissions.
+If it cannot determine the latest state, it returns an error.
+
+## Management APIs
+
+Configuring preauthorization requires the `accountAdmin` role. The
+[app management APIs](account-app-integration.md#app-and-client-management) accept `preAuthorizedDelegatedScopes` when
+creating or updating an app. The array accepts the same scopes as the `scope` parameter in user authorization requests.
+The backend rejects duplicates and `null`. The field defaults to an empty array on creation. An update can specify this
+field alone. Passing `[]` clears the configuration. Omitting the field preserves it. Only `AdminAccountApp` includes
+this field in responses, even when the array is empty.
+
+Callers may supply a `reason`. The backend writes an audit record in the transaction that creates or updates the app.
+The record lists the previous and new scopes separately for preauthorization and app-only access.
+
+In user grant responses, `AccountAppGrant.scope` is a required string of space-separated permissions. An empty string
+means the grant itself confers no permissions. The `revokedAt` field indicates whether the grant has been revoked. The
+`scope` in authorization requests and tokens must still satisfy the nonempty `OAuthScope` constraint.
+
+When an administrator creates a user access token for an active grant, the token inherits only the permissions in
+`AccountAppGrant.scope`. If the field is empty, the endpoint returns `400` without issuing a token.
 
 ## Authentication
 
@@ -645,18 +686,17 @@ authentication started at `addIdentity`, the lookup in the transaction is author
 
 | Purpose | Lookup result | Handling |
 | - | - | - |
+| Sign-in | Bound | Save the pending identity, binding ID, and ID of the owning account and enter `confirmSignIn` |
 | Sign-in | Unbound | Save the pending identity and enter `resolveIdentity` |
-| Sign-in | Bound, with a different account currently signed in | Save the pending identity, binding ID, and owning account and enter `chooseAccount` |
-| Sign-in | Bound, with the user signed out or signed in to the same account | Sign in to the account that owns the identity |
 | Link a third-party account | Unbound | Save the pending identity and enter `proveAccountControl` |
 | Link a third-party account | Bound to the current account | Mark the interaction `completed` and indicate that the identity is already linked without rotating the session |
 | Link a third-party account | Bound to another account | Report only that the identity is in use and return to `addIdentity` |
 | Verify account control | Bound to an eligible account and distinct from the identity being linked | Issue proof of account control without changing the pending identity or session |
 | Verify account control | Any other result | Return to `proveAccountControl` without starting registration |
 
-For `switchAccount`, the backend rechecks ownership using the binding ID in the pending identity. If the original
-binding was removed or replaced, the interaction becomes invalid. The backend must not use a new binding for the same
-identity to complete this sign-in.
+For `confirmSignIn`, the backend rechecks the binding ID and owning account ID in `pending_identity` before completing
+sign-in. If the original binding was removed or replaced, the interaction becomes invalid. The backend must not use a
+new binding for the same identity to complete this sign-in.
 
 Only when using the identity for sign-in or linking does the backend normalize legacy bindings and call
 `RecordUserIdentitySource` in the account transaction. The backend creates a new binding with the original binding's
@@ -907,52 +947,49 @@ interactions or deleted bindings.
 
 Account changes, session changes, proof consumption, audit records, and interaction progress commit together. An audit
 write failure rolls back all of them. The backend sends the new session credential through
-`__Host-xbuilder-account-session` only after commit. If the browser does not receive the credential, the user must sign
-in again. The backend cannot recover the credential from the interaction.
+`__Host-xbuilder-account-session` only after commit. If the browser does not receive the credential or cannot save it,
+the user must sign in again. The backend cannot recover the credential from the interaction.
 
 ### User grants and authorization codes
 
-A local interaction ends when the account operation commits. An OAuth interaction still needs the user's authorization
-decision. Once the backend determines which account to use for sign-in, it verifies that the session referenced by
-`session_id` belongs to that account. It accepts only that session for subsequent authorization.
+A local interaction ends when the account operation commits. Once the sign-in account is known in an OAuth interaction,
+the backend verifies that the session referenced by `session_id` belongs to that account. It accepts only that session
+for subsequent authorization.
 
-At `signIn`, if the user chooses to continue with the current account, the page submits `continueToApp` without an extra
-`confirmAccess` step.
+The backend looks up `account_app_grant` by account and app. It uses this record and the app's current preauthorized
+scopes to determine the [effective permissions](../product/account-hosted-interaction.md#effective-permissions).
 
-When users sign in with a password or third-party identity, switch accounts, create an account, or confirm a link, they
-confirm only the account operation. In the account transaction, the backend checks the account's active grant for the
-app to determine the next step:
+- At `signIn`, the page submits `continueToApp` only when the user chooses "Continue"
+- When processing `confirmSignIn`, `signInWithPassword`, `createAccount`, or `confirmLink`, the backend determines the
+  next step in the account transaction. If the effective permissions cover the request, the interaction enters
+  `completeAuthorization`, where the page automatically submits `continueToApp`. Otherwise, it enters
+  `reviewPermissions` and waits for the user's decision
 
-- If the existing grant covers the request, enter `confirmAccess` and ask the user to confirm that they want to continue
-  to the app with that account
-- Otherwise, enter `reviewPermissions`, show all requested permissions, and ask the user to explicitly approve or deny
-  them
-
-Reading progress does not change the step even if another request has changed the grant. When the user submits
-`continueToApp` or `approve`, the backend rechecks the current session, app, OAuth client, grant type, redirect URI, and
-requested scope in the transaction. It then handles the grant for the session's account and the app:
+Reading progress does not change the step, even if permissions have changed. When processing `continueToApp` or
+`approve`, the backend follows the [lock order](#reads-and-lock-order) to recheck the current session, app, OAuth
+client, grant type, redirect URI, and requested scope. It recalculates effective permissions in the same transaction. If
+another transaction has created a grant for the same account and app, the backend must lock and recheck that grant.
 
 | Action | Grant handling |
 | - | - |
-| `continueToApp` | Lock and recheck the existing grant without creating or expanding it. If it is missing, revoked, or insufficient, enter `reviewPermissions`, increment the revision, and return to Account Web without issuing a code |
-| `approve` | Call `authorizeAppGrant` to create a grant or add the approved permissions to an active grant. If the previous grant was revoked, grant only the permissions just approved |
+| `continueToApp` | If the effective permissions do not cover the request, enter `reviewPermissions`, increment the revision, and issue no code. Otherwise, reuse the existing grant or, if none exists, create one with an empty string for `scope` |
+| `approve` | Call `authorizeAppGrant` to add all requested permissions to the user's grant. If the grant is missing or revoked, create or reactivate it with only the permissions just approved |
 
-Once the grant covers the request, the backend inserts an authorization code record into `account_auth_flow`. It
-associates the record with the account, grant, and original OAuth client and saves the code digest, redirect URI, PKCE
-challenge, `S256`, and requested permissions. The backend marks the interaction `completed` and commits that change
-together with the grant changes and authorization code record.
-
-The code is returned only in the `303` response after commit. `POST /account/oauth/token` exchanges it for tokens using
-the code record without reading the interaction. The tokens include only the requested permissions. If the callback is
-lost, the backend neither resends the code nor issues a new one for the same interaction.
+Once the effective permissions cover the request, the backend inserts an authorization code record into
+`account_auth_flow`. It associates the record with the account, grant, and original OAuth client and saves the code
+digest, redirect URI, PKCE challenge, `S256`, and requested permissions. The backend marks the interaction `completed`
+and commits that change together with the grant changes and authorization code record.
 
 ### Returning results
 
 Before returning a result to the integrating app, the backend verifies request ownership and rechecks the saved redirect
 URI against the original OAuth client's current configuration. If validation fails, Account Web displays the error and
 the backend must not switch to another registered URI. If validation succeeds, the backend adds either `code` or `error`
-along with the original `state` to the saved redirect URI. It redirects the browser only after the terminal state
-commits.
+along with the original `state` to the saved redirect URI.
+
+For interactions initiated by Account Web, the backend redirects the browser with `303` after the terminal state
+commits. It returns the authorization code only in that response. If the callback is lost, the backend neither resends
+the code nor issues a new one for the same interaction.
 
 When the user submits `cancel`, the interaction enters `cancelled`. OAuth requests return `error=access_denied` without
 revoking existing grants. If the user cancels just the third-party authentication attempt, the browser returns to
@@ -966,6 +1003,22 @@ When the original browser submits `returnToApp`, the backend checks the browser 
 retention period and returns the error already determined for that interaction as described in
 [results and errors](../product/account-hosted-interaction.md#results-and-errors). It does not repeat the operation.
 Denial, interaction failure, and failure to deliver the result do not roll back committed account operations.
+
+### User tokens and permission changes
+
+The backend accepts an authorization code or user token only if the grant is active and the effective permissions cover
+the code or token's scope. This applies to code exchange, refresh, access token validation, and introspection.
+
+`POST /account/oauth/token` exchanges the authorization code for tokens using the code record without reading the
+interaction. The tokens include only the permissions specified in the original authorization request.
+
+[On refresh](account-app-integration.md#user-authorization), the new access token's scope cannot exceed the original
+refresh token's scope. The new refresh token retains the original scope.
+
+When narrowing preauthorization, the backend locks the app row and updates the configuration. In the same transaction,
+it revokes only those outstanding authorization codes, user access tokens, and refresh tokens for the app whose scopes
+exceed the effective permissions. It evaluates each token independently, even within the same token family. Restoring
+the configuration does not reactivate revoked codes or tokens.
 
 ## Expiry and cleanup
 
@@ -984,9 +1037,9 @@ Refreshing, going back, changing selections, and retrying do not extend an inter
 and temporary avatars cannot outlive their interaction. When reusing a browser binding for a new interaction, update the
 expiry times of the binding record and cookie together without changing the binding value.
 
-Once an authentication result becomes a pending identity, the original attempt's expiry no longer applies to it. It
-remains until the user abandons the identity, the account operation completes, or the interaction ends. Proof of account
-control expires on its own schedule.
+Once a direct authentication result becomes a pending identity, the original attempt's expiry no longer applies to it.
+It remains until the user abandons the identity, the account operation completes, or the interaction ends. Proof of
+account control expires on its own schedule.
 
 An active interaction expires at `expires_at`. If a snapshot still shows `active` past that time, a write that passed
 its checks before expiry may not have committed yet. The backend ends the read-only transaction and rereads the
@@ -1031,18 +1084,18 @@ components. The entry point determines how they call `gui/src/apis/account`:
 | Direct visit to the home page `/` without an interaction handle | Query the session through `GET /account/session`. If signed out, open the local sign-in page. Otherwise, load the list of linked accounts and start an `addIdentity` or `removeIdentity` interaction at the user's request |
 | `/sign-in#interaction={handle}` or `/#interaction={handle}` | Read the original interaction by handle without creating another |
 
-The home page discards late responses from previous sessions. On `409` when reading the list or starting a link or
-unlink operation, the page clears the list, reloads the session, and fetches the first page of linked accounts without
-retrying the operation. On `401`, it clears the profile and list.
+The page displays an error instead of falling back to local sign-in if authorization parameters are incomplete,
+duplicated, or present alongside a handle. The same applies if the interaction type does not match the entry point or
+the original interaction cannot be resumed.
 
 After creating or resuming an interaction, the page uses `router.replace` to remove the entry parameters and keep only
 the interaction handle in the URL fragment. Account Web uses `/sign-in` for sign-in and authorization and `/` for
 managing linked accounts. After a third-party callback or form submission, the backend follows the same rules to
 construct the return URL for Account Web.
 
-The page displays an error instead of falling back to local sign-in if authorization parameters are incomplete,
-duplicated, or present alongside a handle. The same applies if the interaction type does not match the entry point or
-the original interaction cannot be resumed.
+The home page discards late responses from previous sessions. On `409` when reading the list or starting a link or
+unlink operation, the page clears the list, reloads the session, and fetches the first page of linked accounts without
+retrying the operation. On `401`, it clears the profile and list.
 
 Following the
 [order of preference specified by `ui_locales`](https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest), the
@@ -1050,18 +1103,17 @@ sign-in page checks the space-separated language tags in `uiLocales` and selects
 match, it keeps the current language. Resuming by handle does not reapply the initial preference. The interface language
 is not written to the account's `preferredLanguage`.
 
-The Account Web interaction components replace `gui/src/components/account/sign-in/SignInForm.vue` and display accounts
-and sign-in methods from interaction state. The page no longer calls `revokeSession` when the user chooses a different
-sign-in method. It no longer marks authorization as pending in `sessionStorage` or revisits the authorization endpoint
-after sign-in.
+At `signIn`, the page uses XBuilder branding for local sign-in and for authorization requests where `app.name` matches
+`xbuilder`. The comparison is case-insensitive and affects only presentation. For other apps, the page features the name
+and icon from `app.displayName` and `app.avatar` and retains the "XBuilder Account" label. It omits the icon if the
+avatar is `null` or fails to load.
 
-In an `authorize` interaction, the current step and available actions determine how Account Web presents the requesting
-app and permissions:
+At `signIn`, if `actions` includes `useCurrentAccount` or `continueToApp`, the page shows `currentAccount` by default
+with "Continue" as the primary button. Choosing "Use another account" shows the list of sign-in methods without
+submitting an action. Returning via `chooseSignInMethod` opens that list directly.
 
-- At `signIn`, if the user is signed out, the page uses `app.displayName` to identify the app the user will access
-- When offering `continueToApp`, the page shows `currentAccount` and labels the option with `app.displayName`
-- The page lists permissions only at `reviewPermissions`, showing all permissions in `scope` alongside `currentAccount`
-  and `app.displayName`
+At `confirmSignIn`, the page shows the avatar, display name, and username of `verifiedAccount`. It does not show
+`currentAccount`. The page submits `confirmSignIn` only when the user chooses "Confirm sign-in".
 
 For account creation, the page prefills the form from `profileSuggestion`. If there is no suggested display name, the
 page keeps the display name in sync with the username until the user edits the display name. It shows only the latest
@@ -1078,8 +1130,12 @@ backend omits `authenticate` and `proveWithPassword` from `actions`. When neithe
 that the user cannot verify the account here and can contact an administrator. It offers the back and cancel actions
 listed in `actions`.
 
-Before the user confirms account creation or linking, the page clearly identifies which account they will sign in to. If
-the user is already signed in, the page also shows `currentAccount`.
+Before the user confirms account creation or linking during sign-in, the page shows which account they will sign in to.
+If the operation will switch accounts, the page also shows `currentAccount`.
+
+For manual continuation at `completeAuthorization`, the page shows `app.displayName` next to "Continue". The page lists
+permissions only at `reviewPermissions`, showing all permissions in `scope` alongside `currentAccount` and
+`app.displayName`.
 
 The page limits the display length of third-party usernames and display names and renders them as plain text. Passwords
 are used only for the current submission.
@@ -1096,19 +1152,29 @@ later responses to queries sent before submission. Even when the interaction rev
 At `awaitAuthentication`, users can refresh progress before the attempt expires. The page rereads progress at
 `attemptExpiresAt` and uses the latest `actions` from the backend.
 
-Only `continueAuthentication` can be submitted automatically. Each tab stores a marker for each interaction `id` in
-`sessionStorage`. If the attempt has not expired and the tab has not recorded the current or a higher revision, the
-page records `revision` and `attemptExpiresAt` before submitting the request. It removes expired markers.
-
-If the page cannot reliably store the marker or automatic submission is interrupted, it rereads progress and lets the
-user continue manually if still allowed. Multiple tabs may submit the same result, but the backend applies it at most
-once under the [commit conditions](#commit-conditions).
-
 When a local operation ends, the page removes the handle and displays the outcome. After a successful local sign-in or
 when an interaction to link or unlink a third-party account ends, Account Web returns to the home page and checks the
 session again. It loads the list of linked accounts only if the session is valid. If no valid session is available on
 return or local sign-in did not succeed, Account Web offers another sign-in attempt without automatically creating an
 interaction.
+
+### Automatic submission
+
+Account Web submits the following actions automatically only at the indicated steps:
+
+| Step | Action | Marker expiry |
+| - | - | - |
+| `awaitAuthentication` | `continueAuthentication` | `attemptExpiresAt` |
+| `completeAuthorization` | `continueToApp` | `expiresAt` |
+
+Each tab stores a marker for each interaction `id` in `sessionStorage`. The page submits automatically only if the
+latest `actions` include the action, the deadline has not passed, and the tab has not recorded the current or a higher
+revision. It records `revision` and the expiry before submission and removes expired markers.
+
+If the page cannot reliably store the marker or automatic submission is interrupted, it rereads progress. If the action
+remains available at the same revision, the user can continue manually. The page does not retry automatically. The same
+rule applies if a marker for that revision exists when the user reloads or returns to the page. If multiple tabs submit
+the same action, the backend applies it at most once under the [commit conditions](#commit-conditions).
 
 ### Integrating apps
 
@@ -1147,6 +1213,18 @@ displays an error on the destination page and lets the user decide whether to si
 
 When the user cancels sign-in from within the integrating app, the app clears the corresponding request record and PKCE
 verifier and rejects late results.
+
+### Admin console
+
+When administrators create or edit an app, the admin console separates preauthorization for delegated user access from
+app-only permissions. For delegated access, `account:user:read` allows the app to read only the signed-in user's own
+profile. For app-only access, it allows the app to look up profiles by user ID. When administrators set or change either
+type of permission, the console requires a reason and submits it in the `reason` field of the
+[management API](#management-apis).
+
+The grant list and detail page show only the permissions in `scope`. When `scope` is empty, they indicate that the grant
+itself confers no permissions and offer no option to copy the scope or create an access token. Administrators can still
+view and revoke active tokens or revoke the entire grant.
 
 ## Request protection and observability
 
@@ -1187,9 +1265,15 @@ use identifiers for interactions, accounts, or identities as labels.
 
 ### Database and configuration
 
-Create the browser binding, interaction, and authentication attempt tables in a new SQL migration within one explicit
-transaction. The new tables do not change write requirements for existing records. No bulk migration of existing
-identity bindings is needed. All backend instances in an environment use the same provider configuration.
+Pause app creation before migration. In one explicit transaction, create the browser binding, interaction, and
+authentication attempt tables, add `pre_authorized_delegated_scopes` to `account_app`, and backfill existing rows with
+an empty array before setting `NOT NULL`. Existing identity bindings need no bulk migration. The migration preserves the
+scope and revocation status of existing user grants.
+
+Resume app creation only after all backend instances can write the new column. Configure preauthorization only after
+code issuance, token processing, and the admin console all support it.
+
+All backend instances in an environment use the same provider configuration.
 
 Before switching, check registered redirect URIs and preview environment rules for `code`, `error`, or `state` query
 parameters. For each affected URI, update both the registration and the integrating app.
@@ -1201,12 +1285,21 @@ parameters. For each affected URI, update both the registration and the integrat
    possible.
 2. In OpenAPI, add the required `expectedSessionID` query parameter to `GET /account/user/identities` and define a
    separate schema for the [list items](#list-of-linked-accounts). Update `gui/src/apis/account` in the same change.
-   Before switching, verify that no callers still depend on the old contract.
-3. Once all backend instances support the interaction APIs and return the list of linked accounts in the new format,
-   switch the authorization endpoint, Account Web, and PAR consumption logic together. Reject requests carrying
-   `xbuilder_provider` or `xbuilder_provider_code` with `invalid_request`. Do not create interactions from PARs that
-   already contained third-party authentication results before the switch.
-4. Remove `GET /account/identity-providers`, `GET /account/identity-providers/{provider}/authorize`, and
+   Before switching, verify that all callers pass the session ID, read `provider.name` instead of the old `provider`
+   string, and no longer rely on the list item's `id`, `createdAt`, `updatedAt`, `subject`, or `subjectNamespace`.
+3. Replace `gui/src/components/account/sign-in/SignInForm.vue` with the Account Web interaction components. Remove the
+   call to `revokeSession` when changing sign-in methods, the pending authorization marker in `sessionStorage`, and the
+   logic that revisits the authorization endpoint after sign-in.
+4. Stop accepting new requests at the old authorization endpoint and wait for all in-flight requests to finish. For each
+   app, review all unrevoked
+   [existing grants](../product/account-hosted-interaction.md#existing-accounts-and-integrations) that include
+   `account:user:write`. Switch only after confirming that the app may retain this access without fresh user approval.
+5. Once all backend instances support the interaction APIs and return the list of linked accounts in the new format,
+   switch the authorization endpoint and Account Web together. At the same time, move
+   [PAR consumption](account-app-integration.md#user-authorization) from code issuance to interaction creation. Reject
+   requests carrying `xbuilder_provider` or `xbuilder_provider_code` with `invalid_request`. Do not create interactions
+   from PARs that already contained third-party authentication results before the switch.
+6. Remove `GET /account/identity-providers`, `GET /account/identity-providers/{provider}/authorize`, and
    `POST /account/session`. Keep the fixed callback path and accept only the current attempt's `state`. Users with old
    pages or unfinished authentication attempts from the previous flow must start again.
 
@@ -1222,14 +1315,18 @@ intermediate enum entries must not change the meaning of existing records.
 | Browser binding | An interaction cannot continue if concurrent first requests overwrite its binding cookie. If interactions share a binding and record the same `session_version` at creation, at most one can change the session. If sign-in responses for different versions arrive out of order, reject actions with a mismatched session or version. Late reads do not clear a new session. Two authorizations using the original session can both complete |
 | Session consistency | After an account switch or session rotation for the same account, listing linked accounts or starting a link with the old `expectedSessionID` returns `409`. An invalid session returns `401`. The page never mixes data from different sessions or automatically retries linking |
 | Interaction state | Stable `id`, `createdAt`, and `handle` on resumption, interaction paths accept only `handle` and reject `id`, stale writes rejected, and the same revision before and after persisting expiry |
+| Account summaries | The user ID stays the same after a username change and distinguishes accounts with identical display names. Reject a user ID supplied by the page when confirming sign-in or linking |
 | Password verification | Require a username and password for sign-in or when the target account is not yet known. For a known target, accept only the password and reject a supplied username. Failure keeps the current step and increments the revision. Replacing the credential during verification prevents both session creation and proof issuance |
 | Third-party authentication | Callbacks using query parameters or cross-site forms, duplicate callbacks, interruption after `state` consumption, changes of selection or retries racing automatic continuation, cancellation, no automatic submission for a response that arrives after expiry, action updates without a revision change, at most one state change when multiple tabs submit the same result, and manual continuation without a redirect loop after an interruption |
+| Sign-in confirmation | For sign-in with a bound third-party identity, require confirmation of the target account whether the user is signed out, signed in to that account, or signed in to another account. Neither preauthorization nor a page refresh can replace confirmation. Choosing another sign-in method or cancelling sign-in preserves the original session. On `confirmSignIn`, invalidate the interaction if the original binding is missing or has been replaced, or if the provider is disabled |
 | Account creation | Case-insensitive username conflicts, concurrent registration with the same identity, draft cleared on identity change, preview expiry or replacement, avatar write failures, rollback on audit failure, and no automatic sign-in retry if the session cookie never arrives after successful creation |
 | Account selection and linking | Session ownership and audit records when keeping or switching accounts, concurrent linking to the same target, different target accounts competing for the same identity, legacy binding normalization, reverification of the same target after proof expiry, a known target still visible after refreshing while waiting for authentication, and password replacement or relinking after verification |
 | List of linked accounts | The user endpoint omits internal binding IDs, subject identifiers, and subject namespaces. The administrator response schema stays unchanged. Bindings remain visible after a provider is disabled. Instances return identical references for the same binding in the same session. Session rotation or relinking invalidates old references |
 | Unlinking | Usable bindings counted across pages, accounts with only a password or a password and one binding, multiple bindings from one provider, changes in which identities are usable, concurrent unlink requests, and administrator changes |
-| Authorization pages | Identify the app on the sign-in page and both the account and the app when confirming access. List permissions only at `reviewPermissions`, including any requested permissions the user has already granted |
-| User authorization | A single confirmation when the user chooses the current account and the existing grant covers the request, access confirmation after switching accounts, first authorization, revocation before confirmation, requests for additional permissions, preservation of account changes after denial, disabling and re-enabling an app or client, and no code reissue after a lost callback |
+| Sign-in and authorization pages | Distinguish XBuilder from other integrating apps on the sign-in page. Show the app name even if its icon is missing. Require account selection for an existing session. After sign-in, each tab automatically submits at most once per revision at `completeAuthorization` and names the destination for manual continuation. At `reviewPermissions`, list all requested permissions and wait for the user's decision even if the effective permissions later cover the request. In terminal states, name the destination only when the error can be returned |
+| User authorization | Issuing the first code based on preauthorization alone leaves the grant's scope empty. Concurrent first authorizations for the same account and app create a single grant. Skip approval if the user grant and preauthorization together cover the request. Record all requested permissions when the user approves. Revocation before issuance requires fresh approval even with preauthorization. Denial preserves completed account operations. A lost callback does not trigger code reissue |
+| Permission changes | If the user grants only write access and preauthorization covers read access, clearing preauthorization invalidates codes and refresh tokens with both permissions but leaves write-only access tokens in the same family valid. If the user grants both permissions, clearing preauthorization leaves those codes and tokens valid. App-only access is unaffected. Restoring preauthorization or re-enabling an app or client does not reactivate revoked codes or tokens |
+| Admin console | New apps default to no preauthorization. Accept `account:user:read` and `account:user:write` together, but reject the app-only scope `account:app:read`. An update can clear preauthorization alone. Omitting the field leaves it unchanged. When one update changes both preauthorization and app-only permissions, the audit record distinguishes the two changes. Admin-created user access tokens do not inherit preauthorized permissions. If the grant's scope is empty, token creation returns `400` but administrators can still revoke the grant |
 | Integrating app | Preservation of existing query parameters in the redirect URI, no token exchange on error callbacks, recovery only from the same request's sign-in result, rejection of duplicate `state`, `code`, or `error` parameters, late callbacks that leave new requests intact, navigation to the target page on success, and a return to a page that does not require sign-in after cancellation or failure |
 | Cleanup | Idle sign-in pages, a single terminal state when expiry races a submission, delayed cleanup, batch processing across instances, and code exchange unaffected by interaction cleanup |
 
