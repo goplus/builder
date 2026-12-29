@@ -244,6 +244,7 @@ class GenTaskStore<T extends TaskType, R> {
 }
 
 type StartEntry = {
+  gen: Gen
   phase: Phase<unknown>
   controller: AbortController | null
   pendingTaskId: string | null
@@ -256,6 +257,7 @@ type FinishEntry = {
 
 type ActiveProjectGens = {
   genIds: Set<string>
+  gens: Set<Gen>
   taskIds: Map<GenTaskStore<any, any>, Set<string>>
 }
 
@@ -375,14 +377,15 @@ export class GenState extends Disposable {
     for (const gen of gens) {
       if (gen.currentTaskId != null) taskIds.get(this.getTaskStore(gen))?.add(gen.currentTaskId)
     }
-    return { genIds: new Set(gens.map((g) => g.id)), taskIds }
+    return { genIds: new Set(gens.map((g) => g.id)), gens: new Set(gens), taskIds }
   }
 
-  private syncActiveGens({ genIds, taskIds }: ActiveProjectGens, previous?: ActiveProjectGens) {
+  private syncActiveGens({ genIds, gens, taskIds }: ActiveProjectGens, previous?: ActiveProjectGens) {
     const pendingTaskIds = new Set<string>()
     for (const [genId, entry] of this.startingMap) {
       // A new generation joins the project only once its task is created, so it may start while not active yet.
-      if (!genIds.has(genId) && previous?.genIds.has(genId)) {
+      // Compare instances, as undo recreates generations with the same IDs.
+      if (!gens.has(entry.gen) && previous?.gens.has(entry.gen)) {
         abortController(entry, new Cancelled('generation removed'))
         this.startingMap.delete(genId)
       } else if (entry.pendingTaskId != null) {
@@ -542,6 +545,7 @@ export class GenState extends Disposable {
 
     const controller = new AbortController()
     const entry: StartEntry = {
+      gen,
       phase: new Phase(store.actionName),
       controller,
       pendingTaskId: null

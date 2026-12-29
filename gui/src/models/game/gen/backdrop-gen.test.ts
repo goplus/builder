@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
-import { TaskType } from '@/apis/aigc'
+import { Cancelled } from '@/utils/exception'
+import { createTask, TaskType } from '@/apis/aigc'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile, sndFiles } from '@/models/common/test'
@@ -85,6 +86,16 @@ describe('BackdropGen', () => {
     await submitting
     await untilStatus('finished')
     expect(project.stage.backdropGens.map((g) => g.name)).toEqual(['desert', 'forest'])
+  })
+
+  it('cancels a starting regeneration when undo recreates the generation', async () => {
+    const { project, submit, untilStatus } = setup()
+    await submit()
+    await untilStatus('finished')
+    vi.mocked(createTask).mockReturnValueOnce(new Promise(() => {}))
+    const cancelled = expect(submit()).rejects.toThrow(Cancelled)
+    await project.loadFiles(project.exportFiles())
+    await cancelled
   })
 
   it('resumes a running generation loaded from project files', async () => {

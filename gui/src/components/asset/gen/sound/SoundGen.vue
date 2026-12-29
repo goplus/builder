@@ -95,7 +95,7 @@ const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
 const { project, genState, history } = useGameEditorState()
 
-const mode = ref(props.gen.mode)
+const mode = ref(MODE_TABS.find(({ value }) => genState.isBusy(props.gen[value]))?.value ?? props.gen.mode)
 
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
