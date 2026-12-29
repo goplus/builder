@@ -202,10 +202,10 @@ for the distinction between delegated user access and app-only access.
 
 ### Permission configuration
 
-An app's `clientCredentialsScopes` stores the Account API scopes the app may request through `client_credentials`. It
-can contain only scopes supported for app-only access. The field is an array of unique strings and defaults to `[]`.
-Confidential clients of the same app allowing `client_credentials` share this approved set. An empty set means the app
-cannot obtain app-only access tokens.
+An app's `appOnlyScopes` stores the Account API scopes the app may request through `client_credentials`. It can contain
+only scopes supported for app-only access. The field is an array of unique strings and defaults to `[]`. Confidential
+clients of the same app allowing `client_credentials` share this approved set. An empty set means the app cannot obtain
+app-only access tokens.
 
 App management endpoints support creating, retrieving, and updating this configuration. Administrators with
 `accountAdmin` or controlled operational procedures approve permissions for the actual purpose and record the previous
@@ -224,7 +224,7 @@ Authorization: Bearer <admin-access-token>
 Content-Type: application/json
 
 {
-  "clientCredentialsScopes": [
+  "appOnlyScopes": [
     "account:app:read",
     "account:user:read"
   ],
@@ -232,14 +232,14 @@ Content-Type: application/json
 }
 ```
 
-Management queries for this app return the stored `clientCredentialsScopes`. Ordinary directory queries omit the field.
+Management queries for this app return the stored `appOnlyScopes`. Ordinary directory queries omit the field.
 
 ### Token issuance and validation
 
 App backends use `POST /account/oauth/token` with `grant_type=client_credentials` and explicitly request a nonempty
 scope set. Account validates confidential client credentials, app and client status, allowed grant types, and the owning
-app's `clientCredentialsScopes`. A request exceeding the approved scope set returns an OAuth error. This flow follows
-the [OAuth client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4).
+app's `appOnlyScopes`. A request exceeding the approved scope set returns an OAuth error. This flow follows the
+[OAuth client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4).
 
 App-only access uses short-lived, revocable opaque access tokens. Each token binds to the app, OAuth client, and scopes
 issued for that request, and is used only for the corresponding deployment's Account APIs. Business roles, data, and
@@ -249,8 +249,8 @@ This flow does not issue refresh tokens. After expiration, the backend requests 
 credentials. The backend holding the credentials coordinates concurrent token requests.
 
 Account APIs validate token validity, app and client status, and allowed grant types on every request. The required
-endpoint scope must be present in both the token scope and the owning app's current `clientCredentialsScopes`. The
-token's intended resource and access scope must be explicitly restricted. See
+endpoint scope must be present in both the token scope and the owning app's current `appOnlyScopes`. The token's
+intended resource and access scope must be explicitly restricted. See
 [OAuth resource indicators](https://www.rfc-editor.org/rfc/rfc8707.html#section-2).
 
 An app-only access token does not represent a user. Its introspection `sub` is `app:{appID}`, while a user token's `sub`
@@ -411,10 +411,10 @@ Disabling an OAuth client ends its integration while preserving historical autho
 revokes that client's unfinished authorization flows and tokens without affecting valid authorization for other clients
 of the same app.
 
-Narrowing or clearing an app's `clientCredentialsScopes` immediately invalidates app-only access tokens containing
-removed scopes across all clients of that app, without affecting delegated user access. Expanding permissions does not
-expand issued tokens' scopes. The client must request new tokens. Permission configuration, token issuance, and
-invalidation of existing tokens must be reliably coordinated.
+Narrowing or clearing an app's `appOnlyScopes` immediately invalidates app-only access tokens containing removed scopes
+across all clients of that app, without affecting delegated user access. Expanding permissions does not expand issued
+tokens' scopes. The client must request new tokens. Permission configuration, token issuance, and invalidation of
+existing tokens must be reliably coordinated.
 
 Authorization codes and tokens invalidated by disabling or permission reduction do not become valid again when access is
 re-enabled or permissions are restored.
@@ -535,9 +535,9 @@ DELETE /admin/account/app-grants/{appGrantID}/tokens/{tokenID}
 
 - Require `accountAdmin` and follow Account management API access restrictions and audit rules
 - Creating an app does not require creating an OAuth client at the same time
-- App management queries return `clientCredentialsScopes`. App-only scopes default to an empty set at creation and must
-  be explicitly supplied when approved
-- Updating `clientCredentialsScopes` supplies the target scope set. An empty set revokes the app's app-only permissions
+- App management queries return `appOnlyScopes`. App-only scopes default to an empty set at creation and must be
+  explicitly supplied when approved
+- Updating `appOnlyScopes` supplies the target scope set. An empty set revokes the app's app-only permissions
 - Permission changes and invalidation of existing tokens must be reliably coordinated and cannot affect only future
   issuance
 - Client creation requires a valid parent app and validates callbacks, client type, and credentials against its grant

@@ -13,7 +13,7 @@ function registeredApp(): accountAdminApis.AdminAccountApp {
     avatar: null,
     description: null,
     status: 'active',
-    clientCredentialsScopes: []
+    appOnlyScopes: []
   }
 }
 
@@ -53,7 +53,7 @@ describe('admin app registration', () => {
     expect(create.find('select').exists()).toBe(false)
     await create.trigger('submit')
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/admin/apps/20'))
-    expect(accountAdminApis.createAccountApp).toHaveBeenCalledWith({ name: 'flight', clientCredentialsScopes: [] })
+    expect(accountAdminApis.createAccountApp).toHaveBeenCalledWith({ name: 'flight', appOnlyScopes: [] })
     await vi.waitFor(() => expect(wrapper.text()).toContain('No OAuth clients registered'))
     vi.mocked(accountAdminApis.updateAccountApp).mockResolvedValue({
       ...app,
@@ -82,7 +82,7 @@ describe('admin app registration', () => {
       displayName: 'Remote display name',
       avatar: 'https://assets.test/app-avatar.png',
       status: 'disabled',
-      clientCredentialsScopes: ['account:user:read']
+      appOnlyScopes: ['account:user:read']
     }
     vi.mocked(accountAdminApis.getAccountApp).mockResolvedValueOnce(app).mockResolvedValue(updated)
     vi.mocked(accountAdminApis.listAccountOAuthClients).mockResolvedValue({ total: 0, data: [] })
@@ -112,7 +112,7 @@ describe('admin app registration', () => {
       ...updated,
       displayName: 'Saved display name',
       description: 'Saved description',
-      clientCredentialsScopes: ['account:app:read', 'account:user:read']
+      appOnlyScopes: ['account:app:read', 'account:user:read']
     }
     vi.mocked(accountAdminApis.updateAccountApp).mockResolvedValue(saved)
     await reloadedForm.trigger('submit')
@@ -120,7 +120,7 @@ describe('admin app registration', () => {
       expect(accountAdminApis.updateAccountApp).toHaveBeenCalledWith('20', {
         displayName: 'Draft display name',
         description: 'Draft description',
-        clientCredentialsScopes: ['account:app:read', 'account:user:read'],
+        appOnlyScopes: ['account:app:read', 'account:user:read'],
         reason: 'Directory access for operations'
       })
     )
@@ -152,7 +152,7 @@ describe('admin app registration', () => {
       expect(accountAdminApis.createAccountApp).toHaveBeenCalledWith({
         name: 'flight',
         description: '  App description  ',
-        clientCredentialsScopes: []
+        appOnlyScopes: []
       })
     )
     await router.push('/admin/apps/30')
@@ -164,7 +164,7 @@ describe('admin app registration', () => {
 
   it('approves app-only permissions when registering an app without clients', async () => {
     await signIn({ canManageAccount: true })
-    const app: accountAdminApis.AdminAccountApp = { ...registeredApp(), clientCredentialsScopes: ['account:app:read'] }
+    const app: accountAdminApis.AdminAccountApp = { ...registeredApp(), appOnlyScopes: ['account:app:read'] }
     vi.mocked(accountAdminApis.listAccountApps).mockResolvedValue({ total: 0, data: [] })
     vi.mocked(accountAdminApis.createAccountApp).mockResolvedValue(app)
     vi.mocked(accountAdminApis.getAccountApp).mockResolvedValue(app)
@@ -185,7 +185,7 @@ describe('admin app registration', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/admin/apps/20'))
     expect(accountAdminApis.createAccountApp).toHaveBeenCalledWith({
       name: 'flight',
-      clientCredentialsScopes: ['account:app:read'],
+      appOnlyScopes: ['account:app:read'],
       reason: 'Read the app directory'
     })
     expect(accountAdminApis.createAccountOAuthClient).not.toHaveBeenCalled()
@@ -193,7 +193,7 @@ describe('admin app registration', () => {
 
   it('requires a reason to remove app-only permissions and accepts canonical state', async () => {
     await signIn({ canManageAccount: true })
-    const app: accountAdminApis.AdminAccountApp = { ...registeredApp(), clientCredentialsScopes: ['account:app:read'] }
+    const app: accountAdminApis.AdminAccountApp = { ...registeredApp(), appOnlyScopes: ['account:app:read'] }
     const updated = { ...registeredApp(), updatedAt: '2026-01-02T00:00:00Z' }
     vi.mocked(accountAdminApis.getAccountApp).mockResolvedValue(app)
     vi.mocked(accountAdminApis.listAccountOAuthClients).mockResolvedValue({ total: 0, data: [] })
@@ -208,7 +208,7 @@ describe('admin app registration', () => {
     await form.trigger('submit')
     await vi.waitFor(() =>
       expect(accountAdminApis.updateAccountApp).toHaveBeenCalledWith('20', {
-        clientCredentialsScopes: [],
+        appOnlyScopes: [],
         reason: 'No longer needs directory access'
       })
     )

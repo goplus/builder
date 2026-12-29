@@ -72,7 +72,7 @@ const createApp = useAction(
       name: createForm.name.trim(),
       ...(createForm.displayName.trim() === '' ? {} : { displayName: createForm.displayName.trim() }),
       ...(createForm.description === '' ? {} : { description: createForm.description }),
-      clientCredentialsScopes: scopes,
+      appOnlyScopes: scopes,
       ...(createForm.reason.trim() === '' ? {} : { reason: createForm.reason.trim() })
     })
   },

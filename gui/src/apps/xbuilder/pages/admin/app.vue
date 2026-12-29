@@ -44,11 +44,11 @@ watch(
       description.value = value.description ?? ''
     }
     if (previous == null || active.value === (previous.status === 'active')) active.value = value.status === 'active'
-    if (previous == null || readApps.value === previous.clientCredentialsScopes.includes('account:app:read')) {
-      readApps.value = value.clientCredentialsScopes.includes('account:app:read')
+    if (previous == null || readApps.value === previous.appOnlyScopes.includes('account:app:read')) {
+      readApps.value = value.appOnlyScopes.includes('account:app:read')
     }
-    if (previous == null || readUsers.value === previous.clientCredentialsScopes.includes('account:user:read')) {
-      readUsers.value = value.clientCredentialsScopes.includes('account:user:read')
+    if (previous == null || readUsers.value === previous.appOnlyScopes.includes('account:user:read')) {
+      readUsers.value = value.appOnlyScopes.includes('account:user:read')
     }
   },
   { immediate: true }
@@ -66,15 +66,15 @@ const patch = computed<accountAdminApis.UpdateAccountAppParams>(() => {
   if (readApps.value) scopes.push('account:app:read')
   if (readUsers.value) scopes.push('account:user:read')
   if (
-    scopes.length !== current.clientCredentialsScopes.length ||
-    scopes.some((scope) => !current.clientCredentialsScopes.includes(scope))
+    scopes.length !== current.appOnlyScopes.length ||
+    scopes.some((scope) => !current.appOnlyScopes.includes(scope))
   ) {
-    changes.clientCredentialsScopes = scopes
+    changes.appOnlyScopes = scopes
   }
   return changes
 })
 const hasChanges = computed(() => Object.keys(patch.value).length > 0)
-const scopesChanged = computed(() => patch.value.clientCredentialsScopes != null)
+const scopesChanged = computed(() => patch.value.appOnlyScopes != null)
 
 const handleSave = useMessageHandle(
   async () => {
@@ -86,8 +86,8 @@ const handleSave = useMessageHandle(
     displayName.value = updated.displayName
     description.value = updated.description ?? ''
     active.value = updated.status === 'active'
-    readApps.value = updated.clientCredentialsScopes.includes('account:app:read')
-    readUsers.value = updated.clientCredentialsScopes.includes('account:user:read')
+    readApps.value = updated.appOnlyScopes.includes('account:app:read')
+    readUsers.value = updated.appOnlyScopes.includes('account:user:read')
     reason.value = ''
   },
   { en: 'Failed to update app', zh: '更新应用失败' },
