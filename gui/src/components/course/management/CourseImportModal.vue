@@ -10,7 +10,7 @@ import { Cancelled, capture, DefaultException, Exception } from '@/utils/excepti
 import { getCourse, listAllCourseLessons, type Course } from '@/apis/course'
 import { useLessonChangesInCourse, type CourseWithLessons } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
-import { UIButton, UICheckbox, UIModalDialog } from '@/components/ui'
+import { UIButton, UICheckbox, UIIcon, UIModalDialog } from '@/components/ui'
 import CourseFileSteps, { type StepStatus } from './CourseFileSteps.vue'
 import {
   importCourseFile,
@@ -48,6 +48,13 @@ const prepared = shallowRef<{
 } | null>(null)
 const archive = computed(() => prepared.value?.archive ?? null)
 const target = computed(() => prepared.value?.target ?? null)
+const deletionSummary = computed<LocaleMessage>(() => {
+  const count = target.value?.lessons.length ?? 0
+  return {
+    en: `Importing this file will delete ${count} lesson ${count === 1 ? 'project' : 'projects'}.`,
+    zh: `将删除 ${count} 节课对应的项目。`
+  }
+})
 const result = shallowRef<Course | null>(null)
 const message = shallowRef<LocaleMessage | null>(null)
 const cancelling = ref(false)
@@ -284,21 +291,27 @@ const summary = computed<LocaleMessage | null>(() => {
           class="flex flex-col gap-2 rounded-md bg-grey-300 p-4 text-grey-900"
         >
           <p v-for="(sentence, i) in changes" :key="i" class="m-0">{{ $t(sentence) }}</p>
-          <div v-if="target != null && target.lessons.length > 0" class="rounded-md bg-danger-100 p-3 text-danger-main">
-            <p>
-              {{
-                $t({
-                  en: 'Importing this file will delete the following lesson projects.',
-                  zh: `将删除以下 ${target.lessons.length} 节课对应的项目：`
-                })
-              }}
-            </p>
-            <ul class="mt-2 list-disc pl-5">
-              <li v-for="lesson in target.lessons" :key="lesson.id">
+          <details
+            v-if="target != null && target.lessons.length > 0"
+            class="group rounded-md bg-danger-100 text-danger-main"
+          >
+            <summary
+              v-radar="{
+                name: 'lesson-project-deletions-toggle',
+                label: $t(deletionSummary),
+                desc: 'Expand or collapse the full list of lesson projects to delete'
+              }"
+              class="lesson-deletion-summary flex cursor-pointer items-center gap-3 rounded-md p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-main"
+            >
+              <span class="min-w-0 flex-1 line-clamp-2">{{ $t(deletionSummary) }}</span>
+              <UIIcon type="arrowDown" class="shrink-0 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <ul class="m-0 list-disc space-y-1 pr-3 pb-3 pl-8">
+              <li v-for="lesson in target.lessons" :key="lesson.id" class="break-words">
                 {{ lesson.displayName }} ({{ lesson.owner }}/{{ lesson.name }})
               </li>
             </ul>
-          </div>
+          </details>
           <p v-if="archive.projects.length > 0">
             {{
               $t({
@@ -307,7 +320,11 @@ const summary = computed<LocaleMessage | null>(() => {
               })
             }}
           </p>
-          <div v-if="archive.lessons.length > 0" class="flex flex-col gap-1">
+          <div
+            v-if="archive.lessons.length > 0"
+            class="flex flex-col gap-1"
+            :class="{ 'mt-2': target != null && target.lessons.length > 0 }"
+          >
             <UICheckbox
               v-model:checked="createReleases"
               v-radar="{ name: 'create-releases-checkbox', desc: 'Publish the imported lessons' }"
@@ -392,3 +409,13 @@ const summary = computed<LocaleMessage | null>(() => {
     </div>
   </UIModalDialog>
 </template>
+
+<style scoped>
+.lesson-deletion-summary {
+  list-style: none;
+}
+
+.lesson-deletion-summary::-webkit-details-marker {
+  display: none;
+}
+</style>
