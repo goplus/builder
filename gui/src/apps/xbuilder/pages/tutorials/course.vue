@@ -113,7 +113,7 @@ const { fn: handleLessonClick } = useMessageHandle(
   },
   {
     en: 'Failed to start lesson',
-    zh: '开始这节课失败'
+    zh: '无法开始这节课'
   }
 )
 </script>

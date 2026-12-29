@@ -1,5 +1,5 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { onTestFinished, describe, expect, it, vi } from 'vitest'
 import Sortable from 'sortablejs'
 import type { QueryClient } from '@tanstack/vue-query'
 import { isNavigationFailure } from 'vue-router'
@@ -61,6 +61,7 @@ function serveCourse(
     makeLesson('new-project-id', 'New lesson'),
     makeLesson('splashdown', 'Splashdown')
   ]
+  vi.mocked(projectApis.isProjectNameTaken).mockResolvedValue(false)
   vi.mocked(courseApis.getCourse).mockImplementation(async () => course)
   vi.mocked(courseApis.listAllCourseLessons).mockImplementation(async () =>
     course.lessons.map((fullName) => lessons.find((lesson) => `${lesson.owner}/${lesson.name}` === fullName)!)
@@ -89,6 +90,7 @@ function serveCourse(
       })
   )
   return {
+    lessons,
     writes,
     setCourse: (changes: Partial<Course>) => {
       course = { ...course, ...changes }
@@ -210,6 +212,68 @@ describe('course management course page', () => {
     expect(getByText('h1', 'Local title')).toBeDefined()
   })
 
+  it('checks a prefilled name against all owner projects on submit and reuses the project on retry', async () => {
+    const { writes } = serveCourse()
+    vi.mocked(projectApis.isProjectNameTaken).mockImplementation(async (_, name) => name === 'first-flight2')
+    vi.mocked(projectApis.addProject).mockResolvedValue(makeLesson('splashdown', 'First flight2'))
+    const { wrapper } = await mountCoursePage()
+    const item = document.querySelector('[aria-label^="Lesson item"]')!
+    await click(item.querySelector('.corner-menu')!)
+    await click(getByText('.ui-menu-item', 'Duplicate...'))
+    await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
+    expect(projectApis.isProjectNameTaken).not.toHaveBeenCalled()
+    await click(getByText('button', 'Create'))
+    expect(projectApis.isProjectNameTaken).toHaveBeenCalledWith('alice', 'first-flight2')
+    expect(document.body.textContent).toContain('Project first-flight2 already exists')
+    expect(projectApis.addProject).not.toHaveBeenCalled()
+
+    await getInput('Project name').setValue('splashdown')
+    await click(getByText('button', 'Create'))
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    await writes[0].answer(false)
+    expect(getInput('Project name').element.disabled).toBe(true)
+    expect(getInput('Title').element.disabled).toBe(true)
+    expect(wrapper.getComponent(ThumbnailUploader).props('disabled')).toBe(true)
+    expect(getByText<HTMLButtonElement>('button', 'Cancel').disabled).toBe(false)
+    vi.mocked(projectApis.isProjectNameTaken).mockResolvedValue(true)
+    await click(getByText('button', 'Retry'))
+    await vi.waitFor(() => expect(writes).toHaveLength(2))
+    expect(projectApis.addProject).toHaveBeenCalledTimes(1)
+    await writes[1].answer()
+  })
+
+  it('duplicates the listed lesson with available names and keeps its empty cover', async () => {
+    const { lessons, writes } = serveCourse()
+    const source = lessons[0]
+    source.thumbnail = ''
+    source.files = { 'prompt.md': 'data:text/plain,hello' }
+    lessons[1].displayName = 'First flight2'
+    vi.mocked(projectApis.addProject).mockResolvedValue(makeLesson('splashdown', 'First flight3'))
+    const { wrapper } = await mountCoursePage()
+    const item = document.querySelector('[aria-label^="Lesson item"]')!
+    await click(item.querySelector('.corner-menu')!)
+    await click(getByText('.ui-menu-item', 'Duplicate...'))
+    await vi.waitFor(() => expect(wrapper.findComponent(LessonCreateModal).exists()).toBe(true))
+    expect(getInput('Project name').element.value).toBe('first-flight2')
+    expect(getInput('Title').element.value).toBe('First flight3')
+    expect(wrapper.getComponent(ThumbnailUploader).props('thumbnail')).toBeNull()
+    await getInput('Project name').setValue('splashdown')
+    await click(getByText('button', 'Create'))
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    expect(projectApis.addProject).toHaveBeenCalledWith({
+      type: source.type,
+      name: 'splashdown',
+      displayName: 'First flight3',
+      visibility: projectApis.Visibility.Private,
+      files: source.files,
+      thumbnail: '',
+      description: source.description,
+      instructions: source.instructions,
+      extraSettings: source.extraSettings
+    })
+    await writes[0].answer()
+  })
+
   it.each([
     ['guided', 'default'],
     ['playground', 'default'],
@@ -252,6 +316,7 @@ describe('course management course page', () => {
       expect(saveFile).not.toHaveBeenCalled()
       await click(getByText('button', 'Create'))
       await vi.waitFor(() => expect(writes).toHaveLength(1))
+      expect(projectApis.isProjectNameTaken).toHaveBeenCalledWith('alice', 'splashdown')
       expect(projectApis.addProject).toHaveBeenCalledWith({
         type,
         name: 'splashdown',
@@ -397,7 +462,7 @@ describe('course management course page', () => {
     await writes[0].answer(false)
     await click(getByText('button', 'Delete'))
 
-    await vi.waitFor(() => expect(document.body.textContent).toContain('The units have changed meanwhile'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('the units have changed, please try again'))
     expect(writes).toHaveLength(1)
     expect(getByText('h3', 'Arrival')).toBeDefined()
   })
@@ -487,8 +552,12 @@ describe('course management course page', () => {
     localStorage.removeItem('builder-user')
     window.dispatchEvent(new StorageEvent('storage', { key: 'builder-user' }))
     await vi.waitFor(() => expect(findByText('h3', 'Arrival')).toBeUndefined())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     await writes[0].answer()
-    await new Promise((resolve) => setTimeout(resolve, 100))
+    await vi.advanceTimersByTimeAsync(100)
 
     expect(document.querySelector('input[placeholder="Enter the lesson title"]')).toBeNull()
   })

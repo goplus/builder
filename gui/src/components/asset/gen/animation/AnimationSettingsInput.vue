@@ -7,8 +7,8 @@ import { getProjectSettings, getSpriteSettings } from '@/models/game/gen/common'
 import type { AnimationGen, AnimationGenSubmitInput } from '@/models/game/gen/animation-gen'
 import { validateAnimationReferenceImage } from '@/models/game/gen/reference-image'
 import { UIButton } from '@/components/ui'
-import { useEditorCtx } from '@/components/editor/game/EditorContextProvider.vue'
-import SettingsInput from '../common/SettingsInput.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import ReferenceImageInput from '../common/ReferenceImageInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
@@ -29,7 +29,7 @@ const props = withDefaults(
 )
 
 const i18n = useI18n()
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 
 const {
   draft,
@@ -44,8 +44,8 @@ const {
   handleGenerate
 } = useGenSettingsDraft({
   gen: () => props.gen,
-  generateState: (gen) => editorCtx.state.genState.getGenerateState(gen),
-  finishState: (gen) => editorCtx.state.genState.getFinishState(gen),
+  generateState: (gen) => editorState.genState.getGenerateState(gen),
+  finishState: (gen) => editorState.genState.getFinishState(gen),
   initialDraft: () => ({
     description: '',
     artStyle: ArtStyle.Unspecified,
@@ -79,7 +79,7 @@ const {
     zh: '丰富动画细节失败'
   },
   generate: (gen, input) =>
-    props.generate != null ? props.generate(input) : editorCtx.state.genState.startGenerate(gen, input),
+    props.generate != null ? props.generate(input) : editorState.genState.startGenerate(gen, input),
   generateErrorMessage: {
     en: 'Failed to generate animation',
     zh: '生成动画失败'
@@ -88,7 +88,7 @@ const {
 </script>
 
 <template>
-  <SettingsInput
+  <EnrichableSettingsInput
     v-radar="{
       name: 'animation-generation-settings',
       desc: 'Enter an animation description, or enrich details to generate an animation'
@@ -125,5 +125,5 @@ const {
         {{ $t(submitText) }}
       </UIButton>
     </template>
-  </SettingsInput>
+  </EnrichableSettingsInput>
 </template>

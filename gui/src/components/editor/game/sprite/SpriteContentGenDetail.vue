@@ -20,12 +20,22 @@ function alignPivot(content: Costume | Animation, reference: Costume, referenceS
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { extractAudioClip } from '@/utils/audio'
 import { useContentSize } from '@/utils/dom'
 import { ActionException, Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useRenderableImage } from '@/utils/img-rendering'
-import { AnimationGen, type AnimationGenSubmitInput, type FramesConfig } from '@/models/game/gen/animation-gen'
+import { AnimationLoopMode } from '@/apis/common'
+import { fromBlob } from '@/models/common/file'
+import { AnimationSoundPlayback } from '@/models/game/animation'
+import {
+  AnimationGen,
+  getFramesDuration,
+  type AnimationGenSubmitInput,
+  type FramesConfig
+} from '@/models/game/gen/animation-gen'
 import { CostumeGen, type CostumeGenSubmitInput } from '@/models/game/gen/costume-gen'
+import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 import { UIButton, UIEmpty, UIError, UIIcon, UIImg, UITooltip, useConfirmDialog, useMessage } from '@/components/ui'
 import { humanizeTimeLeft } from '@/components/asset/gen/common/time-left'
@@ -34,19 +44,19 @@ import GenStateFailed from '@/components/asset/gen/common/GenStateFailed.vue'
 import CostumeSettingsInput from '@/components/asset/gen/costume/CostumeSettingsInput.vue'
 import AnimationSettingsInput from '@/components/asset/gen/animation/AnimationSettingsInput.vue'
 import AnimationVideoPreview from '@/components/asset/gen/animation/AnimationVideoPreview.vue'
-import { useEditorCtx } from '../EditorContextProvider.vue'
+import { useGameEditorState } from '../GameEditorStateProvider.vue'
 
 const props = defineProps<{ gen: CostumeGen | AnimationGen }>()
-const editorCtx = useEditorCtx()
+const editorState = useGameEditorState()
 const { t } = useI18n()
 const confirm = useConfirmDialog()
 const message = useMessage()
 
-const phase = computed(() => editorCtx.state.genState.getGenerateState(props.gen))
-const finishState = computed(() => editorCtx.state.genState.getFinishState(props.gen))
-const media = computed(() => editorCtx.state.genState.getMedia(props.gen))
-const busy = computed(() => editorCtx.state.genState.isBusy(props.gen))
-const canGoPreviousVersion = computed(() => editorCtx.state.genState.canGoPreviousVersion(props.gen))
+const phase = computed(() => editorState.genState.getGenerateState(props.gen))
+const finishState = computed(() => editorState.genState.getFinishState(props.gen))
+const media = computed(() => editorState.genState.getMedia(props.gen))
+const busy = computed(() => editorState.genState.isBusy(props.gen))
+const canGoPreviousVersion = computed(() => editorState.genState.canGoPreviousVersion(props.gen))
 const failedPhase = computed(() => (phase.value.status === 'failed' ? phase.value : null))
 const failedFinish = computed(() => (finishState.value.status === 'failed' ? finishState.value : null))
 const [image, loadingImage] = useRenderableImage(() => {
@@ -58,11 +68,13 @@ const [image, loadingImage] = useRenderableImage(() => {
 })
 const videoReady = ref(false)
 const defaultFramesConfig = ref<FramesConfig | null>(null)
+const keepSound = ref(true)
 watch(
   () => (props.gen instanceof CostumeGen ? null : media.value),
   () => {
     videoReady.value = false
     defaultFramesConfig.value = null
+    keepSound.value = true
   }
 )
 const animationLoadingMounted = ref(false)
@@ -121,7 +133,7 @@ const previewStyle = computed(() => {
 })
 
 function assertGenActive(spriteId: string | null, target: CostumeGen | AnimationGen) {
-  const currentSprite = spriteId == null ? null : editorCtx.project.sprites.find((s) => s.id === spriteId)
+  const currentSprite = spriteId == null ? null : editorState.project.sprites.find((s) => s.id === spriteId)
   const currentGen =
     currentSprite == null
       ? null
@@ -140,8 +152,8 @@ function handleGenerate(input: CostumeGenSubmitInput | AnimationGenSubmitInput) 
         ? { en: 'Generate costume', zh: '生成造型' }
         : { en: 'Generate animation', zh: '生成动画' }
   }
-  return editorCtx.state.genState.startGenerate(current, input, (commit) =>
-    editorCtx.state.history.doAction(action, commit, () => assertGenActive(spriteId, current))
+  return editorState.genState.startGenerate(current, input, (commit) =>
+    editorState.history.doAction(action, commit, () => assertGenActive(spriteId, current))
   )
 }
 
@@ -156,7 +168,7 @@ const handleUpdateFramesConfig = useMessageHandle(
     const current = props.gen
     if (!(current instanceof AnimationGen)) return
     const spriteId = current.parent instanceof Sprite ? current.parent.id : null
-    return editorCtx.state.history.doAction(
+    return editorState.history.doAction(
       updateFramesConfigAction,
       () => current.setFramesConfig(config),
       () => assertGenActive(spriteId, current)
@@ -165,18 +177,34 @@ const handleUpdateFramesConfig = useMessageHandle(
   { en: 'Failed to update animation frames', zh: '调整动画帧范围失败' }
 ).fn
 
+/** The sound of the range that the animation frames are extracted from, if the user keeps it. */
+async function createAnimationSound(target: AnimationGen, framesConfig: FramesConfig | null) {
+  const video = editorState.genState.getMedia(target)
+  if (!keepSound.value || video == null || framesConfig == null) return null
+  const startTime = (framesConfig.startTime ?? 0) / 1000
+  const endTime = startTime + getFramesDuration(framesConfig) / 1000
+  const clip = await extractAudioClip(await video.arrayBuffer(), startTime, endTime)
+  if (clip == null) return null
+  const { loopMode } = target.currentVersion?.settings ?? target.settings
+  return {
+    sound: await Sound.create(target.settings.name, fromBlob(`${target.settings.name}.wav`, clip)),
+    playback: loopMode === AnimationLoopMode.Loopable ? AnimationSoundPlayback.Loop : AnimationSoundPlayback.Once
+  }
+}
+
 async function finishGen(target: CostumeGen | AnimationGen) {
   if (!(target.parent instanceof Sprite)) throw new Cancelled('Generation removed')
   const spriteId = target.parent.id
   const id = target.id
   const reference = target.versionReferenceCostume
   const framesConfig = target instanceof AnimationGen ? target.framesConfig ?? defaultFramesConfig.value : null
+  const animationSound = target instanceof AnimationGen ? await createAnimationSound(target, framesConfig) : null
   // Keep the same list selection when finish, undo or redo swaps a generation and its content.
   const resource =
     target.result ??
     (target instanceof AnimationGen
-      ? await editorCtx.state.genState.finish(target, { id, framesConfig })
-      : await editorCtx.state.genState.finish(target, { id }))
+      ? await editorState.genState.finish(target, { id, framesConfig })
+      : await editorState.genState.finish(target, { id }))
   try {
     // Measure outside the history lock so that undo stays available while the image loads.
     const referenceSize = reference == null ? null : await reference.getSize()
@@ -184,10 +212,10 @@ async function finishGen(target: CostumeGen | AnimationGen) {
       name:
         resource instanceof Costume ? { en: 'Add costume', zh: '添加造型' } : { en: 'Add animation', zh: '添加动画' }
     }
-    return await editorCtx.state.history.doAction(
+    return await editorState.history.doAction(
       action,
       () => {
-        const currentSprite = editorCtx.project.sprites.find((s) => s.id === spriteId)!
+        const currentSprite = editorState.project.sprites.find((s) => s.id === spriteId)!
         // The reference costume may have been removed while finishing was in flight.
         const liveReference =
           reference != null && currentSprite.costumes.some((c) => c.id === reference.id) ? reference : null
@@ -199,6 +227,11 @@ async function finishGen(target: CostumeGen | AnimationGen) {
           currentSprite.setDefaultCostume(resource.id)
         } else {
           const boundStates = target instanceof AnimationGen ? [...target.boundStates] : []
+          if (animationSound != null) {
+            editorState.project.addSound(animationSound.sound)
+            resource.setSound(animationSound.sound.id)
+            resource.setSoundPlayback(animationSound.playback)
+          }
           currentSprite.removeAnimationGen(id)
           currentSprite.addAnimation(resource)
           currentSprite.setAnimationBoundStates(resource.id, boundStates, false)
@@ -209,7 +242,7 @@ async function finishGen(target: CostumeGen | AnimationGen) {
     )
   } catch (err) {
     if (target.result === resource) {
-      editorCtx.state.genState.resetFinishState(target)
+      editorState.genState.resetFinishState(target)
       if (resource instanceof Animation) resource.dispose()
     }
     throw err
@@ -222,7 +255,7 @@ const handleFinish = useMessageHandle(async () => {
     await finishGen(current)
   } catch (err) {
     // `finishState` already renders an inline cover error with Retry/Back.
-    if (err instanceof Cancelled || editorCtx.state.genState.getFinishState(current).status === 'failed') return
+    if (err instanceof Cancelled || editorState.genState.getFinishState(current).status === 'failed') return
     throw new ActionException(
       err,
       current instanceof CostumeGen
@@ -258,9 +291,9 @@ const discard = useMessageHandle(async () => {
         ? { en: 'Discard generated costume', zh: '放弃生成的造型' }
         : { en: 'Discard generated animation', zh: '放弃生成的动画' }
   }
-  await editorCtx.state.history.doAction(
+  await editorState.history.doAction(
     action,
-    () => editorCtx.state.genState.discard(current),
+    () => editorState.genState.discard(current),
     () => assertGenActive(spriteId, current)
   )
 }).fn
@@ -279,7 +312,7 @@ const versionLabel = computed(() => {
     : { en: `Version ${props.gen.versionIndex + 1}`, zh: `第 ${props.gen.versionIndex + 1} 版` }
 })
 const backToPreviousVersion = computed(() =>
-  canGoPreviousVersion.value ? () => editorCtx.state.genState.previousVersion(props.gen) : null
+  canGoPreviousVersion.value ? () => editorState.genState.previousVersion(props.gen) : null
 )
 </script>
 
@@ -305,7 +338,7 @@ const backToPreviousVersion = computed(() =>
                 size="medium"
                 class="flex-none"
                 :disabled="!canGoPreviousVersion || finishing"
-                @click="editorCtx.state.genState.previousVersion(gen)"
+                @click="editorState.genState.previousVersion(gen)"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4" /></template>
               </UIButton>
@@ -324,7 +357,7 @@ const backToPreviousVersion = computed(() =>
                 size="medium"
                 class="flex-none"
                 :disabled="busy || finishing || gen.versionIndex >= gen.versions.length - 1"
-                @click="editorCtx.state.genState.nextVersion(gen)"
+                @click="editorState.genState.nextVersion(gen)"
               >
                 <template #icon><UIIcon type="angleLeft" class="size-4 rotate-180" /></template>
               </UIButton>
@@ -368,6 +401,7 @@ const backToPreviousVersion = computed(() =>
           <AnimationVideoPreview
             v-else-if="!(gen instanceof CostumeGen) && media != null"
             :key="`${gen.id}:${gen.currentTaskId ?? ''}`"
+            v-model:keep-sound="keepSound"
             controls-below
             :show-controls="!showAnimationLoading && !finishing && failedFinish == null"
             :inert="finishing || failedFinish != null"
@@ -400,7 +434,7 @@ const backToPreviousVersion = computed(() =>
             v-else-if="failedFinish != null"
             cover
             :retry="handleFinish.fn"
-            :back="() => editorCtx.state.genState.resetFinishState(gen)"
+            :back="() => editorState.genState.resetFinishState(gen)"
             >{{ $t(failedFinish.error.userMessage) }}</UIError
           >
         </template>
@@ -428,14 +462,14 @@ const backToPreviousVersion = computed(() =>
       <CostumeSettingsInput
         v-if="gen instanceof CostumeGen"
         :gen="gen"
-        :project="editorCtx.project"
+        :project="editorState.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
         :generate="handleGenerate"
       />
       <AnimationSettingsInput
         v-else
         :gen="gen"
-        :project="editorCtx.project"
+        :project="editorState.project"
         :submit-type="canFinish ? 'secondary' : 'primary'"
         :generate="handleGenerate"
       />

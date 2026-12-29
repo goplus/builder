@@ -1,6 +1,7 @@
 import type { IdentityProvider } from '@/apis/account'
 
-import apple from './apple.svg'
+import apple from './apple-colorful.svg'
+import appleWhite from './apple-monochrome.svg'
 import github from './github-colorful.svg'
 import githubWhite from './github-monochrome.svg'
 import google from './google-colorful.svg'
@@ -12,15 +13,17 @@ import wechatWhite from './wechat-monochrome.svg'
 import x from './x-colorful.svg'
 import xWhite from './x-monochrome.svg'
 
-export const providerIcons: Record<string, { color: string; white: string }> = {
-  apple: { color: apple, white: apple },
+type ProviderIcons = { color: string; white: string }
+
+export const providerIcons: Record<string, ProviderIcons> = {
+  apple: { color: apple, white: appleWhite },
   github: { color: github, white: githubWhite },
   google: { color: google, white: googleWhite },
   qq: { color: qq, white: qqWhite },
   wechat: { color: wechat, white: wechatWhite },
   x: { color: x, white: xWhite },
   twitter: { color: x, white: xWhite }
-}
+} satisfies Record<IdentityProvider['name'] | 'twitter', ProviderIcons>
 
 export function signInProviders(providers: IdentityProvider[], domestic: boolean) {
   const active = providers.filter((p) => p.enabled)

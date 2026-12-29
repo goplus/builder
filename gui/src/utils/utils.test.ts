@@ -1,6 +1,6 @@
 import { defineComponent, nextTick, ref, watch } from 'vue'
 import { mount } from '@vue/test-utils'
-import { describe, it, expect, vitest } from 'vitest'
+import { afterEach, describe, it, expect, vitest } from 'vitest'
 import {
   isImage,
   isSound,
@@ -12,10 +12,31 @@ import {
   humanizeFileSize,
   withRetry,
   spacingTextZh,
-  usePageTitle
+  usePageTitle,
+  useRemountKey
 } from './utils'
 import { createI18n } from './i18n'
 import { sleep } from './test'
+
+describe('useRemountKey', () => {
+  it('changes the key on replacement, including when returning to the original object', async () => {
+    const source = ref({ count: 0 })
+    const original = source.value
+    const key = useRemountKey(source)
+    const first = key.value
+    source.value.count++
+    await nextTick()
+    expect(key.value).toBe(first)
+    source.value = { count: 1 }
+    await nextTick()
+    const second = key.value
+    expect(second).not.toBe(first)
+    source.value = original
+    await nextTick()
+    expect(key.value).not.toBe(first)
+    expect(key.value).not.toBe(second)
+  })
+})
 
 describe('usePageTitle', () => {
   it.each([false, true])('updates localized titles on language changes (getter: %s)', async (getter) => {
@@ -152,7 +173,7 @@ describe('memoizeAsync', () => {
     let count = 0
     const fn = memoizeAsync(async (n: number) => {
       count++
-      await sleep(100)
+      await sleep(0)
       return n
     })
 
@@ -167,7 +188,7 @@ describe('memoizeAsync', () => {
     let count = 0
     const fn = memoizeAsync(async (n: number) => {
       const id = ++count
-      await sleep(100)
+      await sleep(0)
       if (id === 1) throw new Error('test error')
       return n
     })
@@ -188,7 +209,7 @@ describe('memoizeAsync', () => {
     const fn = memoizeAsync(
       async (a: number, b: number) => {
         const id = ++count
-        await sleep(100)
+        await sleep(0)
         if (id === 1) throw new Error('test error')
         return a + b
       },
@@ -350,6 +371,8 @@ describe('humanizeFileSize', () => {
 })
 
 describe('withRetry', () => {
+  afterEach(() => vitest.useRealTimers())
+
   it('should return result on first success', async () => {
     const mockFn = vitest.fn().mockResolvedValue('success')
 
@@ -369,7 +392,7 @@ describe('withRetry', () => {
       return 'success on third attempt'
     })
 
-    const result = await withRetry(mockFn, 3, 50)
+    const result = await withRetry(mockFn, 3, 0)
 
     expect(result).toBe('success on third attempt')
     expect(mockFn).toHaveBeenCalledTimes(3)
@@ -378,33 +401,36 @@ describe('withRetry', () => {
   it('should throw error after max retries exceeded', async () => {
     const mockFn = vitest.fn().mockRejectedValue(new Error('persistent failure'))
 
-    await expect(withRetry(mockFn, 2, 50)).rejects.toThrow('persistent failure')
+    await expect(withRetry(mockFn, 2, 0)).rejects.toThrow('persistent failure')
     expect(mockFn).toHaveBeenCalledTimes(3) // initial attempt + 2 retries
   })
 
   it('should use default maxRetries and delayMs when not specified', async () => {
     const mockFn = vitest.fn().mockRejectedValue(new Error('always fails'))
 
+    vitest.useFakeTimers()
     const startTime = Date.now()
-    await expect(withRetry(mockFn)).rejects.toThrow('always fails')
-    const endTime = Date.now()
+    const failure = expect(withRetry(mockFn)).rejects.toThrow('always fails')
+    await vitest.runAllTimersAsync()
+    await failure
 
-    expect(mockFn).toHaveBeenCalledTimes(4) // initial attempt + 3 retries (default)
-    // Should take at least 3 seconds (3 delays of 1000ms each)
-    expect(endTime - startTime).toBeGreaterThan(2900)
+    expect(mockFn).toHaveBeenCalledTimes(4)
+    expect(Date.now() - startTime).toBe(3000)
   })
 
   it('should wait specified delay between retries', async () => {
     const mockFn = vitest.fn().mockRejectedValue(new Error('fails'))
     const delayMs = 100
 
-    const startTime = Date.now()
-    await expect(withRetry(mockFn, 2, delayMs)).rejects.toThrow('fails')
-    const endTime = Date.now()
-
-    expect(mockFn).toHaveBeenCalledTimes(3) // initial + 2 retries
-    // Should take at least 2 * delayMs (2 delays)
-    expect(endTime - startTime).toBeGreaterThan(delayMs * 2 - 50)
+    vitest.useFakeTimers()
+    const failure = expect(withRetry(mockFn, 2, delayMs)).rejects.toThrow('fails')
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await vitest.advanceTimersByTimeAsync(delayMs - 1)
+      expect(mockFn).toHaveBeenCalledTimes(attempt)
+      await vitest.advanceTimersByTimeAsync(1)
+      expect(mockFn).toHaveBeenCalledTimes(attempt + 1)
+    }
+    await failure
   })
 
   it('should work with async functions that return different types', async () => {
@@ -446,14 +472,14 @@ describe('withRetry', () => {
       return 'success'
     })
 
+    vitest.useFakeTimers()
     const startTime = Date.now()
-    const result = await withRetry(mockFn, 2, 0)
-    const endTime = Date.now()
+    const result = withRetry(mockFn, 2, 0)
+    await vitest.advanceTimersByTimeAsync(0)
 
-    expect(result).toBe('success')
+    await expect(result).resolves.toBe('success')
     expect(mockFn).toHaveBeenCalledTimes(2)
-    // Should complete quickly with zero delay
-    expect(endTime - startTime).toBeLessThan(100)
+    expect(Date.now()).toBe(startTime)
   })
 
   it('should handle negative maxRetries by throwing error', async () => {
@@ -475,7 +501,7 @@ describe('withRetry', () => {
 
     const mockFn = vitest.fn().mockRejectedValue(new CustomError('custom error message', 500))
 
-    await expect(withRetry(mockFn, 1, 50)).rejects.toMatchObject({
+    await expect(withRetry(mockFn, 1, 0)).rejects.toMatchObject({
       name: 'CustomError',
       message: 'custom error message',
       code: 500
@@ -487,7 +513,7 @@ describe('withRetry', () => {
       throw new Error('sync error')
     })
 
-    await expect(withRetry(mockFn, 1, 50)).rejects.toThrow('sync error')
+    await expect(withRetry(mockFn, 1, 0)).rejects.toThrow('sync error')
     expect(mockFn).toHaveBeenCalledTimes(2) // initial + 1 retry
   })
 })

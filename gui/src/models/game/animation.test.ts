@@ -114,7 +114,7 @@ describe('Animation', () => {
 
     const { metadata, files } = await project.export()
     const delayedFiles: Files = Object.fromEntries(
-      Object.entries(files).map(([path, file]) => [path, delayFile(file!, 50)])
+      Object.entries(files).map(([path, file]) => [path, delayFile(file!, 0)])
     )
     const newProject = new GameProject()
     await newProject.load({ metadata, files: delayedFiles })

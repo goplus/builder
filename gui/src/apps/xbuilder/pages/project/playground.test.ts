@@ -8,7 +8,8 @@ import { getCourse, listAllCourseLessons } from '@/apis/course'
 import { getProject, ProjectType, type ProjectData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { EditingMode } from '@/components/editor/common/editing'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
+import { Tutorial } from '@/components/tutorials/tutorial'
 import LessonPlayground from '@/components/tutorials/playground/LessonPlayground.vue'
 
 const projectPath = '/project/alice/lesson'
@@ -69,8 +70,8 @@ describe('lesson Playground', () => {
       await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(visit), { timeout: 4000 })
       expect(run).toHaveBeenLastCalledWith({ 'main_lesson.gox': `showMessage "${version}"` })
       expect(router.currentRoute.value.path).toBe(projectPath + '/playground/stage/code')
-      const editor = wrapper.getComponent(EditorContextProvider)
-      expect(editor.props('project').stage.code).toBe(`println "${version}"`)
+      const editor = wrapper.getComponent(GameEditorStateProvider)
+      expect(editor.props('state').project.stage.code).toBe(`println "${version}"`)
     }
 
     await checkSession(1, 'A')
@@ -105,16 +106,16 @@ describe('lesson Playground', () => {
     await mockPlaygroundLesson()
     const path = projectPath + '/playground/stage/widgets?course=space'
     const first = await mountPages(path)
-    await vi.waitFor(() => expect(first.wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
-    const firstEditor = first.wrapper.getComponent(EditorContextProvider)
-    const exercise = firstEditor.props('project')
+    await vi.waitFor(() => expect(first.wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
+    const firstEditor = first.wrapper.getComponent(GameEditorStateProvider)
+    const exercise = firstEditor.props('state').project
     expect(firstEditor.props('state').editing.mode).toBe(EditingMode.EffectFree)
     exercise.stage.setCode('println "my answer"')
 
     const second = await mountPages(path)
-    await vi.waitFor(() => expect(second.wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
+    await vi.waitFor(() => expect(second.wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
     expect(second.router.currentRoute.value.fullPath).toBe(path)
-    expect(second.wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('println "A"')
+    expect(second.wrapper.getComponent(GameEditorStateProvider).props('state').project.stage.code).toBe('println "A"')
     expect(exercise.stage.code).toBe('println "my answer"')
     expect(lesson.files['practice/main.spx']).toBe(stringifyDataUrl('text/plain', 'println "A"'))
   })
@@ -141,7 +142,7 @@ describe('lesson Playground', () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe(projectPath + '/playground/stage/code?course=space')
     )
-    await vi.waitFor(() => expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', true, expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(true))
@@ -149,7 +150,7 @@ describe('lesson Playground', () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.fullPath).toBe('/project/alice/second/playground/stage/code?course=space')
     )
-    await vi.waitFor(() => expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(true))
+    await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledTimes(2)
     expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', true, expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
@@ -157,6 +158,24 @@ describe('lesson Playground', () => {
     expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(false)
     await wrapper.get('[aria-label="Lesson exit"]').trigger('click')
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/tutorials/courses/space?unit=2'))
+  })
+
+  it('reports a failed return to the course after completion', async () => {
+    await signIn()
+    await mockPlaygroundLesson()
+    vi.mocked(getProject).mockResolvedValue(makeLesson())
+    const run = vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
+    const { wrapper } = await mountPages(projectPath + '/playground?course=space')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
+    vi.spyOn(Tutorial.prototype, 'endCurrentLesson').mockRejectedValueOnce(new Error('navigation failed'))
+    wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson exit"]').exists()).toBe(true))
+    expect(wrapper.text()).toContain('Restart lesson')
+    await wrapper.get('[aria-label="Lesson exit"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('You completed this lesson, but you couldn’t return to the course')
+    )
+    expect(document.body.textContent).not.toContain('the next action failed')
   })
 
   it('rechecks membership when the same Playground URL switches course context', async () => {
@@ -174,7 +193,7 @@ describe('lesson Playground', () => {
     await vi.waitFor(() => expect(run).toHaveBeenCalledOnce())
     await router.push({ query: { course: 'other' } })
     await vi.waitFor(() => expect(wrapper.text()).toContain('This lesson does not belong to the selected course.'))
-    expect(wrapper.findComponent(EditorContextProvider).exists()).toBe(false)
+    expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(false)
     expect(run).toHaveBeenCalledOnce()
   })
 

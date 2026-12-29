@@ -24,6 +24,11 @@ import {
 
 export type FramesConfig = Omit<TaskParamsExtractVideoFrames, 'videoUrl'>
 
+/** Length in ms that the extracted frames cover: the backend extracts frames in whole steps of 100 ms. */
+export function getFramesDuration({ duration }: FramesConfig) {
+  return duration > 0 ? Math.max(100, Math.floor(duration / 100) * 100) : 0
+}
+
 export type AnimationGenVersion = {
   taskId: string
   settings: Omit<AnimationSettings, 'name'>

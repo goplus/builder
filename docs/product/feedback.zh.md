@@ -11,7 +11,7 @@ Feedback 将用户填写的内容与其同意分享的 Context 保存在同一�
 ## 目标
 
 * 用户可以在 XBuilder 内提交 Feedback。
-* 用户可以在 Feedback 中包含提交时采集的 Context。
+* 用户可以在 Feedback 中包含与问题相关的 Context。
 * Copilot 可以准备 Feedback 草稿，交由用户检查和提交。
 * 支持的 AI 功能可以在出现功能或额度问题时提供 Feedback 入口。
 * 管理员可以排查、处理并回复 Feedback。
@@ -62,14 +62,14 @@ Context 是随 Feedback 分享的诊断信息，包括以下类别中的可用�
 Context 遵循以下规则：
 
 * 开启“分享诊断信息”后，Feedback 包含当时可用的 Context。
-* Context 在用户确认提交时采集，并在提交后保持固定。
+* Context 应反映用户发起反馈时所处的页面和工程环境，并在提交后保持固定。
 * 附近代码包含当前光标附近最多 21 行，运行输出包含最近 50 条。
 * Project Snapshot 和当前页面截图单独保存，Feedback 保存它们的引用。两者沿用现有的上传大小限制。
 * 单项内容不可用或超过限制时，Feedback 包含其余 Context，并可以继续提交。
 
 ### 项目快照 Project Snapshot
 
-Project Snapshot 是用户提交 Feedback 时捕获的完整工程文件内容，以编辑器使用的 `Files` 集合表示。
+Project Snapshot 是作为 Context 分享的完整工程文件内容。
 
 ## 权限管理
 
@@ -102,7 +102,7 @@ Copilot、Costume 生成和 Animation 生成分别展示对应的功能与额度
 
 ### 查看 Project Snapshot
 
-管理员可以从 Feedback 详情通过编辑器可复用的本地工程加载能力打开 Project Snapshot。编辑器将快照中的 `Files` 加载到本地会话中，供管理员查看和运行 Feedback 提交时的工程。
+管理员可以在编辑器中打开 Project Snapshot，查看和运行快照中的工程。
 
 ### 处理 Feedback
 

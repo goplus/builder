@@ -9,67 +9,50 @@ export const settingsInputCtxKey: InjectionKey<ShallowReactive<SettingsInputCtx>
 </script>
 
 <script lang="ts" setup>
-import {
-  computed,
-  watch,
-  ref,
-  provide,
-  type InjectionKey,
-  type ShallowReactive,
-  shallowReactive,
-  watchEffect
-} from 'vue'
-
-import { DotLottieVue } from '@lottiefiles/dotlottie-vue'
+import { watch, ref, provide, type InjectionKey, type ShallowReactive, shallowReactive, watchEffect } from 'vue'
 import { useContentSize } from '@/utils/dom'
-
-import enrichIcon from './enrich.svg?raw'
-
-const enrichingFileUrl = new URL('./enriching.lottie', import.meta.url).href
+import type { RadarNodeMeta } from '@/utils/radar'
 
 const props = withDefaults(
   defineProps<{
-    description: string
-    /**
-     * If `descriptionPlaceholder` is provided and `description` is empty,
-     * `description` will be synchronized with the placeholder value on the first focus.
-     */
-    descriptionPlaceholder?: string | null
-    enriching?: boolean
+    value: string
+    placeholder?: string
+    maxlength?: number | null
     disabled?: boolean
     readonly?: boolean
+    /** Keep the focused border highlight active (e.g. while enriching). */
+    active?: boolean
+    textareaRadar?: RadarNodeMeta
   }>(),
   {
-    descriptionPlaceholder: null,
-    enriching: false,
+    placeholder: '',
+    maxlength: null,
     disabled: false,
-    readonly: false
+    readonly: false,
+    active: false,
+    textareaRadar: () => ({ name: 'input', desc: 'Text input field for generation' })
   }
 )
 
 const emit = defineEmits<{
-  'update:description': [string]
-  enrich: []
+  'update:value': [string]
+  focus: []
+  blur: []
 }>()
 
-const focus = ref(false)
-const enrichShow = computed(() => !ctx.readonly && focus.value && props.description.length > 0)
-
-const onInput = (e: InputEvent) => {
+const onInput = (e: Event) => {
   const target = e.target
   if (target instanceof HTMLTextAreaElement) {
-    emit('update:description', target.value)
+    emit('update:value', target.value)
   }
 }
 
-const adopted = ref(false)
-function onFocus() {
-  focus.value = true
-  if (!adopted.value && props.description === '') {
-    emit('update:description', props.descriptionPlaceholder ?? '')
-    adopted.value = true
+const textareaRef = ref<HTMLTextAreaElement | null>(null)
+defineExpose({
+  focus() {
+    textareaRef.value?.focus({ preventScroll: true })
   }
-}
+})
 
 const ctx = shallowReactive({
   iconOnly: false,
@@ -78,7 +61,7 @@ const ctx = shallowReactive({
 })
 
 watchEffect(() => {
-  ctx.disabled = props.disabled || props.enriching
+  ctx.disabled = props.disabled
   ctx.readonly = props.readonly
 })
 
@@ -99,51 +82,30 @@ provide(settingsInputCtxKey, ctx)
 </script>
 
 <template>
-  <div
-    ref="wrapperRef"
-    class="description-input"
-    :class="[{ disabled: ctx.disabled, readonly: ctx.readonly, enriching }]"
-  >
+  <div ref="wrapperRef" class="settings-input" :class="{ disabled: ctx.disabled, readonly: ctx.readonly, active }">
     <div class="main">
       <div class="mirror" aria-hidden="true">
-        <span class="mirror-text">{{ description }}</span>
-        <div class="mirror-actions">
-          <span v-if="enriching" class="enriching">
-            <DotLottieVue class="animation" autoplay loop :src="enrichingFileUrl" />
-            {{ $t({ zh: '正在丰富细节', en: 'Enriching details' }) }}
-          </span>
-          <!-- TODO: Standardize this button variant once the design system specification is finalized. -->
-          <button
-            v-else-if="enrichShow"
-            v-radar="{ name: 'enrich-details', desc: 'Click to enrich the description' }"
-            class="enrich-btn"
-            @mousedown.prevent
-            @click="emit('enrich')"
-          >
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div class="icon" v-html="enrichIcon"></div>
-            {{ $t({ zh: '丰富细节', en: 'Enrich details' }) }}
-          </button>
+        <span class="mirror-text">{{ value }}</span>
+        <div v-if="$slots['inline-actions'] != null" class="mirror-actions">
+          <slot name="inline-actions"></slot>
         </div>
       </div>
       <textarea
-        v-radar="{ name: 'description', desc: 'Description input field for generation' }"
-        class="description"
-        :placeholder="
-          !adopted && descriptionPlaceholder != null && descriptionPlaceholder.length > 0
-            ? descriptionPlaceholder
-            : $t({ zh: '请输入描述', en: 'Please enter description' })
-        "
-        :value="description"
+        ref="textareaRef"
+        v-radar="textareaRadar"
+        class="textarea"
+        :placeholder="placeholder"
+        :value="value"
+        :maxlength="maxlength ?? undefined"
         :disabled="ctx.disabled"
         :readonly="ctx.readonly"
         @input="onInput"
-        @focus="onFocus"
-        @blur="focus = false"
+        @focus="emit('focus')"
+        @blur="emit('blur')"
       />
     </div>
     <div class="footer">
-      <div ref="extraRef" class="extra">
+      <div class="extra">
         <slot name="extra"></slot>
       </div>
       <slot v-if="!ctx.readonly" name="submit"></slot>
@@ -152,7 +114,7 @@ provide(settingsInputCtxKey, ctx)
 </template>
 
 <style scoped>
-.description-input {
+.settings-input {
   width: 100%;
   min-height: 172px;
   max-height: 300px;
@@ -166,26 +128,26 @@ provide(settingsInputCtxKey, ctx)
   transition: border-color 0.2s ease;
 }
 
-.description-input:has(.description:focus),
-.description-input.enriching {
+.settings-input:has(.textarea:focus),
+.settings-input.active {
   border-color: var(--ui-color-turquoise-500);
 }
 
-.description-input.disabled:has(.description:focus),
-.description-input.readonly:has(.description:focus) {
+.settings-input.disabled:has(.textarea:focus),
+.settings-input.readonly:has(.textarea:focus) {
   border-color: var(--ui-color-grey-400);
 }
 
-.description-input.disabled .main {
+.settings-input.disabled .main {
   overflow: hidden;
 }
 
-.description-input.disabled .main .description {
+.settings-input.disabled .main .textarea {
   cursor: not-allowed;
   color: var(--ui-color-grey-600);
 }
 
-.description-input .main {
+.settings-input .main {
   position: relative;
   flex: 1;
   padding: 4px 0;
@@ -193,8 +155,8 @@ provide(settingsInputCtxKey, ctx)
   overflow-y: auto;
 }
 
-.description-input .main .description,
-.description-input .main .mirror {
+.settings-input .main .textarea,
+.settings-input .main .mirror {
   grid-area: 1 / 1 / 2 / 2;
   padding: 0;
   margin: 0;
@@ -208,7 +170,7 @@ provide(settingsInputCtxKey, ctx)
   overflow-wrap: anywhere;
 }
 
-.description-input .main .description {
+.settings-input .main .textarea {
   /* Let .main scroll the textarea and its mirror together. */
   overflow: hidden;
   border: none;
@@ -218,76 +180,38 @@ provide(settingsInputCtxKey, ctx)
   caret-color: var(--ui-color-turquoise-500);
 }
 
-.description-input .main .description[readonly]:not(:disabled) {
+.settings-input .main .textarea[readonly]:not(:disabled) {
   color: var(--ui-color-grey-1000);
 }
 
-.description-input .main .description::placeholder {
+.settings-input .main .textarea::placeholder {
   color: var(--ui-color-grey-700);
 }
 
-.description-input .main .description:focus {
+.settings-input .main .textarea:focus {
   outline: none;
 }
 
-.description-input .main .mirror-text {
+.settings-input .main .mirror-text {
   visibility: hidden;
   pointer-events: none;
   display: inline;
 }
 
-.description-input .main .mirror-actions {
+.settings-input .main .mirror-actions {
   display: inline-flex;
   margin-left: 12px;
   pointer-events: auto;
 }
 
-.description-input .main .enriching {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  height: fit-content;
-  font-size: 12px;
-  color: var(--ui-color-turquoise-500);
-}
-
-.description-input .main .enriching .animation {
-  width: 16px;
-  height: 16px;
-}
-
-.description-input .main .enrich-btn {
-  border: 1px solid var(--ui-color-turquoise-300);
-  border-radius: 4px;
-  background-color: var(--ui-color-turquoise-200);
-  color: var(--ui-color-turquoise-500);
-  padding: 0 8px;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  vertical-align: middle;
-  height: 22px;
-  cursor: pointer;
-  position: relative;
-}
-
-.description-input .main .enrich-btn .icon {
-  width: 14px;
-  height: 14px;
-}
-
-.description-input .main .enrich-btn:hover {
-  background-color: var(--ui-color-turquoise-100);
-}
-
-.description-input .footer {
+.settings-input .footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
 
-.description-input .footer .extra {
+.settings-input .footer .extra {
   display: flex;
   padding: 4px;
   gap: 8px;
@@ -296,7 +220,7 @@ provide(settingsInputCtxKey, ctx)
   overflow: hidden;
 }
 
-.description-input .footer .extra > * {
+.settings-input .footer .extra > * {
   flex-shrink: 0;
 }
 </style>

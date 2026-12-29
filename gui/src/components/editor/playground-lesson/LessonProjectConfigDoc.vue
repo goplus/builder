@@ -19,7 +19,7 @@ const props = defineProps<{
 
 // Typing in one field is recorded as one step, as long as nothing else is done in between.
 const editInEditorPathAction: Action = {
-  name: { en: "Update learner's initial view", zh: '修改学习者初始视图' },
+  name: { en: "Update learner's initial view", zh: '修改学员初始视图' },
   mergeable: true
 }
 const editCopilotContextAction: Action = {
@@ -91,7 +91,7 @@ onUnmounted(() => {
   <div class="flex h-full flex-col gap-4 overflow-y-auto p-3 text-sm">
     <label class="flex flex-col gap-1">
       <span class="text-grey-700">{{
-        $t({ en: "Learner's initial view (path inside the Project Editor)", zh: '学习者初始视图（工程编辑器内路径）' })
+        $t({ en: "Learner's initial view (path inside the Project Editor)", zh: '学员初始视图（工程编辑器内路径）' })
       }}</span>
       <UITextInput
         v-radar="{

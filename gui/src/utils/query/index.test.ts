@@ -1,7 +1,7 @@
 import { createApp, defineComponent, h, nextTick, ref, useTemplateRef, type App } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin, onlineManager } from '@tanstack/vue-query'
-import { afterEach, describe, it, expect, vi } from 'vitest'
+import { onTestFinished, afterEach, describe, it, expect, vi } from 'vitest'
 import { type ProgressReportParams } from '../progress'
 import { ActionException, Cancelled, DefaultException } from '../exception'
 import { createI18n } from '../i18n'
@@ -20,7 +20,6 @@ import {
   QueryMode
 } from './index'
 import { withSetup } from '../test'
-import { timeout } from '../utils'
 
 describe('createResolvedQueryRet', () => {
   it('provides completed query state for existing data and keeps reactive data current', async () => {
@@ -552,7 +551,7 @@ describe('composeQuery', () => {
 
   function makeErrorFn(times: number, err: unknown) {
     return async (ctx: QueryContext) => {
-      await timeout(50)
+      await Promise.resolve()
       ctx.signal.throwIfAborted()
       times--
       if (times >= 0) throw err
@@ -573,28 +572,28 @@ describe('composeQuery', () => {
       return [ret1, ret2] as const
     })
 
-    await timeout(100)
+    await flushPromises()
     expect(ret2.isLoading.value).toBe(false)
     expect(ret2.data.value).toBe(null)
     expect(ret2.error.value?.cause).toBe(err)
     expect(errFn).toHaveBeenCalledTimes(1)
 
     ret2.refetch()
-    await timeout(100)
+    await flushPromises()
     expect(ret2.isLoading.value).toBe(false)
     expect(ret2.data.value).toBe(null)
     expect(ret2.error.value?.cause).toBe(err)
     expect(errFn).toHaveBeenCalledTimes(2)
 
     ret1.refetch()
-    await timeout(100)
+    await flushPromises()
     expect(ret2.isLoading.value).toBe(false)
     expect(ret2.data.value).toBe(null)
     expect(ret2.error.value?.cause).toBe(err)
     expect(errFn).toHaveBeenCalledTimes(3)
 
     ret2.refetch()
-    await timeout(100)
+    await flushPromises()
     expect(ret2.isLoading.value).toBe(false)
     expect(ret2.data.value).toBe('ok')
     expect(ret2.error.value).toBe(null)
@@ -617,19 +616,19 @@ describe('composeQuery', () => {
       return ret3
     })
 
-    await timeout(100)
+    await flushPromises()
     expect(ret3.isLoading.value).toBe(false)
     expect(ret3.data.value).toBe(null)
     expect(ret3.error.value?.cause).toBe(err1)
 
     ret3.refetch()
-    await timeout(100)
+    await flushPromises()
     expect(ret3.isLoading.value).toBe(false)
     expect(ret3.data.value).toBe(null)
     expect(ret3.error.value?.cause).toBe(err2)
 
     ret3.refetch()
-    await timeout(100)
+    await flushPromises()
     expect(ret3.isLoading.value).toBe(false)
     expect(ret3.data.value).toEqual(['ok', 'ok'])
     expect(ret3.error.value).toBe(null)
@@ -1296,6 +1295,10 @@ describe('cached query refreshing modes', () => {
   })
 
   it('keeps a published blocking result visible when its freshness interval expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const queryClient = client()
     const queryFn = vi.fn(async () => 'loaded')
     const query = setup(queryClient, () =>
@@ -1308,7 +1311,7 @@ describe('cached query refreshing modes', () => {
     )
     await flushPromises()
     expect(query.data.value).toBe('loaded')
-    await timeout(20)
+    await vi.advanceTimersByTimeAsync(20)
     expect(query.data.value).toBe('loaded')
     expect(query.isLoading.value).toBe(false)
     expect(queryFn).toHaveBeenCalledOnce()

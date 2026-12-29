@@ -76,6 +76,7 @@ async function open(target: CourseWithLessons | null) {
       stubs: {
         UIModalDialog: { name: 'UIModalDialog', emits: ['update:visible'], template: '<div><slot /></div>' },
         UIButton: { template: '<button><slot /></button>' },
+        UIIcon: { template: '<span />' },
         UICheckbox: {
           props: ['checked'],
           emits: ['update:checked'],
@@ -119,7 +120,7 @@ describe('course import confirmation', () => {
     expect(listAllCourseLessons).toHaveBeenCalledExactlyOnceWith(target.course.id, signal)
     await wrapper.get('input').setValue(true)
     expect(wrapper.text()).toContain('will be public')
-    const submit = wrapper.findAll('button').find((button) => button.text() === 'Import')!
+    const submit = wrapper.findAll('button').find((button) => button.text() === 'Import and replace')!
     await Promise.all([submit.trigger('click'), submit.trigger('click')])
     expect(importCourseFile).toHaveBeenCalledTimes(1)
     expect(importCourseFile).toHaveBeenCalledWith(
@@ -132,6 +133,37 @@ describe('course import confirmation', () => {
         signal: expect.any(AbortSignal)
       })
     )
+    wrapper.unmount()
+  })
+
+  it('collapses the lesson deletion list until its summary is expanded', async () => {
+    const wrapper = await open(makeTarget())
+    const details = wrapper.get('details')
+    expect(details.element.open).toBe(false)
+    expect(details.get('summary').text()).toBe('Importing this file will delete 1 lesson project.')
+    expect(wrapper.text()).toContain('Publish all lessons on import')
+
+    await details.get('summary').trigger('click')
+    expect(details.element.open).toBe(true)
+    expect(details.findAll('li')).toHaveLength(1)
+    expect(details.get('li').text()).toContain('alice/old-course')
+
+    await details.get('summary').trigger('click')
+    expect(details.element.open).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('uses plural wording for multiple lesson projects', async () => {
+    const target = makeTarget()
+    target.course.lessons.push('alice/second-course')
+    target.lessons.push({
+      ...target.lessons[0],
+      id: '11',
+      name: 'second-course',
+      displayName: 'Second course'
+    })
+    const wrapper = await open(target)
+    expect(wrapper.get('summary').text()).toBe('Importing this file will delete 2 lesson projects.')
     wrapper.unmount()
   })
 
@@ -223,7 +255,7 @@ describe('course import confirmation', () => {
     const wrapper = await open(target)
     await wrapper
       .findAll('button')
-      .find((button) => button.text() === 'Import')!
+      .find((button) => button.text() === 'Import and replace')!
       .trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('New lessons')

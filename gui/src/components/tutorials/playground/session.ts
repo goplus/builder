@@ -6,7 +6,7 @@ import type { ProgressReporter } from '@/utils/progress'
 import { untilNotNull } from '@/utils/utils'
 import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot, Session as CopilotSession } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/game/editor-state'
+import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 
 import { PlaygroundLessonProgram, type PlaygroundLessonCompletion, type PlaygroundLessonPresentation } from './program'
@@ -14,7 +14,7 @@ import { getPlaygroundCopilotTopic } from './copilot-topic'
 
 export type PlaygroundLessonSessionOptions = {
   project: PlaygroundLessonProject
-  editorState: EditorState
+  editorState: GameEditorState
   copilot: Copilot
   presentation: PlaygroundLessonPresentation
   readiness: ReadinessScope
@@ -33,7 +33,7 @@ export class PlaygroundLessonSession extends Emitter<{
   failed: Exception
 }> {
   readonly project: PlaygroundLessonProject
-  readonly editorState: EditorState
+  readonly editorState: GameEditorState
   private readonly copilot: Copilot
   private readonly program: PlaygroundLessonProgram
   private copilotSession: CopilotSession | null = null

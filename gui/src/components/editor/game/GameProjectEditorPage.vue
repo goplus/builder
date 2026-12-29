@@ -1,13 +1,9 @@
 <template>
-  <GameEditorPageLayout>
+  <GameEditorPageLayout v-if="state != null" :state="state">
     <template #navbar>
-      <EditorNavbar
-        :project="state?.project ?? null"
-        :state="state"
-        @project-renamed="emit('projectRenamed', $event)"
-      />
+      <EditorNavbar @project-renamed="emit('projectRenamed', $event)" />
     </template>
-    <GameEditor ref="gameEditor" :state="state" />
+    <GameEditor ref="gameEditor" />
   </GameEditorPageLayout>
 </template>
 
@@ -16,16 +12,17 @@ import { onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type { ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
-import { untilNotNull, usePageTitle } from '@/utils/utils'
+import { usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import type { Metadata, ProjectSerialized } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
-import { usePublishProject } from '@/components/project/game'
+import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
+import { useRegisterGameEditorFeedbackContextCollector } from './feedback'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
-import { useCreateGameEditorState } from './editor-state'
 
 const props = defineProps<{
   projectData: ProjectSerialized<Metadata>
@@ -37,6 +34,8 @@ const emit = defineEmits<{ projectRenamed: [project: ProjectIdentifier] }>()
 
 const router = useRouter()
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
+
+usePrefetchMonaco()
 
 const createEditorState = useCreateGameEditorState()
 const stateQueryRet = useQueryV2({
@@ -50,7 +49,16 @@ const stateQueryRet = useQueryV2({
     const state = createEditorState(project)
     project.addDisposable(state)
     await state.editing.loadProject(props.projectData, ctx)
+    signal.throwIfAborted()
     state.editing.startEditing()
+    // Consume the one-shot flag before syncing the editor path. Closing the dialog must not navigate.
+    const { query, hash } = router.currentRoute.value
+    const { publish, ...restQuery } = query
+    if (publish !== undefined) {
+      await router.replace({ query: restQuery, hash })
+      signal.throwIfAborted()
+      state.requestPublish()
+    }
     state.syncWithRouter(inEditorRouter)
     return state
   },
@@ -69,6 +77,7 @@ usePageTitle(() => {
 
 const gameEditor = useTemplateRef<InstanceType<typeof GameEditor>>('gameEditor')
 const gameEditorQuery = followQuery(() => gameEditor.value?.initQuery)
+useRegisterGameEditorFeedbackContextCollector(state, gameEditorQuery.data)
 const initQuery = useQueryV2({
   queryFn: (ctx) =>
     Promise.all([
@@ -77,21 +86,6 @@ const initQuery = useQueryV2({
     ])
 })
 defineExpose({ initQuery })
-
-const publishProject = usePublishProject()
-
-onMounted(async () => {
-  // `?publish`
-  const currentRoute = router.currentRoute.value
-  const { publish, ...restQuery } = currentRoute.query
-  const shouldPublish = publish !== undefined // Vue Router returns `publish: null` for `?publish`
-  if (shouldPublish) {
-    const s = await untilNotNull(state)
-    publishProject(s.project, s.editing).finally(() => {
-      router.replace({ query: restQuery }) // Remove `publish` from query
-    })
-  }
-})
 
 function preventDefaultSaveBehavior(event: KeyboardEvent) {
   const { metaKey, ctrlKey, key } = event

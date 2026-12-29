@@ -11,7 +11,7 @@ Feedback keeps the user's description and the Context they agree to share in one
 ## Goals
 
 * Users can submit Feedback within XBuilder.
-* Users can include Context captured at submission time.
+* Users can include Context relevant to the issue in their Feedback.
 * Copilot can prepare a Feedback draft for the user to review and submit.
 * Supported AI features can provide a Feedback entry when a feature or quota issue occurs.
 * Administrators can investigate, process, and reply to Feedback.
@@ -62,14 +62,14 @@ Context is the diagnostic information shared with a Feedback item. It includes a
 Context follows these rules:
 
 * Enabling "Share diagnostic information" includes the available Context in Feedback.
-* Context is captured when the user confirms submission and remains fixed after submission.
+* Context should reflect the page and project the user was working with when they initiated Feedback. It remains fixed after submission.
 * Nearby source includes up to 21 lines around the current cursor. Runtime output includes the latest 50 entries.
 * The Project Snapshot and current page screenshot are stored separately, and Feedback stores references to them. Both follow the existing upload size limit.
 * If an item is unavailable or exceeds its limit, Feedback includes the remaining Context and can still be submitted.
 
 ### Project Snapshot
 
-A Project Snapshot is the complete project file content captured when the user submits Feedback, represented as the `Files` collection used by the editor.
+A Project Snapshot contains all the files of a project shared as part of Context.
 
 ## Permissions
 
@@ -102,7 +102,7 @@ Copilot, Costume Generation, and Animation Generation each present messages for 
 
 ### Viewing a Project Snapshot
 
-From Feedback details, an administrator can open the Project Snapshot through the editor's reusable local project-loading capability. The editor loads the captured `Files` into a local session where the administrator can inspect and run the project as it was when the Feedback was submitted.
+Administrators can open a Project Snapshot in the editor to inspect and run the project it contains.
 
 ### Processing Feedback
 

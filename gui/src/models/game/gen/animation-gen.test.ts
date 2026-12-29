@@ -9,7 +9,7 @@ import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { Costume } from '../costume'
 import { Sprite } from '../sprite'
-import { AnimationGen, type AnimationGenInits } from './animation-gen'
+import { AnimationGen, type AnimationGenInits, getFramesDuration } from './animation-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from './test-helpers'
 
 const aigcMock = setupAigcMock()
@@ -107,6 +107,27 @@ describe('AnimationGen', () => {
     expect(animation.name).toBe('walk')
     expect(animation.costumes).toHaveLength(5)
     expect(animation.duration).toBe(1.1)
+    genState.dispose()
+    project.dispose()
+  })
+
+  it.each([
+    [0, 0],
+    [50, 100]
+  ])('extracts %ims as %ims of frames', (duration, expected) => {
+    expect(getFramesDuration({ duration })).toBe(expected)
+  })
+
+  it('lasts as long as the frames extracted for it', async () => {
+    const { project, gen, genState } = setupAnimationGen({
+      settings: { name: 'walk', description: 'A walking animation' }
+    })
+    await genState.generate(gen)
+    gen.setFramesConfig({ startTime: 0, duration: 4175, interval: 100 })
+
+    const animation = await genState.finish(gen)
+
+    expect(animation.duration).toBe(4.1)
     genState.dispose()
     project.dispose()
   })

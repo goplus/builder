@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest'
-import { sleep } from './test'
 import Mutex from './mutex'
 
 describe('Mutex', () => {
@@ -11,7 +10,7 @@ describe('Mutex', () => {
         result.push('1.0')
         const unlock = await mutex.lock()
         result.push('1.1')
-        await sleep(500)
+        await Promise.resolve()
         result.push('1.2')
         unlock()
       })(),
@@ -19,7 +18,7 @@ describe('Mutex', () => {
         result.push('2.0')
         const unlock = await mutex.lock()
         result.push('2.1')
-        await sleep(500)
+        await Promise.resolve()
         result.push('2.2')
         unlock()
       })(),
@@ -27,7 +26,7 @@ describe('Mutex', () => {
         result.push('3.0')
         const unlock = await mutex.lock()
         result.push('3.1')
-        await sleep(500)
+        await Promise.resolve()
         result.push('3.2')
         unlock()
       })()

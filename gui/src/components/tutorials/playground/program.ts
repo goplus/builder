@@ -4,7 +4,7 @@ import { XGoExecutor, type XGoExitReason } from '@/utils/xgoexec'
 import { ActionException, Cancelled, DefaultException, type Exception } from '@/utils/exception/base'
 import { mainLessonFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot } from '@/components/copilot/copilot'
-import type { EditorState } from '@/components/editor/game/editor-state'
+import type { GameEditorState } from '@/components/editor/game/editor-state'
 import { RuntimeOutputKind } from '@/components/editor/game/runtime'
 
 export type PlaygroundLessonPresentationOptions = {
@@ -25,7 +25,7 @@ export type PlaygroundLessonCompletion = {
 
 export type PlaygroundLessonProgramOptions = {
   project: PlaygroundLessonProject
-  editorState: EditorState
+  editorState: GameEditorState
   copilot: Copilot
   presentation: PlaygroundLessonPresentation
   waitForHostReady(signal: AbortSignal): Promise<void>

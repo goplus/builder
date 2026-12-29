@@ -157,8 +157,6 @@ async function apply({ playing, restart }: XBuilderRunnerIntent) {
   exited.value = false
   // Failures are reflected in the runner state, and a stop cancels the run.
   r.run().catch(() => {})
-  // Keyboard input should go to the game, including runs started by the embedding page.
-  r.focus()
 }
 
 watch(runner, () => setIntent(intent.value))

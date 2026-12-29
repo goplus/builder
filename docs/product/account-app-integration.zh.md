@@ -141,7 +141,7 @@ App 自主访问使用平台批准的权限，以 app 自身身份访问 Account
 
 ### 权限配置
 
-App 的 `clientCredentialsScopes` 保存该 app 获准通过 `client_credentials` 请求的 Account API scope 集合，只能包含 app 自主访问支持的 scopes。该字段使用不重复的字符串数组，默认 `[]`。同一 app 下允许 `client_credentials` 的 confidential clients 共用该批准集合。空集合表示该 app 不能获取 app 自主访问令牌。
+App 的 `appOnlyScopes` 保存该 app 获准通过 `client_credentials` 请求的 Account API scope 集合，只能包含 app 自主访问支持的 scopes。该字段使用不重复的字符串数组，默认 `[]`。同一 app 下允许 `client_credentials` 的 confidential clients 共用该批准集合。空集合表示该 app 不能获取 app 自主访问令牌。
 
 配置通过 app 管理接口创建、查询和更新，由具备 `accountAdmin` 的管理员或受控运维流程按实际用途批准，并记录变更前后的 scope 集合、操作者和原因。
 
@@ -155,7 +155,7 @@ Authorization: Bearer <admin-access-token>
 Content-Type: application/json
 
 {
-  "clientCredentialsScopes": [
+  "appOnlyScopes": [
     "account:app:read",
     "account:user:read"
   ],
@@ -163,17 +163,17 @@ Content-Type: application/json
 }
 ```
 
-管理接口查询该 app 时返回保存的 `clientCredentialsScopes`，普通目录查询不返回该字段。
+管理接口查询该 app 时返回保存的 `appOnlyScopes`，普通目录查询不返回该字段。
 
 ### 令牌签发与校验
 
-App 后端通过 `POST /account/oauth/token` 使用 `grant_type=client_credentials`，并显式请求非空的 scope 集合。Account 校验 confidential client 凭证、app 与 client 状态、允许的授权方式和所属 app 的 `clientCredentialsScopes`。请求范围超出批准集合时返回 OAuth 错误。该流程遵循 [OAuth client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)。
+App 后端通过 `POST /account/oauth/token` 使用 `grant_type=client_credentials`，并显式请求非空的 scope 集合。Account 校验 confidential client 凭证、app 与 client 状态、允许的授权方式和所属 app 的 `appOnlyScopes`。请求范围超出批准集合时返回 OAuth 错误。该流程遵循 [OAuth client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)。
 
 App 自主访问令牌为短生命周期、可撤销的 opaque access token。它绑定 app、OAuth client 和本次签发的 scopes，只用于对应部署的 Account API。业务角色、资料和可变权限不编码在令牌值中。
 
 该流程不签发 refresh token。令牌到期后，后端使用有效 client 凭证重新申请。并发申请由持有凭证的后端协调。
 
-Account API 每次请求都校验令牌有效性、app 和 client 状态及允许的授权方式。接口所需 scope 必须同时属于令牌 scope 和所属 app 当前的 `clientCredentialsScopes`。令牌的使用对象和访问范围应明确限定，参考 [OAuth resource indicators](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)。
+Account API 每次请求都校验令牌有效性、app 和 client 状态及允许的授权方式。接口所需 scope 必须同时属于令牌 scope 和所属 app 当前的 `appOnlyScopes`。令牌的使用对象和访问范围应明确限定，参考 [OAuth resource indicators](https://www.rfc-editor.org/rfc/rfc8707.html#section-2)。
 
 App 自主访问令牌不代表任何用户。其 introspection `sub` 使用 `app:{appID}` 表示 app 主体，用户令牌的 `sub` 使用稳定的 `user.id`。服务端必须区分这两类主体，不能把 app 自主访问令牌用于 `/account/user`，也不能将 app 主体解析成业务用户。
 
@@ -296,7 +296,7 @@ App 停用后，Account 不再为其 clients 签发或接受 Account 访问令�
 
 OAuth client 通过停用结束接入，并保留历史授权和审计关联。单个 client 停用时，撤销该 client 的未完成授权流程和令牌，不影响该 app 下其他 clients 的有效授权。
 
-App 的 `clientCredentialsScopes` 收紧或清空后，Account 立即使该 app 下所有 clients 中包含已移除 scope 的 app 自主访问令牌失效，不影响用户委托访问。扩展权限不会扩大已签发令牌的 scope，客户端需要申请新令牌。权限配置更新、令牌签发和既有令牌失效必须可靠协调。
+App 的 `appOnlyScopes` 收紧或清空后，Account 立即使该 app 下所有 clients 中包含已移除 scope 的 app 自主访问令牌失效，不影响用户委托访问。扩展权限不会扩大已签发令牌的 scope，客户端需要申请新令牌。权限配置更新、令牌签发和既有令牌失效必须可靠协调。
 
 停用或权限收紧导致失效的授权码和令牌，不会因重新启用或恢复权限而重新生效。
 
@@ -398,8 +398,8 @@ DELETE /admin/account/app-grants/{appGrantID}/tokens/{tokenID}
 
 - 这些接口要求 `accountAdmin`，并使用 Account 管理接口的访问限制和审计规则
 - 创建 app 不要求同时创建 OAuth client
-- App 管理查询返回 `clientCredentialsScopes`，自主访问 scopes 创建时默认为空集合，批准时显式提供获准的 scopes
-- 更新 `clientCredentialsScopes` 使用目标 scope 集合，清空集合表示撤销该 app 的自主访问权限
+- App 管理查询返回 `appOnlyScopes`，自主访问 scopes 创建时默认为空集合，批准时显式提供获准的 scopes
+- 更新 `appOnlyScopes` 使用目标 scope 集合，清空集合表示撤销该 app 的自主访问权限
 - 权限配置更新与既有令牌失效必须可靠协调，不能只影响后续签发
 - 创建 client 必须指定合法的所属 app，并按授权方式校验回调、客户端类型和凭证要求
 - Client secret 绑定具体 client，轮换不改变 app 或 client 身份

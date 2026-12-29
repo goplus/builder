@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { z } from 'zod'
 import {
@@ -101,11 +101,11 @@ function createCopilotWithStorage(
 }
 
 async function waitForThrottledSave() {
-  await timeout(THROTTLE_WAIT_TIME)
+  await vi.advanceTimersByTimeAsync(THROTTLE_WAIT_TIME)
 }
 
 async function waitForCompletion() {
-  await timeout(COMPLETION_WAIT_TIME)
+  await vi.advanceTimersByTimeAsync(COMPLETION_WAIT_TIME)
 }
 
 describe('Copilot panel state', () => {
@@ -325,6 +325,9 @@ class MockBatchedMessageEventGenerator implements IMessageEventGenerator {
 }
 
 describe('Copilot', () => {
+  beforeEach(() => vi.useFakeTimers())
+  afterEach(() => vi.useRealTimers())
+
   it('starts sessions without changing the UI state', async () => {
     const { copilot } = createCopilotWithStorage()
     copilot.close()
@@ -352,7 +355,7 @@ describe('Copilot', () => {
     const session = copilot.currentSession!
     copilot.notifyUserEvent({ en: 'Page navigation', zh: '页面切换' }, 'User navigated to the entrypoint')
     copilot.notifyUserEvent({ en: 'Course Started', zh: '课程开始' }, 'The course has just started')
-    await timeout(1000 + COMPLETION_WAIT_TIME)
+    await vi.advanceTimersByTimeAsync(1000 + COMPLETION_WAIT_TIME)
     expect(session.rounds.map((round) => round.state)).toEqual([RoundState.Cancelled, RoundState.Completed])
     expect(session.userInteracted).toBe(false)
 
@@ -703,21 +706,21 @@ describe('Copilot', () => {
     const topicA = createBasicTopic('A')
     await copilot.startSession(topicA)
     copilot.addUserTextMessage('a', topicA)
-    await timeout(50)
+    await vi.advanceTimersByTimeAsync(50)
     const exported = copilot.exportCurrentSession()!
     expect([RoundState.Loading, RoundState.InProgress]).toContain(exported.rounds[0].state)
 
     const topicB = createBasicTopic('B')
     await copilot.startSession(topicB)
     copilot.addUserTextMessage('b', topicB)
-    await timeout(50)
+    await vi.advanceTimersByTimeAsync(50)
     const roundB = copilot.currentSession!.currentRound!
     expect([RoundState.Loading, RoundState.InProgress]).toContain(roundB.state)
 
     copilot.restoreSession(exported)
     // The replaced session's request is aborted (the mock generator notices the signal on its next poll), and the
     // restored request is not resumed.
-    await timeout(200)
+    await vi.advanceTimersByTimeAsync(200)
     expect(roundB.state).toBe(RoundState.Cancelled)
     expect(copilot.currentSession?.topic).toEqual(topicA)
     expect(copilot.currentSession?.rounds[0].state).toBe(RoundState.Cancelled)
@@ -728,7 +731,7 @@ describe('Copilot', () => {
     const topic = createBasicTopic('Snapshot')
     await copilot.startSession(topic)
     copilot.addUserTextMessage('hello', topic)
-    await timeout(50)
+    await vi.advanceTimersByTimeAsync(50)
 
     // Exported while the round is still streaming: no result message yet.
     const exported = copilot.exportCurrentSession()!
@@ -766,7 +769,7 @@ describe('Copilot', () => {
     // `Initialized` (like events superseded by a later one); the restored round is never sent.
     await copilot.startSession(createBasicTopic('Other'))
     copilot.restoreSession(exported)
-    await timeout(1200)
+    await vi.advanceTimersByTimeAsync(1200)
     const restored = copilot.currentSession!.rounds[1]
     expect(copilot.currentSession?.rounds.length).toBe(2)
     expect(restored.state).toBe(RoundState.Initialized)
@@ -828,10 +831,10 @@ describe('Copilot', () => {
 
     // Add messages in quick succession
     copilot.addUserTextMessage('First question', topic)
-    await timeout(100)
+    await vi.advanceTimersByTimeAsync(100)
 
     copilot.addUserTextMessage('Second question', topic)
-    await timeout(100)
+    await vi.advanceTimersByTimeAsync(100)
 
     copilot.addUserTextMessage('Third question', topic)
 
@@ -875,7 +878,7 @@ describe('Copilot', () => {
     copilot.dispose()
 
     // Wait for any pending operations to complete
-    await timeout(100)
+    await vi.advanceTimersByTimeAsync(100)
   })
 
   it('should sync session with in-progress copilot message content', async () => {
@@ -893,7 +896,7 @@ describe('Copilot', () => {
     copilot.addUserTextMessage('Tell me something', topic)
 
     // Wait a bit for streaming to start but not complete (the mock will never complete)
-    await timeout(100)
+    await vi.advanceTimersByTimeAsync(100)
 
     // At this point, there should be an in-progress message
     const currentRound = copilot.currentSession?.currentRound
@@ -920,7 +923,7 @@ describe('Copilot', () => {
 
     // Clean up by aborting the original streaming
     copilot.currentSession?.abortCurrentRound()
-    await timeout(100)
+    await vi.advanceTimersByTimeAsync(100)
   })
 
   it('should finalize streamed assistant text-only responses', async () => {
@@ -934,7 +937,7 @@ describe('Copilot', () => {
     await copilot.startSession(topic)
     copilot.addUserTextMessage('Say hello', topic)
 
-    await timeout(60)
+    await vi.advanceTimersByTimeAsync(60)
 
     const currentRound = copilot.currentSession?.currentRound
     expect(currentRound?.state).toBe(RoundState.InProgress)
@@ -1600,7 +1603,7 @@ describe('Copilot', () => {
     await copilot.startSession(topic)
     copilot.addUserTextMessage('Find my projects', topic)
 
-    await timeout(120)
+    await vi.advanceTimersByTimeAsync(120)
 
     const currentRound = copilot.currentSession?.currentRound
     expect(currentRound?.state).toBe(RoundState.InProgress)

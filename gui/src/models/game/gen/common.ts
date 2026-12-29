@@ -5,6 +5,7 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { ProgressReporter } from '@/utils/progress'
 import { ArtStyle, Perspective, SpriteCategory } from '@/apis/common'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
+import type { VisualAssetExtraSettings } from '@/apis/asset'
 import * as aigcApis from '@/apis/aigc'
 import {
   isTerminalTaskStatus,
@@ -19,8 +20,13 @@ import {
   type TaskParams,
   type TaskResult
 } from '@/apis/aigc'
+import type { Backdrop } from '../backdrop'
 import type { GameProject } from '../project'
 import type { Sprite } from '../sprite'
+
+function getVisualExtraSettings(asset: Sprite | Backdrop): VisualAssetExtraSettings | null {
+  return (asset.assetMetadata?.extraSettings as VisualAssetExtraSettings | undefined) ?? null
+}
 
 export function getProjectSettings(project: GameProject): ProjectSettings {
   return {
@@ -35,7 +41,7 @@ export function getProjectSettings(project: GameProject): ProjectSettings {
 /** Infers the project's art style by finding the majority art style among all sprites and backdrops. */
 function inferProjectArtStyle(project: GameProject): ArtStyle {
   const assetArtStyles = [...project.sprites, ...project.stage.backdrops]
-    .map((a) => a.assetMetadata?.extraSettings?.artStyle)
+    .map((a) => getVisualExtraSettings(a)?.artStyle)
     .filter((as) => as != null)
   return majorityOf(assetArtStyles) ?? ArtStyle.Unspecified
 }
@@ -43,13 +49,13 @@ function inferProjectArtStyle(project: GameProject): ArtStyle {
 /** Infers the project's perspective by finding the majority perspective among all sprites and backdrops. */
 function inferProjectPerspective(project: GameProject): Perspective {
   const assetPerspectives = [...project.sprites, ...project.stage.backdrops]
-    .map((a) => a.assetMetadata?.extraSettings?.perspective)
+    .map((a) => getVisualExtraSettings(a)?.perspective)
     .filter((p) => p != null)
   return majorityOf(assetPerspectives) ?? Perspective.Unspecified
 }
 
 export function getSpriteSettings(sprite: Sprite): SpriteSettings {
-  const extraSettings = sprite.assetMetadata?.extraSettings ?? null
+  const extraSettings = getVisualExtraSettings(sprite)
   return {
     name: sprite.name ?? '',
     category: (extraSettings?.category as SpriteCategory | undefined) ?? SpriteCategory.Unspecified,
@@ -338,7 +344,9 @@ export const taskDurations: Record<TaskType, number> = {
   [TaskType.GenerateCostume]: 15,
   [TaskType.GenerateAnimationVideo]: 180,
   [TaskType.ExtractVideoFrames]: 12,
-  [TaskType.GenerateBackdrop]: 15
+  [TaskType.GenerateBackdrop]: 15,
+  [TaskType.GenerateSound]: 20,
+  [TaskType.GenerateSpeech]: 5
 }
 
 export type TaskApis = Pick<typeof aigcApis, 'createTask' | 'cancelTask' | 'subscribeTaskEvents'>

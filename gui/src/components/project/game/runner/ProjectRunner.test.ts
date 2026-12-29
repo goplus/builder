@@ -105,6 +105,9 @@ describe('ProjectRunner', () => {
 
     await runner.stop()
     expect(frame.tabIndex).toBe(-1)
+    canvas.blur()
+    runner.focus()
+    expect(doc.activeElement).not.toBe(canvas)
   })
 
   it('clears the AI description and transport when the next project does not use AI', async () => {
@@ -170,7 +173,7 @@ describe('ProjectRunner', () => {
     const run = runner.run().catch((err) => err)
     expect(runner.state.type).toBe('starting')
     runner.focus()
-    expect(focus).toHaveBeenCalledOnce()
+    expect(focus).not.toHaveBeenCalled()
     await runner.stop()
     expect(await run).toMatchObject({ name: 'Cancelled' })
     expect(runner.state.type).toBe('initial')

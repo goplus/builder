@@ -101,7 +101,7 @@ describe('History', () => {
       const file2 = mockFile()
       const costume2 = new Costume('costume2', file2)
       project.sprites[0].addCostume(costume2)
-      await sleep(100)
+      await sleep(0)
       costume2.setName('costume_2')
     })
 
@@ -172,21 +172,21 @@ describe('History', () => {
 
     const promise1 = history.doAction(actionRenameSprite, async () => {
       project.sprites[0].setName('MySprite1_1')
-      await sleep(100)
+      await sleep(0)
       project.sprites[0].setName('MySprite1_2')
     })
 
     const promise2 = history.doAction(actionRenameSprite, async () => {
       project.sprites[0].setName('MySprite2_1')
-      await sleep(100)
+      await sleep(0)
       project.sprites[0].setName('MySprite2_2')
-      await sleep(100)
+      await sleep(0)
       project.sprites[0].setName('MySprite2_3')
     })
 
     const promise3 = history.doAction(actionRenameSprite, async () => {
       project.sprites[0].setName('MySprite3_1')
-      await sleep(100)
+      await sleep(0)
       project.sprites[0].setName('MySprite3_2')
     })
 

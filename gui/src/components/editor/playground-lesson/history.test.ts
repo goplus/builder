@@ -21,6 +21,31 @@ function makeFiles(): Files {
 }
 
 describe('Playground lesson history', () => {
+  it('undoes and redoes alternating edits and a combined edit in order', async () => {
+    const lesson = new PlaygroundLessonProject()
+    await lesson.loadFiles(makeFiles())
+    const history = new History(lesson)
+    const values = () => [lesson.lessonCode, lesson.project.stage.code]
+    const before = values()
+    await history.doAction({ name: { en: 'Program', zh: '程序' } }, () => lesson.setLessonCode('first'))
+    const first = values()
+    await history.doAction({ name: { en: 'Game', zh: '作品' } }, () => lesson.project.stage.setCode('second'))
+    const second = values()
+    await history.doAction({ name: { en: 'Both', zh: '两者' } }, () => {
+      lesson.setLessonCode('third')
+      lesson.project.stage.setCode('third')
+    })
+    for (const expected of [second, first, before]) {
+      await history.undo()
+      expect(values()).toEqual(expected)
+    }
+    for (const expected of [first, second, ['third', 'third']]) {
+      await history.redo()
+      expect(values()).toEqual(expected)
+    }
+    lesson.dispose()
+  })
+
   it('keeps the learner editor when undoing and redoing an embedded game edit', async () => {
     const project = new PlaygroundLessonProject()
     await project.loadFiles(makeFiles())

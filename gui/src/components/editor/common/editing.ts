@@ -28,6 +28,12 @@ export interface ILocalCache {
   clear(): Promise<void>
 }
 
+export const noLocalCache: ILocalCache = {
+  load: async () => null,
+  save: async () => {},
+  clear: async () => {}
+}
+
 export type CloudHelpers = Pick<RawCloudHelpers, 'load' | 'save'>
 
 export class Saving {

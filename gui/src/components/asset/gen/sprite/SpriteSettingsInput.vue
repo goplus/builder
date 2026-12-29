@@ -4,7 +4,7 @@ import { useI18n } from '@/utils/i18n'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
 import type { SpriteGen } from '@/models/game/gen/sprite-gen'
-import SettingsInput from '../common/SettingsInput.vue'
+import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
@@ -69,7 +69,7 @@ const submitText = computed(() => {
 </script>
 
 <template>
-  <SettingsInput
+  <EnrichableSettingsInput
     v-radar="{
       name: 'sprite-generation-settings',
       desc: 'Enter a sprite description, or enrich details to generate a sprite'
@@ -101,5 +101,5 @@ const submitText = computed(() => {
         {{ $t(submitText) }}
       </EnrichableSubmitButton>
     </template>
-  </SettingsInput>
+  </EnrichableSettingsInput>
 </template>

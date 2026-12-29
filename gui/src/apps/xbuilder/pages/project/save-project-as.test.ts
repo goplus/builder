@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mountPages, setupPageTests, signIn } from '../test'
 import { isProjectNameTaken } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
-import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 
 describe('saving edits to another user’s project', () => {
   setupPageTests()
@@ -10,16 +10,16 @@ describe('saving edits to another user’s project', () => {
   async function editProject() {
     await signIn()
     const page = await mountPages('/editor/bob/source')
-    const navbar = () => page.wrapper.getComponent(EditorNavbar)
-    await vi.waitFor(() => expect(navbar().props('project')?.owner).toBe('bob'), { timeout: 4000 })
-    const source = navbar().props('project')!
+    const editor = () => page.wrapper.getComponent(GameEditorStateProvider).props('state')
+    await vi.waitFor(() => expect(editor().project.owner).toBe('bob'), { timeout: 4000 })
+    const source = editor().project
     source.stage.setCode('println "my edit"')
-    await vi.waitFor(() => expect(navbar().props('state')!.editing.dirty).toBe(true))
-    return { ...page, navbar }
+    await vi.waitFor(() => expect(editor().editing.dirty).toBe(true))
+    return { ...page, editor }
   }
 
   it('lets the user keep editing when a direct link would discard their changes', async () => {
-    const { router, wrapper, navbar } = await editProject()
+    const { router, wrapper, editor } = await editProject()
     const navigation = router.push('/editor/alice/other')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Project edits will not be saved'))
     await wrapper
@@ -27,12 +27,12 @@ describe('saving edits to another user’s project', () => {
       .find((button) => button.text() === 'Keep editing')!
       .trigger('click')
     await navigation
-    expect(navbar().props('project')!.stage.code).toBe('println "my edit"')
+    expect(editor().project.stage.code).toBe('println "my edit"')
     expect(router.currentRoute.value.path).toContain('/editor/bob/source')
   })
 
   it('opens the named personal copy with the edited code', async () => {
-    const { router, wrapper, navbar } = await editProject()
+    const { router, wrapper, editor } = await editProject()
     vi.mocked(isProjectNameTaken).mockResolvedValue(false)
     vi.spyOn(cloudHelpers, 'save').mockImplementationOnce(async ({ files, metadata }) => {
       const copy = await cloudHelpers.load('alice', 'My-Copy')
@@ -51,10 +51,10 @@ describe('saving edits to another user’s project', () => {
     expect(nameInput.element.value).toBe('source')
     await nameInput.setValue('My-Copy')
     await modal.get('form').trigger('submit')
-    await vi.waitFor(() => expect(navbar().props('project')?.name).toBe('My-Copy'))
+    await vi.waitFor(() => expect(editor().project.name).toBe('My-Copy'))
     expect(router.currentRoute.value.path).toContain('/editor/alice/My-Copy')
-    expect(navbar().props('project')!.stage.code).toBe('println "my edit"')
-    expect(navbar().text()).toContain('My-Copy')
+    expect(editor().project.stage.code).toBe('println "my edit"')
+    expect(wrapper.get('nav').text()).toContain('My-Copy')
     expect(wrapper.text()).toContain('My projects in your profile menu')
   })
 })

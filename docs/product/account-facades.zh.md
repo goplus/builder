@@ -1,213 +1,174 @@
 # XBuilder Account facades
 
-Account facade 是 XBuilder Account 在各平台提供的统一登录入口，承载登录认证、账号交互和授权结果返回。本文将使用这些入口完成登录的自有 app 称为接入 app。
+Account facade 是 XBuilder Account 在各平台提供的统一登录入口。用户在这里登录、选择账号并决定是否授权。接入 app 通过 OAuth 请求用户授权，无需自行对接第三方身份提供方。
 
-本文档定义 Account facades 的产品行为和系统边界。账号主体与基础能力见 [XBuilder Account](account.zh.md)，自有 app 与 OAuth client 的关系遵循[自有 app 登记与接入设计](account-app-integration.zh.md)。具体接口与实现方案见[技术设计](../develop/account-facades.zh.md)，完整 OpenAPI 契约由 `docs/openapi.yaml` 定义。
+本文档定义 XBuilder Account facades 的产品与系统边界。账号操作与授权规则见 [XBuilder Account hosted interaction](account-hosted-interaction.zh.md)，自有 app 与 OAuth client 的关系见[自有 app 登记与接入](account-app-integration.zh.md)。具体实现见[技术设计](../develop/account-facades.zh.md)。
 
 ## 背景与目标
 
-XBuilder 和其他自有 app 在浏览器、小程序和原生应用中使用同一个 XBuilder 账号，但各环境获取第三方身份、打开登录入口和返回结果的方式不同。Account facade 处理这些平台差异，接入 app 使用统一的账号与授权规则。
+用户在 XBuilder 和其他自有 app 中使用同一个 XBuilder 账号，但各平台打开登录页、验证第三方身份和返回授权结果的方式不同。例如，用户在普通浏览器中可以直接通过 GitHub 登录，在微信小程序中则需要转到系统浏览器完成 GitHub 认证，再回到小程序继续登录。
 
 目标包括：
 
-- 提供一致的登录、账号选择、授权和返回体验
-- 在同一 facade 内复用 Account session，为不同接入 app 分别授权
-- 由 Account 集中对接第三方身份提供方并执行账号规则
-- 处理取消与过期，并支持中断和回跳丢失后的恢复
+- 在不同平台提供一致的登录、账号选择和授权体验
+- 允许用户复用已有的登录会话，分别向不同的接入 app 授权
+- 支持用户在其他入口完成当前环境不支持的认证，再回到原入口继续操作
+- 让接入 app 在不同平台使用相同的 OAuth 授权和回调规则
 
 非目标包括：
 
-- 在不同 facade 或产品之间共享 Account session 凭证
-- 集中管理各接入 app 的产品角色和业务权限
-- 面向任意第三方 app 的公开身份平台或 app 自助注册
+- 在入口之间转移交互或共享会话凭证
+- 允许接入 app 自行实现账号交互或处理第三方登录凭证
+- 在不同产品之间同步登录态、角色或业务权限
 
-## 入口与承载
+## 登录入口
 
-| Account facade | 承载位置 | 覆盖环境 |
+首期提供 Account Web 和 Account WeChat。接入 app 为 Web 应用、原生应用和微信小程序分别登记 OAuth client。不同类型的应用可以使用同一个登录入口。
+
+| 登录入口 | 承载位置 | 接入方式 |
 | - | - | - |
-| Account Web | `account.xbuilder.com` | 普通浏览器、微信内置浏览器 H5、系统认证浏览器 |
-| Account WeChat | XBuilder 主小程序中的 Account 模块 | 移动端和桌面端微信小程序 |
-| Account iOS / Android | 对应平台的 XBuilder 主 app 中的 Account 模块 | 后续接入的 iOS、Android 原生应用 |
+| Account Web | `account.xbuilder.com` | Web 应用在当前浏览器中打开授权页，原生应用通过[系统浏览器或系统认证会话](https://www.rfc-editor.org/rfc/rfc8252.html#section-6)打开授权页，不使用应用自己控制的 WebView |
+| Account WeChat | XBuilder 主小程序中的 Account 模块 | 移动端和桌面端微信小程序通过小程序导航打开授权页 |
 
-首期设计覆盖 Account Web 与 Account WeChat。本文对 Account iOS / Android 仅说明承载位置和共同规则。
+两个入口都支持用户在授权过程中选择账号。使用未绑定的第三方身份登录时，用户可以创建账号，也可以将该身份绑定到已有账号。
 
-使用 Account Web 时，接入 app 在浏览器中打开 Account 授权入口。首期原生应用通过系统浏览器或系统认证会话接入，遵循 [OAuth 原生应用接入要求](https://www.rfc-editor.org/rfc/rfc8252.html)。
+用户还可以直接访问 Account Web，登录后查看账号资料、绑定或解绑第三方账号。这些本地操作不涉及接入 app，也不签发授权码。Account WeChat 不提供独立的登录或账号管理页面。
 
-使用 Account WeChat 时，接入 app 通过微信的小程序跳转能力打开入口，XBuilder 主小程序直接打开本地 Account 模块。小程序 `web-view` 内的业务网页需要独立授权时，通过宿主打开 Account 入口，具体流程见[小程序内网页](#小程序内网页)。
-
-## 系统边界
-
-| 模块 | 职责 |
-| - | - |
-| Account facade | 展示可信的请求信息，承载登录与认证协助交互，保管本入口的会话凭证并返回授权结果或认证状态 |
-| Account 后端 | 验证凭证，确定账号，管理交互状态和会话，校验授权请求并签发结果 |
-| 接入 app 前端 | 发起登录并打开入口，保存请求关联，校验返回并恢复原业务页面 |
-| 接入 app 后端 | 创建 OAuth 授权请求，兑换授权码，建立或校验产品登录态，并执行产品权限规则 |
-
-接入 app 前端通过自己的后端发起授权，不实现 Account 登录界面，也不收集用于 Account 登录的第三方凭证或密码。
-
-同一个产品的 Web、小程序和原生版本可以属于同一个 app，使用不同的 OAuth client。`app.id` 标识产品，`client_id` 标识具体接入配置。Account 根据登记的 OAuth client 和所属 app 提供可信的请求方名称与头像。
-
-XBuilder 主 app 的产品功能同样通过自己的 OAuth client 取得产品登录态。
+后续可由 XBuilder 主 app 在 iOS 和 Android 上分别提供 Account iOS 和 Account Android，支持应用间授权。
 
 ## 会话与授权
 
-### Account session
+### 登录会话与产品登录态
 
-Account session 记录用户在当前浏览器或 app 中通过 facade 登录的状态，用于后续为不同接入 app 完成授权。会话由 Account 后端创建、验证和撤销，各 facade 独立持有自己的会话凭证，不向接入 app 分发。用户选择复用有效会话时无需重复认证，后端要求重新认证时除外。
+Account session 记录用户在当前浏览器或应用实例中的登录状态。例如，系统浏览器和微信内置浏览器都使用 Account Web，但如果两者不共享 cookie，用户就需要分别登录。
 
-| 入口 | 会话凭证 |
-| - | - |
-| Account Web | 使用 Account Web 域名下的 cookie，安全要求沿用 [Account session 规则](account.zh.md#token-与-session-策略) |
-| Account WeChat | 使用 Account 签发的不透明会话凭证，保存在主小程序自己的存储中，由 Account 模块提交 |
+用户在同一浏览器中先后访问 XBuilder 和另一个自有 app 时，可以继续使用当前账号，也可以选择其他账号。切换账号或退出当前会话不影响其他实例的会话，也不改变接入 app 已建立的登录态。在接入 app 中退出登录也不会结束 Account session。
 
-Account session 与产品登录态分别管理。用户访问令牌、app 自主访问令牌和 `app_grant` 不能代替 Account session，Account session 也不作为产品 API 凭证。Account Web 使用 cookie 认证的状态变更接口执行 CSRF 防护，小程序接口独立验证其会话凭证。
+登录入口不向接入 app 提供会话凭证。即使 XBuilder 的产品模块和 Account 模块运行在同一个小程序中，产品模块也必须通过自己的 OAuth client 取得产品登录态。
 
-| 操作 | 影响 |
-| - | - |
-| 产品退出登录 | 按选用的接入模型结束产品会话或撤销相应 OAuth 令牌 |
-| 取消或拒绝某次授权 | 结束该授权请求，不撤销已建立的 Account session |
-| Account facade 退出登录或会话被撤销 | 结束相应 Account session，不默认撤销各产品已有的令牌或会话 |
-| 切换账号 | 用户明确确认后影响后续授权，不替换各产品已有的登录态 |
+### 用户授权
 
-### 授权流程
+用户授权按账号和 app 记录，同一 app 的不同 OAuth client 共用授权。
 
-接入 app 使用 authorization code flow、PAR 和 PKCE S256。PAR 保存 OAuth client、授权范围、回调地址、`state` 和 PKCE challenge，返回短生命周期的不透明 `request_uri`，遵循 [OAuth PAR](https://www.rfc-editor.org/rfc/rfc9126.html)。PAR 不承载第三方凭证，第三方认证由 facade 发起。
+例如，用户在网页中允许 XAtom 查看账号资料，随后用同一账号登录 XAtom 小程序。如果原授权仍然有效，且小程序只请求查看资料，用户只需确认继续访问。如果小程序还请求修改资料，用户需要核对这两项权限并决定是否授权。
 
-请求引用仅用于定位流程。接入 app 后端私有保存恢复凭证，用于查询授权状态、取消未完成请求和准备续接入口，不能据此读取授权码。Account facade 私有保存流程凭证，按绑定关系操作请求，认证结果仅由承载原授权流程的 facade 读取。
+一次授权请求的处理过程如下：
 
-1. 接入 app 后端创建授权请求，保存 `state`、PKCE verifier 和 Account 返回的恢复凭证，前端保存请求关联与原业务位置
-2. 接入 app 前端使用后端准备的入口信息按平台打开 Account facade，PKCE verifier 和恢复凭证不进入跳转参数
-3. Account facade 读取后端保存的请求上下文，使用有效的 Account session 或发起认证
-4. Account facade 承载必要的账号交互，由 Account 后端确定账号并建立或复用本入口的 Account session
-5. 用户完成必要的授权确认后，Account 返回绑定原 OAuth client 的授权码与 `state`，拒绝授权时返回 OAuth 错误与 `state`
-6. 接入 app 校验返回与原请求的关联，通过自己的后端兑换授权码，确认产品登录态后显示登录成功并恢复原业务页面
+1. 接入 app 保存当前业务页面的位置，向 Account 推送授权请求，再按所在平台的导航方式打开授权 URL。
+2. 用户在登录入口选择账号，按需完成认证，并[确认继续访问或决定是否授权](account-hosted-interaction.zh.md#授权确认)。
+3. Account 后端根据本次请求中已验证的回调地址和授权结果生成回调 URL，由发起交互的入口返回给接入 app。
+4. 接入 app 校验回调。授权成功时，接入 app 用授权码换取令牌，建立产品登录态并恢复业务页面。
 
-已有 Account session 时，facade 展示当前账号，提供继续和选择其他登录方式的入口。首次向某个 app 授权或申请扩大授权范围时，展示请求方和本次权限，由用户确认。
+## 登录方式与认证方式
 
-补充信息、账号绑定确认、身份冲突处理和重新认证使用 Account 后端的统一规则。签发授权码时，后端校验 Account session 有效且账号与用户确认的一致，账号变化时由用户重新确认。后续账号切换不改变已签发授权码关联的账号。
+用户可以使用第三方身份或管理员托管密码登录。同一种登录方式在不同环境中可以有不同的认证方式。例如，使用微信登录时，用户可以在桌面浏览器中扫码，也可以在微信内置浏览器中通过服务号网页授权。
 
-授权请求、回调、PKCE 和授权码始终绑定原 OAuth client，同一 app 下的不同 OAuth client 分别完成各自的流程。接入 app 后端沿用 Account-issued token model 或 App-owned session model。
+| 用户所处的环境 | 微信认证 | 其他第三方认证 |
+| - | - | - |
+| 普通桌面浏览器 | 通过微信网站应用扫码登录 | 在当前浏览器中完成 |
+| 微信以外的移动浏览器 | 通过 [URL Link](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/url-link.html) 打开 XBuilder 主小程序 | 在受支持的浏览器中完成 |
+| 移动端或桌面端微信内置浏览器 | 服务号网页授权 | 在当前浏览器中完成，提供方不支持时转到系统浏览器 |
+| 微信小程序 | 在 XBuilder 主小程序中完成 | 转到系统浏览器中的 Account Web |
 
-Account facade 向接入 app 返回时只携带 Account 授权结果，不携带第三方凭证、Account session 凭证或产品令牌。敏感凭证不进入分享内容、分析、错误上报或日志。
+除微信外，第三方登录方式还包括 QQ、GitHub、Apple、Google 和 X。各入口只提供当前部署已启用且在当前环境可用的认证方式。
 
-## 登录方式
+服务号网页授权由用户发起，不要求用户先关注服务号。微信内置浏览器不支持网页授权时，如果当前设备支持扫码登录，用户也可以选择微信网站应用登录。
 
-### 可选方式
+使用密码登录或验证账号控制权时，用户直接在发起交互的入口输入密码，接入 app 不接触密码。
 
-各 facade 按平台能力提供已配置且能完成认证的登录方式。浏览器选择遵循身份提供方的要求，例如 [Google 的浏览器安全要求](https://developers.google.com/identity/protocols/oauth2/policies#use-secure-browsers)。需要跨入口认证时，提前说明所需操作，用户选定方式后不重复要求选择。
+同一微信账号无论通过网站应用、服务号还是主小程序验证，最多只有一个有效绑定。按[解绑规则](account-hosted-interaction.zh.md#解除绑定)统计可用于登录的第三方账号时，不同微信账号分别计数。只要绑定有效且当前部署已启用相应的提供方，即使当前页面无法直接发起认证，该账号也计入可用数量。
 
-普通登录时，Account Web 提供微信、QQ、GitHub、Apple、Google、X 和管理员托管密码登录。Account WeChat 也提供这些方式的登录入口，其中微信与管理员托管密码在小程序内完成，其他第三方认证通过 Account Web 在受支持的浏览器中完成。密码登录沿用 Account 的管理员托管密码规则。
+## 跨入口认证
 
-### 微信认证
+用户在发起交互的入口直接完成[第三方认证](account-hosted-interaction.zh.md#第三方认证尝试)时，无需再确认是否使用认证结果。当前环境不支持直接认证时，用户可以在另一个入口完成认证。认证成功后，用户需要回到发起入口确认是否使用本次结果。
 
-| 场景 | 微信认证方式 |
-| - | - |
-| Account Web 的普通桌面浏览器入口 | 微信网站应用登录 |
-| Account Web 的微信外移动浏览器入口 | 用户通过 [URL Link](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/url-link.html) 打开 XBuilder 主小程序，认证后恢复原浏览器流程 |
-| Account Web 的移动端与桌面端微信 H5 入口 | [服务号 `snsapi_userinfo` 网页授权](https://developers.weixin.qq.com/doc/service/guide/h5/auth.html) |
-| Account WeChat | 主小程序调用 [`wx.login()`](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/login.html)，Account 后端通过 `code2Session` 验证 |
+发起入口保留原交互，协助入口只负责本次第三方认证，不使用或改变自己的 Account session。Account Web 与 Account WeChat 可以相互协助。用户从微信内置浏览器转到系统浏览器时，发起入口和协助入口是两个不同的 Account Web 实例。
 
-`wx.login()` 返回的 `code` 用于微信身份验证，接入 app 收到的则是 Account 为其 OAuth client 签发的授权码。
+### 协助认证流程
 
-服务号网页授权由用户操作发起，需要时确认授权，用户不必关注服务号。不兼容的客户端提供由用户选择的网站应用登录入口。
+用户可以通过协助认证登录、验证待绑定的第三方账号，或在绑定、解绑前证明自己控制 XBuilder 账号。发起入口在用户选择认证方式前说明需要在哪里验证、完成后如何返回。
 
-### 跨入口认证
+1. 用户选择协助认证后，发起入口显示校验码。验证微信身份时，用户可以直接打开主小程序。需要在系统浏览器中认证时，用户可以复制不含校验码的认证链接。
+2. 协助入口展示发起入口、身份提供方和认证用途。涉及 OAuth 授权时，页面还会显示接入 app 的名称，供用户核对请求来源。用户确认是自己发起的操作后，输入原页面显示的校验码，完成配对。
+3. 协助入口发起第三方认证，完成后提示用户回到发起入口。
+4. 认证成功后，用户回到发起入口，核对身份提供方、认证用途和本次取得的第三方昵称、头像，确认使用本次结果或改选其他方式。
 
-在跨入口认证中，承载原授权流程的 facade 是发起入口，执行选定认证的 facade 是协助入口。协助入口只完成本次身份验证，不另行创建接入 app 的授权请求。
+缺少昵称或头像时，页面省略相应资料，不用当前账号的资料代替。例如，主小程序协助验证微信身份时，发起入口说明将使用刚在主小程序中验证的微信身份，不显示微信昵称和头像。
 
-发起入口创建绑定认证方式、操作目的和原授权请求的认证请求，认证链接仅携带公开请求引用。协助入口展示可信的请求方、发起入口、认证方式、操作目的和与发起入口相同的校验码。用户核对后确认认证，协助入口仅执行指定认证，不以自身已有的 Account session 代替本次身份验证。
+确认使用认证结果不代表同意绑定、解绑或向接入 app 授权。使用第三方身份登录时，如果该身份所属账号与当前账号不同，用户仍需[确认是否切换账号](account-hosted-interaction.zh.md#已绑定身份与当前账号冲突)。
 
-| 发起入口与所选方式 | 用户路径 |
-| - | - |
-| Account WeChat 的其他第三方登录 | 在小程序中复制认证链接，到系统浏览器中的 Account Web 完成已选认证 |
-| Account Web 中微信以外的第三方登录受浏览器限制 | 复制认证链接，到受支持的系统浏览器中的 Account Web 完成已选认证 |
-| 微信外移动浏览器中 Account Web 的微信登录 | 通过 URL Link 打开 XBuilder 主小程序，在协助入口完成微信认证 |
+### 通过协助认证绑定微信账号
 
-Account 后端保存认证结果。协助入口在认证结束后说明结果并引导用户返回，不因本次认证创建、切换或撤销自身的 Account session。支持直接返回时提供操作，否则提示用户手动返回。
+例如，用户在 XAtom 小程序中使用尚未绑定的微信账号登录，希望继续使用原来通过 GitHub 登录的 XBuilder 账号。该账号尚未向 XAtom 授权。
 
-发起入口恢复时凭自己的流程凭证读取认证结果。认证成功后，发起入口承载必要的账号交互，经用户确认后建立或复用本入口的 Account session，并继续原授权。两个入口不交换流程凭证或会话凭证。
+1. 用户在 Account WeChat 选择绑定已有账号，再选择通过 GitHub [验证账号控制权](account-hosted-interaction.zh.md#控制权证明)。
+2. 用户复制认证链接，在系统浏览器中打开 Account Web，核对用途并输入校验码，完成 GitHub 认证。即使浏览器已登录其他账号，也不能用该会话代替 GitHub 认证。
+3. 用户回到 Account WeChat，确认使用 GitHub 认证结果。页面展示通过 GitHub 验证的目标 XBuilder 账号和待绑定的微信账号。
+4. 用户核对两个账号，确认绑定后再决定是否向 XAtom 授权。拒绝授权不撤销已完成的绑定。
 
-URL Link 适用于非个人主体已发布的小程序，不能据此假定存在可返回的小程序打开关系或能够自动回到原浏览器页面。
-
-### 配置与身份
-
-第三方登录所需的应用配置和密钥由 Account 的部署配置或服务端受控配置管理。Account 后端根据执行认证的 facade 和认证方式选择预先登记的配置，并在本次认证中保持不变。
-
-各 facade 共用第三方身份的稳定主体标识和绑定关系，不使用第三方返回的邮箱或用户名自动匹配 Account 账号。
-
-微信的网站应用、已认证服务号和 XBuilder 主小程序绑定到同一个微信开放平台账号。Account 使用 [`unionid`](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/union-id.html) 解析统一微信身份，`openid` 仅作为对应应用命名空间中的辅助标识。缺少必需的 `unionid` 时返回认证或配置错误。
-
-一次性凭证在验证时单次消费，后续交互使用已验证身份，不重用原始凭证。Account 的登录结果不包含身份提供方的令牌或微信 `session_key`。
+用户也可以在微信以外的移动浏览器中为当前 XBuilder 账号[绑定微信账号](account-hosted-interaction.zh.md#绑定第三方账号)。这时，主小程序只协助验证待绑定的微信账号。用户回到 Account Web 确认使用认证结果后，如果该微信账号尚未绑定，还需证明自己控制当前 XBuilder 账号，再确认绑定。这次操作不涉及接入 app。
 
 ## 微信小程序接入
 
+### 平台要求
+
+按照[微信小程序运营规范](https://developers.weixin.qq.com/miniprogram/product/index.html)，有账号体系的小程序须提供微信授权登录和易于找到的退出选项。用户在接入小程序中退出登录时，只结束该产品的登录态。用户也可以在 XBuilder 主小程序的设置中单独退出当前 XBuilder 账号，不影响已登录的接入 app。
+
+未经平台允许，不得将打开其他小程序或应用作为使用产品功能的前提。具备跳转能力或绑定到同一个开放平台账号不代表已取得相应许可。
+
 ### 发起与返回
 
-接入 app 使用 XBuilder 主小程序的 AppID 和 Account 页面路径定位入口。跨小程序授权还需由 Account 后端按 OAuth client 登记允许的调用方小程序 AppID 与对应 OAuth 回调，返回后的业务页面由接入 app 管理。
+接入 app 后端使用小程序专用的 OAuth client 推送授权请求并兑换授权码。登记的 AppID 标识接收结果的小程序，回调地址标识处理结果的模块或网页。登录后返回的业务页面由接入 app 自己决定。
 
-Account 后端只使用 XBuilder 主小程序的 AppID/AppSecret 验证微信用户身份，接入 app 无需提供自己的微信 AppSecret。
+| 场景 | 如何进入 Account WeChat | 完成后返回的位置 |
+| - | - | - |
+| 其他小程序请求授权 | 从接入小程序打开 XBuilder 主小程序的授权页 | 原调用方小程序 |
+| XBuilder 主小程序内的业务页面请求授权 | 从业务页面打开主小程序内的授权页 | 发起请求的产品模块或业务网页 |
 
-跨小程序授权请求准备完成后启用登录按钮，由用户点击打开 XBuilder 主小程序的 Account 入口并传递准备好的入口信息。全屏入口使用 [`wx.navigateToMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateToMiniProgram.html)，已建立半屏调用关系且客户端支持时可使用 [`wx.openEmbeddedMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/framework/open-ability/openEmbeddedMiniProgram.html)。
+跨小程序授权由用户点击发起。接入小程序可以全屏打开主小程序，已建立半屏调用关系且客户端支持时也可以半屏打开。
 
-Account 模块根据后端保存的请求类型处理入口：
-
-| 请求场景 | 处理与返回 |
-| - | - |
-| 接入 app 跨小程序授权 | 首次进入时校验来源小程序与登记调用方一致，授权结果通过 [`wx.navigateBackMiniProgram`](https://developers.weixin.qq.com/miniprogram/dev/api/navigate/wx.navigateBackMiniProgram.html) 的 `extraData` 返回原小程序 |
-| 主小程序内部授权 | 通过本地 Account 模块完成，返回发起授权的业务页面 |
-| 协助 Account Web 认证 | 仅完成本次微信身份验证，引导用户回到原浏览器页面继续 |
-
-跨小程序授权恢复时沿用已保存的请求关联，返回对象始终由原请求确定。当前打开关系与原调用方匹配时才使用返回接口，无法返回时引导用户回到原接入 app。接入 app 在 `App.onShow` 中校验请求关联与结果，缺少返回数据时按原请求恢复。
+Account WeChat 只接受来自登记调用方的授权请求。无法确认来源时，不开始授权。授权结束后，Account WeChat 只向原调用方返回回调 URL。即使用户从同一个小程序发起另一次登录，新请求也不能接收上一次的结果。
 
 ### 小程序内网页
 
-宿主小程序和业务 H5 属于同一产品时，产品后端可以根据宿主已有的登录态为受信网页建立产品会话，无需为网页再次发起 Account 授权。
+宿主小程序与业务网页属于同一产品时，产品后端可以根据已有的产品登录态为受信网页建立产品会话，无需再次请求 Account 授权。
 
-业务 H5 需要独立发起 Account 授权时，由自己的后端创建授权请求，再通过 `wx.miniProgram.navigateTo` 打开宿主原生登录页。宿主为 XBuilder 主小程序时，原生登录页打开本地 Account 模块。其他宿主提供按钮，由用户点击打开 Account WeChat。
+业务网页需要独立授权时，由网页所属的接入 app 发起请求。宿主小程序为受信网页打开 Account WeChat，确认回调属于原网页发起的请求后，在原 `web-view` 中打开回调 URL。网页及其后端完成登录，宿主不代替网页兑换授权码。
 
-网页后端保管 PKCE verifier 和恢复凭证，网页保留自己的请求关联。宿主只接收跳转所需的入口信息和公开关联。
-
-宿主收到结果后，在原 `web-view` 中打开登记的业务回调，携带授权码或 OAuth 错误，并附带 `state`。业务回调与原网页同源，并符合宿主的业务域名配置。网页校验结果与原请求的关联，收到授权码后通过自己的后端兑换，建立业务登录态并恢复原业务页面。
-
-缺少返回数据时，宿主先恢复原业务页面，网页通过自己的后端查询状态。需要接收已签发结果时，由宿主重新打开原 Account 入口。`web-view` 的 [`postMessage`](https://developers.weixin.qq.com/miniprogram/dev/component/web-view.html) 仅在后退、组件销毁等特定生命周期时机送达，不作为实时完成通知。
-
-### 发布要求
-
-Account WeChat 须满足[微信小程序运营规范](https://developers.weixin.qq.com/miniprogram/product/index.html)对跨小程序依赖和授权登录的要求。未经平台允许，不得将使用另一个小程序设为功能使用前提，主体或开放平台绑定关系不代替该许可。
+宿主不支持这种接入方式时，用户可以在系统浏览器中打开业务网页，通过 Account Web 重新登录。浏览器中的登录结果不会自动传回小程序。
 
 ## 中断与恢复
 
-Account 后端分别保存授权请求与认证请求的状态、到期时间和结果。接入 app 恢复自己的授权请求，发起入口恢复自己的认证请求。界面按后端确认的结果更新状态，进入前台、收到回调或缺少返回数据都不能单独判定成功或取消。
+用户离开页面或将小程序切到后台不表示已取消操作，回到前台也不表示认证或授权已经成功。交互无法继续时，用户可以从接入 app 重新发起授权，或在 Account Web 重新发起本地操作。已完成的账号操作不受影响。
 
-同一授权请求内，用户改选方式或重新发起认证后，前一次认证的结果不再用于完成该授权。
+### 恢复协助认证
 
-| 情况 | 行为 |
+发起入口在用户返回时检查进度。用户也可以主动检查，无需重新打开认证链接。只有原认证方式仍可用时，用户才能重试。
+
+| 情况 | 如何继续 |
 | - | - |
-| 跨入口认证成功但未返回 | 发起入口恢复仍有效的认证结果，确认账号后继续原流程 |
-| 认证取消、失败、到期或结果无法恢复 | 原授权请求仍有效时，允许用户在发起入口重新认证或改选方式 |
-| 授权码已签发但未返回 | 接入 app 准备续接入口，由原 facade 通过登记的返回通道重送仍有效且未消费的同一授权码 |
-| 授权码兑换结果未知 | 接入 app 向自己的后端确认，无法恢复时重新发起，不重用授权码 |
-| 返回时流程尚未完成 | 展示未完成状态，提供继续或取消操作 |
-| 未完成授权的 facade 流程凭证丢失 | 重新进入并绑定入口，取消旧认证并清除其结果，再确认账号或重新认证 |
-| 已授权请求的 facade 流程凭证丢失，或接入 app 无法恢复本地登录流程 | 由接入 app 重新发起授权，不撤销已建立的 Account session |
-| 用户取消接入 app 发起的入口跳转、拒绝向该 app 授权或结束本次登录 | 结束未完成的授权请求，按原请求返回取消或拒绝结果 |
-| 未完成的授权请求或授权码失效 | 说明原因，由接入 app 重新发起授权 |
-| 请求有效期内的暂时故障 | 保留请求关联，允许显式重试 |
-| 重复回调、前台事件或并发处理 | 按请求关联去重，复用已确认结果，不重复签发授权码或建立产品登录态 |
+| 配对前发现当前浏览器不支持本次认证 | 改在支持该认证方式的浏览器中打开原链接，再输入校验码 |
+| 尚未配对 | 使用原链接和校验码继续。缺少其中任一项时，在发起入口重试或改选其他方式 |
+| 已配对，尚未完成认证 | 在原协助入口继续，无需再次输入校验码。无法继续时，回到发起入口重试或改选其他方式 |
+| 协助认证已成功，结果仍有效 | 在发起入口核对并确认使用本次结果，无需重复认证 |
+| 认证取消、失败或过期 | 原交互仍有效时，在发起入口重试或改选其他方式 |
 
-已结束请求的结果不被后续回调改写。恢复或重新认证不延长原授权请求的有效期，也不重新启用已消费或被撤销的凭证。
+在协助入口取消认证不会结束原交互。发起入口重试或改选后，原链接、校验码和认证结果不再可用。
 
-## 首期交付与验收
+### 恢复授权
 
-首期交付 Account Web 与 Account WeChat，完成一个接入 app 的真实跨小程序登录，并通过第二个接入 app 验证同一 Account session 的复用和各自 OAuth client 的授权。原生平台 facade 和完整账号设置界面不在本期范围。
+用户回到接入 app 时，如果尚未收到回调，可以尝试继续原请求、重新发起登录或取消本次登录。重新发起或取消后，接入 app 不再接受原请求的结果。用户在发起入口取消交互或拒绝授权时，Account 只通过仍然可信的返回通道通知接入 app。
 
-验收包括：
+交互过期、失效或失败后，用户仍可在[结果保留期](account-hosted-interaction.zh.md#结果与错误)内从原入口选择返回接入 app。只有仍能安全返回时，入口才提供这一选项。返回时只交付对应的错误，不恢复交互。
 
-- 主小程序内部与跨小程序授权、已启用登录方式的认证及跨入口协助
-- 已绑定和未绑定的身份、缺少必需标识、会话复用、账号切换和协助入口会话保持
-- 会话过期或撤销、app 或 OAuth client 停用、请求方与来源不匹配
-- 取消认证与取消授权、认证与授权到期、改选后旧结果到达、暂时故障、回跳丢失、进程重建和并发处理
-- 普通浏览器、系统认证浏览器、移动端与桌面端微信 H5、小程序的完整流程，以及小程序内网页独立发起的授权流程
+授权 URL 过期不影响正在进行的交互。即使跨小程序调用关系丢失，用户仍可在原交互中完成登录、创建账号或绑定身份。此时 Account WeChat 说明暂时无法向接入 app 授权，引导用户回到接入小程序。恢复原调用关系前，页面不列出权限，也不提供继续访问或允许授权的操作。
 
-微信相关流程使用关闭调试的真实客户端验证，记录客户端版本和调用场景，并验证半屏入口不可用时的全屏流程。
+| 情况 | 如何继续 |
+| - | - |
+| 原交互仍在进行，接入小程序仍在等待回调且原授权 URL 有效 | 用户从接入小程序重新打开原授权页。主小程序确认是原调用方的同一请求后，用户继续原交互 |
+| 需要恢复调用关系，但原授权 URL 已过期 | 接入小程序不再提供重新打开原授权页的选项，用户可以重新发起登录 |
+| 重新打开授权页后，主小程序无法恢复原交互，也无法返回授权结果 | Account WeChat 提示用户回到接入小程序重新发起登录 |
+| 授权码已签发，但回调 URL 未能送达 | 从接入 app 重新发起授权，Account 不重发授权码 |
+| 接入 app 已提交授权码，但兑换结果未知 | 接入 app 先检查自己的登录结果，无法恢复时重新发起授权，不重复兑换授权码 |
+
+例如，用户从 XAtom 发起登录并选择[绑定已有账号](#通过协助认证绑定微信账号)。在系统浏览器中完成 GitHub 认证后，用户从微信最近使用的小程序列表打开 XBuilder 主小程序。只要原交互和认证结果仍然有效，用户就可以确认使用认证结果，继续完成绑定。即使此时需要回到 XAtom 重新发起授权，用户也不必重新绑定。

@@ -11,7 +11,7 @@ import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
 import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
-import type { EditorState } from '@/components/editor/game/editor-state'
+import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { Copilot } from '@/components/copilot/copilot'
 
 import { getPlaygroundCopilotTopic } from './copilot-topic'
@@ -108,7 +108,7 @@ function makeHarness() {
     dispose: vi.fn(),
     setAPIWhitelist: vi.fn(),
     setRulerEnabled: vi.fn()
-  } as unknown as EditorState
+  } as unknown as GameEditorState
   const { session, controller: copilot } = makeCopilot()
   const presentation = {
     showPrelude: vi.fn().mockResolvedValue(undefined),
@@ -344,7 +344,7 @@ describe('PlaygroundLessonSession', () => {
     harness.lessonSession.dispose()
     const replacement = new PlaygroundLessonSession({
       project: harness.project,
-      editorState: harness.editorState,
+      editorState: harness.lessonSession.editorState,
       copilot: harness.copilot as unknown as Copilot,
       presentation: harness.presentation,
       readiness: harness.readiness,

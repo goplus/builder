@@ -66,7 +66,7 @@ const form = useForm({
   thumbnail: [
     initialThumbnail,
     (v: File | null) => {
-      if (v == null) return i18n.t({ en: 'Please upload a thumbnail', zh: '请上传缩略图' })
+      if (v == null) return i18n.t({ en: 'Please upload a cover image', zh: '请上传封面' })
       return null
     }
   ],
@@ -97,7 +97,7 @@ const handleSubmit = useMessageHandle(
     if (props.course != null) {
       const updated = await m.withLoading(
         updateCourse(props.course.id, { title, thumbnail, description }),
-        i18n.t({ en: 'Updating course', zh: '更新课程中' })
+        i18n.t({ en: 'Updating course', zh: '正在更新课程' })
       )
       m.success(i18n.t({ en: 'Course updated', zh: '课程已更新' }))
       emit('resolved', updated)
@@ -105,7 +105,7 @@ const handleSubmit = useMessageHandle(
     }
     const created = await m.withLoading(
       addCourse({ kind, title, thumbnail, description, order: props.order, lessons: [] }),
-      i18n.t({ en: 'Creating course', zh: '创建课程中' })
+      i18n.t({ en: 'Creating course', zh: '正在创建课程' })
     )
     m.success(i18n.t({ en: 'Course created', zh: '课程已创建' }))
     emit('resolved', created)
@@ -156,7 +156,7 @@ async function submit() {
         />
       </UIFormItem>
 
-      <UIFormItem path="thumbnail" :label="$t({ en: 'Thumbnail', zh: '缩略图' })">
+      <UIFormItem path="thumbnail" :label="$t({ en: 'Cover', zh: '封面' })">
         <ThumbnailUploader
           v-model:thumbnail="form.value.thumbnail"
           :disabled="handleSubmit.isLoading.value"

@@ -406,16 +406,13 @@ const startingProgress = computed(() => {
 
 defineExpose({
   state,
-  /** Focus the game so it receives keyboard input. */
+  /** Focus the game canvas if the game is running. */
   focus() {
-    const iframe = runnerIframeRef.value
-    // The embedded runner requests focus during startup, before the canvas is ready.
-    if (state.value.type !== 'running') return iframe?.focus()
+    if (state.value.type !== 'running') return
     // SPX listens for keyboard input on the canvas inside the iframe.
     // TODO: Use a focus API from SPX Runner once available to avoid depending on its internal canvas ID.
-    const canvas = iframe?.contentDocument?.getElementById('game-canvas')
-    const target = canvas ?? iframe
-    target?.focus({ preventScroll: true })
+    const canvas = runnerIframeRef.value?.contentDocument?.getElementById('game-canvas')
+    canvas?.focus({ preventScroll: true })
   },
   async run() {
     const ctrl = getRunCtrl()

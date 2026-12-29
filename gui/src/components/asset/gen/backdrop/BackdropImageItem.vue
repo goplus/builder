@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import type { File } from '@/models/common/file'
 import { UIBlockItem, UIImg } from '@/components/ui'
-import { useImageSelectorCompact, useImageSelectorDisabled } from '../common/ImageSelector.vue'
+import { useGenResultSelectorCompact, useGenResultSelectorDisabled } from '../common/GenResultSelector.vue'
 import GenLoading from '../common/GenLoading.vue'
 
 const props = withDefaults(
@@ -19,8 +19,8 @@ const props = withDefaults(
   }
 )
 
-const disabled = useImageSelectorDisabled()
-const compact = useImageSelectorCompact()
+const disabled = useGenResultSelectorDisabled()
+const compact = useGenResultSelectorCompact()
 const [url, fileLoading] = useRenderableImageUrl(() => props.file)
 const loading = computed(() => props.loading || fileLoading.value)
 </script>

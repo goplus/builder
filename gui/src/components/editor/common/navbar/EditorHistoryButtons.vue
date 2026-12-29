@@ -10,32 +10,30 @@ const historyBtnClz =
 import { computed } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { UIIcon, UITooltip } from '@/components/ui'
-import type { History } from '../history'
+import { useEditorState } from '../EditorStateProvider.vue'
 
-const props = defineProps<{
-  history: History
-}>()
+const { history } = useEditorState()
 
-const undoAction = computed(() => props.history.getUndoAction())
+const undoAction = computed(() => history.getUndoAction())
 
 const undoText = computed(() => ({
   en: undoAction.value != null ? `Undo "${undoAction.value.name.en}"` : 'Undo',
   zh: undoAction.value != null ? `撤销“${undoAction.value.name.zh}”` : '撤销'
 }))
 
-const redoAction = computed(() => props.history.getRedoAction())
+const redoAction = computed(() => history.getRedoAction())
 
 const redoText = computed(() => ({
   en: redoAction.value != null ? `Redo "${redoAction.value.name.en}"` : 'Redo',
   zh: redoAction.value != null ? `重做“${redoAction.value.name.zh}”` : '重做'
 }))
 
-const handleUndo = useMessageHandle(() => props.history.undo(), {
+const handleUndo = useMessageHandle(() => history.undo(), {
   en: 'Failed to undo',
   zh: '撤销操作失败'
 })
 
-const handleRedo = useMessageHandle(() => props.history.redo(), {
+const handleRedo = useMessageHandle(() => history.redo(), {
   en: 'Failed to redo',
   zh: '重做操作失败'
 })

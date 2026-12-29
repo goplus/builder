@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ListSections from './ListSections.vue'
@@ -36,11 +37,9 @@ function activeEntry(wrapper: Awaited<ReturnType<typeof mountSections>>) {
 }
 
 describe('ListSections', () => {
-  beforeEach(() => {
-    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(0), 0))
-  })
+  beforeEach(() => vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] }))
   afterEach(() => {
-    vi.unstubAllGlobals()
+    vi.useRealTimers()
     document.body.innerHTML = ''
   })
 
@@ -48,14 +47,16 @@ describe('ListSections', () => {
     const wrapper = await mountSections()
     // Sections given again are measured again, which marks the first, as the list stands at its top.
     await wrapper.setProps({ sections: [...sections] })
-    await new Promise((r) => setTimeout(r, 10))
+    vi.advanceTimersToNextFrame()
+    await nextTick()
     expect(activeEntry(wrapper)).toBe('B')
 
     // A drawer scrolled to its end, outside the list.
     const drawer = document.createElement('div')
     document.body.append(drawer)
     drawer.dispatchEvent(new Event('scroll'))
-    await new Promise((r) => setTimeout(r, 10))
+    vi.advanceTimersToNextFrame()
+    await nextTick()
     expect(activeEntry(wrapper)).toBe('B')
     wrapper.unmount()
   })
@@ -67,7 +68,8 @@ describe('ListSections', () => {
     scroller.append(wrapper.element)
     // At the end of what scrolls, the last section is the one being looked at.
     scroller.dispatchEvent(new Event('scroll'))
-    await new Promise((r) => setTimeout(r, 10))
+    vi.advanceTimersToNextFrame()
+    await nextTick()
     expect(activeEntry(wrapper)).toBe('X')
     wrapper.unmount()
   })

@@ -21,7 +21,7 @@ describe('Account registration adapters', () => {
     avatar: null,
     description: null,
     status: 'active',
-    clientCredentialsScopes: []
+    appOnlyScopes: []
   }
 
   it('keeps omitted creation fields absent and accepts the canonical registration', async () => {
@@ -40,12 +40,12 @@ describe('Account registration adapters', () => {
   it('sends an empty scope set as a target state', async () => {
     const patch = vi.spyOn(client, 'patch').mockResolvedValue(app)
     const updated = await updateAccountApp('20', {
-      clientCredentialsScopes: [],
+      appOnlyScopes: [],
       reason: 'Access removed'
     })
-    expect(updated.clientCredentialsScopes).toEqual([])
+    expect(updated.appOnlyScopes).toEqual([])
     expect(patch).toHaveBeenCalledWith('/admin/account/apps/20', {
-      clientCredentialsScopes: [],
+      appOnlyScopes: [],
       reason: 'Access removed'
     })
   })

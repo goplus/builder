@@ -52,7 +52,7 @@ export function useCourseLessons(courseID: WatchSource<string | null>, options: 
       return apis.listAllCourseLessons(id, signal)
     },
     staleTime,
-    failureSummaryMessage: { en: 'Failed to load lessons', zh: '加载课列表失败' }
+    failureSummaryMessage: { en: 'Failed to load lessons', zh: '加载课程目录失败' }
   })
 }
 

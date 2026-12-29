@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { UIButtonGroup, UIButtonGroupItem, UITooltip } from '@/components/ui'
-import { EditMode, type EditorState } from '../../game/editor-state'
+import { EditMode, type GameEditorState } from '../../game/editor-state'
 import defaultModeSvg from '../../game/navbar/icons/default-mode.svg?raw'
 import mapEditModeSvg from '../../game/navbar/icons/map-edit-mode.svg?raw'
 
 defineProps<{
-  state: EditorState
+  state: GameEditorState
 }>()
 </script>
 

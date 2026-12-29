@@ -21,7 +21,7 @@ export type AccountUser = AccountModel & {
   preferredLanguage: Lang | null
 }
 
-export type AccountIdentityProviderName = 'wechat' | 'qq' | 'github' | 'apple' | 'google' | 'x'
+export type AccountIdentityProviderName = 'wechat' | 'qq' | 'apple' | 'google' | 'x' | 'github'
 
 export type AccountIdentityProvider = {
   /** Identity provider name */
@@ -74,8 +74,8 @@ export type AccountApp = AccountModel & {
 }
 
 export type AdminAccountApp = AccountApp & {
-  /** Approved scopes for app-only access */
-  clientCredentialsScopes: AccountAppOnlyScope[]
+  /** Approved scopes shared by the app's OAuth clients that use the `client_credentials` grant */
+  appOnlyScopes: AccountAppOnlyScope[]
 }
 
 export type AccountOAuthClientType = 'public' | 'confidential'

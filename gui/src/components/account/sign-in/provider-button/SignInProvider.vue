@@ -32,13 +32,7 @@ const signInMessage = computed(() => {
 
 <template>
   <AccountButton :primary="usePrimary" :disabled="disabled" @click="$emit('click')">
-    <img
-      v-if="logo"
-      :src="logo"
-      class="size-6 shrink-0"
-      :class="{ invert: usePrimary && provider.name === 'apple' }"
-      alt=""
-    />
+    <img v-if="logo" :src="logo" class="size-6 shrink-0" alt="" />
     <span class="min-w-0">{{ $t(signInMessage) }}</span>
     <slot />
   </AccountButton>

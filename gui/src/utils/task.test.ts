@@ -5,7 +5,7 @@ import { timeout } from './utils'
 describe('TaskManager', () => {
   it('should work well', async () => {
     const tm = new TaskManager(async (_, i: number) => {
-      await timeout(100)
+      await timeout()
       return i * 10
     })
 
@@ -24,7 +24,7 @@ describe('TaskManager', () => {
     const signals: AbortSignal[] = []
     const tm = new TaskManager(async (signal, i: number) => {
       signals.push(signal)
-      await timeout(100)
+      await timeout()
       signal.throwIfAborted()
       if (i === 2) throw new Error('Test error')
       return i * 10
@@ -48,7 +48,7 @@ describe('TaskManager', () => {
   it('should handle errors', async () => {
     const testErr = new Error('Test error')
     const tm = new TaskManager(async (_, i: number) => {
-      await timeout(100)
+      await timeout()
       if (i === 2) throw testErr
       return i * 10
     })
@@ -69,9 +69,10 @@ describe('TaskManager', () => {
 
   it('should work well with concurrent tasks', async () => {
     const signals: AbortSignal[] = []
+    const completions: (() => void)[] = []
     const tm = new TaskManager(async (signal, i: number) => {
       signals.push(signal)
-      await timeout(Math.random() * 200 + 100)
+      await new Promise<void>((resolve) => completions.push(resolve))
       signal.throwIfAborted()
       return i * 10
     })
@@ -82,6 +83,8 @@ describe('TaskManager', () => {
     const p4 = tm.start(4)
     const p5 = tm.start(5)
     expect(tm.result).toEqual({ data: null, error: null })
+    // Finish the latest task first, then let stale tasks complete.
+    for (const complete of completions.reverse()) complete()
     await Promise.all([p1, p2, p3, p4, p5])
     expect(tm.result).toEqual({ data: 50, error: null })
     expect(signals.length).toBe(5)
@@ -95,7 +98,7 @@ describe('TaskManager', () => {
   it('should work well with peserveData: true', async () => {
     const testErr = new Error('Test error')
     const tm = new TaskManager(async (_, i: number) => {
-      await timeout(100)
+      await timeout()
       if (i === 2) throw testErr
       return i * 10
     }, true)

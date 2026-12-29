@@ -70,7 +70,7 @@ describe('File', () => {
       const ctrl = new AbortController()
       const promise = file.arrayBuffer(ctrl.signal)
 
-      await timeout(50)
+      await timeout()
       ctrl.abort(new Error('aborted'))
       loader.resolve(makeAB())
 
@@ -85,7 +85,7 @@ describe('File', () => {
 
       const ab = makeAB()
       loader.resolve(ab)
-      await timeout(50)
+      await timeout()
       ctrl.abort(new Error('aborted'))
 
       await expect(promise).resolves.toBe(ab)
@@ -99,7 +99,7 @@ describe('File', () => {
       const assertion = expect(promise).rejects.toThrow('load error')
 
       loader.reject(new Error('load error'))
-      await timeout(50)
+      await timeout()
       ctrl.abort(new Error('aborted'))
       await assertion
     })
@@ -137,10 +137,10 @@ describe('File', () => {
       const file = new File('test.txt', loader.fn)
       const promise1 = file.arrayBuffer()
       const promise2 = file.arrayBuffer()
-      await timeout(50)
+      await timeout()
       const promise3 = file.arrayBuffer()
 
-      await timeout(50)
+      await timeout()
       const ab = makeAB('concurrent')
       loader.resolve(ab)
       await expect(promise1).resolves.toBe(ab)
@@ -155,10 +155,10 @@ describe('File', () => {
       const ctrl1 = new AbortController()
       const promise1 = file.arrayBuffer(ctrl1.signal)
       const promise2 = file.arrayBuffer()
-      await timeout(50)
+      await timeout()
       const promise3 = file.arrayBuffer()
 
-      await timeout(50)
+      await timeout()
       ctrl1.abort(new Error('aborted'))
       const ab = makeAB('concurrent with abortion')
       loader.resolve(ab)
@@ -177,11 +177,11 @@ describe('File', () => {
       const promise1 = file.arrayBuffer(ctrl1.signal)
       const ctrl2 = new AbortController()
       const promise2 = file.arrayBuffer(ctrl2.signal)
-      await timeout(50)
+      await timeout()
       const ctrl3 = new AbortController()
       const promise3 = file.arrayBuffer(ctrl3.signal)
 
-      await timeout(50)
+      await timeout()
       ctrl1.abort(new Error('aborted 1'))
       ctrl2.abort(new Error('aborted 2'))
       ctrl3.abort(new Error('aborted 3'))
@@ -195,10 +195,10 @@ describe('File', () => {
     })
     it('should load well after all concurrent calls aborted with loader not responding to signal in time', async () => {
       const ab = makeAB('test')
+      let finishLoading!: () => void
+      const loaded = new Promise<void>((resolve) => (finishLoading = resolve))
       const loader = vi.fn(async (signal?: AbortSignal) => {
-        // Though the signal will be aborted in 50ms, the loader won't respond to it until 200ms,
-        // which simulates the case where the loader is not responsive to signal in time
-        await timeout(200)
+        await loaded
         signal?.throwIfAborted()
         return ab
       })
@@ -207,21 +207,21 @@ describe('File', () => {
       const assertion1 = expect(file.arrayBuffer(ctrl1.signal)).rejects.toThrow('aborted 1')
       const ctrl2 = new AbortController()
       const assertion2 = expect(file.arrayBuffer(ctrl2.signal)).rejects.toThrow('aborted 2')
-      await timeout(50)
+      await timeout()
       const ctrl3 = new AbortController()
       const assertion3 = expect(file.arrayBuffer(ctrl3.signal)).rejects.toThrow('aborted 3')
 
-      await timeout(50)
+      await timeout()
       ctrl1.abort(new Error('aborted 1'))
       ctrl2.abort(new Error('aborted 2'))
       ctrl3.abort(new Error('aborted 3'))
 
       // The aborted calls should not cause following calls to be aborted
-      // await timeout(50)
       const assertion4 = expect(file.arrayBuffer()).resolves.toBe(ab)
       expect(loader).toHaveBeenCalledTimes(2)
-      await timeout(50)
+      await timeout()
       const assertion5 = expect(file.arrayBuffer()).resolves.toBe(ab)
+      finishLoading()
       await Promise.all([assertion1, assertion2, assertion3, assertion4, assertion5])
       expect(loader).toHaveBeenCalledTimes(2)
     })

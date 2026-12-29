@@ -16,6 +16,36 @@ export async function toWav(ab: ArrayBuffer): Promise<ArrayBuffer> {
   return audioBufferToWav(audioBuffer)
 }
 
+/** Peak amplitude below which audio is treated as silent, about -60 dBFS. */
+const silentPeak = 0.001
+
+/**
+ * Extract the audio of a media file, such as a video, from `startTime` to `endTime` (in seconds) as WAV.
+ * The part past the end of the audio track is filled with silence.
+ * @returns null if there is nothing to hear: no decodable audio track, or the range is silent
+ */
+export async function extractAudioClip(source: ArrayBuffer, startTime = 0, endTime?: number): Promise<Blob | null> {
+  let audioBuffer: AudioBuffer
+  try {
+    // `decodeAudioData` detaches the given buffer, so decode a copy to keep the source usable.
+    audioBuffer = await getAudioContext().decodeAudioData(source.slice(0))
+  } catch {
+    return null
+  }
+  const end = endTime ?? audioBuffer.duration
+  // An animation may have zero duration, and browsers reject empty buffers.
+  if (end <= startTime) return null
+  const clip = slice(audioBuffer, startTime, end)
+  if (!isAudible(clip)) return null
+  return new Blob([audioBufferToWav(clip)], { type: 'audio/wav' })
+}
+
+function isAudible(audioBuffer: AudioBuffer) {
+  return Array.from({ length: audioBuffer.numberOfChannels }, (_, i) => audioBuffer.getChannelData(i)).some((samples) =>
+    samples.some((sample) => Math.abs(sample) >= silentPeak)
+  )
+}
+
 function audioBufferToWav(audioBuffer: AudioBuffer): ArrayBuffer {
   const numOfChan = audioBuffer.numberOfChannels
   const length = audioBuffer.length * numOfChan * 2 + 44
@@ -114,26 +144,19 @@ function trim(audioBuffer: AudioBuffer, startRatio: number, endRatio: number): A
     return audioBuffer
   }
 
-  const startTime = audioBuffer.duration * startRatio
-  const endTime = audioBuffer.duration * endRatio
+  return slice(audioBuffer, audioBuffer.duration * startRatio, audioBuffer.duration * endRatio)
+}
 
-  const numChannels = audioBuffer.numberOfChannels
-  const sampleRate = audioBuffer.sampleRate
+/** Copy the samples between the two time points (in seconds), with silence past the end of the buffer. */
+function slice(audioBuffer: AudioBuffer, startTime: number, endTime: number): AudioBuffer {
+  const { numberOfChannels, sampleRate } = audioBuffer
   const startSample = Math.floor(startTime * sampleRate)
   const endSample = Math.floor(endTime * sampleRate)
-  const newLength = endSample - startSample
-
-  const trimmedBuffer = getAudioContext().createBuffer(numChannels, newLength, sampleRate)
-
-  for (let channel = 0; channel < numChannels; channel++) {
-    const oldChannelData = audioBuffer.getChannelData(channel)
-    const newChannelData = trimmedBuffer.getChannelData(channel)
-    for (let i = 0; i < newLength; i++) {
-      newChannelData[i] = oldChannelData[i + startSample]
-    }
+  const sliced = getAudioContext().createBuffer(numberOfChannels, endSample - startSample, sampleRate)
+  for (let channel = 0; channel < numberOfChannels; channel++) {
+    sliced.getChannelData(channel).set(audioBuffer.getChannelData(channel).subarray(startSample, endSample))
   }
-
-  return trimmedBuffer
+  return sliced
 }
 
 async function applyGain(audioBuffer: AudioBuffer, gainValue: number): Promise<AudioBuffer> {

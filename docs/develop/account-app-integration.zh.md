@@ -52,13 +52,13 @@ App 和 client 的状态沿用 `0 = active`、`1 = disabled`，客户端类型�
 | `avatar` | `text`，可空 | Account 管理的头像对象引用 |
 | `description` | `text`，可空 | 简短说明 |
 | `status` | `smallint` | `active` 或 `disabled` |
-| `client_credentials_scopes` | `text[]` | 平台批准的 app 自主访问 scopes |
+| `app_only_scopes` | `text[]` | 平台批准的 app 自主访问 scopes |
 
 `name` 使用唯一索引，匹配规则沿用现有管理名称契约。`display_name` 为非空单行文本，首尾不含空白，最多 100 个 Unicode code points，`description` 最多 200 个。名称和说明按纯文本处理。
 
 头像上传复用 Account 的图片处理与存储能力，持久化对象引用，并在 DTO 中转换为 HTTP URL。没有头像或说明时，响应中的 `avatar`、`description` 为 `null`。创建 app 不同时创建 OAuth client。
 
-`client_credentials_scopes` 使用不重复的集合，创建时未提供则写入空数组。数组元素只允许 `account:app:read` 和 `account:user:read`，由同一 app 下允许 `client_credentials` 的 confidential clients 共用。
+`app_only_scopes` 使用不重复的集合，创建时未提供则写入空数组。数组元素只允许 `account:app:read` 和 `account:user:read`，由同一 app 下允许 `client_credentials` 的 confidential clients 共用。
 
 ### OAuth client
 
@@ -196,7 +196,7 @@ Refresh 时校验原 client、用户授权和 token family，在事务中消费�
 
 ### App 自主访问
 
-App 后端使用 confidential client 的 `client_secret_basic` 认证，用户名为对外的 `clientID`，密码为 secret，并显式请求非空 scope。Account 在签发事务中校验凭证、app 和 client 状态、`client_credentials` 用途，以及请求范围是否属于该 app 当前的 `clientCredentialsScopes`。
+App 后端使用 confidential client 的 `client_secret_basic` 认证，用户名为对外的 `clientID`，密码为 secret，并显式请求非空 scope。Account 在签发事务中校验凭证、app 和 client 状态、`client_credentials` 用途，以及请求范围是否属于该 app 当前的 `appOnlyScopes`。
 
 ```mermaid
 sequenceDiagram
@@ -244,7 +244,7 @@ Account 根据令牌哈希从主库读取令牌，并连接其所属 app 和 cli
 | 主体 | 进一步校验 | 可访问的 Account 接口 |
 | - | - | - |
 | 用户 | 有效的用户授权与用户授权用途，令牌和授权均包含请求所需 scope | 本人资料读取和允许的资料更新 |
-| App | `client_credentials` 用途，以及令牌与所属 app 当前的 `clientCredentialsScopes` 均包含请求所需 scope | App 目录与按用户 ID 查询资料 |
+| App | `client_credentials` 用途，以及令牌与所属 app 当前的 `appOnlyScopes` 均包含请求所需 scope | App 目录与按用户 ID 查询资料 |
 
 本人资料读取和按用户 ID 查询都使用 `account:user:read`。前者从用户主体确定目标用户，后者只接受 app 主体并读取路径中的目标用户。鉴权先于资料查询执行。
 
@@ -306,8 +306,8 @@ App 自主访问权限更新取得 app 更新锁后，读取当前批准集合�
 | - | - |
 | 停用 app | 作废其 clients 的未完成授权流程，撤销全部用户令牌和 app 自主访问令牌 |
 | 停用 client | 作废该 client 的未完成授权流程并撤销其令牌，保留 app 的用户授权及其他 clients 的令牌 |
-| 收紧或清空 app 的 `clientCredentialsScopes` | 撤销该 app 下所有 clients 中包含已移除 scope 的 app 自主访问令牌，保留用户令牌 |
-| 扩展 app 的 `clientCredentialsScopes` | 保留既有令牌范围，新权限通过重新申请令牌取得 |
+| 收紧或清空 app 的 `appOnlyScopes` | 撤销该 app 下所有 clients 中包含已移除 scope 的 app 自主访问令牌，保留用户令牌 |
+| 扩展 app 的 `appOnlyScopes` | 保留既有令牌范围，新权限通过重新申请令牌取得 |
 | 撤销 client secret | 撤销该 secret，既有令牌按自身状态校验 |
 | 撤销 `app_grant` | 写入授权的 `revoked_at`，作废其未兑换授权码和全部用户令牌 |
 
@@ -323,8 +323,8 @@ Account 管理接口要求当前操作者具有 `accountAdmin`，并沿用管理
 
 | 操作 | 请求或结果 |
 | - | - |
-| `POST /admin/account/apps` | 必填 `name`，可提供 `displayName`、`description`、`clientCredentialsScopes`，返回 `201` 和 `AdminAccountApp` |
-| `PATCH /admin/account/apps/{appID}` | 更新 `displayName`、`description`、`status` 或 `clientCredentialsScopes`，返回 `AdminAccountApp` |
+| `POST /admin/account/apps` | 必填 `name`，可提供 `displayName`、`description`、`appOnlyScopes`，返回 `201` 和 `AdminAccountApp` |
+| `PATCH /admin/account/apps/{appID}` | 更新 `displayName`、`description`、`status` 或 `appOnlyScopes`，返回 `AdminAccountApp` |
 | `PUT /admin/account/apps/{appID}/avatar` | 上传头像，成功返回 `204` |
 | `GET /admin/account/apps/{appID}/oauth-clients` | 返回该 app 的 OAuth clients 列表 |
 | `POST /admin/account/apps/{appID}/oauth-clients` | 创建 client，返回 `201` 和 `AccountOAuthClient` |
@@ -333,7 +333,7 @@ Account 管理接口要求当前操作者具有 `accountAdmin`，并沿用管理
 
 `AccountApp` 返回 `id`、`createdAt`、`updatedAt`、`name`、`displayName`、`avatar`、`description` 和 `status`。用户授权中的嵌套 `app` 同样使用该结构。
 
-App 管理接口返回 `AdminAccountApp`，包含 `AccountApp` 的登记字段和 `clientCredentialsScopes`。普通目录和用户授权中的嵌套 app 不返回自主访问权限配置。
+App 管理接口返回 `AdminAccountApp`，包含 `AccountApp` 的登记字段和 `appOnlyScopes`。普通目录和用户授权中的嵌套 app 不返回自主访问权限配置。
 
 `AccountOAuthClient` 返回 `id`、`createdAt`、`updatedAt`、`appID`、`clientID`、`name`、`clientType`、`status`、`grantTypes`、`redirectURIs` 和 `redirectURIPatterns`。其中 `id` 和管理参数 `oauthClientID` 使用数值主键的十进制字符串，`clientID` 使用对外标识。Secret 不包含在 client 响应中。
 
@@ -374,7 +374,7 @@ Content-Type: application/json
 }
 ```
 
-PATCH 只更新出现的字段。App 更新中的 `description: null` 清除说明，`clientCredentialsScopes: []` 撤销该 app 的自主访问权限。不可空字段不接受 `null`。空请求、未知字段、只读字段和不符合接入用途的配置返回 `400`。
+PATCH 只更新出现的字段。App 更新中的 `description: null` 清除说明，`appOnlyScopes: []` 撤销该 app 的自主访问权限。不可空字段不接受 `null`。空请求、未知字段、只读字段和不符合接入用途的配置返回 `400`。
 
 App 头像使用与用户头像相同的 `multipart/form-data` 文件字段 `file`、图片格式和大小限制。上传完成后，登记更新与管理审计在数据库事务中提交，前端重新查询 app 资料。外部存储上传不占用数据库事务。
 
@@ -455,7 +455,7 @@ HTTP 入口建立请求 trace，访问审计与现有日志使用同一个 trace
 
 ## 前端与接入配置
 
-管理台的 app 列表与详情展示登记资料和状态，在 app 的创建与编辑表单管理 `clientCredentialsScopes`。创建 app 时，未填写展示名称则省略 `displayName`。批准或撤销自主访问 scopes 时收集用途说明，通过 `reason` 提交。
+管理台的 app 列表与详情展示登记资料和状态，在 app 的创建与编辑表单管理 `appOnlyScopes`。创建 app 时，未填写展示名称则省略 `displayName`。批准或撤销自主访问 scopes 时收集用途说明，通过 `reason` 提交。
 
 OAuth clients 位于 app 详情下，展示可复制的 `clientID`，并分别管理回调、状态和 secret。创建 client 的表单按接入用途校验配置。
 
@@ -471,7 +471,7 @@ App 层的三个 secret 管理操作迁至 `oauth-clients/{oauthClientID}/secret
 
 ### 迁移映射
 
-已有 app 的 `id`、`name`、`displayName`、状态和用户授权保持稳定，`clientCredentialsScopes` 初始化为空集合。每个已有 app 迁入一个 OAuth client，其数值主键 `id` 使用原 app ID，对外的 `client_id` 保存原 app ID 的十进制字符串，名称为 `default`，初始状态为 `active`，客户端类型和回调配置来自该 app。该 client 的 `grantTypes` 为 `authorization_code` 和 `refresh_token`。停用 app 的状态继续由 app 本身限制。
+已有 app 的 `id`、`name`、`displayName`、状态和用户授权保持稳定，`appOnlyScopes` 初始化为空集合。每个已有 app 迁入一个 OAuth client，其数值主键 `id` 使用原 app ID，对外的 `client_id` 保存原 app ID 的十进制字符串，名称为 `default`，初始状态为 `active`，客户端类型和回调配置来自该 app。该 client 的 `grantTypes` 为 `authorization_code` 和 `refresh_token`。停用 app 的状态继续由 app 本身限制。
 
 OAuth client 的数值主键使用独立的 sequence。回填完成后，将该 sequence 推进到当前最大主键之后。
 

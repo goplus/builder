@@ -189,7 +189,7 @@ const handleRemove = useMessageHandle(
     try {
       await m.withLoading(
         deleteCourseWithLessons(course.id, deleteCourse),
-        i18n.t({ en: 'Deleting course', zh: '删除课程中' })
+        i18n.t({ en: 'Deleting course', zh: '正在删除课程' })
       )
     } catch (error) {
       invalidateLessons()

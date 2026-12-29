@@ -4,6 +4,7 @@ import {
   setupPageTests,
   mountPages,
   makeFeedback,
+  makeProject,
   signIn,
   askCopilot,
   findCopilotButton
@@ -12,6 +13,8 @@ import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as copilotApis from '@/apis/copilot'
 import { feedbackDescriptionMaxLength, feedbackTitleMaxLength } from '@/apis/feedback'
 import * as feedbackApis from '@/apis/feedback'
+import { getProject } from '@/apis/project'
+import { toText } from '@/models/common/file'
 import { saveProjectSnapshot } from '@/components/feedback/project-snapshot'
 
 vi.mock('@/components/feedback/project-snapshot', { spy: true })
@@ -64,6 +67,52 @@ describe('feedback', () => {
         page: { path: '/explore', language: 'en' }
       }
     })
+  })
+
+  it('keeps the original project when navigating before submitting Copilot feedback', async () => {
+    await signIn()
+    mockCreateFeedback()
+    vi.mocked(getProject).mockImplementation(async (owner, name) => ({
+      ...makeProject(name),
+      owner,
+      files: { 'main.spx': 'data:text/plain,' + encodeURIComponent(`println "${name}"`) }
+    }))
+    vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
+    vi.mocked(copilotApis.generateCopilotMessage).mockImplementation(async function* () {
+      yield {
+        type: 'text_delta',
+        data: {
+          text: 'Please <feedback-link title="Saving fails" description="Save failed.">send feedback</feedback-link>.'
+        }
+      }
+      yield { type: 'done', data: { finishReason: 'stop' } }
+    })
+    const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
+    const waitForProject = (name: string) =>
+      vi.waitFor(() => expect(wrapper.get('[aria-label="Project display name trigger"]').text()).toBe(name), {
+        timeout: 4000
+      })
+    await waitForProject('A')
+    await askCopilot(wrapper, 'Send feedback')
+    await vi.waitFor(() => expect(findCopilotButton(wrapper, 'send feedback')).toBeDefined())
+    await findCopilotButton(wrapper, 'send feedback')!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Feedback modal"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Feedback title input"] input').setValue('A issue')
+    await router.push('/editor/alice/B/stage/code')
+    await waitForProject('B')
+    expect(saveProjectSnapshot).not.toHaveBeenCalled()
+    await wrapper.get('[aria-label="Feedback modal"] form').trigger('submit')
+    await vi.waitFor(() => expect(feedbackApis.createFeedback).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(feedbackApis.createFeedback).mock.calls[0][0]).toMatchObject({
+      title: 'A issue',
+      context: {
+        source: 'copilotReply',
+        page: { path: '/editor/alice/A/stage/code' },
+        project: { identifier: 'alice/A' },
+        projectSnapshotUrl: 'kodo://test/files/project-snapshot.json'
+      }
+    })
+    expect(await toText(vi.mocked(saveProjectSnapshot).mock.calls[0][0]['main.spx']!)).toContain('println "A"')
   })
 
   it('sends feedback drafted by Copilot from the button in its reply', async () => {
@@ -198,9 +247,10 @@ describe('feedback', () => {
   it('sends feedback without context when sharing is turned off', async () => {
     await signIn()
     mockCreateFeedback()
-    const { wrapper } = await mountPages('/explore')
-
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Stage overview"]').exists()).toBe(true), { timeout: 4000 })
     const params = await sendFeedback(wrapper, { shareContext: false })
+    expect(saveProjectSnapshot).not.toHaveBeenCalled()
 
     expect(params.context).toBeUndefined()
   })

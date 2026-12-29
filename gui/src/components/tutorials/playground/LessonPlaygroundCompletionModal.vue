@@ -73,7 +73,7 @@ const emit = defineEmits<{
             class="w-full!"
             @click="emit('resolved', 'retry')"
           >
-            {{ $t({ en: 'Try again', zh: '再试一次' }) }}
+            {{ $t({ en: 'Restart lesson', zh: '重新开始' }) }}
           </UIButton>
           <UIButton
             v-radar="{ name: 'lesson-exit', desc: exitLabel.en }"

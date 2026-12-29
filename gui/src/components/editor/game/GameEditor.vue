@@ -1,36 +1,35 @@
 <script setup lang="ts">
-import { useTemplateRef } from 'vue'
-import { useI18n } from '@/utils/i18n'
-import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
-import EditorContextProvider from './EditorContextProvider.vue'
+import { useTemplateRef, watch } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
+import { followQuery } from '@/utils/query'
+import { usePublishProject } from '@/components/project/game'
+import { useGameEditorState } from './GameEditorStateProvider.vue'
+import { CodeEditorProvider } from './spx-code-editor'
 import GameEditorView from './GameEditorView.vue'
-import type { EditorState } from './editor-state'
-import { CodeEditorProvider, loadMonaco } from './spx-code-editor'
 
-defineProps<{ state: EditorState | null }>()
-const i18n = useI18n()
-const monacoQuery = useQueryV2({
-  queryFn: ({ reporter, signal }) => {
-    reporter.startAutoReport(1000, { signal })
-    return loadMonaco(i18n.lang.value)
+const state = useGameEditorState()
+const publishProject = usePublishProject()
+const handlePublishProject = useMessageHandle(() => publishProject(state.project, state.editing), {
+  en: 'Failed to publish project',
+  zh: '发布项目失败'
+}).fn
+
+watch(
+  () => state.publishRequested,
+  (requested) => {
+    if (!requested) return
+    state.clearPublishRequest()
+    handlePublishProject()
   },
-  failureSummaryMessage: { en: 'Failed to load code editor', zh: '加载代码编辑器失败' }
-})
+  { immediate: true }
+)
+
 const codeEditorProviderRef = useTemplateRef<InstanceType<typeof CodeEditorProvider>>('codeEditorProvider')
-const codeEditorQuery = followQuery(() => codeEditorProviderRef.value?.initQuery)
-const initQuery = useQueryV2({
-  queryFn: async (ctx) => {
-    const [, editor] = await Promise.all([composeQuery(ctx, monacoQuery), composeQuery(ctx, codeEditorQuery)])
-    return editor
-  }
-})
-defineExpose({ initQuery })
+defineExpose({ initQuery: followQuery(() => codeEditorProviderRef.value?.initQuery) })
 </script>
 
 <template>
-  <EditorContextProvider v-if="state != null && monacoQuery.data.value != null" :project="state.project" :state="state">
-    <CodeEditorProvider ref="codeEditorProvider" :monaco="monacoQuery.data.value">
-      <GameEditorView />
-    </CodeEditorProvider>
-  </EditorContextProvider>
+  <CodeEditorProvider ref="codeEditorProvider">
+    <GameEditorView />
+  </CodeEditorProvider>
 </template>

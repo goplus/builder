@@ -1,5 +1,5 @@
 import saveAs from 'file-saver'
-import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { onTestFinished, beforeAll, describe, expect, it, vi } from 'vitest'
 // Register page-test mocks before loading modules that use them.
 import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import * as fileUtils from '@/utils/file'
@@ -19,17 +19,20 @@ import { xbpHelpers } from '@/models/common/xbp'
 import * as cloud from '@/models/common/cloud'
 import { localHelpers } from '@/models/common/local'
 import * as courseStore from '@/stores/course'
+import { UIDetailedLoading, UIError } from '@/components/ui'
+import LessonEditorStateProvider from '@/components/editor/common/lesson/LessonEditorStateProvider.vue'
 import LessonProjectEditorNavbar from '@/components/editor/common/lesson/LessonProjectEditorNavbar.vue'
 import { EditingMode } from '@/components/editor/common/editing'
-import { UIDetailedLoading, UIError } from '@/components/ui'
 import EditorHistoryButtons from '@/components/editor/common/navbar/EditorHistoryButtons.vue'
-import EditorContextProvider from '@/components/editor/game/EditorContextProvider.vue'
+import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import { XGoLSPClient } from '@/components/xgo-code-editor'
 
 vi.mock('file-saver', () => ({ default: vi.fn() }))
 
 describe('editor project selection', () => {
   setupPageTests()
+
+  const autoSaveDelay = 1500
   const overlayNavbar = '[inert] + * > nav'
 
   beforeAll(async () => {
@@ -68,13 +71,16 @@ describe('editor project selection', () => {
     await vi.waitFor(() =>
       expect(router.currentRoute.value.params).toMatchObject({ ownerNameInput: owner, projectNameInput: 'sample' })
     )
-    await vi.waitFor(() => expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe(code), {
-      timeout: 6000
-    })
-    const { project, state } = wrapper.getComponent(EditorContextProvider).props()
+    await vi.waitFor(
+      () => expect(wrapper.getComponent(GameEditorStateProvider).props('state').project.stage.code).toBe(code),
+      {
+        timeout: 6000
+      }
+    )
+    const { project, editing } = wrapper.getComponent(GameEditorStateProvider).props('state')
     expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
     expect(project.revision).toBe(sample.revision)
-    expect(state.editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
+    expect(editing.mode).toBe(owner === 'alice' ? EditingMode.AutoSave : EditingMode.EffectFree)
   })
 
   it('disposes a dirty release session before the project owner can autosave in the same tab', async () => {
@@ -108,7 +114,7 @@ describe('editor project selection', () => {
       }
     })
     const { wrapper } = await mountPages('/editor/alice/sample/stage/code')
-    const getState = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getState = () => wrapper.getComponent(GameEditorStateProvider).props('state')
     await vi.waitFor(() => expect(getState().project.stage.code).toBe('released game'), { timeout: 6000 })
     const visitor = getState()
     expect(visitor.editing.mode).toBe(EditingMode.EffectFree)
@@ -148,7 +154,7 @@ describe('editor project selection', () => {
     let finishNavigation!: () => void
     const navigation = new Promise<void>((resolve) => (finishNavigation = resolve))
     const removeGuard = router.beforeEach(() => navigation)
-    const getState = () => wrapper.getComponent(EditorContextProvider).props('state')
+    const getState = () => wrapper.getComponent(GameEditorStateProvider).props('state')
 
     let initialState: ReturnType<typeof getState>
     try {
@@ -176,20 +182,7 @@ describe('editor project selection', () => {
     await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load project'))
     await wrapper.getComponent(UIError).get('button').trigger('click')
     await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
-    expect(wrapper.getComponent(EditorContextProvider).props('project').name).toBe('game')
-  })
-
-  it('shows Game code editor errors in the startup overlay and retries without reloading the project', async () => {
-    await signIn()
-    const monaco = await import('@/components/xgo-code-editor/monaco')
-    const load = vi.spyOn(monaco, 'loadMonaco').mockRejectedValueOnce(new Error('Monaco unavailable'))
-    const { wrapper } = await mountPages('/editor/alice/game')
-    await vi.waitFor(() => expect(wrapper.getComponent(UIError).text()).toContain('Failed to load code editor'))
-    expect(wrapper.get(overlayNavbar).isVisible()).toBe(true)
-    await wrapper.getComponent(UIError).get('button').trigger('click')
-    await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
-    expect(load).toHaveBeenCalledTimes(2)
-    expect(getProject).toHaveBeenCalledOnce()
+    expect(wrapper.getComponent(GameEditorStateProvider).props('state').project.name).toBe('game')
   })
 
   it('retries a code editor construction failure with a fresh instance', async () => {
@@ -252,7 +245,7 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.find(overlayNavbar).exists()).toBe(false))
       expect(wrapper.getComponent(LessonProjectEditorNavbar).text()).toContain('First steps')
 
-      const { editing, course } = wrapper.getComponent(LessonProjectEditorNavbar).props()
+      const { editing, course } = wrapper.getComponent(LessonEditorStateProvider).props('state')
       const nextCourse = { ...course!, id: 'another-course' }
       let finishCourse!: (value: typeof nextCourse) => void
       vi.mocked(getCourse).mockImplementationOnce(() => new Promise((resolve) => (finishCourse = resolve)))
@@ -260,9 +253,9 @@ describe('editor project selection', () => {
       await vi.waitFor(() => expect(wrapper.get(overlayNavbar).isVisible()).toBe(true))
       finishCourse(nextCourse)
       await vi.waitFor(() =>
-        expect(wrapper.getComponent(LessonProjectEditorNavbar).props('course')?.id).toBe(nextCourse.id)
+        expect(wrapper.getComponent(LessonEditorStateProvider).props('state').course?.id).toBe(nextCourse.id)
       )
-      expect(wrapper.getComponent(LessonProjectEditorNavbar).props('editing')).toBe(editing)
+      expect(wrapper.getComponent(LessonEditorStateProvider).props('state').editing).toBe(editing)
       expect(wrapper.find(overlayNavbar).exists()).toBe(false)
     }
   )
@@ -291,6 +284,10 @@ describe('editor project selection', () => {
       revision: lesson.revision + 1
     }))
 
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     const { wrapper } = await mountPages('/editor/alice/lesson')
     await vi.waitFor(() =>
       expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Prompt input"] textarea').element.value).toBe(
@@ -298,6 +295,7 @@ describe('editor project selection', () => {
       )
     )
     expect(localHelpers.load).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT', expect.any(AbortSignal))
+    await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalledOnce(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2].files?.['prompt.md']).toContain('Restored')
   })
@@ -332,7 +330,7 @@ describe('editor project selection', () => {
     const { wrapper, router } = await mountPages('/editor/bob/lesson')
     const promptSelector = '[aria-label="Prompt input"] textarea'
     await vi.waitFor(() => expect(wrapper.get<HTMLTextAreaElement>(promptSelector).element.value).toBe('Released'))
-    const { project, editing } = wrapper.getComponent(LessonProjectEditorNavbar).props()
+    const { project, editing } = wrapper.getComponent(LessonEditorStateProvider).props('state')
     expect(project.revision).toBe(lesson.revision)
     expect(editing.mode).toBe(EditingMode.EffectFree)
     expect(localHelpers.clear).toHaveBeenCalledWith('XBUILDER_CACHED_PROJECT')
@@ -607,7 +605,7 @@ describe('editor project selection', () => {
     await projectMenu.trigger('click')
     expect(getCourse).not.toHaveBeenCalled()
     await wrapper.get(publish).trigger('click')
-    await vi.waitFor(() => expect(wrapper.get(modal).text()).toContain('make this private lesson public'))
+    await vi.waitFor(() => expect(wrapper.get(modal).text()).toContain('make this lesson public'))
     const dialog = wrapper.get(modal)
     const description = dialog.get<HTMLTextAreaElement>('[aria-label="Release description input"] textarea')
     expect(description.element.value).toBe('🎉 First release!')
@@ -747,8 +745,14 @@ describe('editor project selection', () => {
       wrapper.findAll('[aria-label="Confirm button"]').find((button) => button.text() === 'Replace draft')
     await vi.waitFor(() => expect(replace()).toBeDefined())
     expect(selectFile).toHaveBeenCalledWith({ accept: ['xbp', 'gbp'] })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
     await replace()!.trigger('click')
-
+    const editor = wrapper.getComponent(GameEditorStateProvider)
+    await vi.waitFor(() => expect(editor.props('state').editing.saving).not.toBeNull())
+    await vi.advanceTimersByTimeAsync(autoSaveDelay)
     await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 4000 })
     expect(vi.mocked(updateProject).mock.lastCall?.[2]).toMatchObject({
       displayName: 'Original game',
@@ -757,7 +761,7 @@ describe('editor project selection', () => {
       extraSettings: {},
       expectedRevision: project.revision
     })
-    expect(wrapper.getComponent(EditorContextProvider).props('project').stage.code).toBe('Imported')
+    expect(wrapper.getComponent(GameEditorStateProvider).props('state').project.stage.code).toBe('Imported')
   })
 
   it.each([ProjectType.GuidedLesson, ProjectType.PlaygroundLesson] as const)(
@@ -824,9 +828,14 @@ describe('editor project selection', () => {
       const replace = () =>
         wrapper.findAll('[aria-label="Confirm button"]').find((button) => button.text() === 'Replace draft')
       await vi.waitFor(() => expect(replace()).toBeDefined())
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => {
+        vi.useRealTimers()
+      })
       await replace()!.trigger('click')
       await vi.waitFor(() => expect(wrapper.get('nav').text()).toContain('Flight school'))
       expect(router.currentRoute.value.fullPath).toBe('/editor/alice/lesson')
+      await vi.advanceTimersByTimeAsync(autoSaveDelay)
       await vi.waitFor(() => expect(updateProject).toHaveBeenCalled(), { timeout: 3000 })
       expect(updateProject).toHaveBeenLastCalledWith(
         'alice',

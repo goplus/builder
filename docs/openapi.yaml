@@ -87,6 +87,7 @@ paths:
                   - data
                 properties:
                   data:
+                    description: Identity providers in registration order. Clients should display them in this order.
                     type: array
                     items:
                       $ref: "#/components/schemas/AccountIdentityProvider"
@@ -6312,9 +6313,9 @@ paths:
                   $ref: "#/components/schemas/AccountApp/properties/displayName"
                 description:
                   $ref: "#/components/schemas/AccountApp/properties/description"
-                clientCredentialsScopes:
+                appOnlyScopes:
                   description: Defaults to an empty array if not provided.
-                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/clientCredentialsScopes"
+                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/appOnlyScopes"
                 reason:
                   description: Reason for the change, recorded in the audit log.
                   type: string
@@ -6380,9 +6381,8 @@ paths:
         Disabling an app revokes its outstanding authorization flows and all tokens. Re-enabling the app does not
         reactivate those flows or tokens.
 
-        Removing scopes revokes affected app-only tokens across all clients of the app. Clearing
-        `clientCredentialsScopes` removes app-only access. Restoring scopes does not reactivate revoked tokens.
-        User grants and user tokens are unaffected by app-only permission changes.
+        Removing a scope revokes all app-only tokens for this app that include it. Restoring the scope does not
+        reactivate revoked tokens. Changes to app-only scopes do not affect user grants or user tokens.
 
         Requires the `accountAdmin` role.
       parameters:
@@ -6407,7 +6407,7 @@ paths:
                 - required:
                     - status
                 - required:
-                    - clientCredentialsScopes
+                    - appOnlyScopes
               properties:
                 displayName:
                   $ref: "#/components/schemas/AccountApp/properties/displayName"
@@ -6416,8 +6416,9 @@ paths:
                   $ref: "#/components/schemas/AccountApp/properties/description"
                 status:
                   $ref: "#/components/schemas/AccountApp/properties/status"
-                clientCredentialsScopes:
-                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/clientCredentialsScopes"
+                appOnlyScopes:
+                  description: Replaces the approved scopes. Omit to keep them or set to `[]` to remove app-only access.
+                  $ref: "#/components/schemas/AdminAccountApp/allOf/1/properties/appOnlyScopes"
                 reason:
                   description: Reason for the change, recorded in the audit log.
                   type: string
@@ -8157,10 +8158,10 @@ components:
           enum:
             - wechat
             - qq
-            - github
             - apple
             - google
             - x
+            - github
           examples:
             - github
         displayName:
@@ -8359,10 +8360,10 @@ components:
         - $ref: "#/components/schemas/AccountApp"
         - type: object
           required:
-            - clientCredentialsScopes
+            - appOnlyScopes
           properties:
-            clientCredentialsScopes:
-              description: Approved scopes for app-only access.
+            appOnlyScopes:
+              description: Approved scopes shared by all OAuth clients of this app that use `client_credentials`.
               type: array
               uniqueItems: true
               items:
@@ -11013,7 +11014,7 @@ components:
             - After I renamed the sprite, pressing the arrow keys no longer moves it.
         context:
           description: |
-            Diagnostic information the user chose to share, captured when the feedback was submitted.
+            Diagnostic information the user chose to share.
 
             Its structure is defined by the client. Omitted if the user did not share it.
           type: object

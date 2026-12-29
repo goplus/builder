@@ -2,19 +2,19 @@ import type { ZodObject, ZodTypeAny } from 'zod'
 import { zodToJsonSchema, type JsonSchema7Type } from 'zod-to-json-schema'
 import { debounce, throttle, uniq } from 'lodash'
 import { shallowRef, ref, shallowReactive, type Component, watch } from 'vue'
+import dayjs from 'dayjs'
 import { localStorageRef } from '@/utils/utils'
 import type { LocaleMessage } from '@/utils/i18n'
 import { mergeSignals, type Disposer } from '@/utils/disposable'
 import Emitter from '@/utils/emitter'
 import { ActionException, Cancelled, capture } from '@/utils/exception'
 import * as apis from '@/apis/copilot'
+import { ApiException } from '@/apis/common/exception'
 import { wrapSkillContent } from './skills/content'
 import { createLoadSkillResourceTool, createLoadSkillTool } from './skills/tools'
 import type { SkillManifestItem, SkillRegistry } from './skills/types'
 import { accumulateToolCallDelta, finalizeToolCalls, type ToolCallDraft } from './tool-call'
 import { ToolExecutor, type ToolExecution } from './tool-executor'
-import dayjs from 'dayjs'
-import { ApiException } from '@/apis/common/exception'
 
 /** Message with text content. */
 export type TextMessage = {
@@ -588,7 +588,7 @@ const defaultTopic: Topic = {
 export class Copilot extends Emitter<{ roundComplete: CopilotRound }> {
   private contextProviders: ICopilotContextProvider[] = shallowReactive([])
   private quickInputProviders: IQuickInputProvider[] = shallowReactive([])
-  private customElementMap = new Map<string, CustomElementDefinition>()
+  private customElementMap = shallowReactive(new Map<string, CustomElementDefinition>())
   private toolMap = new Map<string, ToolDefinition>()
   markdownElements = shallowReactive<MarkdownElementDefinitions>({})
   getTools(): ToolDefinition[] {

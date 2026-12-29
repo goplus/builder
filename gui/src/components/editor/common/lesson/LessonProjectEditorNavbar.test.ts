@@ -427,7 +427,7 @@ describe('lesson draft persistence', () => {
         releaseCount: 0
       } as ProjectData)
       vi.mocked(createProjectRelease).mockRejectedValueOnce(new Error('service unavailable'))
-      await expect(publishLesson(project, editing, 'New instructions')).rejects.toThrow('the lesson is now public')
+      await expect(publishLesson(project, editing, 'New instructions')).rejects.toThrow('the lesson is public')
       expect(project.metadata.visibility).toBe(Visibility.Public)
       expect(project.metadata.revision).toBe(8)
       expect(project.metadata.releaseCount).toBe(0)

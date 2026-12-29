@@ -41,12 +41,12 @@ function cancel() {
         {{
           project.metadata.visibility === Visibility.Private
             ? $t({
-                en: 'Publishing will make this private lesson public. Learners will see the version you publish.',
-                zh: '发布后，这节私有课将公开。学习者将看到本次发布的版本。'
+                en: 'Publishing will make this lesson public. Learners will see the version you publish.',
+                zh: '发布后，这节课将公开。学员将看到本次发布的版本。'
               })
             : $t({
                 en: 'Learners will see this version of the lesson. Later edits will stay in your draft until you publish again.',
-                zh: '学习者将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
+                zh: '学员将看到本次发布的版本。后续修改将保存到草稿，直到你再次发布。'
               })
         }}
       </p>
