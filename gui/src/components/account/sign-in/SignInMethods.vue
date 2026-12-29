@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountStatusTag from '../AccountStatusTag.vue'
 import { computed } from 'vue'
 import AccountButton from '@/components/account/AccountButton.vue'
 import type { IdentityProvider } from '@/apis/account'
@@ -24,7 +25,7 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
 </script>
 
 <template>
-  <h1 v-if="secondary" class="m-0 -mb-0.5 text-center text-2xl tablet:-mb-1.5">
+  <h1 v-if="secondary" class="m-0 text-center text-2xl">
     {{ $t({ zh: '其他登录方式', en: 'Other sign-in options' }) }}
   </h1>
   <MethodOptions
@@ -43,22 +44,23 @@ const options = computed(() => signInProviders(props.providers, props.domestic))
         :disabled="disabled"
         @click="$emit('provider', provider)"
       >
-        <span
-          v-if="provider.name === lastMethod"
-          class="shrink-0 rounded-sm bg-primary-100 px-1.5 text-sm text-primary-700"
-          >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
-        >
+        <AccountStatusTag v-if="provider.name === lastMethod">{{
+          $t({ zh: '上次使用', en: 'Last used' })
+        }}</AccountStatusTag>
       </SignInProvider>
     </template>
     <template v-if="!hidePassword" #password>
       <AccountButton :primary="options.length === 0" :disabled="disabled" @click="$emit('password')">
-        <img :src="user" alt="" class="size-6 shrink-0" :class="{ 'brightness-0 invert': options.length === 0 }" />
-        <span>{{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}</span>
         <span
-          v-if="lastMethod === 'password'"
-          class="shrink-0 rounded-sm bg-primary-100 px-1.5 text-sm text-primary-700"
-          >{{ $t({ zh: '上次使用', en: 'Last used' }) }}</span
-        >
+          :class="options.length === 0 ? 'text-grey-100' : 'text-text'"
+          aria-hidden="true"
+          class="size-6 shrink-0 bg-current mask-contain mask-center mask-no-repeat"
+          :style="{ maskImage: `url(&quot;${user}&quot;)` }"
+        />
+        <span>{{ $t({ zh: '使用密码登录', en: 'Sign in with a password' }) }}</span>
+        <AccountStatusTag v-if="lastMethod === 'password'">{{
+          $t({ zh: '上次使用', en: 'Last used' })
+        }}</AccountStatusTag>
       </AccountButton>
     </template>
   </MethodOptions>

@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { UIIcon } from '@/components/ui'
+import AccountAlert from '@/components/account/AccountAlert.vue'
+import AccountNavButton from '@/components/account/sign-in/AccountNavButton.vue'
+import userIcon from '@/components/account/sign-in/password-section/user.svg'
+import AccountButtonGroup from '@/components/account/AccountButtonGroup.vue'
 import { spacingTextZh } from '@/utils/utils'
+import AccountVerificationAccounts from './AccountVerificationAccounts.vue'
+import AccountChoiceButton from './AccountChoiceButton.vue'
 import AccountButton from '@/components/account/AccountButton.vue'
 import AccountProfile from '@/components/account/AccountProfile.vue'
-import AccountMethodIdentity from '@/components/account/AccountMethodIdentity.vue'
 import type { AccountMethod } from '@/components/account/account-method'
-import AccountSection from '@/components/account/AccountSection.vue'
+import AccountMethodIdentity from '@/components/account/AccountMethodIdentity.vue'
 import AccountSummary from '@/components/account/AccountSummary.vue'
 
 type Account = { id: string; username: string; displayName: string; avatar: string }
@@ -21,7 +28,6 @@ const props = defineProps<{
   target?: Account
   pending: AccountMethod
   provider: string
-  providerIcon?: string
   profileState: string
 }>()
 const emit = defineEmits<{
@@ -34,8 +40,12 @@ const emit = defineEmits<{
   skipLink: []
   cancel: []
   switchAccount: []
+  changeMethod: []
 }>()
 const t = (zh: string, en: string) => (props.en ? en : zh)
+const bindingAccount = computed(() =>
+  props.page === 'targetChoice' ? props.account : props.page === 'link' ? props.target : undefined
+)
 const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['$props']['initialProfile']>> = {
   'H05-09': { expired: true },
   'H05-10': { username: 'a!' },
@@ -50,26 +60,42 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
 </script>
 <template>
   <template v-if="page === 'choose' || page === 'create'">
-    <AccountSection v-if="page === 'choose'" :title="t('未绑定的第三方账号', 'Unlinked third-party account')">
-      <AccountMethodIdentity :method="pending" :en="en" pending />
-    </AccountSection>
-    <div v-if="page === 'choose'" class="flex flex-col gap-3">
-      <AccountButton primary @click="emit('register')">
-        {{ t('创建新账号', 'Create a new account') }}
-      </AccountButton>
-      <AccountButton @click="emit('chooseTarget')">
-        {{ t('绑定到已有账号', 'Link to an existing account') }}
-      </AccountButton>
-      <AccountButton @click="emit('cancel')">{{ t('取消登录', 'Cancel sign-in') }}</AccountButton>
-    </div>
-    <p v-else-if="signedIn" class="text-center text-balance">
+    <AccountMethodIdentity v-if="page === 'choose'" :method="pending" :en="en" summary pending />
+    <AccountButtonGroup v-if="page === 'choose'">
+      <AccountChoiceButton @click="emit('register')">
+        <template #icon><UIIcon type="plus" class="size-6 text-text" aria-hidden="true" /></template>
+        {{ t('第一次使用，创建账号', 'I’m new. Create an account') }}
+        <template #detail>
+          {{
+            appName === 'XBuilder'
+              ? t('开始创作你的第一个游戏', 'Start making your first game')
+              : t('开始创作你的第一个作品', 'Start your first project')
+          }}
+        </template>
+      </AccountChoiceButton>
+      <AccountChoiceButton @click="emit('chooseTarget')">
+        <template #icon
+          ><span
+            aria-hidden="true"
+            class="size-6 text-text bg-current mask-contain mask-center mask-no-repeat"
+            :style="{ maskImage: `url(&quot;${userIcon}&quot;)` }"
+        /></template>
+        {{ t('以前用过，使用已有账号', 'Use my existing account') }}
+        <template #detail>{{ t('继续创作以前的作品', 'Keep working on my projects') }}</template>
+      </AccountChoiceButton>
+      <AccountButton @click="emit('changeMethod')">{{
+        t('改用其他登录方式', 'Use another sign-in method')
+      }}</AccountButton>
+      <AccountNavButton hide-arrow @click="emit('cancel')">{{ t('取消登录', 'Cancel sign-in') }}</AccountNavButton>
+    </AccountButtonGroup>
+    <AccountAlert v-else-if="signedIn" type="info">
       {{
         t(
           '创建后将退出 @' + account.username + '，再确认是否登录新账号。',
           'You’ll sign out of @' + account.username + ' and choose whether to sign in to the new account.'
         )
       }}
-    </p>
+    </AccountAlert>
     <KeepAlive>
       <AccountProfile
         v-if="page === 'create'"
@@ -89,74 +115,27 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
         @create="(...args) => emit('create', ...args)"
       />
     </KeepAlive>
-    <AccountButton v-if="page === 'create'" class="-mt-3" @click="emit('cancel')">
-      {{ t('取消登录', 'Cancel sign-in') }}
-    </AccountButton>
   </template>
-  <template v-else-if="page === 'targetChoice'">
-    <AccountSection :title="t('当前 XBuilder 账号', 'Current XBuilder Account')">
-      <AccountSummary
-        :name="account.displayName"
-        :username="account.username"
-        :user-id="account.id"
-        :avatar-url="account.avatar"
-      />
-    </AccountSection>
-    <AccountSection :title="t('待绑定的第三方账号', 'Third-party account to link')">
-      <AccountMethodIdentity :method="pending" :en="en" pending />
-    </AccountSection>
-    <p class="text-center text-balance">
-      {{
-        t(
-          spacingTextZh('绑定后，你可以使用这个' + provider + '账号登录 ' + appName + '。'),
-          'Once linked, you can sign in to ' + appName + ' with this ' + provider + ' account.'
-        )
-      }}
-    </p>
-    <div class="flex flex-col gap-3">
+  <AccountVerificationAccounts
+    v-if="bindingAccount"
+    :target="bindingAccount"
+    :current="signedIn || page === 'targetChoice'"
+    :switching="signedIn && account.username !== bindingAccount.username"
+    :pending="pending"
+    :en="en"
+  />
+  <template v-if="page === 'targetChoice'">
+    <AccountButtonGroup>
       <AccountButton primary @click="emit('bindCurrent')">{{
-        t('绑定到当前账号', 'Link to current account')
+        t(spacingTextZh('绑定到' + account.displayName + '的账号'), 'Link to ' + account.displayName + '’s account')
       }}</AccountButton>
-      <AccountButton @click="emit('verify')">{{ t('绑定到其他账号', 'Link to another account') }}</AccountButton>
-      <AccountButton @click="emit('cancel')">{{ t('取消登录', 'Cancel sign-in') }}</AccountButton>
-    </div>
+    </AccountButtonGroup>
   </template>
   <template v-else-if="page === 'link' && target">
-    <div class="flex flex-col gap-6 text-left text-text">
-      <AccountSection
-        :title="
-          signedIn && account.username !== target.username
-            ? t('要切换到的 XBuilder 账号', 'XBuilder Account to switch to')
-            : signedIn
-              ? t('当前 XBuilder 账号', 'Current XBuilder Account')
-              : t('目标 XBuilder 账号', 'Target XBuilder Account')
-        "
-      >
-        <AccountSummary
-          :name="target.displayName"
-          :username="target.username"
-          :user-id="target.id"
-          :avatar-url="target.avatar"
-        />
-      </AccountSection>
-      <AccountSection :title="t('待绑定的第三方账号', 'Third-party account to link')">
-        <AccountMethodIdentity :method="pending" :en="en" pending />
-      </AccountSection>
-    </div>
-    <p class="text-center text-balance">
-      {{
-        t(
-          spacingTextZh('绑定后，用' + provider + '也能打开') + ' ' + target.displayName + ' 的作品。',
-          'After linking, you can also use ' + provider + ' to open ' + target.displayName + '’s projects.'
-        )
-      }}
-      <span v-if="signedIn && account.username !== target.username" class="block">
-        {{
-          t('继续后将退出 @' + account.username + '。', 'Continuing will sign you out of @' + account.username + '.')
-        }}
-      </span>
-    </p>
-    <div class="flex flex-col gap-3">
+    <AccountAlert v-if="signedIn && account.username !== target.username" type="info">
+      {{ t('继续后将退出 @' + account.username + '。', 'Continuing will sign you out of @' + account.username + '.') }}
+    </AccountAlert>
+    <AccountButtonGroup>
       <AccountButton v-if="profileState === 'resume' && verifiedWith" primary @click="emit('skipLink')">{{
         verifiedWith === 'password'
           ? t('用密码继续', 'Use my password this time')
@@ -178,48 +157,24 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
       <AccountButton v-else :primary="!verifiedWith" @click="emit('link')">{{
         t(spacingTextZh('确认绑定' + provider), 'Link ' + provider)
       }}</AccountButton>
-      <AccountButton v-if="managing" @click="emit('cancel')">{{ t('取消绑定', 'Cancel linking') }}</AccountButton>
-      <AccountButton v-else-if="profileState !== 'resume'" @click="emit('cancel')">{{
-        t('取消登录', 'Cancel sign-in')
-      }}</AccountButton>
-    </div>
+    </AccountButtonGroup>
   </template>
   <template v-else-if="page === 'switch'">
-    <div class="flex flex-col gap-3">
-      <p class="flex flex-wrap items-center gap-x-1">
-        <span>{{ t('刚刚通过', 'Account verified with') }}</span>
-        <span class="inline-flex items-center gap-1"
-          >{{ provider }}<img v-if="providerIcon" :src="providerIcon" class="size-4" alt=""
-        /></span>
-        <span v-if="!en">验证的账号</span>
-      </p>
-      <AccountSummary
-        :user-id="candidate.id"
-        :name="candidate.displayName"
-        :username="candidate.username"
-        :avatar-url="candidate.avatar"
-      />
-    </div>
-    <div class="flex flex-col gap-3">
-      <p>{{ t('切换后，此浏览器将退出以下账号', 'Switching will sign you out of this account in this browser') }}</p>
-      <AccountSummary
-        :user-id="account.id"
-        :name="account.displayName"
-        :username="account.username"
-        :avatar-url="account.avatar"
-      />
-    </div>
-    <div class="flex flex-col gap-3">
+    <AccountSummary
+      inline-details
+      :name="candidate.displayName"
+      :avatar-url="candidate.avatar"
+      :username="candidate.username"
+      :user-id="candidate.id"
+    />
+    <AccountButtonGroup>
       <AccountButton primary @click="emit('switchAccount')">
-        {{ t('切换到', 'Switch to') }} @{{ candidate.username }}
+        {{ t('确认登录', 'Confirm sign-in') }}
       </AccountButton>
-      <AccountButton @click="emit('cancel')">{{ t('取消登录', 'Cancel sign-in') }}</AccountButton>
-    </div>
+      <AccountButton @click="emit('changeMethod')">{{
+        t('改用其他登录方式', 'Use another sign-in method')
+      }}</AccountButton>
+      <AccountNavButton hide-arrow @click="emit('cancel')">{{ t('取消登录', 'Cancel sign-in') }}</AccountNavButton>
+    </AccountButtonGroup>
   </template>
 </template>
-<style scoped>
-p {
-  margin-bottom: 0;
-  color: var(--ui-color-text);
-}
-</style>

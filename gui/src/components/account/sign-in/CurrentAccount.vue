@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountButtonGroup from '../AccountButtonGroup.vue'
 import type { AccountUser } from '@/apis/account'
 import AccountSummary from '../AccountSummary.vue'
 import AccountButton from '../AccountButton.vue'
@@ -6,6 +7,7 @@ import AccountAvatar from './AccountAvatar.vue'
 
 defineProps<{
   user: Pick<AccountUser, 'username' | 'displayName' | 'avatar'>
+  compact?: boolean
   userId?: string
   appName?: string
   switching: boolean
@@ -15,7 +17,8 @@ defineEmits<{ continue: []; switchAccount: [] }>()
 </script>
 <template>
   <AccountSummary
-    v-if="userId"
+    v-if="userId || compact"
+    :compact="compact"
     :user-id="userId"
     :name="user.displayName"
     :username="user.username"
@@ -28,7 +31,7 @@ defineEmits<{ continue: []; switchAccount: [] }>()
       <div class="text-sm text-text">@{{ user.username }}</div>
     </div>
   </div>
-  <div class="flex flex-col gap-3">
+  <AccountButtonGroup>
     <AccountButton primary :disabled="switching" @click="$emit('continue')">
       {{ $t({ en: 'Continue to ' + (appName ?? 'XBuilder'), zh: '继续登录 ' + (appName ?? 'XBuilder') }) }}
     </AccountButton>
@@ -39,5 +42,6 @@ defineEmits<{ continue: []; switchAccount: [] }>()
           : $t({ en: 'Use another account', zh: '使用其他账号' })
       }}
     </AccountButton>
-  </div>
+    <slot name="cancel" />
+  </AccountButtonGroup>
 </template>

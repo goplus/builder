@@ -4,11 +4,11 @@ export const scenes = {
   login: ['登录 {app}', 'Sign in to {app}'],
   password: ['使用密码登录', 'Other sign-in options'],
   current: ['继续登录 {app}', 'Continue to {app}'],
-  switch: ['要切换账号吗？', 'Switch accounts?'],
-  choose: ['创建或绑定账号', 'Create or link an account'],
-  create: ['创建 XBuilder 账号', 'Create an XBuilder Account'],
-  targetChoice: ['要将{provider}绑定到哪个账号？', 'Which account do you want to link {provider} to?'],
-  verify: ['验证账号', 'Verify your account'],
+  switch: ['要用这个账号登录吗？', 'Sign in with this account?'],
+  choose: ['你以前用过 {app} 吗？', 'Have you used {app} before?'],
+  create: ['创建账号', 'Create an account'],
+  targetChoice: ['要绑定这个{provider}账号吗？', 'Link this {provider} account?'],
+  verify: ['验证你的账号', 'Verify your account'],
   proof: ['使用密码验证', 'Verify with a password'],
   link: ['确认绑定第三方账号', 'Link this third-party account?'],
   manage: ['管理登录方式', 'Manage sign-in methods'],
@@ -218,6 +218,7 @@ export function initialState(scene: Scene) {
       'H07-15',
       'H07-18',
       'H07-19',
+      'H08-05',
       'H08-07',
       'createSwitch',
       'verifyCurrent',
@@ -259,11 +260,12 @@ export function initialState(scene: Scene) {
         ? 'password'
         : scene === 'occupied' || scene === 'interrupted'
           ? scene
-          : null) as 'occupied' | 'interrupted' | 'password' | 'verification' | null,
+          : null) as 'occupied' | 'interrupted' | 'password' | 'verification' | 'unlinkedIdentity' | null,
     lastMethod: '',
     signInMethod: step === 'consent' ? 'wechat' : '',
     pickingProvider: '',
     returnedToApp: false,
+    recheckingRemoval: false,
     verifiedWith: step === 'link' ? '微信' : ''
   }
 }

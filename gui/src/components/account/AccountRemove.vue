@@ -1,9 +1,13 @@
 <script setup lang="ts">
+import AccountButtonGroup from './AccountButtonGroup.vue'
+import AccountAlert from './AccountAlert.vue'
 import { computed } from 'vue'
 
-import { UIButton } from '@/components/ui'
+import AccountButton from './AccountButton.vue'
+import { UIIcon } from '@/components/ui'
 
 import { canRemove, type AccountMethod } from './account-method'
+import AccountList from './AccountList.vue'
 import AccountMethodIdentity from './AccountMethodIdentity.vue'
 
 const props = defineProps<{
@@ -24,45 +28,37 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
   <div class="flex flex-col gap-6 text-left text-base text-text">
     <template v-if="selected != null">
       <section class="flex flex-col gap-3">
-        <p class="m-0 text-balance">
-          {{
-            en
-              ? 'You won’t be able to sign in this way. Your projects will stay.'
-              : '解绑后不能再用它登录，作品会保留。'
-          }}
-        </p>
         <AccountMethodIdentity :method="selected" :en="en" card />
       </section>
       <section v-if="retained.length">
-        <details :open="expanded">
-          <summary class="cursor-pointer py-2 text-title">
+        <details :open="expanded" class="group">
+          <summary
+            class="flex cursor-pointer list-none items-center gap-2 py-2 text-title [&::-webkit-details-marker]:hidden"
+          >
+            <UIIcon
+              type="arrowAlt"
+              class="size-5 shrink-0 rotate-90 text-text group-open:rotate-180"
+              aria-hidden="true"
+            />
             {{ en ? 'Sign-in methods you’ll keep' : '查看保留的登录方式' }} ({{ retained.length }})
           </summary>
-          <ul class="m-0 list-none p-0">
-            <li
-              v-for="method in retained"
-              :key="method.id"
-              class="border-t border-grey-400 px-3 py-2 first:border-t-0 first:pt-0 last:pb-0"
-            >
+          <AccountList>
+            <li v-for="method in retained" :key="method.id" class="px-4 py-3">
               <AccountMethodIdentity :method="method" :en="en" retained />
             </li>
-          </ul>
+          </AccountList>
         </details>
       </section>
     </template>
-    <p v-if="!allowed" role="alert" class="m-0">
+    <AccountAlert v-if="!allowed" type="error">
       {{ en ? 'Sign-in methods have changed. Go back and choose again.' : '登录方式已变更，请返回重新选择。' }}
-    </p>
-    <slot v-if="expired" name="expired" />
-    <UIButton
-      v-else
-      type="red"
-      size="large"
-      class="min-h-[50px] w-full rounded-lg text-xl"
-      :disabled="!allowed"
-      @click="emit('confirm')"
-    >
-      {{ en ? 'Unlink account' : '确认解绑' }}
-    </UIButton>
+    </AccountAlert>
+    <AccountButtonGroup>
+      <slot v-if="expired" name="expired" />
+      <AccountButton v-else danger :disabled="!allowed" @click="emit('confirm')">
+        {{ en ? 'Unlink account' : '确认解绑' }}
+      </AccountButton>
+      <slot name="cancel" />
+    </AccountButtonGroup>
   </div>
 </template>

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { UIIcon } from '@/components/ui'
 
-defineProps<{ type: 'info' | 'error' | 'success' }>()
+defineProps<{ type: 'info' | 'error' | 'success'; plain?: boolean }>()
 </script>
 
 <template>
   <p
     :role="type === 'error' ? 'alert' : 'status'"
-    class="flex items-start gap-2 rounded-md p-3 text-left text-sm [overflow-wrap:anywhere]"
+    class="flex items-start gap-2 text-left text-sm [overflow-wrap:anywhere]"
     :class="{
-      'bg-grey-300 text-grey-900': type === 'info',
+      'rounded-md p-3': !plain,
+      'bg-grey-300 text-text': type === 'info' && !plain,
       'bg-danger-100 text-danger-600': type === 'error',
       'bg-success-100 text-title': type === 'success'
     }"

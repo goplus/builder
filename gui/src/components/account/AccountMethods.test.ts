@@ -58,7 +58,8 @@ describe('AccountMethods', () => {
     expect(row.text()).toContain('Link date unavailable')
     expect(row.get('img').attributes('src')).toBe('/preview')
     await row.get('img').trigger('error')
-    expect(row.find('img').exists()).toBe(false)
+    expect(row.find('img[src="/preview"]').exists()).toBe(false)
+    expect(row.get('.text-hint-1').text()).toBe('Link date unavailable')
     expect(row.find('.default-avatar').exists()).toBe(true)
   })
 

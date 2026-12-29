@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import AccountList from './AccountList.vue'
+import AccountAlert from './AccountAlert.vue'
 import { computed, ref } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
 import { spacingTextZh } from '@/utils/utils'
-import { UIButton, UIIcon } from '@/components/ui'
+import { UIButton, UIIcon, UIPagination } from '@/components/ui'
 import AccountSection from '@/components/account/AccountSection.vue'
 import AccountSummary from '@/components/account/AccountSummary.vue'
 
@@ -37,8 +39,8 @@ const visible = computed(() =>
 
 <template>
   <div class="flex flex-col gap-6 text-left text-text">
-    <AccountSection :title="en ? 'Current XBuilder Account' : '当前 XBuilder 账号'">
-      <AccountSummary :user-id="userId" :name="name" :username="username" :avatar-url="avatarUrl">
+    <AccountSection :title="en ? 'Current account' : '当前账号'" compact>
+      <AccountSummary inline-details :user-id="userId" :name="name" :username="username" :avatar-url="avatarUrl">
         <UIButton type="neutral" class="min-h-10 flex-none px-3 tablet:min-h-8 tablet:px-4" @click="emit('logout')">{{
           en ? 'Sign out' : '退出登录'
         }}</UIButton>
@@ -47,19 +49,17 @@ const visible = computed(() =>
     <AccountSection :title="en ? 'Linked third-party accounts' : '已绑定的第三方账号'">
       <slot name="linked-notice" />
       <template v-if="loadFailed">
-        <p role="alert">{{ en ? 'Could not load linked accounts.' : '无法加载已绑定的账号。' }}</p>
+        <AccountAlert type="error">{{
+          en ? 'Could not load linked accounts.' : '无法加载已绑定的账号。'
+        }}</AccountAlert>
         <AccountButton @click="emit('retry')">{{ en ? 'Retry' : '重试' }}</AccountButton>
       </template>
       <p v-else-if="!methods.length" class="m-0 text-center text-base">
         {{ en ? 'No third-party accounts linked yet.' : '还没有绑定第三方账号。' }}
       </p>
       <template v-else>
-        <ul class="m-0 list-none p-0">
-          <li
-            v-for="method in visible"
-            :key="method.id"
-            class="border-b border-grey-400 px-3 py-3 first:pt-0 tablet:px-4"
-          >
+        <AccountList>
+          <li v-for="method in visible" :key="method.id" class="px-4 py-3">
             <AccountMethodIdentity v-slot="{ label }" :method="method" :en="en">
               <UIButton
                 type="neutral"
@@ -71,13 +71,9 @@ const visible = computed(() =>
               >
             </AccountMethodIdentity>
           </li>
-        </ul>
-        <div v-if="initialPage && pages > 1" class="flex items-center justify-center gap-3">
-          <UIButton type="neutral" :disabled="page === 1" @click="page--">{{ en ? 'Previous' : '上一页' }}</UIButton>
-          <span>{{ page }} / {{ pages }}</span>
-          <UIButton type="neutral" :disabled="page === pages" @click="page++">{{ en ? 'Next' : '下一页' }}</UIButton>
-        </div>
-        <p v-if="enabledCount <= 1" class="m-0 text-center text-sm text-balance text-grey-900">
+        </AccountList>
+        <UIPagination v-if="initialPage && pages > 1" v-model:current="page" :total="pages" class="justify-center" />
+        <p v-if="enabledCount <= 1" class="m-0 text-center text-sm text-balance text-text">
           {{
             en
               ? 'You need to keep at least one active third-party sign-in method.'
@@ -88,9 +84,7 @@ const visible = computed(() =>
     </AccountSection>
     <AccountButton v-if="canAdd" primary @click="emit('add')">
       <UIIcon type="plus" class="size-5 shrink-0" />
-      <span :class="en ? '-translate-y-px' : 'translate-y-px'">{{
-        en ? 'Link a third-party account' : '绑定第三方账号'
-      }}</span>
+      <span>{{ en ? 'Link a third-party account' : '绑定第三方账号' }}</span>
     </AccountButton>
   </div>
 </template>

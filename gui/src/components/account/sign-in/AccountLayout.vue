@@ -37,27 +37,38 @@ const backgroundImage = computed(() => {
   return props.hideIllustration ? `url("${mobileBg}")` : `url("${mobileArt}"), url("${mobileBg}")`
 })
 const split = computed(() => !mobile.value && !props.management && (!props.hideIllustration || props.step === 'other'))
-const accountPage = computed(() => props.showBrand || props.management)
+const accountPage = computed(() => props.showBrand || (props.management && props.step !== 'providerChoice'))
 const compactCard = computed(
-  () => accountPage.value || (props.hideIllustration && ['login', 'current', 'password'].includes(props.step))
+  () =>
+    props.management ||
+    (props.hideIllustration && (props.showBrand || ['login', 'current', 'password'].includes(props.step)))
 )
+const wideCard = computed(
+  () => compactCard.value && !split.value && ['manage', 'add', 'remove', 'providerChoice'].includes(props.step)
+)
+const splitCard = 'max-w-250 min-h-150'
+const simulatedCard = 'max-w-120 min-h-120'
+const loginContent = { mobile: 'max-w-[335px]', desktop: 'max-w-[378px]' }
 const cardSize = computed(() => {
+  if (wideCard.value) return 'max-w-160'
   if (mobile.value) return props.management ? 'max-w-250' : 'max-w-96'
-  if (split.value) return 'max-w-250 min-h-150'
-  if (compactCard.value) return props.step === 'manage' ? 'max-w-184' : 'max-w-128'
-  return 'max-w-128 min-h-120'
+  if (split.value) return splitCard
+  if (compactCard.value) return 'max-w-120'
+  return simulatedCard
 })
 const entry = computed(() => props.step === 'login' || props.step === 'current')
 const showLogo = computed(() => entry.value || props.step === 'other' || (split.value && props.step === 'password'))
 const contentWidth = computed(() => {
+  if (wideCard.value) return 'max-w-148'
+  if (compactCard.value && !split.value) return 'max-w-112'
   if (entry.value || props.step === 'other' || props.step === 'password' || props.step === 'proof') {
     // Keep the original sign-in width (295px / 330px) plus the section's horizontal padding.
-    return mobile.value ? 'max-w-[335px]' : 'max-w-[378px]'
+    return mobile.value ? loginContent.mobile : loginContent.desktop
   }
-  return props.step === 'manage' ? 'max-w-172' : 'max-w-112'
+  return 'max-w-112'
 })
 const navButton =
-  'absolute top-4 flex size-8 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-grey-800 transition-colors duration-200 hover:bg-grey-400 active:bg-grey-500'
+  'absolute top-4 flex size-8 cursor-pointer items-center justify-center rounded-full border-none bg-transparent p-0 text-hint-1 transition-colors duration-200 hover:bg-grey-400 active:bg-grey-500'
 const content = ref<HTMLElement | null>(null)
 
 watch(
@@ -82,9 +93,9 @@ watch(
     :style="{ backgroundImage }"
   >
     <header class="flex items-center justify-end px-4 py-2 tablet:px-8 tablet:py-0">
-      <div v-if="accountPage" class="mr-auto flex items-center gap-2.5 text-xl">
-        <img :src="logo" class="size-8" alt="" />
-        {{ $t({ zh: 'XBuilder 账号', en: 'XBuilder Account' }) }}
+      <div v-if="accountPage" class="mr-auto flex items-center gap-2 text-base text-text">
+        <img :src="logo" class="size-6" alt="" />
+        <span class="translate-y-px">{{ $t({ zh: 'XBuilder 账号', en: 'XBuilder Account' }) }}</span>
       </div>
       <UITooltip placement="bottom">
         <template #trigger>
@@ -112,27 +123,28 @@ watch(
         class="relative w-full"
         :class="[
           cardSize,
+          compactCard && 'rounded-[var(--ui-border-radius-account)]',
           mobile && !management
             ? 'bg-transparent shadow-none'
-            : 'rounded-[16px] bg-white shadow-[0_16px_32px_-12px_rgba(64,186,196,0.18)]',
+            : 'rounded-[var(--ui-border-radius-account)] bg-grey-100 account-card',
           split ? 'grid grid-cols-2' : 'flex items-center'
         ]"
       >
-        <div v-if="split" class="my-18 flex items-center justify-center border-r border-[#e0e7ef]">
-          <span v-if="showLogo" aria-hidden="true" class="absolute top-8 left-15 text-[26px]/9">
+        <div v-if="split" class="my-18 flex items-center justify-center border-r border-dividing-line-2">
+          <span v-if="showLogo" aria-hidden="true" class="absolute top-8 left-15 account-login-title">
             {{ $t({ zh: '登录', en: 'Sign In' }) }}
           </span>
           <img :src="art" alt="" class="w-full max-w-118" />
         </div>
         <section
           ref="content"
-          class="mx-auto flex w-full min-w-0 flex-col justify-center"
+          class="account-content mx-auto flex w-full min-w-0 flex-col justify-center gap-(--content-gap)"
           :class="[
             mobile ? 'px-5' : 'px-6',
             compactCard || !mobile ? 'py-8' : !showLogo && cancelLabel ? 'pt-14 pb-7' : 'py-7',
-            !compactCard && (mobile || entry) ? 'gap-5' : 'gap-6',
-            compactCard && step === 'login' && '[&_ul]:gap-3',
-            split && step === 'password' && 'tablet:[&>form]:mt-10',
+            split && step === 'current' && 'has-[>[role=status]]:pt-18',
+            !compactCard && (mobile || entry) ? '[--content-gap:--spacing(5)]' : '[--content-gap:--spacing(6)]',
+            split && step === 'password' && 'password-entry',
             contentWidth
           ]"
         >
@@ -146,28 +158,24 @@ watch(
           >
             <UIIcon type="close" class="size-6" />
           </button>
-          <div
-            v-if="entry"
-            class="flex flex-col items-center gap-3"
-            :class="!compactCard && (step === 'login' ? 'mb-11' : 'mb-1')"
-          >
+          <div v-if="entry" class="flex flex-col items-center gap-3" :class="!compactCard && 'mb-11'">
             <img :src="appLogo ?? logo" alt="" class="size-18" :class="compactCard && step === 'login' && 'mt-3'" />
-            <h1 class="m-0 text-center text-[24px]/7 font-semibold" :aria-label="signInTitle">
+            <h1 class="m-0 text-center account-product-title" :aria-label="signInTitle">
               {{ split ? application : signInTitle }}
             </h1>
           </div>
           <img
             v-else-if="showLogo"
-            :src="logo"
+            :src="step === 'password' ? appLogo ?? logo : logo"
             alt=""
-            class="self-center -mb-2 tablet:-mb-3"
+            class="account-logo self-center"
             :class="step === 'other' ? 'size-12' : 'size-18'"
           />
           <slot />
           <AccountBack
             v-if="back"
             :label="backLabel"
-            :class="compactCard ? '-mt-3' : '-mt-2 tablet:-mt-3'"
+            class="step-actions"
             :disabled="backDisabled"
             @click="$emit('back')"
           />
@@ -179,12 +187,48 @@ watch(
 </template>
 
 <style scoped>
+.account-card {
+  box-shadow: var(--ui-box-shadow-account);
+}
+
+.account-login-title {
+  font-size: 26px;
+  line-height: 36px;
+}
+
+.account-content :deep(.account-product-title) {
+  font-size: 24px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.account-content:has(> .account-logo, > .step-actions) {
+  gap: 0;
+}
+
+.account-content:where(:has(> .account-logo, > .step-actions)) > :deep(:where(:not(.absolute) + *)) {
+  margin-top: var(--content-gap);
+}
+
+.account-content > .account-logo + :deep(h1) {
+  margin-top: var(--ui-spacing-lg);
+}
+
+.account-content > :deep(.step-actions:last-child) {
+  margin-top: var(--ui-spacing-xl);
+}
+
+.account-content.password-entry > :deep(h1 + form) {
+  margin-top: calc(var(--ui-spacing-xl) * 4);
+}
+
 .mobile-background {
+  --illustration-width: min(100%, 390px, 46dvh);
   background-position:
     center top,
     center;
   background-size:
-    min(100%, 390px, 46dvh) auto,
+    var(--illustration-width) auto,
     cover;
 }
 

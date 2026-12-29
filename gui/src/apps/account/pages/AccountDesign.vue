@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AccountMoreActions from '@/components/account/AccountMoreActions.vue'
+import AccountButtonGroup from '@/components/account/AccountButtonGroup.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
@@ -8,8 +10,10 @@ import AccountConsent from '@/components/account/AccountConsent.vue'
 import AccountMethods from '@/components/account/AccountMethods.vue'
 import AccountRemove from '@/components/account/AccountRemove.vue'
 import AccountSection from '@/components/account/AccountSection.vue'
-import AccountMethodIdentity from '@/components/account/AccountMethodIdentity.vue'
+import AccountVerificationAccounts from './AccountVerificationAccounts.vue'
 import AccountSummary from '@/components/account/AccountSummary.vue'
+import AccountProviderLabel from '@/components/account/AccountProviderLabel.vue'
+import AccountName from '@/components/account/AccountName.vue'
 import AccountAvatar from '@/components/account/sign-in/AccountAvatar.vue'
 import AccountBack from '@/components/account/sign-in/AccountBack.vue'
 import AccountNavButton from '@/components/account/sign-in/AccountNavButton.vue'
@@ -22,7 +26,7 @@ import passwordIcon from '@/components/account/sign-in/password-section/user.svg
 import PasswordForm from '@/components/account/sign-in/password-section/PasswordForm.vue'
 import SignInProvider from '@/components/account/sign-in/provider-button/SignInProvider.vue'
 import { providerIcons } from '@/components/account/sign-in/provider-button/provider'
-import { UIButton, UIDropdown, UIIcon, UIMenu, UIMenuItem, UILoading, UISelect, UISelectOption } from '@/components/ui'
+import { UIMenuItem, UILoading, UISelect, UISelectOption } from '@/components/ui'
 import { useI18n } from '@/utils/i18n'
 import { spacingTextZh } from '@/utils/utils'
 
@@ -36,6 +40,7 @@ import { feedback, recovery } from './account-feedback'
 import { reviewGroups } from './account-review'
 import { firstStep, initialState, sceneKeys, scenes, type Scene, type Step } from './account-preview'
 import { exampleAccounts, identity, previewAvatar, previewProviders, wechatIdentities } from './account-fixtures'
+import AccountCardHeading from './AccountCardHeading.vue'
 import AccountChoice from './AccountChoice.vue'
 import AccountChoiceButton from './AccountChoiceButton.vue'
 
@@ -219,12 +224,6 @@ const identityLabel = computed(() => {
   return [label(provider), nickname || boundAt].filter(Boolean).join(' · ')
 })
 const canReselect = computed(() => state.value.purpose === 'login')
-const verificationHint = computed(() => {
-  const name = identityLabel.value
-  return state.value.purpose === 'remove'
-    ? t(spacingTextZh('验证后即可解绑' + name + '。'), 'Verify your account to unlink ' + name + '.')
-    : t(spacingTextZh('验证后即可绑定' + name + '。'), 'Verify your account to link ' + name + '.')
-})
 const managing = computed(() => state.value.purpose !== 'login')
 const providers = computed(() => {
   const choices = regionalProviders.value.filter((p) => {
@@ -247,16 +246,9 @@ const grantMode = computed(() => {
 })
 const profileOnly = computed(() => state.value.scene !== 'expanded')
 const permissions = computed(() => {
-  const list = [
-    {
-      label: profileOnly.value
-        ? t('你的 XBuilder 账号昵称和头像', 'Your XBuilder Account display name and profile picture')
-        : t('查看你的 XBuilder 账号资料', 'View your XBuilder Account profile'),
-      added: false
-    }
-  ]
+  const list = [{ label: t('查看你的账号资料', 'View your account profile'), added: false }]
   if (!profileOnly.value)
-    list.push({ label: t('修改你的昵称和头像', 'Change your name and picture'), added: grantMode.value === 'expanded' })
+    list.push({ label: t('修改你的账号资料', 'Edit your account profile'), added: grantMode.value === 'expanded' })
   return list
 })
 const createdPaused = computed(() => page.value === 'cancelled' && state.value.notice === 'created')
@@ -271,6 +263,26 @@ const title = computed(() => {
   if (page.value === 'targetChoice')
     return spacingTextZh(sceneLabel(page.value).replace('{provider}', label(pending.value.provider)))
   return sceneLabel(page.value)
+})
+const cardDescription = computed(() => {
+  const provider = label(pending.value.provider)
+  if (page.value === 'create') {
+    const identity = pending.value.nickname ? identityLabel.value : provider
+    return t(spacingTextZh('创建后可用' + identity + '登录。'), 'You can sign in with ' + identity + '.')
+  }
+  if (page.value === 'targetChoice')
+    return t(
+      spacingTextZh('绑定后，你可以使用这个' + provider + '账号登录 ' + appName + '。'),
+      'Once linked, you can sign in to ' + appName + ' with this ' + provider + ' account.'
+    )
+  if (page.value === 'link' && target.value)
+    return t(
+      spacingTextZh('绑定后，用' + provider + '也能打开') + ' ' + target.value.displayName + ' 的作品。',
+      'After linking, you can also use ' + provider + ' to open ' + target.value.displayName + '’s projects.'
+    )
+  if (page.value === 'remove' && account.value.methods.some((method) => method.id === state.value.selectedId))
+    return t('解绑后不能再用它登录，作品会保留。', 'You won’t be able to sign in this way. Your projects will stay.')
+  return ''
 })
 const notice = computed(() => {
   const provider = label(pending.value.provider)
@@ -292,20 +304,15 @@ const notice = computed(() => {
       return null
   }
 })
-const consentNotice = computed(() => {
-  if (state.value.notice === 'created')
-    return t('账号已创建，取消登录也不会删除账号。', 'Your new account will stay even if you cancel sign-in.')
-  if (state.value.notice === 'linked') {
-    const provider = label(pending.value.provider)
-    return t(
-      spacingTextZh('已绑定' + provider + '账号，取消登录不会解除绑定。'),
-      'You can still sign in with ' + provider + ' if you cancel.'
-    )
-  }
-  return null
-})
 const error = computed(() => {
   switch (state.value.issue) {
+    case 'unlinkedIdentity': {
+      const provider = label(pending.value.provider)
+      return t(
+        spacingTextZh('这个' + provider + '账号还没有绑定 XBuilder 账号。请用你以前的登录方式试试。'),
+        'This ' + provider + ' account isn’t linked to an XBuilder Account yet. Try the way you signed in before.'
+      )
+    }
     case 'verification':
       return t('验证未通过，请重试或改用其他方式。', 'Verification failed. Try again or use another method.')
     case 'password':
@@ -397,10 +404,21 @@ window.addEventListener('popstate', restoreStep)
 onBeforeUnmount(() => window.removeEventListener('popstate', restoreStep))
 
 const authenticating = ref<string | null>(null)
-const accountEntry = computed(
-  () => sceneId.value === 'local' || firstStep(sceneId.value) === 'consent' || sceneId.value === 'H01-16'
+const accountEntry = computed(() => firstStep(sceneId.value) === 'consent')
+const confirmAccount = computed(() => page.value === 'consent' && grantMode.value === 'covered')
+const appLogin = computed(
+  () => (confirmAccount.value || (appPages.includes(page.value) && !accountEntry.value)) && !authenticating.value
 )
-const appLogin = computed(() => appPages.includes(page.value) && !accountEntry.value && !authenticating.value)
+const showStepActions = computed(
+  () =>
+    !picking.value &&
+    !authenticating.value &&
+    !state.value.returnedToApp &&
+    (page.value === 'verify' ||
+      page.value === 'proof' ||
+      page.value === 'link' ||
+      (!managing.value && ['create', 'targetChoice'].includes(page.value)))
+)
 const isLoginHome = computed(() => page.value === 'login' && !authenticating.value && !picking.value)
 let previewTimer: number | null = null
 function stopPreview() {
@@ -436,6 +454,7 @@ function go(step: Step) {
   s.pickingProvider = ''
   if (s.scene.startsWith('H') || s.scene === 'proofExpired') s.scene = 'login'
   s.retryAfter = null
+  if (step === 'verify') s.recheckingRemoval = s.step === 'remove'
   s.step = step
   s.issue = null
   if (step === 'login' || step === 'manage' || step === 'current') {
@@ -515,7 +534,9 @@ function chooseIdentity(owner: number, method: AccountMethod) {
   const s = state.value
   if (page.value === 'verify') {
     s.pickingProvider = ''
-    if (owner < 0) s.issue = 'verification'
+    if (owner < 0)
+      s.issue =
+        method.id === s.pending.id && method.provider === s.pending.provider ? 'unlinkedIdentity' : 'verification'
     else verified(owner, method.provider)
     return
   }
@@ -654,26 +675,47 @@ const cancelLabel = computed(() =>
       ? t('取消解绑', 'Cancel unlinking')
       : t('取消登录', 'Cancel sign-in')
 )
+const resultReceived = computed(() => sceneId.value === 'H02-04')
 const timedOut = computed(() => ['H02-05', 'H02-06', 'H02-12'].includes(sceneId.value))
+const choosingLoginMethod = computed(() => state.value.purpose !== 'add' && !target.value)
 const verifyingExisting = computed(() => !managing.value && !!target.value)
 const waitProvider = computed(() => {
   if (sceneId.value === 'wait' || sceneId.value === 'H02-02') return t('微信', 'WeChat')
   return verifyingExisting.value ? 'Google' : 'GitHub'
 })
+const menuScenes: [Scene, Scene][] = [
+  ['H02-01', 'H02-07'],
+  ['H02-03', 'H02-13'],
+  ['create', 'H05-14'],
+  ['targetChoice', 'H06-02'],
+  ['verify', 'H07-14'],
+  ['proof', 'H07-21'],
+  ['link', 'H08-05'],
+  ['linkCurrent', 'H08-06'],
+  ['remove', 'H11-06']
+]
+const menuPair = computed(() => menuScenes.find((pair) => pair.includes(reviewScene.value)))
+const formKey = computed(() => menuPair.value?.[0] ?? sceneId.value)
 const moreOpen = ref(false)
 watch(
-  [state, sceneId],
+  [state, screen, authenticating],
   () => {
-    moreOpen.value = sceneId.value === 'H02-07' || sceneId.value === 'H02-13'
+    moreOpen.value = menuPair.value?.[1] === screen.value
   },
   { immediate: true }
 )
-function toggleWaitMenu(open: boolean) {
+function toggleMenu(open: boolean) {
   moreOpen.value = open
-  const s = state.value
-  if (s.scene === 'H02-01' || s.scene === 'H02-07') s.scene = open ? 'H02-07' : 'H02-01'
-  if (s.scene === 'H02-03' || s.scene === 'H02-13') s.scene = open ? 'H02-13' : 'H02-03'
+  const pair = menuPair.value
+  if (pair) state.value.scene = open ? pair[1] : pair[0]
 }
+const canReverify = computed(
+  () =>
+    (page.value === 'link' || page.value === 'remove') && !['proofExpired', 'H08-08', 'H11-04'].includes(sceneId.value)
+)
+const canChangeMethod = computed(
+  () => !managing.value && ['create', 'targetChoice', 'verify', 'proof', 'link'].includes(page.value)
+)
 function retryVerification() {
   const s = state.value
   if (s.purpose === 'remove') start('H02-11')
@@ -706,36 +748,59 @@ function checkResult() {
 
 <template>
   <AccountLayout
-    :step="state.returnedToApp ? 'returned' : picking ? 'providerChoice' : authenticating ? 'redirect' : page"
-    :hide-illustration="!appLogin || !!picking || appName !== 'XBuilder' || state.returnedToApp"
-    :show-brand="!picking && !state.returnedToApp && !appLogin"
+    :step="
+      state.returnedToApp
+        ? 'returned'
+        : picking
+          ? 'providerChoice'
+          : authenticating
+            ? 'redirect'
+            : confirmAccount
+              ? 'current'
+              : page
+    "
+    :hide-illustration="!appLogin || !!picking || state.returnedToApp"
+    :show-brand="!picking && !state.returnedToApp"
     :app-name="appName"
     :app-logo="appLogo"
-    :management="!picking && (page === 'manage' || managing)"
-    :back="!isLoginHome && (!!authenticating || back != null)"
-    :back-label="
-      page === 'switch' || page === 'choose'
-        ? t('改用其他登录方式', 'Use another sign-in method')
-        : page === 'targetChoice' || page === 'create'
-          ? t('返回账号选项', 'Back to account options')
-          : page === 'link' && canReselect && !authenticating
-            ? t('换一个 XBuilder 账号', 'Choose another XBuilder Account')
-            : undefined
+    :management="!state.returnedToApp && (picking ? page === 'add' : page === 'manage' || managing)"
+    :back="
+      !showStepActions && !isLoginHome && (!!authenticating || (back != null && page !== 'switch' && page !== 'choose'))
     "
     @back="goBack"
   >
     <template v-if="!state.returnedToApp && !picking && !authenticating">
-      <AccountAlert v-if="page === 'login' && error" type="error">{{ error }}</AccountAlert>
-      <AccountAlert v-else-if="hint && page !== 'verify'" :type="hintType">{{ hint }}</AccountAlert>
+      <AccountCardHeading
+        v-if="canReverify || canChangeMethod"
+        :title="page === 'proof' ? t('使用密码验证', 'Verify with a password') : title"
+        :description="cardDescription"
+      >
+        <AccountMoreActions :visible="moreOpen" @update:visible="toggleMenu">
+          <UIMenuItem v-if="canReverify" @click="go('verify')">{{ t('重新验证', 'Verify again') }}</UIMenuItem>
+          <UIMenuItem v-if="page === 'proof'" @click="go('choose')">{{
+            t('返回账号选项', 'Back to account options')
+          }}</UIMenuItem>
+          <UIMenuItem v-if="canChangeMethod" @click="changeMethod">{{
+            t('改用其他登录方式', 'Use another sign-in method')
+          }}</UIMenuItem>
+        </AccountMoreActions>
+      </AccountCardHeading>
+      <AccountAlert v-if="confirmAccount && hint" type="info">{{ hint }}</AccountAlert>
+      <AccountAlert v-else-if="page === 'login' && error" type="error">{{ error }}</AccountAlert>
+      <AccountAlert v-else-if="hint && ['login', 'current'].includes(page)" :type="hintType">{{ hint }}</AccountAlert>
     </template>
     <template v-if="state.returnedToApp">
-      <img :src="appLogo" alt="" class="size-14 self-center" />
-      <h1 class="m-0 text-center text-2xl">{{ appName }}</h1>
-      <p role="status" class="text-center">
-        {{
-          state.active >= 0 ? t('已模拟登录', 'Simulated sign-in') + ' @' + account.username : t('未登录', 'Signed out')
-        }}
-      </p>
+      <div class="flex flex-col items-center gap-3">
+        <img :src="appLogo" alt="" class="size-14 self-center" />
+        <h1 class="m-0 text-center text-2xl">{{ appName }}</h1>
+        <p role="status" class="text-center">
+          {{
+            state.active >= 0
+              ? t('已模拟登录', 'Simulated sign-in') + ' @' + account.username
+              : t('未登录', 'Signed out')
+          }}
+        </p>
+      </div>
       <AccountButton primary @click="start('login')">{{ t('重新演示', 'Restart demo') }}</AccountButton>
     </template>
     <div v-else-if="authenticating" class="flex flex-col items-center justify-center gap-6" role="status">
@@ -754,7 +819,7 @@ function checkResult() {
           {{ t(spacingTextZh('选择' + picking + '账号'), 'Choose your ' + picking + ' account') }}
         </h1>
       </div>
-      <div class="flex flex-col gap-3">
+      <AccountButtonGroup>
         <AccountChoiceButton
           v-for="{ owner, method } in identityChoices"
           :key="method.id"
@@ -763,15 +828,15 @@ function checkResult() {
           <template #icon><AccountAvatar :src="method.avatar" class="size-10" /></template>
           {{ method.nickname }}
         </AccountChoiceButton>
-      </div>
-      <AccountButton v-if="page === 'login'" @click="useAnother">{{
-        t('使用其他登录方式', 'Use another sign-in method')
-      }}</AccountButton>
+        <AccountButton v-if="page === 'login'" @click="useAnother">{{
+          t('使用其他登录方式', 'Use another sign-in method')
+        }}</AccountButton>
+      </AccountButtonGroup>
     </template>
-    <AccountButton v-else-if="sceneId === 'H01-05'" @click="go('cancelled')">{{
+    <AccountNavButton v-else-if="sceneId === 'H01-05'" hide-arrow @click="go('cancelled')">{{
       t('取消登录', 'Cancel sign-in')
-    }}</AccountButton>
-    <template v-else-if="page === 'login'">
+    }}</AccountNavButton>
+    <AccountButtonGroup v-else-if="page === 'login'">
       <SignInMethods
         :secondary="false"
         expanded
@@ -783,29 +848,29 @@ function checkResult() {
         :domestic="!en && sceneId !== 'H01-04'"
         @provider="(p) => chooseProvider(p.displayName)"
       />
-      <AccountNavButton :class="{ '-mt-3': accountEntry || appName === 'XCanvas' }" @click="go('password')">
+      <AccountNavButton @click="go('password')">
         {{ t('使用密码登录', 'Other sign-in options') }}
       </AccountNavButton>
-      <AccountBack
-        v-if="sceneId === 'H01-11'"
-        :label="t('返回账号选择', 'Back to account selection')"
-        @click="go('current')"
-      />
-    </template>
+      <AccountBack v-if="sceneId === 'H01-11'" @click="go('current')" />
+    </AccountButtonGroup>
     <template v-else-if="page === 'current'">
       <CurrentAccount
+        :compact="!accountEntry"
         :app-name="appName"
         :user="account"
         :user-id="accountId"
         :switching="false"
         @continue="signIn(state.active)"
         @switch-account="useAnother"
-      />
-      <AccountBack :label="t('取消登录', 'Cancel sign-in')" class="-mt-3" @click="go('cancelled')" />
+      >
+        <template #cancel>
+          <AccountNavButton hide-arrow @click="go('cancelled')">{{ cancelLabel }}</AccountNavButton>
+        </template>
+      </CurrentAccount>
     </template>
     <template v-else-if="page === 'password' || page === 'proof'">
       <PasswordForm
-        :key="sceneId"
+        :key="formKey"
         :is-submitting="false"
         :initial-values="initialValues"
         :retry-after="state.retryAfter"
@@ -814,8 +879,18 @@ function checkResult() {
         @submit="submitPassword"
         @edit="state.issue = null"
       >
-        <template v-if="page === 'password' && (appLogin || apple)" #header>
-          <h1 class="m-0 text-center text-2xl" :class="{ 'text-[24px]/7 font-semibold': appLogin }">
+        <template v-if="page === 'proof'" #header>
+          <AccountCardHeading v-if="!canChangeMethod" :title="t('使用密码验证', 'Verify with a password')" />
+          <AccountVerificationAccounts
+            :target="target"
+            :current="state.active >= 0 && state.active === state.target"
+            :pending="pending"
+            :removing="state.purpose === 'remove'"
+            :en="en"
+          />
+        </template>
+        <template v-else-if="appLogin || apple" #header>
+          <h1 class="m-0 text-center text-2xl" :class="{ 'account-product-title': appLogin }">
             {{ appLogin ? appName : 'Other sign-in options' }}
           </h1>
           <template v-if="apple">
@@ -830,7 +905,7 @@ function checkResult() {
           </template>
         </template>
         <template #feedback>
-          <p v-if="error" class="text-center text-balance text-danger-600" role="alert">{{ error }}</p>
+          <AccountAlert v-if="error" type="error">{{ error }}</AccountAlert>
           <p v-if="page === 'password' && lastProvider" class="text-center text-sm">
             {{
               t(
@@ -845,33 +920,26 @@ function checkResult() {
     <AccountConsent
       v-else-if="page === 'consent'"
       first-party
+      :embedded="confirmAccount"
       :en="en"
       :app-name="appName"
-      :sign-in-title="
-        t('使用你的 XBuilder 账号登录 ' + appName, 'Sign in to ' + appName + ' with your XBuilder Account')
-      "
+      :sign-in-title="t('登录 ' + appName, 'Sign in to ' + appName)"
       :app-logo="appLogo"
       :user-id="accountId"
       :username="account.username"
       :name="account.displayName"
       :avatar-url="account.avatar"
-      :permissions-title="
-        profileOnly
-          ? t('允许 ' + appName + ' 访问以下信息', 'Allow ' + appName + ' to access the following information')
-          : undefined
-      "
       :permissions="permissions"
-      :notice="consentNotice"
+      :notice="confirmAccount ? null : hint ?? null"
       :mode="grantMode"
       @approve="approve"
       @decline="go(grantMode !== 'expanded' ? 'cancelled' : 'denied')"
     />
     <AccountResult
       v-else-if="result"
-      :compact-icon="sceneId === 'H14-08'"
       :page="
         sceneId === 'H14-11'
-          ? 'wait'
+          ? 'resuming'
           : sceneId === 'H14-08'
             ? 'cancelled'
             : sceneId === 'H14-10'
@@ -882,7 +950,7 @@ function checkResult() {
       "
       :title="t(...result.title)"
     >
-      <p class="text-center" :class="{ 'relative -top-3': sceneId === 'H14-08' }" role="status">
+      <p class="text-center" role="status">
         {{ t(...result.body) }}
       </p>
       <template #actions>
@@ -895,37 +963,22 @@ function checkResult() {
       </template>
     </AccountResult>
     <template v-else-if="page === 'wait'">
-      <div class="flex items-center justify-between gap-2">
-        <AccountBack
-          v-if="state.purpose === 'add'"
-          class="w-auto!"
-          :label="t('重新选择平台', 'Choose another platform')"
-          @click="go('add')"
-        />
-        <AccountBack
-          v-else-if="target"
-          class="w-auto!"
-          :label="t('其他验证方式', 'Other verification methods')"
-          @click="go('verify')"
-        />
-        <AccountBack v-else class="w-auto!" :label="t('其他登录方式', 'Other sign-in methods')" @click="changeMethod" />
-        <UIDropdown
-          v-if="!timedOut || verifyingExisting"
-          trigger="click"
-          placement="bottom-end"
-          :visible="moreOpen"
-          @update:visible="toggleWaitMenu"
-        >
-          <template #trigger>
-            <UIButton
-              type="neutral"
-              shape="square"
-              :aria-expanded="moreOpen"
-              :aria-label="t('更多操作', 'More options')"
-              ><UIIcon type="more"
-            /></UIButton>
-          </template>
-          <UIMenu>
+      <AccountResult
+        :page="timedOut ? 'expired' : resultReceived ? 'created' : 'wait'"
+        :title="
+          timedOut
+            ? t(waitProvider + ' 验证超时', waitProvider + ' verification timed out')
+            : resultReceived
+              ? t('已收到 GitHub 验证结果', 'GitHub verification received')
+              : title
+        "
+      >
+        <template #menu>
+          <AccountMoreActions
+            v-if="!resultReceived && (!timedOut || verifyingExisting)"
+            :visible="moreOpen"
+            @update:visible="toggleMenu"
+          >
             <UIMenuItem v-if="!timedOut" @click="retryVerification">{{
               t('重新发起验证', 'Restart verification')
             }}</UIMenuItem>
@@ -933,45 +986,46 @@ function checkResult() {
               <UIMenuItem @click="go('choose')">{{ t('返回账号选项', 'Back to account options') }}</UIMenuItem>
               <UIMenuItem @click="changeMethod">{{ t('改用其他登录方式', 'Use another sign-in method') }}</UIMenuItem>
             </template>
-          </UIMenu>
-        </UIDropdown>
-      </div>
-      <AccountResult
-        :page="timedOut ? 'expired' : sceneId === 'H02-04' ? 'created' : 'wait'"
-        :title="
-          timedOut
-            ? t(waitProvider + ' 验证超时', waitProvider + ' verification timed out')
-            : sceneId === 'H02-04'
-              ? t('已收到 GitHub 验证结果', 'GitHub verification received')
-              : title
-        "
-      >
-        <AccountSection
-          v-if="target"
-          :title="
-            state.purpose === 'add'
-              ? t('当前账号', 'Current account')
-              : t('待验证的 XBuilder 账号', 'XBuilder Account to verify')
-          "
-        >
-          <AccountSummary :name="target.displayName" :username="target.username" :avatar-url="target.avatar" />
-        </AccountSection>
-        <p v-if="!timedOut && sceneId !== 'H02-04'" class="text-center text-balance">
-          {{
-            t(spacingTextZh('请在' + waitProvider + '完成验证。'), 'Complete verification with ' + waitProvider + '.')
-          }}
-        </p>
-        <AccountAlert v-if="sceneId === 'H02-08'" type="info">{{
-          t('暂未收到验证结果。', 'No verification result yet.')
+          </AccountMoreActions>
+        </template>
+        <div v-if="!resultReceived" class="flex max-w-full items-center gap-3 self-center">
+          <AccountAvatar v-if="target" :src="target.avatar" class="size-10" />
+          <div class="min-w-0" :class="target ? 'text-left' : 'text-center'">
+            <AccountName v-if="target" class="text-xl text-title" :text="target.displayName" />
+            <p v-if="timedOut" class="text-balance">
+              {{
+                choosingLoginMethod
+                  ? t('请重新验证，或改用其他登录方式', 'Try again or use another sign-in method')
+                  : t('请重新验证，或选择其他验证方式', 'Try again or choose another verification method')
+              }}
+            </p>
+            <p v-else class="text-balance">
+              {{ t(spacingTextZh('请在' + waitProvider + '完成验证'), 'Complete verification with ' + waitProvider) }}
+            </p>
+          </div>
+        </div>
+        <AccountAlert v-if="sceneId === 'H02-08'" class="w-full" type="info">{{
+          t('暂未收到验证结果', 'No verification result yet')
         }}</AccountAlert>
         <template #actions>
           <AccountButton v-if="timedOut" primary @click="retryVerification">{{
             t('重新发起 ' + waitProvider + ' 验证', 'Restart ' + waitProvider + ' verification')
           }}</AccountButton>
           <AccountButton v-else primary @click="checkResult">{{
-            sceneId === 'H02-04' ? t('继续', 'Continue') : t('刷新状态', 'Refresh status')
+            resultReceived ? t('继续', 'Continue') : t('刷新状态', 'Refresh status')
           }}</AccountButton>
-          <AccountButton @click="go(managing ? 'manage' : 'cancelled')">{{ cancelLabel }}</AccountButton>
+          <AccountButton v-if="choosingLoginMethod" @click="changeMethod">{{
+            t('改用其他登录方式', 'Use another sign-in method')
+          }}</AccountButton>
+          <AccountButton v-else-if="state.purpose === 'add'" @click="go('add')">{{
+            t('重新选择平台', 'Choose another platform')
+          }}</AccountButton>
+          <AccountButton v-else @click="go('verify')">{{
+            t('其他验证方式', 'Other verification methods')
+          }}</AccountButton>
+          <AccountNavButton hide-arrow @click="go(managing ? 'manage' : 'cancelled')">{{
+            cancelLabel
+          }}</AccountNavButton>
         </template>
       </AccountResult>
     </template>
@@ -1008,9 +1062,9 @@ function checkResult() {
               : t('这次没有登录 ' + appName + '。', 'You didn’t sign in to ' + appName + ' or grant new permissions.')
           }}
         </p>
-        <p v-if="notice && !createdPaused && state.notice === 'linked'" class="text-center" role="status">
+        <AccountAlert v-if="notice && !createdPaused && state.notice === 'linked'" type="info">
           {{ notice }}
-        </p>
+        </AccountAlert>
       </template>
       <template #actions>
         <AccountButton
@@ -1034,98 +1088,92 @@ function checkResult() {
       </template>
     </AccountResult>
     <template v-else>
-      <div class="text-center">
-        <h1 class="m-0 text-2xl">{{ title }}</h1>
-        <p v-if="page === 'create'" class="mt-2">
-          {{
-            t(
-              spacingTextZh('创建后可用' + (pending.nickname ? identityLabel : label(pending.provider)) + '登录。'),
-              'You can sign in with ' + (pending.nickname ? identityLabel : label(pending.provider)) + '.'
-            )
-          }}
-        </p>
-      </div>
-      <AccountSummary
-        v-if="page === 'add'"
-        :user-id="accountId"
-        :name="account.displayName"
-        :username="account.username"
-        :avatar-url="account.avatar"
-      />
-      <template v-else-if="page === 'verify' && target">
-        <AccountSummary
-          :name="target.displayName"
-          :username="target.username"
-          :avatar-url="target.avatar"
-          :user-id="target.id"
-        />
-        <p class="text-center text-balance">{{ verificationHint }}</p>
-      </template>
-      <template v-else-if="page === 'verify'">
-        <AccountSection :title="t('待绑定的第三方账号', 'Third-party account to link')">
-          <AccountMethodIdentity :method="pending" :en="en" pending />
-        </AccountSection>
-        <p class="text-center text-balance">
-          {{
-            t(
-              '请使用已有的登录方式，验证要绑定的 XBuilder 账号。',
-              'Verify with an existing sign-in method for the XBuilder Account you want to link.'
-            )
-          }}
-        </p>
-      </template>
-      <AccountAlert v-if="notice && page === 'manage' && state.notice !== 'already'" type="success">
-        {{ notice }}
-      </AccountAlert>
-      <AccountAlert v-if="error" :type="state.issue === 'interrupted' ? 'info' : 'error'">{{ error }}</AccountAlert>
-      <AccountAlert v-else-if="page === 'verify' && hint" :type="hintType">{{ hint }}</AccountAlert>
-      <MethodOptions
-        v-if="page === 'add' || (page === 'verify' && sceneId !== 'H07-08')"
-        :providers="providers"
-        :secondary="false"
-        :mode="page"
-        :disabled="!!authenticating"
+      <AccountCardHeading v-if="!canReverify && !canChangeMethod" :title="title" :description="cardDescription" />
+      <AccountAlert
+        v-if="hint && (['create', 'link', 'remove'].includes(page) || (page === 'manage' && sceneId === 'H09-09'))"
+        :type="hintType"
+        >{{ hint }}</AccountAlert
       >
-        <template #default="{ provider }">
-          <div v-if="page === 'verify' && target" class="flex flex-col gap-3">
-            <AccountChoiceButton
-              v-for="method in target.methods.filter((m) => m.enabled && m.provider === provider.displayName)"
-              :key="method.id"
-              @click="chooseProvider(method.provider)"
-            >
-              <template #icon><AccountAvatar :src="method.avatar" class="size-10" /></template>
-              {{ label(method.provider) }}
-              <template #detail>{{ method.nickname || method.boundAt }}</template>
-            </AccountChoiceButton>
-          </div>
-          <AccountChoiceButton v-else-if="page === 'verify'" @click="chooseProvider(provider.displayName)">
-            <template #icon><img :src="icons[provider.displayName]" class="size-6" alt="" /></template>
-            {{ label(provider.displayName) }}
-          </AccountChoiceButton>
-          <AccountButton v-else @click="chooseProvider(provider.displayName)">
-            <img :src="icons[provider.displayName]" class="size-6 shrink-0" alt="" />
-            {{ linkLabel(provider.displayName) }}
-          </AccountButton>
-        </template>
-        <template v-if="page === 'verify'" #password>
-          <AccountChoiceButton v-if="providers.length" @click="go('proof')">
-            <template #icon><img :src="passwordIcon" alt="" class="size-6" /></template>
-            {{ passwordLabel }}
-          </AccountChoiceButton>
-          <AccountButton v-else primary @click="go('proof')">
-            <img :src="passwordIcon" alt="" class="size-6 shrink-0 brightness-0 invert" />
-            {{ passwordLabel }}
-          </AccountButton>
-        </template>
-      </MethodOptions>
-      <AccountButton v-if="page === 'verify'" class="-mt-3" @click="go(managing ? 'manage' : 'cancelled')">{{
-        cancelLabel
-      }}</AccountButton>
-      <AccountChoice
-        v-else-if="
-          page === 'choose' || page === 'targetChoice' || page === 'create' || page === 'link' || page === 'switch'
+      <AccountSection v-if="page === 'add'" compact :title="t('当前账号', 'Current account')">
+        <AccountSummary
+          inline-details
+          :user-id="accountId"
+          :name="account.displayName"
+          :username="account.username"
+          :avatar-url="account.avatar"
+        />
+      </AccountSection>
+      <AccountVerificationAccounts
+        v-else-if="page === 'verify'"
+        :target="target"
+        :current="state.active >= 0 && state.active === state.target"
+        :pending="pending"
+        :removing="state.purpose === 'remove'"
+        :en="en"
+      />
+      <AccountSection
+        v-if="page === 'add' || (page === 'verify' && sceneId !== 'H07-08')"
+        :title="
+          page === 'add'
+            ? t('选择要绑定的平台', 'Choose a platform to link')
+            : target
+              ? t('选择验证方式', 'Choose a verification method')
+              : t('选择你以前用过的登录方式', 'Choose a sign-in method you’ve used before')
         "
-        :key="state.scene"
+      >
+        <AccountAlert v-if="error" :type="state.issue === 'interrupted' ? 'info' : 'error'">{{ error }}</AccountAlert>
+        <AccountAlert v-else-if="page === 'verify' && hint" :type="hintType">{{ hint }}</AccountAlert>
+        <MethodOptions :providers="providers" :secondary="false" :mode="page" :disabled="!!authenticating">
+          <template #default="{ provider }">
+            <template v-if="page === 'verify' && target">
+              <AccountChoiceButton
+                v-for="method in target.methods.filter((m) => m.enabled && m.provider === provider.displayName)"
+                :key="method.id"
+                grouped
+                @click="chooseProvider(method.provider)"
+              >
+                <template #icon><AccountAvatar :src="method.avatar" class="size-8" /></template>
+                <span v-if="method.nickname">{{ method.nickname }}</span>
+                <AccountProviderLabel v-else :name="label(method.provider)" />
+                <template #detail>
+                  <AccountProviderLabel v-if="method.nickname" :name="label(method.provider)" />
+                  <template v-else>{{ method.boundAt }}</template>
+                </template>
+              </AccountChoiceButton>
+            </template>
+            <AccountChoiceButton v-else grouped @click="chooseProvider(provider.displayName)">
+              <template #icon><img :src="icons[provider.displayName]" class="size-6" alt="" /></template>
+              {{ page === 'add' ? linkLabel(provider.displayName) : label(provider.displayName) }}
+            </AccountChoiceButton>
+          </template>
+          <template v-if="page === 'verify'" #password>
+            <AccountChoiceButton v-if="providers.length" grouped @click="go('proof')">
+              <template #icon
+                ><span
+                  aria-hidden="true"
+                  class="size-6 text-text bg-current mask-contain mask-center mask-no-repeat"
+                  :style="{ maskImage: `url(&quot;${passwordIcon}&quot;)` }"
+              /></template>
+              {{ passwordLabel }}
+            </AccountChoiceButton>
+            <AccountButton v-else primary @click="go('proof')">
+              <span
+                aria-hidden="true"
+                class="size-6 shrink-0 text-grey-100 bg-current mask-contain mask-center mask-no-repeat"
+                :style="{ maskImage: `url(&quot;${passwordIcon}&quot;)` }"
+              />
+              {{ passwordLabel }}
+            </AccountButton>
+          </template>
+        </MethodOptions>
+      </AccountSection>
+      <AccountAlert v-else-if="error" :type="state.issue === 'interrupted' ? 'info' : 'error'">{{
+        error
+      }}</AccountAlert>
+      <AccountAlert v-else-if="page === 'verify' && hint" :type="hintType">{{ hint }}</AccountAlert>
+      <AccountChoice
+        v-if="page === 'choose' || page === 'targetChoice' || page === 'create' || page === 'link' || page === 'switch'"
+        :key="formKey"
         :page="page"
         :en="en"
         :app-name="appName"
@@ -1137,15 +1185,9 @@ function checkResult() {
         :candidate="candidate"
         :target="target"
         :pending="pending"
-        :provider-icon="icons[switchProvider]"
         :profile-state="state.scene"
-        :provider="
-          page === 'switch'
-            ? switchProvider === 'password'
-              ? t('密码', 'Password')
-              : label(switchProvider)
-            : label(pending.provider)
-        "
+        :provider="label(pending.provider)"
+        @change-method="changeMethod"
         @bind-current="bindCurrent"
         @choose-target="go(state.active >= 0 ? 'targetChoice' : 'verify')"
         @verify="go('verify')"
@@ -1173,7 +1215,10 @@ function checkResult() {
         @add="add"
       >
         <template #linked-notice>
-          <AccountAlert v-if="state.notice === 'already'" type="info">{{ notice }}</AccountAlert>
+          <AccountAlert v-if="hint && sceneId !== 'H09-09'" :type="hintType">{{ hint }}</AccountAlert>
+          <AccountAlert v-else-if="notice" :type="state.notice === 'already' ? 'info' : 'success'">{{
+            notice
+          }}</AccountAlert>
         </template>
       </AccountMethods>
       <AccountRemove
@@ -1189,34 +1234,32 @@ function checkResult() {
         <template #expired
           ><AccountButton primary @click="go('verify')">{{ t('重新验证', 'Verify again') }}</AccountButton></template
         >
+        <template #cancel>
+          <AccountButton @click="go('manage')">{{ cancelLabel }}</AccountButton>
+        </template>
       </AccountRemove>
-      <AccountButton v-if="page === 'remove'" class="-mt-3" @click="go('manage')">{{ cancelLabel }}</AccountButton>
     </template>
 
-    <details
-      v-if="
-        !picking &&
-        !authenticating &&
-        ['H05-14', 'H06-02', 'H07-14', 'H07-21', 'H08-05', 'H08-06', 'H11-06'].includes(sceneId)
-      "
-      open
-      class="text-center text-sm"
-    >
-      <summary class="cursor-pointer">{{ t('更多操作', 'More options') }}</summary>
-      <div class="mt-3 flex flex-col gap-3">
-        <AccountButton v-if="page === 'link' || page === 'remove'" @click="go('verify')">{{
-          t('重新验证', 'Verify again')
-        }}</AccountButton>
-        <AccountButton v-if="page === 'proof'" @click="go('choose')">{{
-          t('返回账号选项', 'Back to account options')
-        }}</AccountButton>
-        <AccountButton v-if="!managing" @click="changeMethod">{{
-          t('改用其他登录方式', 'Use another sign-in method')
-        }}</AccountButton>
-      </div>
-    </details>
+    <AccountButtonGroup v-if="showStepActions" class="step-actions">
+      <AccountButton @click="goBack">{{
+        page === 'link' && canReselect
+          ? t('换一个 XBuilder 账号', 'Choose another XBuilder Account')
+          : t('返回', 'Back')
+      }}</AccountButton>
+      <AccountNavButton
+        v-if="
+          page !== 'proof' &&
+          !(page === 'link' && state.scene === 'resume') &&
+          (state.purpose !== 'remove' || state.recheckingRemoval)
+        "
+        hide-arrow
+        @click="go(managing ? 'manage' : 'cancelled')"
+        >{{ cancelLabel }}</AccountNavButton
+      >
+    </AccountButtonGroup>
+
     <template v-if="review" #footer>
-      <footer class="flex flex-wrap items-center justify-center gap-3 p-4 text-sm text-grey-900 tablet:py-2">
+      <footer class="flex flex-wrap items-center justify-center gap-3 p-4 text-sm text-text tablet:py-2">
         <label class="flex items-center gap-2">
           {{ t('设计评审', 'Design review') }}
           <span class="sr-only">{{ t('应用', 'Application') }}</span>

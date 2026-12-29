@@ -155,7 +155,11 @@ function handleSubmit() {
             @mousedown.prevent
             @click="toggleShowPassword"
           >
-            <img :src="showPassword ? eyeOffIconUrl : eyeIconUrl" class="size-5" alt="" />
+            <span
+              aria-hidden="true"
+              class="size-5 text-text bg-current mask-contain mask-center mask-no-repeat"
+              :style="{ maskImage: `url(&quot;${showPassword ? eyeOffIconUrl : eyeIconUrl}&quot;)` }"
+            />
           </button>
         </template>
       </UITextInput>

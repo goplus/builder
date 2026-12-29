@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AccountList from '../AccountList.vue'
+import AccountButtonGroup from '../AccountButtonGroup.vue'
 import { computed } from 'vue'
 import type { IdentityProvider } from '@/apis/account'
 import AccountNavButton from './AccountNavButton.vue'
@@ -13,6 +15,7 @@ const props = defineProps<{
 }>()
 defineEmits<{ more: []; back: [] }>()
 
+const grouped = computed(() => (props.mode === 'verify' || props.mode === 'add') && props.providers.length > 0)
 const showAll = computed(
   () => props.expanded || props.mode === 'verify' || props.providers.length <= (props.mode === 'add' ? 4 : 2)
 )
@@ -23,18 +26,19 @@ const visible = computed(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-3">
-    <ul class="m-0 flex list-none flex-col p-0" :class="mode === 'verify' || mode === 'add' ? 'gap-3' : 'gap-5'">
+  <AccountButtonGroup>
+    <component :is="grouped ? AccountList : 'ul'" :class="!grouped && 'm-0 flex list-none flex-col gap-[inherit] p-0'">
       <li v-for="(provider, index) in visible" :key="provider.name">
         <slot :provider="provider" :index="index" />
       </li>
       <li v-if="$slots.password && (secondary || showAll)">
         <slot name="password" />
       </li>
-    </ul>
+    </component>
     <AccountBack v-if="secondary" :disabled="disabled" @click="$emit('back')" />
     <AccountNavButton v-else-if="!showAll" :disabled="disabled" @click="$emit('more')">
       {{ $t({ zh: '更多登录方式', en: 'More sign-in options' }) }}
     </AccountNavButton>
-  </div>
+    <slot name="cancel" />
+  </AccountButtonGroup>
 </template>

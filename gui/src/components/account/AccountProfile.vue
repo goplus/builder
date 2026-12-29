@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AccountButtonGroup from './AccountButtonGroup.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 
 import AccountButton from '@/components/account/AccountButton.vue'
@@ -192,7 +193,7 @@ function create() {
         <button
           v-if="suggestion"
           type="button"
-          class="link-boring min-h-8 cursor-pointer border-none bg-transparent p-0 text-sm wrap-anywhere underline underline-offset-4 not-hover:not-active:text-primary-700"
+          class="link-boring min-h-8 cursor-pointer border-none bg-transparent p-0 text-xl wrap-anywhere underline underline-offset-4 not-hover:not-active:text-primary-700"
           @click="updateUsername(suggestion)"
         >
           {{ en ? 'Use @' : '使用 @' }}{{ suggestion }}
@@ -205,12 +206,15 @@ function create() {
         }}</span>
       </template>
     </UIFormItem>
-    <AccountButton
-      primary
-      html-type="submit"
-      :disabled="waitingForAvatar || !!checkUsername(form.value.username) || !!checkName(form.value.name)"
-    >
-      {{ en ? 'Create account and sign in' : '创建账号并登录' }}
-    </AccountButton>
+    <AccountButtonGroup>
+      <AccountButton
+        primary
+        html-type="submit"
+        :disabled="waitingForAvatar || !!checkUsername(form.value.username) || !!checkName(form.value.name)"
+      >
+        {{ en ? 'Create account and sign in' : '创建账号并登录' }}
+      </AccountButton>
+      <slot name="cancel" />
+    </AccountButtonGroup>
   </UIForm>
 </template>

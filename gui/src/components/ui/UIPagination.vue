@@ -18,9 +18,9 @@
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >
-        <circle cx="8" cy="16" r="2" fill="#CBD2D8" />
-        <circle cx="16" cy="16" r="2" fill="#CBD2D8" />
-        <circle cx="24" cy="16" r="2" fill="#CBD2D8" />
+        <circle cx="8" cy="16" r="2" fill="var(--ui-color-grey-600)" />
+        <circle cx="16" cy="16" r="2" fill="var(--ui-color-grey-600)" />
+        <circle cx="24" cy="16" r="2" fill="var(--ui-color-grey-600)" />
       </svg>
       <button v-else :class="buttonClass(page === current)" @click="goToPage(page)">
         {{ page }}

@@ -23,8 +23,8 @@ export const feedback: Partial<Record<Scene, Copy>> = {
   ],
   'H05-16': ['创建进度已更新，请核对资料后再提交。', 'Progress changed. Check your details before submitting.'],
   'H07-08': [
-    '当前账号没有可用的验证方式，请联系管理员。',
-    'No verification methods available for this account. Contact your administrator.'
+    '这个账号暂时无法验证。请点「返回」重新选择。',
+    'You can’t verify this account right now. Go back to choose again.'
   ],
   'H07-11': ['请再次验证当前账号。', 'Verify the current account again.'],
   'H07-12': ['已在其他页面更改绑定选择，请核对账号。', 'The selection changed on another page. Check the account.'],

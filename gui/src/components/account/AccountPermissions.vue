@@ -3,21 +3,22 @@ export type AccountPermission = { label: string; added?: boolean }
 </script>
 
 <script setup lang="ts">
+import AccountStatusTag from './AccountStatusTag.vue'
 import AccountSection from './AccountSection.vue'
 
-defineProps<{ title: string; en: boolean; permissions: AccountPermission[] }>()
+defineProps<{ title?: string; en: boolean; permissions: AccountPermission[] }>()
 </script>
 
 <template>
   <AccountSection :title="title">
-    <ul class="m-0 list-disc space-y-3 pl-5">
-      <li v-for="permission in permissions" :key="permission.label">
+    <ul class="m-0 list-none space-y-3 p-0">
+      <li
+        v-for="permission in permissions"
+        :key="permission.label"
+        class="relative pl-6 before:absolute before:top-2 before:left-1.5 before:size-1 before:rounded-full before:bg-current"
+      >
         {{ permission.label }}
-        <span
-          v-if="permission.added"
-          class="ml-1 inline-block rounded-sm bg-primary-100 px-2 text-sm text-primary-700"
-          >{{ en ? 'New' : '新增' }}</span
-        >
+        <AccountStatusTag v-if="permission.added" class="ml-1">{{ en ? 'New' : '新增' }}</AccountStatusTag>
       </li>
     </ul>
   </AccountSection>
