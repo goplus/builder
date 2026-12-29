@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import type { ProjectRecordData } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useAsyncComputed } from '@/utils/utils'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'

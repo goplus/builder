@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { resolve as resolvePath } from '@/utils/path'
-import { getFiles } from '../common/cloud'
+import { getFiles } from '../common/cloud/file'
 import { File, fromText, type Files } from '../common/file'
 import { Animation } from './animation'
 import { Costume } from './costume'

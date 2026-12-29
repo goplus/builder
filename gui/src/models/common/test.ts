@@ -4,7 +4,7 @@ import { ProjectType } from '@/apis/project'
 import Mutex from '@/utils/mutex'
 import type { IProject, PartialMetadata, ProjectSerialized } from '@/models/project'
 import { File, fromText, type Files } from '../common/file'
-import { createFileWithUniversalUrl } from './cloud'
+import { createFileWithUniversalUrl } from './cloud/file'
 
 export function mockFile(name = 'mocked') {
   return fromText(name, Math.random() + '')

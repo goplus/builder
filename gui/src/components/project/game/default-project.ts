@@ -1,5 +1,5 @@
 import { filename } from '@/utils/path'
-import { createFileWithWebUrl } from '@/models/common/cloud'
+import { createFileWithWebUrl } from '@/models/common/cloud/file'
 import type { Files } from '@/models/common/file'
 import { Backdrop } from '@/models/game/backdrop'
 import { basicChineseFontFamilyName, createBasicChineseFontFamily } from '@/models/game/font'

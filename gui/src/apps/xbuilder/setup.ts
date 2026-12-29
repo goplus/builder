@@ -5,7 +5,7 @@ import * as sb2xbp from '@xgo-pkgs/sb2xbp'
 import { client } from '@/apis/common'
 import { accountOAuthClientForXBuilder } from '@/apis/account/oauth'
 import { convertWithManifest } from '@/apis/project-conversion'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { initSignedIn } from '@/stores/user'
 import { configureApp, setup } from '@/setup'
 import { provideDisableAIGC } from '@/components/asset/preprocessing/config'
@@ -17,7 +17,7 @@ import * as env from './env'
 export function setupXBuilder() {
   client.setBaseUrl(env.apiBaseUrl)
   accountOAuthClientForXBuilder.setBaseUrl(env.apiBaseUrl + '/account')
-  cloudHelpers.setConfig({
+  cloudFileHelpers.setConfig({
     baseUrl: env.usercontentBaseUrl,
     bucket: env.usercontentBucket
   })

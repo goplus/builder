@@ -1,5 +1,5 @@
 import { useMessageHandle } from '@/utils/exception'
-import { selectFileWithUploadLimit } from '@/models/common/cloud'
+import { selectFileWithUploadLimit } from '@/models/common/cloud/file'
 import { fromNativeFile, type File } from '@/models/common/file'
 import { referenceImageExts } from '@/models/game/gen/reference-image'
 

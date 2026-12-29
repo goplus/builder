@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
-import { saveFile } from '@/models/common/cloud'
+import { saveFile } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
 import { UIButton, UIForm, UIFormItem, UIFormDialog, useForm } from '@/components/ui'

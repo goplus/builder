@@ -13,7 +13,7 @@ import {
   projectDisplayNameMaxLength
 } from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
 import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'

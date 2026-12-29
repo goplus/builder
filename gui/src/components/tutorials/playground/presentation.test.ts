@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createRadar } from '@/utils/radar'
 import { File } from '@/models/common/file'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { Video } from '@/models/playground-lesson/video'
 
 import LessonPlaygroundMessageModal from './LessonPlaygroundMessageModal.vue'
@@ -39,7 +39,7 @@ afterEach(() => {
 
 function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
-  vi.spyOn(cloudHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
+  vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
   const wrapper = mount(LessonPlaygroundVideoModal, {
     props: { visible, buttonText: null, video: new Video('lesson', file) },
     global: {
@@ -132,7 +132,7 @@ describe('Lesson presentation', () => {
   it('aborts video loading and pauses playback when unmounted', async () => {
     const { wrapper } = mountVideo()
     await flushPromises()
-    const signal = vi.mocked(cloudHelpers.getFileWebUrl).mock.calls[0][1] as AbortSignal
+    const signal = vi.mocked(cloudFileHelpers.getFileWebUrl).mock.calls[0][1] as AbortSignal
     wrapper.unmount()
     wrappers.splice(wrappers.indexOf(wrapper), 1)
     expect(signal.aborted).toBe(true)
@@ -241,19 +241,19 @@ describe('Lesson presentation', () => {
     await flushPromises()
     await wrapper.get('video').trigger('error')
     expect(wrapper.find('video').exists()).toBe(false)
-    vi.mocked(cloudHelpers.getFileWebUrl).mockResolvedValueOnce('https://example.com/retried.mp4')
+    vi.mocked(cloudFileHelpers.getFileWebUrl).mockResolvedValueOnce('https://example.com/retried.mp4')
     await wrapper.get('button').trigger('click')
     await flushPromises()
     expect(wrapper.get('video').attributes('src')).toBe('https://example.com/retried.mp4')
     expect(wrapper.findComponent({ name: 'UILoading' }).exists()).toBe(true)
     expect(wrapper.find('button[aria-label="Play video"]').exists()).toBe(false)
-    expect(cloudHelpers.getFileWebUrl).toHaveBeenCalledTimes(2)
+    expect(cloudFileHelpers.getFileWebUrl).toHaveBeenCalledTimes(2)
     await wrapper.get('video').trigger('loadeddata')
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce()
   })
 
   it('shows and retries URL acquisition failures without a media element', async () => {
-    vi.spyOn(cloudHelpers, 'getFileWebUrl')
+    vi.spyOn(cloudFileHelpers, 'getFileWebUrl')
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce('https://example.com/retried.mp4')
     const file = new File('lesson.mp4', async () => new ArrayBuffer(0))

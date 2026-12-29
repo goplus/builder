@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { setupPageTests, mountPages, signIn } from '@/apps/xbuilder/pages/test'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { NotificationCategory, type Notification } from '@/apis/notification'
 import * as notificationApis from '@/apis/notification'
 import * as userApis from '@/apis/user'
@@ -73,8 +73,8 @@ describe('notifications', () => {
   it('shows a feedback reply and previews its image', async () => {
     await signIn()
     mockNotifications([reply])
-    const universalUrlToWebUrl = cloudHelpers.universalUrlToWebUrl.bind(cloudHelpers)
-    vi.spyOn(cloudHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
+    const universalUrlToWebUrl = cloudFileHelpers.universalUrlToWebUrl.bind(cloudFileHelpers)
+    vi.spyOn(cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
       url.startsWith('kodo://test/') ? url.replace('kodo://test/', 'https://assets.test/') : universalUrlToWebUrl(url)
     )
     const { wrapper } = await mountPages('/explore')

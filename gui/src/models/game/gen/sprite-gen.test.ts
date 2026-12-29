@@ -5,7 +5,7 @@ import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/a
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as imgHelpers from '@/utils/img'
 import * as fileHelpers from '@/models/common/file'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { sndFiles } from '@/models/common/test'
 import { CollisionShapeType, RotationStyle, State } from '../sprite'
 import { GenState } from '@/components/editor/game/gen'

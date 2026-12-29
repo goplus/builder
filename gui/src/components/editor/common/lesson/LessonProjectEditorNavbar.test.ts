@@ -6,7 +6,8 @@ import type { LocaleMessage } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { ProjectType, Visibility, updateProject, type ProjectRecordData } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
-import * as cloud from '@/models/common/cloud'
+import { cloudHelpers } from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { fromConfig, fromText, toConfig } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
@@ -61,7 +62,7 @@ describe('lesson draft persistence', () => {
     return scope.run(() => {
       const editing = new Editing(
         project,
-        cloud.cloudHelpers,
+        cloudHelpers,
         { load: async () => null, save: async () => {}, clear: async () => {} },
         () => true,
         { username: 'alice' },
@@ -105,11 +106,9 @@ describe('lesson draft persistence', () => {
     const scope = effectScope()
     const manifestPath = 'assets/videos/intro/index.json'
     const manifest = { path: 'video.mp4', builder_id: 'intro' }
-    const save = vi.spyOn(cloud.cloudHelpers, 'save').mockImplementation(async (serialized) => ({
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async (serialized) => ({
       ...serialized,
-      metadata: { ...serialized.metadata, revision: 2 } as Awaited<
-        ReturnType<typeof cloud.cloudHelpers.save>
-      >['metadata']
+      metadata: { ...serialized.metadata, revision: 2 } as Awaited<ReturnType<typeof cloudHelpers.save>>['metadata']
     }))
     try {
       await project.loadFiles({
