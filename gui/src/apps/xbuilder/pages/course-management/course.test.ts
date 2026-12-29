@@ -21,7 +21,7 @@ import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 // These tests verify which editor URL management opens; the editor itself has its own route tests.
 vi.mock('../project/editor.vue', () => ({ default: { template: '<main />' } }))
 
-function makeLesson(id: string, displayName: string): projectApis.ProjectData {
+function makeLesson(id: string, displayName: string): projectApis.ProjectRecordData {
   return {
     ...makeProject(id),
     id,

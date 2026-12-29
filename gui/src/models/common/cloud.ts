@@ -7,7 +7,7 @@ import { ConcurrencyLimitController } from '@/utils/concurrency-limit'
 import { selectFile, selectFiles, type FileSelectOptions } from '@/utils/file'
 import type { WebUrl, UniversalUrl, FileCollection, UniversalToWebUrlMap } from '@/apis/common'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectRecordData } from '@/apis/project'
 import {
   isSupportedProjectType,
   Visibility,
@@ -37,7 +37,7 @@ import {
   UniversalUrlScheme
 } from '@/utils/universal-url'
 
-export type PreferPublishedContent = boolean | ((project: ProjectData) => boolean | Promise<boolean>)
+export type PreferPublishedContent = boolean | ((project: ProjectRecordData) => boolean | Promise<boolean>)
 
 export type CloudHelpersConfig = {
   baseUrl: string
@@ -120,7 +120,7 @@ async function load(
   return parseProjectData(projectData)
 }
 
-export function getPublishedContent(project: ProjectData) {
+export function getPublishedContent(project: ProjectRecordData) {
   // "published content" is the latest release of a public project
   if (project.visibility === Visibility.Public && project.latestRelease != null) return project.latestRelease
   return null
@@ -182,7 +182,11 @@ async function save(metadata: PartialMetadata, files: Files, signal?: AbortSigna
   return { metadata: savedProjectMetadata, files }
 }
 
-async function parseProjectData({ files: fileCollection, thumbnail: thumbnailUniversalUrl, ...extra }: ProjectData) {
+async function parseProjectData({
+  files: fileCollection,
+  thumbnail: thumbnailUniversalUrl,
+  ...extra
+}: ProjectRecordData) {
   const files = getFiles(fileCollection)
   const thumbnail = thumbnailUniversalUrl === '' ? null : createFileWithUniversalUrl(thumbnailUniversalUrl)
   const { aiDescription, aiDescriptionHash } = await extractAIDescription(files)

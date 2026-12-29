@@ -129,7 +129,7 @@ import {
   useAsyncComputedLegacy
 } from '@/utils/utils'
 import { getProjectEditorRoute, getProjectPageRoute } from '@/apps/xbuilder/router'
-import { Visibility, type ProjectData } from '@/apis/project'
+import { Visibility, type ProjectRecordData } from '@/apis/project'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { createFileWithUniversalUrl, getPublishedContent } from '@/models/common/cloud'
 import { useSignedIn } from '@/stores/user'
@@ -148,7 +148,7 @@ type Context = 'public' | 'mine' | 'edit'
 
 const props = withDefaults(
   defineProps<{
-    project: ProjectData
+    project: ProjectRecordData
     /** Context (list) where the project item is used */
     context?: Context
   }>(),

@@ -13,7 +13,7 @@ describe('community project', () => {
   setupPageTests()
 
   it('keeps the same empty loading area until the project and details component are ready', async () => {
-    let finishProject!: (project: projectApis.ProjectData) => void
+    let finishProject!: (project: projectApis.ProjectRecordData) => void
     vi.mocked(projectApis.getProject).mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
     let finishComponent!: () => void
     const componentReady = new Promise<void>((resolve) => (finishComponent = resolve))

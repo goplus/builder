@@ -2,7 +2,7 @@ import { computed, toRef, toValue, type WatchSource } from 'vue'
 
 import { useAction } from '@/utils/exception'
 import { composeQuery, useQuery, useQueryCache, useQueryWithCache, QueryMode, type QueryRet } from '@/utils/query'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectRecordData } from '@/apis/project'
 import * as apis from '@/apis/course'
 
 import { useSignedIn } from './user'
@@ -59,7 +59,7 @@ export function useCourseLessons(courseID: WatchSource<string | null>, options: 
 export type CourseWithLessons = {
   course: apis.Course
   /** Accessible lesson projects in lesson order. */
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
 }
 
 /** Publish a course and its complete lesson list together, retaining the previous pair during background refresh. */
@@ -70,7 +70,7 @@ export function useCourseWithLessons(
 export function useCourseWithLessons(
   courseID: WatchSource<string | null>,
   options?: { mode?: QueryMode }
-): QueryRet<{ course: apis.Course | null; lessons: ProjectData[] }>
+): QueryRet<{ course: apis.Course | null; lessons: ProjectRecordData[] }>
 export function useCourseWithLessons(courseID: WatchSource<string | null>, options: { mode?: QueryMode } = {}) {
   const signedIn = useSignedIn()
   // Wait for invalidated children before replacing the pair, even when the parent refreshes in the background.

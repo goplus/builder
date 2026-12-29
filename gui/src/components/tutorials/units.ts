@@ -1,6 +1,6 @@
 import type { LocaleMessage } from '@/utils/i18n'
 import type { Course } from '@/apis/course'
-import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { stringifyProjectFullName, type ProjectRecordData } from '@/apis/project'
 
 /**
  * A unit of a course as learners see it. A course not divided into units is seen as one unit without a title,
@@ -19,7 +19,7 @@ export function getCourseUnits(course: Course): VisibleCourseUnit[] {
 }
 
 /** Resolves unit members to accessible projects, retaining their sequence in the course project list. */
-export function resolveCourseUnits(course: Course, lessons: ProjectData[]) {
+export function resolveCourseUnits(course: Course, lessons: ProjectRecordData[]) {
   const lessonsByFullName = new Map(
     lessons.map((lesson, index) => {
       const fullName = stringifyProjectFullName(lesson.owner, lesson.name)

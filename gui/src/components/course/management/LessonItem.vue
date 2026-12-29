@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { useAsyncComputed } from '@/utils/utils'
-import { Visibility, type ProjectData } from '@/apis/project'
+import { Visibility, type ProjectRecordData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { UIIcon, UIImg } from '@/components/ui'
 import { lessonItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  lesson: ProjectData
+  lesson: ProjectRecordData
 }>()
 
 const { t } = useI18n()

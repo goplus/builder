@@ -7,7 +7,7 @@ import {
   isProjectNameTaken,
   stringifyProjectFullName,
   type AddProjectParams,
-  type ProjectData,
+  type ProjectRecordData,
   Visibility,
   projectNameMaxLength,
   projectDisplayNameMaxLength
@@ -28,10 +28,10 @@ import { lessonProjectTypes } from './kind'
 const props = defineProps<{
   visible: boolean
   course: Course
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
   unitID?: string | null
   /** Duplicate this lesson immediately after it, ignoring unitID. */
-  source?: ProjectData
+  source?: ProjectRecordData
 }>()
 
 const emit = defineEmits<{

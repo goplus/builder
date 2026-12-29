@@ -1,6 +1,6 @@
-import { ProjectType, Visibility, type ProjectData } from './project'
+import { ProjectType, Visibility, type ProjectRecordData } from './project'
 
-export function makeProject(name: string): ProjectData {
+export function makeProject(name: string): ProjectRecordData {
   return {
     id: name,
     owner: 'alice',

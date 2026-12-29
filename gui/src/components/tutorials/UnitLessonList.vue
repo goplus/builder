@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 
 import type { Course } from '@/apis/course'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectRecordData } from '@/apis/project'
 import { UIEmpty, UITab, UITabs } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
 import { getUnitLabel, resolveCourseUnits } from './units'
@@ -11,11 +11,11 @@ const props = defineProps<{
   /** A course divided into units, which is shown one unit at a time, all its lessons at once. */
   course: Course
   numInRow: number
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
 }>()
 
 defineSlots<{
-  lesson(props: { lesson: ProjectData }): unknown
+  lesson(props: { lesson: ProjectRecordData }): unknown
 }>()
 
 const units = computed(() => resolveCourseUnits(props.course, props.lessons))

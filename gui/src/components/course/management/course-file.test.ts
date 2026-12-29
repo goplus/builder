@@ -6,7 +6,7 @@ import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as courseAPI from '@/apis/course'
 import * as projectAPI from '@/apis/project'
 import { createProjectRelease, type ProjectRelease } from '@/apis/project-release'
-import { getProject, ProjectType, Visibility, type ProjectData } from '@/apis/project'
+import { getProject, ProjectType, Visibility, type ProjectRecordData } from '@/apis/project'
 import type { Course } from '@/apis/course'
 import { cloudHelpers, saveFile, saveFiles } from '@/models/common/cloud'
 import { fromConfig, fromText, toConfig, toText } from '@/models/common/file'
@@ -48,8 +48,8 @@ const configURL = (config: unknown) => stringifyDataUrl('application/json', JSON
 function makeProject<T extends ProjectType>(
   name: string,
   type: T,
-  files: ProjectData['files']
-): ProjectData & { type: T } {
+  files: ProjectRecordData['files']
+): ProjectRecordData & { type: T } {
   return {
     id: name,
     owner: 'curator',
@@ -74,7 +74,7 @@ function makeProject<T extends ProjectType>(
   }
 }
 
-function makeCourse(kind: Course['kind'], lessons: ProjectData[]): Course {
+function makeCourse(kind: Course['kind'], lessons: ProjectRecordData[]): Course {
   return {
     id: '42',
     owner: 'curator',
@@ -90,7 +90,7 @@ function makeCourse(kind: Course['kind'], lessons: ProjectData[]): Course {
   }
 }
 
-function installProjects(projects: ProjectData[]) {
+function installProjects(projects: ProjectRecordData[]) {
   vi.mocked(getProject).mockImplementation(async (owner, name) => {
     const project = projects.find(
       (p) => p.owner.toLowerCase() === owner.toLowerCase() && p.name.toLowerCase() === name.toLowerCase()
@@ -107,7 +107,10 @@ function makeGuided(name: string, entrypoint: string) {
   })
 }
 
-function releaseOf(project: ProjectData, files: ProjectData['files']): NonNullable<ProjectData['latestRelease']> {
+function releaseOf(
+  project: ProjectRecordData,
+  files: ProjectRecordData['files']
+): NonNullable<ProjectRecordData['latestRelease']> {
   return {
     id: '1',
     createdAt,
@@ -470,10 +473,10 @@ function fail(code: ApiExceptionCode) {
   return new ApiException(code, 'request rejected', { req: new Request('https://test.example/api') })
 }
 function mockServer() {
-  const projects = new Map<string, ProjectData>()
+  const projects = new Map<string, ProjectRecordData>()
   const courses = new Map<string, courseAPI.Course>()
   let sequence = 100
-  function addProject(name: string, fields: Partial<ProjectData> = {}) {
+  function addProject(name: string, fields: Partial<ProjectRecordData> = {}) {
     const project = {
       owner,
       name,
@@ -483,7 +486,7 @@ function mockServer() {
       updatedAt: 'before',
       type: ProjectType.GuidedLesson,
       ...fields
-    } as ProjectData
+    } as ProjectRecordData
     projects.set(name, project)
     return project
   }
@@ -517,7 +520,7 @@ function mockServer() {
   vi.mocked(projectAPI.isProjectNameTaken).mockImplementation(async (_, name) => projects.has(name))
   vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
     if (projects.has(params.name)) throw fail(ApiExceptionCode.errorInvalidArgs)
-    return addProject(params.name, params as Partial<ProjectData>)
+    return addProject(params.name, params as Partial<ProjectRecordData>)
   })
   vi.mocked(projectAPI.getProject).mockImplementation(async (_, name) => {
     const result = projects.get(name)
@@ -745,7 +748,7 @@ describe('importing a course', () => {
     const file = archive('/editor/source/moon')
     file.projects = [{ owner: 'source', name: 'moon', project: { metadata: { type: ProjectType.Game }, files: {} } }]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
-      const result = server.addProject(params.name, params as Partial<ProjectData>)
+      const result = server.addProject(params.name, params as Partial<ProjectRecordData>)
       if (params.type === ProjectType.GuidedLesson) throw new Error('lost receipt')
       return result
     })
@@ -846,7 +849,7 @@ describe('importing a course', () => {
       { owner: 'source', name: 'mars', project: { metadata: { type: ProjectType.Game }, files: {} } }
     ]
     vi.mocked(projectAPI.addProject).mockImplementation(async (params) => {
-      const result = server.addProject(params.name, params as Partial<ProjectData>)
+      const result = server.addProject(params.name, params as Partial<ProjectRecordData>)
       if (params.name === 'mars') throw new Error('lost receipt')
       return result
     })

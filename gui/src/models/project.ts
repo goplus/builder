@@ -1,11 +1,11 @@
 import dayjs from 'dayjs'
 import type { Prettify } from '@/utils/types'
 import type Mutex from '@/utils/mutex'
-import type { ProjectData, ProjectType } from '@/apis/project'
+import type { ProjectRecordData, ProjectType } from '@/apis/project'
 import type { File, Files } from './common/file'
 
 export type Metadata = Prettify<
-  Omit<ProjectData, 'latestRelease' | 'files' | 'thumbnail'> & {
+  Omit<ProjectRecordData, 'latestRelease' | 'files' | 'thumbnail'> & {
     thumbnail: File | null
     // Cloud storage and XBP preserve the description and hash for any project type when present.
     // TODO: Consider relocating them from project metadata (to project files?) if they are not applicable to other project types.

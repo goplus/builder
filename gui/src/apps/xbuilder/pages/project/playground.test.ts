@@ -5,7 +5,7 @@ import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { XGoExecutor } from '@/utils/xgoexec'
 import { getCourse, listAllCourseLessons } from '@/apis/course'
-import { getProject, ProjectType, type ProjectData } from '@/apis/project'
+import { getProject, ProjectType, type ProjectRecordData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { EditingMode } from '@/components/editor/common/editing'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -26,7 +26,7 @@ function makeFiles(version: string) {
   }
 }
 
-function makeLesson(): ProjectData {
+function makeLesson(): ProjectRecordData {
   return {
     ...makeProject('lesson'),
     type: ProjectType.PlaygroundLesson,
@@ -35,7 +35,7 @@ function makeLesson(): ProjectData {
   }
 }
 
-function publish(project: ProjectData, name: string) {
+function publish(project: ProjectRecordData, name: string) {
   project.latestRelease = {
     id: name,
     name,

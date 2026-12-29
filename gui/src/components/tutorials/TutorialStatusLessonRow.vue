@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import { useTemplateRef } from 'vue'
 
-import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { stringifyProjectFullName, type ProjectRecordData } from '@/apis/project'
 import { createFileWithUniversalUrl } from '@/models/common/cloud'
 import { UIButton, UIImg } from '@/components/ui'
 import { useFileUrl } from '@/utils/file'
@@ -10,7 +10,7 @@ import { LessonState } from './tutorial'
 
 const props = withDefaults(
   defineProps<{
-    lesson: ProjectData
+    lesson: ProjectRecordData
     sequence: number
     active: boolean
     state: LessonState | null

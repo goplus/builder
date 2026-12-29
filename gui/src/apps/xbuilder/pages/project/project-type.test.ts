@@ -10,7 +10,7 @@ import {
   ProjectType,
   updateProject,
   Visibility,
-  type ProjectData
+  type ProjectRecordData
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { getSignedInUser } from '@/apis/user'
@@ -100,8 +100,8 @@ describe('editor project selection', () => {
         thumbnail: ''
       }
     }
-    let finishOwnerLoad!: (data: ProjectData) => void
-    const ownerLoad = new Promise<ProjectData>((resolve) => (finishOwnerLoad = resolve))
+    let finishOwnerLoad!: (data: ProjectRecordData) => void
+    const ownerLoad = new Promise<ProjectRecordData>((resolve) => (finishOwnerLoad = resolve))
     vi.mocked(getProject)
       .mockResolvedValueOnce(project)
       .mockImplementationOnce(() => ownerLoad)
@@ -145,7 +145,7 @@ describe('editor project selection', () => {
   it('mounts the Game editor while its project address is being corrected', async () => {
     await signIn()
     const sample = makeProject('sample')
-    let finishProject!: (project: ProjectData) => void
+    let finishProject!: (project: ProjectRecordData) => void
     vi.mocked(getProject)
       .mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
       .mockResolvedValue(sample)
@@ -205,7 +205,7 @@ describe('editor project selection', () => {
     'keeps one startup screen for %s and retries a failed course load',
     async (type) => {
       await signIn()
-      let finishProject!: (project: ProjectData) => void
+      let finishProject!: (project: ProjectRecordData) => void
       vi.mocked(getProject).mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
       let failCourse!: (error: Error) => void
       vi.mocked(getCourse).mockImplementationOnce(() => new Promise((_, reject) => (failCourse = reject)))
@@ -375,7 +375,7 @@ describe('editor project selection', () => {
     'switches between %s course members',
     async (type) => {
       await signIn()
-      const lesson = (name: string): ProjectData => ({
+      const lesson = (name: string): ProjectRecordData => ({
         ...makeProject(name),
         id: name.replace('project-', ''),
         type,
@@ -480,7 +480,7 @@ describe('editor project selection', () => {
     const initialCover = 'data:image/png;base64,AQ=='
     const updatedCover = 'kodo://test/new-cover.png'
     const coverPreview = 'data:image/png;base64,Ag=='
-    const lesson: ProjectData = {
+    const lesson: ProjectRecordData = {
       ...makeProject('first-flight'),
       displayName: 'First flight',
       type: ProjectType.PlaygroundLesson,
@@ -770,7 +770,7 @@ describe('editor project selection', () => {
       await signIn()
       const guided = type === ProjectType.GuidedLesson
       const json = (value: unknown) => 'data:application/json,' + encodeURIComponent(JSON.stringify(value))
-      const source: ProjectData = {
+      const source: ProjectRecordData = {
         ...makeProject('lesson'),
         type,
         releaseCount: 3,
