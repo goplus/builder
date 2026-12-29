@@ -121,8 +121,6 @@ Because asset generation is usually a complex and time-consuming process, we nee
 * Status - the current state of generation, such as Pending, In Progress, Completed, Failed, etc.
 * Result Asset - the Asset obtained after successful generation
 
-After submitting a generation, the user does not need to stop and wait. They can put the generation interface aside, keep creating, and return to the generation at any time from the corresponding asset list in the Project to check progress, adjust and regenerate, or handle the result.
-
 Once generation succeeds, the user can adopt the Result Asset to add it to the current [Project](./index.md#project), or discard it. Until then, the Asset Generation information is saved with the Project without entering the Project's Game content.
 
 Similar to the current usage of Copilot and AI Interaction, asset generation usage is limited. Different Settings may correspond to different quota consumption rules.
