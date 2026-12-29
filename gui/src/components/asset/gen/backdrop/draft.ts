@@ -8,10 +8,10 @@ export type BackdropGenDraft = BackdropGenSubmitInput & {
   enriched: boolean
 }
 
-function makeDraft(gen: BackdropGen): BackdropGenDraft {
-  const version = gen.versions.current
+function makeDraft(gen: BackdropGen | null) {
+  const version = gen?.versions.current
   return reactive({
-    name: gen.name,
+    name: gen?.name ?? '',
     settings: {
       category: BackdropCategory.Unspecified,
       description: '',
@@ -28,9 +28,6 @@ function makeDraft(gen: BackdropGen): BackdropGenDraft {
 export function useBackdropGenDraft(getGen: () => BackdropGen | null) {
   return useWatchResult(
     () => [getGen()?.id, getGen()?.currentTaskId] as const,
-    () => {
-      const gen = getGen()
-      return gen == null ? null : makeDraft(gen)
-    }
+    () => makeDraft(getGen())
   )
 }

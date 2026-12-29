@@ -509,9 +509,9 @@ function useGenHelpers(): GenHelpers {
     throw new Error('Unsupported gen type')
   }
   function getPos(gen: AssetGenModel) {
-    if (gen instanceof SpriteGen) return editorState.genState.getGenPos(AssetType.Sprite, gen)
-    if (gen instanceof BackdropGen) return editorState.genState.getGenPos(AssetType.Backdrop, gen)
-    if (gen instanceof SoundGen) return editorState.genState.getGenPos(AssetType.Sound, gen)
+    if (gen instanceof SpriteGen) return editorState.genState.getSpritePos(gen)
+    if (gen instanceof BackdropGen) return editorState.genState.getBackdropPos(gen)
+    if (gen instanceof SoundGen) return editorState.genState.getSoundPos(gen)
     throw new Error('Unsupported gen type')
   }
   return { isPersisted, getPos }

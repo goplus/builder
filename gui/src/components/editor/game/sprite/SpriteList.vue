@@ -1,15 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { type ComponentPublicInstance, computed, onBeforeUnmount, ref, shallowReactive } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
+import { untilNotNull } from '@/utils/utils'
 import { type DragSortableOptions, useDragSortable } from '@/utils/drag-and-drop'
-import { AssetType } from '@/apis/asset'
 import { Sprite } from '@/models/game/sprite'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
 import { UIEmpty, UIScrollArea } from '@/components/ui'
 import { useAddSpriteByGen } from '@/components/asset'
 import SpriteGenItem from '@/components/asset/gen/sprite/SpriteGenItem.vue'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
-import { useGenItemPos } from '@/components/editor/game/use-gen-item-pos'
 import SpriteItem from '@/components/editor/game/sprite/SpriteItem.vue'
 
 const editorState = useGameEditorState()
@@ -24,7 +23,23 @@ function handleSpriteClick(sprite: Sprite) {
   editorState.selectSprite(sprite.id)
 }
 
-const setSpriteGenItemRef = useGenItemPos(AssetType.Sprite)
+const spriteGenItemRefs = shallowReactive(new Map<string, HTMLElement>())
+function setSpriteGenItemRef(ref: Element | ComponentPublicInstance | null, gen: SpriteGen) {
+  if (ref != null && '$el' in ref && ref.$el instanceof HTMLElement) spriteGenItemRefs.set(gen.id, ref.$el)
+  else spriteGenItemRefs.delete(gen.id)
+}
+
+onBeforeUnmount(
+  editorState.genState.registerSpritePosProvider(async (gen) => {
+    const el = await untilNotNull(() => spriteGenItemRefs.get(gen.id))
+    el.scrollIntoView({ block: 'nearest' })
+    const rect = el.getBoundingClientRect()
+    return {
+      x: rect.left + rect.width / 2,
+      y: rect.top + rect.height / 2
+    }
+  })
+)
 
 const list = computed(() => [...editorState.project.sprites, ...editorState.project.spriteGens])
 const listWrapper = ref<HTMLElement | null>(null)

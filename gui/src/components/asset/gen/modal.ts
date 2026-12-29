@@ -8,11 +8,18 @@ import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import { SoundGen } from '@/models/game/gen/sound-gen'
 import { humanizeAssetType, type AssetGenModel } from '@/models/game/common/asset'
 import { useConfirmDialog, useMessage, type UIModalDialog } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import type { GenState } from '@/components/editor/game/gen'
 
 export interface GenHelpers {
   isPersisted(gen: AssetGenModel): boolean
   getPos(gen: AssetGenModel): Promise<{ x: number; y: number } | null>
+}
+
+function cancelGen(gen: AssetGenModel, genState: GenState) {
+  if (gen instanceof SpriteGen) void gen.cancel()
+  else if (gen instanceof SoundGen) void genState.cancelSoundGen(gen)
+  else void genState.cancel(gen)
 }
 
 /** Init a sprite-gen instance for asset generation modals, and handle its lifecycle properly. */
@@ -34,8 +41,7 @@ export function initGen<T extends BackdropGen | SoundGen>(
 ) {
   onCleanup(() => {
     if (helpers.isPersisted(gen)) return
-    if (gen instanceof SoundGen) void genState.cancelSoundGen(gen)
-    else void genState.cancel(gen)
+    cancelGen(gen, genState)
     gen.dispose()
   })
   return gen
@@ -49,6 +55,7 @@ export function useLeaveGen(modalRef: Ref<InstanceType<typeof UIModalDialog> | n
   const i18n = useI18n()
   const m = useMessage()
   const confirm = useConfirmDialog()
+  const { genState } = useGameEditorState()
   return async function leaveGen(type: AssetType, gen: AssetGenModel) {
     const { en, zh } = humanizeAssetType(type)
     if (!getHelpers().isPersisted(gen)) {
@@ -60,25 +67,19 @@ export function useLeaveGen(modalRef: Ref<InstanceType<typeof UIModalDialog> | n
         }),
         confirmText: i18n.t({ en: 'Exit', zh: '退出' })
       })
-      return
     }
+    // Cancel without waiting for the unmount, which comes only after the leave transition of the modal.
+    if (!getHelpers().isPersisted(gen)) return cancelGen(gen, genState)
     const pos = await getHelpers().getPos(gen)
     if (pos != null) {
       modalRef.value?.setTransformOrigin(pos)
       return
     }
     m.info(
-      i18n.t(
-        type === AssetType.Sprite
-          ? {
-              en: 'You can find the generation in the sprite list.',
-              zh: '可以在精灵列表中查看生成任务。'
-            }
-          : {
-              en: `You can find the generation in the stage's ${en} list.`,
-              zh: `可以在舞台的${zh}列表中查看生成任务。`
-            }
-      )
+      i18n.t({
+        en: `You can find the generation in the stage's ${en} list.`,
+        zh: `可以在舞台的${zh}列表中查看生成任务。`
+      })
     )
   }
 }

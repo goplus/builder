@@ -17,8 +17,6 @@ export type BackdropGenVersion = {
   taskId: string
   settings: BackdropGenSettings
   referenceImage: File | null
-  /** Index of the selected candidate, or `null` when none is selected. */
-  imageIndex: number | null
 }
 
 export type BackdropGenSubmitInput = {
@@ -94,11 +92,6 @@ export class BackdropGen extends Disposable {
   }
   previousVersion() {
     return this.versions.previous()
-  }
-
-  /** Selects a candidate of the current version. */
-  setImageIndex(imageIndex: number | null) {
-    this.versions.updateCurrent({ imageIndex })
   }
 
   /** Creates a backdrop from a candidate image of the current version. */

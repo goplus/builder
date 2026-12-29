@@ -19,7 +19,7 @@
         :key="gen.id"
         :ref="(el) => setGenItemRef(el, gen)"
         :gen="gen"
-        @click="handleGenerate(gen)"
+        @click="handleGenClick(gen)"
         @remove="handleRemoveGen(gen)"
       />
     </template>
@@ -39,7 +39,7 @@
         </UIMenuItem>
         <UIMenuItem
           v-radar="{ name: 'generate-backdrop', desc: 'Click to generate backdrop with AI' }"
-          @click="handleGenerate()"
+          @click="handleGenerate"
         >
           {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
         </UIMenuItem>
@@ -143,8 +143,8 @@ const handleAddFromAssetLibrary = useMessageHandle(
 
 const addBackdropByGen = useAddBackdropByGen()
 const handleGenerate = useMessageHandle(
-  async (gen?: BackdropGen) => {
-    const backdrop = await addBackdropByGen(gen)
+  async () => {
+    const backdrop = await addBackdropByGen()
     props.state.select(backdrop.id)
   },
   {
@@ -153,7 +153,18 @@ const handleGenerate = useMessageHandle(
   }
 ).fn
 
-const setGenItemRef = useGenItemPos(AssetType.Backdrop)
+const handleGenClick = useMessageHandle(
+  async (gen: BackdropGen) => {
+    const backdrop = await addBackdropByGen(gen)
+    props.state.select(backdrop.id)
+  },
+  {
+    en: 'Failed to add generated backdrop',
+    zh: '添加生成的背景失败'
+  }
+).fn
+
+const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerBackdropPosProvider(provider))
 
 const handleRemoveGen = useMessageHandle(
   async (gen: BackdropGen) => {

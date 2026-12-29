@@ -383,7 +383,8 @@ const title = computed(() => {
                       @submit="handleGenStart"
                     />
                     <BackdropSettingsInput
-                      v-else-if="gen instanceof BackdropGen && backdropGenDraft != null"
+                      v-else-if="gen instanceof BackdropGen"
+                      :key="gen.id"
                       class="w-146!"
                       :gen="gen"
                       :draft="backdropGenDraft"

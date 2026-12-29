@@ -30,7 +30,7 @@ function getSubmitText(state: PhaseState<unknown>): LocaleMessage {
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { useEnsureSignedIn } from '@/utils/user'
@@ -95,7 +95,7 @@ const { t } = i18n
 const ensureSignedIn = useEnsureSignedIn()
 const { project, genState, history } = useGameEditorState()
 
-const mode = ref(genState.getSoundMode(props.gen))
+const mode = ref(props.gen.mode)
 
 const soundInputRef = ref<InstanceType<typeof EnrichableSettingsInput> | null>(null)
 const speechInputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
@@ -124,7 +124,7 @@ const speechBack = computed(() =>
   genState.canGoPreviousVersion(props.gen.speech) ? () => genState.previousVersion(props.gen.speech) : null
 )
 
-const soundIndex = computed(() => props.gen.sound.versions.current?.soundIndex ?? null)
+const soundIndex = computed(() => genState.getSelectedCandidateIndex(props.gen.sound))
 const soundFile = computed(() =>
   soundIndex.value == null ? null : soundGenState.value.result?.[soundIndex.value] ?? null
 )
@@ -180,7 +180,6 @@ const speechSubmitDisabled = computed(() => speechInputDisabled.value || speechD
 
 async function handleSelectMode(value: string) {
   mode.value = value as SoundGenMode
-  genState.setSoundMode(props.gen, mode.value)
   // Wait for the switched mode's input component to mount before focusing its textarea.
   await nextTick()
   focusInput()
@@ -191,39 +190,15 @@ function getSoundSettings(): SoundSettingsState {
   return { name: name.trim(), description: description.trim(), category, duration }
 }
 
-let enrichController: AbortController | null = null
-function abortEnrich() {
-  enrichController?.abort(new Cancelled('enrich cancelled'))
-  enrichController = null
-}
-onScopeDispose(abortEnrich)
-watch(() => props.gen.sound.currentTaskId, abortEnrich)
-
 const { fn: handleEnrich, isLoading: soundEnriching } = useMessageHandle(
   async () => {
     const draft = soundDraft.value
     await ensureSignedIn()
-    if (soundDraft.value !== draft) return
-    abortEnrich()
-    const controller = new AbortController()
-    enrichController = controller
-    try {
-      const settings = toSoundGenSettings(getSoundSettings())
-      const enriched = await enrichSoundSettings(
-        settings.description,
-        settings,
-        getProjectSettings(project),
-        i18n.lang.value,
-        controller.signal
-      )
-      if (controller.signal.aborted) return
-      applyEnrichedSoundSettings(draft, enriched)
-    } catch (err) {
-      if (controller.signal.aborted || err instanceof Cancelled) return
-      throw err
-    } finally {
-      if (enrichController === controller) enrichController = null
-    }
+    const settings = toSoundGenSettings(getSoundSettings())
+    applyEnrichedSoundSettings(
+      draft,
+      await enrichSoundSettings(settings.description, settings, getProjectSettings(project), i18n.lang.value)
+    )
   },
   { zh: '丰富声音细节失败', en: 'Failed to enrich sound details' }
 )
@@ -233,43 +208,42 @@ const soundSubmitDisabled = computed(
 )
 
 function useGenerate(
+  start: (runCommit: (commit: () => void) => Promise<void>) => Promise<void>,
+  getState: () => PhaseState<unknown>,
   actionName: LocaleMessage,
-  failureMessage: LocaleMessage,
-  start: (gen: SoundGen, runCommit: (commit: () => void) => Promise<void>) => Promise<void>,
-  getState: (gen: SoundGen) => PhaseState<unknown>
+  failureMessage: LocaleMessage
 ) {
   return useMessageHandle(async () => {
     const { gen } = props
     await ensureSignedIn()
     try {
-      await start(gen, (commit) =>
+      await start((commit) =>
         history.doAction({ name: actionName }, () => {
           commit()
+          gen.setMode(mode.value)
           if (!project.soundGens.some((g) => g.id === gen.id)) project.addSoundGen(gen)
         })
       )
     } catch (err) {
       // Inline failure state is already rendered by the generation state.
-      if (err instanceof Cancelled || getState(gen).status === 'failed') return
+      if (err instanceof Cancelled || getState().status === 'failed') return
       throw err
     }
   }, failureMessage).fn
 }
 
 const generateSound = useGenerate(
+  (runCommit) => genState.startGenerate(props.gen.sound, getSoundSettings(), runCommit),
+  () => soundGenState.value,
   { zh: '生成声音', en: 'Generate sound' },
-  { zh: '生成声音失败', en: 'Failed to generate sounds' },
-  (gen, runCommit) => genState.startGenerate(gen.sound, getSoundSettings(), runCommit),
-  (gen) => genState.getGenerateState(gen.sound)
+  { zh: '生成声音失败', en: 'Failed to generate sounds' }
 )
 const generateSpeech = useGenerate(
+  (runCommit) =>
+    genState.startGenerate(props.gen.speech, { ...speechDraft.value, text: speechDraft.value.text.trim() }, runCommit),
+  () => speechGenState.value,
   { zh: '生成角色配音', en: 'Generate voiceover' },
-  { zh: '生成角色配音失败', en: 'Failed to generate voiceover' },
-  (gen, runCommit) => {
-    const { text, ...settings } = speechDraft.value
-    return genState.startGenerate(gen.speech, { ...settings, text: text.trim() }, runCommit)
-  },
-  (gen) => genState.getGenerateState(gen.speech)
+  { zh: '生成角色配音失败', en: 'Failed to generate voiceover' }
 )
 </script>
 
@@ -376,7 +350,7 @@ const generateSpeech = useGenerate(
               :selected="soundIndex"
               :disabled="adopting"
               :back="soundBack"
-              @select="gen.sound.setSoundIndex($event)"
+              @select="genState.setSelectedCandidateIndex(gen.sound, $event)"
             >
               <template #loading-item>
                 <SoundTakeCard loading />

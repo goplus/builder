@@ -59,8 +59,6 @@ export type SpeechSettingsState = {
 export type SoundGenVersion = {
   taskId: string
   settings: SoundSettingsState
-  /** Index of the selected candidate, or `null` when none is selected. */
-  soundIndex: number | null
 }
 
 export type SpeechGenVersion = {
@@ -91,25 +89,18 @@ export function derivePromptBaseName(prompt: string, defaultBaseName: string): s
 }
 
 export function toSoundGenSettings({ name, description, category, duration }: SoundSettingsState): SoundGenSettings {
-  return { name: name.trim() || undefined, description: description.trim(), category, duration: duration ?? undefined }
+  return { name: name || undefined, description, category, duration: duration ?? undefined }
 }
 
 class SoundSubGen<V extends { taskId: string }> {
   readonly id: string
-  readonly versions: GenVersions<V>
-  parent: SoundGen | null = null
 
   constructor(
     protected readonly parentId: string,
-    private readonly mode: SoundGenMode,
-    versions?: GenVersions<V>
+    mode: SoundGenMode,
+    readonly versions = new GenVersions<V>()
   ) {
     this.id = `${parentId}:${mode}`
-    this.versions = versions ?? new GenVersions()
-  }
-
-  setParent(parent: SoundGen | null) {
-    this.parent = parent
   }
 
   /** Index of the currently selected version, or `-1` when there are no versions. */
@@ -123,7 +114,6 @@ class SoundSubGen<V extends { taskId: string }> {
     return this.versions.current?.taskId ?? null
   }
   pushVersion(version: V, replaceCurrent = false) {
-    this.parent?.setMode(this.mode)
     this.versions.push(version, replaceCurrent)
   }
   previousVersion() {
@@ -133,15 +123,6 @@ class SoundSubGen<V extends { taskId: string }> {
 
 /** Sub-generation of a `SoundGen` for sound effects and background music. */
 export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
-  constructor(parentId: string, versions?: GenVersions<SoundGenVersion>) {
-    super(parentId, 'sound', versions)
-  }
-
-  /** Selects a candidate of the current version. */
-  setSoundIndex(soundIndex: number | null) {
-    this.versions.updateCurrent({ soundIndex })
-  }
-
   /** Title derived from what the current version was generated with. */
   getTitle(defaultTitle: string) {
     const settings = this.versions.current?.settings
@@ -168,10 +149,6 @@ export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
 
 /** Sub-generation of a `SoundGen` for character voiceover synthesis. */
 export class SpeechGen extends SoundSubGen<SpeechGenVersion> {
-  constructor(parentId: string, versions?: GenVersions<SpeechGenVersion>) {
-    super(parentId, 'speech', versions)
-  }
-
   /** Title derived from what the current version was generated with. */
   getTitle(defaultTitle: string) {
     return derivePromptBaseName(this.versions.current?.settings.text ?? '', defaultTitle)
@@ -202,12 +179,9 @@ export class SoundGen extends Disposable {
     super()
     this.id = inits.id ?? nanoid()
     this.mode = inits.mode ?? 'sound'
-    this.sound = new SoundMusicGen(this.id, inits.soundVersions)
-    this.speech = new SpeechGen(this.id, inits.speechVersions)
-    const reactiveThis = reactive(this) as this
-    reactiveThis.sound.setParent(reactiveThis)
-    reactiveThis.speech.setParent(reactiveThis)
-    return reactiveThis
+    this.sound = new SoundMusicGen(this.id, 'sound', inits.soundVersions)
+    this.speech = new SpeechGen(this.id, 'speech', inits.speechVersions)
+    return reactive(this) as this
   }
 
   setMode(mode: SoundGenMode) {

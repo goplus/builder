@@ -57,7 +57,6 @@ const handleModalClose = useMessageHandle(
     </header>
 
     <SoundGenComp
-      v-if="gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
       :collapsible="helpers.isPersisted(gen)"

@@ -33,7 +33,6 @@ import {
   soundCandidateCount,
   toSoundGenSettings,
   type SoundGen,
-  type SoundGenMode,
   type SoundSettingsState,
   type SpeechSettingsState
 } from '@/models/game/gen/sound-gen'
@@ -330,8 +329,8 @@ export class GenState extends Disposable {
   private taskStores = [this.costumeTasks, this.animationTasks, this.backdropTasks, this.soundTasks, this.speechTasks]
   private startingMap = shallowReactive(new Map<string, StartEntry>())
   private finishingMap = shallowReactive(new Map<string, FinishEntry>())
-  /** Mode last viewed for each `SoundGen`. Like the viewed version, it is neither saved nor subject to undo. */
-  private viewedSoundModes = shallowReactive(new Map<string, SoundGenMode>())
+  /** Selected candidate index of each task. Like the viewed version, it is neither saved nor subject to undo. */
+  private selectedCandidateIndices = shallowReactive(new Map<string, number>())
 
   constructor(
     private project: GameProject,
@@ -417,19 +416,14 @@ export class GenState extends Disposable {
     }
     this.finishingMap.clear()
     for (const store of this.taskStores) store.clear()
-    this.viewedSoundModes.clear()
+    this.selectedCandidateIndices.clear()
   }
 
-  /** Returns the mode of a `SoundGen` to show: the one last viewed if it has been submitted, or the latest submitted. */
-  getSoundMode(gen: SoundGen): SoundGenMode {
-    const viewed = this.viewedSoundModes.get(gen.id)
-    if (viewed == null) return gen.mode
-    const target = gen[viewed]
-    const submitted = target.currentVersion != null || this.startingMap.has(target.id)
-    return submitted ? viewed : gen.mode
+  getSelectedCandidateIndex({ currentTaskId }: BackdropGen | SoundMusicGen) {
+    return currentTaskId == null ? null : this.selectedCandidateIndices.get(currentTaskId) ?? null
   }
-  setSoundMode(gen: SoundGen, mode: SoundGenMode) {
-    this.viewedSoundModes.set(gen.id, mode)
+  setSelectedCandidateIndex({ currentTaskId }: BackdropGen | SoundMusicGen, index: number) {
+    if (currentTaskId != null) this.selectedCandidateIndices.set(currentTaskId, index)
   }
 
   private getTaskStore(gen: Gen) {
@@ -437,9 +431,7 @@ export class GenState extends Disposable {
     if (gen instanceof AnimationGen) return this.animationTasks
     if (gen instanceof BackdropGen) return this.backdropTasks
     if (gen instanceof SoundMusicGen) return this.soundTasks
-    if (gen instanceof SpeechGen) return this.speechTasks
-    const unexpected: never = gen
-    throw new Error(`unsupported generation: ${String(unexpected)}`)
+    return this.speechTasks
   }
 
   private getTaskState(gen: Gen): PhaseState<File | File[]> {
@@ -705,45 +697,32 @@ export class GenState extends Disposable {
       (taskId, replaceCurrent) =>
         runCommit(() => {
           if (name !== gen.name) gen.setName(ensureValidBackdropName(name, gen.parent))
-          gen.pushVersion({ taskId, settings, referenceImage, imageIndex: null }, replaceCurrent)
+          gen.pushVersion({ taskId, settings, referenceImage }, replaceCurrent)
         })
     )
   }
 
   private startSoundTask(gen: SoundMusicGen, settings: SoundSettingsState, runCommit: GenCommitRunner) {
-    if (gen.parent != null) this.setSoundMode(gen.parent, 'sound')
-    const normalized: SoundSettingsState = {
-      ...settings,
-      name: settings.name.trim(),
-      description: settings.description.trim()
-    }
     return this.runStartGenerate(
       gen,
       this.soundTasks,
       (signal) =>
-        createTask(
-          TaskType.GenerateSound,
-          { settings: toSoundGenSettings(normalized), n: soundCandidateCount },
-          signal
-        ),
-      (taskId, replaceCurrent) =>
-        runCommit(() => gen.pushVersion({ taskId, settings: normalized, soundIndex: null }, replaceCurrent))
+        createTask(TaskType.GenerateSound, { settings: toSoundGenSettings(settings), n: soundCandidateCount }, signal),
+      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings }, replaceCurrent))
     )
   }
 
   private startSpeechTask(gen: SpeechGen, settings: SpeechSettingsState, runCommit: GenCommitRunner) {
-    if (gen.parent != null) this.setSoundMode(gen.parent, 'speech')
-    const normalized: SpeechSettingsState = { ...settings, text: settings.text.trim() }
     return this.runStartGenerate(
       gen,
       this.speechTasks,
       (signal) =>
         createTask(
           TaskType.GenerateSpeech,
-          { settings: { ...normalized, category: SoundCategory.Speech, tone: normalized.tone ?? undefined } },
+          { settings: { ...settings, category: SoundCategory.Speech, tone: settings.tone ?? undefined } },
           signal
         ),
-      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings: normalized }, replaceCurrent))
+      (taskId, replaceCurrent) => runCommit(() => gen.pushVersion({ taskId, settings }, replaceCurrent))
     )
   }
 
@@ -898,7 +877,7 @@ export class GenState extends Disposable {
   }
 
   private genPosProviderMap = shallowReactive(new Map<AssetType, GenPosProvider<AssetType>[]>())
-  registerGenPosProvider<T extends AssetType>(type: T, provider: GenPosProvider<T>) {
+  private registerGenPosProvider<T extends AssetType>(type: T, provider: GenPosProvider<T>) {
     const providers = this.genPosProviderMap.get(type) ?? []
     this.genPosProviderMap.set(type, [...providers, provider])
     return () => {
@@ -908,14 +887,32 @@ export class GenState extends Disposable {
       )
     }
   }
+  registerSpritePosProvider(provider: GenPosProvider<AssetType.Sprite>) {
+    return this.registerGenPosProvider(AssetType.Sprite, provider)
+  }
+  registerBackdropPosProvider(provider: GenPosProvider<AssetType.Backdrop>) {
+    return this.registerGenPosProvider(AssetType.Backdrop, provider)
+  }
+  registerSoundPosProvider(provider: GenPosProvider<AssetType.Sound>) {
+    return this.registerGenPosProvider(AssetType.Sound, provider)
+  }
   /**
    * Retrieves the position for the given generation.
    * Acts as a consumer of positions, returning the result from a registered provider
    * for the generation's asset type, or null if no providers are available.
    */
-  async getGenPos<T extends AssetType>(assetType: T, gen: AssetGenModel<T>) {
+  private async getGenPos<T extends AssetType>(assetType: T, gen: AssetGenModel<T>) {
     const providers = this.genPosProviderMap.get(assetType) ?? []
     const provider = providers.at(-1)
     return provider != null ? provider(gen) : null
+  }
+  getSpritePos(gen: SpriteGen) {
+    return this.getGenPos(AssetType.Sprite, gen)
+  }
+  getBackdropPos(gen: BackdropGen) {
+    return this.getGenPos(AssetType.Backdrop, gen)
+  }
+  getSoundPos(gen: SoundGen) {
+    return this.getGenPos(AssetType.Sound, gen)
   }
 }

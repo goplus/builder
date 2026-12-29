@@ -9,6 +9,7 @@ import { UIModalDialog, UIModalClose } from '@/components/ui'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import { initGen, useLeaveGen, type GenHelpers } from '../modal'
 import BackdropGenComp from './BackdropGen.vue'
+import { useBackdropGenDraft } from './draft'
 
 const props = defineProps<{
   visible: boolean
@@ -27,6 +28,7 @@ const gen = useWatchResult(
   () => props.gen,
   (gen, onCleanup) => gen ?? initGen(new BackdropGen(), genState, props.helpers, onCleanup)
 )
+const draft = useBackdropGenDraft(() => gen.value)
 
 const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
 const leaveGen = useLeaveGen(modalRef, () => props.helpers)
@@ -57,6 +59,7 @@ const handleModalClose = useMessageHandle(
     <BackdropGenComp
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
+      :draft="draft"
       :collapsible="helpers.isPersisted(gen)"
       library-search-enabled
       @collapse="handleModalClose"

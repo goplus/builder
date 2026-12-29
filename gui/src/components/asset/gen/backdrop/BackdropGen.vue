@@ -16,19 +16,18 @@ import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import BackdropSettingInput from './BackdropSettingsInput.vue'
 import BackdropImageItem from './BackdropImageItem.vue'
-import { useBackdropGenDraft, type BackdropGenDraft } from './draft'
+import type { BackdropGenDraft } from './draft'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    draft?: BackdropGenDraft | null
+    draft: BackdropGenDraft
     descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
     /** Whether the generation goes on in the project after its modal is closed. */
     collapsible?: boolean
   }>(),
   {
-    draft: null,
     descriptionPlaceholder: null,
     librarySearchEnabled: false,
     collapsible: false
@@ -41,10 +40,8 @@ const emit = defineEmits<{
 }>()
 
 const { genState } = useGameEditorState()
-const localDraft = useBackdropGenDraft(() => (props.draft == null ? props.gen : null))
-const activeDraft = computed(() => props.draft ?? localDraft.value!)
 const generateState = computed(() => genState.getGenerateState(props.gen))
-const imageIndex = computed(() => props.gen.versions.current?.imageIndex ?? null)
+const imageIndex = computed(() => genState.getSelectedCandidateIndex(props.gen))
 const image = computed(() => (imageIndex.value == null ? null : generateState.value.result?.[imageIndex.value] ?? null))
 
 const handleSubmit = useMessageHandle(
@@ -64,7 +61,7 @@ const handleSubmit = useMessageHandle(
 // the preview area stays visible even when no image is selected during or after generation.
 const hasPreview = ref(imageIndex.value != null)
 function handleImageSelect(index: number) {
-  props.gen.setImageIndex(index)
+  genState.setSelectedCandidateIndex(props.gen, index)
   hasPreview.value = true
 }
 
@@ -78,7 +75,7 @@ const {
   isLoading: isSuggestionsLoading,
   selected: selectedAsset,
   toggle: toggleSelectedAsset
-} = useAssetSuggestions(AssetType.Backdrop, () => activeDraft.value.settings.description, isLibrarySearchEnabled)
+} = useAssetSuggestions(AssetType.Backdrop, () => props.draft.settings.description, isLibrarySearchEnabled)
 
 const handleUseAsset = useMessageHandle(
   async () => {
@@ -102,7 +99,7 @@ const handleUseAsset = useMessageHandle(
       <BackdropSettingInput
         :class="{ 'h-75': hasPreview }"
         :gen="gen"
-        :draft="activeDraft"
+        :draft="draft"
         :disabled="handleSubmit.isLoading.value"
         :description-placeholder="descriptionPlaceholder"
       />
