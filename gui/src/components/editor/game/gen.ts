@@ -91,6 +91,10 @@ function normalizePhaseState<R>(state: PhaseState<R>): PhaseState<R> {
   return state.status === 'failed' && state.error instanceof Cancelled ? initialPhaseState : state
 }
 
+function isTerminalTaskError(err: unknown) {
+  return err instanceof TaskException || err instanceof Cancelled || err instanceof TaskInaccessibleException
+}
+
 type GenTaskEntry<R> = {
   taskId: string
   phase: Phase<R>
@@ -199,7 +203,7 @@ class GenTaskStore<T extends TaskType, R> {
   }
 
   private recordTaskError(entry: GenTaskEntry<R>, err: unknown) {
-    entry.terminal = err instanceof TaskException || err instanceof Cancelled
+    entry.terminal = isTerminalTaskError(err)
     entry.controller = null
   }
 
@@ -308,11 +312,16 @@ async function prepareAppliedImage(target: Costume | Backdrop, image: File) {
     return { img, bitmapResolution: 2, pivot: { x: rawSize.width / 4, y: rawSize.height / 4 } }
   }
   const original = await target.getRawSize()
-  if (rawSize.width * original.height === rawSize.height * original.width) {
-    return { img, bitmapResolution: rawSize.width / sourceSize.width, pivot: target.pivot }
+  // spx requires an integer bitmapResolution. Rounding it would change the display size.
+  const bitmapResolution = rawSize.width / sourceSize.width
+  if (
+    Number.isInteger(bitmapResolution) &&
+    bitmapResolution > 0 &&
+    rawSize.width * original.height === rawSize.height * original.width
+  ) {
+    return { img, bitmapResolution, pivot: target.pivot }
   }
 
-  // A single bitmap resolution cannot compensate for a change in aspect ratio.
   const size = { width: Math.max(1, Math.round(original.width)), height: Math.max(1, Math.round(original.height)) }
   const png = await toPng(await toNativeFile(img), size, target instanceof Costume ? 'contain' : 'cover')
   const fitted = fromBlob(`${stripExt(img.name)}.png`, png)
@@ -461,6 +470,9 @@ export class GenState extends Disposable {
     }
     for (const genId of this.finishingMap.keys()) {
       if (!activeGenIds.has(genId)) this.clearFinish(genId)
+    }
+    for (const taskId of this.applyingMap.keys()) {
+      if (!costumeEditTaskIds.has(taskId) && !backdropEditTaskIds.has(taskId)) this.applyingMap.delete(taskId)
     }
 
     this.costumeTasks.sync(costumeTaskIds, pendingTaskIds)
@@ -879,8 +891,8 @@ export class GenState extends Disposable {
         const { taskId } = edit.items[i]
         const state = store.getState(taskId)
         if (state.status !== 'failed') return state
-        // Only confirmed task failures and cancellations allow falling back to an earlier version.
-        if (state.error instanceof Cancelled || state.error.cause instanceof TaskException) continue
+        // A remix can contain another user's tasks. Only retry a probe for transient errors.
+        if (isTerminalTaskError(state.error.cause ?? state.error)) continue
         return { ...state, retry: () => store.retryProbe(taskId) }
       }
     }
@@ -933,12 +945,14 @@ export class GenState extends Disposable {
 
   /** Goes back one draft, or just dismisses a failed start attempt. */
   previousEditVersion(target: Costume | Backdrop) {
+    if (!this.canGoPreviousEditVersion(target)) return
     this.resetApplyState(target)
     if (this.isEditStartFailed(target)) this.startingMap.delete(editStartKey(target.id))
     else target.edit?.previous()
   }
 
   nextEditVersion(target: Costume | Backdrop) {
+    if (!this.canGoNextEditVersion(target)) return
     this.resetApplyState(target)
     if (target.edit?.next() != null) this.startingMap.delete(editStartKey(target.id))
   }

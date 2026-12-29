@@ -10903,14 +10903,24 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+          pattern: "\\S"
           examples:
             - Change the hat to blue
 
     AIGCImageEditParams:
-      description: Parameters for interactive image editing. At least one of `instruction` or `points` must be provided.
+      description: Provide a nonblank instruction, at least one localized edit, or both.
       type: object
       required:
         - imageUrl
+      anyOf:
+        - required: [instruction]
+          properties:
+            instruction:
+              pattern: "\\S"
+        - required: [points]
+          properties:
+            points:
+              minItems: 1
       properties:
         imageUrl:
           description: Universal URL of the source image to edit, such as kodo://bucket/key.

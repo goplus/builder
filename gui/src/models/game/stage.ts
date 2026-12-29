@@ -394,8 +394,8 @@ export class Stage extends Disposable {
     }
     const backdropEditsFile = files[backdropEditsConfigPath]
     if (backdropEditsFile != null) {
-      const { edits } = (await toConfig(backdropEditsFile)) as { edits: RawImageEditConfig[] }
-      loadImageEdits(stage.backdrops, edits)
+      const config = (await toConfig(backdropEditsFile)) as { edits?: RawImageEditConfig[] } | null
+      loadImageEdits(stage.backdrops, config?.edits)
     }
     const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
     for (const widget of widgets) {

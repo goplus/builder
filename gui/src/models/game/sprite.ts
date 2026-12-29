@@ -716,7 +716,7 @@ export class Sprite extends Disposable {
         this.addAnimationGen(AnimationGen.load(config, files, basePath), true)
       }
     }
-    if (costumeEditConfigs != null) loadImageEdits(this.costumes, costumeEditConfigs)
+    loadImageEdits(this.costumes, costumeEditConfigs)
   }
 
   static async loadAll(files: Files, options: SpriteExportLoadOptions) {

@@ -242,6 +242,24 @@ describe('GenState image edit', () => {
     await vi.waitFor(() => expect(genState!.getEditSource(live).result?.meta.universalUrl).toBe(firstUrl))
   })
 
+  it('uses the edited image directly when its bitmap resolution is integral', async () => {
+    const { project } = makeProject()
+    const backdrop = new Backdrop('sky', fromText('sky.png', '', { meta: { imgSize: { width: 256, height: 256 } } }))
+    project.stage.addBackdrop(backdrop)
+    genState = new GenState(project)
+    await genState.startEdit(backdrop, { instruction: 'make it green', comments: [] })
+    await vi.waitFor(() => expect(genState!.getEditState(backdrop).status).toBe('finished'))
+    const edited = genState.getEditMedia(backdrop)
+    const draft = backdrop.edit
+    await genState.applyEdit(backdrop)
+    expect(backdrop.img).toBe(edited)
+    expect(backdrop.bitmapResolution).toBe(2)
+    expect(await backdrop.getSize()).toEqual({ width: 256, height: 256 })
+
+    backdrop.setEdit(draft)
+    expect(genState.getApplyState(backdrop).status).toBe('initial')
+  })
+
   it.each(['costume', 'backdrop'] as const)(
     'keeps the %s size and pivot when the edit has a different aspect ratio',
     async (kind) => {

@@ -161,13 +161,12 @@ export class Phase<R> {
     if (err instanceof Cancelled) {
       this.state = { status: 'failed', error: err }
     } else if (err instanceof TaskInaccessibleException) {
-      this.state = {
-        status: 'failed',
-        error: new DefaultException({
-          zh: `${this.actionName.zh}中断，请重试。`,
-          en: `Could not continue to ${this.actionName.en}. Please try again.`
-        })
-      }
+      const error = new DefaultException({
+        zh: `${this.actionName.zh}中断，请重试。`,
+        en: `Could not continue to ${this.actionName.en}. Please try again.`
+      })
+      error.cause = err
+      this.state = { status: 'failed', error }
     } else {
       const ae = new ActionException(err, {
         zh: `${this.actionName.zh}失败`,

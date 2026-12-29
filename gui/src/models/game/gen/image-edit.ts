@@ -1,6 +1,10 @@
 import type { ImageEditPoint } from '@/apis/aigc'
 import { GenVersions, type StoredGenVersions } from './versions'
 
+export const maxImageEditInstructionLength = 2000
+export const maxImageEditPointLength = 500
+export const maxImageEditPoints = 20
+
 export type ImageEditComment = {
   id: string
   /** Coordinates relative to the image, in the range 0–1. */
@@ -30,8 +34,10 @@ export function exportImageEdits(targets: readonly Editable[]): RawImageEditConf
   return targets.flatMap(({ id, edit }) => (edit == null ? [] : [{ targetId: id, ...edit.export((v) => v) }]))
 }
 
-export function loadImageEdits(targets: readonly Editable[], configs: RawImageEditConfig[]) {
+export function loadImageEdits(targets: readonly Editable[], configs?: RawImageEditConfig[]) {
+  if (!Array.isArray(configs)) return
   for (const config of configs) {
+    if (!Array.isArray(config?.items) || config.items.length === 0) continue
     targets.find((t) => t.id === config.targetId)?.setEdit(GenVersions.load(config, (v: ImageEditVersion) => v))
   }
 }

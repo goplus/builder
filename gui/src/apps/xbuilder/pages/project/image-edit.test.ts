@@ -1,15 +1,20 @@
-import { flushPromises } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { computed, ref } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' // Initializes page mocks before app modules load
+import * as dom from '@/utils/dom'
 import * as imgUtils from '@/utils/img'
+import * as imgRendering from '@/utils/img-rendering'
 import { TaskErrorReason, TaskEventType, TaskType } from '@/apis/aigc'
 import * as assetApis from '@/apis/asset'
+import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import * as cloud from '@/models/common/cloud'
-import { fromText } from '@/models/common/file'
+import { fromText, toConfig } from '@/models/common/file'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { blockFirstTask, mockSaveFile } from '@/models/game/gen/test-helpers'
+import { GenVersions } from '@/models/game/gen/versions'
 import { Sprite } from '@/models/game/sprite'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import ImageEditComments from '@/components/editor/game/common/image-edit/ImageEditComments.vue'
@@ -83,15 +88,18 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await wrapper.get('[aria-label="Finish generation"]').trigger('click')
     await vi.waitFor(() => expect(costume.edit).toBeNull())
     expect(costume.img).not.toBe(originalImg)
-    // Display size & pivot preserved from 100x100 -> 512x512
-    expect(costume.bitmapResolution).toBeCloseTo(5.12)
-    expect(costume.pivot.x).toBeCloseTo(50)
-    expect(costume.pivot.y).toBeCloseTo(80)
+    // spx reads bitmapResolution as an integer, even when the two images have the same aspect ratio.
+    expect(await costume.getSize()).toEqual({ width: 100, height: 100 })
+    expect(costume.pivot).toEqual({ x: 50, y: 80 })
+    expect(await toConfig(project.exportGameFiles()['assets/sprites/Fox/index.json']!)).toMatchObject({
+      costumes: [{ bitmapResolution: 1, imageWidth: 100, imageHeight: 100 }]
+    })
 
     // Global undo restores original costume image and metrics
     await state.history.undo()
     await flushPromises()
     const restoredCostume = project.sprites.find((s) => s.id === sprite.id)!.costumes.find((c) => c.id === costume.id)!
+    expect(restoredCostume.img).toBe(originalImg)
     expect(restoredCostume.bitmapResolution).toBe(1)
     expect(restoredCostume.pivot).toEqual({ x: 50, y: 80 })
   })
@@ -482,6 +490,21 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(costume.edit).toBeNull())
   })
 
+  it('restores the draft without a stale apply failure when undoing Discard', async () => {
+    const { wrapper, state, costume, submit } = await openCostume()
+    await submit('Add a hat')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+    vi.spyOn(costume, 'getSize').mockRejectedValueOnce(new Error('broken image'))
+    await wrapper.get('[aria-label="Finish generation"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Failed to apply costume'))
+
+    await confirmDiscard(wrapper)
+    await vi.waitFor(() => expect(costume.edit).toBeNull())
+    await state.history.undo()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+    expect(wrapper.text()).not.toContain('Failed to apply costume')
+  })
+
   it('drops the apply failure once the user generates again', async () => {
     const { wrapper, costume, submit } = await openCostume()
     await submit('Add a hat')
@@ -579,6 +602,93 @@ describe('in-place AI editing for costumes and backdrops', () => {
     const shown = wrapper.getComponent(ImageEditComments).props('image')
     expect(state.genState.getEditSource(live).result).toBe(v1)
     expect(shown?.name).toEqual(v1?.name)
+  })
+
+  it('lets a remix author edit the original when an inherited draft is inaccessible', async () => {
+    const { wrapper, costume } = await openCostume()
+    api.injectErrorOnce(
+      'subscribeTaskEvents',
+      new ApiException(ApiExceptionCode.errorNotFound, 'task not found', {
+        req: new Request('https://example.com/aigc/tasks/456/events')
+      })
+    )
+    costume.setEdit(new GenVersions([{ taskId: '456', instruction: 'Add a hat', comments: [] }], 0))
+    const submit = wrapper.get('[aria-label="Edit costume submit"]')
+    await vi.waitFor(() => expect((submit.element as HTMLButtonElement).disabled).toBe(false))
+    expect(findButton(wrapper, 'Retry')).toBeUndefined()
+    expect(api.createTask).not.toHaveBeenCalled()
+    await submit.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+    expect(api.createTask).toHaveBeenCalledWith(
+      TaskType.EditCostume,
+      { imageUrl: 'kodo://mock-bucket/owl.png', instruction: 'Add a hat' },
+      expect.any(AbortSignal)
+    )
+    expect(costume.edit!.items).toHaveLength(1)
+    expect(costume.edit!.current!.taskId).not.toBe('456')
+  })
+
+  it('counts trimmed edit instructions in code points before submission', async () => {
+    const { wrapper } = await openCostume()
+    const input = wrapper.get('[aria-label="Costume edit instructions"] textarea')
+    const submit = wrapper.get('[aria-label="Edit costume submit"]')
+    const limit = '🎨'.repeat(2000)
+    await input.setValue(limit + 'a')
+    expect((submit.element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.text()).toContain('2001/2000')
+    await input.setValue(' ' + limit + ' ')
+    expect((submit.element as HTMLButtonElement).disabled).toBe(false)
+    await submit.trigger('click')
+    await vi.waitFor(() =>
+      expect(api.createTask).toHaveBeenCalledWith(
+        TaskType.EditCostume,
+        expect.objectContaining({ instruction: limit }),
+        expect.any(AbortSignal)
+      )
+    )
+  })
+
+  it('limits local instructions to 500 code points and 20 editable markers', async () => {
+    const image = new Image()
+    Object.defineProperties(image, { naturalWidth: { value: 100 }, naturalHeight: { value: 100 } })
+    vi.spyOn(imgRendering, 'useRenderableImage').mockReturnValue([ref(image), computed(() => false)])
+    vi.spyOn(dom, 'useContentSize').mockReturnValue(ref({ width: 100, height: 100 }))
+    const { wrapper } = await openCostume()
+    await wrapper.get('[aria-label="Local edit tool"]').trigger('click')
+    const overlay = wrapper.getComponent(ImageEditComments)
+    overlay.vm.$emit(
+      'update:comments',
+      Array.from({ length: 19 }, (_, i) => ({
+        id: String(i),
+        x: i / 20,
+        y: 0.5,
+        content: 'Blue'
+      }))
+    )
+    await flushPromises()
+    const canvas = wrapper.get<HTMLButtonElement>('[aria-label="Local edit canvas"]')
+    vi.spyOn(canvas.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
+    await canvas.trigger('click')
+    const input = new DOMWrapper(document.querySelector<HTMLInputElement>('[aria-label="Local edit instruction"]')!)
+    const confirm = document.querySelector<HTMLButtonElement>('[aria-label="Confirm local edit"]')!
+    const limit = '🎨'.repeat(500)
+    await input.setValue(limit + 'a')
+    expect(confirm.disabled).toBe(true)
+    expect(document.body.textContent).toContain('501/500')
+    await input.setValue(' ' + limit + ' ')
+    confirm.click()
+    await flushPromises()
+    expect(overlay.props('comments')).toHaveLength(20)
+    expect(overlay.props('comments')[19].content).toBe(limit)
+    expect(canvas.element.disabled).toBe(true)
+    await wrapper.get('[aria-label="Local edit marker"]').trigger('click')
+    const edit = new DOMWrapper(
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Local edit instruction"]')!
+    )
+    await edit.setValue('Green')
+    document.querySelector<HTMLButtonElement>('[aria-label="Save local edit"]')!.click()
+    await flushPromises()
+    expect(overlay.props('comments')[0].content).toBe('Green')
   })
 
   it('retries an interrupted subscription without starting another paid edit', async () => {

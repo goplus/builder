@@ -9,8 +9,9 @@ import { computed, nextTick, ref, useId, watch } from 'vue'
 import { nanoid } from 'nanoid'
 import { useContentSize } from '@/utils/dom'
 import { useRenderableImage } from '@/utils/img-rendering'
+import { getStringLengthInCodePoints } from '@/utils/utils'
 import type { File } from '@/models/common/file'
-import type { ImageEditComment } from '@/models/game/gen/image-edit'
+import { maxImageEditPointLength, maxImageEditPoints, type ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIButton, UIDropdown, UIIcon } from '@/components/ui'
 
 const props = defineProps<{
@@ -55,11 +56,16 @@ const areaStyle = computed(() => {
 const draft = ref<ImageEditComment | null>(null)
 const canvas = ref<HTMLButtonElement | null>(null)
 const hintId = useId()
-const showHint = computed(() => props.comments.length === 0 && draft.value == null)
+const atLimit = computed(() => props.comments.length >= maxImageEditPoints)
+const showHint = computed(() => (props.comments.length === 0 || atLimit.value) && draft.value == null)
 const markerButtons = new Map<string, HTMLButtonElement>()
 const editingIndex = computed(() => props.comments.findIndex((comment) => comment.id === draft.value?.id))
 const isNew = computed(() => editingIndex.value === -1)
 const draftNumber = computed(() => (isNew.value ? props.comments.length + 1 : editingIndex.value + 1))
+const draftLength = computed(() => getStringLengthInCodePoints(draft.value?.content.trim() ?? ''))
+const canSave = computed(
+  () => draftLength.value > 0 && draftLength.value <= maxImageEditPointLength && !(isNew.value && atLimit.value)
+)
 
 watch(
   [canvas, () => props.visible],
@@ -102,7 +108,7 @@ async function close(restoreFocus = false) {
 }
 
 function save() {
-  if (draft.value == null || draft.value.content.trim() === '') return
+  if (draft.value == null || !canSave.value) return
   const comment: ImageEditComment = { ...draft.value, content: draft.value.content.trim() }
   const next = isNew.value
     ? [...props.comments, comment]
@@ -131,7 +137,8 @@ function markerPosition(comment: ImageEditComment) {
         ref="canvas"
         v-radar="{ name: 'local-edit-canvas', desc: 'Click a point in the image to describe a local edit' }"
         type="button"
-        class="pointer-events-auto absolute inset-0 h-full w-full cursor-crosshair border-none bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-main"
+        class="pointer-events-auto absolute inset-0 h-full w-full enabled:cursor-crosshair border-none bg-transparent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-main"
+        :disabled="atLimit"
         :aria-describedby="showHint ? hintId : undefined"
         @click="add"
       ></button>
@@ -215,6 +222,9 @@ function markerPosition(comment: ImageEditComment) {
             class="block h-16 w-full resize-none border-none bg-transparent p-0 font-main text-sm text-text outline-none placeholder:text-hint-2"
             :placeholder="$t({ en: 'Describe the change here', zh: '描述这里的修改' })"
           ></textarea>
+          <span v-if="draftLength > maxImageEditPointLength" role="alert" class="text-sm text-danger-main tabular-nums">
+            {{ draftLength }}/{{ maxImageEditPointLength }}
+          </span>
           <UIButton
             v-if="isNew"
             v-radar="{ name: 'confirm-local-edit', desc: 'Save this instruction without generating an image' }"
@@ -222,7 +232,7 @@ function markerPosition(comment: ImageEditComment) {
             shape="circle"
             html-type="submit"
             class="flex-none"
-            :disabled="draft.content.trim() === ''"
+            :disabled="!canSave"
             :title="$t({ en: 'Done', zh: '确认' })"
           >
             <UIIcon type="check" class="h-4 w-4" />
@@ -250,7 +260,7 @@ function markerPosition(comment: ImageEditComment) {
               v-radar="{ name: 'save-local-edit', desc: 'Save this instruction without generating an image' }"
               type="primary"
               html-type="submit"
-              :disabled="draft.content.trim() === ''"
+              :disabled="!canSave"
             >
               {{ $t({ en: 'Save', zh: '保存' }) }}
             </UIButton>
@@ -265,7 +275,16 @@ function markerPosition(comment: ImageEditComment) {
       :style="area != null ? { top: `${area.top + 12}px` } : undefined"
     >
       <span :id="hintId" role="status" class="rounded-md bg-grey-100 px-3 py-2 text-sm text-text shadow-sm">
-        {{ $t({ en: 'Click where you want to make a change', zh: '点击图片中想修改的位置' }) }}
+        {{
+          $t(
+            atLimit
+              ? {
+                  en: `You can add up to ${maxImageEditPoints} local edits.`,
+                  zh: `最多可以添加 ${maxImageEditPoints} 处局部修改。`
+                }
+              : { en: 'Click where you want to make a change', zh: '点击图片中想修改的位置' }
+          )
+        }}
       </span>
     </div>
   </div>

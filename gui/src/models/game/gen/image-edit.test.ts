@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { fromText } from '@/models/common/file'
+import { fromConfig, fromText } from '@/models/common/file'
 import { Backdrop } from '../backdrop'
 import { Costume } from '../costume'
 import { Sprite } from '../sprite'
 import { Stage } from '../stage'
+import { backdropEditsConfigPath } from './image-edit'
 import { GenVersions } from './versions'
 
 function makeImg(name: string) {
@@ -27,6 +28,19 @@ describe('image edit drafts', () => {
     expect(loaded!.costumes[0].edit?.current?.taskId).toBe('task-1')
     expect(sprite.clone().costumes[0].edit).toBeNull()
   })
+
+  it.each([{}, { edits: null }, { edits: {} }])(
+    'loads the stage despite invalid edit metadata %j',
+    async (metadata) => {
+      const stage = new Stage('')
+      stage.addBackdrop(new Backdrop('forest', makeImg('forest.svg')))
+      const [config, files] = stage.export()
+      files[backdropEditsConfigPath] = fromConfig('index.json', metadata)
+      const loaded = await Stage.load(config, files)
+      expect(loaded.backdrops[0].name).toBe('forest')
+      expect(loaded.backdrops[0].edit).toBeNull()
+    }
+  )
 
   it('persist with a backdrop only as unfinished generation state', async () => {
     const stage = new Stage('')

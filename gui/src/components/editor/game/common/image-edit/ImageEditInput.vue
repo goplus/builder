@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { getCleanupSignal } from '@/utils/disposable'
 import { useContentSize } from '@/utils/dom'
-import type { ImageEditComment } from '@/models/game/gen/image-edit'
+import { getStringLengthInCodePoints } from '@/utils/utils'
+import { maxImageEditInstructionLength, type ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIButton, UIDropdown, UIIcon } from '@/components/ui'
 import SettingsInput from '@/components/asset/gen/common/SettingsInput.vue'
 
@@ -42,8 +43,13 @@ const placeholder = computed(() =>
     : { en: 'Describe changes to this costume', zh: '描述对当前造型的修改' }
 )
 
+const instructionLength = computed(() => getStringLengthInCodePoints(props.instruction.trim()))
 const canSubmit = computed(
-  () => !props.busy && props.expanded && (props.instruction.trim() !== '' || props.comments.length > 0)
+  () =>
+    !props.busy &&
+    props.expanded &&
+    instructionLength.value <= maxImageEditInstructionLength &&
+    (instructionLength.value > 0 || props.comments.length > 0)
 )
 
 const canCollapse = computed(
@@ -234,6 +240,15 @@ function handleFocusIn(event: FocusEvent) {
               </li>
             </ul>
           </UIDropdown>
+        </template>
+        <template #submit>
+          <span
+            v-if="instructionLength > maxImageEditInstructionLength"
+            role="alert"
+            class="text-sm text-danger-main tabular-nums"
+          >
+            {{ instructionLength }}/{{ maxImageEditInstructionLength }}
+          </span>
         </template>
       </SettingsInput>
     </div>
