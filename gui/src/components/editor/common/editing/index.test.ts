@@ -19,7 +19,7 @@ import {
   type CloudHelpers,
   type ILocalCache,
   type UIHelpersForLoadingProject
-} from './editing'
+} from './index'
 
 function makeFiles() {
   return {
