@@ -70,6 +70,10 @@ const props = defineProps<{
   type: AssetType
   visible: boolean
   project: GameProject
+  demo?: {
+    recommendations: LocaleMessage[]
+    list: (source: 'personal' | 'public', keyword: string) => AssetData[]
+  }
 }>()
 
 const emit = defineEmits<{
@@ -103,6 +107,7 @@ function resetGen() {
 const gen = useWatchResult(
   () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project], onCleanup) => {
+    if (props.demo != null) return null
     if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
     if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
     if (type === AssetType.Sound) return null
@@ -128,8 +133,8 @@ const headerStyle = computed(() => {
 
 const entityMessage = computed(() => humanizeAssetType(props.type))
 
-const recommended = computed(() => searchRecommendations[props.type])
-const librarySource = ref<'public' | 'personal'>('public')
+const recommended = computed(() => props.demo?.recommendations ?? searchRecommendations[props.type])
+const librarySource = defineModel<'public' | 'personal'>('source', { default: 'public' })
 
 const page = shallowRef(1)
 const numInRow = 7
@@ -144,6 +149,10 @@ watch(
 
 const queryRet = useQuery({
   queryFn: () => {
+    if (props.demo != null) {
+      const data = props.demo.list(librarySource.value, keyword.value)
+      return Promise.resolve({ data, total: data.length })
+    }
     const params = {
       pageSize,
       pageIndex: page.value,
@@ -295,7 +304,8 @@ const title = computed(() => {
 <template>
   <UIModalDialog
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
-    style="width: 1076px; height: 800px"
+    style="width: 1076px"
+    :style="{ height: demo == null ? '800px' : 'min(720px, calc(100dvh - 32px))' }"
     :visible="visible"
     mask-closable
     @update:visible="handleModalClose"
@@ -313,6 +323,7 @@ const title = computed(() => {
         <h2 class="text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
+      <slot name="demo-controls" />
       <UIModalClose @click="handleModalClose" />
     </header>
 

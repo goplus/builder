@@ -208,6 +208,14 @@ const routes: Array<RouteRecordRaw> = [
     ]
   },
   {
+    path: '/asset-demo',
+    component: () => import('./pages/asset-demo.vue')
+  },
+  {
+    path: '/admin/assets/demo',
+    component: () => import('./pages/admin/asset-review-demo.vue')
+  },
+  {
     path: '/admin',
     component: () => import('./pages/admin/index.vue'),
     children: [
@@ -238,6 +246,11 @@ const routes: Array<RouteRecordRaw> = [
         path: 'apps/:appID/oauth-clients/:oauthClientID',
         component: () => import('./pages/admin/oauth-client.vue'),
         props: true
+      },
+      {
+        path: 'assets',
+        name: 'admin-assets',
+        component: () => import('./pages/admin/assets.vue')
       },
       {
         path: 'audit-logs',

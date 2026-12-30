@@ -127,7 +127,7 @@ async function handleSignOut() {
           {{ $t({ en: 'Course management', zh: '课程管理' }) }}
         </UIMenuItem>
       </UIMenuGroup>
-      <UIMenuGroup v-if="canUseAdminConsole">
+      <UIMenuGroup v-if="canUseAdminConsole || signedIn.user?.capabilities.canManageAssets">
         <UIMenuItem @click="handleAdminConsole">
           {{ $t({ en: 'Admin console', zh: '管理后台' }) }}
         </UIMenuItem>
