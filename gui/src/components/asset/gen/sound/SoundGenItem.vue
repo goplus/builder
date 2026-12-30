@@ -12,6 +12,8 @@ import { DEFAULT_SOUND_TITLES } from './options'
 
 const props = defineProps<{
   gen: SoundGen
+  /** Whether the generation can be removed from its menu */
+  operable?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,7 +41,7 @@ const title = computed(() => activeGen.value.getTitle(t(DEFAULT_SOUND_TITLES[pro
     @click="emit('click')"
   >
     <UIBlockItemTitle :title="title">{{ title }}</UIBlockItemTitle>
-    <template #operations>
+    <template v-if="operable" #operations>
       <CornerMenu>
         <RemoveMenuItem
           v-radar="{ name: 'remove', desc: 'Click to remove the sound generation' }"

@@ -36,6 +36,7 @@
         :key="gen.id"
         :ref="(el) => setGenItemRef(el, gen)"
         :gen="gen"
+        operable
         @click="handleGenClick(gen)"
         @remove="handleRemoveGen(gen)"
       />

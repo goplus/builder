@@ -14,6 +14,13 @@
         :selectable="{ selected: sound.id === selected }"
         @click="handleSoundClick(sound.id)"
       />
+      <SoundGenItem
+        v-for="gen in editorState.project.soundGens"
+        :key="gen.id"
+        :ref="(el) => setGenItemRef(el, gen)"
+        :gen="gen"
+        @click="handleGenerate(gen)"
+      />
       <UIDropdown trigger="click" placement="top">
         <template #trigger>
           <UIBlockItem
@@ -41,7 +48,7 @@
           </UIMenuItem>
           <UIMenuItem
             v-radar="{ name: 'generate-sound', desc: 'Click to generate sound with AI' }"
-            @click="handleGenerate"
+            @click="handleGenerate()"
           >
             {{ $t({ en: 'Generate with AI', zh: '使用 AI 生成' }) }}
           </UIMenuItem>
@@ -96,6 +103,7 @@ import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
 import { AnimationSoundPlayback, type Animation } from '@/models/game/animation'
+import type { SoundGen } from '@/models/game/gen/sound-gen'
 import {
   UIDropdownForm,
   UIDropdown,
@@ -108,7 +116,9 @@ import {
   UITooltip
 } from '@/components/ui'
 import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import { useGenItemPos } from '@/components/editor/game/use-gen-item-pos'
 import SoundItem from '@/components/editor/game/stage/sound/SoundItem.vue'
+import SoundGenItem from '@/components/asset/gen/sound/SoundGenItem.vue'
 import {
   useAddAssetFromLibrary,
   useAddSoundByGen,
@@ -170,10 +180,12 @@ const handleRecord = useMessageHandle(
   { en: 'Failed to record sound', zh: '录音失败' }
 ).fn
 
+const setGenItemRef = useGenItemPos((provider) => editorState.genState.registerSoundPosProvider(provider))
+
 const addSoundByGen = useAddSoundByGen()
 const handleGenerate = useMessageHandle(
-  async () => {
-    const sound = await addSoundByGen()
+  async (gen?: SoundGen) => {
+    const sound = await addSoundByGen(gen)
     selected.value = sound.id
   },
   { en: 'Failed to generate sound', zh: '生成声音失败' }
