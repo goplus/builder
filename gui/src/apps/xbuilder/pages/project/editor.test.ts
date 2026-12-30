@@ -12,6 +12,7 @@ import { getProject, isProjectNameTaken, ProjectType, updateProject, Visibility 
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import { cloudHelpers } from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud'
 import { toText } from '@/models/common/file'
 import { Task } from '@/models/game/gen/common'
 import { SpriteGen } from '@/models/game/gen/sprite-gen'
@@ -332,6 +333,39 @@ describe('editor', () => {
     await vi.waitFor(() => expect(project.stage.widgets[0].name).toBe('ScoreDisplay'))
   })
 
+  it('saves a sprite to the account library privately unless the creator opts into sharing', async () => {
+    await signIn()
+    const asset = { ...makeAsset('Hero', AssetType.Sprite, {}), visibility: Visibility.Private }
+    const saveFiles = vi
+      .spyOn(cloud, 'saveFiles')
+      .mockResolvedValue({ fileCollection: asset.files, fileCollectionHash: asset.filesHash })
+    vi.mocked(assetApis.listSignedInUserAssets).mockResolvedValue({ total: 0, data: [] })
+    vi.mocked(assetApis.addAsset).mockResolvedValue(asset)
+    const { wrapper } = await mountPages('/editor/alice/First%20flight')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
+    const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
+    project.addSprite(new Sprite('Hero'))
+    await wrapper.vm.$nextTick()
+    await wrapper.get('[aria-label="Sprites panel"] [aria-label="Options button"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Save to asset library"]').exists()).toBe(true))
+    await wrapper.get('[aria-label="Save to asset library"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset save modal"]').exists()).toBe(true))
+    const modal = wrapper.get('[aria-label="Asset save modal"]')
+    expect(modal.get<HTMLInputElement>('input[type="checkbox"]').element.checked).toBe(false)
+    await modal.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(assetApis.addAsset).toHaveBeenCalledWith(
+        expect.objectContaining({
+          displayName: 'Hero',
+          type: AssetType.Sprite,
+          visibility: Visibility.Private
+        })
+      )
+    )
+    expect(saveFiles).toHaveBeenCalledOnce()
+    expect(wrapper.find('[aria-label="Asset share"]').exists()).toBe(false)
+  })
+
   it('searches the asset library, imports a backdrop and manages it with undo and redo', async () => {
     await signIn()
     const config = { name: 'Grassland', path: 'grass.svg', x: 240, y: 180, imageWidth: 480, imageHeight: 360 }
@@ -355,7 +389,8 @@ describe('editor', () => {
     await wrapper.get('[aria-label="Add from asset library"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset library modal"]').exists()).toBe(true))
     const modal = wrapper.get('[aria-label="Asset library modal"]')
-    await vi.waitFor(() => expect(modal.text()).toContain('Grassland'))
+    const grassland = '[aria-label="Asset list"] [title="Grassland"]'
+    await vi.waitFor(() => expect(modal.find(grassland).exists()).toBe(true))
     await modal.get('input[placeholder="Search"]').setValue('grass')
     await vi.waitFor(() =>
       expect(assetApis.listAssets).toHaveBeenLastCalledWith(
@@ -376,13 +411,8 @@ describe('editor', () => {
       .findAll('button')
       .find((button) => button.text() === 'Public library')!
       .trigger('click')
-    await vi.waitFor(() => expect(modal.text()).toContain('Grassland'))
-
-    await modal
-      .get('[aria-label="Asset list"]')
-      .findAll('[title]')
-      .find((item) => item.attributes('title') === 'Grassland')!
-      .trigger('click')
+    await vi.waitFor(() => expect(modal.find(grassland).exists()).toBe(true))
+    await modal.get(grassland).trigger('click')
     await modal.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset library modal"]').exists()).toBe(false))
     const project = wrapper.getComponent(GameEditorStateProvider).props('state').project

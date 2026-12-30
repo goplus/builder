@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
+  UICheckbox,
   UIForm,
   UIFormItem,
   UITextInput,
@@ -27,19 +28,22 @@ import { useSignedIn } from '@/stores/user'
 import BackdropPreview from './BackdropPreview.vue'
 import SpritePreview from './SpritePreview.vue'
 import SoundPreview from './SoundPreview.vue'
+import { localOwnerName, registerAsset, saveLocalFiles } from './demo/library'
 
 const props = defineProps<{
   visible: boolean
+  local?: boolean
   model: AssetModel
 }>()
 
 const emit = defineEmits<{
   cancelled: []
-  resolved: []
+  resolved: [shareId?: string]
 }>()
 
 const signedIn = useSignedIn()
-const advancedLibraryEnabled = computed(() => signedIn.user?.capabilities.canManageAssets === true)
+const shareAfterSave = ref(false)
+const advancedLibraryEnabled = computed(() => !props.local && signedIn.user?.capabilities.canManageAssets === true)
 
 const { t } = useI18n()
 
@@ -86,19 +90,30 @@ const confirm = useConfirmDialog()
 
 const handleSubmit = useMessageHandle(
   async () => {
+    const save = props.local ? saveLocalFiles : undefined
     let params: PartialAssetData
     if (props.model instanceof Backdrop) {
-      params = await backdrop2Asset(props.model)
+      params = await backdrop2Asset(props.model, save)
     } else if (props.model instanceof Sound) {
-      params = await sound2Asset(props.model)
+      params = await sound2Asset(props.model, save)
     } else if (props.model instanceof Sprite) {
-      params = await sprite2Asset(props.model)
+      params = await sprite2Asset(props.model, save)
     } else {
       throw new Error(`unknown asset type ${props.model}`)
     }
 
     let saved: AssetData
-    if (existedAsset.value != null && form.value.action === Action.Update) {
+    if (props.local) {
+      saved = {
+        ...params,
+        id: crypto.randomUUID(),
+        displayName: form.value.name,
+        description: '',
+        extraSettings: params.extraSettings ?? {},
+        owner: localOwnerName(),
+        visibility: Visibility.Private
+      }
+    } else if (existedAsset.value != null && form.value.action === Action.Update) {
       const { id, visibility, description, extraSettings } = existedAsset.value
       saved = await updateAsset(id, {
         displayName: form.value.name,
@@ -114,7 +129,8 @@ const handleSubmit = useMessageHandle(
     }
     const { files, ...metadata } = saved
     props.model.setAssetMetadata(metadata)
-    emit('resolved')
+    const id = props.local || shareAfterSave.value ? await registerAsset(saved, props.model) : undefined
+    emit('resolved', shareAfterSave.value ? id : undefined)
     return saved
   },
   { en: 'Failed to save asset', zh: '保存失败' },
@@ -211,6 +227,13 @@ async function addAssetWithPartialData({
               <UIRadio :value="Action.Create" :label="$t({ en: 'Create new asset', zh: '创建新素材' })" />
             </UIRadioGroup>
           </UIFormItem>
+          <UICheckbox
+            v-model:checked="shareAfterSave"
+            v-radar="{ name: 'share-after-save', desc: 'Check and share after saving' }"
+            class="mt-4"
+          >
+            {{ $t({ zh: '保存后通过链接分享', en: 'Share by link after saving' }) }}
+          </UICheckbox>
         </div>
       </main>
       <footer class="flex justify-center">
@@ -221,7 +244,7 @@ async function addAssetWithPartialData({
           :disabled="isLoading"
           :loading="handleSubmit.isLoading.value"
         >
-          {{ $t({ en: 'Save', zh: '保存' }) }}
+          {{ shareAfterSave ? $t({ en: 'Save and share', zh: '保存并分享' }) : $t({ en: 'Save', zh: '保存' }) }}
         </UIButton>
       </footer>
     </UIForm>

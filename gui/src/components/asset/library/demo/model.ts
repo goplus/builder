@@ -1,13 +1,12 @@
 import footsteps from '@/components/project/game/default-project/assets/sounds/grass footsteps/sound.wav?url'
+import type { ByPage } from '@/apis/common'
 import type { LocaleMessage } from '@/utils/i18n'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { AssetType, Visibility, type AssetData } from '@/apis/asset'
 
-export type Check = { id: string; phase: 'files' | 'content' }
-export type Role = 'creator' | 'visitor'
 export type Status = 'private' | 'invalid' | 'pending' | 'returned' | 'shared' | 'skipped' | 'listed'
 export type ReviewEntry = { decision: Decision; reviewer: string; time: number; reason: string }
-export type Submission = { status: Status; saved: boolean; history: ReviewEntry[] }
+export type Submission = { status: Status; savedBy?: string[]; history: ReviewEntry[]; submittedAt?: number }
 export type Sample = {
   id: string
   type: AssetType
@@ -17,6 +16,7 @@ export type Sample = {
   tags: LocaleMessage[]
   result: 'recommended' | 'uncertain' | 'incomplete' | 'safe'
   initial: Status
+  asset?: AssetData
 }
 
 const image = (name: string) => new URL(`./images/${name}.png`, import.meta.url).href
@@ -136,7 +136,17 @@ export const samples: Sample[] = [
 ]
 
 export function initialState(): Record<string, Submission> {
-  return Object.fromEntries(samples.map((s) => [s.id, { status: s.initial, saved: false, history: [] }]))
+  const now = Date.now()
+  return Object.fromEntries(
+    samples.map((s, i) => {
+      const submittedAt = now - (i + 1) * 12 * 60_000
+      const history: ReviewEntry[] =
+        s.initial === 'listed'
+          ? [{ decision: 'list', reviewer: '林老师', time: submittedAt + 5 * 60_000, reason: '' }]
+          : []
+      return [s.id, { status: s.initial, history, submittedAt }]
+    })
+  )
 }
 
 export function isPublic(status: Status) {
@@ -176,15 +186,41 @@ export function search(
   state: Record<string, Submission>,
   source: 'public' | 'personal',
   keyword: string,
-  type = AssetType.Sprite
+  type = AssetType.Sprite,
+  catalog = samples,
+  owner?: string,
+  viewer = 'guest'
 ) {
   const query = keyword.trim().toLowerCase()
-  return samples.filter((s) => {
+  return catalog.filter((s) => {
     if (s.type !== type) return false
-    const { status, saved } = state[s.id]
-    if (source === 'public' ? status !== 'listed' : !saved || !isPublic(status)) return false
+    const { status, savedBy } = state[s.id]
+    if (
+      source === 'public' ? status !== 'listed' : s.owner !== owner && !(savedBy?.includes(viewer) && isPublic(status))
+    )
+      return false
     return [s.name, ...s.tags].some(({ zh, en }) => zh.includes(query) || en.toLowerCase().includes(query))
   })
+}
+
+// Local submissions precede the remote library. Their count can shift a page boundary.
+export async function libraryPage(
+  assets: AssetData[],
+  page: number,
+  size: number,
+  fetchPage: (page: number) => Promise<ByPage<AssetData>>
+) {
+  const offset = (page - 1) * size
+  const data = assets.slice(offset, offset + size)
+  const remoteOffset = Math.max(0, offset - assets.length)
+  const remotePage = Math.floor(remoteOffset / size) + 1
+  const result = await fetchPage(remotePage)
+  data.push(...result.data.slice(remoteOffset % size, (remoteOffset % size) + size - data.length))
+  if (data.length < size && remotePage * size < result.total) {
+    const next = await fetchPage(remotePage + 1)
+    data.push(...next.data.slice(0, size - data.length))
+  }
+  return { data, total: assets.length + result.total }
 }
 
 // Feed demo files through the same importers as library assets.
@@ -222,7 +258,8 @@ function filesFor(sample: Sample, displayName: string) {
   return files
 }
 
-export function toAsset(sample: Sample, displayName: string): AssetData {
+export function toAsset(sample: Sample, displayName: string, status = sample.initial): AssetData {
+  if (sample.asset) return sample.asset
   return {
     id: sample.id,
     owner: sample.owner,
@@ -230,7 +267,7 @@ export function toAsset(sample: Sample, displayName: string): AssetData {
     files: filesFor(sample, displayName),
     filesHash: sample.id,
     type: sample.type,
-    visibility: Visibility.Public,
+    visibility: status === 'listed' ? Visibility.Public : Visibility.Private,
     description: '',
     extraSettings: {}
   }
@@ -241,7 +278,7 @@ export const statusLabels: Record<Status, LocaleMessage> = {
   invalid: { zh: '文件不完整', en: 'Incomplete files' },
   pending: { zh: '待安全复核', en: 'Safety review' },
   returned: { zh: '已退回', en: 'Returned' },
-  shared: { zh: '公开 · 待收录', en: 'Public · Pending' },
-  skipped: { zh: '公开 · 未收录', en: 'Public · Unlisted' },
+  shared: { zh: '待收录', en: 'Pending listing' },
+  skipped: { zh: '未收录', en: 'Unlisted' },
   listed: { zh: '已收录', en: 'Listed' }
 }

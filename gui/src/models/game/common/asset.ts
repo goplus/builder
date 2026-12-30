@@ -43,8 +43,8 @@ export function humanizeAssetType(type: AssetType): LocaleMessage {
   return assetTypeMessages[type]
 }
 
-export async function sprite2Asset(sprite: Sprite): Promise<PartialAssetData> {
-  const { fileCollection, fileCollectionHash } = await saveFiles(
+export async function sprite2Asset(sprite: Sprite, save = saveFiles): Promise<PartialAssetData> {
+  const { fileCollection, fileCollectionHash } = await save(
     sprite.export({ sounds: [], includeId: false, includeCode: false, includeAssetMetadata: false }) // animation sound is not preserved when saving as assets
   )
   return {
@@ -73,10 +73,10 @@ export async function asset2Sprite({ files: fileCollection, ...metadata }: Asset
 // To save config for backdrop in asset data, we make a virtual file which contains the backdrop's config only.
 const virtualBackdropConfigFileName = 'assets/__backdrop__.json'
 
-export async function backdrop2Asset(backdrop: Backdrop): Promise<PartialAssetData> {
+export async function backdrop2Asset(backdrop: Backdrop, save = saveFiles): Promise<PartialAssetData> {
   const [config, files] = backdrop.export({ includeId: false, includeAssetMetadata: false })
   files[virtualBackdropConfigFileName] = fromConfig(virtualBackdropConfigFileName, config)
-  const { fileCollection, fileCollectionHash } = await saveFiles(files)
+  const { fileCollection, fileCollectionHash } = await save(files)
   return {
     ...backdrop.assetMetadata,
     type: AssetType.Backdrop,
@@ -95,8 +95,8 @@ export async function asset2Backdrop({ files: fileCollection, ...metadata }: Ass
   return backdrop
 }
 
-export async function sound2Asset(sound: Sound): Promise<PartialAssetData> {
-  const { fileCollection, fileCollectionHash } = await saveFiles(
+export async function sound2Asset(sound: Sound, save = saveFiles): Promise<PartialAssetData> {
+  const { fileCollection, fileCollectionHash } = await save(
     sound.export({ includeId: false, includeAssetMetadata: false })
   )
   return {

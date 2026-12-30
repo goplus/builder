@@ -13,7 +13,7 @@ import AssetReviewWorkspace from '@/components/asset/library/demo/AssetReviewWor
         </div>
       </template>
     </NavbarWrapper>
-    <CenteredWrapper class="py-6 tablet:py-8" size="large">
+    <CenteredWrapper class="max-w-full px-4 py-6 tablet:px-5 tablet:py-8 desktop:px-0" size="large">
       <AssetReviewWorkspace :reviewer="$t({ zh: '演示管理员', en: 'Demo reviewer' })" />
     </CenteredWrapper>
   </div>

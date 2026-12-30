@@ -153,7 +153,12 @@ watch(
           }}
         </template>
       </UIError>
-      <CenteredWrapper v-else class="py-6 tablet:py-8" size="large">
+      <CenteredWrapper
+        v-else
+        class="py-6 tablet:py-8"
+        :class="route.name === 'admin-assets' && 'max-w-full px-4 tablet:px-5 desktop:px-0'"
+        size="large"
+      >
         <RouterView :key="route.path" />
       </CenteredWrapper>
     </main>

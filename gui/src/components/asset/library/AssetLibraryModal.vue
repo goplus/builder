@@ -26,6 +26,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useWatchResult } from '@/utils/utils'
 import { useQuery } from '@/utils/query'
 import { useEnsureSignedIn } from '@/utils/user'
+import { useSignedIn } from '@/stores/user'
 import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
 import { type GameProject } from '@/models/game/project'
 import {
@@ -47,6 +48,7 @@ import {
   UIIcon,
   UIModalDialog,
   UIModalClose,
+  useModal,
   useConfirmDialog
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
@@ -60,6 +62,9 @@ import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
 import { assetListLoadError } from './messages'
+import { isLocalEditor, localOwnerName, registerAsset, submissionId, useDemoLibrary } from './demo/library'
+import { libraryPage, search, toAsset, recommendations } from './demo/model'
+import AssetShareModal from './demo/AssetShareModal.vue'
 
 import genAssetIcon from './gen-asset.svg?raw'
 import spriteBanner from './asset-library-sprite-banner.png'
@@ -70,10 +75,7 @@ const props = defineProps<{
   type: AssetType
   visible: boolean
   project: GameProject
-  demo?: {
-    recommendations: LocaleMessage[]
-    list: (source: 'personal' | 'public', keyword: string) => AssetData[]
-  }
+  source?: 'personal' | 'public'
 }>()
 
 const emit = defineEmits<{
@@ -82,6 +84,11 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
+const local = isLocalEditor(props.project)
+const localOwner = local ? localOwnerName() : undefined
+const signedIn = useSignedIn()
+const { catalog, state } = useDemoLibrary()
+const openShare = useModal(AssetShareModal)
 const searchInput = ref('')
 const keyword = ref('')
 watch(
@@ -107,7 +114,7 @@ function resetGen() {
 const gen = useWatchResult(
   () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project], onCleanup) => {
-    if (props.demo != null) return null
+    if (local) return null
     if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
     if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
     if (type === AssetType.Sound) return null
@@ -133,8 +140,8 @@ const headerStyle = computed(() => {
 
 const entityMessage = computed(() => humanizeAssetType(props.type))
 
-const recommended = computed(() => props.demo?.recommendations ?? searchRecommendations[props.type])
-const librarySource = defineModel<'public' | 'personal'>('source', { default: 'public' })
+const recommended = computed(() => (local ? recommendations[props.type] : searchRecommendations[props.type]))
+const librarySource = ref<'public' | 'personal'>(props.source ?? 'public')
 
 const page = shallowRef(1)
 const numInRow = 7
@@ -149,18 +156,27 @@ watch(
 
 const queryRet = useQuery({
   queryFn: () => {
-    if (props.demo != null) {
-      const data = props.demo.list(librarySource.value, keyword.value)
-      return Promise.resolve({ data, total: data.length })
-    }
-    const params = {
-      pageSize,
-      pageIndex: page.value,
-      type: props.type,
-      keyword: keyword.value
-    }
-    if (librarySource.value === 'personal') return listSignedInUserAssets(params)
-    return listAssets({ ...params, visibility: Visibility.Public })
+    const source = librarySource.value
+    const offset = (page.value - 1) * pageSize
+    const matches = search(
+      state.value,
+      source,
+      keyword.value,
+      props.type,
+      local ? catalog.value : catalog.value.filter((s) => s.asset),
+      localOwner,
+      signedIn.username ?? 'guest'
+    )
+    const assets = matches
+      .filter((sample) => local || source !== 'personal' || sample.owner !== signedIn.username)
+      .map((sample) => toAsset(sample, i18n.t(sample.name), state.value[sample.id].status))
+    if (local) return Promise.resolve({ data: assets.slice(offset, offset + pageSize), total: assets.length })
+    const params = { pageSize, type: props.type, keyword: keyword.value }
+    const fetchPage = (pageIndex: number) =>
+      source === 'personal'
+        ? listSignedInUserAssets({ ...params, pageIndex })
+        : listAssets({ ...params, pageIndex, visibility: Visibility.Public })
+    return assets.length ? libraryPage(assets, page.value, pageSize, fetchPage) : fetchPage(page.value)
   },
   failureSummaryMessage: assetListLoadError
 })
@@ -178,6 +194,18 @@ const shouldShowGenSuggestion = computed(() => {
 })
 
 const selected = shallowReactive<AssetData[]>([])
+const shareTarget = computed(() => {
+  if (librarySource.value !== 'personal' || selected.length !== 1) return null
+  const asset = selected[0]
+  return asset.owner === (local ? localOwner : signedIn.username) ? asset : null
+})
+const handleShare = useMessageHandle(
+  async () => {
+    if (!shareTarget.value) return
+    await openShare({ id: await registerAsset(shareTarget.value) })
+  },
+  { zh: '无法打开分享设置', en: 'Failed to open sharing settings' }
+).fn
 
 const handleConfirm = useMessageHandle(
   async () => {
@@ -304,8 +332,7 @@ const title = computed(() => {
 <template>
   <UIModalDialog
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
-    style="width: 1076px"
-    :style="{ height: demo == null ? '800px' : 'min(720px, calc(100dvh - 32px))' }"
+    style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     mask-closable
     @update:visible="handleModalClose"
@@ -323,7 +350,6 @@ const title = computed(() => {
         <h2 class="text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
-      <slot name="demo-controls" />
       <UIModalClose @click="handleModalClose" />
     </header>
 
@@ -369,6 +395,15 @@ const title = computed(() => {
                   <UIChipRadio value="public">{{ $t({ zh: '公开素材库', en: 'Public library' }) }}</UIChipRadio>
                   <UIChipRadio value="personal">{{ $t({ zh: '我的素材库', en: 'My library' }) }}</UIChipRadio>
                 </UIChipRadioGroup>
+                <a
+                  v-if="local"
+                  v-radar="{ name: 'review-preview', desc: 'Open the asset review console' }"
+                  class="mr-6 flex items-center gap-1 text-primary-700 no-underline hover:underline"
+                  href="/admin/assets/demo"
+                  target="_blank"
+                  rel="noopener"
+                  >{{ $t({ zh: '素材审核', en: 'Asset review' }) }} <UIIcon type="arrowRightSmall" class="-rotate-45"
+                /></a>
               </div>
               <ListResultWrapper :query-ret="queryRet" :height="436" :empty-message="getAssetListEmptyMessage(keyword)">
                 <template v-if="gen != null && librarySource === 'public'" #empty>
@@ -439,6 +474,20 @@ const title = computed(() => {
           </main>
         </div>
         <footer class="flex items-center justify-end gap-xl px-6 py-5">
+          <UIButton
+            v-if="shareTarget"
+            v-radar="{ name: 'share-library-asset', desc: 'Share a personal asset or view its review status' }"
+            type="white"
+            icon="share"
+            class="mr-auto"
+            @click="handleShare"
+          >
+            {{
+              state[submissionId(shareTarget)]?.status && state[submissionId(shareTarget)].status !== 'private'
+                ? $t({ zh: '查看分享', en: 'Sharing details' })
+                : $t({ zh: '分享素材', en: 'Share asset' })
+            }}
+          </UIButton>
           <span v-show="selected.length > 0">
             {{
               $t({

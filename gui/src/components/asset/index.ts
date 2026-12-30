@@ -30,6 +30,8 @@ import type { GenState } from '../editor/game/gen'
 import { getResourceIdentifier, useCodeEditor } from '../editor/game/spx-code-editor'
 import AssetLibraryModal from './library/AssetLibraryModal.vue'
 import AssetSaveModal from './library/AssetSaveModal.vue'
+import { isLocalEditor } from './library/demo/library'
+import AssetShareModal from './library/demo/AssetShareModal.vue'
 import LoadFromScratchModal from './scratch/LoadFromScratchModal.vue'
 import PreprocessModal from './preprocessing/PreprocessModal.vue'
 import GroupCostumesModal from './animation/GroupCostumesModal.vue'
@@ -100,8 +102,8 @@ export function useAddSoundByGen() {
 export function useAddAssetFromLibrary() {
   const { project, history } = useGameEditorState()
   const invokeAssetLibraryModal = useModal(AssetLibraryModal)
-  return async function addAssetFromLibrary<T extends AssetType>(type: T) {
-    const { models, generated } = await invokeAssetLibraryModal({ project, type })
+  return async function addAssetFromLibrary<T extends AssetType>(type: T, source: 'public' | 'personal' = 'public') {
+    const { models, generated } = await invokeAssetLibraryModal({ project, type, source })
     const assetModels = models as Array<AssetModel<T>>
     const em = humanizeAssetType(type)
     await history.doAction(
@@ -126,9 +128,12 @@ export function useAddAssetFromLibrary() {
 }
 
 export function useSaveAssetToLibrary() {
+  const { project } = useGameEditorState()
   const invokeAssetSaveModal = useModal(AssetSaveModal)
-  return function saveAssetToLibrary(model: AssetModel) {
-    return invokeAssetSaveModal({ model })
+  const openShare = useModal(AssetShareModal)
+  return async function saveAssetToLibrary(model: AssetModel) {
+    const id = await invokeAssetSaveModal({ model, local: isLocalEditor(project) })
+    if (id) await openShare({ id, submitOnOpen: true })
   }
 }
 

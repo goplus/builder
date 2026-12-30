@@ -208,10 +208,6 @@ const routes: Array<RouteRecordRaw> = [
     ]
   },
   {
-    path: '/asset-demo',
-    component: () => import('./pages/asset-demo.vue')
-  },
-  {
     path: '/admin/assets/demo',
     component: () => import('./pages/admin/asset-review-demo.vue')
   },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cloudHelpers } from '@/models/common/cloud'
 import { asset2Sound } from '@/models/game/common/asset'
-import { initialState, isPublic, review, samples, search, share, toAsset } from './model'
+import { initialState, isPublic, libraryPage, review, samples, search, share, toAsset } from './model'
 
 describe('asset library demo', () => {
   const crab = samples.find((s) => s.id === 'crab')!
@@ -23,7 +23,7 @@ describe('asset library demo', () => {
 
   it('preserves the original creator and personal reference after rejection or delisting', () => {
     const state = initialState()
-    state.crab = { ...state.crab, status: share(crab), saved: true }
+    state.crab = { ...state.crab, status: share(crab), savedBy: ['guest'] }
     for (const decision of ['skip', 'list', 'delist'] as const) {
       state.crab.status = review(state.crab.status, decision, true)
       const personal = search(state, 'personal', '小红蟹')
@@ -46,12 +46,31 @@ describe('asset library demo', () => {
     const sample = samples.find((s) => s.id === id)!
     const state = initialState()
     expect(state[id].status).toBe('private')
-    state[id] = { ...state[id], status: share(sample), saved: true }
+    state[id] = { ...state[id], status: share(sample), savedBy: ['guest'] }
     expect(search(state, 'personal', sample.name.zh, sample.type)).toEqual([sample])
     expect(search(state, 'public', sample.name.en, sample.type)).toEqual([])
     state[id].status = review(state[id].status, 'list', true)
     expect(search(state, 'public', sample.name.en, sample.type)).toEqual([sample])
     expect(search(state, 'public', sample.name.zh)).toEqual([])
+  })
+
+  it('isolates original assets and references from other viewers', () => {
+    const state = initialState()
+    expect(search(state, 'personal', 'Crab', crab.type, samples, crab.owner)).toEqual([crab])
+    state.crab = { ...state.crab, status: 'shared', savedBy: ['alice'] }
+    expect(search(state, 'personal', 'Crab', crab.type, samples, undefined, 'alice')).toEqual([crab])
+    expect(search(state, 'personal', 'Crab', crab.type, samples, undefined, 'bob')).toEqual([])
+    expect(search(state, 'public', 'Crab')).toEqual([])
+  })
+
+  it('keeps all remote items when a local listing shifts the page boundary', async () => {
+    const [local, ...remote] = samples.slice(0, 6).map((sample) => toAsset(sample, sample.name.en))
+    const fetchPage = async (page: number) => ({ data: remote.slice((page - 1) * 3, page * 3), total: remote.length })
+    const first = await libraryPage([local], 1, 3, fetchPage)
+    const second = await libraryPage([local], 2, 3, fetchPage)
+    expect(first.total).toBe(6)
+    expect(first.data).toHaveLength(3)
+    expect([...first.data, ...second.data]).toEqual([local, ...remote])
   })
 
   it('never publishes incomplete files', () => {

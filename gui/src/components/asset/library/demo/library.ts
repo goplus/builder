@@ -1,35 +1,138 @@
-import { onScopeDispose, shallowRef } from 'vue'
-import { initialState, type Submission } from './model'
+import localforage from 'localforage'
+import { computed, onScopeDispose, shallowRef } from 'vue'
+import { type AssetData, AssetType } from '@/apis/asset'
+import { type File, type Files, toNativeFile } from '@/models/common/file'
+import { hashFileCollection } from '@/models/common/hash'
+import type { GameProject } from '@/models/game/project'
+import { Sprite } from '@/models/game/sprite'
+import { Sound } from '@/models/game/sound'
+import {
+  asset2Backdrop,
+  asset2Sound,
+  asset2Sprite,
+  humanizeAssetType,
+  type AssetModel
+} from '@/models/game/common/asset'
+import { initialState, samples, share, type Sample, type Submission } from './model'
 
 const storageKey = 'builder-asset-demo-v3'
+const changed = 'asset-library-changed'
+const assets = localforage.createInstance({ name: 'builder-asset-demo', storeName: 'assets' })
+
+export function isLocalEditor(project: GameProject) {
+  return project.owner == null && project.name === 'assets'
+}
+
+// Opening a share link uses a different library from the original creator.
+export function localOwnerName() {
+  return new URLSearchParams(window.location.search).has('asset') ? '访客' : '小禾'
+}
 
 function load() {
   const stored = localStorage.getItem(storageKey)
-  return stored == null ? initialState() : (JSON.parse(stored) as Record<string, Submission>)
+  if (stored != null) return JSON.parse(stored) as Record<string, Submission>
+  const state = initialState()
+  localStorage.setItem(storageKey, JSON.stringify(state))
+  return state
 }
 
-/** The creator, visitor and review console can run in separate tabs. Only mock data is stored. */
+function persist(state: Record<string, Submission>) {
+  localStorage.setItem(storageKey, JSON.stringify(state))
+  window.dispatchEvent(new Event(changed))
+}
+
+async function dataUrl(file: File) {
+  const blob = await toNativeFile(file)
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(blob)
+  })
+}
+
+// Only the built-in, signed-out editor needs a substitute for cloud file storage.
+export async function saveLocalFiles(files: Files) {
+  const entries = await Promise.all(
+    Object.entries(files).map(async ([path, file]) => [path, await dataUrl(file!)] as const)
+  )
+  const fileCollection = Object.fromEntries(entries)
+  return { fileCollection, fileCollectionHash: await hashFileCollection(fileCollection) }
+}
+
+export function submissionId(asset: AssetData) {
+  return samples.some((item) => item.id === asset.id) ? asset.id : `asset-${asset.id}-${asset.filesHash}`
+}
+
+export async function registerAsset(asset: AssetData, model?: AssetModel) {
+  const id = submissionId(asset)
+  if (load()[id]) return id
+  const source =
+    model ??
+    (await (asset.type === AssetType.Sprite
+      ? asset2Sprite(asset)
+      : asset.type === AssetType.Sound
+        ? asset2Sound(asset)
+        : asset2Backdrop(asset)))
+  const files =
+    source instanceof Sprite ? source.costumes.map((c) => c.img) : [source instanceof Sound ? source.file : source.img]
+  const frames = await Promise.all(files.map(dataUrl))
+  const sample: Sample = {
+    id,
+    asset,
+    type: asset.type,
+    owner: asset.owner,
+    frames,
+    initial: 'private',
+    name: { zh: asset.displayName, en: asset.displayName },
+    tags: [humanizeAssetType(asset.type)],
+    result: frames.length === 0 ? 'incomplete' : asset.type === AssetType.Sound ? 'uncertain' : 'safe'
+  }
+  await assets.setItem(id, sample)
+  const latest = load()
+  latest[id] ??= { status: 'private', history: [] }
+  persist(latest)
+  return id
+}
+
 export function useDemoLibrary() {
   const state = shallowRef(load())
-  function sync(event: StorageEvent) {
-    if (event.key === storageKey) state.value = load()
+  const extra = shallowRef<Sample[]>([])
+  const catalog = computed(() => [...samples, ...extra.value])
+  let loaded = ''
+  async function sync() {
+    state.value = load()
+    const ids = Object.keys(state.value).filter((id) => id.startsWith('asset-'))
+    const key = ids.join(',')
+    if (key === loaded) return
+    loaded = key
+    const records = await Promise.all(ids.map((id) => assets.getItem<Sample>(id)))
+    if (key === loaded) extra.value = records.filter((record): record is Sample => record != null)
   }
-  window.addEventListener('storage', sync)
-  onScopeDispose(() => window.removeEventListener('storage', sync))
+  function onStorage(event: StorageEvent) {
+    if (event.key === storageKey) void sync()
+  }
+  const ready = sync()
+  window.addEventListener('storage', onStorage)
+  window.addEventListener(changed, sync)
+  onScopeDispose(() => {
+    window.removeEventListener('storage', onStorage)
+    window.removeEventListener(changed, sync)
+  })
 
   function store(id: string, change: Partial<Submission>) {
     const latest = load()
-    if (latest[id].status !== state.value[id].status) {
-      state.value = latest
+    if (latest[id]?.status !== state.value[id]?.status) {
+      void sync()
       return false
     }
-    state.value = { ...latest, [id]: { ...latest[id], ...change } }
-    localStorage.setItem(storageKey, JSON.stringify(state.value))
+    persist({ ...latest, [id]: { ...latest[id], ...change } })
     return true
   }
-  function resetLibrary() {
-    localStorage.removeItem(storageKey)
-    state.value = initialState()
+
+  function submit(sample: Sample) {
+    if (state.value[sample.id].status === 'private')
+      store(sample.id, { status: share(sample), submittedAt: Date.now() })
   }
-  return { state, store, resetLibrary }
+  return { state, store, catalog, ready, submit }
 }
