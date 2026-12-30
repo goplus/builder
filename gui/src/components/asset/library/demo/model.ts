@@ -1,5 +1,6 @@
 import footsteps from '@/components/project/game/default-project/assets/sounds/grass footsteps/sound.wav?url'
 import type { ByPage } from '@/apis/common'
+import type { RawSpriteConfig } from '@/models/game/sprite'
 import type { LocaleMessage } from '@/utils/i18n'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { AssetType, Visibility, type AssetData } from '@/apis/asset'
@@ -268,19 +269,30 @@ function filesFor(sample: Sample, displayName: string) {
   }
   const base = `assets/sprites/${displayName}`
   const files: Record<string, string> = {}
-  const costumes = sample.frames.map((url, index) => {
-    const path = `${index}.png`
-    files[`${base}/${path}`] = url
-    return { name: `frame${index}`, path }
+  sample.frames.forEach((url, index) => {
+    files[`${base}/${index}.png`] = url
   })
-  const config =
-    costumes.length > 1
-      ? {
-          costumes,
-          defaultAnimation: 'walk',
-          fAnimations: { walk: { frameFrom: 1, frameTo: costumes.length - 1, frameFps: 10 } }
-        }
-      : { costumes }
+  const zh = displayName === sample.name.zh
+  const cover = { name: zh ? '默认' : 'Default', path: '0.png' }
+  const config: RawSpriteConfig = { costumes: [cover] }
+  if (sample.id === 'crab') {
+    const [idle, walk, wave] = zh ? ['待机', '横走', '挥钳'] : ['Idle', 'Walk', 'Wave']
+    config.costumes = [0, 0, 3, 1, 2, 3, 4, 5, 0, 5, 1, 5, 2].map((frame, index) => ({
+      name: index === 0 ? cover.name : `frame${index}`,
+      path: `${frame}.png`,
+      x: 96,
+      y: 68,
+      imageWidth: 192,
+      imageHeight: 136
+    }))
+    config.defaultAnimation = idle
+    config.animBindings = { step: walk }
+    config.fAnimations = {
+      [idle]: { frameFrom: 'frame1', frameTo: 'frame2', frameFps: 2 },
+      [walk]: { frameFrom: 'frame3', frameTo: 'frame8', frameFps: 10 },
+      [wave]: { frameFrom: 'frame9', frameTo: 'frame12', frameFps: 5 }
+    }
+  }
   files[`${base}/index.json`] = stringifyDataUrl('application/json', JSON.stringify(config))
   return files
 }

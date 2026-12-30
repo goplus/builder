@@ -13,6 +13,7 @@ const props = defineProps<{
 }>()
 
 const playerRef = ref<InstanceType<typeof CostumesPlayer>>()
+const emit = defineEmits<{ cycle: [] }>()
 
 const loadAndPlay = useMessageHandle(async (onCleanup: OnCleanup) => {
   const player = playerRef.value
@@ -27,5 +28,5 @@ watchEffect(loadAndPlay)
 </script>
 
 <template>
-  <CostumesPlayer ref="playerRef" :placeholder-img="placeholderImg" />
+  <CostumesPlayer ref="playerRef" :placeholder-img="placeholderImg" @cycle="emit('cycle')" />
 </template>

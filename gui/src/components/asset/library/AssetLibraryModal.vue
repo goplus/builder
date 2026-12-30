@@ -19,7 +19,7 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive, shallowRef, watch, h } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, h, useTemplateRef } from 'vue'
 import { debounce } from 'lodash'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
@@ -61,6 +61,7 @@ import { getAssetListEmptyMessage } from './empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
+import VisualAssetPreview from './VisualAssetPreview.vue'
 import { assetListLoadError } from './messages'
 import { isLocalEditor, localOwnerName, registerAsset, submissionId, useDemoLibrary } from './demo/library'
 import { libraryPage, search, toAsset, recommendations } from './demo/model'
@@ -194,6 +195,40 @@ const shouldShowGenSuggestion = computed(() => {
 })
 
 const selected = shallowReactive<AssetData[]>([])
+const previewId = ref<string | null>(null)
+const results = computed(() => queryRet.data.value?.data ?? [])
+const previewIndex = computed(() => results.value.findIndex((asset) => asset.id === previewId.value))
+const preview = computed(() => results.value[previewIndex.value])
+const previewAction = computed(() =>
+  preview.value && isSelected(preview.value)
+    ? { zh: '取消选中', en: 'Deselect' }
+    : { zh: `选中${entityMessage.value.zh}`, en: `Select ${entityMessage.value.en}` }
+)
+const previewPane = useTemplateRef<HTMLElement>('previewPane')
+let previewTrigger: HTMLElement | null = null
+
+function openPreview(asset: AssetData, event: MouseEvent) {
+  previewTrigger = event.currentTarget as HTMLElement
+  previewId.value = asset.id
+}
+
+watch(
+  preview,
+  (asset, previous) => {
+    if (!asset) {
+      previewId.value = null
+      previewTrigger?.focus({ preventScroll: true })
+      previewTrigger = null
+    } else if (!previous) previewPane.value?.focus()
+  },
+  { flush: 'post' }
+)
+
+function togglePreviewSelection(asset: AssetData) {
+  handleAssetClick(asset)
+  previewId.value = null
+}
+
 const shareTarget = computed(() => {
   if (librarySource.value !== 'personal' || selected.length !== 1) return null
   const asset = selected[0]
@@ -335,10 +370,23 @@ const title = computed(() => {
     style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     mask-closable
-    @update:visible="handleModalClose"
+    @update:visible="preview ? (previewId = null) : handleModalClose()"
   >
     <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
-      <div class="flex items-center gap-xl">
+      <div class="flex min-w-0 items-center gap-xl">
+        <UIButton
+          v-if="preview"
+          v-radar="{
+            name: 'back-to-library',
+            label: $t({ en: 'Back to library', zh: '返回素材库' }),
+            desc: 'Return to the asset list'
+          }"
+          class="-rotate-90"
+          type="white"
+          shape="square"
+          icon="arrowAlt"
+          @click="previewId = null"
+        />
         <UIButton
           v-if="isGenerating"
           class="-rotate-90"
@@ -347,7 +395,7 @@ const title = computed(() => {
           icon="arrowAlt"
           @click="handleBackFromGen"
         ></UIButton>
-        <h2 class="text-xl text-title">{{ $t(title) }}</h2>
+        <h2 class="truncate text-xl text-title">{{ preview?.displayName ?? $t(title) }}</h2>
       </div>
 
       <UIModalClose @click="handleModalClose" />
@@ -357,7 +405,60 @@ const title = computed(() => {
       <GenComp class="min-h-0 flex-[1_1_0]" />
     </template>
     <template v-else>
-      <div class="min-h-0 flex-[1_1_0] flex flex-col">
+      <section
+        v-if="preview"
+        ref="previewPane"
+        v-radar="{ name: 'asset-preview', desc: 'Preview the asset before selecting it' }"
+        tabindex="-1"
+        class="flex min-h-0 flex-1 flex-col outline-none"
+      >
+        <div class="min-h-0 flex-1 px-6 pt-5">
+          <VisualAssetPreview :key="preview.id" :asset="preview" expanded />
+        </div>
+        <footer class="flex items-center justify-end gap-3 px-6 py-5">
+          <div v-if="results.length > 1" class="mr-auto flex items-center gap-3">
+            <UIButton
+              v-radar="{
+                name: 'previous-asset',
+                label: $t({ zh: '上一个素材', en: 'Previous asset' }),
+                desc: 'Preview previous asset'
+              }"
+              shape="square"
+              icon="angleLeft"
+              type="white"
+              :disabled="previewIndex === 0"
+              @click="previewId = results[previewIndex - 1].id"
+            />
+            <span class="tabular-nums text-grey-800">{{ previewIndex + 1 }} / {{ results.length }}</span>
+            <UIButton
+              v-radar="{
+                name: 'next-asset',
+                label: $t({ zh: '下一个素材', en: 'Next asset' }),
+                desc: 'Preview next asset'
+              }"
+              shape="square"
+              icon="angleLeft"
+              class="rotate-180"
+              type="white"
+              :disabled="previewIndex === results.length - 1"
+              @click="previewId = results[previewIndex + 1].id"
+            />
+          </div>
+          <UIButton
+            v-radar="{
+              name: 'select-preview',
+              label: $t(previewAction),
+              desc: 'Toggle selection of the whole asset and return to the library'
+            }"
+            size="large"
+            :type="isSelected(preview) ? 'white' : 'primary'"
+            @click="togglePreviewSelection(preview)"
+          >
+            {{ $t(previewAction) }}
+          </UIButton>
+        </footer>
+      </section>
+      <div v-show="!preview" class="min-h-0 flex-[1_1_0] flex flex-col">
         <div class="flex-1 overflow-y-auto">
           <header
             class="h-45 w-full flex flex-col items-center justify-center gap-5 bg-center bg-cover bg-no-repeat px-62.5"
@@ -427,13 +528,23 @@ const title = computed(() => {
                 <template #default="slotProps">
                   <div class="h-109">
                     <ul class="flex flex-wrap content-start gap-2">
-                      <ItemComponent
-                        v-for="asset in slotProps.data.data"
-                        :key="asset.id"
-                        :asset="asset"
-                        :selected="isSelected(asset)"
-                        @click="handleAssetClick(asset)"
-                      />
+                      <li v-for="asset in slotProps.data.data" :key="asset.id" class="group relative">
+                        <ItemComponent :asset="asset" :selected="isSelected(asset)" @click="handleAssetClick(asset)" />
+                        <UIButton
+                          v-if="asset.type !== AssetType.Sound"
+                          v-radar="{
+                            name: 'preview-asset',
+                            label: $t({ zh: `预览${asset.displayName}`, en: `Preview ${asset.displayName}` }),
+                            desc: 'Inspect before selecting the asset'
+                          }"
+                          class="absolute! top-1.5 left-1.5 opacity-100 shadow-sm [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                          type="white"
+                          icon="eye"
+                          shape="circle"
+                          :title="$t({ zh: '预览', en: 'Preview' })"
+                          @click="openPreview(asset, $event)"
+                        />
+                      </li>
                     </ul>
                     <UIPagination
                       v-show="pageTotal > 1"

@@ -9,7 +9,8 @@ import { decisions, statusLabels, type Decision, type ReviewEntry, type Sample, 
 
 const props = defineProps<{ sample: Sample; submission: Submission }>()
 const emit = defineEmits<{ decide: [entry: Pick<ReviewEntry, 'decision' | 'reason'>, previewed: boolean] }>()
-const previewed = ref(false)
+const progress = ref({ seen: 0, total: 0 })
+const previewed = computed(() => progress.value.total > 0 && progress.value.seen === progress.value.total)
 const reason = ref('')
 const negative = ref<Decision | null>(null)
 const status = computed(() => props.submission.status)
@@ -22,9 +23,9 @@ const action = computed(() => {
 })
 const instruction = computed(() => {
   if (props.sample.type === AssetType.Sound) return { zh: '请先听完声音', en: 'Listen to the full clip first' }
-  return props.sample.frames.length > 1
-    ? { zh: '请先播放预览', en: 'Play the preview first' }
-    : { zh: '请先查看大图', en: 'Enlarge the image first' }
+  const { seen, total } = progress.value
+  if (total > 0) return { zh: `已预览 ${seen}/${total}`, en: `Previewed ${seen}/${total}` }
+  return { zh: '请先查看大图', en: 'Enlarge the image first' }
 })
 function cancel() {
   negative.value = null
@@ -42,7 +43,7 @@ function submit(decision: Decision) {
         {{ sample.owner }} · {{ $t(humanizeAssetType(sample.type)) }}
         <span class="ml-auto font-medium text-title">{{ $t(statusLabels[status]) }}</span>
       </div>
-      <AssetPreview :sample="sample" @previewed="previewed = true" />
+      <AssetPreview :sample="sample" review @progress="(seen, total) => (progress = { seen, total })" />
       <dl class="grid grid-cols-[auto_1fr] items-start gap-x-6 gap-y-4">
         <dt class="text-grey-800">{{ $t({ zh: '自动审查', en: 'File check' }) }}</dt>
         <dd class="flex items-center gap-2">

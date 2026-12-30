@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cloudHelpers } from '@/models/common/cloud'
-import { asset2Sound } from '@/models/game/common/asset'
+import { asset2Sound, asset2Sprite } from '@/models/game/common/asset'
 import {
   canUseLink,
   changeAudience,
@@ -16,6 +16,19 @@ import {
 
 describe('asset library demo', () => {
   const crab = samples.find((s) => s.id === 'crab')!
+
+  it('imports the separate animations, speeds and default costume used in the preview', async () => {
+    cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
+    const frames = crab.frames.map((_, i) => `https://assets.test/crab${i}.png`)
+    const sprite = await asset2Sprite(toAsset({ ...crab, frames }, crab.name.zh))
+    expect(sprite.costumes.map((c) => c.name)).toEqual(['默认'])
+    expect(sprite.getDefaultAnimation()?.name).toBe('待机')
+    expect(sprite.animations.map((a) => [a.name, a.costumes.length, a.duration])).toEqual([
+      ['待机', 2, 1],
+      ['横走', 6, 0.6],
+      ['挥钳', 4, 0.8]
+    ])
+  })
 
   it('requires creator consent as well as a human preview and decision, even for an AI recommendation', () => {
     const state = initialState()

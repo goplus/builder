@@ -8,6 +8,7 @@ import { UIImg } from '../ui'
 const props = defineProps<{
   placeholderImg?: string | null
 }>()
+const emit = defineEmits<{ cycle: [] }>()
 
 type Frame = {
   /** The image to draw */
@@ -91,6 +92,7 @@ function playFrames(frames: Frame[], duration: number, signal: AbortSignal) {
   const timer = setInterval(() => {
     currIdx = (currIdx + 1) % frames.length
     drawFrame(canvas, frames[currIdx])
+    if (currIdx === 0) emit('cycle')
   }, interval)
   signal.addEventListener('abort', () => clearInterval(timer))
 }

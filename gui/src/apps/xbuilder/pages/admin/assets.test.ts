@@ -47,6 +47,7 @@ describe('asset review console', () => {
     await button('Pending').trigger('click')
     await button('Starfish').trigger('click')
     expect(button('List in search').element.disabled).toBe(true)
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Enlarge"]').exists()).toBe(true))
     await button('Enlarge').trigger('click')
     await wrapper.findAll('img[alt="Starfish"]').at(-1)!.trigger('load')
     expect(button('List in search').element.disabled).toBe(false)

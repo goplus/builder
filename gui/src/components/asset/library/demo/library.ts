@@ -83,9 +83,14 @@ export async function registerAsset(asset: AssetData, model?: AssetModel) {
       : asset.type === AssetType.Sound
         ? asset2Sound(asset)
         : asset2Backdrop(asset)))
-  const files =
-    source instanceof Sprite ? source.costumes.map((c) => c.img) : [source instanceof Sound ? source.file : source.img]
-  const frames = await Promise.all(files.map(dataUrl))
+  // Keep only a cover here. The asset itself contains the animation groups, timing and pivots.
+  const cover =
+    source instanceof Sprite
+      ? (source.defaultCostume ?? source.getAllCostumes()[0])?.img
+      : source instanceof Sound
+        ? source.file
+        : source.img
+  const frames = cover ? [await dataUrl(cover)] : []
   const sample: Sample = {
     id,
     asset,
