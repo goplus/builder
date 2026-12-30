@@ -50,6 +50,7 @@
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
               </UIMenuItem>
             </UIMenuGroup>
+            <NavbarAssetManagementMenu v-if="isLocalEditor(project)" local />
             <UIMenuGroup v-if="isOwnProject">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
@@ -107,6 +108,8 @@ import { UIButton, UIMenu, UIMenuGroup, UIMenuItem, UIIcon, useMessage, UITag } 
 import { useRemoveProject } from '@/components/project/common'
 import { useModifyProjectName } from '@/components/project/game'
 import { useLoadFromScratchModal } from '@/components/asset'
+import { isLocalEditor } from '@/components/asset/library/demo/library'
+import NavbarAssetManagementMenu from '@/components/navbar/NavbarAssetManagementMenu.vue'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import NavbarDropdown from '@/components/navbar/NavbarDropdown.vue'
 import NavbarNewProjectItem from '@/components/navbar/NavbarNewProjectItem.vue'

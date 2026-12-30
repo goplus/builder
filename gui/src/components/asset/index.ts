@@ -137,10 +137,10 @@ export function useSaveAssetToLibrary() {
   }
 }
 
-export function useAssetLibraryManagement() {
+export function useAssetLibraryManagement(local = false) {
   const invokeAssetLibraryManagementModal = useModal(AssetLibraryManagementModal)
   return function manageAssetLibrary(type: AssetType) {
-    return invokeAssetLibraryManagementModal({ type })
+    return invokeAssetLibraryManagementModal({ type, local })
   }
 }
 

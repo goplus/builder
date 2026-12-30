@@ -448,7 +448,7 @@ describe('editor', () => {
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
   })
 
-  async function openSpriteLibrary() {
+  function makeShips() {
     const costumes = ['Idle', 'Flying'].map((name) => ({
       name,
       path: `${name}.svg`,
@@ -459,7 +459,7 @@ describe('editor', () => {
     }))
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="36"><rect width="48" height="36" fill="blue"/></svg>'
-    const ships = Array.from({ length: 15 }, (_, index) => {
+    return Array.from({ length: 15 }, (_, index) => {
       const name = index === 0 ? 'Spaceship' : `Ship${index}`
       const dir = `assets/sprites/${name}`
       const config = { costumes: index === 0 ? costumes : costumes.slice(0, 1) }
@@ -469,6 +469,38 @@ describe('editor', () => {
         [`${dir}/Flying.svg`]: `data:image/svg+xml,${encodeURIComponent(svg)}`
       })
     })
+  }
+
+  it.each([false, true])(
+    'limits sharing to owned assets and preserves admin actions (canManageAssets=%s)',
+    async (canManageAssets) => {
+      await signIn({ canManageAssets })
+      const [own, other] = makeShips()
+      vi.mocked(assetApis.listSignedInUserAssets).mockResolvedValue({
+        total: 2,
+        data: [own, { ...other, owner: 'bob' }]
+      })
+      const { wrapper } = await mountPages('/editor/alice/First%20flight')
+      await vi.waitFor(() => expect(wrapper.find('[aria-label="Profile menu"]').exists()).toBe(true))
+      await wrapper.get('[aria-label="Profile menu"]').trigger('click')
+      const manage = () => wrapper.findAll('.ui-menu-item').find((item) => item.text() === 'Manage sprites')
+      await vi.waitFor(() => expect(manage()).toBeDefined())
+      await manage()!.trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('[aria-label="Select Spaceship"]').exists()).toBe(true))
+      const dialog = wrapper.get('[aria-label="Asset library management modal"]')
+      const share = dialog.get<HTMLButtonElement>('[aria-label="Share asset"]')
+      expect(share.element.disabled).toBe(true)
+      await dialog.get('[aria-label="Select Spaceship"]').trigger('click')
+      expect(share.element.disabled).toBe(false)
+      expect(dialog.find('[data-icon-type="more"]').exists()).toBe(canManageAssets)
+      await dialog.get('[aria-label="Select Ship1"]').trigger('click')
+      expect(share.element.disabled).toBe(true)
+      expect(dialog.find('[data-icon-type="more"]').exists()).toBe(false)
+    }
+  )
+
+  async function openSpriteLibrary() {
+    const ships = makeShips()
     vi.mocked(assetApis.listAssets).mockResolvedValue({ total: ships.length, data: ships })
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
@@ -480,6 +512,20 @@ describe('editor', () => {
     await vi.waitFor(() => expect(library.text()).toContain('Spaceship'))
     return { wrapper, library }
   }
+
+  it('keeps sharing out of the personal library picker', async () => {
+    await signIn()
+    vi.mocked(assetApis.listSignedInUserAssets).mockResolvedValue({ total: 1, data: [makeShips()[0]] })
+    const { library } = await openSpriteLibrary()
+    await library
+      .findAll('button')
+      .find((button) => button.text() === 'My library')!
+      .trigger('click')
+    await vi.waitFor(() => expect(library.find('[aria-label="Select Ship1"]').exists()).toBe(false))
+    await library.get('[aria-label="Select Spaceship"]').trigger('click')
+    expect(library.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(false)
+    expect(library.find('[data-icon-type="share"]').exists()).toBe(false)
+  })
 
   it('keeps one preview while switching sprites and imports only the multi-selection', async () => {
     const { wrapper, library } = await openSpriteLibrary()

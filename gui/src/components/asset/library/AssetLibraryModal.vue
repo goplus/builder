@@ -49,7 +49,6 @@ import {
   UIIcon,
   UIModalDialog,
   UIModalClose,
-  useModal,
   useConfirmDialog
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
@@ -65,9 +64,8 @@ import BackdropItem from './BackdropItem.vue'
 import VisualAssetPreview from './VisualAssetPreview.vue'
 import SelectedAssets from './SelectedAssets.vue'
 import { assetListLoadError } from './messages'
-import { isLocalEditor, localOwnerName, registerAsset, submissionId, useDemoLibrary } from './demo/library'
+import { isLocalEditor, localOwnerName, useDemoLibrary } from './demo/library'
 import { libraryPage, search, toAsset, recommendations } from './demo/model'
-import AssetShareModal from './demo/AssetShareModal.vue'
 
 import genAssetIcon from './gen-asset.svg?raw'
 import spriteBanner from './asset-library-sprite-banner.png'
@@ -91,7 +89,6 @@ const local = isLocalEditor(props.project)
 const localOwner = local ? localOwnerName() : undefined
 const signedIn = useSignedIn()
 const { catalog, state } = useDemoLibrary()
-const openShare = useModal(AssetShareModal)
 const searchInput = ref('')
 const keyword = ref('')
 watch(
@@ -240,25 +237,6 @@ function toggleMultiple() {
   multiple.value = !multiple.value
   if (!multiple.value && current.value != null) selected.splice(0, selected.length, current.value)
 }
-
-const shareTarget = computed(() => {
-  if (multiple.value || librarySource.value !== 'personal' || selected.length !== 1) return null
-  const asset = selected[0]
-  return asset.owner === (local ? localOwner : signedIn.username) ? asset : null
-})
-const shareLabel = computed(() => {
-  const status = shareTarget.value == null ? null : state.value[submissionId(shareTarget.value)]?.status
-  return status != null && status !== 'private'
-    ? { zh: '分享设置', en: 'Sharing settings' }
-    : { zh: '分享素材', en: 'Share asset' }
-})
-const handleShare = useMessageHandle(
-  async () => {
-    if (!shareTarget.value) return
-    await openShare({ id: await registerAsset(shareTarget.value) })
-  },
-  { zh: '无法打开分享设置', en: 'Failed to open sharing settings' }
-).fn
 
 const handleConfirm = useMessageHandle(
   async () => {
@@ -585,17 +563,6 @@ const title = computed(() => {
           <span v-else class="flex-1 truncate text-right text-text">
             {{ showCurrentName ? current?.displayName : '' }}
           </span>
-          <UIButton
-            v-if="shareTarget"
-            v-radar="{ name: 'share-library-asset', label: $t(shareLabel), desc: 'Manage access to this asset' }"
-            :title="$t(shareLabel)"
-            type="white"
-            icon="share"
-            class="shrink-0"
-            @click="handleShare"
-          >
-            <span class="hidden tablet:inline">{{ $t(shareLabel) }}</span>
-          </UIButton>
           <UIButton
             v-radar="{
               name: 'confirm-button',

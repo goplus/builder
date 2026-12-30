@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef, watch } from 'vue'
 import { AssetType } from '@/apis/asset'
-import { useAddAssetFromLibrary } from '@/components/asset'
+import { useAddAssetFromLibrary, useAssetLibraryManagement } from '@/components/asset'
 import { isLocalEditor } from '@/components/asset/library/demo/library'
 import AssetShareModal from '@/components/asset/library/demo/AssetShareModal.vue'
 import { useModal } from '@/components/ui'
@@ -14,6 +14,7 @@ import GameEditorView from './GameEditorView.vue'
 
 const state = useGameEditorState()
 const addFromLibrary = useAddAssetFromLibrary()
+const manageAssets = useAssetLibraryManagement(true)
 const openShare = useModal(AssetShareModal)
 const openLibraryLink = useMessageHandle(
   async () => {
@@ -23,9 +24,12 @@ const openLibraryLink = useMessageHandle(
       const type = await openShare({ id: asset, visitor: true })
       await addFromLibrary(type, 'personal')
     } else {
-      const type = params.get('library')
-      if (type === AssetType.Sprite || type === AssetType.Backdrop || type === AssetType.Sound)
-        await addFromLibrary(type, 'personal')
+      const manage = params.get('manage')
+      const type = manage ?? params.get('library')
+      if (type === AssetType.Sprite || type === AssetType.Backdrop || type === AssetType.Sound) {
+        if (manage != null) await manageAssets(type)
+        else await addFromLibrary(type, 'personal')
+      }
     }
   },
   { zh: '打开素材失败', en: 'Failed to open asset' }
