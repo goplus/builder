@@ -81,14 +81,20 @@ function drawFrame(canvas: HTMLCanvasElement, frame: Frame) {
 function playFrames(frames: Frame[], duration: number, signal: AbortSignal) {
   const canvas = canvasRef.value
   if (canvas == null) return
-  const dpr = window.devicePixelRatio
-  canvas.width = Math.floor(canvas.clientWidth * dpr)
-  canvas.height = Math.floor(canvas.clientHeight * dpr)
   if (frames.length === 0) return
-  adjustDrawingOptions(canvas, frames[0])
   const interval = (duration * 1000) / frames.length
   let currIdx = 0
-  drawFrame(canvas, frames[currIdx])
+  const resize = () => {
+    const dpr = window.devicePixelRatio
+    canvas.width = Math.floor(canvas.clientWidth * dpr)
+    canvas.height = Math.floor(canvas.clientHeight * dpr)
+    adjustDrawingOptions(canvas, frames[0])
+    drawFrame(canvas, frames[currIdx])
+  }
+  resize()
+  const observer = new ResizeObserver(resize)
+  observer.observe(canvas)
+  signal.addEventListener('abort', () => observer.disconnect())
   const timer = setInterval(() => {
     currIdx = (currIdx + 1) % frames.length
     drawFrame(canvas, frames[currIdx])

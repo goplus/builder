@@ -5,7 +5,7 @@
     :name="asset.displayName"
     :selectable="{ selected }"
   >
-    <UICornerIcon v-show="selected" type="check" />
+    <slot><UICornerIcon v-show="selected" type="check" /></slot>
   </UIBackdropItem>
 </template>
 

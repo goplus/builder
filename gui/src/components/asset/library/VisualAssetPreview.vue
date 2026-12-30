@@ -12,10 +12,7 @@ const props = defineProps<{ asset: AssetData; inline?: boolean; review?: boolean
 const emit = defineEmits<{ progress: [seen: number, total: number] }>()
 const fullSize = ref(false)
 const backdrop = computed(() => props.asset.type === AssetType.Backdrop)
-const placeholderHeight = computed(() => {
-  if (!props.inline) return 'min-h-48'
-  return backdrop.value ? 'min-h-64' : 'min-h-48 tablet:min-h-44'
-})
+const placeholderHeight = computed(() => (props.inline ? 'h-full' : 'min-h-48'))
 const { data, isLoading, error, refetch } = useQueryV2({
   queryKey: () => [props.asset.id, props.asset.filesHash, props.asset.displayName],
   queryFn: async ({ signal }) => {
@@ -43,13 +40,13 @@ const { data, isLoading, error, refetch } = useQueryV2({
     :key="data.sprite.id"
     :sprite="data.sprite"
     :review="review"
-    :inline-title="inline ? asset.displayName : undefined"
+    :inline="inline"
     @progress="(seen, total) => emit('progress', seen, total)"
   />
   <div
     v-else-if="data?.image"
     class="relative flex items-center justify-center overflow-hidden rounded-lg border border-grey-400 bg-grey-200"
-    :class="inline ? 'h-64' : 'h-48'"
+    :class="inline ? 'h-full' : 'h-48'"
   >
     <CheckerboardBackground v-if="!backdrop" class="absolute inset-0" />
     <img

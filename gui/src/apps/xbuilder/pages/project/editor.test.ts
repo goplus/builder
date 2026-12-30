@@ -412,9 +412,10 @@ describe('editor', () => {
       .find((button) => button.text() === 'Public library')!
       .trigger('click')
     await vi.waitFor(() => expect(modal.find(grassland).exists()).toBe(true))
-    await modal.get('[aria-label="Preview Grassland"]').trigger('click')
+    await modal.get(grassland).trigger('click')
     await vi.waitFor(() => expect(modal.find('[aria-label="Asset preview"] img[alt="Grassland"]').exists()).toBe(true))
-    await modal.get('[aria-label="Close preview"]').trigger('click')
+    expect(modal.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(false)
+    await modal.get(grassland).trigger('click')
     expect(modal.find('[aria-label="Asset preview"]').exists()).toBe(false)
     expect(modal.get<HTMLInputElement>('input[placeholder="Search"]').element.value).toBe('grass')
     expect(modal.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(true)
@@ -447,7 +448,7 @@ describe('editor', () => {
     await vi.waitFor(() => expect(project.stage.backdrops.map((backdrop) => backdrop.name)).toEqual(['Landing']))
   })
 
-  it('imports a sprite, selects its costume and groups costumes into an animation', async () => {
+  async function openSpriteLibrary() {
     const costumes = ['Idle', 'Flying'].map((name) => ({
       name,
       path: `${name}.svg`,
@@ -461,8 +462,9 @@ describe('editor', () => {
     const ships = Array.from({ length: 15 }, (_, index) => {
       const name = index === 0 ? 'Spaceship' : `Ship${index}`
       const dir = `assets/sprites/${name}`
+      const config = { costumes: index === 0 ? costumes : costumes.slice(0, 1) }
       return makeAsset(name, AssetType.Sprite, {
-        [`${dir}/index.json`]: `data:application/json,${encodeURIComponent(JSON.stringify({ costumes }))}`,
+        [`${dir}/index.json`]: `data:application/json,${encodeURIComponent(JSON.stringify(config))}`,
         [`${dir}/Idle.svg`]: `data:image/svg+xml,${encodeURIComponent(svg)}`,
         [`${dir}/Flying.svg`]: `data:image/svg+xml,${encodeURIComponent(svg)}`
       })
@@ -476,24 +478,56 @@ describe('editor', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Asset library modal"]').exists()).toBe(true))
     const library = wrapper.get('[aria-label="Asset library modal"]')
     await vi.waitFor(() => expect(library.text()).toContain('Spaceship'))
-    await library.get('[aria-label="Preview Spaceship"]').trigger('click')
-    await vi.waitFor(() => expect(library.find('[aria-label="Costume Flying"]').exists()).toBe(true))
-    await library.get('[aria-label="Costume Flying"]').trigger('click')
-    expect(library.get('[aria-label="Costume Flying"]').attributes('aria-pressed')).toBe('true')
-    expect(library.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(true)
+    return { wrapper, library }
+  }
+
+  it('keeps one preview while switching sprites and imports only the multi-selection', async () => {
+    const { wrapper, library } = await openSpriteLibrary()
     const select = library.get('[aria-label="Select Spaceship"]')
+    const last = library.get('[aria-label="Select Ship14"]')
+    expect(library.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(true)
     await select.trigger('click')
+    const preview = library.get('[aria-label="Asset preview"]')
+    await vi.waitFor(() => expect(preview.text()).toContain('48 × 36 px'))
+    await preview.get('[aria-label="Costume Flying"]').trigger('click')
     expect(select.attributes('aria-pressed')).toBe('true')
-    expect(library.get('[aria-label="Costume Flying"]').attributes('aria-pressed')).toBe('true')
-    const last = library.get('[aria-label="Preview Ship14"]')
+    expect(library.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(false)
     await last.trigger('click')
-    await vi.waitFor(() => expect(library.get('[aria-label="Asset preview"] h3').text()).toBe('Ship14'))
-    expect(library.findAll('[aria-label="Asset preview"]')).toHaveLength(1)
-    expect(library.get('[aria-label="Preview Spaceship"]').attributes('aria-expanded')).toBe('false')
-    expect(last.attributes('aria-expanded')).toBe('true')
+    expect(select.attributes('aria-pressed')).toBe('false')
+    expect(last.attributes('aria-pressed')).toBe('true')
+    expect(library.get('[aria-label="Asset preview"]').element).toBe(preview.element)
+    await vi.waitFor(() => expect(preview.text()).toContain('Idle'))
+    expect(preview.find('[aria-label="Costume Flying"]').exists()).toBe(false)
+    expect(library.text().match(/Ship14/g)).toHaveLength(1)
+
+    await library.get('[aria-label="Select multiple"]').trigger('click')
+    await select.trigger('click')
+    expect(last.attributes('aria-pressed')).toBe('true')
+    expect(library.find('[aria-label="Add (2)"]').exists()).toBe(true)
+    await library.get('[aria-label="View Ship14"]').trigger('click')
+    await library.get('[aria-label="Deselect Ship14"]').trigger('click')
+    expect(library.find('[aria-label="Add (1)"]').exists()).toBe(true)
     await last.trigger('click')
-    expect(library.find('[aria-label="Asset preview"]').exists()).toBe(false)
+    await library.get('[aria-label="View Spaceship"]').trigger('click')
+    await library.get('[aria-label="Add (2)"]').trigger('click')
+    const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
+    await vi.waitFor(() => expect(project.sprites.map((sprite) => sprite.name)).toEqual(['Spaceship', 'Ship14']))
+  })
+
+  it('imports a sprite, selects its costume and groups costumes into an animation', async () => {
+    const { wrapper, library } = await openSpriteLibrary()
+    const select = library.get('[aria-label="Select Spaceship"]')
+    const last = library.get('[aria-label="Select Ship14"]')
+    await last.trigger('click')
+    await library.get('[aria-label="Select multiple"]').trigger('click')
+    await select.trigger('click')
+    await library.get('[aria-label="Exit multi-select"]').trigger('click')
     expect(select.attributes('aria-pressed')).toBe('true')
+    expect(last.attributes('aria-pressed')).toBe('false')
+    const preview = library.get('[aria-label="Asset preview"]')
+    await vi.waitFor(() => expect(preview.find('[aria-label="Costume Flying"]').exists()).toBe(true))
+    await preview.get('[aria-label="Costume Flying"]').trigger('click')
+    expect(preview.get('[aria-label="Costume Flying"]').attributes('aria-pressed')).toBe('true')
     await library.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Costumes tab"]').exists()).toBe(true))
     const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
