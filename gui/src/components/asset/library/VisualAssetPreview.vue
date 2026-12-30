@@ -8,10 +8,14 @@ import { UIButton, UIError, UILoading, UIModalClose, UIModalDialog } from '@/com
 import CheckerboardBackground from '@/components/editor/game/sprite/CheckerboardBackground.vue'
 import SpriteContentPreview from './SpriteContentPreview.vue'
 
-const props = defineProps<{ asset: AssetData; expanded?: boolean; review?: boolean; poster?: string }>()
+const props = defineProps<{ asset: AssetData; inline?: boolean; review?: boolean; poster?: string }>()
 const emit = defineEmits<{ progress: [seen: number, total: number] }>()
 const fullSize = ref(false)
 const backdrop = computed(() => props.asset.type === AssetType.Backdrop)
+const placeholderHeight = computed(() => {
+  if (!props.inline) return 'min-h-48'
+  return backdrop.value ? 'min-h-64' : 'min-h-48 tablet:min-h-44'
+})
 const { data, isLoading, error, refetch } = useQueryV2({
   queryKey: () => [props.asset.id, props.asset.filesHash, props.asset.displayName],
   queryFn: async ({ signal }) => {
@@ -24,6 +28,7 @@ const { data, isLoading, error, refetch } = useQueryV2({
     sprite.disposeOnSignal(signal)
     if (sprite.animations.length || sprite.costumes.length > 1) return { sprite }
     if (!sprite.defaultCostume) throw new Error('Missing sprite costume')
+    if (props.inline) return { sprite }
     return { image: await getRenderableImageUrl(sprite.defaultCostume.img, signal) }
   },
   failureSummaryMessage: { zh: '加载预览失败', en: 'Failed to load preview' }
@@ -31,20 +36,20 @@ const { data, isLoading, error, refetch } = useQueryV2({
 </script>
 
 <template>
-  <UIError v-if="error" class="min-h-48" :retry="refetch">{{ $t(error.userMessage) }}</UIError>
-  <div v-else-if="isLoading" class="flex min-h-48 items-center justify-center"><UILoading /></div>
+  <UIError v-if="error" :class="placeholderHeight" :retry="refetch">{{ $t(error.userMessage) }}</UIError>
+  <div v-else-if="isLoading" class="flex items-center justify-center" :class="placeholderHeight"><UILoading /></div>
   <SpriteContentPreview
     v-else-if="data?.sprite"
     :key="data.sprite.id"
     :sprite="data.sprite"
     :review="review"
-    :expanded="expanded"
+    :inline-title="inline ? asset.displayName : undefined"
     @progress="(seen, total) => emit('progress', seen, total)"
   />
   <div
     v-else-if="data?.image"
     class="relative flex items-center justify-center overflow-hidden rounded-lg border border-grey-400 bg-grey-200"
-    :class="expanded ? 'h-full' : 'h-48'"
+    :class="inline ? 'h-64' : 'h-48'"
   >
     <CheckerboardBackground v-if="!backdrop" class="absolute inset-0" />
     <img
@@ -54,7 +59,7 @@ const { data, isLoading, error, refetch } = useQueryV2({
       :class="{ 'p-5': !backdrop }"
     />
     <UIButton
-      v-if="!expanded"
+      v-if="!inline"
       v-radar="{ name: 'inspect-image', label: $t({ zh: '查看大图', en: 'Enlarge' }), desc: 'Inspect the full image' }"
       class="absolute! right-3 bottom-3"
       shape="circle"

@@ -21,6 +21,7 @@ export type Sample = {
   name: LocaleMessage
   owner: string
   frames: string[]
+  costumeNames?: LocaleMessage[]
   tags: LocaleMessage[]
   result: 'recommended' | 'uncertain' | 'incomplete' | 'safe'
   initial: Status
@@ -39,6 +40,20 @@ export const recommendations = {
   [AssetType.Sprite]: [character, beach, pixelArt],
   [AssetType.Backdrop]: [beach, pixelArt],
   [AssetType.Sound]: [effect, steps, chime]
+}
+
+function sprite(id: string, zh: string, en: string, costumes?: [string, string, string][]): Sample {
+  return {
+    id,
+    type: AssetType.Sprite,
+    name: { zh, en },
+    owner: '小禾',
+    frames: costumes?.map(([file]) => image(file)) ?? [image(id)],
+    costumeNames: costumes?.map(([, zh, en]) => ({ zh, en })),
+    tags: [pixelArt],
+    result: 'safe',
+    initial: 'private'
+  }
 }
 
 export const samples: Sample[] = [
@@ -145,7 +160,29 @@ export const samples: Sample[] = [
     tags: [effect, chime],
     result: 'uncertain',
     initial: 'pending'
-  }
+  },
+  sprite('sun', '小太阳', 'Sun'),
+  sprite('orange', '橘子', 'Orange'),
+  sprite('melon', '西瓜', 'Watermelon'),
+  sprite('jelly', '小水母', 'Jellyfish', [
+    ['jelly', '紫色', 'Purple'],
+    ['jelly-blue', '蓝色', 'Blue'],
+    ['jelly-pink', '粉色', 'Pink']
+  ]),
+  sprite('ring', '救生圈', 'Life ring'),
+  sprite('boat', '帆船', 'Sailboat'),
+  sprite('bubble', '泡泡', 'Bubble'),
+  sprite('flag', '红旗', 'Red flag'),
+  sprite('cherry', '樱桃', 'Cherries'),
+  sprite('cake', '小蛋糕', 'Cupcake'),
+  sprite('heart', '爱心', 'Heart'),
+  sprite('gem', '蓝宝石', 'Gem'),
+  sprite('coin', '金币', 'Coin'),
+  sprite('key', '金钥匙', 'Key'),
+  sprite('treasure', '宝箱', 'Treasure chest', [
+    ['treasure', '关闭', 'Closed'],
+    ['treasure-open', '打开', 'Open']
+  ])
 ]
 
 export function initialState(): Record<string, Submission> {
@@ -275,6 +312,9 @@ function filesFor(sample: Sample, displayName: string) {
   const zh = displayName === sample.name.zh
   const cover = { name: zh ? '默认' : 'Default', path: '0.png' }
   const config: RawSpriteConfig = { costumes: [cover] }
+  if (sample.costumeNames) {
+    config.costumes = sample.costumeNames.map((name, i) => ({ name: zh ? name.zh : name.en, path: `${i}.png` }))
+  }
   if (sample.id === 'crab') {
     const [idle, walk, wave] = zh ? ['待机', '横走', '挥钳'] : ['Idle', 'Walk', 'Wave']
     config.costumes = [0, 0, 3, 1, 2, 3, 4, 5, 0, 5, 1, 5, 2].map((frame, index) => ({

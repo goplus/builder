@@ -38,7 +38,7 @@ function load() {
       submission.audience = samples.find((s) => s.id === id)?.initialAudience ?? 'link'
       if (submission.audience === 'link' && canUseLink(submission.status)) submission.status = 'shared'
     }
-    return state
+    return { ...initialState(), ...state }
   }
   const state = initialState()
   localStorage.setItem(storageKey, JSON.stringify(state))

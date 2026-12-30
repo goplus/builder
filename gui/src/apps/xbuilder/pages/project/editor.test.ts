@@ -414,7 +414,8 @@ describe('editor', () => {
     await vi.waitFor(() => expect(modal.find(grassland).exists()).toBe(true))
     await modal.get('[aria-label="Preview Grassland"]').trigger('click')
     await vi.waitFor(() => expect(modal.find('[aria-label="Asset preview"] img[alt="Grassland"]').exists()).toBe(true))
-    await modal.get('[aria-label="Back to library"]').trigger('click')
+    await modal.get('[aria-label="Close preview"]').trigger('click')
+    expect(modal.find('[aria-label="Asset preview"]').exists()).toBe(false)
     expect(modal.get<HTMLInputElement>('input[placeholder="Search"]').element.value).toBe('grass')
     expect(modal.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(true)
     await modal.get(grassland).trigger('click')
@@ -457,16 +458,16 @@ describe('editor', () => {
     }))
     const svg =
       '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="36"><rect width="48" height="36" fill="blue"/></svg>'
-    vi.mocked(assetApis.listAssets).mockResolvedValue({
-      total: 1,
-      data: [
-        makeAsset('Spaceship', AssetType.Sprite, {
-          'assets/sprites/Spaceship/index.json': `data:application/json,${encodeURIComponent(JSON.stringify({ costumes }))}`,
-          'assets/sprites/Spaceship/Idle.svg': `data:image/svg+xml,${encodeURIComponent(svg)}`,
-          'assets/sprites/Spaceship/Flying.svg': `data:image/svg+xml,${encodeURIComponent(svg)}`
-        })
-      ]
+    const ships = Array.from({ length: 15 }, (_, index) => {
+      const name = index === 0 ? 'Spaceship' : `Ship${index}`
+      const dir = `assets/sprites/${name}`
+      return makeAsset(name, AssetType.Sprite, {
+        [`${dir}/index.json`]: `data:application/json,${encodeURIComponent(JSON.stringify({ costumes }))}`,
+        [`${dir}/Idle.svg`]: `data:image/svg+xml,${encodeURIComponent(svg)}`,
+        [`${dir}/Flying.svg`]: `data:image/svg+xml,${encodeURIComponent(svg)}`
+      })
     })
+    vi.mocked(assetApis.listAssets).mockResolvedValue({ total: ships.length, data: ships })
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Sprites panel"]').exists()).toBe(true), { timeout: 4000 })
     await wrapper.get('[aria-label="Sprites panel"]').get('[aria-label="Add"]').trigger('click')
@@ -480,8 +481,19 @@ describe('editor', () => {
     await library.get('[aria-label="Costume Flying"]').trigger('click')
     expect(library.get('[aria-label="Costume Flying"]').attributes('aria-pressed')).toBe('true')
     expect(library.get<HTMLButtonElement>('[aria-label="Add"]').element.disabled).toBe(true)
-    await library.get('[aria-label="Select sprite"]').trigger('click')
+    const select = library.get('[aria-label="Select Spaceship"]')
+    await select.trigger('click')
+    expect(select.attributes('aria-pressed')).toBe('true')
+    expect(library.get('[aria-label="Costume Flying"]').attributes('aria-pressed')).toBe('true')
+    const last = library.get('[aria-label="Preview Ship14"]')
+    await last.trigger('click')
+    await vi.waitFor(() => expect(library.get('[aria-label="Asset preview"] h3').text()).toBe('Ship14'))
+    expect(library.findAll('[aria-label="Asset preview"]')).toHaveLength(1)
+    expect(library.get('[aria-label="Preview Spaceship"]').attributes('aria-expanded')).toBe('false')
+    expect(last.attributes('aria-expanded')).toBe('true')
+    await last.trigger('click')
     expect(library.find('[aria-label="Asset preview"]').exists()).toBe(false)
+    expect(select.attributes('aria-pressed')).toBe('true')
     await library.get('[aria-label="Add"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Costumes tab"]').exists()).toBe(true))
     const project = wrapper.getComponent(GameEditorStateProvider).props('state').project

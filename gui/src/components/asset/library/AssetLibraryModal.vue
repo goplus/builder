@@ -19,9 +19,10 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive, shallowRef, watch, h, useTemplateRef } from 'vue'
+import { computed, nextTick, ref, shallowReactive, shallowRef, watch, h, useId, useTemplateRef } from 'vue'
 import { debounce } from 'lodash'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
+import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { useWatchResult } from '@/utils/utils'
 import { useQuery } from '@/utils/query'
@@ -195,39 +196,45 @@ const shouldShowGenSuggestion = computed(() => {
 })
 
 const selected = shallowReactive<AssetData[]>([])
+const previewPaneId = useId()
 const previewId = ref<string | null>(null)
 const results = computed(() => queryRet.data.value?.data ?? [])
 const previewIndex = computed(() => results.value.findIndex((asset) => asset.id === previewId.value))
 const preview = computed(() => results.value[previewIndex.value])
-const previewAction = computed(() =>
-  preview.value && isSelected(preview.value)
-    ? { zh: '取消选中', en: 'Deselect' }
-    : { zh: `选中${entityMessage.value.zh}`, en: `Select ${entityMessage.value.en}` }
-)
+const viewport = useTemplateRef<HTMLElement>('viewport')
 const previewPane = useTemplateRef<HTMLElement>('previewPane')
 let previewTrigger: HTMLElement | null = null
 
-function openPreview(asset: AssetData, event: MouseEvent) {
-  previewTrigger = event.currentTarget as HTMLElement
-  previewId.value = asset.id
-}
-
-watch(
-  preview,
-  (asset, previous) => {
-    if (!asset) {
-      previewId.value = null
-      previewTrigger?.focus({ preventScroll: true })
-      previewTrigger = null
-    } else if (!previous) previewPane.value?.focus()
-  },
-  { flush: 'post' }
-)
-
-function togglePreviewSelection(asset: AssetData) {
-  handleAssetClick(asset)
+function closePreview() {
   previewId.value = null
+  previewTrigger?.focus({ preventScroll: true })
+  previewTrigger = null
 }
+
+function revealPreview(previousTop?: number) {
+  const pane = previewPane.value
+  const scroller = viewport.value
+  if (!pane || !scroller || !previewTrigger) return
+  const bounds = scroller.getBoundingClientRect()
+  const top = previewTrigger.getBoundingClientRect().top
+  // Leave a glimpse of the next row so a full-width preview never looks like the end of the list.
+  const bottom = Math.min(pane.getBoundingClientRect().bottom + 32, pane.parentElement!.getBoundingClientRect().bottom)
+  // Moving the preview past a lower row would otherwise pull that row out from under the pointer.
+  const movement = top - (previousTop ?? top)
+  scroller.scrollTop += Math.min(top - bounds.top - 14, Math.max(movement, bottom - bounds.bottom))
+}
+
+async function togglePreview(asset: AssetData, event: MouseEvent) {
+  if (previewId.value === asset.id) return closePreview()
+  previewTrigger = event.currentTarget as HTMLElement
+  const previousTop = preview.value ? previewTrigger.getBoundingClientRect().top : undefined
+  previewId.value = asset.id
+  await nextTick()
+  if (previousTop != null) revealPreview(previousTop)
+  if (event.detail === 0) previewPane.value?.focus({ preventScroll: true })
+}
+
+watch([useContentSize(viewport), useContentSize(previewPane)], () => revealPreview(), { flush: 'post' })
 
 const shareTarget = computed(() => {
   if (librarySource.value !== 'personal' || selected.length !== 1) return null
@@ -261,7 +268,7 @@ function isSelected(asset: AssetData) {
   return selected.some((a) => a.id === asset.id)
 }
 
-async function handleAssetClick(asset: AssetData) {
+function toggleSelection(asset: AssetData) {
   const index = selected.findIndex((a) => a.id === asset.id)
   if (index < 0) selected.push(asset)
   else selected.splice(index, 1)
@@ -269,6 +276,11 @@ async function handleAssetClick(asset: AssetData) {
 
 /** If the user is generating an asset. */
 const isGenerating = ref(false)
+
+watch([keyword, librarySource, page, isGenerating], () => {
+  previewId.value = null
+  previewTrigger = null
+})
 
 const ensureSignedIn = useEnsureSignedIn()
 
@@ -370,23 +382,10 @@ const title = computed(() => {
     style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     mask-closable
-    @update:visible="preview ? (previewId = null) : handleModalClose()"
+    @update:visible="preview ? closePreview() : handleModalClose()"
   >
     <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
       <div class="flex min-w-0 items-center gap-xl">
-        <UIButton
-          v-if="preview"
-          v-radar="{
-            name: 'back-to-library',
-            label: $t({ en: 'Back to library', zh: '返回素材库' }),
-            desc: 'Return to the asset list'
-          }"
-          class="-rotate-90"
-          type="white"
-          shape="square"
-          icon="arrowAlt"
-          @click="previewId = null"
-        />
         <UIButton
           v-if="isGenerating"
           class="-rotate-90"
@@ -395,7 +394,7 @@ const title = computed(() => {
           icon="arrowAlt"
           @click="handleBackFromGen"
         ></UIButton>
-        <h2 class="truncate text-xl text-title">{{ preview?.displayName ?? $t(title) }}</h2>
+        <h2 class="truncate text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
       <UIModalClose @click="handleModalClose" />
@@ -405,68 +404,15 @@ const title = computed(() => {
       <GenComp class="min-h-0 flex-[1_1_0]" />
     </template>
     <template v-else>
-      <section
-        v-if="preview"
-        ref="previewPane"
-        v-radar="{ name: 'asset-preview', desc: 'Preview the asset before selecting it' }"
-        tabindex="-1"
-        class="flex min-h-0 flex-1 flex-col outline-none"
-      >
-        <div class="min-h-0 flex-1 px-6 pt-5">
-          <VisualAssetPreview :key="preview.id" :asset="preview" expanded />
-        </div>
-        <footer class="flex items-center justify-end gap-3 px-6 py-5">
-          <div v-if="results.length > 1" class="mr-auto flex items-center gap-3">
-            <UIButton
-              v-radar="{
-                name: 'previous-asset',
-                label: $t({ zh: '上一个素材', en: 'Previous asset' }),
-                desc: 'Preview previous asset'
-              }"
-              shape="square"
-              icon="angleLeft"
-              type="white"
-              :disabled="previewIndex === 0"
-              @click="previewId = results[previewIndex - 1].id"
-            />
-            <span class="tabular-nums text-grey-800">{{ previewIndex + 1 }} / {{ results.length }}</span>
-            <UIButton
-              v-radar="{
-                name: 'next-asset',
-                label: $t({ zh: '下一个素材', en: 'Next asset' }),
-                desc: 'Preview next asset'
-              }"
-              shape="square"
-              icon="angleLeft"
-              class="rotate-180"
-              type="white"
-              :disabled="previewIndex === results.length - 1"
-              @click="previewId = results[previewIndex + 1].id"
-            />
-          </div>
-          <UIButton
-            v-radar="{
-              name: 'select-preview',
-              label: $t(previewAction),
-              desc: 'Toggle selection of the whole asset and return to the library'
-            }"
-            size="large"
-            :type="isSelected(preview) ? 'white' : 'primary'"
-            @click="togglePreviewSelection(preview)"
-          >
-            {{ $t(previewAction) }}
-          </UIButton>
-        </footer>
-      </section>
-      <div v-show="!preview" class="min-h-0 flex-[1_1_0] flex flex-col">
-        <div class="flex-1 overflow-y-auto">
+      <div class="min-h-0 flex-[1_1_0] flex flex-col">
+        <div ref="viewport" class="flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]">
           <header
-            class="h-45 w-full flex flex-col items-center justify-center gap-5 bg-center bg-cover bg-no-repeat px-62.5"
+            class="h-32 w-full flex flex-col items-center justify-center gap-5 bg-center bg-cover bg-no-repeat px-6 tablet:h-45"
             :style="headerStyle"
           >
             <UITextInput
               v-model:value="searchInput"
-              class="shadow-brand"
+              class="max-w-144 shadow-brand"
               color="white"
               size="large"
               clearable
@@ -483,7 +429,6 @@ const title = computed(() => {
           </header>
 
           <main class="flex-[1_1_0] flex flex-col justify-stretch">
-            <!-- No right padding here to allow the optional scrollbar. -->
             <div
               v-radar="{
                 name: 'asset-list',
@@ -526,25 +471,83 @@ const title = computed(() => {
                   </div>
                 </template>
                 <template #default="slotProps">
-                  <div class="h-109">
-                    <ul class="flex flex-wrap content-start gap-2">
-                      <li v-for="asset in slotProps.data.data" :key="asset.id" class="group relative">
-                        <ItemComponent :asset="asset" :selected="isSelected(asset)" @click="handleAssetClick(asset)" />
+                  <div class="min-h-109">
+                    <!-- Dense placement fills the rest of the active row before the full-width preview. -->
+                    <ul
+                      class="mr-6 grid grid-flow-row-dense grid-cols-[repeat(auto-fill,140px)] justify-between gap-x-2"
+                    >
+                      <li
+                        v-for="(asset, index) in slotProps.data.data"
+                        :key="asset.id"
+                        class="group relative mb-2"
+                        :class="{ 'preview-origin': preview?.id === asset.id }"
+                        :style="{ order: index }"
+                      >
+                        <ItemComponent
+                          :asset="asset"
+                          class="[&>button]:z-1"
+                          :selected="isSelected(asset)"
+                          :button-label="
+                            asset.type !== AssetType.Sound
+                              ? $t({ zh: `选择${asset.displayName}`, en: `Select ${asset.displayName}` })
+                              : null
+                          "
+                          @click="toggleSelection(asset)"
+                        />
                         <UIButton
                           v-if="asset.type !== AssetType.Sound"
                           v-radar="{
                             name: 'preview-asset',
                             label: $t({ zh: `预览${asset.displayName}`, en: `Preview ${asset.displayName}` }),
-                            desc: 'Inspect before selecting the asset'
+                            desc: 'Toggle the inline asset preview'
                           }"
-                          class="absolute! top-1.5 left-1.5 opacity-100 shadow-sm [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                          type="white"
+                          class="absolute! top-1.5 left-1.5 z-2 shadow-sm"
+                          :class="{
+                            '[@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100':
+                              !preview
+                          }"
+                          :type="preview?.id === asset.id ? 'primary' : 'white'"
+                          :aria-expanded="preview?.id === asset.id"
+                          :aria-controls="preview?.id === asset.id ? previewPaneId : undefined"
                           icon="eye"
                           shape="circle"
-                          :title="$t({ zh: '预览', en: 'Preview' })"
-                          @click="openPreview(asset, $event)"
+                          :title="
+                            preview?.id === asset.id
+                              ? $t({ zh: '收起预览', en: 'Close preview' })
+                              : $t({ zh: '预览', en: 'Preview' })
+                          "
+                          @click="togglePreview(asset, $event)"
                         />
                       </li>
+                      <Transition name="preview">
+                        <li
+                          v-if="preview"
+                          :id="previewPaneId"
+                          ref="previewPane"
+                          v-radar="{ name: 'asset-preview', desc: 'Preview the asset before selecting it' }"
+                          tabindex="-1"
+                          class="preview col-span-full outline-none"
+                          :style="{ order: previewIndex }"
+                        >
+                          <div class="overflow-hidden">
+                            <div class="relative mt-2 mb-4 rounded-lg border border-grey-400 p-4">
+                              <UIButton
+                                v-radar="{
+                                  name: 'close-preview',
+                                  label: $t({ zh: '收起预览', en: 'Close preview' }),
+                                  desc: 'Collapse the inline preview'
+                                }"
+                                class="absolute! top-3 right-3 z-1"
+                                type="white"
+                                icon="close"
+                                shape="circle"
+                                @click="closePreview"
+                              />
+                              <VisualAssetPreview :key="preview.id" :asset="preview" inline />
+                            </div>
+                          </div>
+                        </li>
+                      </Transition>
                     </ul>
                     <UIPagination
                       v-show="pageTotal > 1"
@@ -575,7 +578,7 @@ const title = computed(() => {
             </div>
           </main>
         </div>
-        <footer class="flex items-center justify-end gap-xl px-6 py-5">
+        <footer class="flex flex-wrap items-center justify-end gap-2 px-3 py-4 tablet:gap-xl tablet:px-6 tablet:py-5">
           <UIButton
             v-if="shareTarget"
             v-radar="{ name: 'share-library-asset', desc: 'Share a personal asset or view its review status' }"
@@ -590,7 +593,7 @@ const title = computed(() => {
                 : $t({ zh: '分享素材', en: 'Share asset' })
             }}
           </UIButton>
-          <span v-show="selected.length > 0">
+          <span v-show="selected.length > 0" class="whitespace-nowrap">
             {{
               $t({
                 en: `${selected.length} ${entityMessage.en}${selected.length > 1 ? 's' : ''} selected`,
@@ -604,6 +607,7 @@ const title = computed(() => {
               label: $t({ en: 'Add', zh: '添加' }),
               desc: 'Add the selected assets to the project'
             }"
+            class="shrink-0"
             size="large"
             :disabled="selected.length === 0"
             :loading="handleConfirm.isLoading.value"
@@ -616,3 +620,40 @@ const title = computed(() => {
     </template>
   </UIModalDialog>
 </template>
+
+<style scoped>
+.preview-origin::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: -23px;
+  width: 14px;
+  height: 14px;
+  background: var(--ui-color-grey-100);
+  border: 1px solid var(--ui-color-grey-400);
+  border-width: 1px 0 0 1px;
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.preview {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .preview-enter-active,
+  .preview-leave-active {
+    transition:
+      grid-template-rows 250ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 250ms ease-out;
+  }
+
+  .preview-enter-from,
+  .preview-leave-to {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+</style>
