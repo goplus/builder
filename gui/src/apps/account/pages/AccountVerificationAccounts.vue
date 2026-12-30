@@ -27,13 +27,7 @@ defineProps<{
             : $t({ zh: '目标账号', en: 'Target account' })
       "
     >
-      <AccountSummary
-        inline-details
-        :name="target.displayName"
-        :username="target.username"
-        :avatar-url="target.avatar"
-        :user-id="target.id"
-      />
+      <AccountSummary :name="target.displayName" :username="target.username" :avatar-url="target.avatar" />
     </AccountSection>
     <AccountSection
       compact

@@ -19,12 +19,11 @@ const props = withDefaults(
     name: string
     avatarUrl?: string | null
     username: string
-    userId?: string
     initialPage?: number
     loadFailed?: boolean
     canAdd?: boolean
   }>(),
-  { canAdd: true, avatarUrl: null, userId: '', initialPage: undefined }
+  { canAdd: true, avatarUrl: null, initialPage: undefined }
 )
 
 const emit = defineEmits<{ retry: []; add: []; remove: [id: string]; logout: [] }>()
@@ -40,7 +39,7 @@ const visible = computed(() =>
 <template>
   <div class="flex flex-col gap-6 text-left text-text">
     <AccountSection :title="en ? 'Current account' : '当前账号'" compact>
-      <AccountSummary inline-details :user-id="userId" :name="name" :username="username" :avatar-url="avatarUrl">
+      <AccountSummary :name="name" :username="username" :avatar-url="avatarUrl">
         <UIButton type="neutral" class="min-h-10 flex-none px-3 tablet:min-h-8 tablet:px-4" @click="emit('logout')">{{
           en ? 'Sign out' : '退出登录'
         }}</UIButton>

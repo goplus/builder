@@ -8,7 +8,6 @@ function consentProps() {
   return {
     en: false,
     appName: 'XBuilder',
-    firstParty: true,
     appLogo: '/logo.svg',
     name: '林嘉',
     username: 'lin_jia',
@@ -22,20 +21,20 @@ describe('AccountConsent', () => {
   it('identifies the requesting app and account and waits for an explicit decision', async () => {
     const props = consentProps()
     const wrapper = mount(AccountConsent, { props })
-    expect(wrapper.get('h1[tabindex="-1"]').text()).toBe('用这个账号登录 XBuilder？')
+    expect(wrapper.get('h1[tabindex="-1"]').text()).toBe('XBuilder 申请访问权限')
     expect(wrapper.get('img').attributes('src')).toBe(props.appLogo)
     expect(wrapper.text()).toContain('林嘉')
     expect(wrapper.text()).toContain('@lin_jia')
-    expect(wrapper.get('h2').text()).toBe('XBuilder 申请以下权限')
+    expect(wrapper.find('h2').exists()).toBe(false)
     expect(wrapper.get('li').text()).toBe('查看账号资料')
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     const [approve, decline] = wrapper.findAll('button')
-    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['允许并登录', '取消登录'])
+    expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['允许访问', '拒绝访问'])
     expect(wrapper.emitted('approve')).toBeUndefined()
     expect(wrapper.emitted('decline')).toBeUndefined()
     await approve.trigger('click')
     expect(wrapper.emitted('approve')).toEqual([[]])
-    expect(decline.classes()).toContain('link-boring')
+    expect(decline.classes()).not.toContain('link-boring')
     await decline.trigger('click')
     expect(wrapper.emitted('decline')).toEqual([[]])
     wrapper.unmount()
@@ -73,7 +72,7 @@ describe('AccountConsent', () => {
 
   it('keeps explicit access choices for a third-party app', () => {
     const wrapper = mount(AccountConsent, {
-      props: { ...consentProps(), appName: 'XAtom', firstParty: false }
+      props: { ...consentProps(), appName: 'XAtom' }
     })
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual(['允许访问', '拒绝访问'])
     wrapper.unmount()
@@ -85,7 +84,7 @@ describe('AccountConsent', () => {
     })
     expect(wrapper.get('h1').text()).toBe('Continue to XAtom?')
     expect(wrapper.text()).toContain('林嘉')
-    expect(wrapper.text()).not.toContain('@lin_jia')
+    expect(wrapper.text()).toContain('@lin_jia')
     expect(wrapper.find('img').exists()).toBe(false)
     expect(wrapper.find('ul').exists()).toBe(false)
     expect(wrapper.find('ul').exists()).toBe(false)
@@ -108,8 +107,8 @@ describe('AccountConsent', () => {
     expect(wrapper.get('h1').text()).toContain('XBuilder')
     expect(wrapper.get('[role="status"]').text()).toBe('账号已创建。')
     await wrapper.setProps({ en: true, notice: 'Account created.', permissions: [{ label: 'View your profile' }] })
-    expect(wrapper.get('h1').text()).toBe('Sign in to XBuilder with this account?')
-    expect(wrapper.get('h2').text()).toBe('XBuilder requests the following permissions')
+    expect(wrapper.get('h1').text()).toBe('XBuilder requests access')
+    expect(wrapper.find('h2').exists()).toBe(false)
     expect(wrapper.get('li').text()).toBe('View your profile')
     expect(wrapper.find('[role="status"] svg').exists()).toBe(true)
     expect(wrapper.get('[role="status"]').text()).toBe('Account created.')

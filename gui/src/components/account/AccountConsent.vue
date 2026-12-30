@@ -11,13 +11,10 @@ import AccountAlert from './AccountAlert.vue'
 const props = defineProps<{
   en: boolean
   appName: string
-  signInTitle?: string
-  firstParty?: boolean
   embedded?: boolean
   appLogo: string | null
   name: string
   username: string
-  userId?: string
   avatarUrl?: string | null
   mode: 'first' | 'expanded' | 'covered'
   permissions: AccountPermission[]
@@ -31,11 +28,9 @@ const title = computed(() => {
   const { appName, en, mode } = props
   if (mode === 'covered') return en ? `Continue to ${appName}?` : `继续登录 ${appName} 吗？`
   if (mode === 'expanded') return en ? `${appName} requests more access` : `${appName} 申请更多权限`
-  if (props.signInTitle) return props.signInTitle
-  return en ? `Sign in to ${appName} with this account?` : `用这个账号登录 ${appName}？`
+  return en ? `${appName} requests access` : `${appName} 申请访问权限`
 })
 
-const signInPrompt = computed(() => props.mode === 'first' && props.firstParty)
 const status = computed(() => {
   if (props.mode !== 'expanded') return props.notice
   const unchanged = props.en ? 'Declining won’t revoke existing permissions.' : '拒绝本次申请，不会影响已授权的权限。'
@@ -59,50 +54,20 @@ const status = computed(() => {
       <h1 tabindex="-1" class="m-0 text-2xl text-balance text-title outline-none">{{ title }}</h1>
     </header>
     <AccountAlert v-if="mode === 'covered' && status" type="info">{{ status }}</AccountAlert>
-    <AccountSummary
-      inline-details
-      :compact="mode === 'covered'"
-      :user-id="userId"
-      :name="name"
-      :username="username"
-      :avatar-url="avatarUrl"
-    />
+    <AccountSummary :compact="mode === 'covered'" :name="name" :username="username" :avatar-url="avatarUrl" />
     <div v-if="mode !== 'covered' && (permissions.length || status)" class="flex flex-col gap-3">
-      <AccountPermissions
-        v-if="permissions.length > 0"
-        :title="
-          (mode === 'expanded' || signInTitle) && !embedded
-            ? undefined
-            : en
-              ? appName + ' requests the following permissions'
-              : appName + ' 申请以下权限'
-        "
-        :en="en"
-        :permissions="permissions"
-      />
+      <AccountPermissions v-if="permissions.length > 0" :en="en" :permissions="permissions" />
       <AccountAlert v-if="status" plain type="info">{{ status }}</AccountAlert>
     </div>
     <AccountButtonGroup>
       <AccountButton primary @click="emit('approve')">
-        {{
-          mode === 'covered'
-            ? en
-              ? 'Continue'
-              : '继续登录'
-            : signInPrompt
-              ? en
-                ? 'Allow and sign in'
-                : '允许并登录'
-              : en
-                ? 'Allow access'
-                : '允许访问'
-        }}
+        {{ mode === 'covered' ? (en ? 'Continue' : '继续登录') : en ? 'Allow access' : '允许访问' }}
       </AccountButton>
-      <AccountNavButton v-if="mode === 'covered' || signInPrompt" hide-arrow @click="emit('decline')">
+      <AccountNavButton v-if="mode === 'covered'" hide-arrow @click="emit('decline')">
         {{ en ? 'Cancel sign-in' : '取消登录' }}
       </AccountNavButton>
       <AccountButton v-else @click="emit('decline')">
-        {{ en ? 'Decline' : '拒绝访问' }}
+        {{ en ? 'Deny access' : '拒绝访问' }}
       </AccountButton>
     </AccountButtonGroup>
   </div>

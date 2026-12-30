@@ -96,7 +96,7 @@ describe('Account web preview', () => {
     const items = reviewGroups.flatMap((group) => group.states)
     expect(reviewGroups).toHaveLength(14)
     expect(items.every((item) => item.scene)).toBe(true)
-    expect(items.filter((item) => item.code !== 'Demo')).toHaveLength(130)
+    expect(items.filter((item) => item.code !== 'Demo')).toHaveLength(132)
     expect(items.map((item) => item.scene).sort()).toEqual([...sceneKeys].sort())
     const { wrapper } = openPreview()
     await wrapper.findAll('footer select')[1].setValue('H05')
@@ -113,7 +113,7 @@ describe('Account web preview', () => {
       expect(wrapper.find('header img').exists()).toBe(false)
       await click('小雨')
       expect(wrapper.find('header img').exists()).toBe(true)
-      await click('以前用过，使用已有账号')
+      await click('使用已有账号')
       await click('微信')
       await click('小雨')
       expect(wrapper.get('[role="alert"]').text()).toContain('这个微信账号还没有绑定 XBuilder 账号')
@@ -147,7 +147,7 @@ describe('Account web preview', () => {
     await click('刷新状态')
     expect(wrapper.find('[aria-label="更多操作"]').exists()).toBe(false)
     await click('继续')
-    expect(wrapper.get('h1').text()).toContain('你以前用过')
+    expect(wrapper.get('h1').text()).toContain('你有 XBuilder 账号吗？')
     const other = openPreview(app, 'H02-06')
     await other.click('重新发起 Google 验证')
     await other.click('更多操作')
@@ -173,7 +173,7 @@ describe('Account web preview', () => {
       const name = ['H02-03', 'H02-06', 'H02-13'].includes(scene) ? 'Alex Chen' : '林嘉'
       expect(section.get('header + div .text-xl').text()).toBe(name)
       expect(section.get('header + div .text-xl + p').text()).not.toMatch(/。$/)
-      expect(section.text()).not.toContain('@')
+      expect(section.text()).not.toMatch(/@|ID:/)
     }
   )
 
@@ -206,7 +206,7 @@ describe('Account web preview', () => {
     expect(login.get('header').text()).toContain('XBuilder 账号')
     const consent = openPreview(app, 'consent').wrapper
     expect(consent.get('header').text()).toContain('XBuilder 账号')
-    expect(consent.get('section h1').text()).toContain('登录 ' + name)
+    expect(consent.get('section h1').text()).toContain(name + ' 申请访问权限')
     expect(consent.get('section img').attributes('src')).toBe(login.get('section img').attributes('src'))
   })
 
@@ -215,7 +215,7 @@ describe('Account web preview', () => {
       for (const { scene, code } of group.states) {
         const { wrapper } = openPreview(app, scene)
         for (const heading of wrapper.findAll('section h1, section h2')) {
-          expect(heading.text(), scene).not.toContain('XBuilder 账号')
+          if (group.code !== 'H04') expect(heading.text(), scene).not.toContain('XBuilder 账号')
         }
         if (['H05', 'H06', 'H08', 'H11'].includes(group.code)) {
           expect(wrapper.get('section h1 + p').text(), scene).not.toBe('')
@@ -243,7 +243,7 @@ describe('Account web preview', () => {
     const { wrapper, click } = openPreview(app, 'offline')
     expect(wrapper.get('[data-icon-type="offline"]').classes()).toContain('text-hint-1')
     await click('重试')
-    expect(wrapper.get('section').text()).toContain('第一次使用，创建账号')
+    expect(wrapper.get('section').text()).toContain('创建新账号')
     const login = openPreview(app)
     expect(login.wrapper.getComponent(AccountNavButton).text()).toBe('使用密码登录')
     await login.click('使用密码登录')
@@ -299,9 +299,9 @@ describe('Account web preview', () => {
     }
   })
 
-  it.each(['xbuilder', 'xcanvas'])('keeps the binding notice after cancelling consent on %s', async (app) => {
+  it.each(['xbuilder', 'xcanvas'])('keeps the binding notice after denying access on %s', async (app) => {
     const { wrapper, click } = openPreview(app, 'H13-03')
-    await click('取消登录')
+    await click('拒绝访问')
     expect(wrapper.getComponent(AccountAlert).props('type')).toBe('info')
     expect(wrapper.getComponent(AccountAlert).text()).toBe('已绑定 GitHub 账号。')
   })
@@ -310,7 +310,7 @@ describe('Account web preview', () => {
     const { wrapper, click } = openPreview(app, 'H01-16')
     expect(wrapper.find('section .rounded-full img').exists()).toBe(true)
     expect(wrapper.get('section').text()).toContain('林嘉')
-    expect(wrapper.get('section').text()).not.toMatch(/@lin_jia|ID: 10001/)
+    expect(wrapper.get('section').text()).toContain('@lin_jia')
     await wrapper.findAll('footer select')[2].setValue('H01-16-guest')
     expect(wrapper.getComponent(AccountAlert).props('type')).toBe('info')
     expect(wrapper.get('section').text()).toContain('请重新选择登录方式')
@@ -357,14 +357,14 @@ describe('Account web preview', () => {
     }
   })
 
-  it.each(['xbuilder', 'xcanvas'])('shows just the avatar and nickname for quick sign-in on %s', (app) => {
+  it.each(['xbuilder', 'xcanvas'])('shows the avatar, nickname and username for quick sign-in on %s', (app) => {
     const { wrapper } = openPreview(app, 'current')
     const section = wrapper.get('section')
     expect(section.get('h1').element.parentElement!.classList.contains('mb-11')).toBe(true)
     expect(section.find('.rounded-full img').exists()).toBe(true)
     expect(section.get('.text-xl').text()).toBe('林嘉')
     expect(section.text()).toContain('林嘉')
-    expect(section.text()).not.toContain('@lin_jia')
+    expect(section.text()).toContain('@lin_jia')
     expect(section.text()).not.toContain('ID: 10001')
   })
 
@@ -393,18 +393,18 @@ describe('Account web preview', () => {
       '绑定后，你可以使用这个 GitHub 账号登录 ' + (app === 'xbuilder' ? 'XBuilder' : 'XCanvas') + '。'
     )
     expect(card()).not.toContain('更多选项')
-    expect(card()).toContain('林嘉@lin_jiaID: 10001')
+    expect(card()).toContain('林嘉@lin_jia')
     expect(card()).toContain('RowanGitHub')
-    expect(card()).not.toContain('第一次使用，创建账号')
+    expect(card()).not.toContain('创建新账号')
     await click('返回')
-    expect(card()).toContain('第一次使用，创建账号')
-    await click('以前用过，使用已有账号')
+    expect(card()).toContain('创建新账号')
+    await click('使用已有账号')
     expect(card()).not.toContain('绑定到其他账号')
     await click('绑定到林嘉的账号')
     expect(card()).toContain('验证你的账号')
     expect(card()).toContain('林嘉@lin_jia')
     const guest = openPreview(app, 'choose')
-    await guest.click('以前用过，使用已有账号')
+    await guest.click('使用已有账号')
     expect(guest.wrapper.get('section h1').text()).toBe('验证你的账号')
   })
 
@@ -415,7 +415,7 @@ describe('Account web preview', () => {
       const identity = wrapper.get('section section')
       expect(identity.get('h2').text()).toMatch(/^(当前|目标|要切换到的)账号$/)
       expect(identity.get('h2 + div').text()).toContain('@')
-      expect(identity.text()).toContain('ID:')
+      expect(identity.text()).not.toContain('ID:')
     }
   )
 
@@ -434,7 +434,7 @@ describe('Account web preview', () => {
     const { wrapper } = openPreview('xbuilder', scene)
     const groups = wrapper.findAll('section section')
     expect(groups.map((group) => group.get('h2').text())).toEqual(['当前账号', '待绑定的第三方账号'])
-    expect(groups[0].text()).toContain('林嘉@lin_jiaID: 10001')
+    expect(groups[0].text()).toContain('林嘉@lin_jia')
     expect(groups[1].text()).toContain('RowanGitHub')
     expect(groups[1].text()).not.toContain('绑定于')
     expect(groups[0].get('img').attributes('src')).not.toBe(groups[1].get('img').attributes('src'))
@@ -476,7 +476,7 @@ describe('Account web preview', () => {
     await click('小林2')
     expect(wrapper.get('section h1').text()).toBe('验证你的账号')
     expect(wrapper.get('section').text()).toContain('@lin_jia')
-    expect(wrapper.get('section').text()).toContain('ID: 10001')
+    expect(wrapper.get('section').text()).not.toContain('ID: 10001')
     expect(wrapper.get('option[value="verifyAdd"]').text()).toContain('H07-03')
   })
 
@@ -491,13 +491,11 @@ describe('Account web preview', () => {
         expect(wrapper.get('section li:last-child').text()).toContain('新增')
       } else {
         const name = app === 'xcanvas' ? 'XCanvas' : 'XBuilder'
-        expect(wrapper.get('section h1').text()).toBe('登录 ' + name)
+        expect(wrapper.get('section h1').text()).toBe(name + ' 申请访问权限')
         expect(wrapper.get('section li').text()).toBe('查看你的账号资料')
         expect(wrapper.find('section h2, section [role=status]').exists()).toBe(false)
       }
-      expect(wrapper.findAll('section button').map((button) => button.text())).toEqual(
-        scene === 'expanded' ? ['允许访问', '拒绝访问'] : ['允许并登录', '取消登录']
-      )
+      expect(wrapper.findAll('section button').map((button) => button.text())).toEqual(['允许访问', '拒绝访问'])
       wrapper.unmount()
     }
   })
@@ -524,9 +522,9 @@ describe('Account web preview', () => {
       expect(wrapper.get('section').text()).not.toContain('@lin_jia')
       expect(wrapper.find('section h2').exists()).toBe(false)
       await click('确认登录')
-      expect(wrapper.get('section h1').text()).toContain('登录 ' + app)
+      expect(wrapper.get('section h1').text()).toContain(app + ' 申请访问权限')
       expect(wrapper.get('section').text()).toContain('@alex_c')
-      expect(wrapper.get('section').text()).toContain('允许并登录')
+      expect(wrapper.get('section').text()).toContain('允许访问')
     }
   )
 
@@ -538,29 +536,66 @@ describe('Account web preview', () => {
       expect(wrapper.find('header img').exists()).toBe(false)
       await click('小雨')
       expect(wrapper.find('header img').exists()).toBe(true)
-      expect(wrapper.get('section h1').text()).toBe('你以前用过 ' + app + ' 吗？')
-      expect(wrapper.get('section').text()).toContain('以前用过，使用已有账号')
+      expect(wrapper.get('section h1').text()).toBe('你有 XBuilder 账号吗？')
+      expect(wrapper.get('section').text()).toContain('使用已有账号')
       expect(wrapper.findAll('button small').map((item) => item.text())).toEqual([
-        app === 'XBuilder' ? '开始创作你的第一个游戏' : '开始创作你的第一个作品',
-        '继续创作以前的作品'
+        '用以前的登录方式验证账号',
+        '我还没有 XBuilder 账号'
       ])
-      await click('第一次使用，创建账号')
+      await click('创建新账号')
       expect(wrapper.get<HTMLInputElement>('form input[type="text"]').element.value).toBe('小雨')
       await wrapper.get('form img').trigger('load')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
-      expect(wrapper.get('section h1').text()).toContain('登录 ' + app)
+      expect(wrapper.get('section h1').text()).toContain(app + ' 申请访问权限')
       expect(wrapper.get('section').text()).not.toContain('账号已创建')
       expect(wrapper.get('section').text()).not.toContain('切换账号')
-      expect(wrapper.get('section').text()).toContain('允许并登录')
-      await click('取消登录')
-      expect(wrapper.get('section h1').text()).toBe('账号已创建')
+      expect(wrapper.get('section').text()).toContain('允许访问')
+      await click('拒绝访问')
+      expect(wrapper.get('section h1').text()).toBe('已拒绝访问')
     }
   )
 
+  it.each([
+    ['login', 'Alex Chen', 'alex_c'],
+    ['current', '林嘉', 'lin_jia'],
+    ['current', 'Alex Chen', 'alex_c']
+  ])('confirms the linked identity from %s for %s before changing the session', async (scene, name, username) => {
+    const { wrapper, click } = openPreview('xcanvas', scene)
+    if (scene === 'current') await click('使用其他账号')
+    await click('使用微信登录')
+    await click(name)
+    expect(wrapper.get('section').text()).toContain('@' + username)
+    expect(wrapper.get('section').text()).not.toContain('ID:')
+    expect(history.state.accountPreview.state.active).toBe(scene === 'login' ? -1 : 0)
+    await click('确认登录')
+    await click('拒绝访问')
+    await click('返回当前账号')
+    expect(wrapper.get('section').text()).toContain('@' + username)
+    await click('继续登录 XCanvas')
+    expect(wrapper.get('section h1').text()).toBe('XCanvas 申请访问权限')
+  })
+
+  it('skips confirmation for a password even when changing accounts', async () => {
+    const { wrapper } = openPreview('xcanvas', 'H01-10')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('section h1').text()).toBe('XCanvas 申请访问权限')
+    expect(wrapper.get('section').text()).toContain('@alex_c')
+  })
+
+  it('preserves the existing grant and session after declining additional access', async () => {
+    const { click } = openPreview('xcanvas', 'expanded')
+    await click('拒绝访问')
+    await click('返回 XCanvas')
+    expect(history.state.accountPreview.state.active).toBe(0)
+    expect(history.state.accountPreview.state.accounts[0].grant).toBe('read')
+    expect(history.state.accountPreview.state.appSignedIn).toBe(false)
+  })
+
   it('returns to the simulated app immediately after approval', async () => {
     const { wrapper, click } = openPreview('xcanvas', 'consent')
-    await click('允许并登录')
+    await click('允许访问')
     expect(wrapper.get('section h1').text()).toBe('XCanvas')
     expect(wrapper.get('section').text()).toContain('@lin_jia')
     expect(wrapper.get('section').text()).not.toContain('登录成功')

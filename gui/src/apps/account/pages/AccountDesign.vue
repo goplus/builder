@@ -66,7 +66,7 @@ function returnToApp(signedIn = false) {
   if (appName === 'XCanvas' || !onlinePreview) {
     go('login')
     state.value.returnedToApp = true
-    if (!signedIn) state.value.active = -1
+    state.value.appSignedIn = signedIn
     return
   }
   if (signedIn) {
@@ -190,6 +190,10 @@ const target = computed(() => state.value.accounts[state.value.target])
 const reviewScene = computed<Scene>(() => {
   const scene = sceneId.value
   if ((scene.startsWith('H') || scene === 'proofExpired') && firstStep(scene) === page.value) return scene
+  if (page.value === 'switch') {
+    if (state.value.active < 0) return 'H03-03'
+    if (state.value.active === state.value.candidate) return 'H03-04'
+  }
   if (page.value === 'verify' && target.value) {
     return state.value.purpose === 'remove'
       ? 'verifyRemove'
@@ -214,8 +218,6 @@ function selectGroup(code: string | null) {
   if (scene) start(scene)
 }
 const account = computed(() => state.value.accounts[Math.max(0, state.value.active)])
-// Older preview history entries only stored the account index.
-const accountId = computed(() => account.value.id ?? String(10001 + state.value.active))
 const candidate = computed(() => state.value.accounts[state.value.candidate])
 const pending = computed(() => state.value.pending)
 const switchProvider = computed(() => state.value.verifiedWith || (en.value ? 'Google' : '微信'))
@@ -502,10 +504,11 @@ function signIn(index: number, provider?: string) {
       provider === 'password' ? provider : previewProviders.find((p) => p.displayName === provider)?.name ?? ''
   }
   s.active = index
+  if (s.signInMethod) s.lastMethod = s.signInMethod
   if (s.scene === 'local') {
-    s.lastMethod = s.signInMethod
     go('manage')
-  } else if (!provider && grantMode.value === 'covered') returnToApp(true)
+  } else if (grantMode.value === 'covered' && (!provider || provider === 'password' || s.step === 'switch'))
+    returnToApp(true)
   else go('consent')
 }
 function approve() {
@@ -524,8 +527,7 @@ function logout() {
   useAnother()
 }
 function restartLogin() {
-  state.value.active = -1
-  useAnother()
+  go(state.value.active >= 0 ? 'current' : 'login')
 }
 function useAnother() {
   go('login')
@@ -607,10 +609,8 @@ function returned(provider: string) {
 function selectAccount(owner: number, provider: string) {
   const s = state.value
   s.verifiedWith = provider
-  if (s.active >= 0 && owner !== s.active) {
-    s.candidate = owner
-    go('switch')
-  } else signIn(owner, provider)
+  s.candidate = owner
+  go('switch')
 }
 function verified(index: number, method: string) {
   state.value.verifiedWith = method
@@ -624,7 +624,7 @@ function submitPassword({ username, password }: PasswordSignInPayload) {
     return
   }
   if (page.value === 'proof') verified(index, 'password')
-  else selectAccount(index, 'password')
+  else signIn(index, 'password')
 }
 function create(username: string, displayName: string, custom: boolean) {
   const index =
@@ -726,7 +726,7 @@ function retryVerification() {
 function checkResult() {
   switch (sceneId.value) {
     case 'wait':
-      return signIn(0, '微信')
+      return selectAccount(0, '微信')
     case 'H02-02':
       return verified(0, '微信')
     case 'H02-13':
@@ -795,7 +795,7 @@ function checkResult() {
         <h1 class="m-0 text-center text-2xl">{{ appName }}</h1>
         <p role="status" class="text-center">
           {{
-            state.active >= 0
+            state.appSignedIn
               ? t('已模拟登录', 'Simulated sign-in') + ' @' + account.username
               : t('未登录', 'Signed out')
           }}
@@ -858,7 +858,6 @@ function checkResult() {
         :compact="!accountEntry"
         :app-name="appName"
         :user="account"
-        :user-id="accountId"
         :switching="false"
         @continue="signIn(state.active)"
         @switch-account="useAnother"
@@ -919,13 +918,10 @@ function checkResult() {
     </template>
     <AccountConsent
       v-else-if="page === 'consent'"
-      first-party
       :embedded="confirmAccount"
       :en="en"
       :app-name="appName"
-      :sign-in-title="t('登录 ' + appName, 'Sign in to ' + appName)"
       :app-logo="appLogo"
-      :user-id="accountId"
       :username="account.username"
       :name="account.displayName"
       :avatar-url="account.avatar"
@@ -933,7 +929,7 @@ function checkResult() {
       :notice="confirmAccount ? null : hint ?? null"
       :mode="grantMode"
       @approve="approve"
-      @decline="go(grantMode !== 'expanded' ? 'cancelled' : 'denied')"
+      @decline="go(grantMode === 'covered' ? 'cancelled' : 'denied')"
     />
     <AccountResult
       v-else-if="result"
@@ -1044,7 +1040,16 @@ function checkResult() {
         </p>
       </template>
       <template v-else>
-        <p v-if="createdPaused" class="text-center text-balance">
+        <p v-if="page === 'denied'" class="text-center text-balance">
+          {{
+            t(
+              '你的 XBuilder 账号 @' + account.username + ' 仍处于登录状态。',
+              'You’re still signed in to your XBuilder Account as @' + account.username + '.'
+            )
+          }}
+          {{ grantMode === 'expanded' ? t('已授权的权限仍然有效。', 'Existing permissions are unchanged.') : '' }}
+        </p>
+        <p v-else-if="createdPaused" class="text-center text-balance">
           {{
             t(
               '这次没有登录 ' + appName + '。' + spacingTextZh('下次可以用' + label(pending.provider) + '登录。'),
@@ -1082,7 +1087,9 @@ function checkResult() {
             {{ projectPath ? t('返回作品', 'Back to project') : t('返回 ' + appName, 'Return to ' + appName) }}
           </AccountButton>
           <AccountButton v-if="!createdPaused" @click="restartLogin">
-            {{ t('重新登录', 'Try signing in again') }}
+            {{
+              state.active >= 0 ? t('返回当前账号', 'Back to current account') : t('重新登录', 'Try signing in again')
+            }}
           </AccountButton>
         </template>
       </template>
@@ -1095,13 +1102,7 @@ function checkResult() {
         >{{ hint }}</AccountAlert
       >
       <AccountSection v-if="page === 'add'" compact :title="t('当前账号', 'Current account')">
-        <AccountSummary
-          inline-details
-          :user-id="accountId"
-          :name="account.displayName"
-          :username="account.username"
-          :avatar-url="account.avatar"
-        />
+        <AccountSummary :name="account.displayName" :username="account.username" :avatar-url="account.avatar" />
       </AccountSection>
       <AccountVerificationAccounts
         v-else-if="page === 'verify'"
@@ -1176,7 +1177,6 @@ function checkResult() {
         :key="formKey"
         :page="page"
         :en="en"
-        :app-name="appName"
         :signed-in="state.active >= 0"
         :managing="managing"
         :verified-with="managing ? '' : label(state.verifiedWith)"
@@ -1205,7 +1205,6 @@ function checkResult() {
         :load-failed="sceneId === 'H09-07'"
         :en="en"
         :methods="account.methods"
-        :user-id="accountId"
         :username="account.username"
         :name="account.displayName"
         :avatar-url="account.avatar"

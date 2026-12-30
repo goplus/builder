@@ -51,11 +51,13 @@ export const reviewGroups: ReviewGroup[] = [
   },
   {
     code: 'H03',
-    zh: '切换账号',
-    en: 'Switch accounts',
+    zh: '确认登录',
+    en: 'Confirm sign-in',
     states: [
       { code: 'H03-01', zh: '两个账号不一致', en: 'Different accounts', scene: 'switch' },
-      { code: 'H03-02', zh: '切换到其他账号', en: 'Switch to another account', scene: 'H03-02' }
+      { code: 'H03-02', zh: '切换到其他账号', en: 'Switch to another account', scene: 'H03-02' },
+      { code: 'H03-03', zh: '未登录时确认账号', en: 'Confirm without a session', scene: 'H03-03' },
+      { code: 'H03-04', zh: '确认同一账号', en: 'Confirm the same account', scene: 'H03-04' }
     ]
   },
   {

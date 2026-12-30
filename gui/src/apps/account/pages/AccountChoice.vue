@@ -18,7 +18,6 @@ type Account = { id: string; username: string; displayName: string; avatar: stri
 const props = defineProps<{
   page: 'targetChoice' | 'choose' | 'create' | 'link' | 'switch'
   en: boolean
-  appName: string
   signedIn: boolean
   managing: boolean
   verifiedWith: string
@@ -62,17 +61,6 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
   <template v-if="page === 'choose' || page === 'create'">
     <AccountMethodIdentity v-if="page === 'choose'" :method="pending" :en="en" summary pending />
     <AccountButtonGroup v-if="page === 'choose'">
-      <AccountChoiceButton @click="emit('register')">
-        <template #icon><UIIcon type="plus" class="size-6 text-text" aria-hidden="true" /></template>
-        {{ t('第一次使用，创建账号', 'I’m new. Create an account') }}
-        <template #detail>
-          {{
-            appName === 'XBuilder'
-              ? t('开始创作你的第一个游戏', 'Start making your first game')
-              : t('开始创作你的第一个作品', 'Start your first project')
-          }}
-        </template>
-      </AccountChoiceButton>
       <AccountChoiceButton @click="emit('chooseTarget')">
         <template #icon
           ><span
@@ -80,8 +68,15 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
             class="size-6 text-text bg-current mask-contain mask-center mask-no-repeat"
             :style="{ maskImage: `url(&quot;${userIcon}&quot;)` }"
         /></template>
-        {{ t('以前用过，使用已有账号', 'Use my existing account') }}
-        <template #detail>{{ t('继续创作以前的作品', 'Keep working on my projects') }}</template>
+        {{ t('使用已有账号', 'Use my existing account') }}
+        <template #detail>{{
+          t('用以前的登录方式验证账号', 'Verify with a sign-in method you’ve used before')
+        }}</template>
+      </AccountChoiceButton>
+      <AccountChoiceButton @click="emit('register')">
+        <template #icon><UIIcon type="plus" class="size-6 text-text" aria-hidden="true" /></template>
+        {{ t('创建新账号', 'Create a new account') }}
+        <template #detail>{{ t('我还没有 XBuilder 账号', 'I don’t have an XBuilder Account') }}</template>
       </AccountChoiceButton>
       <AccountButton @click="emit('changeMethod')">{{
         t('改用其他登录方式', 'Use another sign-in method')
@@ -91,8 +86,8 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
     <AccountAlert v-else-if="signedIn" type="info">
       {{
         t(
-          '创建后将退出 @' + account.username + '，再确认是否登录新账号。',
-          'You’ll sign out of @' + account.username + ' and choose whether to sign in to the new account.'
+          '创建后将退出 @' + account.username + '，并登录新账号。',
+          'You’ll sign out of @' + account.username + ' and sign in to the new account.'
         )
       }}
     </AccountAlert>
@@ -160,13 +155,7 @@ const profiles: Record<string, NonNullable<InstanceType<typeof AccountProfile>['
     </AccountButtonGroup>
   </template>
   <template v-else-if="page === 'switch'">
-    <AccountSummary
-      inline-details
-      :name="candidate.displayName"
-      :avatar-url="candidate.avatar"
-      :username="candidate.username"
-      :user-id="candidate.id"
-    />
+    <AccountSummary :name="candidate.displayName" :avatar-url="candidate.avatar" :username="candidate.username" />
     <AccountButtonGroup>
       <AccountButton primary @click="emit('switchAccount')">
         {{ t('确认登录', 'Confirm sign-in') }}

@@ -5,7 +5,7 @@ export const scenes = {
   password: ['使用密码登录', 'Other sign-in options'],
   current: ['继续登录 {app}', 'Continue to {app}'],
   switch: ['要用这个账号登录吗？', 'Sign in with this account?'],
-  choose: ['你以前用过 {app} 吗？', 'Have you used {app} before?'],
+  choose: ['你有 XBuilder 账号吗？', 'Do you have an XBuilder Account?'],
   create: ['创建账号', 'Create an account'],
   targetChoice: ['要绑定这个{provider}账号吗？', 'Link this {provider} account?'],
   verify: ['验证你的账号', 'Verify your account'],
@@ -65,6 +65,8 @@ const presets = {
   'H02-12': 'wait',
   'H02-13': 'wait',
   'H03-02': 'switch',
+  'H03-03': 'switch',
+  'H03-04': 'switch',
   'H05-07': 'create',
   'H05-08': 'create',
   'H05-09': 'create',
@@ -232,7 +234,7 @@ export function initialState(scene: Scene) {
     step,
     accounts: [main, alex],
     retryAfter: scene === 'H01-09' ? Date.now() + 10000 : null,
-    active: switched ? 1 : signedIn ? 0 : -1,
+    active: scene === 'H03-03' ? -1 : switched || scene === 'H03-04' ? 1 : signedIn ? 0 : -1,
     target:
       step === 'targetChoice'
         ? -1
@@ -265,6 +267,7 @@ export function initialState(scene: Scene) {
     signInMethod: step === 'consent' ? 'wechat' : '',
     pickingProvider: '',
     returnedToApp: false,
+    appSignedIn: false,
     recheckingRemoval: false,
     verifiedWith: step === 'link' ? '微信' : ''
   }
