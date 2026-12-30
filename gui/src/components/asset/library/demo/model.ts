@@ -5,8 +5,15 @@ import { stringifyDataUrl } from '@/utils/universal-url'
 import { AssetType, Visibility, type AssetData } from '@/apis/asset'
 
 export type Status = 'private' | 'invalid' | 'pending' | 'returned' | 'shared' | 'skipped' | 'listed'
+export type Audience = 'link' | 'everyone'
 export type ReviewEntry = { decision: Decision; reviewer: string; time: number; reason: string }
-export type Submission = { status: Status; savedBy?: string[]; history: ReviewEntry[]; submittedAt?: number }
+export type Submission = {
+  status: Status
+  audience: Audience
+  savedBy?: string[]
+  history: ReviewEntry[]
+  submittedAt?: number
+}
 export type Sample = {
   id: string
   type: AssetType
@@ -16,6 +23,7 @@ export type Sample = {
   tags: LocaleMessage[]
   result: 'recommended' | 'uncertain' | 'incomplete' | 'safe'
   initial: Status
+  initialAudience?: Audience
   asset?: AssetData
 }
 
@@ -61,7 +69,8 @@ export const samples: Sample[] = [
     frames: [image('star')],
     tags: [beach, { zh: '海星', en: 'Starfish' }, pixelArt],
     result: 'safe',
-    initial: 'shared'
+    initial: 'shared',
+    initialAudience: 'everyone'
   },
   {
     id: 'beach',
@@ -101,7 +110,8 @@ export const samples: Sample[] = [
     frames: [image('shell')],
     tags: [beach, pixelArt],
     result: 'safe',
-    initial: 'listed'
+    initial: 'listed',
+    initialAudience: 'everyone'
   },
   {
     id: 'palm',
@@ -111,7 +121,8 @@ export const samples: Sample[] = [
     frames: [image('palm')],
     tags: [beach, pixelArt],
     result: 'safe',
-    initial: 'listed'
+    initial: 'listed',
+    initialAudience: 'everyone'
   },
   {
     id: 'shore',
@@ -121,7 +132,8 @@ export const samples: Sample[] = [
     frames: [image('sunset')],
     tags: [beach, pixelArt],
     result: 'recommended',
-    initial: 'shared'
+    initial: 'shared',
+    initialAudience: 'everyone'
   },
   {
     id: 'chime',
@@ -144,13 +156,25 @@ export function initialState(): Record<string, Submission> {
         s.initial === 'listed'
           ? [{ decision: 'list', reviewer: '林老师', time: submittedAt + 5 * 60_000, reason: '' }]
           : []
-      return [s.id, { status: s.initial, history, submittedAt }]
+      return [s.id, { status: s.initial, audience: s.initialAudience ?? 'link', history, submittedAt }]
     })
   )
 }
 
-export function isPublic(status: Status) {
+export function canUseLink(status: Status) {
   return status === 'shared' || status === 'skipped' || status === 'listed'
+}
+
+export function inReviewQueue({ status, audience }: Submission) {
+  return status === 'pending' || status === 'returned' || (audience === 'everyone' && canUseLink(status))
+}
+
+export function changeAudience(
+  { status }: Submission,
+  audience: Audience
+): Pick<Submission, 'status' | 'audience' | 'submittedAt'> {
+  // Consent can be withdrawn. A later opt-in always needs a fresh listing decision.
+  return { audience, status: canUseLink(status) ? 'shared' : status, submittedAt: Date.now() }
 }
 
 export function share(sample: Sample): Status {
@@ -169,11 +193,12 @@ export const decisions: Record<Decision, LocaleMessage> = {
   delist: { zh: '取消收录', en: 'Remove from search' }
 }
 
-export function review(status: Status, decision: Decision, previewed: boolean): Status {
+export function review({ status, audience }: Submission, decision: Decision, previewed: boolean): Status {
   if (status === 'pending') {
     if (decision === 'allow' && previewed) return 'shared'
     if (decision === 'return') return 'returned'
   }
+  if (audience !== 'everyone') return status
   if (status === 'shared' || status === 'skipped') {
     if (decision === 'list' && previewed) return 'listed'
     if (decision === 'skip') return 'skipped'
@@ -194,9 +219,11 @@ export function search(
   const query = keyword.trim().toLowerCase()
   return catalog.filter((s) => {
     if (s.type !== type) return false
-    const { status, savedBy } = state[s.id]
+    const { status, audience, savedBy } = state[s.id]
     if (
-      source === 'public' ? status !== 'listed' : s.owner !== owner && !(savedBy?.includes(viewer) && isPublic(status))
+      source === 'public'
+        ? audience !== 'everyone' || status !== 'listed'
+        : s.owner !== owner && !(savedBy?.includes(viewer) && canUseLink(status))
     )
       return false
     return [s.name, ...s.tags].some(({ zh, en }) => zh.includes(query) || en.toLowerCase().includes(query))

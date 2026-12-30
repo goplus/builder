@@ -133,7 +133,7 @@ export function useSaveAssetToLibrary() {
   const openShare = useModal(AssetShareModal)
   return async function saveAssetToLibrary(model: AssetModel) {
     const id = await invokeAssetSaveModal({ model, local: isLocalEditor(project) })
-    if (id) await openShare({ id, submitOnOpen: true })
+    if (id) await openShare({ id })
   }
 }
 

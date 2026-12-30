@@ -17,7 +17,7 @@ import {
   useMessage
 } from '@/components/ui'
 import { useDemoLibrary } from './library'
-import { type ReviewEntry, type Status, type Sample, statusLabels, review } from './model'
+import { type ReviewEntry, type Status, type Sample, inReviewQueue, statusLabels, review } from './model'
 import AssetThumbnail from './AssetThumbnail.vue'
 import ReviewDetail from './ReviewDetail.vue'
 
@@ -36,15 +36,14 @@ const tabs = {
 const tab = ref<keyof typeof tabs>('all')
 const type = ref<AssetType | 'all'>('all')
 const keyword = ref('')
-const current = shallowRef<{ sample: Sample; status: Status } | null>(null)
+const current = shallowRef<{ sample: Sample; status: Status; submittedAt?: number } | null>(null)
 const selected = computed(() => current.value?.sample)
 const isPending = (status: Status) => status === 'shared' || status === 'pending'
 const submissions = computed(() => {
   const query = keyword.value.toLowerCase().trim()
   return catalog.value
     .filter((item) => {
-      const { status } = state.value[item.id]
-      if (status === 'invalid' || status === 'private') return false
+      if (!inReviewQueue(state.value[item.id])) return false
       if (type.value !== 'all' && type.value !== item.type) return false
       return [item.owner, item.name.zh, item.name.en, ...item.tags.flatMap((tag) => [tag.zh, tag.en])].some((value) =>
         value.toLowerCase().includes(query)
@@ -71,7 +70,9 @@ function close() {
 // A decision in another tab invalidates this review, but saving a reference does not.
 watch(state, () => {
   const item = current.value
-  if (item && state.value[item.sample.id].status !== item.status) {
+  if (!item) return
+  const submission = state.value[item.sample.id]
+  if (!inReviewQueue(submission) || submission.status !== item.status || submission.submittedAt !== item.submittedAt) {
     close()
     message.error(
       t({ zh: '审核状态已变化，请重新打开素材。', en: 'The status changed. Reopen the asset to review it.' })
@@ -82,17 +83,14 @@ watch(state, () => {
 function decide(entry: Pick<ReviewEntry, 'decision' | 'reason'>, previewed: boolean) {
   if (!current.value) return
   const { sample, status: previous } = current.value
-  const status = review(previous, entry.decision, previewed)
+  const status = review(state.value[sample.id], entry.decision, previewed)
   if (status === previous) return
   const history = [{ ...entry, time: Date.now(), reviewer: props.reviewer }, ...state.value[sample.id].history]
   if (!store(sample.id, { status, history })) return
   close()
   message.success(
     entry.decision === 'allow'
-      ? t({
-          zh: '已允许通过链接分享，仍需单独审核收录。',
-          en: 'Sharing allowed. Public search still requires a listing decision.'
-        })
+      ? t({ zh: '已允许分享', en: 'Sharing allowed' })
       : `${t(sample.name)} · ${t(statusLabels[status])}`
   )
 }
@@ -183,7 +181,7 @@ function decide(entry: Pick<ReviewEntry, 'decision' | 'reason'>, previewed: bool
                 }"
                 type="button"
                 class="flex cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-left after:absolute after:inset-0"
-                @click="current = { sample, status }"
+                @click="current = { sample, status, submittedAt }"
               >
                 <AssetThumbnail :sample="sample" class="size-11 tablet:size-14" />
                 <span class="flex flex-col gap-1">

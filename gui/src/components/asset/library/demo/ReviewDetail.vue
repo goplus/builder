@@ -91,10 +91,12 @@ function submit(decision: Decision) {
     >
       <p v-if="status === 'pending'">
         {{
-          $t({
-            zh: '允许分享后，只有拿到链接的人能使用。',
-            en: 'Allowing sharing enables reuse by link. Public search requires a separate listing decision.'
-          })
+          submission.audience === 'everyone'
+            ? $t({ zh: '允许分享后，仍需单独审核收录。', en: 'Public search requires a separate listing decision.' })
+            : $t({
+                zh: '作者仅通过链接分享，不能收录。',
+                en: 'The creator chose link access only. This asset cannot be listed.'
+              })
         }}
       </p>
       <p v-else-if="status === 'listed'">
@@ -116,9 +118,13 @@ function submit(decision: Decision) {
       <template v-if="negative">
         <UITextInput
           v-model:value="reason"
-          v-radar="{ name: 'review-reason', desc: 'Feedback visible to the creator' }"
+          v-radar="{ name: 'review-reason', desc: 'Reason for the review decision' }"
           :maxlength="200"
-          :placeholder="$t({ zh: '请填写给作者的原因', en: 'Explain your decision to the creator' })"
+          :placeholder="
+            negative === 'return'
+              ? $t({ zh: '请填写给作者的退回原因', en: 'Explain the safety issue to the creator' })
+              : $t({ zh: '审核备注（仅管理员可见）', en: 'Review note (admins only)' })
+          "
           @keypress.enter="reason.trim() && submit(negative)"
         />
         <div class="flex justify-end gap-3">

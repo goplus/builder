@@ -23,7 +23,7 @@ describe('asset review console', () => {
     expect(wrapper.text()).not.toContain('Starfish')
   })
 
-  it('allows sharing a flagged sound without automatically listing it', async () => {
+  it('removes a link-only sound from the queue after safety approval', async () => {
     await signIn({ canManageAssets: true })
     const { wrapper } = await mountPages('/admin/assets')
     const button = (label: string) => wrapper.get<HTMLButtonElement>(`button[aria-label="${label}"]`)
@@ -34,7 +34,7 @@ describe('asset review console', () => {
     await wrapper.get('audio').trigger('ended')
     await button('Allow sharing').trigger('click')
     expect(wrapper.find('article').exists()).toBe(false)
-    expect(wrapper.text()).toContain('Pending listing')
+    expect(wrapper.get('table').text()).not.toContain('Star pickup')
     await button('Listed').trigger('click')
     expect(wrapper.text()).not.toContain('Star pickup')
   })

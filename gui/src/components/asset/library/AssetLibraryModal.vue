@@ -395,15 +395,6 @@ const title = computed(() => {
                   <UIChipRadio value="public">{{ $t({ zh: '公开素材库', en: 'Public library' }) }}</UIChipRadio>
                   <UIChipRadio value="personal">{{ $t({ zh: '我的素材库', en: 'My library' }) }}</UIChipRadio>
                 </UIChipRadioGroup>
-                <a
-                  v-if="local"
-                  v-radar="{ name: 'review-preview', desc: 'Open the asset review console' }"
-                  class="mr-6 flex items-center gap-1 text-primary-700 no-underline hover:underline"
-                  href="/admin/assets/demo"
-                  target="_blank"
-                  rel="noopener"
-                  >{{ $t({ zh: '素材审核', en: 'Asset review' }) }} <UIIcon type="arrowRightSmall" class="-rotate-45"
-                /></a>
               </div>
               <ListResultWrapper :query-ret="queryRet" :height="436" :empty-message="getAssetListEmptyMessage(keyword)">
                 <template v-if="gen != null && librarySource === 'public'" #empty>
@@ -484,7 +475,7 @@ const title = computed(() => {
           >
             {{
               state[submissionId(shareTarget)]?.status && state[submissionId(shareTarget)].status !== 'private'
-                ? $t({ zh: '查看分享', en: 'Sharing details' })
+                ? $t({ zh: '分享设置', en: 'Sharing settings' })
                 : $t({ zh: '分享素材', en: 'Share asset' })
             }}
           </UIButton>

@@ -13,7 +13,7 @@ import {
   humanizeAssetType,
   type AssetModel
 } from '@/models/game/common/asset'
-import { initialState, samples, share, type Sample, type Submission } from './model'
+import { canUseLink, initialState, samples, share, type Audience, type Sample, type Submission } from './model'
 
 const storageKey = 'builder-asset-demo-v3'
 const changed = 'asset-library-changed'
@@ -30,7 +30,16 @@ export function localOwnerName() {
 
 function load() {
   const stored = localStorage.getItem(storageKey)
-  if (stored != null) return JSON.parse(stored) as Record<string, Submission>
+  if (stored != null) {
+    const state = JSON.parse(stored) as Record<string, Submission>
+    // Legacy links never included consent to public discovery.
+    for (const [id, submission] of Object.entries(state)) {
+      if (submission.audience != null) continue
+      submission.audience = samples.find((s) => s.id === id)?.initialAudience ?? 'link'
+      if (submission.audience === 'link' && canUseLink(submission.status)) submission.status = 'shared'
+    }
+    return state
+  }
   const state = initialState()
   localStorage.setItem(storageKey, JSON.stringify(state))
   return state
@@ -90,7 +99,7 @@ export async function registerAsset(asset: AssetData, model?: AssetModel) {
   }
   await assets.setItem(id, sample)
   const latest = load()
-  latest[id] ??= { status: 'private', history: [] }
+  latest[id] ??= { status: 'private', audience: 'link', history: [] }
   persist(latest)
   return id
 }
@@ -122,7 +131,12 @@ export function useDemoLibrary() {
 
   function store(id: string, change: Partial<Submission>) {
     const latest = load()
-    if (latest[id]?.status !== state.value[id]?.status) {
+    const current = state.value[id]
+    if (
+      latest[id]?.status !== current.status ||
+      latest[id].audience !== current.audience ||
+      latest[id].submittedAt !== current.submittedAt
+    ) {
       void sync()
       return false
     }
@@ -130,9 +144,9 @@ export function useDemoLibrary() {
     return true
   }
 
-  function submit(sample: Sample) {
+  function submit(sample: Sample, audience: Audience) {
     if (state.value[sample.id].status === 'private')
-      store(sample.id, { status: share(sample), submittedAt: Date.now() })
+      store(sample.id, { status: share(sample), audience, submittedAt: Date.now() })
   }
   return { state, store, catalog, ready, submit }
 }

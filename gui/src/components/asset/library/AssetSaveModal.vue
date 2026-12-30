@@ -232,7 +232,7 @@ async function addAssetWithPartialData({
             v-radar="{ name: 'share-after-save', desc: 'Check and share after saving' }"
             class="mt-4"
           >
-            {{ $t({ zh: '保存后通过链接分享', en: 'Share by link after saving' }) }}
+            {{ $t({ zh: '保存后设置链接分享', en: 'Set up link sharing after saving' }) }}
           </UICheckbox>
         </div>
       </main>
@@ -244,7 +244,7 @@ async function addAssetWithPartialData({
           :disabled="isLoading"
           :loading="handleSubmit.isLoading.value"
         >
-          {{ shareAfterSave ? $t({ en: 'Save and share', zh: '保存并分享' }) : $t({ en: 'Save', zh: '保存' }) }}
+          {{ shareAfterSave ? $t({ en: 'Save and continue', zh: '保存并继续' }) : $t({ en: 'Save', zh: '保存' }) }}
         </UIButton>
       </footer>
     </UIForm>

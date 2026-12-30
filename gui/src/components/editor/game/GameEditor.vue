@@ -20,8 +20,8 @@ const openLibraryLink = useMessageHandle(
     const params = new URLSearchParams(window.location.search)
     const asset = params.get('asset')
     if (asset) {
-      const { type, source } = await openShare({ id: asset, visitor: true })
-      await addFromLibrary(type, source)
+      const type = await openShare({ id: asset, visitor: true })
+      await addFromLibrary(type, 'personal')
     } else {
       const type = params.get('library')
       if (type === AssetType.Sprite || type === AssetType.Backdrop || type === AssetType.Sound)
