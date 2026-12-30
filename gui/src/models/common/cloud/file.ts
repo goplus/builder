@@ -40,7 +40,7 @@ class CloudFileHelpers {
   }
 
   private ensureConfig() {
-    if (this.config == null) throw new Error('Cloud helpers config is not set')
+    if (this.config == null) throw new Error('Cloud file helpers config is not set')
     return this.config
   }
 
@@ -63,6 +63,8 @@ class CloudFileHelpers {
   }
 }
 
+// TODO: Exported functions in this module that depend on `cloudFileHelpers` directly or indirectly
+// should be moved onto `CloudFileHelpers` and consumed through a configured helpers instance.
 export const cloudFileHelpers = new CloudFileHelpers()
 
 export async function saveFiles(
