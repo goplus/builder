@@ -10876,72 +10876,6 @@ components:
                 - loopable
                 - non-loopable
 
-    AIGCImageEditPoint:
-      description: Localized image edit anchored to a point on a 0–999 scale with (0, 0) at top-left.
-      type: object
-      required:
-        - x
-        - y
-        - instruction
-      properties:
-        x:
-          description: Horizontal coordinate on a 0–999 scale.
-          type: integer
-          minimum: 0
-          maximum: 999
-          examples:
-            - 500
-        y:
-          description: Vertical coordinate on a 0–999 scale.
-          type: integer
-          minimum: 0
-          maximum: 999
-          examples:
-            - 250
-        instruction:
-          description: Localized edit instruction for the target point.
-          type: string
-          minLength: 1
-          maxLength: 500
-          pattern: "\\S"
-          examples:
-            - Change the hat to blue
-
-    AIGCImageEditParams:
-      description: Provide a nonblank instruction, at least one localized edit, or both.
-      type: object
-      required:
-        - imageUrl
-      anyOf:
-        - required: [instruction]
-          properties:
-            instruction:
-              pattern: "\\S"
-        - required: [points]
-          properties:
-            points:
-              minItems: 1
-      properties:
-        imageUrl:
-          description: Universal URL of the source image to edit, such as kodo://bucket/key.
-          type: string
-          format: uri
-          minLength: 1
-          examples:
-            - kodo://bucket/costume.png
-        instruction:
-          description: Overall edit instruction applied to the image.
-          type: string
-          maxLength: 2000
-          examples:
-            - Give the character a red cape
-        points:
-          description: Localized point-anchored edit instructions.
-          type: array
-          maxItems: 20
-          items:
-            $ref: "#/components/schemas/AIGCImageEditPoint"
-
     AIGCBackdropSettings:
       description: Settings for generating a backdrop asset.
       allOf:
@@ -11086,6 +11020,79 @@ components:
             - calm
           examples:
             - happy
+
+    AIGCImageEditPoint:
+      description: Localized image edit anchored to a point on a 0–999 scale with (0, 0) at top-left.
+      type: object
+      required:
+        - x
+        - y
+        - instruction
+      properties:
+        x:
+          description: Horizontal coordinate on a 0–999 scale.
+          type: integer
+          minimum: 0
+          maximum: 999
+          examples:
+            - 500
+        y:
+          description: Vertical coordinate on a 0–999 scale.
+          type: integer
+          minimum: 0
+          maximum: 999
+          examples:
+            - 250
+        instruction:
+          description: Localized edit instruction for the target point.
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: "\\S"
+          examples:
+            - Change the hat to blue
+
+    AIGCImageEditParams:
+      description: |
+        Parameters for editing a costume or backdrop image.
+
+        Provide a non-blank instruction, at least one localized edit, or both.
+      type: object
+      required:
+        - imageUrl
+      anyOf:
+        - title: Overall edit
+          required:
+            - instruction
+          properties:
+            instruction:
+              pattern: "\\S"
+        - title: Localized edits
+          required:
+            - points
+          properties:
+            points:
+              minItems: 1
+      properties:
+        imageUrl:
+          description: Universal URL of the source image to edit, such as kodo://bucket/key.
+          type: string
+          format: uri
+          minLength: 1
+          examples:
+            - kodo://bucket/costume.png
+        instruction:
+          description: Overall edit instruction applied to the image.
+          type: string
+          maxLength: 2000
+          examples:
+            - Give the character a red cape
+        points:
+          description: Localized point-anchored edit instructions.
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/AIGCImageEditPoint"
 
     Feedback:
       description: Problem report submitted by a user.
