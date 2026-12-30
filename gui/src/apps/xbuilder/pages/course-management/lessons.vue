@@ -68,6 +68,7 @@ import { deleteProject, type ProjectData } from '@/apis/project'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICheckbox, UIIcon, UIError, UILoading, useConfirmDialog, useMessage } from '@/components/ui'
 import LessonItem from '@/components/course/management/LessonItem.vue'
+import { usePageModals } from '@/components/course/management/page-modals'
 import { courseKindNames } from '@/components/course/management/kind'
 import { getCourseManagementRoute, getLessonEditorRoute } from '../../router'
 
@@ -85,8 +86,13 @@ const unassigned = computed(() => data.value?.filter((row) => row.course == null
 const shown = computed(() => (onlyUnassigned.value ? unassigned.value : data.value))
 
 const confirm = useConfirmDialog()
+const { keepPageFor } = usePageModals()
 const message = useMessage()
 const pageSignal = getCleanupSignal(onUnmounted)
+
+function deleteLessonLabel(name: string) {
+  return t({ en: `Delete lesson "${name}"`, zh: `删除“${name}”` })
+}
 
 function isActiveOwner(owner: string) {
   return !pageSignal.aborted && currentOwner.value === owner
@@ -96,6 +102,7 @@ async function deleteUnassignedLessons(owner: string, lessons: ProjectData[]) {
   const latest = await listLessons(owner, pageSignal)
   const byId = new Map(latest.map((row) => [row.project.id, row]))
   let deleted = 0
+  let failed = 0
   await forEachConcurrently(lessons, 8, async (lesson) => {
     if (!isActiveOwner(owner)) throw new Cancelled()
     // DELETE uses the project name. Only delete the unchanged project the user confirmed.
@@ -113,10 +120,11 @@ async function deleteUnassignedLessons(owner: string, lessons: ProjectData[]) {
       await deleteProject(owner, lesson.name)
       deleted++
     } catch (error) {
+      failed++
       capture(error, 'Failed to delete an unassigned lesson')
     }
   })
-  return deleted
+  return { deleted, failed }
 }
 
 const { fn: remove, isLoading: deleting } = useMessageHandle(
@@ -126,42 +134,53 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
     if (count === 0) return
     const { owner, displayName, name } = targets[0]
     const label = displayName && displayName !== name ? `${displayName} (${name})` : name
-    await confirm({
-      type: 'warning',
-      title: t(
-        count === 1
-          ? { en: 'Delete lesson?', zh: '删除这节课？' }
-          : { en: 'Delete all unassigned lessons?', zh: '删除所有未关联课程的课？' }
-      ),
-      content: t(
-        count === 1
-          ? {
-              en: `"${label}" will be deleted. This cannot be undone.`,
-              zh: `将删除“${label}”。此操作不可撤销。`
-            }
-          : {
-              en: `All ${count} unassigned lessons will be deleted. This cannot be undone.`,
-              zh: `将删除全部 ${count} 节未关联课程的课。此操作不可撤销。`
-            }
-      ),
-      confirmText: t({ en: 'Delete', zh: '删除' })
-    })
+    await keepPageFor(
+      confirm({
+        type: 'warning',
+        title: t(
+          count === 1
+            ? { en: 'Delete lesson?', zh: '删除这节课？' }
+            : { en: 'Delete all unassigned lessons?', zh: '删除所有未关联课程的课？' }
+        ),
+        content: t(
+          count === 1
+            ? {
+                en: `"${label}" will be deleted. This cannot be undone.`,
+                zh: `将删除“${label}”。此操作不可撤销。`
+              }
+            : {
+                en: `All ${count} unassigned lessons will be deleted. This cannot be undone.`,
+                zh: `将删除全部 ${count} 节未关联课程的课。此操作不可撤销。`
+              }
+        ),
+        confirmText: t({ en: 'Delete', zh: '删除' })
+      })
+    )
     if (!isActiveOwner(owner)) return
     try {
-      const deleted = await message.withLoading(
+      const { deleted, failed } = await message.withLoading(
         deleteUnassignedLessons(owner, targets),
         t({ en: 'Deleting lessons', zh: '正在删除' })
       )
       if (!isActiveOwner(owner)) return
-      if (deleted === count)
+      if (deleted === count) {
         message.success(t({ en: `Deleted ${count} lesson${count === 1 ? '' : 's'}.`, zh: `已删除 ${count} 节课。` }))
-      else
+      } else if (failed === count) {
+        message.error(
+          t({ en: `Failed to delete ${failed} lesson${failed === 1 ? '' : 's'}.`, zh: `${failed} 节课删除失败。` })
+        )
+      } else {
+        const skipped = count - deleted - failed
         message.warning(
           t({
-            en: `Deleted ${deleted} of ${count}. Check the refreshed list before trying again.`,
-            zh: `共 ${count} 节课，已删除 ${deleted} 节。请核对刷新后的列表再试。`
+            en: `Deleted ${deleted} of ${count}. ${skipped} skipped, ${failed} failed.`,
+            zh: `共 ${count} 节课，已删除 ${deleted} 节，跳过 ${skipped} 节，删除失败 ${failed} 节。`
           })
         )
+      }
+    } catch (error) {
+      if (!isActiveOwner(owner)) throw new Cancelled()
+      throw error
     } finally {
       if (isActiveOwner(owner)) refetch()
     }
@@ -189,19 +208,19 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
       <div class="flex min-h-8 flex-wrap items-center justify-between gap-3">
         <UICheckbox
           v-model:checked="onlyUnassigned"
-          v-radar="{ name: 'unassigned-lessons-filter', desc: 'Show only lessons outside courses' }"
+          v-radar="{ name: 'unassigned-lessons-filter', desc: 'Show only unassigned lessons' }"
           :disabled="deleting"
         >
           {{
             $t({
-              en: `Not in a course (${unassigned.length} of ${data.length})`,
+              en: `Show only unassigned lessons (${unassigned.length} of ${data.length})`,
               zh: `只看未关联课程的课（${unassigned.length} / ${data.length}）`
             })
           }}
         </UICheckbox>
         <UIButton
           v-if="onlyUnassigned && unassigned.length > 0"
-          v-radar="{ name: 'delete-unassigned-lessons', desc: 'Delete all lessons outside courses' }"
+          v-radar="{ name: 'delete-unassigned-lessons', desc: 'Delete all unassigned lessons' }"
           type="red"
           :disabled="deleting"
           @click="remove()"
@@ -222,7 +241,12 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
         <LessonItem v-for="{ project, course } in shown" :key="project.id" :lesson="project">
           <template #footer>
             <RouterLink
-              v-radar="{ name: 'lesson-link', attrs: { name: project.name }, desc: 'Open the lesson editor' }"
+              v-radar="{
+                name: 'lesson-link',
+                attrs: { name: project.name },
+                label: project.displayName || project.name,
+                desc: 'Open the lesson editor'
+              }"
               class="flex flex-none flex-col gap-1 bg-grey-100 px-4 pb-3 text-sm text-grey-800 no-underline after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-primary-main"
               :to="getLessonEditorRoute({ owner: project.owner, name: project.name, courseID: course?.id })"
               :title="[project.displayName, project.name, course?.title].filter(Boolean).join(' · ')"
@@ -242,12 +266,17 @@ const { fn: remove, isLoading: deleting } = useMessageHandle(
                 />
                 <span class="truncate">{{ course.title }}</span>
               </span>
-              <span v-else class="text-yellow-700">{{ $t({ en: 'Not in a course', zh: '未关联课程' }) }}</span>
+              <span v-else class="text-yellow-700">{{ $t({ en: 'Unassigned', zh: '未关联课程' }) }}</span>
             </RouterLink>
           </template>
           <UIButton
             v-if="course == null"
-            v-radar="{ name: 'delete-lesson', attrs: { name: project.name }, desc: 'Delete this lesson' }"
+            v-radar="{
+              name: 'delete-lesson',
+              attrs: { name: project.name },
+              label: deleteLessonLabel(project.displayName || project.name),
+              desc: 'Delete this lesson'
+            }"
             type="white"
             size="small"
             :disabled="deleting"
