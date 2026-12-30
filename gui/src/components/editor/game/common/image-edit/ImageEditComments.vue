@@ -1,9 +1,3 @@
-<script lang="ts">
-const vAutofocus = {
-  mounted: (el: HTMLInputElement | HTMLTextAreaElement) => requestAnimationFrame(() => el.focus())
-}
-</script>
-
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { nanoid } from 'nanoid'
@@ -14,6 +8,7 @@ import { getStringLengthInCodePoints } from '@/utils/utils'
 import type { File } from '@/models/common/file'
 import { maxImageEditPointLength, maxImageEditPoints, type ImageEditComment } from '@/models/game/gen/image-edit'
 import { UIButton, UIDropdown, UIIcon } from '@/components/ui'
+import ImageEditCommentInput from './ImageEditCommentInput.vue'
 
 const props = defineProps<{
   image: File | null
@@ -198,23 +193,7 @@ function markerPosition(comment: ImageEditComment) {
           @keydown.ctrl.enter.prevent="save"
           @keydown.meta.enter.prevent="save"
         >
-          <input
-            v-if="isNew"
-            v-model="draft.content"
-            v-radar="{ name: 'local-edit-instruction', desc: 'Describe the change at the selected point' }"
-            v-autofocus
-            class="h-8 min-w-0 flex-1 border-none bg-transparent px-2.5 font-main text-sm text-text outline-none placeholder:text-hint-2"
-            :placeholder="$t({ en: 'Describe the change here', zh: '描述这里的修改' })"
-            @keydown.enter="($event as KeyboardEvent).isComposing && $event.preventDefault()"
-          />
-          <textarea
-            v-else
-            v-model="draft.content"
-            v-radar="{ name: 'local-edit-instruction', desc: 'Describe the change at the selected point' }"
-            v-autofocus
-            class="block h-16 w-full resize-none border-none bg-transparent p-0 font-main text-sm text-text outline-none placeholder:text-hint-2"
-            :placeholder="$t({ en: 'Describe the change here', zh: '描述这里的修改' })"
-          ></textarea>
+          <ImageEditCommentInput v-model:value="draft.content" :is-new="isNew" />
           <span v-if="draftLength > maxImageEditPointLength" role="alert" class="text-sm text-danger-main tabular-nums">
             {{ draftLength }}/{{ maxImageEditPointLength }}
           </span>

@@ -167,7 +167,7 @@ const handleDiscard = useMessageHandle(async () => {
 </script>
 
 <template>
-  <EditorItemDetail :name="target.name" class="relative min-h-0 pb-4!" @rename="emit('rename')">
+  <EditorItemDetail :name="target.name" class="min-h-0 pb-4!" @rename="emit('rename')">
     <template v-if="edit != null" #header>
       <!-- The bar is taller than the name row; the negative margin keeps the preview from shifting when drafts appear. -->
       <VersionBar
@@ -187,7 +187,7 @@ const handleDiscard = useMessageHandle(async () => {
     </template>
 
     <div
-      class="relative mx-auto mb-[152px] flex min-h-0 w-full max-w-160 flex-[1_1_0] items-center justify-center overflow-hidden rounded-sm"
+      class="relative mx-auto flex min-h-0 w-full max-w-160 flex-[1_1_0] items-center justify-center overflow-hidden rounded-sm"
     >
       <UIError v-if="source.status === 'failed'" :retry="source.retry">
         {{ $t(source.error.userMessage) }}
@@ -232,13 +232,15 @@ const handleDiscard = useMessageHandle(async () => {
       </template>
     </div>
 
-    <div class="pointer-events-none absolute inset-x-5 bottom-4 z-30 flex justify-center">
+    <div class="-mt-2 flex min-h-[140px] flex-none flex-col items-center justify-end gap-1">
+      <p v-if="canGoNext" role="status" class="text-center text-sm text-text">
+        {{ $t({ en: 'Generating changes will replace later versions.', zh: '生成修改将替换后续版本。' }) }}
+      </p>
       <ImageEditInput
         v-model:instruction="instruction"
         v-model:comments="comments"
         v-model:commenting="commenting"
         v-model:expanded="expanded"
-        class="pointer-events-auto"
         :resource-type="kind"
         :busy="busy || displayImage == null"
         :generating="generating"

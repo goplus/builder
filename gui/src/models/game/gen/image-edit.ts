@@ -34,11 +34,25 @@ export function exportImageEdits(targets: readonly Editable[]): RawImageEditConf
   return targets.flatMap(({ id, edit }) => (edit == null ? [] : [{ targetId: id, ...edit.export((v) => v) }]))
 }
 
+function isValidVersion(version: ImageEditVersion) {
+  return (
+    typeof version?.taskId === 'string' &&
+    version.taskId !== '' &&
+    typeof version.instruction === 'string' &&
+    Array.isArray(version.comments) &&
+    version.comments.every(
+      (c) => typeof c?.id === 'string' && typeof c.content === 'string' && Number.isFinite(c.x) && Number.isFinite(c.y)
+    )
+  )
+}
+
 export function loadImageEdits(targets: readonly Editable[], configs?: RawImageEditConfig[]) {
   if (!Array.isArray(configs)) return
   for (const config of configs) {
-    if (!Array.isArray(config?.items) || config.items.length === 0) continue
-    targets.find((t) => t.id === config.targetId)?.setEdit(GenVersions.load(config, (v: ImageEditVersion) => v))
+    if (!Array.isArray(config?.items)) continue
+    const items = config.items.filter(isValidVersion)
+    if (items.length === 0) continue
+    targets.find((t) => t.id === config.targetId)?.setEdit(GenVersions.load({ ...config, items }, (v) => v))
   }
 }
 

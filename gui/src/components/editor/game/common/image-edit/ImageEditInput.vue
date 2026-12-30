@@ -31,7 +31,7 @@ const emit = defineEmits<{
 
 const panelId = useId()
 const shellRef = ref<HTMLElement | null>(null)
-const panelRef = ref<HTMLElement | null>(null)
+const inputRef = ref<InstanceType<typeof SettingsInput> | null>(null)
 const submitRef = ref<HTMLElement | null>(null)
 const submitSize = useContentSize(submitRef)
 const commentButtonRef = ref<InstanceType<typeof UIButton> | null>(null)
@@ -94,7 +94,7 @@ async function handleOpen() {
   emit('update:expanded', true)
   // Wait for the expanded panel to lose `inert` before focusing its textarea.
   await nextTick()
-  panelRef.value?.querySelector<HTMLElement>('textarea, input')?.focus({ preventScroll: true })
+  inputRef.value?.focus()
 }
 
 function toggleCommenting() {
@@ -122,10 +122,8 @@ async function handleRemoveComment(id: string) {
   }
 }
 
-function handleFocusIn(event: FocusEvent) {
-  if (event.target instanceof HTMLTextAreaElement && props.comments.length === 0) {
-    emit('update:commenting', false)
-  }
+function handleFocus() {
+  if (props.comments.length === 0) emit('update:commenting', false)
 }
 </script>
 
@@ -161,14 +159,14 @@ function handleFocusIn(event: FocusEvent) {
     </div>
     <div
       :id="panelId"
-      ref="panelRef"
       class="image-edit-panel w-full"
       :style="{ visibility: expanded ? 'visible' : 'hidden' }"
       :inert="!expanded"
       :aria-hidden="!expanded ? true : undefined"
     >
       <SettingsInput
-        v-radar="{
+        ref="inputRef"
+        :textarea-radar="{
           name: resourceType === 'backdrop' ? 'backdrop-edit-instructions' : 'costume-edit-instructions',
           desc: 'Describe changes to the selected image'
         }"
@@ -176,7 +174,7 @@ function handleFocusIn(event: FocusEvent) {
         :placeholder="$t(placeholder)"
         :disabled="busy"
         @update:value="emit('update:instruction', $event)"
-        @focusin="handleFocusIn"
+        @focus="handleFocus"
       >
         <template #extra>
           <UIDropdown v-model:visible="commentsVisible" trigger="manual" placement="top-start" :disabled="busy">

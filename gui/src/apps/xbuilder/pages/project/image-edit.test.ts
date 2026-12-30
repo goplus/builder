@@ -48,16 +48,18 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await submit('Add a red cape')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
     const instructions = () =>
-      wrapper.get<HTMLTextAreaElement>('[aria-label="Costume edit instructions"] textarea').element.value
+      wrapper.get<HTMLTextAreaElement>('[aria-label="Costume edit instructions"]').element.value
     await vi.waitFor(() => expect(instructions()).toBe(''))
     expect(costume.img).toBe(originalImg)
 
     const firstImage = state.genState.getEditMedia(costume)!
     await submit('Add golden crown')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 2'))
+    expect(wrapper.text()).not.toContain('Generating changes will replace later versions.')
 
     await wrapper.get('[aria-label="Previous version"]').trigger('click')
     expect(wrapper.text()).toContain('Version 1')
+    expect(wrapper.text()).toContain('Generating changes will replace later versions.')
     expect(instructions()).toBe('')
     expect((wrapper.get('[aria-label="Previous version"]').element as HTMLButtonElement).disabled).toBe(true)
 
@@ -95,7 +97,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Ai edit entry"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
     const submit = async (instruction: string) => {
-      await wrapper.get('[aria-label="Backdrop edit instructions"] textarea').setValue(instruction)
+      await wrapper.get('[aria-label="Backdrop edit instructions"]').setValue(instruction)
       await wrapper.get('[aria-label="Edit backdrop submit"]').trigger('click')
     }
     return { wrapper, state, backdrop, submit }
@@ -135,7 +137,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Ai edit entry"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Ai edit entry"]').trigger('click')
     const submit = async (instruction: string) => {
-      await wrapper.get('[aria-label="Costume edit instructions"] textarea').setValue(instruction)
+      await wrapper.get('[aria-label="Costume edit instructions"]').setValue(instruction)
       await wrapper.get('[aria-label="Edit costume submit"]').trigger('click')
     }
     const renameCostume = () =>
@@ -175,6 +177,22 @@ describe('in-place AI editing for costumes and backdrops', () => {
     resumeCreation()
 
     await vi.waitFor(() => expect(wrapper.text()).toContain('Version 1'))
+  })
+
+  it('lets the user apply the restored version after undoing past a failed start', async () => {
+    const { wrapper, state, submit } = await openCostume()
+    await submit('Add a hat')
+    await waitToApply(wrapper)
+    await submit('Add wings')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Version 2'))
+    vi.mocked(api.createTask).mockRejectedValueOnce(new Error('backend unavailable'))
+    await submit('Add boots')
+    await vi.waitFor(() => expect(findButton(wrapper, 'Back')).toBeDefined())
+
+    await state.history.undo()
+    await waitToApply(wrapper)
+    expect(wrapper.text()).toContain('Version 1')
+    expect(findButton(wrapper, 'Back')).toBeUndefined()
   })
 
   it('does not drop the draft when the user undoes while it is being applied', async () => {
@@ -316,9 +334,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Generation failed'))
 
     expect(wrapper.text()).toContain('1 local edit')
-    expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Costume edit instructions"] textarea').element.value).toBe(
-      'Add wings'
-    )
+    expect(wrapper.get<HTMLTextAreaElement>('[aria-label="Costume edit instructions"]').element.value).toBe('Add wings')
     await wrapper.get('[aria-label="Local edit tool"]').trigger('click')
 
     const overlay = wrapper.findComponent(ImageEditComments)
@@ -532,7 +548,8 @@ describe('in-place AI editing for costumes and backdrops', () => {
 
   it('counts trimmed edit instructions in code points before submission', async () => {
     const { wrapper } = await openCostume()
-    const input = wrapper.get('[aria-label="Costume edit instructions"] textarea')
+    const input = wrapper.get('[aria-label="Costume edit instructions"]')
+    expect(document.activeElement).toBe(input.element)
     const submit = wrapper.get('[aria-label="Edit costume submit"]')
     const limit = '🎨'.repeat(2000)
     await input.setValue(limit + 'a')
@@ -572,6 +589,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     vi.spyOn(canvas.element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100))
     await canvas.trigger('click')
     const input = new DOMWrapper(document.querySelector<HTMLInputElement>('[aria-label="Local edit instruction"]')!)
+    await vi.waitFor(() => expect(document.activeElement).toBe(input.element))
     const confirm = document.querySelector<HTMLButtonElement>('[aria-label="Confirm local edit"]')!
     const limit = '🎨'.repeat(500)
     await input.setValue(limit + 'a')
@@ -587,6 +605,7 @@ describe('in-place AI editing for costumes and backdrops', () => {
     const edit = new DOMWrapper(
       document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Local edit instruction"]')!
     )
+    await vi.waitFor(() => expect(document.activeElement).toBe(edit.element))
     await edit.setValue('Green')
     document.querySelector<HTMLButtonElement>('[aria-label="Save local edit"]')!.click()
     await flushPromises()

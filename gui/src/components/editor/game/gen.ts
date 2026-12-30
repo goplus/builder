@@ -170,10 +170,6 @@ class GenTaskStore<T extends TaskType, R> {
     }
   }
 
-  cancelRunning(taskId: string | null) {
-    if (taskId != null && this.getState(taskId).status === 'running') void this.cancel(taskId)
-  }
-
   /** Cancels a non-terminal task on the server and drops its local entry so a later undo re-probes true state. */
   async cancel(taskId: string) {
     const entry = this.entries.get(taskId)
@@ -270,6 +266,8 @@ class GenTaskStore<T extends TaskType, R> {
 }
 
 type StartEntry = {
+  /** The viewed task id, or the original image when editing without a draft. */
+  source: string | File | null
   phase: Phase<unknown>
   controller: AbortController | null
   pendingTaskId: string | null
@@ -286,14 +284,6 @@ type ActiveProjectGens = {
   animationTaskIds: Set<string>
   costumeEditTaskIds: Set<string>
   backdropEditTaskIds: Set<string>
-}
-
-function collectEdits(targets: readonly (Costume | Backdrop)[], activeGenIds: Set<string>, taskIds: Set<string>) {
-  for (const target of targets) {
-    activeGenIds.add(editStartKey(target.id))
-    // A retry can depend on any earlier draft.
-    for (const version of target.edit?.items ?? []) taskIds.add(version.taskId)
-  }
 }
 
 const generateCostumeActionName = { en: 'generate costume image', zh: '生成造型图片' }
@@ -438,17 +428,29 @@ export class GenState extends Disposable {
       activeGenIds.add(gen.id)
       if (gen.currentTaskId != null) animationTaskIds.add(gen.currentTaskId)
     }
+    const recordEdits = (targets: readonly (Costume | Backdrop)[], taskIds: Set<string>) => {
+      for (const target of targets) {
+        const key = editStartKey(target.id)
+        const start = this.startingMap.get(key)
+        // Undo can restore another draft or original image with the same target id.
+        if (start?.phase.state.status !== 'failed' || start.source === (editTaskId(target) ?? target.img)) {
+          activeGenIds.add(key)
+        }
+        // A retry can depend on any earlier draft.
+        for (const version of target.edit?.items ?? []) taskIds.add(version.taskId)
+      }
+    }
 
     for (const sprite of this.project.sprites) {
       for (const gen of sprite.costumeGens) recordCostume(gen)
       for (const gen of sprite.animationGens) recordAnimation(gen)
-      collectEdits(sprite.costumes, activeGenIds, costumeEditTaskIds)
+      recordEdits(sprite.costumes, costumeEditTaskIds)
     }
     for (const spriteGen of this.project.spriteGens) {
       for (const gen of spriteGen.costumes) recordCostume(gen)
       for (const gen of spriteGen.animations) recordAnimation(gen)
     }
-    collectEdits(this.project.stage.backdrops, activeGenIds, backdropEditTaskIds)
+    recordEdits(this.project.stage.backdrops, backdropEditTaskIds)
 
     return { activeGenIds, costumeTaskIds, animationTaskIds, costumeEditTaskIds, backdropEditTaskIds }
   }
@@ -600,17 +602,17 @@ export class GenState extends Disposable {
     T extends TaskType.GenerateCostume | TaskType.GenerateAnimationVideo | TaskType.EditCostume | TaskType.EditBackdrop
   >(
     key: string,
-    currentTaskId: string | null,
+    source: StartEntry['source'],
     store: GenTaskStore<T, File>,
     create: (signal: AbortSignal) => Promise<TaskData<T>>,
     commit: (taskId: string, signal: AbortSignal) => void | Promise<void>
   ): Promise<{ completion: Promise<File> }> {
     this.replaceStart(key)
-    store.cancelRunning(currentTaskId)
+    if (typeof source === 'string' && store.getState(source).status === 'running') void store.cancel(source)
 
     const controller = new AbortController()
     const phase = new Phase<{ completion: Promise<File> }>(store.actionName)
-    const entry: StartEntry = { phase, controller, pendingTaskId: null }
+    const entry: StartEntry = { source, phase, controller, pendingTaskId: null }
     this.startingMap.set(key, entry)
     const signal = mergeSignals(this.getSignal(), controller.signal)
 
@@ -963,7 +965,7 @@ export class GenState extends Disposable {
     }
     const { completion } = await this.runStartTask(
       editStartKey(target.id),
-      baseTaskId,
+      baseTaskId ?? target.img,
       store,
       async (signal) => {
         const prepared = await prepareReferenceImageForAigc(baseImg, signal)

@@ -42,6 +42,27 @@ describe('image edit drafts', () => {
     }
   )
 
+  it('skips damaged drafts and keeps valid versions when loading a stage', async () => {
+    const stage = new Stage('')
+    const forest = new Backdrop('forest', makeImg('forest.svg'))
+    const sky = new Backdrop('sky', makeImg('sky.svg'))
+    stage.addBackdrop(forest)
+    stage.addBackdrop(sky)
+    const [config, files] = stage.export()
+    files[backdropEditsConfigPath] = fromConfig('index.json', {
+      edits: [
+        { targetId: forest.id, items: [null] },
+        {
+          targetId: sky.id,
+          items: [...makeEdit('task-1').items, { taskId: 'task-2', instruction: '', comments: [null] }]
+        }
+      ]
+    })
+    const loaded = await Stage.load(config, files)
+    expect(loaded.backdrops[0].edit).toBeNull()
+    expect(loaded.backdrops[1].edit?.current?.taskId).toBe('task-1')
+  })
+
   it('persist with a backdrop only as unfinished generation state', async () => {
     const stage = new Stage('')
     const backdrop = new Backdrop('forest', makeImg('forest.svg'))
