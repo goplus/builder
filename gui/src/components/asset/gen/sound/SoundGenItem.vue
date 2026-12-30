@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { SoundGen } from '@/models/game/gen/sound-gen'
 import { UIBlockItemTitle } from '@/components/ui'
@@ -12,13 +13,10 @@ import { DEFAULT_SOUND_TITLES } from './options'
 
 const props = defineProps<{
   gen: SoundGen
-  /** Whether the generation can be removed from its menu */
-  operable?: boolean
 }>()
 
 const emit = defineEmits<{
   click: []
-  remove: []
 }>()
 
 const { t } = useI18n()
@@ -26,6 +24,17 @@ const editorState = useGameEditorState()
 const activeGen = computed(() => props.gen[props.gen.mode])
 const generateState = computed(() => editorState.genState.getGenerateState(activeGen.value))
 const title = computed(() => activeGen.value.getTitle(t(DEFAULT_SOUND_TITLES[props.gen.mode])))
+
+const handleRemove = useMessageHandle(
+  async () => {
+    const action = { name: { en: 'Remove sound generation', zh: '删除声音生成任务' } }
+    await editorState.history.doAction(action, () => {
+      void editorState.genState.cancelSoundGen(props.gen)
+      editorState.project.removeSoundGen(props.gen.id)
+    })
+  },
+  { en: 'Failed to remove sound generation', zh: '删除声音生成任务失败' }
+).fn
 </script>
 
 <template>
@@ -41,11 +50,11 @@ const title = computed(() => activeGen.value.getTitle(t(DEFAULT_SOUND_TITLES[pro
     @click="emit('click')"
   >
     <UIBlockItemTitle :title="title">{{ title }}</UIBlockItemTitle>
-    <template v-if="operable" #operations>
+    <template #operations>
       <CornerMenu>
         <RemoveMenuItem
           v-radar="{ name: 'remove', desc: 'Click to remove the sound generation' }"
-          @click="emit('remove')"
+          @click="handleRemove"
         />
       </CornerMenu>
     </template>

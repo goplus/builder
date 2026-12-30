@@ -36,9 +36,7 @@
         :key="gen.id"
         :ref="(el) => setGenItemRef(el, gen)"
         :gen="gen"
-        operable
         @click="handleGenClick(gen)"
-        @remove="handleRemoveGen(gen)"
       />
     </template>
     <template #add-options>
@@ -81,17 +79,6 @@ const handleGenClick = useMessageHandle(
     props.state.select(sound.id)
   },
   { en: 'Failed to add generated sound', zh: '添加生成的声音失败' }
-).fn
-
-const handleRemoveGen = useMessageHandle(
-  async (gen: SoundGen) => {
-    const action = { name: { en: 'Remove sound generation', zh: '删除声音生成任务' } }
-    await editorState.history.doAction(action, () => {
-      void editorState.genState.cancelSoundGen(gen)
-      editorState.project.removeSoundGen(gen.id)
-    })
-  },
-  { en: 'Failed to remove sound generation', zh: '删除声音生成任务失败' }
 ).fn
 
 const handleSorted = useMessageHandle(
