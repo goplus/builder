@@ -272,20 +272,17 @@ describe('PlaygroundLessonProjectEditorPage Copilot restoration', () => {
 })
 
 describe('PlaygroundLessonProjectEditorPage preview', () => {
-  it('waits for video dimensions before copying the working lesson into preview', async () => {
+  it('opens the lesson preview while video dimensions are pending', async () => {
     const author = await makeProject('lesson')
     author.addVideo(new Video('intro', fromText('intro.mp4', 'video')))
     const dimensions = deferred<{ width: number; height: number }>()
     const read = vi.spyOn(video, 'readVideoDimensions').mockReturnValue(dimensions.promise)
     onTestFinished(() => read.mockRestore())
 
-    const { wrapper, playground } = await mountPreview(author)
+    const { playground } = await mountPreview(author)
     expect(read).toHaveBeenCalledOnce()
-    expect(wrapper.findComponent(LessonPlayground).exists()).toBe(false)
+    await vi.waitFor(() => expect(playground().props('projectQueryRet').data.value?.videos[0].aspectRatio).toBeNull())
     dimensions.resolve({ width: 640, height: 360 })
-    await vi.waitFor(() =>
-      expect(playground().props('projectQueryRet').data.value?.videos[0].aspectRatio).toBe(640 / 360)
-    )
   })
 
   it('runs an isolated copy of the current program and embedded game and discards practice edits on retry', async () => {

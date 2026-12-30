@@ -267,20 +267,24 @@ export class CloudRecordWithLocalBackup extends CloudRecord {
   private readonly localBackup = new LocalBackup()
 
   /** Latest draft submitted for backup. Only a commit of this same snapshot can clear it. */
-  private pendingWrite: ProjectSerialized | null = null
+  private pendingWrite: { project: ProjectSerialized; backupFailed: boolean } | null = null
 
   override async write(project: ProjectSerialized, signal?: AbortSignal) {
     signal?.throwIfAborted()
-    this.pendingWrite = project
-    void this.localBackup
-      .save({ project, record: this.backupRecord() }, signal)
-      .catch((error) => capture(error, 'Failed to save local backup'))
+    if (this.pendingWrite?.project !== project || this.pendingWrite.backupFailed) {
+      const pending = { project, backupFailed: false }
+      this.pendingWrite = pending
+      void this.localBackup.save({ project, record: this.backupRecord() }, signal).catch((error) => {
+        pending.backupFailed = true
+        capture(error, 'Failed to save local backup')
+      })
+    }
     await super.write(project, signal)
   }
 
   protected override commit(data: Partial<ProjectRecordData> & { revision: number }, written?: ProjectSerialized) {
     super.commit(data)
-    if (written && written === this.pendingWrite) {
+    if (written && written === this.pendingWrite?.project) {
       this.pendingWrite = null
       void this.localBackup.clear().catch((error) => capture(error, 'Failed to clear local backup'))
     } else {

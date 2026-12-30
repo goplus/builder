@@ -27,7 +27,7 @@ export function useCreateProject() {
 export function useSaveProjectAs() {
   const modal = useModal(ProjectCreateModal)
 
-  return function saveProjectAs(project: ProjectSerialized, projectNameTip?: string) {
+  return function saveProjectAs(project: ProjectSerialized & { name?: string }, projectNameTip?: string) {
     return modal({ sourceProject: project, projectNameTip })
   }
 }

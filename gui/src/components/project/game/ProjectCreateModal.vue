@@ -69,7 +69,7 @@ const props = defineProps<{
   /** Existing cloud project reference used by the server-side remix flow. */
   remixSource?: string
   /** Serialized local project copied into a new private project owned by the current user. */
-  sourceProject?: ProjectSerialized
+  sourceProject?: ProjectSerialized & { name?: string }
   /** Caller-provided hint shown below the project name field. */
   projectNameTip?: string
   visible: boolean
@@ -91,7 +91,7 @@ const title = computed(() => {
 })
 
 function getInitialProjectName() {
-  if (props.sourceProject != null) return props.sourceProject.metadata.displayName
+  if (props.sourceProject != null) return props.sourceProject.name ?? ''
   if (props.remixSource != null) return parseRemixSource(props.remixSource).project
   return ''
 }

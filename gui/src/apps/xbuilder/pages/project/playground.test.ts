@@ -89,6 +89,25 @@ describe('lesson Playground', () => {
     await checkSession(4, 'B')
   })
 
+  it('leaves the Save As name empty for an embedded game without a cloud record', async () => {
+    await signIn()
+    await mockPlaygroundLesson()
+    vi.mocked(getProject).mockResolvedValue(makeLesson())
+    vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
+    const { wrapper } = await mountPages(projectPath + '/playground?course=space')
+    await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true), {
+      timeout: 4000
+    })
+    wrapper.getComponent(GameEditorStateProvider).props('state').project.setDisplayName('Exercise')
+    await wrapper.get('[aria-label="Project menu"]').trigger('click')
+    const saveItem = () => wrapper.findAll('.ui-menu-item').find((item) => item.text() === 'Save as my project...')
+    await vi.waitFor(() => expect(saveItem()).toBeDefined())
+    await saveItem()!.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[aria-label="Create project modal"]').get('input').element.value).toBe('')
+    )
+  })
+
   it('starts a renamed Playground lesson from its old link', async () => {
     await signIn()
     await mockPlaygroundLesson()

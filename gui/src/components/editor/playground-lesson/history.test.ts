@@ -32,7 +32,7 @@ function makeFiles(): Files {
 }
 
 describe('Playground lesson history', () => {
-  it('exports only the embedded game after a shared edit and all automatic updates, then undoes the edit', async () => {
+  it('exports only the embedded game after a shared edit without waiting for lesson video dimensions, then undoes the edit', async () => {
     const lesson = new PlaygroundLessonProject()
     await lesson.load({ metadata: lesson.export().metadata, files: makeFiles() })
     const game = lesson.project
@@ -75,18 +75,14 @@ describe('Playground lesson history', () => {
         })
     )
     const unregister = editing.registerUpdater(new VideoDimensionsUpdater(lesson, editing.mutex))
-    const done = vi.fn()
-    const exported = editor.exportProject().then((result) => {
-      done()
-      return result
-    })
+    const exported = editor.exportProject()
     resolve()
     await edit
-    await flushPromises()
-    expect(done).not.toHaveBeenCalled()
-    expect(game.thumbnail).toBe(cover)
-    finishVideo()
     const exportedGame = await exported
+    expect(game.thumbnail).toBe(cover)
+    expect(lesson.videos[0].aspectRatio).toBeNull()
+    finishVideo()
+    await flushPromises()
     expect(exportedGame).toBe(game.export())
     expect(exportedGame.files[mainLessonFilePath]).toBeUndefined()
     const snapshot = await lessonEditor.exportProject()

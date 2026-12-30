@@ -31,7 +31,7 @@ const handleSaveAs = useMessageHandle(
     await ensureSignedIn()
     const snapshot = await editor.exportProject()
     const name = await saveProjectAs(
-      snapshot,
+      { ...snapshot, name: editor.cloudRecord?.data.name },
       t({
         en: 'Your copy will open in the editor after you save it.',
         zh: '保存后，编辑器会打开你的项目副本。'

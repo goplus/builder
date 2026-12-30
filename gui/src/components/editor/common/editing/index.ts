@@ -12,16 +12,9 @@ import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
 import { useConfirmDialogWithResult } from '@/components/ui'
 import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 import { History } from '../history'
+import type { IAutoUpdater } from './auto-updater'
 
-export type AutoUpdateContext = { isInit: boolean; signal: AbortSignal }
-
-/** Editor-owned automatic work. Start or schedule a round synchronously. Only flush waits for it. */
-export interface IAutoUpdater {
-  /** Called once on initialization and after each edit. Check signal under the session lock before writing. */
-  update(ctx: AutoUpdateContext): void
-  /** Skip any debounce and await this round. Do not start a new round or flush the session recursively. */
-  flush(): Promise<void>
-}
+export type { IAutoUpdater, AutoUpdateContext } from './auto-updater'
 
 export enum SavingState {
   Pending,
@@ -161,7 +154,10 @@ export interface IEditing {
   registerUpdater(updater: IAutoUpdater): Disposer
   /** Wait for queued transactions, then flush the entire session outside the lock. */
   flushEdits(): Promise<void>
-  /** Finish edits and immediately persist the root in AutoSave mode. Call outside transactions. */
+  /**
+   * Finish edits and immediately persist the root in AutoSave mode. Call outside transactions.
+   * @throws {Cancelled} If the session is uninitialized, disposed or outside AutoSave mode.
+   */
   flushSaving(): Promise<void>
   /** Accept the current snapshot as the baseline without a write, e.g. after Save As in EffectFree mode. */
   resetDirty(): void

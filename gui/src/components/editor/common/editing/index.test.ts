@@ -15,7 +15,6 @@ import { GameProject } from '@/models/game/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import { EditingMode, SavingState, type AutoUpdateContext } from './index'
 import {
   deferred,
   makeProject,
@@ -27,6 +26,8 @@ import {
   makeEditing,
   autoSaveToCloudDelay
 } from '../test'
+import type { AutoUpdateContext } from './auto-updater'
+import { EditingMode, SavingState } from './index'
 
 let saveCloud: ReturnType<typeof mockCloudWrites>
 beforeEach(() => {
@@ -353,7 +354,7 @@ describe('CloudEditing', () => {
       .mockRejectedValueOnce(new Error('Cloud save failed'))
       .mockRejectedValueOnce(new Error('Cloud save failed again'))
       .mockResolvedValue(mockProjectRecordData())
-    const { editing } = makeEditing({ project })
+    const { editing, backupStore } = makeEditing({ project })
     editing.init()
 
     project.setFile('file1.txt', mockFile('file1.txt updated'))
@@ -370,6 +371,7 @@ describe('CloudEditing', () => {
 
     await vi.advanceTimersByTimeAsync(retryAutoSaveToCloudDelay)
     expect(saveCloud).toHaveBeenCalledTimes(3)
+    expect(backupStore.save).toHaveBeenCalledOnce()
     expect(editing.dirty).toBe(false)
     expect(editing.saving?.state).toBe(SavingState.Completed)
   })
@@ -397,7 +399,8 @@ describe('CloudEditing', () => {
   it('should retry a failed save when flushing', async () => {
     const project = makeProject()
     saveCloud.mockRejectedValueOnce(new Error('Cloud save failed')).mockResolvedValue(mockProjectRecordData())
-    const { editing } = makeEditing({ project })
+    const { editing, backupStore } = makeEditing({ project })
+    backupStore.save.mockRejectedValueOnce(new Error('Backup failed'))
     editing.init()
 
     project.setFile('file1.txt', mockFile('file1.txt updated'))
@@ -406,6 +409,7 @@ describe('CloudEditing', () => {
     expect(editing.saving?.state).toBe(SavingState.Failed)
 
     await expect(editing.flushSaving()).resolves.toBeUndefined()
+    expect(backupStore.save).toHaveBeenCalledTimes(2)
     expect(saveCloud).toHaveBeenCalledTimes(2)
     expect(editing.saving?.state).toBe(SavingState.Completed)
     expect(editing.dirty).toBe(false)

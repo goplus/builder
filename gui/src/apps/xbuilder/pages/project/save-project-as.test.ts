@@ -33,6 +33,7 @@ describe('saving edits to another user’s project', () => {
 
   it('opens the named personal copy with the edited code', async () => {
     const { router, wrapper, editor } = await editProject()
+    editor().project.setDisplayName('第一次飞行 First flight')
     vi.mocked(isProjectNameTaken).mockResolvedValue(false)
     vi.mocked(addProject).mockImplementationOnce(async (params) => {
       const copy = { ...makeProject(params.name), ...params }

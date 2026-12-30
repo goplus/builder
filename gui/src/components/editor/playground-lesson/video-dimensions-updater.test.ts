@@ -5,6 +5,7 @@ import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Video } from '@/models/playground-lesson/video'
 import Mutex from '@/utils/mutex'
 import { readVideoDimensions } from '@/utils/video'
+import { deferred } from '../common/test'
 import { VideoDimensionsUpdater } from './video-dimensions-updater'
 
 vi.mock('@/utils/video', () => ({ readVideoDimensions: vi.fn() }))
@@ -25,7 +26,7 @@ it.each(['keep', 'replace', 'dispose'])('rechecks the video after waiting for an
   if (change === 'replace') video.setFile(fromText('other.mp4', 'other'))
   if (change === 'dispose') controller.abort()
   unlock()
-  await updater.flush()
+  await flushPromises()
   if (change === 'keep') {
     expect(video.aspectRatio).toBe(4 / 3)
     expect(video.file.meta.videoSize).toEqual(size)
@@ -33,6 +34,27 @@ it.each(['keep', 'replace', 'dispose'])('rechecks the video after waiting for an
   }
   expect(video.width).toBeNull()
   controller.abort()
+  project.dispose()
+})
+
+it('reuses a running read even after the previous round stopped waiting', async () => {
+  const project = new PlaygroundLessonProject()
+  const video = new Video('intro', fromText('intro.mp4', 'video'))
+  project.addVideo(video)
+  const size = deferred<{ width: number; height: number }>()
+  const read = vi.mocked(readVideoDimensions).mockClear().mockReturnValueOnce(size.promise)
+  const updater = new VideoDimensionsUpdater(project, new Mutex())
+  const first = new AbortController()
+  updater.update({ isInit: true, signal: first.signal })
+  first.abort()
+  await flushPromises()
+  updater.update({ isInit: false, signal: project.getSignal() })
+  await updater.flush()
+  expect(video.aspectRatio).toBeNull()
+  size.resolve({ width: 640, height: 480 })
+  await flushPromises()
+  expect(read).toHaveBeenCalledOnce()
+  expect(video.aspectRatio).toBe(4 / 3)
   project.dispose()
 })
 
@@ -46,12 +68,12 @@ it('keeps failed extraction optional and retries when the editor reopens', async
   const session = new AbortController()
   const first = new VideoDimensionsUpdater(project, new Mutex())
   first.update({ isInit: true, signal: session.signal })
-  await first.flush()
+  await flushPromises()
   expect(video.aspectRatio).toBeNull()
   session.abort()
   const second = new VideoDimensionsUpdater(project, new Mutex())
   second.update({ isInit: true, signal: project.getSignal() })
-  await second.flush()
+  await flushPromises()
   expect(video.width).toBe(640)
   project.dispose()
 })

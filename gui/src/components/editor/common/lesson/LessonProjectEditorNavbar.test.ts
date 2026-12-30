@@ -230,8 +230,8 @@ describe('lesson draft persistence', () => {
       await vi.advanceTimersByTimeAsync(1600)
       expect(save).toHaveBeenCalledOnce()
       expect(await toConfig(upload.mock.calls[0][0][path]!)).not.toHaveProperty('width')
+      await editing.flushSaving()
       finish()
-      await editing.flushEdits()
       await vi.advanceTimersByTimeAsync(1600)
       expect(save).toHaveBeenCalledTimes(2)
       expect(await toConfig(upload.mock.calls[1][0][path]!)).toMatchObject({
