@@ -3,19 +3,22 @@ import { computed } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useEnsureSignedIn } from '@/utils/user'
-import type { GameProject } from '@/models/game/project'
-import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { enrichBackdropSettings } from '@/apis/aigc'
+import { getProjectSettings } from '@/models/game/gen/common'
+import type { BackdropGen, BackdropGenSettings } from '@/models/game/gen/backdrop-gen'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import EnrichableSettingsInput from '../common/EnrichableSettingsInput.vue'
 import PerspectiveInput from '../common/PerspectiveInput.vue'
 import ArtStyleInput from '../common/ArtStyleInput.vue'
 import EnrichableSubmitButton from '../common/EnrichableSubmitButton.vue'
 import ReferenceImageButton from '../common/ReferenceImageButton.vue'
 import BackdropCategoryInput from './BackdropCategoryInput.vue'
+import type { BackdropGenDraft } from './draft'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    project: GameProject
+    draft: BackdropGenDraft
     descriptionPlaceholder?: string | null
     // TODO: Clarify if disabled logic should live in this component or be delegated to parent
     disabled?: boolean
@@ -30,38 +33,58 @@ const emit = defineEmits<{
   submit: []
 }>()
 
-const submitDisabled = computed(
-  () => props.disabled || props.gen.enrichState.status === 'running' || props.gen.settings.description === ''
-)
+const { project, genState, history } = useGameEditorState()
 
-const submitting = computed(() => props.gen.imagesGenState.status === 'running')
-const enriching = computed(() => props.gen.enrichState.status === 'running')
+function updateSettings(updates: Partial<BackdropGenSettings>) {
+  Object.assign(props.draft.settings, updates)
+}
 
 const i18n = useI18n()
 
 const ensureSignedIn = useEnsureSignedIn()
 
-const handleEnrich = useMessageHandle(
+const { fn: handleEnrich, isLoading: enriching } = useMessageHandle(
   async () => {
-    const gen = props.gen
+    const { draft } = props
     await ensureSignedIn()
-    return gen.enrich(props.project, i18n.lang.value)
+    const {
+      name,
+      referenceImageUrl: _,
+      ...settings
+    } = await enrichBackdropSettings(
+      draft.settings.description,
+      { ...draft.settings, name: draft.name, referenceImageUrl: null },
+      getProjectSettings(project),
+      i18n.lang.value
+    )
+    Object.assign(draft, { name, settings, enriched: true })
   },
   {
     en: 'Failed to enrich backdrop details',
     zh: '丰富背景细节失败'
   }
-).fn
+)
+
+const generateState = computed(() => genState.getGenerateState(props.gen))
+const submitting = computed(() => generateState.value.status === 'running')
+const submitDisabled = computed(() => props.disabled || enriching.value || props.draft.settings.description === '')
 
 const handleSubmit = useMessageHandle(
   async () => {
+    const { gen, draft } = props
     await ensureSignedIn()
     emit('submit') // For asset-library-modal, listen to event `submit` and do jump (from asset-library to backdrop-gen)
+    const input = { name: draft.name, settings: { ...draft.settings }, referenceImage: draft.referenceImage }
     try {
-      await props.gen.genImages()
+      await genState.startGenerate(gen, input, (commit) =>
+        history.doAction({ name: { en: 'Generate backdrop', zh: '生成背景' } }, () => {
+          commit()
+          if (gen.parent == null) project.stage.addBackdropGen(gen)
+        })
+      )
     } catch (err) {
-      // Inline failure state is already rendered by `imagesGenState`.
-      if (err instanceof Cancelled || props.gen.imagesGenState.status === 'failed') return
+      // Inline failure state is already rendered by `generateState`.
+      if (err instanceof Cancelled || genState.getGenerateState(gen).status === 'failed') return
       throw err
     }
   },
@@ -69,7 +92,7 @@ const handleSubmit = useMessageHandle(
 ).fn
 
 const submitText = computed(() => {
-  if (props.gen.imagesGenState.status === 'initial') return { en: 'Generate', zh: '生成' }
+  if (generateState.value.status === 'initial') return { en: 'Generate', zh: '生成' }
   return { en: 'Regenerate', zh: '重新生成' }
 })
 </script>
@@ -80,23 +103,26 @@ const submitText = computed(() => {
       name: 'backdrop-generation-settings',
       desc: 'Enter a backdrop description, or enrich details to generate a backdrop'
     }"
-    :description="gen.settings.description"
+    :description="draft.settings.description"
     :enriching="enriching"
     :description-placeholder="descriptionPlaceholder"
     :disabled="disabled || submitting"
-    @update:description="gen.setSettings({ description: $event })"
+    @update:description="updateSettings({ description: $event })"
     @enrich="handleEnrich"
   >
     <template #extra>
-      <ReferenceImageButton :file="gen.referenceImage" @update:file="gen.setReferenceImage($event)" />
-      <BackdropCategoryInput :value="gen.settings.category" @update:value="gen.setSettings({ category: $event })" />
-      <ArtStyleInput :value="gen.settings.artStyle" @update:value="gen.setSettings({ artStyle: $event })" />
-      <PerspectiveInput :value="gen.settings.perspective" @update:value="gen.setSettings({ perspective: $event })" />
+      <ReferenceImageButton
+        :file="draft.referenceImage"
+        @update:file="Object.assign(draft, { referenceImage: $event })"
+      />
+      <BackdropCategoryInput :value="draft.settings.category" @update:value="updateSettings({ category: $event })" />
+      <ArtStyleInput :value="draft.settings.artStyle" @update:value="updateSettings({ artStyle: $event })" />
+      <PerspectiveInput :value="draft.settings.perspective" @update:value="updateSettings({ perspective: $event })" />
     </template>
     <template #submit>
       <EnrichableSubmitButton
         :radar="{ name: 'submit', desc: 'Click to generate backdrop images' }"
-        :enriched="gen.enrichState.status === 'finished'"
+        :enriched="draft.enriched"
         :enriching="enriching"
         :disabled="submitDisabled"
         :loading="submitting"

@@ -361,17 +361,17 @@ describe('Stage', () => {
   it('should manage backdropGens naming and export', async () => {
     const stage = new Stage()
 
-    const emptyNameGen = new BackdropGen({ settings: { name: '' } })
+    const emptyNameGen = new BackdropGen({ name: '' })
     stage.addBackdropGen(emptyNameGen)
-    expect(emptyNameGen.settings.name).not.toBe('')
+    expect(emptyNameGen.name).not.toBe('')
 
     const castleGens = [
-      new BackdropGen({ settings: { name: 'castle' } }),
-      new BackdropGen({ settings: { name: 'castle' } }),
-      new BackdropGen({ settings: { name: 'castle' } })
+      new BackdropGen({ name: 'castle' }),
+      new BackdropGen({ name: 'castle' }),
+      new BackdropGen({ name: 'castle' })
     ]
     castleGens.forEach((gen) => stage.addBackdropGen(gen))
-    expect(castleGens.map((g) => g.settings.name)).toEqual(['castle', 'castle2', 'castle3'])
+    expect(castleGens.map((g) => g.name)).toEqual(['castle', 'castle2', 'castle3'])
 
     const [, stageFiles] = stage.export()
     expect(Object.keys(stageFiles)).not.toContain('assets/backdrop-gens/castle/index.json')

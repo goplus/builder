@@ -1,16 +1,20 @@
 <script setup lang="ts">
-import { UIModalDialog, UIModalClose, useConfirmDialog } from '@/components/ui'
-import { useI18n } from '@/utils/i18n'
+import { ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
-import { Backdrop } from '@/models/game/backdrop'
-import type { GameProject } from '@/models/game/project'
-import BackdropGenComp from './BackdropGen.vue'
 import { useWatchResult } from '@/utils/utils'
-import { initBackdropGen } from '../modal'
+import { AssetType } from '@/apis/asset'
+import type { Backdrop } from '@/models/game/backdrop'
+import { BackdropGen } from '@/models/game/gen/backdrop-gen'
+import { UIModalDialog, UIModalClose } from '@/components/ui'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
+import { initGen, useLeaveGen, type GenHelpers } from '../modal'
+import BackdropGenComp from './BackdropGen.vue'
+import { useBackdropGenDraft } from './draft'
 
 const props = defineProps<{
   visible: boolean
-  project: GameProject
+  gen?: BackdropGen | null
+  helpers: GenHelpers
 }>()
 
 const emit = defineEmits<{
@@ -18,24 +22,20 @@ const emit = defineEmits<{
   cancelled: []
 }>()
 
-const i18n = useI18n()
-const confirm = useConfirmDialog()
+const { genState } = useGameEditorState()
 
 const gen = useWatchResult(
-  () => props.project,
-  (_, onCleanup) => initBackdropGen(onCleanup)
+  () => props.gen,
+  (gen, onCleanup) => gen ?? initGen(new BackdropGen(), genState, props.helpers, onCleanup)
 )
+const draft = useBackdropGenDraft(() => gen.value)
+
+const modalRef = ref<InstanceType<typeof UIModalDialog> | null>(null)
+const leaveGen = useLeaveGen(modalRef, () => props.helpers)
 
 const handleModalClose = useMessageHandle(
   async () => {
-    await confirm({
-      title: i18n.t({ zh: '退出背景生成？', en: 'Exit backdrop generation?' }),
-      content: i18n.t({
-        zh: '当前内容不会被保存，确定要退出吗？',
-        en: 'Current progress will not be saved. Are you sure to exit?'
-      }),
-      confirmText: i18n.t({ en: 'Exit', zh: '退出' })
-    })
+    await leaveGen(AssetType.Backdrop, gen.value)
     emit('cancelled')
   },
   { en: 'Failed to exit modal', zh: '退出失败' }
@@ -44,6 +44,7 @@ const handleModalClose = useMessageHandle(
 
 <template>
   <UIModalDialog
+    ref="modalRef"
     :radar="{ name: 'backdrop-generation-modal', desc: 'Modal for backdrop generation' }"
     style="width: 1076px; height: 800px"
     :visible="visible"
@@ -56,11 +57,12 @@ const handleModalClose = useMessageHandle(
     </header>
 
     <BackdropGenComp
-      v-if="gen != null"
       class="flex-[1_1_0] min-h-0"
       :gen="gen"
-      :project="project"
+      :draft="draft"
+      :collapsible="helpers.isPersisted(gen)"
       library-search-enabled
+      @collapse="handleModalClose"
       @resolved="emit('resolved', $event)"
     />
   </UIModalDialog>

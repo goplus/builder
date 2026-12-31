@@ -1,7 +1,17 @@
 import type { Lang, LocaleMessage } from '@/utils/i18n'
 import { SpeechTone, SpeechVoice } from '@/apis/common'
 import { SoundGenCategory } from '@/apis/aigc'
-import { defaultSoundDurationByCategory, soundDurationPresetsByCategory } from '@/models/game/gen/sound-gen'
+import {
+  defaultSoundDurationByCategory,
+  soundDurationPresetsByCategory,
+  type SoundGenMode
+} from '@/models/game/gen/sound-gen'
+
+/** Titles for generations whose prompt gives none. */
+export const DEFAULT_SOUND_TITLES: Record<SoundGenMode, LocaleMessage> = {
+  sound: { zh: '声音', en: 'sound' },
+  speech: { zh: '角色配音', en: 'voiceover' }
+}
 
 export type SoundSelectOption<T> = {
   value: T

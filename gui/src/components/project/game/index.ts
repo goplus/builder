@@ -84,6 +84,7 @@ export function usePublishProject() {
     if (
       project.spriteGens.length > 0 ||
       project.stage.backdropGens.length > 0 ||
+      project.soundGens.length > 0 ||
       project.sprites.some((s) => s.costumeGens.length > 0 || s.animationGens.length > 0)
     ) {
       await withConfirm({

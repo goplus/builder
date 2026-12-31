@@ -2,41 +2,52 @@
 import { computed, ref } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { AssetType } from '@/apis/asset'
-import type { GameProject } from '@/models/game/project'
 import type { Backdrop } from '@/models/game/backdrop'
 import { asset2Backdrop } from '@/models/game/common/asset'
 import type { BackdropGen } from '@/models/game/gen/backdrop-gen'
 import { UIButton } from '@/components/ui'
 import BackdropItem from '@/components/asset/library/BackdropItem.vue'
+import { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import LayoutWithPreview from '../common/LayoutWithPreview.vue'
 import ImagePreview from '../common/ImagePreview.vue'
 import GenResultSelector from '../common/GenResultSelector.vue'
+import GenMinimizeButton from '../common/GenMinimizeButton.vue'
 import AssetSuggestions from '../common/AssetSuggestions.vue'
 import { useAssetSuggestions } from '../common/use-asset-suggestions'
 import BackdropSettingInput from './BackdropSettingsInput.vue'
 import BackdropImageItem from './BackdropImageItem.vue'
+import type { BackdropGenDraft } from './draft'
 
 const props = withDefaults(
   defineProps<{
     gen: BackdropGen
-    project: GameProject
+    draft: BackdropGenDraft
     descriptionPlaceholder?: string | null
     librarySearchEnabled?: boolean
+    /** Whether the generation goes on in the project after its modal is closed. */
+    collapsible?: boolean
   }>(),
   {
     descriptionPlaceholder: null,
-    librarySearchEnabled: false
+    librarySearchEnabled: false,
+    collapsible: false
   }
 )
 
 const emit = defineEmits<{
   resolved: [Backdrop]
+  collapse: []
 }>()
 
-const canSubmit = computed(() => props.gen.image != null)
+const { genState } = useGameEditorState()
+const generateState = computed(() => genState.getGenerateState(props.gen))
+const imageIndex = computed(() => genState.getSelectedCandidateIndex(props.gen))
+const image = computed(() => (imageIndex.value == null ? null : generateState.value.result?.[imageIndex.value] ?? null))
+
 const handleSubmit = useMessageHandle(
   async () => {
-    const backdrop = await props.gen.finish()
+    if (image.value == null) throw new Error('image expected')
+    const backdrop = await props.gen.finish(image.value)
     emit('resolved', backdrop)
   },
   {
@@ -48,14 +59,14 @@ const handleSubmit = useMessageHandle(
 // The preview area remains visible once the user has selected any generated image.
 // Example: if a user selects an image and then triggers regeneration,
 // the preview area stays visible even when no image is selected during or after generation.
-const hasPreview = ref(props.gen.imageIndex != null)
+const hasPreview = ref(imageIndex.value != null)
 function handleImageSelect(index: number) {
-  props.gen.setImageIndex(index)
+  genState.setSelectedCandidateIndex(props.gen, index)
   hasPreview.value = true
 }
 
 const isLibrarySearchEnabled = computed(
-  () => props.librarySearchEnabled && props.gen.imagesGenState.status === 'initial'
+  () => props.librarySearchEnabled && props.gen.versions.current == null && generateState.value.status === 'initial'
 )
 
 const {
@@ -64,7 +75,7 @@ const {
   isLoading: isSuggestionsLoading,
   selected: selectedAsset,
   toggle: toggleSelectedAsset
-} = useAssetSuggestions(AssetType.Backdrop, () => props.gen.settings.description, isLibrarySearchEnabled)
+} = useAssetSuggestions(AssetType.Backdrop, () => props.draft.settings.description, isLibrarySearchEnabled)
 
 const handleUseAsset = useMessageHandle(
   async () => {
@@ -88,7 +99,7 @@ const handleUseAsset = useMessageHandle(
       <BackdropSettingInput
         :class="{ 'h-75': hasPreview }"
         :gen="gen"
-        :project="project"
+        :draft="draft"
         :disabled="handleSubmit.isLoading.value"
         :description-placeholder="descriptionPlaceholder"
       />
@@ -108,9 +119,10 @@ const handleUseAsset = useMessageHandle(
           </template>
         </AssetSuggestions>
         <GenResultSelector
-          :state="gen.imagesGenState"
-          :selected="gen.imageIndex"
+          :state="generateState"
+          :selected="imageIndex"
           :disabled="handleSubmit.isLoading.value"
+          :back="genState.canGoPreviousVersion(gen) ? () => genState.previousVersion(gen) : null"
           @select="handleImageSelect"
         >
           <template #loading-item>
@@ -120,10 +132,10 @@ const handleUseAsset = useMessageHandle(
             <BackdropImageItem :file="file" :active="active" @click="onClick" />
           </template>
           <template #tip>
-            <template v-if="gen.imagesGenState.status === 'running'">
+            <template v-if="generateState.status === 'running'">
               {{ $t({ en: 'Generating a backdrop...', zh: '正在生成背景...' }) }}
             </template>
-            <template v-else-if="gen.imagesGenState.status === 'finished'">
+            <template v-else-if="generateState.status === 'finished'">
               {{
                 $t({
                   en: 'Select the backdrop you like the most, or generate new ones.',
@@ -136,10 +148,11 @@ const handleUseAsset = useMessageHandle(
       </div>
 
       <template #preview>
-        <ImagePreview :file="gen.image" />
+        <ImagePreview :file="image" />
       </template>
     </LayoutWithPreview>
     <footer class="w-full flex-none flex justify-end gap-4 px-6 py-5">
+      <GenMinimizeButton v-if="collapsible" @click="emit('collapse')" />
       <UIButton
         v-if="selectedAsset != null"
         v-radar="{
@@ -160,7 +173,7 @@ const handleUseAsset = useMessageHandle(
         }"
         type="primary"
         size="large"
-        :disabled="!canSubmit"
+        :disabled="image == null"
         :loading="handleSubmit.isLoading.value"
         @click="handleSubmit.fn"
       >

@@ -1,22 +1,13 @@
+import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import type { Lang } from '@/utils/i18n'
 import { unicodeSafeSlice } from '@/utils/utils'
 import { SoundCategory, SpeechTone, SpeechVoice } from '@/apis/common'
-import type { SoundAssetExtraSettings } from '@/apis/asset'
-import {
-  enrichSoundSettings,
-  SoundGenCategory,
-  TaskType,
-  type SoundGenSettings,
-  type SpeechSettings
-} from '@/apis/aigc'
-import type { File } from '../../common/file'
-import { createFileWithUniversalUrl } from '../../common/cloud'
+import { SoundGenCategory, type SoundGenSettings } from '@/apis/aigc'
+import { fromConfig, toConfig, type File, type Files } from '../../common/file'
 import type { AssetMetadata } from '../common/asset'
-import type { GameProject } from '../project'
 import { Sound } from '../sound'
-import { getProjectSettings, Phase, Task } from './common'
+import { GenVersions, type StoredGenVersions } from './versions'
 
 export type SoundGenMode = 'sound' | 'speech'
 
@@ -65,59 +56,131 @@ export type SpeechSettingsState = {
   tone: SpeechTone | null
 }
 
-export type SoundGenInits = {
-  mode?: SoundGenMode
-  soundSettings?: Partial<SoundSettingsState>
-  speechSettings?: Partial<SpeechSettingsState>
+export type SoundGenVersion = {
+  taskId: string
+  settings: SoundSettingsState
 }
+
+export type SpeechGenVersion = {
+  taskId: string
+  settings: SpeechSettingsState
+}
+
+export type SoundGenInits = {
+  id?: string
+  mode?: SoundGenMode
+  soundVersions?: GenVersions<SoundGenVersion>
+  speechVersions?: GenVersions<SpeechGenVersion>
+}
+
+export type RawSoundGenConfig = {
+  id?: string
+  mode?: SoundGenMode
+  soundVersionsSerialized?: StoredGenVersions<SoundGenVersion>
+  speechVersionsSerialized?: StoredGenVersions<SpeechGenVersion>
+}
+
+/** Holds the configs of all sound generations as a list, since they have no unique name to be stored by. */
+const soundGensConfigPath = 'assets/sound-gens/index.json'
 
 export function derivePromptBaseName(prompt: string, defaultBaseName: string): string {
   const firstClause = prompt.trim().split(/[，。！？,.!?\n]/)[0]
   return unicodeSafeSlice(firstClause, 0, 18).trim() || defaultBaseName
 }
 
-function nearestDurationPreset(category: SoundGenCategory, duration: number): number {
-  return soundDurationPresetsByCategory[category].reduce((best, preset) =>
-    Math.abs(preset - duration) < Math.abs(best - duration) ? preset : best
-  )
+export function toSoundGenSettings({ name, description, category, duration }: SoundSettingsState): SoundGenSettings {
+  return { name: name || undefined, description, category, duration: duration ?? undefined }
 }
 
-export class SoundGen extends Disposable {
-  private soundEnrichPhase: Phase<SoundGenSettings>
-  private soundGenerateTask: Task<TaskType.GenerateSound> | null = null
-  private soundGeneratePhase: Phase<File[]>
-  private speechGenerateTask: Task<TaskType.GenerateSpeech> | null = null
-  private speechGeneratePhase: Phase<File>
+class SoundSubGen<V extends { taskId: string }> {
+  readonly id: string
 
+  constructor(
+    protected readonly parentId: string,
+    mode: SoundGenMode,
+    readonly versions = new GenVersions<V>()
+  ) {
+    this.id = `${parentId}:${mode}`
+  }
+
+  /** Index of the currently selected version, or `-1` when there are no versions. */
+  get versionIndex() {
+    return this.versions.index
+  }
+  get currentVersion() {
+    return this.versions.current
+  }
+  get currentTaskId() {
+    return this.versions.current?.taskId ?? null
+  }
+  pushVersion(version: V, replaceCurrent = false) {
+    this.versions.push(version, replaceCurrent)
+  }
+  previousVersion() {
+    return this.versions.previous()
+  }
+}
+
+/** Sub-generation of a `SoundGen` for sound effects and background music. */
+export class SoundMusicGen extends SoundSubGen<SoundGenVersion> {
+  /** Title derived from what the current version was generated with. */
+  getTitle(defaultTitle: string) {
+    const settings = this.versions.current?.settings
+    return settings?.name || derivePromptBaseName(settings?.description ?? '', defaultTitle)
+  }
+
+  /** Creates a sound from a generated candidate of the current version. */
+  finish(nameBase: string, file: File) {
+    const settings = this.versions.current?.settings
+    if (settings == null) throw new Error('sound not generated yet')
+    const { description, category } = settings
+    const assetMetadata: AssetMetadata =
+      category === SoundGenCategory.Unspecified
+        ? { description }
+        : {
+            description,
+            extraSettings: {
+              category: category === SoundGenCategory.Effect ? SoundCategory.Effect : SoundCategory.Music
+            }
+          }
+    return Sound.create(nameBase, file, { id: this.parentId, assetMetadata })
+  }
+}
+
+/** Sub-generation of a `SoundGen` for character voiceover synthesis. */
+export class SpeechGen extends SoundSubGen<SpeechGenVersion> {
+  /** Title derived from what the current version was generated with. */
+  getTitle(defaultTitle: string) {
+    return derivePromptBaseName(this.versions.current?.settings.text ?? '', defaultTitle)
+  }
+
+  /** Creates a sound from the generated voiceover of the current version. */
+  finish(nameBase: string, file: File) {
+    const settings = this.versions.current?.settings
+    if (settings == null) throw new Error('voiceover not generated yet')
+    const { text, voice, speed, tone } = settings
+    const assetMetadata: AssetMetadata = {
+      description: text,
+      extraSettings: { category: SoundCategory.Speech, voice, speed, ...(tone != null ? { tone } : {}) }
+    }
+    return Sound.create(nameBase, file, { id: this.parentId, assetMetadata })
+  }
+}
+
+/** `SoundGen` holds persisted data for a sound generation, with separate sub-generations for each mode. */
+export class SoundGen extends Disposable {
+  id: string
+  /** Mode of the latest submission. */
   mode: SoundGenMode
-  soundSettings: SoundSettingsState
-  soundIndex: number | null = null
-  /** Settings the current sound candidates were generated with. */
-  soundSnapshot: SoundGenSettings | null = null
-  speechSettings: SpeechSettingsState
-  /** Settings the current voiceover was generated with. */
-  speechSnapshot: SpeechSettings | null = null
+  readonly sound: SoundMusicGen
+  readonly speech: SpeechGen
 
   constructor(inits: SoundGenInits = {}) {
     super()
+    this.id = inits.id ?? nanoid()
     this.mode = inits.mode ?? 'sound'
-    this.soundEnrichPhase = new Phase({ en: 'enrich sound settings', zh: '丰富声音细节' })
-    this.soundGeneratePhase = new Phase({ en: 'generate sounds', zh: '生成声音' })
-    this.speechGeneratePhase = new Phase({ en: 'generate voiceover', zh: '生成角色配音' })
-    this.soundSettings = {
-      name: '',
-      description: '',
-      category: SoundGenCategory.Unspecified,
-      duration: null
-    }
-    this.setSoundSettings(inits.soundSettings ?? {})
-    this.speechSettings = {
-      text: '',
-      voice: SpeechVoice.GentleFemale,
-      speed: 1,
-      tone: null,
-      ...inits.speechSettings
-    }
+    this.sound = new SoundMusicGen(this.id, 'sound', inits.soundVersions)
+    this.speech = new SpeechGen(this.id, 'speech', inits.speechVersions)
     return reactive(this) as this
   }
 
@@ -125,177 +188,38 @@ export class SoundGen extends Disposable {
     this.mode = mode
   }
 
-  setSoundSettings(updates: Partial<SoundSettingsState>) {
-    // An enriched name belongs to the description it came with.
-    if (updates.description != null && updates.name == null) updates = { ...updates, name: '' }
-    Object.assign(this.soundSettings, updates)
-    const { category, duration } = this.soundSettings
-    if (duration == null || !soundDurationPresetsByCategory[category].includes(duration)) {
-      this.soundSettings.duration = defaultSoundDurationByCategory[category]
-    }
-  }
-
-  setSpeechSettings(updates: Partial<SpeechSettingsState>) {
-    Object.assign(this.speechSettings, updates)
-  }
-
-  get soundEnrichState() {
-    return this.soundEnrichPhase.state
-  }
-
-  get soundGenState() {
-    return this.soundGeneratePhase.state
-  }
-
-  get speechGenState() {
-    return this.speechGeneratePhase.state
-  }
-
-  get soundFiles(): File[] {
-    return this.soundGeneratePhase.state.result ?? []
-  }
-
-  get speechFile(): File | null {
-    return this.speechGeneratePhase.state.result ?? null
-  }
-
-  get selectedFile(): File | null {
-    if (this.mode === 'speech') return this.speechFile
-    return this.soundIndex == null ? null : this.soundFiles[this.soundIndex]
-  }
-
-  setSoundIndex(index: number | null) {
-    this.soundIndex = index
-  }
-
-  private buildSoundSettings(): SoundGenSettings {
-    const { name, description, category, duration } = this.soundSettings
+  private export(): RawSoundGenConfig {
     return {
-      name: name.trim() || undefined,
-      description: description.trim(),
-      category,
-      duration: duration ?? undefined
+      id: this.id,
+      mode: this.mode,
+      soundVersionsSerialized: this.sound.versions.export((version) => version),
+      speechVersionsSerialized: this.speech.versions.export((version) => version)
     }
   }
 
-  async enrichSound(project: GameProject, lang: Lang) {
-    const settings = this.buildSoundSettings()
-    if (settings.description === '') return
-    const enriched = await this.soundEnrichPhase.track(
-      enrichSoundSettings(settings.description, settings, getProjectSettings(project), lang)
-    )
-    const category = enriched.category ?? this.soundSettings.category
-    this.setSoundSettings({
-      name: enriched.name ?? '',
-      description: enriched.description,
-      category,
-      // Enrichment may return any duration within the category's range, while the UI offers presets only.
-      ...(enriched.duration != null ? { duration: nearestDurationPreset(category, enriched.duration) } : {})
+  private static load({ id, mode, soundVersionsSerialized, speechVersionsSerialized }: RawSoundGenConfig) {
+    return new SoundGen({
+      id,
+      mode,
+      soundVersions: GenVersions.load(soundVersionsSerialized, (version) => version),
+      speechVersions: GenVersions.load(speechVersionsSerialized, (version) => version)
     })
   }
 
-  async genSounds() {
-    const settings = this.buildSoundSettings()
-    const prevFiles = this.soundGeneratePhase.state.result
-    const prevIndex = this.soundIndex
-    this.soundIndex = null
-    this.soundGenerateTask?.tryCancel()
-    this.soundGenerateTask?.dispose()
-    const task = new Task(TaskType.GenerateSound)
-    this.addDisposable(task)
-    this.soundGenerateTask = task
-    try {
-      const files = await this.soundGeneratePhase.run(async (reporter) => {
-        await task.start({ settings, n: soundCandidateCount })
-        const { audioUrls } = await task.untilCompleted(reporter)
-        return audioUrls.map((url) => createFileWithUniversalUrl(url))
-      })
-      this.soundSnapshot = settings
-      return files
-    } catch (err) {
-      // A failed regeneration keeps the previous candidates.
-      if (prevFiles != null) {
-        this.soundGeneratePhase.setResult(prevFiles)
-        this.soundIndex = prevIndex
-      }
-      throw err
-    }
-  }
-
-  async genSpeech() {
-    const { text, voice, speed, tone } = this.speechSettings
-    const settings: SpeechSettings = {
-      category: SoundCategory.Speech,
-      text: text.trim(),
-      voice,
-      speed,
-      tone: tone ?? undefined
-    }
-    const prevFile = this.speechGeneratePhase.state.result
-    this.speechGenerateTask?.tryCancel()
-    this.speechGenerateTask?.dispose()
-    const task = new Task(TaskType.GenerateSpeech)
-    this.addDisposable(task)
-    this.speechGenerateTask = task
-    try {
-      const file = await this.speechGeneratePhase.run(async (reporter) => {
-        await task.start({ settings })
-        const { audioUrl } = await task.untilCompleted(reporter)
-        return createFileWithUniversalUrl(audioUrl)
-      })
-      this.speechSnapshot = settings
-      return file
-    } catch (err) {
-      // A failed regeneration keeps the previous voiceover.
-      if (prevFile != null) this.speechGeneratePhase.setResult(prevFile)
-      throw err
-    }
-  }
-
-  getSoundTitle(defaultBaseName: string): string {
-    const snapshot = this.soundSnapshot
-    return (
-      snapshot?.name ?? derivePromptBaseName(snapshot?.description ?? this.soundSettings.description, defaultBaseName)
-    )
-  }
-
-  getSpeechTitle(defaultBaseName: string): string {
-    return derivePromptBaseName(this.speechSnapshot?.text ?? this.speechSettings.text, defaultBaseName)
-  }
-
-  async finish(nameBase: string): Promise<Sound> {
-    const file = this.selectedFile
-    if (file == null) throw new Error('sound file expected')
-    return Sound.create(nameBase, file, { assetMetadata: this.buildAssetMetadata() })
-  }
-
-  /** Cancels running generation. Best-effort, never throws. */
-  cancel() {
-    return Promise.all([this.soundGenerateTask?.tryCancel(), this.speechGenerateTask?.tryCancel()])
-  }
-
-  private buildAssetMetadata(): AssetMetadata {
-    if (this.mode === 'speech') {
-      const snapshot = this.speechSnapshot
-      const extraSettings: SoundAssetExtraSettings = { category: SoundCategory.Speech }
-      if (snapshot?.voice != null) extraSettings.voice = snapshot.voice
-      if (snapshot?.speed != null) extraSettings.speed = snapshot.speed
-      if (snapshot?.tone != null) extraSettings.tone = snapshot.tone
-      return {
-        description: snapshot?.text,
-        extraSettings
-      }
-    }
-    const snapshot = this.soundSnapshot
-    const category =
-      snapshot?.category === SoundGenCategory.Effect
-        ? SoundCategory.Effect
-        : snapshot?.category === SoundGenCategory.Music
-          ? SoundCategory.Music
-          : null
+  static exportAll(gens: SoundGen[]): Files {
+    if (gens.length === 0) return {}
     return {
-      description: snapshot?.description,
-      ...(category != null ? { extraSettings: { category } } : {})
+      [soundGensConfigPath]: fromConfig(
+        'index.json',
+        gens.map((g) => g.export())
+      )
     }
+  }
+
+  static async loadAll(files: Files) {
+    const configFile = files[soundGensConfigPath]
+    if (configFile == null) return []
+    const configs = (await toConfig(configFile)) as RawSoundGenConfig[]
+    return configs.map((config) => SoundGen.load(config))
   }
 }

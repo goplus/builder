@@ -9,7 +9,6 @@ import { GenState } from '@/components/editor/game/gen'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { AnimationGen } from './animation-gen'
-import { BackdropGen } from './backdrop-gen'
 import { CostumeGen } from './costume-gen'
 import { SpriteGen } from './sprite-gen'
 import { mockSaveFile } from './test-helpers'
@@ -17,7 +16,7 @@ import { mockSaveFile } from './test-helpers'
 const aigcMock = setupAigcMock()
 
 describe('generation task persistence', () => {
-  it.each(['animation', 'costume', 'sprite', 'backdrop'] as const)(
+  it.each(['animation', 'costume', 'sprite'] as const)(
     'updates the saved %s task after reference upload finishes',
     async (kind) => {
       aigcMock.reset()
@@ -31,12 +30,7 @@ describe('generation task persistence', () => {
       const taskPaused = new Promise<void>((resolve) => {
         finishTask = resolve
       })
-      const taskType =
-        kind === 'animation'
-          ? TaskType.GenerateAnimationVideo
-          : kind === 'backdrop'
-            ? TaskType.GenerateBackdrop
-            : TaskType.GenerateCostume
+      const taskType = kind === 'animation' ? TaskType.GenerateAnimationVideo : TaskType.GenerateCostume
       aigcMock.registerTaskHandler(taskType, async function* (_task, _params, defaultHandler) {
         await taskPaused
         yield* defaultHandler()
@@ -68,21 +62,12 @@ describe('generation task persistence', () => {
             taskKey: 'generateTaskSerialized'
           }
         }
-        if (kind === 'sprite') {
-          const gen = new SpriteGen(project, inits)
-          return {
-            gen,
-            generate: () => gen.genImages('en'),
-            exportConfig: () => gen.export()['assets/sprite-gens/reference-test/index.json']!,
-            taskKey: 'genImagesTaskSerialized'
-          }
-        }
-        const gen = new BackdropGen(inits)
+        const gen = new SpriteGen(project, inits)
         return {
           gen,
-          generate: () => gen.genImages(),
-          exportConfig: () => gen.export()['assets/backdrop-gens/reference-test/index.json']!,
-          taskKey: 'generateTaskSerialized'
+          generate: () => gen.genImages('en'),
+          exportConfig: () => gen.export()['assets/sprite-gens/reference-test/index.json']!,
+          taskKey: 'genImagesTaskSerialized'
         }
       })()
       const reference = mockFile('reference.png')

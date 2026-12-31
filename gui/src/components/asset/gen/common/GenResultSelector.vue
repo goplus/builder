@@ -30,9 +30,12 @@ const props = withDefaults(
     state: PhaseState<File[]>
     selected: number | null
     disabled?: boolean
+    /** Leaves the failed state, `null` if there is nothing to go back to. */
+    back?: (() => void) | null
   }>(),
   {
-    disabled: false
+    disabled: false,
+    back: null
   }
 )
 
@@ -75,7 +78,7 @@ function handleSelect(index: number) {
           <slot name="loading-item" :index="idx"></slot>
         </template>
       </template>
-      <GenStateFailed v-else-if="state.status === 'failed'" :state-failed="state"></GenStateFailed>
+      <GenStateFailed v-else-if="state.status === 'failed'" :state-failed="state" :back="back"></GenStateFailed>
       <template v-else>
         <template v-for="(option, idx) in state.result ?? []" :key="idx">
           <slot
