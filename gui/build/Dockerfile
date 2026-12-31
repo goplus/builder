@@ -17,11 +17,15 @@ COPY --from=node-base /usr/local/bin/node /usr/local/bin/node
 
 WORKDIR /app
 COPY tools ./tools
-COPY gui ./gui
+COPY gui/build-wasm.sh ./gui/
 
 # Build WASM
 WORKDIR /app/gui
-RUN ./build-wasm.sh
+RUN mkdir -p src/assets/wasm && ./build-wasm.sh
+
+# Export only the generated files, without the compiler or the Go build cache.
+FROM scratch AS wasm-assets
+COPY --from=go-builder /app/gui/src/assets/wasm /wasm
 
 ################################################################################
 
@@ -48,8 +52,7 @@ COPY tools/spxls ../tools/spxls
 COPY tools/tutorial ../tools/tutorial
 COPY docs ../docs
 COPY tutorial ../tutorial
-# Copy assets (with wasm)
-COPY --from=go-builder /app/gui/src/assets /app/gui/src/assets
+COPY --from=wasm-assets /wasm ./src/assets/wasm
 
 ARG VITE_MODE
 
