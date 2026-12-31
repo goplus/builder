@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { openHomeSignInPreview } from '@/components/community/home/sign-in-preview'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UICard } from '@/components/ui'
 import bgImg from './bg.png'
@@ -6,6 +7,7 @@ import bgImg from './bg.png'
 const signedIn = useSignedIn()
 
 function handleJoin() {
+  if (import.meta.env.PLATFORM_PREVIEW) return openHomeSignInPreview()
   signedIn.signIn()
 }
 </script>
