@@ -48,6 +48,7 @@ const thumbnailUrl = useAsyncComputed(async (onCleanup) => {
         />
       </div>
     </div>
+    <slot name="footer" />
     <div class="action-section absolute top-2 right-2">
       <slot />
     </div>

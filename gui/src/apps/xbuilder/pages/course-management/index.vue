@@ -1,8 +1,4 @@
 <script setup lang="ts">
-/**
- * Course management: the author's courses, then the lessons of one course. Each lesson belongs to exactly one
- * course, so lessons are only reached, created and ordered through their course.
- */
 import { computed, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import { useSignedIn } from '@/stores/user'

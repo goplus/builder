@@ -205,8 +205,8 @@ export function listProjects(params?: ListProjectsParams) {
   return client.get('/projects', params) as Promise<ByPage<ProjectData>>
 }
 
-export function listSignedInUserProjects(params?: ListSignedInUserProjectsParams) {
-  return client.get('/user/projects', params) as Promise<ByPage<ProjectData>>
+export function listSignedInUserProjects(params?: ListSignedInUserProjectsParams, signal?: AbortSignal) {
+  return client.get('/user/projects', params, { signal }) as Promise<ByPage<ProjectData>>
 }
 
 export function listUserPublicProjects(username: string, params?: ListUserPublicProjectsParams) {

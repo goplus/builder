@@ -205,7 +205,16 @@ const handleRemove = useMessageHandle(
 <template>
   <div class="flex flex-col gap-6">
     <header class="flex flex-wrap items-center gap-4">
-      <h1 class="m-0 flex-1 text-2xl text-title">{{ $t({ en: 'Course management', zh: '课程管理' }) }}</h1>
+      <div class="mr-auto flex items-center gap-4">
+        <h1 class="m-0 text-2xl text-title">{{ $t({ en: 'Course management', zh: '课程管理' }) }}</h1>
+        <RouterLink
+          v-radar="{ name: 'my-lessons-link', desc: 'Manage all your lessons, including those outside courses' }"
+          class="text-primary-main hover:underline"
+          to="/course-management/lessons"
+        >
+          {{ $t({ en: 'My lessons', zh: '我的课' }) }}
+        </RouterLink>
+      </div>
       <UITabRadioGroup
         v-radar="{ name: 'kind-filter', desc: 'Filter courses by kind' }"
         class="w-60"
