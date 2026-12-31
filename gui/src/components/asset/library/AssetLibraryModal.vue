@@ -19,13 +19,15 @@ const searchRecommendations: Record<AssetType, LocaleMessage[]> = {
 </script>
 
 <script lang="ts" setup>
-import { computed, ref, shallowReactive, shallowRef, watch, h } from 'vue'
+import { computed, ref, shallowReactive, shallowRef, watch, h, useTemplateRef } from 'vue'
 import { debounce } from 'lodash'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
+import { useContentSize } from '@/utils/dom'
 import { useMessageHandle } from '@/utils/exception'
 import { useWatchResult } from '@/utils/utils'
 import { useQuery } from '@/utils/query'
 import { useEnsureSignedIn } from '@/utils/user'
+import { useSignedIn } from '@/stores/user'
 import { listAssets, listSignedInUserAssets, AssetType, type AssetData, Visibility } from '@/apis/asset'
 import { type GameProject } from '@/models/game/project'
 import {
@@ -59,7 +61,11 @@ import { getAssetListEmptyMessage } from './empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
 import BackdropItem from './BackdropItem.vue'
+import VisualAssetPreview from './VisualAssetPreview.vue'
+import SelectedAssets from './SelectedAssets.vue'
 import { assetListLoadError } from './messages'
+import { isLocalEditor, localOwnerName, useDemoLibrary } from './demo/library'
+import { libraryPage, search, toAsset, recommendations } from './demo/model'
 
 import genAssetIcon from './gen-asset.svg?raw'
 import spriteBanner from './asset-library-sprite-banner.png'
@@ -70,6 +76,7 @@ const props = defineProps<{
   type: AssetType
   visible: boolean
   project: GameProject
+  source?: 'personal' | 'public'
 }>()
 
 const emit = defineEmits<{
@@ -78,6 +85,10 @@ const emit = defineEmits<{
 }>()
 
 const i18n = useI18n()
+const local = isLocalEditor(props.project)
+const localOwner = local ? localOwnerName() : undefined
+const signedIn = useSignedIn()
+const { catalog, state } = useDemoLibrary()
 const searchInput = ref('')
 const keyword = ref('')
 watch(
@@ -103,6 +114,7 @@ function resetGen() {
 const gen = useWatchResult(
   () => [props.type, props.project, genVersion.value] as const, // depend on genVersion so that it resets when genVersion changes
   ([type, project], onCleanup) => {
+    if (local) return null
     if (type === AssetType.Sprite) return initSpriteGen(project, onCleanup)
     if (type === AssetType.Backdrop) return initBackdropGen(onCleanup)
     if (type === AssetType.Sound) return null
@@ -128,8 +140,8 @@ const headerStyle = computed(() => {
 
 const entityMessage = computed(() => humanizeAssetType(props.type))
 
-const recommended = computed(() => searchRecommendations[props.type])
-const librarySource = ref<'public' | 'personal'>('public')
+const recommended = computed(() => (local ? recommendations[props.type] : searchRecommendations[props.type]))
+const librarySource = ref<'public' | 'personal'>(props.source ?? 'public')
 
 const page = shallowRef(1)
 const numInRow = 7
@@ -144,14 +156,27 @@ watch(
 
 const queryRet = useQuery({
   queryFn: () => {
-    const params = {
-      pageSize,
-      pageIndex: page.value,
-      type: props.type,
-      keyword: keyword.value
-    }
-    if (librarySource.value === 'personal') return listSignedInUserAssets(params)
-    return listAssets({ ...params, visibility: Visibility.Public })
+    const source = librarySource.value
+    const offset = (page.value - 1) * pageSize
+    const matches = search(
+      state.value,
+      source,
+      keyword.value,
+      props.type,
+      local ? catalog.value : catalog.value.filter((s) => s.asset),
+      localOwner,
+      signedIn.username ?? 'guest'
+    )
+    const assets = matches
+      .filter((sample) => local || source !== 'personal' || sample.owner !== signedIn.username)
+      .map((sample) => toAsset(sample, i18n.t(sample.name), state.value[sample.id].status))
+    if (local) return Promise.resolve({ data: assets.slice(offset, offset + pageSize), total: assets.length })
+    const params = { pageSize, type: props.type, keyword: keyword.value }
+    const fetchPage = (pageIndex: number) =>
+      source === 'personal'
+        ? listSignedInUserAssets({ ...params, pageIndex })
+        : listAssets({ ...params, pageIndex, visibility: Visibility.Public })
+    return assets.length ? libraryPage(assets, page.value, pageSize, fetchPage) : fetchPage(page.value)
   },
   failureSummaryMessage: assetListLoadError
 })
@@ -169,6 +194,49 @@ const shouldShowGenSuggestion = computed(() => {
 })
 
 const selected = shallowReactive<AssetData[]>([])
+const multiple = ref(false)
+const current = shallowRef<AssetData | null>(null)
+const preview = computed(() => (current.value?.type === AssetType.Sound ? null : current.value))
+const viewport = useTemplateRef<HTMLElement>('viewport')
+const showCurrentName = ref(false)
+
+function updateCurrentName() {
+  const scroller = viewport.value
+  if (scroller == null || current.value == null) return
+  const card = scroller.querySelector('li[aria-current="true"]')?.getBoundingClientRect()
+  const bounds = scroller.getBoundingClientRect()
+  showCurrentName.value = card == null || card.bottom < bounds.top || card.bottom > bounds.bottom
+}
+
+watch([useContentSize(viewport), current, queryRet.data], updateCurrentName, { flush: 'post' })
+
+// Only make room for the card on first open. Switching assets must not move the list.
+watch(
+  preview,
+  (asset, previous) => {
+    const scroller = viewport.value
+    if (asset == null || previous != null || scroller == null) return
+    const card = scroller.querySelector('li[aria-current="true"]')
+    if (card == null) return
+    const offset = card.getBoundingClientRect().bottom + 8 - scroller.getBoundingClientRect().bottom
+    if (offset > 0) scroller.scrollTop += offset
+  },
+  { flush: 'post' }
+)
+
+const multiLabel = computed(() =>
+  multiple.value ? { en: 'Exit multi-select', zh: '退出多选' } : { en: 'Select multiple', zh: '多选' }
+)
+const addLabel = computed(() =>
+  multiple.value && selected.length > 0
+    ? { en: `Add (${selected.length})`, zh: `添加（${selected.length}）` }
+    : { en: 'Add', zh: '添加' }
+)
+
+function toggleMultiple() {
+  multiple.value = !multiple.value
+  if (!multiple.value && current.value != null) selected.splice(0, selected.length, current.value)
+}
 
 const handleConfirm = useMessageHandle(
   async () => {
@@ -189,11 +257,23 @@ function isSelected(asset: AssetData) {
   return selected.some((a) => a.id === asset.id)
 }
 
-async function handleAssetClick(asset: AssetData) {
+function toggleSelection(asset: AssetData) {
   const index = selected.findIndex((a) => a.id === asset.id)
-  if (index < 0) selected.push(asset)
-  else selected.splice(index, 1)
+  if (index < 0) {
+    if (!multiple.value) selected.length = 0
+    selected.push(asset)
+    current.value = asset
+  } else {
+    selected.splice(index, 1)
+    if (current.value?.id === asset.id) current.value = selected[selected.length - 1] ?? null
+  }
 }
+
+watch(queryRet.data, (results) => {
+  const asset = current.value
+  if (multiple.value || asset == null || results == null) return
+  if (!results.data.some((item) => item.id === asset.id)) toggleSelection(asset)
+})
 
 /** If the user is generating an asset. */
 const isGenerating = ref(false)
@@ -295,13 +375,13 @@ const title = computed(() => {
 <template>
   <UIModalDialog
     :radar="{ name: 'asset-library-modal', desc: `Modal for choosing ${entityMessage.en}s from the asset library` }"
-    style="width: 1076px; height: 800px"
+    style="width: 1076px; height: min(800px, calc(100dvh - 32px))"
     :visible="visible"
     mask-closable
     @update:visible="handleModalClose"
   >
     <header class="h-14 flex items-center justify-between border-b border-grey-400 px-6">
-      <div class="flex items-center gap-xl">
+      <div class="flex min-w-0 items-center gap-xl">
         <UIButton
           v-if="isGenerating"
           class="-rotate-90"
@@ -310,7 +390,7 @@ const title = computed(() => {
           icon="arrowAlt"
           @click="handleBackFromGen"
         ></UIButton>
-        <h2 class="text-xl text-title">{{ $t(title) }}</h2>
+        <h2 class="truncate text-xl text-title">{{ $t(title) }}</h2>
       </div>
 
       <UIModalClose @click="handleModalClose" />
@@ -321,14 +401,18 @@ const title = computed(() => {
     </template>
     <template v-else>
       <div class="min-h-0 flex-[1_1_0] flex flex-col">
-        <div class="flex-1 overflow-y-auto">
+        <div
+          ref="viewport"
+          class="flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
+          @scroll="updateCurrentName"
+        >
           <header
-            class="h-45 w-full flex flex-col items-center justify-center gap-5 bg-center bg-cover bg-no-repeat px-62.5"
+            class="h-32 w-full flex flex-col items-center justify-center gap-5 bg-center bg-cover bg-no-repeat px-6 tablet:h-45"
             :style="headerStyle"
           >
             <UITextInput
               v-model:value="searchInput"
-              class="shadow-brand"
+              class="max-w-144 shadow-brand"
               color="white"
               size="large"
               clearable
@@ -345,13 +429,12 @@ const title = computed(() => {
           </header>
 
           <main class="flex-[1_1_0] flex flex-col justify-stretch">
-            <!-- No right padding here to allow the optional scrollbar. -->
             <div
               v-radar="{
                 name: 'asset-list',
                 desc: `List of ${entityMessage.en}s containing keyword ${keyword}`
               }"
-              class="flex-[1_1_0] flex flex-col gap-5 pt-5 pl-6"
+              class="flex-[1_1_0] flex flex-col gap-5 pt-5 pl-3 tablet:pl-6"
             >
               <div class="flex justify-between">
                 <UIChipRadioGroup v-model:value="librarySource">
@@ -388,15 +471,32 @@ const title = computed(() => {
                   </div>
                 </template>
                 <template #default="slotProps">
-                  <div class="h-109">
-                    <ul class="flex flex-wrap content-start gap-2">
-                      <ItemComponent
-                        v-for="asset in slotProps.data.data"
-                        :key="asset.id"
-                        :asset="asset"
-                        :selected="isSelected(asset)"
-                        @click="handleAssetClick(asset)"
-                      />
+                  <div class="min-h-109">
+                    <ul
+                      class="mr-3 grid grid-cols-[repeat(auto-fill,140px)] justify-around gap-2 pb-2 tablet:mr-6 tablet:justify-between"
+                    >
+                      <li v-for="asset in slotProps.data.data" :key="asset.id" :aria-current="current?.id === asset.id">
+                        <ItemComponent
+                          :asset="asset"
+                          :class="{ '[&>button]:z-1': asset.type !== AssetType.Sound }"
+                          :selected="isSelected(asset)"
+                          :button-label="$t({ zh: `选择${asset.displayName}`, en: `Select ${asset.displayName}` })"
+                          @click="toggleSelection(asset)"
+                        >
+                          <span
+                            v-show="multiple"
+                            aria-hidden="true"
+                            class="pointer-events-none absolute top-2 right-2 flex size-5 items-center justify-center rounded-sm border"
+                            :class="
+                              isSelected(asset)
+                                ? 'border-primary-main bg-primary-main text-white'
+                                : 'border-grey-500 bg-white'
+                            "
+                          >
+                            <UIIcon v-if="isSelected(asset)" type="check" class="size-4" />
+                          </span>
+                        </ItemComponent>
+                      </li>
                     </ul>
                     <UIPagination
                       v-show="pageTotal > 1"
@@ -427,30 +527,85 @@ const title = computed(() => {
             </div>
           </main>
         </div>
-        <footer class="flex items-center justify-end gap-xl px-6 py-5">
-          <span v-show="selected.length > 0">
-            {{
-              $t({
-                en: `${selected.length} ${entityMessage.en}${selected.length > 1 ? 's' : ''} selected`,
-                zh: `已选中 ${selected.length} 个${entityMessage.zh}`
-              })
-            }}
+        <Transition name="preview">
+          <section
+            v-if="preview"
+            v-radar="{ name: 'asset-preview', desc: 'Preview the selected asset' }"
+            class="h-52 max-h-[45%] shrink-0 overflow-hidden border-t border-grey-400 px-3 pt-3 tablet:h-46 tablet:px-6 tablet:pt-4"
+          >
+            <div :key="preview.id" class="preview-content h-full">
+              <VisualAssetPreview :asset="preview" inline />
+            </div>
+          </section>
+        </Transition>
+        <footer class="flex h-16 shrink-0 items-center gap-2 px-3 tablet:h-18 tablet:gap-4 tablet:px-6">
+          <UIButton
+            v-radar="{
+              name: 'toggle-multi-select',
+              label: $t(multiLabel),
+              desc: 'Keep the current asset when switching selection modes'
+            }"
+            :type="multiple ? 'secondary' : 'white'"
+            :aria-pressed="multiple"
+            class="shrink-0 px-2 tablet:px-4"
+            icon="apply"
+            @click="toggleMultiple"
+          >
+            {{ $t(multiLabel) }}
+          </UIButton>
+          <SelectedAssets
+            v-if="multiple"
+            :assets="selected"
+            :current="current"
+            @preview="current = $event"
+            @remove="toggleSelection"
+          />
+          <span v-else class="flex-1 truncate text-right text-text">
+            {{ showCurrentName ? current?.displayName : '' }}
           </span>
           <UIButton
             v-radar="{
               name: 'confirm-button',
-              label: $t({ en: 'Add', zh: '添加' }),
+              label: $t(addLabel),
               desc: 'Add the selected assets to the project'
             }"
+            class="min-w-22 shrink-0 px-2 tablet:min-w-28 tablet:px-3"
             size="large"
             :disabled="selected.length === 0"
             :loading="handleConfirm.isLoading.value"
             @click="handleConfirm.fn"
           >
-            {{ $t({ en: 'Add', zh: '添加' }) }}
+            {{ $t(addLabel) }}
           </UIButton>
         </footer>
       </div>
     </template>
   </UIModalDialog>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  .preview-enter-active,
+  .preview-leave-active {
+    transition:
+      opacity 160ms ease-out,
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .preview-enter-from,
+  .preview-leave-to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  .preview-content {
+    animation: preview-fade 120ms ease-out;
+  }
+}
+
+@keyframes preview-fade {
+  from {
+    opacity: 0.5;
+  }
+}
+</style>

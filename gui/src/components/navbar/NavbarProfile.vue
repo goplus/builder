@@ -5,11 +5,10 @@ import { useNetwork } from '@/utils/network'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import { getCourseManagementRoute, getUserPageRoute } from '@/apps/xbuilder/router'
-import { AssetType } from '@/apis/asset'
 import { useSignedIn } from '@/stores/user'
 import { UIButton, UIDropdown, UIMenu, UIMenuGroup, UIMenuItem, UITooltip } from '@/components/ui'
-import { useAssetLibraryManagement } from '@/components/asset'
 import { useSendFeedback } from '@/components/feedback'
+import NavbarAssetManagementMenu from './NavbarAssetManagementMenu.vue'
 import enSvg from './icons/en.svg?raw'
 import zhSvg from './icons/zh.svg?raw'
 
@@ -37,9 +36,6 @@ function handleProjects() {
 function handleAdminConsole() {
   router.push('/admin')
 }
-
-const manageAssetLibrary = useAssetLibraryManagement()
-const manageAssets = useMessageHandle(manageAssetLibrary).fn
 
 function handleCourseManagement() {
   router.push(getCourseManagementRoute())
@@ -111,23 +107,13 @@ async function handleSignOut() {
           {{ $t({ en: 'My projects', zh: '我的项目' }) }}
         </UIMenuItem>
       </UIMenuGroup>
-      <UIMenuGroup v-if="signedIn.user?.capabilities.canManageAssets">
-        <UIMenuItem @click="manageAssets(AssetType.Sprite)">
-          {{ $t({ en: 'Manage sprites', zh: '管理精灵' }) }}
-        </UIMenuItem>
-        <UIMenuItem @click="manageAssets(AssetType.Sound)">
-          {{ $t({ en: 'Manage sounds', zh: '管理声音' }) }}
-        </UIMenuItem>
-        <UIMenuItem @click="manageAssets(AssetType.Backdrop)">
-          {{ $t({ en: 'Manage backdrops', zh: '管理背景' }) }}
-        </UIMenuItem>
-      </UIMenuGroup>
+      <NavbarAssetManagementMenu />
       <UIMenuGroup v-if="signedIn.user?.capabilities.canManageCourses">
         <UIMenuItem @click="handleCourseManagement">
           {{ $t({ en: 'Course management', zh: '课程管理' }) }}
         </UIMenuItem>
       </UIMenuGroup>
-      <UIMenuGroup v-if="canUseAdminConsole">
+      <UIMenuGroup v-if="canUseAdminConsole || signedIn.user?.capabilities.canManageAssets">
         <UIMenuItem @click="handleAdminConsole">
           {{ $t({ en: 'Admin console', zh: '管理后台' }) }}
         </UIMenuItem>

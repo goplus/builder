@@ -5,8 +5,10 @@ import { useI18n } from '@/utils/i18n'
 import { useMessageHandle } from '@/utils/exception'
 import { useQuery } from '@/utils/query'
 import { listSignedInUserAssets, AssetType, type AssetData, Visibility, updateAsset, deleteAsset } from '@/apis/asset'
+import { useSignedIn } from '@/stores/user'
 import { humanizeAssetType } from '@/models/game/common/asset'
 import {
+  UIButton,
   UITextInput,
   UIIcon,
   UIPagination,
@@ -16,6 +18,9 @@ import {
   useMessage
 } from '@/components/ui'
 import ListResultWrapper from '@/components/common/ListResultWrapper.vue'
+import AssetShareModal from '../demo/AssetShareModal.vue'
+import { localOwnerName, registerAsset, submissionId, useDemoLibrary } from '../demo/library'
+import { canUseLink, search, toAsset } from '../demo/model'
 import { getAssetListEmptyMessage } from '../empty-message'
 import SoundItem from './SoundItem.vue'
 import SpriteItem from './SpriteItem.vue'
@@ -27,6 +32,7 @@ import { assetListLoadError } from '../messages'
 
 const props = defineProps<{
   type: AssetType
+  local?: boolean
   visible: boolean
 }>()
 
@@ -46,6 +52,11 @@ const ItemComponent = computed(
 
 const entityMessage = computed(() => humanizeAssetType(props.type))
 
+const i18n = useI18n()
+const signedIn = useSignedIn()
+const canManageAssets = computed(() => !props.local && signedIn.user?.capabilities.canManageAssets === true)
+const localOwner = props.local ? localOwnerName() : undefined
+const { catalog, state } = useDemoLibrary()
 const searchInput = ref('')
 const keyword = ref('')
 
@@ -64,14 +75,23 @@ const pageTotal = computed(() => Math.ceil((queryRet.data.value?.total ?? 0) / p
 watch(keyword, () => (page.value = 1))
 
 const queryRet = useQuery({
-  queryFn: () =>
-    listSignedInUserAssets({
+  queryFn: () => {
+    if (localOwner != null) {
+      const offset = (page.value - 1) * pageSize
+      const matches = search(state.value, 'personal', keyword.value, props.type, catalog.value, localOwner).filter(
+        (sample) => sample.owner === localOwner
+      )
+      const data = matches.slice(offset, offset + pageSize).map((sample) => toAsset(sample, i18n.t(sample.name)))
+      return Promise.resolve({ data, total: matches.length })
+    }
+    return listSignedInUserAssets({
       pageSize,
       pageIndex: page.value,
       type: props.type,
       keyword: keyword.value,
       orderBy: 'displayName'
-    }),
+    })
+  },
   failureSummaryMessage: assetListLoadError
 })
 
@@ -81,7 +101,28 @@ function handleSearch() {
 
 const selectedId = ref<string | null>(null)
 
-const i18n = useI18n()
+watch([keyword, page], () => (selectedId.value = null))
+
+const openShare = useModal(AssetShareModal)
+const selectedAsset = computed(() => {
+  if (queryRet.isLoading.value || queryRet.error.value != null) return null
+  const owner = localOwner ?? signedIn.username
+  return queryRet.data.value?.data.find((asset) => asset.id === selectedId.value && asset.owner === owner) ?? null
+})
+const shareLabel = computed(() => {
+  const status = selectedAsset.value == null ? null : state.value[submissionId(selectedAsset.value)]?.status
+  return status != null && status !== 'private'
+    ? { zh: '分享设置', en: 'Sharing settings' }
+    : { zh: '分享素材', en: 'Share asset' }
+})
+const handleShare = useMessageHandle(
+  async () => {
+    if (!selectedAsset.value) return
+    await openShare({ id: await registerAsset(selectedAsset.value) })
+  },
+  { zh: '无法打开分享设置', en: 'Failed to open sharing settings' }
+)
+
 const m = useMessage()
 const confirm = useConfirmDialog()
 
@@ -161,42 +202,57 @@ const handleRemove = useMessageHandle(
       <UITextInput
         v-model:value="searchInput"
         v-radar="{ name: 'search-input', desc: 'Input to search library assets' }"
-        class="w-80"
+        class="w-28 tablet:w-80"
         clearable
         :placeholder="$t({ en: 'Search', zh: '搜索' })"
         @keypress.enter="handleSearch"
       >
         <template #prefix><UIIcon class="text-grey-700" type="search" /></template>
       </UITextInput>
-    </template>
-    <main class="px-6 py-5">
-      <ListResultWrapper
-        v-slot="slotProps"
-        :query-ret="queryRet"
-        :height="584"
-        :empty-message="getAssetListEmptyMessage(keyword)"
+      <UIButton
+        v-radar="{ name: 'share-library-asset', label: $t(shareLabel), desc: 'Manage access to this asset' }"
+        class="ml-3 shrink-0"
+        :title="$t(shareLabel)"
+        icon="share"
+        :disabled="selectedAsset == null || handleShare.isLoading.value"
+        @click="handleShare.fn"
       >
-        <!-- fixed asset-list height to keep the layout stable -->
-        <ul class="flex flex-wrap content-start gap-2" style="height: 584px">
-          <ItemComponent
-            v-for="asset in slotProps.data.data"
-            :key="asset.id"
-            :asset="asset"
-            :selected="selectedId === asset.id"
-            @click="selectedId = asset.id"
-          >
-            <VisibilityIcon :visibility="asset.visibility" />
-            <CornerMenu
-              v-if="selectedId === asset.id"
+        <span class="hidden tablet:inline">{{ $t(shareLabel) }}</span>
+      </UIButton>
+    </template>
+    <main class="px-4 py-5 tablet:px-6">
+      <!-- Keep the list height stable while searching and allow extra rows on narrow screens. -->
+      <div class="-m-1.5 h-[min(596px,100dvh-176px)] overflow-y-auto p-1.5">
+        <ListResultWrapper v-slot="slotProps" :query-ret="queryRet" :empty-message="getAssetListEmptyMessage(keyword)">
+          <ul class="grid grid-cols-[repeat(auto-fill,140px)] justify-around gap-2 tablet:justify-between">
+            <ItemComponent
+              v-for="asset in slotProps.data.data"
+              :key="asset.id"
               :asset="asset"
-              @publish="handlePublish(asset)"
-              @unpublish="handleUnpublish(asset)"
-              @edit="handleEdit(asset)"
-              @remove="handleRemove(asset)"
-            />
-          </ItemComponent>
-        </ul>
-      </ListResultWrapper>
+              :class="{ '[&>button]:z-1': asset.type !== AssetType.Sound && !canManageAssets }"
+              :selected="selectedId === asset.id"
+              :button-label="$t({ zh: `选择${asset.displayName}`, en: `Select ${asset.displayName}` })"
+              @click="selectedId = asset.id"
+            >
+              <VisibilityIcon v-if="canManageAssets" :visibility="asset.visibility" />
+              <UIIcon
+                v-else-if="canUseLink(state[submissionId(asset)]?.status)"
+                type="share"
+                class="absolute top-2 left-2 z-2 size-4 text-primary-main"
+                :title="$t({ zh: '已分享', en: 'Shared' })"
+              />
+              <CornerMenu
+                v-if="canManageAssets && selectedAsset?.id === asset.id"
+                :asset="asset"
+                @publish="handlePublish(asset)"
+                @unpublish="handleUnpublish(asset)"
+                @edit="handleEdit(asset)"
+                @remove="handleRemove(asset)"
+              />
+            </ItemComponent>
+          </ul>
+        </ListResultWrapper>
+      </div>
       <UIPagination v-show="pageTotal > 1" v-model:current="page" class="mt-9 justify-center" :total="pageTotal" />
     </main>
   </UISearchableDialog>

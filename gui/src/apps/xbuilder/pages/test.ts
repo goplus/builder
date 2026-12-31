@@ -51,6 +51,7 @@ import AdminOAuthClient from './admin/oauth-client.vue'
 import AdminGrant from './admin/grant.vue'
 import AdminUsers from './admin/users.vue'
 import AdminAuditLogs from './admin/audit-logs.vue'
+import AdminAssets from './admin/assets.vue'
 import AdminFeedbackList from './admin/feedback-list.vue'
 import AdminFeedback from './admin/feedback.vue'
 import AdminFeedbackProjectSnapshot from './admin/feedback-project-snapshot.vue'
@@ -177,6 +178,7 @@ export async function mountPages(path: string, { showTutorialsEntry = true } = {
         { path: 'apps/:appID/oauth-clients/:oauthClientID', component: AdminOAuthClient, props: true },
         { path: 'users/:userID/app-grants/:grantID', component: AdminGrant, props: true },
         { path: 'audit-logs', component: AdminAuditLogs },
+        { path: 'assets', name: 'admin-assets', component: AdminAssets },
         { path: 'feedback', component: AdminFeedbackList },
         { path: 'feedback/:feedbackID', component: AdminFeedback, props: true }
       ]

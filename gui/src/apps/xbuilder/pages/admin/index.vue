@@ -20,6 +20,7 @@ const signedInUserQuery = useQuery({
 })
 const canManageAccount = computed(() => signedIn.user?.capabilities.canManageAccount === true)
 const canManageFeedback = computed(() => signedIn.user?.capabilities.canManageFeedback === true)
+const canManageAssets = computed(() => signedIn.user?.capabilities.canManageAssets === true)
 const canUseAdminConsole = computed(() => signedIn.canUseAdminConsole === true)
 
 const accountNavItems = [
@@ -32,10 +33,12 @@ function getAdminDefaultRoute(capabilities: {
   canManageAccount: boolean
   canManageAuthorization: boolean
   canManageFeedback: boolean
+  canManageAssets: boolean
 }) {
   if (capabilities.canManageAccount) return '/admin/users'
   if (capabilities.canManageFeedback) return '/admin/feedback'
   if (capabilities.canManageAuthorization) return '/admin/audit-logs'
+  if (capabilities.canManageAssets) return '/admin/assets'
   return null
 }
 
@@ -100,6 +103,15 @@ watch(
               {{ $t({ en: 'Feedback', zh: '用户反馈' }) }}
             </RouterLink>
             <RouterLink
+              v-if="canManageAssets"
+              v-radar="{ name: 'asset-review-link', desc: 'Review community assets' }"
+              class="h-full flex items-center whitespace-nowrap px-3 text-sm font-medium no-underline hover:bg-grey-400"
+              :class="route.name === 'admin-assets' ? 'text-primary-main' : 'text-inherit'"
+              to="/admin/assets"
+            >
+              {{ $t({ en: 'Asset review', zh: '素材审核' }) }}
+            </RouterLink>
+            <RouterLink
               v-if="canUseAdminConsole"
               v-radar="{
                 name: 'audit-logs-link',
@@ -127,7 +139,10 @@ watch(
       >
         {{ $t(signedInUserQuery.error.value.userMessage) }}
       </UIError>
-      <UIError v-else-if="!canUseAdminConsole" class="h-full min-h-80">
+      <UIError
+        v-else-if="route.name === 'admin-assets' ? !canManageAssets : !canUseAdminConsole"
+        class="h-full min-h-80"
+      >
         {{ $t({ en: 'Access denied', zh: '没有访问权限' }) }}
         <template #sub-message>
           {{
@@ -138,7 +153,12 @@ watch(
           }}
         </template>
       </UIError>
-      <CenteredWrapper v-else class="py-6 tablet:py-8" size="large">
+      <CenteredWrapper
+        v-else
+        class="py-6 tablet:py-8"
+        :class="route.name === 'admin-assets' && 'max-w-full px-4 tablet:px-5 desktop:px-0'"
+        size="large"
+      >
         <RouterView :key="route.path" />
       </CenteredWrapper>
     </main>

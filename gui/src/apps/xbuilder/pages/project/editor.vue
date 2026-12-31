@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useTemplateRef, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getProjectEditorRouteParams, isSameProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, followQuery, useQueryV2, type QueryRet } from '@/utils/query'
@@ -18,8 +18,11 @@ const props = defineProps<{
 
 const router = useRouter()
 const signedIn = useSignedIn()
+// Keep the regular editor available for PR reviewers without a cloud account.
+const localEditor = computed(() => props.ownerNameInput === '~demo' && props.projectNameInput === 'assets')
 const projectQuery = useQueryV2({
   queryFn: ({ reporter, signal }) => {
+    if (localEditor.value) return Promise.resolve(null)
     const { username } = signedIn
     reporter.startAutoReport(1000, { signal })
     return cloudHelpers.load(
@@ -62,7 +65,7 @@ async function getProjectEditorPageComponent(type: ProjectType) {
 const editorPageComponentQuery = useQueryV2({
   queryFn: async (ctx) => {
     const projectData = await composeQuery(ctx, projectQuery)
-    return getProjectEditorPageComponent(projectData.metadata.type)
+    return getProjectEditorPageComponent(projectData?.metadata.type ?? ProjectType.Game)
   },
   failureSummaryMessage: { en: 'Failed to load editor', zh: '加载编辑器失败' }
 })
@@ -86,7 +89,7 @@ useRegisterLoading(initQuery.isLoading)
     </template>
     <component
       :is="editorPageComponent"
-      v-if="editorPageComponent != null && projectData != null"
+      v-if="editorPageComponent != null && (projectData != null || localEditor)"
       ref="editorPage"
       v-bind="props"
       :project-data="projectData"

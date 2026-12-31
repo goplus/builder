@@ -15,6 +15,7 @@ import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import type { Metadata, ProjectSerialized } from '@/models/project'
+import { createDefaultProject } from '@/components/project/game/default-project'
 import { GameProject } from '@/models/game/project'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -25,7 +26,7 @@ import { useRegisterGameEditorFeedbackContextCollector } from './feedback'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
 
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  projectData: ProjectSerialized<Metadata> | null
   ownerNameInput: string
   projectNameInput: string
   inEditorPath: string | string[]
@@ -39,16 +40,17 @@ usePrefetchMonaco()
 
 const createEditorState = useCreateGameEditorState()
 const stateQueryRet = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+  queryKey: () => [props.projectData?.metadata.id ?? '~demo/assets'],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new GameProject()
+    const project =
+      props.projectData == null ? await createDefaultProject(undefined, props.projectNameInput, []) : new GameProject()
     project.disposeOnSignal(signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
     const state = createEditorState(project)
     project.addDisposable(state)
-    await state.editing.loadProject(props.projectData, ctx)
+    if (props.projectData != null) await state.editing.loadProject(props.projectData, ctx)
     signal.throwIfAborted()
     state.editing.startEditing()
     // Consume the one-shot flag before syncing the editor path. Closing the dialog must not navigate.

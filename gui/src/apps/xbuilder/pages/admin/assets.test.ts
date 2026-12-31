@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest'
+import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test'
+
+describe('asset review console', () => {
+  setupPageTests()
+
+  it('opens asset review for asset-only managers without granting access to audit logs', async () => {
+    await signIn({ canManageAssets: true })
+    const { wrapper, router } = await mountPages('/admin')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/admin/assets'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Starfish'))
+    expect(wrapper.find('a[href="/admin/assets"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/admin/audit-logs"]').exists()).toBe(false)
+    await router.push('/admin/audit-logs')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Access denied'))
+  })
+
+  it('hides the queue and denies direct access without asset management permission', async () => {
+    await signIn({ canManageFeedback: true })
+    const { wrapper } = await mountPages('/admin/assets')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Access denied'))
+    expect(wrapper.find('a[href="/admin/assets"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('Starfish')
+  })
+
+  it('removes a link-only sound from the queue after safety approval', async () => {
+    await signIn({ canManageAssets: true })
+    const { wrapper } = await mountPages('/admin/assets')
+    const button = (label: string) => wrapper.get<HTMLButtonElement>(`button[aria-label="${label}"]`)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Star pickup'))
+    expect(wrapper.find('article').exists()).toBe(false)
+    await button('Star pickup').trigger('click')
+    expect(button('Allow sharing').element.disabled).toBe(true)
+    await wrapper.get('audio').trigger('ended')
+    await button('Allow sharing').trigger('click')
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(wrapper.get('table').text()).not.toContain('Star pickup')
+    await button('Listed').trigger('click')
+    expect(wrapper.text()).not.toContain('Star pickup')
+  })
+
+  it('opens only the selected submission, keeps filters and requires a fresh preview', async () => {
+    await signIn({ canManageAssets: true })
+    const { wrapper } = await mountPages('/admin/assets')
+    const button = (label: string) => wrapper.get<HTMLButtonElement>(`button[aria-label="${label}"]`)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Starfish'))
+    await button('Pending').trigger('click')
+    await button('Starfish').trigger('click')
+    expect(button('List in search').element.disabled).toBe(true)
+    await vi.waitFor(() => expect(wrapper.find('button[aria-label="Enlarge"]').exists()).toBe(true))
+    await button('Enlarge').trigger('click')
+    await wrapper.findAll('img[alt="Starfish"]').at(-1)!.trigger('load')
+    expect(button('List in search').element.disabled).toBe(false)
+    await button('List in search').trigger('click')
+    expect(wrapper.find('article').exists()).toBe(false)
+    expect(button('Pending').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('table').text()).not.toContain('Starfish')
+    await button('Sunset shore').trigger('click')
+    expect(button('List in search').element.disabled).toBe(true)
+    await wrapper.get('div[aria-label="Close button"]').trigger('click')
+    await button('Listed').trigger('click')
+    await button('Starfish').trigger('click')
+    expect(wrapper.get('article').text()).toContain('Review history')
+    expect(wrapper.get('article').text()).toContain('alice')
+  })
+})
