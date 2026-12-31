@@ -4,6 +4,7 @@
 withDefaults(
   defineProps<{
     primary?: boolean
+    danger?: boolean
     disabled?: boolean
     imgSrc?: string | null
     htmlType?: 'button' | 'submit' | 'reset'
@@ -24,11 +25,13 @@ defineEmits<{
 <template>
   <button
     :type="htmlType"
-    class="flex h-[50px] w-full cursor-pointer items-center justify-center gap-3 rounded-lg border px-[50px] text-grey-1000 transition duration-200 disabled:cursor-wait disabled:opacity-70"
+    class="flex min-h-account-control w-full cursor-pointer items-center justify-center gap-3 rounded-lg border px-3 py-2 transition duration-200 disabled:cursor-wait disabled:opacity-70"
     :class="
-      primary
-        ? 'border-[#0bc0cf] bg-[#0bc0cf] text-white hover:border-[#0aa5be] hover:bg-[#0aa5be]'
-        : 'border-grey-500 bg-white hover:bg-grey-400'
+      danger
+        ? 'border-transparent bg-danger-500 text-grey-100 enabled:hover:bg-danger-400 enabled:active:bg-danger-600 disabled:cursor-not-allowed disabled:bg-grey-300 disabled:text-disabled-text'
+        : primary
+          ? 'border-transparent bg-primary-500 text-grey-100 enabled:hover:bg-primary-400 enabled:active:bg-primary-600'
+          : 'border-grey-500 bg-grey-100 text-title enabled:hover:bg-grey-400 enabled:active:bg-grey-500'
     "
     :disabled="disabled"
     @click="$emit('click')"

@@ -50,7 +50,8 @@ export const borderRadius = {
   // Primary 8px radius used by buttons, panels, and most cards.
   md: '8px',
   // Auxiliary 12px radius used by popups and outer floating surfaces around 8px content.
-  lg: '12px'
+  lg: '12px',
+  account: '16px'
 } as const
 
 export const boxShadow = {
@@ -60,6 +61,7 @@ export const boxShadow = {
   md: '0px 6px 16px 0px rgba(36, 41, 47, 0.05)',
   // Secondary large shadow for copilot dialog level floating panels and other prominent floating layers.
   lg: '0px 8px 24px 8px rgba(36, 41, 47, 0.05)',
+  account: '0 16px 32px -12px rgba(64, 186, 196, 0.18)',
   // Brand-accent glow for the asset-library search bar and login-page entry surfaces.
   brand: '0px 4px 12px 0px rgba(175, 231, 236, 0.65)',
   // Subtle control shadow for navigation tabs, code-editor tabs, and similarly compact control surfaces.
@@ -72,7 +74,9 @@ export const lineHeight = {
   // Default control height used by most interactive components.
   md: '32px',
   // Large control height used by primary actions and tall controls.
-  lg: '40px'
+  lg: '40px',
+  account: '50px',
+  accountOption: '54px'
 } as const
 
 export const spacing = {

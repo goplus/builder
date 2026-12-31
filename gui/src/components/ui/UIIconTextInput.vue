@@ -9,10 +9,12 @@ withDefaults(
     type?: string
     placeholder: string
     iconUrl: string
+    rightIconLabel?: string
     rightIconUrl?: string | null
   }>(),
   {
     type: 'text',
+    rightIconLabel: undefined,
     rightIconUrl: null
   }
 )
@@ -34,16 +36,23 @@ function handleInput(event: Event) {
 <template>
   <div class="w-full">
     <div class="relative w-full">
-      <img :src="iconUrl" alt="" aria-hidden="true" class="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2" />
+      <span
+        aria-hidden="true"
+        class="absolute left-3 top-1/2 size-5 -translate-y-1/2 text-text bg-current mask-contain mask-center mask-no-repeat"
+        :style="{ maskImage: `url(&quot;${iconUrl}&quot;)` }"
+      />
       <input
         :type="type"
+        :aria-label="placeholder"
         :placeholder="placeholder"
         :value="modelValue"
         v-bind="controlBindings"
-        class="box-border h-[50px] w-full rounded-lg border px-3 pl-11 text-base outline-none"
+        class="box-border h-account-control w-full rounded-lg border px-3 pl-11 text-base outline-none"
         :class="[
           rightIconUrl != null ? 'pr-11' : '',
-          validationState === 'error' ? 'border-[#ff4d4f]' : 'border-[#cfd9de]'
+          validationState === 'error'
+            ? 'border-danger-main focus:ring-1 focus:ring-danger-main'
+            : 'border-grey-500 focus:border-primary-main focus:ring-1 focus:ring-primary-main'
         ]"
         @input="handleInput"
         @blur="onBlur"
@@ -54,9 +63,15 @@ function handleInput(event: Event) {
         v-if="rightIconUrl != null"
         type="button"
         class="absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 cursor-pointer border-none bg-transparent p-0"
+        :aria-label="rightIconLabel"
+        @mousedown.prevent
         @click="$emit('right-icon-click')"
       >
-        <img :src="rightIconUrl" alt="" aria-hidden="true" class="h-full w-full" />
+        <span
+          aria-hidden="true"
+          class="block size-full text-text bg-current mask-contain mask-center mask-no-repeat"
+          :style="{ maskImage: `url(&quot;${rightIconUrl}&quot;)` }"
+        />
       </button>
     </div>
   </div>

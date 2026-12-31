@@ -192,6 +192,8 @@
   --radius-full: 9999px;
   --radius-sm: var(--ui-border-radius-sm);
   --radius-md: var(--ui-border-radius-md);
+  --spacing-account-control: var(--ui-line-height-account);
+  --spacing-account-option: var(--ui-line-height-account-option);
   --radius-lg: var(--ui-border-radius-lg);
 
   /*

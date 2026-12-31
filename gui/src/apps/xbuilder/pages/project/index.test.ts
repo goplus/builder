@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupPageTests, mountPages, signIn, makeProject } from '@/apps/xbuilder/pages/test'
+import * as env from '@/apps/xbuilder/env'
 import * as projectApis from '@/apis/project'
 import * as releaseApis from '@/apis/project-release'
 import * as userApis from '@/apis/user'
@@ -11,6 +12,16 @@ import ProjectRunnerSurface from '@/components/project/game/runner/ProjectRunner
 
 describe('community project', () => {
   setupPageTests()
+
+  it('opens the account preview from a public project without copying its URL into the login request', async () => {
+    vi.spyOn(env, 'accountReview', 'get').mockReturnValue(true)
+    const { wrapper, signedIn } = await mountPages('/project/alice/First%20flight?source=test')
+    const signIn = vi.spyOn(signedIn, 'signIn').mockResolvedValue()
+    const navigate = vi.spyOn(window.location, 'assign').mockImplementation(() => {})
+    await wrapper.get('[aria-label="Sign in button"]').trigger('click')
+    expect(navigate).toHaveBeenCalledWith('/account-preview.html?lang=en&from=project')
+    expect(signIn).not.toHaveBeenCalled()
+  })
 
   it('keeps the same empty loading area until the project and details component are ready', async () => {
     let finishProject!: (project: projectApis.ProjectData) => void
