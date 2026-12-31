@@ -177,6 +177,17 @@ describe('Account web preview', () => {
     }
   )
 
+  it.each(['remove', 'removeDisabled', 'H11-03', 'H11-04', 'H11-05', 'H11-06'])(
+    'identifies the current account separately from the account to unlink on %s',
+    (scene) => {
+      const { wrapper } = openPreview('xbuilder', scene)
+      const [current, pending] = wrapper.findAll('section section')
+      expect(current.text()).toBe('当前账号林嘉@lin_jia')
+      expect(pending.text()).toContain('待解绑的第三方账号')
+      expect(pending.text()).toContain(scene === 'H11-03' ? 'Jia' : 'Rowan')
+    }
+  )
+
   it('requires fresh verification after a timeout or expired proof', async () => {
     const { wrapper, click } = openPreview('xbuilder', 'H02-12')
     await click('重新发起 GitHub 验证')

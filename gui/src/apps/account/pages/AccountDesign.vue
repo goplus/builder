@@ -1101,7 +1101,7 @@ function checkResult() {
         :type="hintType"
         >{{ hint }}</AccountAlert
       >
-      <AccountSection v-if="page === 'add'" compact :title="t('当前账号', 'Current account')">
+      <AccountSection v-if="page === 'add' || page === 'remove'" compact :title="t('当前账号', 'Current account')">
         <AccountSummary :name="account.displayName" :username="account.username" :avatar-url="account.avatar" />
       </AccountSection>
       <AccountVerificationAccounts

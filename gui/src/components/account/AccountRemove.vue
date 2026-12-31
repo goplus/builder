@@ -7,6 +7,7 @@ import AccountButton from './AccountButton.vue'
 import { UIIcon } from '@/components/ui'
 
 import { canRemove, type AccountMethod } from './account-method'
+import AccountSection from './AccountSection.vue'
 import AccountList from './AccountList.vue'
 import AccountMethodIdentity from './AccountMethodIdentity.vue'
 
@@ -27,9 +28,9 @@ const allowed = computed(() => canRemove(props.methods, props.selectedId))
 <template>
   <div class="flex flex-col gap-6 text-left text-base text-text">
     <template v-if="selected != null">
-      <section class="flex flex-col gap-3">
+      <AccountSection compact :title="en ? 'Third-party account to unlink' : '待解绑的第三方账号'">
         <AccountMethodIdentity :method="selected" :en="en" card />
-      </section>
+      </AccountSection>
       <section v-if="retained.length">
         <details :open="expanded" class="group">
           <summary
