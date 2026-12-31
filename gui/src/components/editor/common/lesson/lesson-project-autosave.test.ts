@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
-import { updateProject, Visibility, type ProjectData } from '@/apis/project'
+import { updateProject, Visibility, type ProjectRecordData } from '@/apis/project'
 import { cloudHelpers } from '@/models/common/cloud'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
@@ -79,10 +79,10 @@ describe('the lesson project auto-save indicator', () => {
     revision: 2,
     visibility: Visibility.Private,
     releaseCount: 0
-  } as ProjectData
+  } as ProjectRecordData
 
   it('shows the newest edit as pending while the previous snapshot is being written', async () => {
-    let finishFirst!: (value: ProjectData) => void
+    let finishFirst!: (value: ProjectRecordData) => void
     vi.mocked(updateProject)
       .mockImplementationOnce(
         () =>

@@ -5,7 +5,7 @@ import { ActionException, Cancelled, DefaultException, type Exception } from '@/
 import { mainLessonFilePath, type PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { Copilot } from '@/components/copilot/copilot'
 import type { GameEditorState } from '@/components/editor/game/editor-state'
-import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { RuntimeOutputKind } from '@/components/editor/game/editor-state/runtime'
 
 export type PlaygroundLessonPresentationOptions = {
   buttonText: string | null

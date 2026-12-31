@@ -159,7 +159,7 @@ import {
   textDocumentId2CodeFileName,
   getInvalidMonitors
 } from '@/components/editor/game/spx-code-editor'
-import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/runtime'
+import { RuntimeOutputKind, type RuntimeOutput } from '@/components/editor/game/editor-state/runtime'
 import StageViewer from './stage-viewer/StageViewer.vue'
 import RulerToggle from './stage-viewer/ruler/RulerToggle.vue'
 

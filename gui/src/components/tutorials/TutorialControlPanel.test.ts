@@ -3,7 +3,7 @@ import { nextTick, reactive, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ProjectIdentifier } from '@/utils/project-route'
-import { ProjectType, type ProjectData } from '@/apis/project'
+import { ProjectType, type ProjectRecordData } from '@/apis/project'
 import { makeProject } from '@/apis/project-test'
 import type { CourseWithLessons } from '@/stores/course'
 import { EditingMode } from '@/components/editor/common/editing'
@@ -63,7 +63,7 @@ vi.mock('@/components/ui', () => ({
 
 enableAutoUnmount(afterEach)
 
-function makeLesson(id: string): ProjectData {
+function makeLesson(id: string): ProjectRecordData {
   return { ...makeProject(`project-${id}`), id, displayName: `Lesson ${id}`, type: ProjectType.GuidedLesson }
 }
 

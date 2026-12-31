@@ -2,7 +2,7 @@ import { createDirectUploadTask } from 'qiniu-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createUploadSession } from '@/apis/file'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { loadProjectSnapshot, saveProjectSnapshot } from './project-snapshot'
@@ -50,13 +50,13 @@ function mockKodo() {
 
 describe('project snapshot', () => {
   beforeEach(() => {
-    cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
+    cloudFileHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     vi.clearAllMocks()
-    cloudHelpers.clearUniversalUrlCache()
+    cloudFileHelpers.clearUniversalUrlCache()
   })
 
   it('saves the files to Kodo and loads them back', async () => {

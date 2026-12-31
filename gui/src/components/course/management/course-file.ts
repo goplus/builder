@@ -15,11 +15,12 @@ import {
   stringifyProjectFullName,
   ProjectType,
   Visibility,
-  type ProjectData
+  type ProjectRecordData
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { createAIDescriptionFiles } from '@/models/common'
-import { cloudHelpers, createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { cloudHelpers } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { generateReleaseName, type ProjectSerialized } from '@/models/project'
@@ -211,7 +212,7 @@ function unchanged(before: Course, after: Course) {
   return before.updatedAt === after.updatedAt && isEqual(courseFields(before), courseFields(after))
 }
 
-type ImportedProject = Pick<ProjectData, 'owner' | 'name' | 'id' | 'revision' | 'releaseCount'>
+type ImportedProject = Pick<ProjectRecordData, 'owner' | 'name' | 'id' | 'revision' | 'releaseCount'>
 
 /** Check identity, edits, and course membership before cleanup. The subsequent delete is unconditional. */
 async function removeProjects(projects: (ImportedProject & { updatedAt?: string })[]) {
@@ -367,7 +368,7 @@ export async function importCourseFile(
         files: fileCollection,
         thumbnail
       }
-      let project: ProjectData
+      let project: ProjectRecordData
       signal?.throwIfAborted()
       try {
         // A sent creation must return its ID for rollback even if the user cancels in the meantime.

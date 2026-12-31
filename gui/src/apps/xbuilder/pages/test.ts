@@ -19,7 +19,7 @@ import * as userApis from '@/apis/user'
 import type { UserCapabilities } from '@/apis/user'
 import * as courseApis from '@/apis/course'
 import type { Course } from '@/apis/course'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { localHelpers } from '@/models/common/local'
 import { initSignedIn } from '@/stores/user'
 import { provideProjectConfig } from '@/components/project/game/config'
@@ -80,7 +80,7 @@ vi.mock('@/apis/notification', { spy: true })
 enableAutoUnmount(afterEach)
 initDayjs()
 client.setBaseUrl('http://localhost/api')
-cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
+cloudFileHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
 const fetchDataUrl = globalThis.fetch
 
 export function makeProject(name: string) {

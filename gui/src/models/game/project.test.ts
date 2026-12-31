@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { TimeoutException } from '@/utils/exception'
 import { ProjectType } from '@/apis/project'
 import { History } from '@/components/editor/common/history'
-import { cloudHelpers, getFiles } from '../common/cloud'
+import { cloudFileHelpers, getFiles } from '../common/cloud/file'
 import { Sprite, State } from './sprite'
 import { Animation } from './animation'
 import { Sound } from './sound'
@@ -64,7 +64,7 @@ describe('Project', () => {
   })
 
   it.each(['png', 'svg'])('preserves empty image names across cloud save and reload (%s)', async (ext) => {
-    cloudHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
+    cloudFileHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
     const project = new GameProject()
     const sprite = new Sprite('thumbnail')
     const contents = ['blank costume', 'named costume', 'blank backdrop', 'named backdrop', 'animation frame']

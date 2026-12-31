@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryMode, useQueryCache } from '@/utils/query'
 import { withQueryClient } from '@/utils/test'
 import { makeProject } from '@/apis/project-test'
-import { ProjectType, Visibility, type ProjectData } from '@/apis/project'
+import { ProjectType, Visibility, type ProjectRecordData } from '@/apis/project'
 import type { Course } from '@/apis/course'
 import {
   useLessonChangesInCourse,
@@ -49,7 +49,7 @@ function lessonsKey(courseID: string, username: string | null = 'curator') {
   return ['course-lessons', { courseID, username }]
 }
 
-function makeLessonProject(id: string): ProjectData {
+function makeLessonProject(id: string): ProjectRecordData {
   return { ...makeProject(id), id, owner: 'curator', type: ProjectType.PlaygroundLesson }
 }
 
@@ -169,7 +169,7 @@ describe('course writes', () => {
       queryClient.setQueryData(courseKey('40'), original)
       queryClient.setQueryData(lessonsKey('40'), originalLessons)
       let finishCourse!: (course: Course) => void
-      let finishLessons!: (lessons: ProjectData[]) => void
+      let finishLessons!: (lessons: ProjectRecordData[]) => void
       apis.getCourse.mockImplementation(
         () =>
           new Promise((resolve) => {
@@ -265,7 +265,7 @@ describe('course writes', () => {
     await flushPromises()
 
     let finishFirstCourse!: (course: Course) => void
-    let finishFirstCourses!: (lessons: ProjectData[]) => void
+    let finishFirstCourses!: (lessons: ProjectRecordData[]) => void
     apis.getCourse.mockImplementationOnce(
       () =>
         new Promise((resolve) => {

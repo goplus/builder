@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { packageSpx } from '@/utils/spx'
 import { GameProject } from '@/models/game/project'
 import { History } from '@/components/editor/common/history'
-import { Runtime } from '@/components/editor/game/runtime'
+import { Runtime } from '@/components/editor/game/editor-state/runtime'
 import {
   CodeEditor,
   DocumentBase,

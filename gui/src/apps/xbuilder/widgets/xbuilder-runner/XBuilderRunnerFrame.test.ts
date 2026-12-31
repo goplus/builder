@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
-import { Visibility, type ProjectData } from '@/apis/project'
+import { Visibility, type ProjectRecordData } from '@/apis/project'
 import type { XBuilderRunnerIntent, XBuilderRunnerState } from './protocol'
 import XBuilderRunnerFrame from './XBuilderRunnerFrame.vue'
 
@@ -85,15 +85,15 @@ vi.mock('@/components/project/game/runner/ProjectRunner.vue', async () => {
   }
 })
 
-function publishedProject(): ProjectData {
-  return { visibility: Visibility.Public, latestRelease: {} } as ProjectData
+function publishedProject(): ProjectRecordData {
+  return { visibility: Visibility.Public, latestRelease: {} } as ProjectRecordData
 }
 
 /** Resolves the project load with the given project data, which decides whether published content is used. */
 function deferLoad() {
-  let settle!: (data: ProjectData | Error) => void
+  let settle!: (data: ProjectRecordData | Error) => void
   mocks.load.mockImplementation(
-    (_owner: string, _name: string, preferPublished: (data: ProjectData) => boolean) =>
+    (_owner: string, _name: string, preferPublished: (data: ProjectRecordData) => boolean) =>
       new Promise((resolve, reject) => {
         settle = (data) => {
           if (data instanceof Error) return reject(data)
@@ -106,7 +106,7 @@ function deferLoad() {
         }
       })
   )
-  return (data: ProjectData | Error) => {
+  return (data: ProjectRecordData | Error) => {
     settle(data)
     return flushPromises()
   }
@@ -165,7 +165,7 @@ describe('XBuilderRunnerFrame', () => {
   it('fails for a project without published content', async () => {
     const settle = deferLoad()
     mountFrame()
-    await settle({ visibility: Visibility.Private, latestRelease: {} } as ProjectData)
+    await settle({ visibility: Visibility.Private, latestRelease: {} } as ProjectRecordData)
     const state = lastState()
     expect(state?.type).toBe('failed')
     expect(state?.type === 'failed' && state.error.message.en).toContain('The project is not published')

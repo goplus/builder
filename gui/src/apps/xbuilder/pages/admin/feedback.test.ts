@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import { setupPageTests, mountPages, makeFeedback, signIn } from '@/apps/xbuilder/pages/test'
-import { cloudHelpers, saveFile, selectFilesWithUploadLimit } from '@/models/common/cloud'
+import { cloudFileHelpers, saveFile, selectFilesWithUploadLimit } from '@/models/common/cloud/file'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { FeedbackStatus, type Feedback } from '@/apis/feedback'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
+vi.mock('@/models/common/cloud/file', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/common/cloud/file')>()),
   saveFile: vi.fn(),
   selectFilesWithUploadLimit: vi.fn()
 }))
@@ -79,7 +79,7 @@ describe('admin feedback', () => {
     vi.mocked(feedbackAdminApis.createFeedbackReply).mockResolvedValue(reply)
     vi.mocked(selectFilesWithUploadLimit).mockResolvedValueOnce([new File(['image'], 'fix.png', { type: 'image/png' })])
     vi.mocked(saveFile).mockResolvedValueOnce('kodo://test/fix.png')
-    vi.spyOn(cloudHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
+    vi.spyOn(cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
       url.replace('kodo://test/', 'https://assets.test/')
     )
 

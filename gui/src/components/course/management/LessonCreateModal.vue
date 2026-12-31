@@ -7,13 +7,13 @@ import {
   isProjectNameTaken,
   stringifyProjectFullName,
   type AddProjectParams,
-  type ProjectData,
+  type ProjectRecordData,
   Visibility,
   projectNameMaxLength,
   projectDisplayNameMaxLength
 } from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
 import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'
@@ -28,10 +28,10 @@ import { lessonProjectTypes } from './kind'
 const props = defineProps<{
   visible: boolean
   course: Course
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
   unitID?: string | null
   /** Duplicate this lesson immediately after it, ignoring unitID. */
-  source?: ProjectData
+  source?: ProjectRecordData
 }>()
 
 const emit = defineEmits<{

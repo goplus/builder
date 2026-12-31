@@ -10,13 +10,14 @@ import {
   ProjectType,
   updateProject,
   Visibility,
-  type ProjectData
+  type ProjectRecordData
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
 import { getSignedInUser } from '@/apis/user'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
-import * as cloud from '@/models/common/cloud'
+import { cloudHelpers } from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { localHelpers } from '@/models/common/local'
 import * as courseStore from '@/stores/course'
 import { UIDetailedLoading, UIError } from '@/components/ui'
@@ -100,14 +101,14 @@ describe('editor project selection', () => {
         thumbnail: ''
       }
     }
-    let finishOwnerLoad!: (data: ProjectData) => void
-    const ownerLoad = new Promise<ProjectData>((resolve) => (finishOwnerLoad = resolve))
+    let finishOwnerLoad!: (data: ProjectRecordData) => void
+    const ownerLoad = new Promise<ProjectRecordData>((resolve) => (finishOwnerLoad = resolve))
     vi.mocked(getProject)
       .mockResolvedValueOnce(project)
       .mockImplementationOnce(() => ownerLoad)
       .mockResolvedValue(project)
-    const save = vi.spyOn(cloud.cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
-      const { metadata: stored } = await cloud.cloudHelpers.load('alice', 'sample')
+    const save = vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+      const { metadata: stored } = await cloudHelpers.load('alice', 'sample')
       return {
         metadata: { ...stored, ...metadata, latestRelease: project.latestRelease, revision: stored.revision + 1 },
         files
@@ -145,7 +146,7 @@ describe('editor project selection', () => {
   it('mounts the Game editor while its project address is being corrected', async () => {
     await signIn()
     const sample = makeProject('sample')
-    let finishProject!: (project: ProjectData) => void
+    let finishProject!: (project: ProjectRecordData) => void
     vi.mocked(getProject)
       .mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
       .mockResolvedValue(sample)
@@ -205,7 +206,7 @@ describe('editor project selection', () => {
     'keeps one startup screen for %s and retries a failed course load',
     async (type) => {
       await signIn()
-      let finishProject!: (project: ProjectData) => void
+      let finishProject!: (project: ProjectRecordData) => void
       vi.mocked(getProject).mockImplementationOnce(() => new Promise((resolve) => (finishProject = resolve)))
       let failCourse!: (error: Error) => void
       vi.mocked(getCourse).mockImplementationOnce(() => new Promise((_, reject) => (failCourse = reject)))
@@ -272,7 +273,7 @@ describe('editor project selection', () => {
     }
     vi.mocked(getProject).mockResolvedValue(lesson)
     vi.mocked(localHelpers.load).mockResolvedValue({
-      ...(await cloud.cloudHelpers.load(lesson.owner, lesson.name)),
+      ...(await cloudHelpers.load(lesson.owner, lesson.name)),
       files: {
         'index.json': fromConfig('index.json', { entrypoint: '/' }),
         'prompt.md': fromText('prompt.md', 'Restored draft')
@@ -375,7 +376,7 @@ describe('editor project selection', () => {
     'switches between %s course members',
     async (type) => {
       await signIn()
-      const lesson = (name: string): ProjectData => ({
+      const lesson = (name: string): ProjectRecordData => ({
         ...makeProject(name),
         id: name.replace('project-', ''),
         type,
@@ -396,8 +397,8 @@ describe('editor project selection', () => {
               }
       })
       vi.mocked(getProject).mockImplementation(async (_owner, name) => lesson(name))
-      vi.spyOn(cloud.cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
-        const { metadata: stored } = await cloud.cloudHelpers.load(metadata.owner!, metadata.name!)
+      vi.spyOn(cloudHelpers, 'save').mockImplementation(async ({ metadata, files }) => {
+        const { metadata: stored } = await cloudHelpers.load(metadata.owner!, metadata.name!)
         return { metadata: { ...stored, ...metadata, latestRelease: null, revision: stored.revision + 1 }, files }
       })
       const { wrapper, router } = await mountPages('/editor/alice/project-first-flight?course=space')
@@ -480,7 +481,7 @@ describe('editor project selection', () => {
     const initialCover = 'data:image/png;base64,AQ=='
     const updatedCover = 'kodo://test/new-cover.png'
     const coverPreview = 'data:image/png;base64,Ag=='
-    const lesson: ProjectData = {
+    const lesson: ProjectRecordData = {
       ...makeProject('first-flight'),
       displayName: 'First flight',
       type: ProjectType.PlaygroundLesson,
@@ -514,7 +515,7 @@ describe('editor project selection', () => {
     }))
     vi.spyOn(cloud, 'selectFileWithUploadLimit').mockResolvedValue(new File(['cover'], 'new-cover.png'))
     const saveFile = vi.spyOn(cloud, 'saveFile').mockResolvedValue(updatedCover)
-    vi.spyOn(cloud.cloudHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
+    vi.spyOn(cloud.cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation(async (url) =>
       url === updatedCover ? coverPreview : url
     )
 
@@ -770,7 +771,7 @@ describe('editor project selection', () => {
       await signIn()
       const guided = type === ProjectType.GuidedLesson
       const json = (value: unknown) => 'data:application/json,' + encodeURIComponent(JSON.stringify(value))
-      const source: ProjectData = {
+      const source: ProjectRecordData = {
         ...makeProject('lesson'),
         type,
         releaseCount: 3,

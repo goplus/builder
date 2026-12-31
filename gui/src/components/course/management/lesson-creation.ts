@@ -8,7 +8,7 @@ import {
   deleteProject,
   stringifyProjectFullName,
   type AddProjectParams,
-  type ProjectData
+  type ProjectRecordData
 } from '@/apis/project'
 import { getCourse, type Course } from '@/apis/course'
 import type { UpdateCourse } from '@/stores/course'
@@ -33,7 +33,7 @@ class MissingLessonPosition extends DefaultException {}
  * project that was not added to the course.
  */
 export class LessonCreation {
-  private created: ProjectData | null = null
+  private created: ProjectRecordData | null = null
   private added = false
 
   constructor(
@@ -47,7 +47,7 @@ export class LessonCreation {
   }
 
   /** Create the project from what `getParams` gives, unless an earlier run already did, then add it to the course. */
-  async run(getParams: () => Promise<AddProjectParams>): Promise<{ project: ProjectData; course: Course }> {
+  async run(getParams: () => Promise<AddProjectParams>): Promise<{ project: ProjectRecordData; course: Course }> {
     if (this.created == null) this.created = await addProject(await getParams())
     const project = this.created
     try {

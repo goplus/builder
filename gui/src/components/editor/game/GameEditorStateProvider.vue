@@ -4,7 +4,7 @@ import EditorStateProvider, { useEditorState } from '../common/EditorStateProvid
 import { useCreateEditing, type ILocalCache } from '../common/editing'
 import { History } from '../common/history'
 import { GameEditorState } from './editor-state'
-import type { GenState } from './gen'
+import type { GenState } from './editor-state/gen'
 
 export function useCreateGameEditorState(localCache?: ILocalCache) {
   const createEditing = useCreateEditing(localCache)

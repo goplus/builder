@@ -29,7 +29,7 @@ export function initSentry(app: VueApp<Element>, router: Router | undefined, con
         router,
         routeLabel: 'path',
         shouldCreateSpanForRequest(url) {
-          // We use data URLs for inlineable file, see details in `src/models/common/cloud.ts`.
+          // We use data URLs for inlineable file, see details in `src/models/common/cloud/file.ts`.
           // Ignore them to avoid exceeding event size limits.
           if (url.startsWith('data:')) return false
           return true

@@ -1,5 +1,5 @@
 import { updateProject, type UpdateProjectParams } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import type { IProject, PartialMetadata } from '@/models/project'
 import type { Editing } from '@/components/editor/common/editing'
 

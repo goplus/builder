@@ -1,12 +1,12 @@
 import { ref, watch, type WatchSource } from 'vue'
 import type { File } from '@/models/common/file'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { capture } from './exception'
 import { getCleanupSignal } from './disposable'
 
 /** Get a saved WebUrl or create an owned object URL, released when the signal is aborted. */
 export async function getFileMediaUrl(file: File, signal: AbortSignal): Promise<string> {
-  const webUrl = await cloudHelpers.getFileWebUrl(file, signal)
+  const webUrl = await cloudFileHelpers.getFileWebUrl(file, signal)
   signal.throwIfAborted()
   return webUrl ?? file.url(signal)
 }
