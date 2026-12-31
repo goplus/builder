@@ -1,0 +1,14 @@
+[package]
+name = "resvg-wasm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+resvg = { git = "https://github.com/linebender/resvg", rev = "41e156d176b75d011ee501fadce87c985097aa38", default-features = false, features = ["text", "raster-images"] }
+ttf-parser = "0.25"
+wasm-bindgen = "=0.2.126"
+js-sys = "0.3"

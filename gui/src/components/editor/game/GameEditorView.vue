@@ -69,6 +69,9 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { provideSvgFontContext } from '@/utils/img-rendering'
+import { createFileWithWebUrl } from '@/models/common/cloud'
+import defaultFontUrl from '@/assets/fonts/default/default.ttf?url'
 import { UICard } from '@/components/ui'
 import DockedCopilotUI from '@/components/copilot/DockedCopilotUI.vue'
 import SpriteEditor from './sprite/SpriteEditor.vue'
@@ -88,6 +91,13 @@ const selected = computed(() => editorState.selected)
 const mode = computed(() => editorState.selectedEditMode)
 const selectedSprite = computed(() => (selected.value.type === 'sprite' ? selected.value.sprite : null))
 const simpleControlsAnchor = ref<HTMLElement | null>(null)
+
+const defaultFont = createFileWithWebUrl(defaultFontUrl, 'default.ttf')
+provideSvgFontContext(() => {
+  const fonts = new Map(project.value.fonts.map((font) => [font.name, font.file]))
+  fonts.set('default', defaultFont)
+  return { fontPreferences: project.value.fontPreferences.slice(), fonts }
+})
 
 useSpxEditorCopilot()
 
