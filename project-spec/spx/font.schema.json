@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/spx/font.schema.json",
+  "title": "Font Family",
+  "type": "object",
+  "properties": {
+    "faces": {
+      "description": "The single Font Face belonging to this family.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "Font file relative to the family directory.",
+            "type": "string"
+          }
+        },
+        "required": ["path"]
+      },
+      "minItems": 1,
+      "maxItems": 1
+    }
+  },
+  "required": ["faces"]
+}

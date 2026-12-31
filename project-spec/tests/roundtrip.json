@@ -1,0 +1,114 @@
+{
+  "guided": {
+    "config": {
+      "entrypoint": "/editor/teacher/start"
+    },
+    "prompt": "Find the next step.\n"
+  },
+  "playground": {
+    "config": {
+      "project": {
+        "type": "spx",
+        "root": "exercise"
+      },
+      "copilotContext": "Give hints.",
+      "inEditorPath": "/simple/sprites/Hero"
+    },
+    "embeddedMetadata": {
+      "type": "game",
+      "displayName": "Hero’s Journey",
+      "extraSettings": { "artStyle": "pixel-art" }
+    },
+    "code": "playVideo \"intro\"\n",
+    "video": {
+      "builder_id": "vid-42",
+      "path": "clips/start.mp4",
+      "width": 640,
+      "height": 360
+    }
+  },
+  "game": {
+    "stage": {
+      "fontPreferences": ["default"],
+      "zorder": ["Hero"],
+      "camera": {
+        "on": "Hero"
+      },
+      "builder_spriteOrder": ["spr-17"],
+      "builder_soundOrder": []
+    },
+    "sprite": {
+      "builder_id": "spr-17",
+      "x": 5,
+      "costumes": []
+    },
+    "editX": 42,
+    "expectedSprite": {
+      "builder_id": "spr-17",
+      "x": 42,
+      "costumes": []
+    },
+    "exampleStage": {
+      "fontPreferences": ["default"],
+      "zorder": ["Hero"],
+      "camera": {
+        "on": "Hero"
+      },
+      "backdrops": [],
+      "backdropIndex": 0,
+      "map": {
+        "width": 480,
+        "height": 360,
+        "mode": "fillRatio"
+      },
+      "physics": false,
+      "layerSortMode": "",
+      "autoSetCollisionLayer": true,
+      "audioAttenuation": 0,
+      "audioMaxDistance": 768,
+      "run": {
+        "width": 480,
+        "height": 360
+      },
+      "builder_spriteOrder": ["spr-17"],
+      "builder_soundOrder": [],
+      "maxFPS": 60
+    },
+    "animation": {
+      "sprite": {
+        "costumes": [
+          {
+            "builder_id": "img-5",
+            "name": "up",
+            "path": "frame.svg"
+          }
+        ],
+        "fAnimations": {
+          "jump": {
+            "builder_id": "motion",
+            "frameFrom": "up",
+            "frameTo": "up",
+            "frameFps": 8,
+            "onStart": {
+              "play": "boing"
+            }
+          }
+        }
+      },
+      "sound": {
+        "builder_id": "snd-8",
+        "path": "spring.wav"
+      },
+      "renameTo": "bounce",
+      "expected": {
+        "builder_id": "motion",
+        "frameFrom": "up",
+        "frameTo": "up",
+        "frameFps": 8,
+        "onStart": {
+          "play": "bounce"
+        }
+      }
+    }
+  }
+}

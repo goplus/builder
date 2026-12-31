@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/goplus/builder/project-spec/playground-lesson/index.schema.json",
+  "title": "Playground lesson configuration",
+  "type": "object",
+  "properties": {
+    "project": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "spx",
+          "description": "Selects the learner editor."
+        },
+        "root": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/]+(/[^/]+)*$",
+          "not": { "pattern": "(^|/)\\.{1,2}(/|$)|\u0000" },
+          "description": "Root directory of the embedded Game Project, relative to the lesson root. Each directory name must follow the project path rules and cannot be \".\" or \"..\"."
+        }
+      },
+      "required": ["type", "root"],
+      "description": "Location and editor for the embedded project."
+    },
+    "inEditorPath": {
+      "type": "string",
+      "description": "Initial view in the learner editor."
+    },
+    "copilotContext": {
+      "type": "string",
+      "description": "Author instructions for Copilot."
+    }
+  },
+  "required": ["project", "inEditorPath", "copilotContext"]
+}
