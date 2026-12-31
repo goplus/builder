@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { isSameProjectIdentifier, type ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { ProjectType, recordProjectView } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { useCloudStorage } from '@/stores/cloud'
 import { useSignedIn, useUser } from '@/stores/user'
 import { UIError } from '@/components/ui'
 import { getProjectPageRoute } from '@/apps/xbuilder/router'
@@ -17,8 +17,9 @@ const props = defineProps<{
 
 const router = useRouter()
 const signedIn = useSignedIn()
-const projectQuery = useQueryV2({
-  queryFn: ({ signal }) => cloudHelpers.load(props.ownerInput, props.nameInput, true, signal),
+const cloudStorage = useCloudStorage()
+const cloudRecordQuery = useQueryV2({
+  queryFn: ({ signal }) => cloudStorage.open(props.ownerInput, props.nameInput, signal),
   failureSummaryMessage: { en: 'Failed to load project', zh: '加载项目失败' }
 })
 
@@ -28,17 +29,17 @@ function syncProjectRoute(project: ProjectIdentifier) {
   return router.replace({ path: getProjectPageRoute(project.owner, project.name), query, hash })
 }
 
-const projectData = projectQuery.data
-const metadata = computed(() => projectData.value?.metadata)
-watch(metadata, (project) => {
+const cloudRecord = cloudRecordQuery.data
+watch(cloudRecord, (record) => {
+  const project = record?.data
   if (project == null || syncProjectRoute(project) != null) return
   if (signedIn.isSignedIn) recordProjectView(project.owner, project.name)
 })
 
 const { data: ownerInfo } = useUser(() => props.ownerInput)
 usePageTitle(() => {
-  if (ownerInfo.value == null || metadata.value == null) return null
-  const title = metadata.value.displayName
+  if (ownerInfo.value == null || cloudRecord.value == null) return null
+  const title = cloudRecord.value.data.displayName
   const author = ownerInfo.value.displayName
   return [
     { en: title, zh: title },
@@ -61,8 +62,8 @@ async function getProjectDetailsComponent(type: ProjectType) {
 
 const detailsComponentQuery = useQueryV2({
   queryFn: async (ctx) => {
-    const projectData = await composeQuery(ctx, projectQuery)
-    return getProjectDetailsComponent(projectData.metadata.type)
+    const record = await composeQuery(ctx, cloudRecordQuery)
+    return getProjectDetailsComponent(record.data.type)
   },
   failureSummaryMessage: { en: 'Failed to load project details', zh: '加载项目详情失败' }
 })
@@ -82,7 +83,7 @@ const { data: detailsComponent, isLoading, error } = detailsComponentQuery
   </div>
   <component
     :is="detailsComponent"
-    v-else-if="projectData != null && detailsComponent != null"
-    :project-data="projectData"
+    v-else-if="cloudRecord != null && detailsComponent != null"
+    :cloud-record="cloudRecord"
   />
 </template>

@@ -1,5 +1,5 @@
 import { client, type ByPage, type PaginationParams } from './common'
-import type { ProjectData } from './project'
+import type { ProjectRecordData } from './project'
 
 export type CourseKind = 'guided' | 'playground'
 
@@ -93,12 +93,12 @@ export function listSignedInUserCourses(params?: ListCoursesParams, signal?: Abo
 /** List the visible lesson projects in course order. */
 export function listCourseLessons(id: string, params?: PaginationParams, signal?: AbortSignal) {
   return client.get(`/tutorials/courses/${encodeURIComponent(id)}/lessons`, params, { signal }) as Promise<
-    ByPage<ProjectData>
+    ByPage<ProjectRecordData>
   >
 }
 
 export async function listAllCourseLessons(id: string, signal?: AbortSignal) {
-  const lessons: ProjectData[] = []
+  const lessons: ProjectRecordData[] = []
   for (let pageIndex = 1; ; pageIndex++) {
     const { data, total } = await listCourseLessons(id, { pageIndex, pageSize: 100 }, signal)
     lessons.push(...data)

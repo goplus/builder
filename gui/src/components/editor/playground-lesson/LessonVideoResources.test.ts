@@ -2,7 +2,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { File, fromBlob } from '@/models/common/file'
 import { Video } from '@/models/playground-lesson/video'
-import { cloudHelpers } from '@/models/common/cloud'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import LessonPlaygroundVideoModal from '@/components/tutorials/playground/LessonPlaygroundVideoModal.vue'
 import LessonProjectResourceCard from './LessonProjectResourceCard.vue'
 import LessonProjectResourcePreviewModal from './LessonProjectResourcePreviewModal.vue'
@@ -27,7 +27,7 @@ const global = {
 }
 
 beforeEach(() => {
-  cloudHelpers.setConfig({ baseUrl: 'https://example.com', bucket: 'bucket' })
+  cloudFileHelpers.setConfig({ baseUrl: 'https://example.com', bucket: 'bucket' })
 })
 
 afterEach(() => vi.restoreAllMocks())

@@ -24,13 +24,16 @@ vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
 
 async function createProject() {
   const project = new PlaygroundLessonProject()
-  await project.loadFiles({
-    'index.json': fromConfig('index.json', {
-      project: { type: 'spx', root: 'project' },
-      inEditorPath: '',
-      copilotContext: ''
-    }),
-    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+  await project.load({
+    metadata: project.export().metadata,
+    files: {
+      'index.json': fromConfig('index.json', {
+        project: { type: 'spx', root: 'project' },
+        inEditorPath: '',
+        copilotContext: ''
+      }),
+      [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+    }
   })
   return project
 }

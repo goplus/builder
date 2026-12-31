@@ -5,8 +5,8 @@ import { makeProject, mountPages, setupPageTests, signIn } from '../test'
 import { stringifyDataUrl } from '@/utils/universal-url'
 import { XGoExecutor } from '@/utils/xgoexec'
 import { getCourse, listAllCourseLessons } from '@/apis/course'
-import { getProject, ProjectType, type ProjectData } from '@/apis/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { getProject, ProjectType, type ProjectRecordData } from '@/apis/project'
+import { CloudStorage } from '@/stores/cloud'
 import { EditingMode } from '@/components/editor/common/editing'
 import GameEditorStateProvider from '@/components/editor/game/GameEditorStateProvider.vue'
 import { Tutorial } from '@/components/tutorials/tutorial'
@@ -26,7 +26,7 @@ function makeFiles(version: string) {
   }
 }
 
-function makeLesson(): ProjectData {
+function makeLesson(): ProjectRecordData {
   return {
     ...makeProject('lesson'),
     type: ProjectType.PlaygroundLesson,
@@ -35,7 +35,7 @@ function makeLesson(): ProjectData {
   }
 }
 
-function publish(project: ProjectData, name: string) {
+function publish(project: ProjectRecordData, name: string) {
   project.latestRelease = {
     id: name,
     name,
@@ -89,6 +89,25 @@ describe('lesson Playground', () => {
     await checkSession(4, 'B')
   })
 
+  it('leaves the Save As name empty for an embedded game without a cloud record', async () => {
+    await signIn()
+    await mockPlaygroundLesson()
+    vi.mocked(getProject).mockResolvedValue(makeLesson())
+    vi.spyOn(XGoExecutor.prototype, 'run').mockResolvedValue()
+    const { wrapper } = await mountPages(projectPath + '/playground?course=space')
+    await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true), {
+      timeout: 4000
+    })
+    wrapper.getComponent(GameEditorStateProvider).props('state').project.setDisplayName('Exercise')
+    await wrapper.get('[aria-label="Project menu"]').trigger('click')
+    const saveItem = () => wrapper.findAll('.ui-menu-item').find((item) => item.text() === 'Save as my project...')
+    await vi.waitFor(() => expect(saveItem()).toBeDefined())
+    await saveItem()!.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[aria-label="Create project modal"]').get('input').element.value).toBe('')
+    )
+  })
+
   it('starts a renamed Playground lesson from its old link', async () => {
     await signIn()
     await mockPlaygroundLesson()
@@ -125,7 +144,7 @@ describe('lesson Playground', () => {
     const first = makeLesson()
     const second = { ...first, id: 'next-id', name: 'second', displayName: 'Second lesson' }
     vi.mocked(getProject).mockImplementation(async (_owner, name) => (name === first.name ? first : second))
-    const loadProject = vi.spyOn(cloudHelpers, 'load')
+    const loadProject = vi.spyOn(CloudStorage.prototype, 'open')
     const course = await getCourse('space')
     vi.mocked(listAllCourseLessons).mockResolvedValue([first, second])
     vi.mocked(getCourse).mockResolvedValue({
@@ -143,7 +162,7 @@ describe('lesson Playground', () => {
       expect(router.currentRoute.value.fullPath).toBe(projectPath + '/playground/stage/code?course=space')
     )
     await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
-    expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', true, expect.any(AbortSignal))
+    expect(loadProject).toHaveBeenCalledExactlyOnceWith('alice', 'lesson', expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(true))
     await wrapper.get('[aria-label="Lesson next"]').trigger('click')
@@ -152,7 +171,7 @@ describe('lesson Playground', () => {
     )
     await vi.waitFor(() => expect(wrapper.findComponent(GameEditorStateProvider).exists()).toBe(true))
     expect(loadProject).toHaveBeenCalledTimes(2)
-    expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', true, expect.any(AbortSignal))
+    expect(loadProject).toHaveBeenLastCalledWith('alice', 'second', expect.any(AbortSignal))
     wrapper.getComponent(LessonPlayground).vm.$emit('lessonCompleted', { feedback: null })
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Lesson exit"]').exists()).toBe(true))
     expect(wrapper.find('[aria-label="Lesson next"]').exists()).toBe(false)

@@ -4,7 +4,7 @@ import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { mockFile, sndFiles } from '@/models/common/test'
 import { makeGameProject } from '../common/test'
 import { BackdropGen } from './backdrop-gen'

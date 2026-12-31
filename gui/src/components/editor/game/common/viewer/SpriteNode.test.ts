@@ -3,6 +3,8 @@ import type { Group } from 'konva/lib/Group'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ref, type Plugin } from 'vue'
 import VueKonva from 'vue-konva'
+import { fromText } from '@/models/common/file'
+import { Costume } from '@/models/game/costume'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { History } from '@/components/editor/common/history'
@@ -11,16 +13,13 @@ import { SpriteLocalConfig } from './quick-config/utils'
 import SpriteNode from './SpriteNode.vue'
 
 describe('SpriteNode', () => {
-  it('updates the drawing order of mounted sprites when their project order changes', async () => {
+  function mountSprites(...sprites: Sprite[]) {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
       scale() {},
       clearRect() {}
     } as unknown as CanvasRenderingContext2D)
     const project = new GameProject()
-    const lita = new Sprite('Lita')
-    const river = new Sprite('River')
-    project.addSprite(lita)
-    project.addSprite(river)
+    for (const sprite of sprites) project.addSprite(sprite)
     const history = new History(project)
     const configs = new Map(project.sprites.map((sprite) => [sprite.id, new SpriteLocalConfig(sprite, history)]))
     const group = ref<KonvaNodeInstance<Group>>()
@@ -51,7 +50,27 @@ describe('SpriteNode', () => {
       project.dispose()
       vi.restoreAllMocks()
     })
-    const spriteGroup = group.value!.getNode()
+    return { wrapper, project, spriteGroup: group.value!.getNode() }
+  }
+
+  it('renders an unmeasured costume without an editor or automatic updates', async () => {
+    const sprite = new Sprite('Lita')
+    const costume = new Costume(
+      'Idle',
+      fromText('idle.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 60"/>'),
+      { bitmapResolution: 2 }
+    )
+    sprite.addCostume(costume)
+    const { spriteGroup } = mountSprites(sprite)
+    const [node] = spriteGroup.getChildren()
+    await vi.waitFor(() => expect(node.size()).toEqual({ width: 80, height: 60 }))
+    expect(costume.rawSize).toBeNull()
+  })
+
+  it('updates the drawing order of mounted sprites when their project order changes', async () => {
+    const lita = new Sprite('Lita')
+    const river = new Sprite('River')
+    const { wrapper, project, spriteGroup } = mountSprites(lita, river)
     const [litaImage, riverImage] = spriteGroup.getChildren()
     expect(litaImage.getAttr('nodeId')).toBe(getNodeId(lita))
     expect(riverImage.getAttr('nodeId')).toBe(getNodeId(river))

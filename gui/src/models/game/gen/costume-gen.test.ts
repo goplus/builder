@@ -5,7 +5,7 @@ import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/a
 import { Facing, TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
 import { mockFile, sndConfig, sndFiles } from '@/models/common/test'
-import { GenState } from '@/components/editor/game/gen'
+import { GenState } from '@/components/editor/game/editor-state/gen'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { Costume } from '../costume'

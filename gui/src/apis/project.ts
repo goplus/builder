@@ -39,14 +39,14 @@ export const enum ProjectExtraSettingsSource {
  */
 export type ProjectExtraSettings = {
   /** Source of settings */
-  source?: ProjectExtraSettingsSource
+  readonly source?: ProjectExtraSettingsSource
   /** Art style indicates the visual style or aesthetic approach used in the creation of graphics */
-  artStyle?: ArtStyle
+  readonly artStyle?: ArtStyle
   /** Perspective indicates the viewpoint from which the "game world" is viewed */
-  perspective?: Perspective
+  readonly perspective?: Perspective
 }
 
-export type ProjectData = {
+export type ProjectRecordData = {
   /** Unique identifier */
   id: string
   /** Creation timestamp */
@@ -90,26 +90,26 @@ export type ProjectData = {
 }
 
 export type AddProjectByRemixParams = Prettify<
-  Pick<ProjectData, 'name' | 'visibility' | 'type'> &
-    Partial<Pick<ProjectData, 'displayName'>> & {
+  Pick<ProjectRecordData, 'name' | 'visibility' | 'type'> &
+    Partial<Pick<ProjectRecordData, 'displayName'>> & {
       /** Full name of the project or project release to remix from. */
       remixSource: string
     }
 >
 
 export type AddProjectParams = Prettify<
-  Pick<ProjectData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> &
-    Partial<Pick<ProjectData, 'displayName' | 'description' | 'instructions' | 'extraSettings'>>
+  Pick<ProjectRecordData, 'name' | 'files' | 'visibility' | 'thumbnail' | 'type'> &
+    Partial<Pick<ProjectRecordData, 'displayName' | 'description' | 'instructions' | 'extraSettings'>>
 >
 
 export function addProject(params: AddProjectParams | AddProjectByRemixParams, signal?: AbortSignal) {
-  return client.post('/user/projects', params, { signal }) as Promise<ProjectData>
+  return client.post('/user/projects', params, { signal }) as Promise<ProjectRecordData>
 }
 
 export type UpdateProjectParams = Prettify<
   Partial<
     Pick<
-      ProjectData,
+      ProjectRecordData,
       'files' | 'visibility' | 'name' | 'displayName' | 'description' | 'instructions' | 'thumbnail' | 'extraSettings'
     >
   > & {
@@ -133,7 +133,7 @@ export function updateProject(owner: string, name: string, params: UpdateProject
 function updateProjectOnce(owner: string, name: string, params: UpdateProjectParams, signal?: AbortSignal) {
   return client.patch(`/projects/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, params, {
     signal
-  }) as Promise<ProjectData>
+  }) as Promise<ProjectRecordData>
 }
 
 function getMovedProjectIdentifier(err: unknown): { owner: string; name: string } | null {
@@ -202,25 +202,27 @@ export type ListUserLikedProjectsParams = ListProjectsBaseParams & {
 }
 
 export function listProjects(params?: ListProjectsParams) {
-  return client.get('/projects', params) as Promise<ByPage<ProjectData>>
+  return client.get('/projects', params) as Promise<ByPage<ProjectRecordData>>
 }
 
 export function listSignedInUserProjects(params?: ListSignedInUserProjectsParams) {
-  return client.get('/user/projects', params) as Promise<ByPage<ProjectData>>
+  return client.get('/user/projects', params) as Promise<ByPage<ProjectRecordData>>
 }
 
 export function listUserPublicProjects(username: string, params?: ListUserPublicProjectsParams) {
-  return client.get(`/users/${encodeURIComponent(username)}/projects`, params) as Promise<ByPage<ProjectData>>
+  return client.get(`/users/${encodeURIComponent(username)}/projects`, params) as Promise<ByPage<ProjectRecordData>>
 }
 
 export function listUserLikedProjects(username: string, params?: ListUserLikedProjectsParams) {
-  return client.get(`/users/${encodeURIComponent(username)}/liked-projects`, params) as Promise<ByPage<ProjectData>>
+  return client.get(`/users/${encodeURIComponent(username)}/liked-projects`, params) as Promise<
+    ByPage<ProjectRecordData>
+  >
 }
 
 export function getProject(owner: string, name: string, signal?: AbortSignal) {
   return client.get(`/projects/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, undefined, {
     signal
-  }) as Promise<ProjectData>
+  }) as Promise<ProjectRecordData>
 }
 
 export async function isProjectNameTaken(owner: string, name: string, signal?: AbortSignal) {

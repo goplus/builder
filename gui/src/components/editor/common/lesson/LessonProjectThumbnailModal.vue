@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { useMessageHandle } from '@/utils/exception'
-import { saveFile } from '@/models/common/cloud'
-import type { File } from '@/models/common/file'
 import ThumbnailUploader from '@/components/course/management/ThumbnailUploader.vue'
 import { UIButton, UIForm, UIFormItem, UIFormDialog, useForm } from '@/components/ui'
+import { useLessonEditorState } from './LessonEditorStateProvider.vue'
 
-const props = defineProps<{
-  visible: boolean
-  thumbnail: File | null
-  save: (thumbnail: string) => Promise<void>
-}>()
+defineProps<{ visible: boolean }>()
 const emit = defineEmits<{ resolved: []; cancelled: [] }>()
-const form = useForm({ thumbnail: [props.thumbnail] })
+const { project, history, editing } = useLessonEditorState()
+const form = useForm({ thumbnail: [project.thumbnail] })
 
 const submit = useMessageHandle(
   async () => {
     const { thumbnail } = form.value
-    await props.save(thumbnail == null ? '' : await saveFile(thumbnail))
+    if (thumbnail !== project.thumbnail) {
+      await history.doAction({ name: { en: 'Change cover', zh: '更换封面' } }, () => project.setThumbnail(thumbnail))
+    }
+    await editing.flushSaving()
     emit('resolved')
   },
   { en: 'Failed to change cover', zh: '更换封面失败' }

@@ -4,8 +4,8 @@ import { nanoid } from 'nanoid'
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
-import type { Size } from '../common'
-import { File, type Files, getImageSize } from '../common/file'
+import { File, type Files } from '../common/file'
+import { ImageAsset } from './common/image-asset'
 import { getCostumeName, validateCostumeName } from './common/asset-name'
 import type { Sprite } from './sprite'
 import type { Animation } from './animation'
@@ -61,7 +61,7 @@ export type CostumeExportLoadOptions = {
   namePrefix?: string
 }
 
-export class Costume {
+export class Costume extends ImageAsset {
   id: string
 
   parent: Sprite | Animation | null = null
@@ -82,11 +82,6 @@ export class Costume {
     this.name = name
   }
 
-  img: File
-  setImg(img: File) {
-    this.img = img
-  }
-
   /**
    * Offset of the costume’s pivot from the top-left corner of the image.
    * Note: This value is relative to the costume's final size and is already divided by bitmapResolution;
@@ -102,29 +97,11 @@ export class Costume {
     this.faceRight = faceRight
   }
 
-  bitmapResolution: number
-  setBitmapResolution(bitmapResolution: number) {
-    this.bitmapResolution = bitmapResolution
-  }
-
-  async getRawSize() {
-    return getImageSize(this.img)
-  }
-
-  async getSize(): Promise<Size> {
-    const rawSize = await this.getRawSize()
-    return {
-      width: rawSize.width / this.bitmapResolution,
-      height: rawSize.height / this.bitmapResolution
-    }
-  }
-
   constructor(name: string, file: File, inits?: CostumeInits) {
+    super(file, inits?.bitmapResolution)
     this.name = name
-    this.img = file
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
     this.faceRight = inits?.faceRight ?? 0
-    this.bitmapResolution = inits?.bitmapResolution ?? 1
     this.id = inits?.id ?? nanoid()
     return reactive(this) as this
   }
@@ -208,10 +185,9 @@ export class Costume {
       path: filename
     }
     if (includeId) config.builder_id = this.id
-    if (this.img.meta.imgSize != null) {
-      const imgSize = this.img.meta.imgSize
-      config.imageWidth = imgSize.width
-      config.imageHeight = imgSize.height
+    if (this.rawSize != null) {
+      config.imageWidth = this.rawSize.width
+      config.imageHeight = this.rawSize.height
     }
     const files = {
       [resolve(basePath, filename)]: this.img

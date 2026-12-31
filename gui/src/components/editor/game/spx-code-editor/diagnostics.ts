@@ -5,7 +5,7 @@
  */
 
 import { hashFiles } from '@/models/common/hash'
-import { RuntimeOutputKind, type Runtime } from '@/components/editor/game/runtime'
+import { RuntimeOutputKind, type Runtime } from '@/components/editor/game/editor-state/runtime'
 import {
   type ITextDocument,
   type Range,

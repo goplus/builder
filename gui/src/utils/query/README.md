@@ -108,6 +108,6 @@ const session = useQueryV2({
 
 Both optimistic methods cancel older matching in-flight requests before writing so they cannot overwrite the new values.
 
-The methods are generic per call, so one cache instance can handle different data types. Values infer their type; updater calls can specify it explicitly, for example `cache.invalidateMatchingWithOptimisticUpdater<ByPage<ProjectData>>(prefix, updater)`.
+The methods are generic per call, so one cache instance can handle different data types. Values infer their type; updater calls can specify it explicitly, for example `cache.invalidateMatchingWithOptimisticUpdater<ByPage<ProjectRecordData>>(prefix, updater)`.
 
 Write cache data after mutations so `backgroundRefresh` consumers reflect the change. A snapshot consumer keeps its accepted result until its key changes or it explicitly refetches.

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import type { HostHTTPTransport } from '@xbuilder/hosthttp'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { promiseForSignal } from '@/utils/disposable'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
@@ -56,7 +57,7 @@ describe('ProjectRunner', () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
     const project = new GameProject()
     project.stage.setCode('var player ai.Player')
-    vi.spyOn(project, 'ensureAIDescription').mockResolvedValue('A test game')
+    project.setAIDescription('A test game', '')
     const wrapper = mount(ProjectRunner, {
       attachTo: document.body,
       global: { mocks: { $t: (msg: { en: string }) => msg.en } },
@@ -87,8 +88,48 @@ describe('ProjectRunner', () => {
 
     vi.stubGlobal('fetch', fetch)
     disposers.push(() => vi.unstubAllGlobals())
-    return { transport, fetch, wrapper, runner, setTransport, setDescription }
+    return { project, transport, fetch, wrapper, runner, setTransport, setDescription }
   }
+
+  it('reports preparation progress on rerun before reading the game', async () => {
+    const { runner, wrapper, project, setDescription } = await startAIRunner()
+    project.setAIDescription('', '')
+    await wrapper.setProps({
+      project: {
+        key: project.key,
+        displayName: project.displayName,
+        thumbnail: null,
+        usesAIInteraction: () => true,
+        async exportGame({ reporter }) {
+          reporter.report(0.5)
+          expect(runner.state).toMatchObject({ type: 'starting', progress: { desc: { zh: '准备项目数据中...' } } })
+          return { ...project.exportGame(), metadata: { ...project.exportGame().metadata, aiDescription: 'Updated' } }
+        }
+      }
+    })
+    await runner.rerun()
+    expect(setDescription).toHaveBeenLastCalledWith('Updated')
+  })
+
+  it('cancels preparation and hides progress on stop', async () => {
+    const { wrapper, runner, setDescription } = await startAIRunner()
+    await wrapper.setProps({
+      project: {
+        key: null,
+        displayName: '',
+        thumbnail: null,
+        usesAIInteraction: () => true,
+        exportGame: ({ signal }) => promiseForSignal(signal)
+      }
+    })
+    const run = runner.run()
+    const cancelled = expect(run).rejects.toMatchObject({ name: 'Cancelled' })
+    expect(runner.state.type).toBe('starting')
+    await runner.stop()
+    await cancelled
+    expect(runner.state.type).toBe('initial')
+    expect(setDescription).toHaveBeenCalledOnce()
+  })
 
   it('focuses the running game canvas and skips the covered iframe during Tab navigation', async () => {
     const { wrapper, runner } = await startAIRunner()
@@ -110,13 +151,32 @@ describe('ProjectRunner', () => {
     expect(doc.activeElement).not.toBe(canvas)
   })
 
+  it('rejects AI games with no description before waiting for the engine', async () => {
+    const project = new GameProject()
+    project.stage.setCode('var player ai.Player')
+    const wrapper = mount(ProjectRunner, {
+      attachTo: document.body,
+      global: { mocks: { $t: (msg: { en: string }) => msg.en } },
+      props: { project }
+    })
+    disposers.push(() => wrapper.unmount())
+    await expect(wrapper.vm.run()).rejects.toThrow('no AI description')
+    expect(wrapper.text()).toContain('Failed to run project')
+    expect(wrapper.emitted('start')).toBeUndefined()
+    expect(project.aiDescription).toBe('')
+    expect(project.aiDescriptionHash).toBe('')
+  })
+
   it('clears the AI description and transport when the next project does not use AI', async () => {
     const { wrapper, runner, setDescription, setTransport } = await startAIRunner()
     await runner.stop()
-    await wrapper.setProps({ project: new GameProject() })
+    const project = new GameProject()
+    project.setAIDescription('Old', 'saved')
+    await wrapper.setProps({ project })
     await runner.run()
 
     expect(setDescription.mock.calls).toEqual([['A test game'], [null]])
+    expect(project.export().metadata).toMatchObject({ aiDescription: 'Old', aiDescriptionHash: 'saved' })
     expect(setTransport).toHaveBeenNthCalledWith(2, null)
   })
 
@@ -247,22 +307,16 @@ describe('ProjectRunner', () => {
       return keys
     }
 
-    function projectWithKey(key: string | null) {
-      const project = new GameProject('owner', 'name')
-      project.setKey(key)
-      return project
-    }
-
     it("passes the project's key to the runtime", async () => {
-      expect(await runForKeys(projectWithKey('course:7'))).toEqual(['course:7'])
+      expect(await runForKeys(new GameProject('course:7'))).toEqual(['course:7'])
     })
 
     it('keeps the key of the project the run started with', async () => {
-      expect(await runForKeys(projectWithKey('project:42'), projectWithKey('project:43'))).toEqual(['project:42'])
+      expect(await runForKeys(new GameProject('project:42'), new GameProject('project:43'))).toEqual(['project:42'])
     })
 
     it('passes an empty key when the project has none', async () => {
-      expect(await runForKeys(projectWithKey(null))).toEqual([''])
+      expect(await runForKeys(new GameProject())).toEqual([''])
     })
   })
 })

@@ -23,8 +23,8 @@ const { mocks } = vi.hoisted(() => ({
   }
 }))
 
-vi.mock('@/models/common/cloud', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/models/common/cloud')>()),
+vi.mock('@/models/common/cloud/file', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/models/common/cloud/file')>()),
   selectFilesWithUploadLimit: mocks.selectFiles
 }))
 
@@ -73,7 +73,7 @@ function makeFiles(): Files {
 /** The project and the history the Lesson Editor gives the page. */
 async function makeLesson() {
   const project = new PlaygroundLessonProject()
-  await project.loadFiles(makeFiles())
+  await project.load({ metadata: project.export().metadata, files: makeFiles() })
   const history = new History(project)
   return { project, history }
 }

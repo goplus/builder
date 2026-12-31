@@ -10,7 +10,7 @@ import { Sprite } from '@/models/game/sprite'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
 import { type CopilotRound, type Topic } from '@/components/copilot/copilot'
-import { Runtime, RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { Runtime, RuntimeOutputKind } from '@/components/editor/game/editor-state/runtime'
 import type { GameEditorState } from '@/components/editor/game/editor-state'
 import type { Copilot } from '@/components/copilot/copilot'
 
@@ -48,7 +48,7 @@ vi.mock('@/utils/xgoexec', async (importOriginal) => {
 
 function makeProject() {
   const project = new PlaygroundLessonProject()
-  project.setMetadata({ displayName: 'Build a game' })
+  project.setDisplayName('Build a game')
   project.config = {
     project: { type: 'spx', root: 'project' },
     inEditorPath: '/sprites/Bird/code',
@@ -99,7 +99,7 @@ afterEach(() => {
 
 function makeHarness() {
   const project = makeProject()
-  const editorRuntime = new Runtime(project.project)
+  const editorRuntime = new Runtime()
   const editing = shallowReactive({ dirty: false, resetDirty: vi.fn() })
   editing.resetDirty.mockImplementation(() => (editing.dirty = false))
   const editorState = {

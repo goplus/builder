@@ -1,96 +1,184 @@
-import dayjs from 'dayjs'
-import type { Prettify } from '@/utils/types'
-import type Mutex from '@/utils/mutex'
-import type { ProjectData, ProjectType } from '@/apis/project'
+import { computed, reactive, toRaw } from 'vue'
+import { Disposable } from '@/utils/disposable'
+import { type ProjectExtraSettings, ProjectType } from '@/apis/project'
 import type { File, Files } from './common/file'
 
-export type Metadata = Prettify<
-  Omit<ProjectData, 'latestRelease' | 'files' | 'thumbnail'> & {
-    thumbnail: File | null
-    // Cloud storage and XBP preserve the description and hash for any project type when present.
-    // TODO: Consider relocating them from project metadata (to project files?) if they are not applicable to other project types.
-    // Refer to https://github.com/goplus/builder/pull/1932#discussion_r2266234375 before implementing this change.
-    /** AI description of the project. GameProject generates it from game content. */
-    aiDescription: string | null
-    /** Hash of the project files used by GameProject to decide whether to regenerate the description. */
-    aiDescriptionHash: string | null
-  }
->
+/**
+ * Editable metadata. A snapshot supplies every field so undo can clear absent values.
+ * Cloud storage and XBP preserve the AI description and its hash for all project types.
+ */
+export type ProjectMetadata = {
+  /** Project kind, fixed for the lifetime of the model. */
+  type: ProjectType
+  /** Title shown to users. Changing it leaves the cloud URL unchanged. */
+  displayName: string
+  /** Author's introduction to the project. */
+  description: string
+  /** Author's instructions for using or playing the project. */
+  instructions: string
+  /** Settings such as art style and perspective. Snapshots share this value, so replace it as a whole. */
+  extraSettings: ProjectExtraSettings
+  /** Project cover image, or null when no cover is available. */
+  thumbnail: File | null
+  /** Game description used by AI Interaction. An empty string means no description is available. */
+  aiDescription: string
+  /** Hash of the game files used to generate aiDescription. Restore both fields together. */
+  aiDescriptionHash: string
+}
 
-export type PartialMetadata = Partial<Metadata>
-
-export type ProjectSerialized<M extends PartialMetadata = PartialMetadata> = {
-  metadata: M
+/**
+ * The complete editable snapshot shared by history, change tracking and storage.
+ * Cloud identity, revision and release state stay with the storage record.
+ */
+export type ProjectSerialized = {
+  metadata: ProjectMetadata
   files: Files
 }
 
-export interface IProject {
-  readonly type: ProjectType
-
-  /**
-   * Mutex for transaction operations on the project.
-   * Use this to ensure transactional operations atomicity.
-   *
-   * For example, when a project is processing time-cost changes (e.g., loading from a xbp file),
-   * we want to ensure that the project is not saved in the middle of loading, which may cause incomplete
-   * or corrupted content to be saved. By acquiring the mutex during loading, we can prevent saving until loading is complete.
-   */
-  mutex: Mutex
-
-  /** Username of the project owner. */
-  owner?: string
-
-  /** Name of the project. */
-  name?: string
-
-  /** Cloud revision the project state is based on, if available. */
-  readonly revision?: number
-
-  /** Current project metadata. */
-  readonly metadata: Readonly<PartialMetadata>
-
-  /** Set metadata fields of the project. */
-  setMetadata(metadata: PartialMetadata): void
-
-  /** Load project content from files. */
-  loadFiles(files: Files, signal?: AbortSignal): Promise<void>
-
-  /**
-   * Export project content to files.
-   *
-   * The result is expected to be memoized and will only be re-computed when the project content changes.
-   * By observing the result of this method, the caller can be notified when the project content is updated.
-   *
-   * NOTE: This method may return intermediate results during transactional edits.
-   *
-   * TODO:
-   * - Consider migrating most callers of this method to alternative methods that ensure atomicity.
-   * - The implementation of this method may introduce additional complexity and potential bugs; we may need to remove or redesign it in the future.
-   */
-  exportFiles(): Files
-
-  /**
-   * Load project from metadata and files.
-   *
-   * Typically done in two steps: 1) set metadata via `setMetadata`, 2) load project content via `loadFiles`.
-   * Implementations may combine them to ensure transactional loading, control ordering, or perform
-   * additional work before, during, or after loading.
-   */
-  load(serialized: ProjectSerialized, signal?: AbortSignal): Promise<void>
-
-  /**
-   * Export project to metadata and files for saving.
-   *
-   * Typically done in two steps: 1) collect metadata, 2) export project content via `exportFiles`.
-   * Implementations may combine them to ensure transactional exporting, control ordering, or perform
-   * additional work before, during, or after exporting.
-   */
-  export(signal?: AbortSignal): Promise<ProjectSerialized>
+export const defaultProjectMetadata: Readonly<ProjectMetadata> = {
+  type: ProjectType.Game,
+  displayName: '',
+  description: '',
+  instructions: '',
+  extraSettings: {},
+  thumbnail: null,
+  aiDescription: '',
+  aiDescriptionHash: ''
 }
 
-/** Creates a semver release name for a user-initiated publication. */
-export function generateReleaseName() {
-  const timeStr = dayjs().tz('UTC').format('YYYYMMDDHHmmss')
-  const build = `${timeStr}.${Math.random().toString(16).slice(2, 8)}`
-  return `v0.0.0+${build}`
+/** Stable across renames and revisions of the same cloud project. */
+export function cloudKey(id: string) {
+  return `project:${id}`
+}
+
+/**
+ * One project model, usable without an editor or storage. An embedded game is a project too.
+ * During editing the caller holds the session lock for mutations and consistent reads.
+ * Model methods must not acquire it themselves, including when loading an embedded project.
+ */
+export interface IProject {
+  /**
+   * Identifies the project to features that keep data for it, such as runstate.
+   * Null when no stable identity is available. Loading a snapshot never changes this key.
+   */
+  readonly key: string | null
+  readonly type: ProjectType
+
+  readonly displayName: string
+  setDisplayName(displayName: string): void
+
+  readonly description: string
+  setDescription(description: string): void
+
+  readonly instructions: string
+  setInstructions(instructions: string): void
+
+  readonly extraSettings: ProjectExtraSettings
+  setExtraSettings(settings: ProjectExtraSettings): void
+
+  readonly thumbnail: File | null
+  setThumbnail(thumbnail: File | null): void
+
+  readonly aiDescription: string
+  readonly aiDescriptionHash: string
+  setAIDescription(description: string, hash: string): void
+
+  /**
+   * Read current data synchronously, without preparing assets or waiting for edits.
+   * Treat the result as immutable. History and dirty tracking compare snapshots by reference,
+   * so keep the same reference until metadata or files change. Metadata-only changes
+   * must preserve the files reference for consumers that watch just the content.
+   */
+  export(): ProjectSerialized
+
+  /** Load a stored project or an editable snapshot. */
+  load(serialized: ProjectSerialized, signal?: AbortSignal): Promise<void>
+}
+
+/** Common editable fields and snapshot lifecycle. Subclasses own their file format. */
+export abstract class Project extends Disposable implements IProject {
+  abstract readonly type: ProjectType
+
+  /** Title shown to users, independent of the cloud path. */
+  displayName = defaultProjectMetadata.displayName
+  setDisplayName(displayName: string) {
+    this.displayName = displayName
+  }
+
+  /** Author's introduction to the project. */
+  description = defaultProjectMetadata.description
+  setDescription(description: string) {
+    this.description = description
+  }
+
+  /** Author's instructions for using or playing the project. */
+  instructions = defaultProjectMetadata.instructions
+  setInstructions(instructions: string) {
+    this.instructions = instructions
+  }
+
+  /** Snapshots share these settings. Always replace the whole value. */
+  extraSettings = defaultProjectMetadata.extraSettings
+  setExtraSettings(settings: ProjectExtraSettings) {
+    this.extraSettings = settings
+  }
+
+  /** Cover image. During editing it may lag behind the game content. */
+  thumbnail = defaultProjectMetadata.thumbnail
+  setThumbnail(thumbnail: File | null) {
+    this.thumbnail = thumbnail
+  }
+
+  /** Generated description and the hash of its input files change together. */
+  aiDescription = defaultProjectMetadata.aiDescription
+  aiDescriptionHash = defaultProjectMetadata.aiDescriptionHash
+  setAIDescription(description: string, hash: string) {
+    this.aiDescription = description
+    this.aiDescriptionHash = hash
+  }
+
+  readonly export: () => ProjectSerialized
+
+  protected constructor(readonly key: string | null = null) {
+    super()
+    this.export = this.createExport((project) => project.exportFiles())
+  }
+
+  /** Cache each export independently, sharing the same metadata rules. */
+  protected createExport(exportFiles: (project: this) => Files) {
+    const project = reactive(this) as this
+    // Cache files independently so metadata edits keep the same file references.
+    const files = computed(() => exportFiles(project))
+    const snapshot = computed<ProjectSerialized>(() => ({
+      metadata: {
+        type: project.type,
+        displayName: project.displayName,
+        description: project.description,
+        instructions: project.instructions,
+        thumbnail: project.thumbnail,
+        // IndexedDB cannot store Vue proxies.
+        extraSettings: toRaw(project.extraSettings),
+        aiDescription: project.aiDescription,
+        aiDescriptionHash: project.aiDescriptionHash
+      },
+      files: files.value
+    }))
+    return () => snapshot.value
+  }
+
+  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    if (metadata.type !== this.type) throw new Error(`Expected ${this.type} project, received ${metadata.type}`)
+    // A metadata-only undo must preserve live sprites, media and editor selections.
+    if (files !== this.export().files) await this.loadFiles(files, signal)
+    this.setDisplayName(metadata.displayName)
+    this.setDescription(metadata.description)
+    this.setInstructions(metadata.instructions)
+    this.setThumbnail(metadata.thumbnail)
+    this.setExtraSettings(metadata.extraSettings)
+    this.setAIDescription(metadata.aiDescription, metadata.aiDescriptionHash)
+  }
+
+  protected abstract exportFiles(): Files
+  protected abstract loadFiles(files: Files, signal?: AbortSignal): Promise<void>
 }

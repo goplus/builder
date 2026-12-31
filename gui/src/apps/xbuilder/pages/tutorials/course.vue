@@ -40,8 +40,8 @@ import { computed } from 'vue'
 import { useEnsureSignedIn } from '@/utils/user'
 import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useMessageHandle } from '@/utils/exception'
-import type { ProjectData } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import type { ProjectRecordData } from '@/apis/project'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useCourseWithLessons } from '@/stores/course'
 import CenteredWrapper from '@/components/common/CenteredWrapper.vue'
 import CommunityNavbar from '@/components/community/CommunityNavbar.vue'
@@ -94,7 +94,7 @@ const numInRow = computed(() => (isDesktopLarge.value ? 5 : 4))
 useCourseHashNavigation(course, numInRow)
 
 const { fn: handleLessonClick } = useMessageHandle(
-  async (event: MouseEvent, lesson: ProjectData, course: Course) => {
+  async (event: MouseEvent, lesson: ProjectRecordData, course: Course) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
       return
     }

@@ -6,7 +6,7 @@ import { getCleanupSignal } from '@/utils/disposable'
 import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { untilNotNull } from '@/utils/utils'
-import { stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { stringifyProjectFullName, type ProjectRecordData } from '@/apis/project'
 import { useCourseWithLessons } from '@/stores/course'
 import { UIButton, UIError, UILoading, useConfirmDialogWithResult } from '@/components/ui'
 import { useDropdown } from '@/components/ui/UIDropdown.vue'
@@ -122,7 +122,7 @@ const { fn: handleReturnToCourse } = useMessageHandle(
 )
 
 const { fn: handleSelectLesson } = useMessageHandle(
-  async (lesson: ProjectData) => {
+  async (lesson: ProjectRecordData) => {
     if (stringifyProjectFullName(lesson.owner, lesson.name) === activeLessonFullName.value) return
     if (props.editingLesson != null) {
       dropdown?.setVisible(false)

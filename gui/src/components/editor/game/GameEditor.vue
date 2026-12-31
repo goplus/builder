@@ -9,7 +9,7 @@ import GameEditorView from './GameEditorView.vue'
 
 const state = useGameEditorState()
 const publishProject = usePublishProject()
-const handlePublishProject = useMessageHandle(() => publishProject(state.project, state.editing), {
+const handlePublishProject = useMessageHandle(publishProject, {
   en: 'Failed to publish project',
   zh: '发布项目失败'
 }).fn

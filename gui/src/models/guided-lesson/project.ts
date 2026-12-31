@@ -1,10 +1,8 @@
-import { computed, reactive, toRaw, toValue, type ComputedRef } from 'vue'
+import { reactive } from 'vue'
 import { z } from 'zod'
-import { Disposable } from '@/utils/disposable'
-import Mutex from '@/utils/mutex'
 import { ProjectType } from '@/apis/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '../common/file'
-import type { IProject, PartialMetadata, ProjectSerialized } from '../project'
+import { Project } from '../project'
 
 const configFilePath = 'index.json'
 const promptFilePath = 'prompt.md'
@@ -16,32 +14,8 @@ const rawGuidedLessonConfigSchema = z.object({
 type RawGuidedLessonConfig = z.infer<typeof rawGuidedLessonConfigSchema>
 
 /** A lesson in which Copilot guides the learner from an author-selected starting page. */
-export class GuidedLessonProject extends Disposable implements IProject {
+export class GuidedLessonProject extends Project {
   readonly type = ProjectType.GuidedLesson
-  readonly mutex = new Mutex()
-
-  readonly metadata: PartialMetadata = {}
-  get owner() {
-    return this.metadata.owner
-  }
-
-  get name() {
-    return this.metadata.name
-  }
-
-  get revision() {
-    return this.metadata.revision
-  }
-
-  private checkType(type: PartialMetadata['type']) {
-    if (type != null && type !== this.type) throw new Error(`Expected ${this.type} project, received ${type}`)
-  }
-
-  setMetadata(metadata: PartialMetadata) {
-    this.checkType(metadata.type)
-    Object.assign(this.metadata, metadata)
-  }
-
   /** XBuilder route opened when the learner starts the lesson. */
   entrypoint = ''
   setEntrypoint(entrypoint: string) {
@@ -54,20 +28,12 @@ export class GuidedLessonProject extends Disposable implements IProject {
     this.prompt = prompt
   }
 
-  constructor() {
-    super()
-    const project = reactive(this) as this
-    this.exportFilesComputed = computed(() => project.exportFilesWithoutMemo())
-    return project
+  constructor(key: string | null = null) {
+    super(key)
+    return reactive(this) as this
   }
 
-  async load({ metadata, files }: ProjectSerialized, signal?: AbortSignal) {
-    this.checkType(metadata.type)
-    await this.loadFiles(files, signal)
-    Object.assign(this.metadata, metadata)
-  }
-
-  async loadFiles(files: Files, signal?: AbortSignal) {
+  protected async loadFiles(files: Files, signal?: AbortSignal) {
     const index = files[configFilePath]
     const promptFile = files[promptFilePath]
     if (index == null || promptFile == null)
@@ -79,23 +45,11 @@ export class GuidedLessonProject extends Disposable implements IProject {
     this.setPrompt(prompt)
   }
 
-  private exportFilesWithoutMemo(): Files {
+  protected exportFiles(): Files {
     const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
     return {
       [configFilePath]: fromConfig(configFilePath, config),
       [promptFilePath]: fromText(promptFilePath, this.prompt)
     }
-  }
-
-  private exportFilesComputed: ComputedRef<Files>
-  exportFiles() {
-    return toValue(this.exportFilesComputed)
-  }
-
-  export(signal?: AbortSignal): Promise<ProjectSerialized> {
-    return this.mutex.runExclusive(() => {
-      signal?.throwIfAborted()
-      return { metadata: { ...toRaw(this.metadata), type: this.type }, files: this.exportFiles() }
-    })
   }
 }

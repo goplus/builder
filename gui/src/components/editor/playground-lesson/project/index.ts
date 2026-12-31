@@ -8,7 +8,7 @@ import type { ComponentDefinition } from '@/utils/types'
 import type { GameProject } from '@/models/game/project'
 import type { PlaygroundLessonProjectConfig } from '@/models/playground-lesson/project'
 import type { GameEditorState } from '@/components/editor/game/editor-state'
-import type { History } from '@/components/editor/common/history'
+import type { IEditing } from '@/components/editor/common/editing'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
 
 export type TutorialProjectType = PlaygroundLessonProjectConfig['project']['type']
@@ -18,8 +18,8 @@ export type ProjectEditorHostProps = {
   project: GameProject
   /** Navigation scoped to the embedded project editor. */
   router: IScopedRouter
-  /** Where the edits of the project are recorded, together with those of the rest of the lesson. */
-  history: History
+  /** Share the lesson’s transaction lock, undo history and automatic updates. */
+  editing: IEditing
   /**
    * Whether the project is the open document. While inactive, the editor UI is unmounted and the editor state
    * (selection, ...) is kept alive but detached from the route.

@@ -6,6 +6,8 @@ import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskType } from '@/apis/aigc'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
+import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { Sound } from '@/models/game/sound'
@@ -18,40 +20,16 @@ import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
-import { EditMode, GameEditorState, type Selected } from './editor-state'
-
-function makeCloudHelpers(): editing.CloudHelpers {
-  return {
-    load: vi.fn().mockResolvedValue({ metadata: { owner: 'test-owner', name: 'test-project' }, files: {} }),
-    save: vi.fn().mockResolvedValue({
-      metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-      files: {}
-    })
-  }
-}
-
-function makeLocalCache(): editing.ILocalCache {
-  return {
-    load: vi.fn().mockResolvedValue(undefined),
-    save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined)
-  }
-}
+import * as editing from '../../common/editing'
+import { EditMode, GameEditorState, type Selected } from './index'
 
 function makeEmptyProject(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
 function makeProjectWithResources(): GameProject {
   const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
 
   // Add sounds
   const sound1 = new Sound('sound1', mockFile())
@@ -103,7 +81,6 @@ function makeProjectWithResources(): GameProject {
   sprite2.addCostume(new Costume('costume4', mockFile()))
   project.addSprite(sprite2)
 
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
@@ -119,15 +96,20 @@ function makeEditorState(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
-  cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
-  localCache: editing.ILocalCache = makeLocalCache()
-): GameEditorState {
-  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
-    confirmOpenTargetWithAnotherInCache: vi.fn(),
-    confirmDiscardStaleCache: vi.fn(),
-    openProject: vi.fn()
-  })
-  const state = new GameEditorState(project, projectEditing, new History(project))
+  cloudRecord?: CloudRecordWithLocalBackup
+): GameEditorState<editing.CloudEditing> {
+  const signedIn = makeSignedInMock(userQuery)
+  const projectEditing = new editing.CloudEditing(
+    project,
+    isOnline,
+    {
+      confirmDiscardOtherBackup: vi.fn(),
+      confirmDiscardStaleBackup: vi.fn(),
+      openProject: vi.fn()
+    },
+    cloudRecord
+  )
+  const state = new GameEditorState(project, projectEditing, cloudRecord ?? null, signedIn, () => true)
   state.addDisposable(projectEditing)
   return state
 }
@@ -139,6 +121,23 @@ describe('GameEditorState', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('keeps undo history separate for independent effect-free game sessions', async () => {
+    const first = makeEditorState()
+    const second = makeEditorState()
+    try {
+      expect(first.cloudRecord).toBeNull()
+      expect(first.history).toBe(first.editing.history)
+      expect(second.history).toBe(second.editing.history)
+      expect(first.history).not.toBe(second.history)
+      await first.history.doAction({ name: { en: 'Rename', zh: '改名' } }, () => first.project.setDisplayName('Draft'))
+      expect(first.history.getUndoAction()).not.toBeNull()
+      expect(second.history.getUndoAction()).toBeNull()
+    } finally {
+      first.dispose()
+      second.dispose()
+    }
   })
 
   it('exposes codeReadOnly for Simple Mode throughout the runtime preview', async () => {
@@ -293,6 +292,7 @@ describe('GameEditorState', () => {
     it('should select correctly with undo/redo', async () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
+      expect(editorState.history).toBe(editorState.editing.history)
 
       editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[0].id)
       await flushPromises()
@@ -789,31 +789,32 @@ describe('GameEditorState', () => {
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
         const loaded = new GameProject()
-        loaded.bindScreenshotTaker(async () => mockFile())
         let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
           await flushPromises()
           const [firstTaskId] = [...aigcMock.tasks.keys()]
-          const persistedFiles = source.exportFiles()
+          const persistedFiles = source.export().files
           sourceEditor.dispose()
           source.dispose()
 
           injectTaskNotFound(aigcMock)
-          const cloudHelpers: editing.CloudHelpers = {
-            load: vi.fn().mockResolvedValue({
-              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-              files: persistedFiles
-            }),
-            save: vi.fn()
-          }
-          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
-          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await editor.editing.loadProject(cloudData, {
+          const cloudRecord = mockCloudRecord(
+            { owner: 'test-owner', name: 'test-project' },
+            makeSignedInMock(makeSignedInUserQuery(viewer))
+          )
+          vi.spyOn(cloudRecord, 'read').mockResolvedValue({
+            metadata: source.export().metadata,
+            files: persistedFiles
+          })
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudRecord)
+          expect(editor.cloudRecord).toBe(cloudRecord)
+          expect(editor.cloudRecord?.isOwnedByCurrentUser).toBe(false)
+          await editor.editing.loadProject({
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })
-          editor.editing.startEditing()
+          editor.editing.init()
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
           await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))

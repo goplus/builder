@@ -1,13 +1,13 @@
 <script lang="ts" setup>
-import type { ProjectData } from '@/apis/project'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import type { ProjectRecordData } from '@/apis/project'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useAsyncComputed } from '@/utils/utils'
 import { UIImg } from '@/components/ui'
 import stageBgUrl from '@/assets/images/stage-bg.svg'
 import { lessonItemHeight } from '@/components/course/card-layout'
 
 const props = defineProps<{
-  lesson: ProjectData
+  lesson: ProjectRecordData
 }>()
 
 const thumbnailUrl = useAsyncComputed(async (onCleanup) => {

@@ -29,6 +29,5 @@ export function makeGameProject() {
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }

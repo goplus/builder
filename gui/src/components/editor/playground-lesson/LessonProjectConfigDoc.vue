@@ -4,18 +4,14 @@ import { computed, onUnmounted } from 'vue'
 import { withTimeout } from '@/utils/disposable'
 import { Cancelled, DefaultException, useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import type { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UIButton, UITextInput, useMessage } from '@/components/ui'
 import { useCopilot } from '@/components/copilot/context'
-import type { Action, History } from '@/components/editor/common/history'
+import type { Action } from '@/components/editor/common/history'
+import { usePlaygroundLessonEditorState } from './editor-state'
 import { buildLessonCopilotContextPrompt } from './copilot/lesson-context'
 
-const props = defineProps<{
-  /** The author's working copy of the Tutorial project. */
-  project: PlaygroundLessonProject
-  /** The lesson's own history, which records every change made here. */
-  history: History
-}>()
+const editor = usePlaygroundLessonEditorState()
+const { project, history } = editor
 
 // Typing in one field is recorded as one step, as long as nothing else is done in between.
 const editInEditorPathAction: Action = {
@@ -32,8 +28,8 @@ const m = useMessage()
 const copilot = useCopilot()
 
 async function generateCopilotContext(signal: AbortSignal) {
-  const { metadata, files } = await props.project.export(signal)
-  const prompt = await buildLessonCopilotContextPrompt(metadata.displayName || metadata.name || '', files, signal)
+  const { metadata, files } = await editor.exportProject()
+  const prompt = await buildLessonCopilotContextPrompt(metadata.displayName, files, signal)
   const result = await withTimeout(150 * 1000, (signal) => copilot.generateTextResponse(prompt, signal), signal)
   const context = result.trim()
   if (context === '') throw new DefaultException({ en: 'Copilot returned no text', zh: 'Copilot 未返回文本' })
@@ -49,7 +45,7 @@ const handleGenerateCopilotContext = useMessageHandle(
     generateController = controller
     const { signal } = controller
     // Remember what the author had when the request started; a result only replaces that exact text.
-    const contextBefore = props.project.config.copilotContext
+    const contextBefore = project.config.copilotContext
     try {
       const copilotContext = await m.withLoading(
         generateCopilotContext(signal),
@@ -59,14 +55,14 @@ const handleGenerateCopilotContext = useMessageHandle(
       signal.throwIfAborted()
       // The inputs are disabled while generating, so a changed value means another path edited the lesson
       // meanwhile; refuse to overwrite it silently.
-      if (props.project.config.copilotContext !== contextBefore) {
+      if (project.config.copilotContext !== contextBefore) {
         throw new DefaultException({
           en: 'The Copilot context changed while generating, so the generated text was not applied',
           zh: '生成期间 Copilot 上下文已被修改，生成结果未应用'
         })
       }
-      await props.history.doAction({ name: { en: 'Generate Copilot context', zh: '生成 Copilot 上下文' } }, () =>
-        props.project.setConfig({ copilotContext })
+      await history.doAction({ name: { en: 'Generate Copilot context', zh: '生成 Copilot 上下文' } }, () =>
+        project.setConfig({ copilotContext })
       )
     } catch (error) {
       // Whatever a layer turned the abort into, an aborted generation is a cancellation, not a failure.

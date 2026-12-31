@@ -31,26 +31,25 @@
               </UIMenuItem>
             </UIMenuGroup>
             <UIMenuGroup>
-              <NavbarSaveProjectAsItem v-if="!isOwnProject" />
-              <NavbarExportProjectItem :project="project" />
+              <NavbarSaveProjectAsItem v-if="ownedCloudRecord == null" />
+              <NavbarExportProjectItem />
             </UIMenuGroup>
             <UIMenuGroup :disabled="!isOnline">
-              <UIMenuItem v-if="isOwnProject" @click="state.requestPublish()">
+              <UIMenuItem v-if="ownedCloudRecord != null" @click="state.requestPublish()">
                 <template #icon><img :src="publishSvg" /></template>
                 {{ $t({ en: 'Publish project...', zh: '发布项目...' }) }}
               </UIMenuItem>
               <NavbarUnpublishProjectItem
-                v-if="isOwnProject && project.visibility === Visibility.Public"
-                :project="project"
-                :editing="state.editing"
+                v-if="ownedCloudRecord != null && ownedCloudRecord.data.visibility === Visibility.Public"
+                :cloud-record="ownedCloudRecord"
               />
-              <NavbarOpenProjectDetailsItem :project="project" />
-              <UIMenuItem v-if="isOwnProject" class="w-full" @click="handleModifyProjectName">
+              <NavbarOpenProjectDetailsItem v-if="state?.cloudRecord" :cloud-record="state.cloudRecord" />
+              <UIMenuItem v-if="ownedCloudRecord != null" class="w-full" @click="handleModifyProjectName">
                 <template #icon><img :src="modifyProjectNameSvg" /></template>
                 {{ $t({ en: 'Modify project name', zh: '修改项目名' }) }}
               </UIMenuItem>
             </UIMenuGroup>
-            <UIMenuGroup v-if="isOwnProject">
+            <UIMenuGroup v-if="ownedCloudRecord != null">
               <UIMenuItem @click="handleRemoveProject">
                 <template #icon><img :src="removeProjectSvg" /></template>
                 {{ $t({ en: 'Delete project...', zh: '删除项目...' }) }}
@@ -67,15 +66,15 @@
     <template #center>
       <div class="flex items-center justify-center gap-2">
         <div v-if="title != null" class="max-w-62 truncate text-title text-xl">{{ title }}</div>
-        <EditorProjectDisplayName v-else :project="project" :project-editing="state.editing" />
+        <EditorProjectDisplayName v-else />
         <EditorAutoSaveStateIcon />
-        <EditorCheckoutReleaseButton v-if="isDeveloperMode && isOwnProject" />
+        <EditorCheckoutReleaseButton v-if="isDeveloperMode && ownedCloudRecord != null" />
       </div>
     </template>
     <template #right>
       <EditorModeSwitch :state="state" />
       <UIButton
-        v-if="isOwnProject"
+        v-if="ownedCloudRecord != null"
         v-radar="{ name: 'publish-button', desc: 'Click to publish the project' }"
         class="mr-3 shrink-0 whitespace-nowrap"
         type="white"
@@ -141,11 +140,7 @@ const { isOnline } = useNetwork()
 const i18n = useI18n()
 const router = useRouter()
 const signedIn = useSignedIn()
-const isOwnProject = computed(() => {
-  const signedInUsername = signedIn.username
-  if (signedInUsername == null) return false
-  return project.owner === signedInUsername
-})
+const ownedCloudRecord = computed(() => (state.cloudRecord?.isOwnedByCurrentUser ? state.cloudRecord : null))
 
 const m = useMessage()
 
@@ -195,9 +190,11 @@ const handleImportFromScratch = useMessageHandle(
 const modifyProjectName = useModifyProjectName()
 const handleModifyProjectName = useMessageHandle(
   async () => {
-    const previousName = project.name
-    await modifyProjectName(project, state.editing)
-    const renamed = toProjectIdentifier(project.owner, project.name)
+    if (ownedCloudRecord.value == null) return
+    const cloudRecord = ownedCloudRecord.value
+    const previousName = cloudRecord.data.name
+    await modifyProjectName(cloudRecord)
+    const renamed = toProjectIdentifier(cloudRecord.data.owner, cloudRecord.data.name)
     if (renamed != null && renamed.name !== previousName) emit('projectRenamed', renamed)
   },
   {
@@ -209,7 +206,8 @@ const handleModifyProjectName = useMessageHandle(
 const removeProject = useRemoveProject()
 const handleRemoveProject = useMessageHandle(
   async () => {
-    await removeProject(project.owner!, project.name!, project.displayName)
+    const { owner, name } = ownedCloudRecord.value!.data
+    await removeProject(owner, name, project.displayName)
     router.push('/')
   },
   { en: 'Failed to remove project', zh: '删除项目失败' }

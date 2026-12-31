@@ -5,7 +5,7 @@ import { setupAigcMock } from './aigc-mock' // Set up API mocks before importing
 import { TaskType } from '@/apis/aigc'
 import { fromConfig, toConfig } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
-import { GenState } from '@/components/editor/game/gen'
+import { GenState } from '@/components/editor/game/editor-state/gen'
 import { makeGameProject } from '../common/test'
 import { Sprite } from '../sprite'
 import { AnimationGen } from './animation-gen'

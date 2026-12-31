@@ -7,17 +7,29 @@ export class ConcurrencyLimitController {
   constructor(private maxConcurrency: number) {}
 
   private currentConcurrency = 0
-  private waitingQueue: (() => void)[] = []
+  private waitingQueue = new Set<() => void>()
 
-  async run<T>(task: () => Promise<T>): Promise<T> {
+  /** Cancellation removes queued tasks. Once started, a task runs to completion. */
+  async run<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted()
     if (this.currentConcurrency >= this.maxConcurrency) {
-      await new Promise<void>((resolve) => {
-        this.waitingQueue.push(resolve)
+      await new Promise<void>((resolve, reject) => {
+        const resume = () => {
+          signal?.removeEventListener('abort', cancel)
+          resolve()
+        }
+        const cancel = () => {
+          this.waitingQueue.delete(resume)
+          reject(signal?.reason)
+        }
+        this.waitingQueue.add(resume)
+        signal?.addEventListener('abort', cancel, { once: true })
       })
     }
 
     this.currentConcurrency++
     try {
+      signal?.throwIfAborted()
       return await task()
     } finally {
       this.currentConcurrency--
@@ -26,9 +38,12 @@ export class ConcurrencyLimitController {
   }
 
   private processNext() {
-    if (this.currentConcurrency < this.maxConcurrency && this.waitingQueue.length > 0) {
-      const next = this.waitingQueue.shift()
-      next?.()
+    if (this.currentConcurrency < this.maxConcurrency) {
+      const next = this.waitingQueue.values().next().value
+      if (next) {
+        this.waitingQueue.delete(next)
+        next()
+      }
     }
   }
 }

@@ -1,10 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GameProject } from '@/models/game/project'
 import { Runtime, RuntimeOutputKind, type RuntimeOutput } from './runtime'
-
-function makeRuntime() {
-  return new Runtime(new GameProject())
-}
 
 function appendLog(runtime: Runtime, message: string) {
   runtime.addOutput({
@@ -49,7 +44,7 @@ describe('Runtime', () => {
   it('emits every output immediately independently of snapshot retention and clearing', () => {
     vi.useFakeTimers()
     withMockedAnimationFrame()
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
     const appended: RuntimeOutput[] = []
     const snapshotChanged = vi.fn()
     runtime.on('didAppendOutput', (output) => appended.push(output))
@@ -83,7 +78,7 @@ describe('Runtime', () => {
   })
 
   it('reports concurrent locations and clears them when debug mode ends', () => {
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
     const events: number[][] = []
     runtime.on('didChangeLocations', () => events.push(runtime.locations.map(({ line }) => line)))
     runtime.setRunning({ mode: 'debug', initializing: true })
@@ -111,7 +106,7 @@ describe('Runtime', () => {
   it('should keep latest outputs within default max size and assign stable ids', () => {
     vi.useFakeTimers()
     withMockedAnimationFrame()
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
 
     for (let i = 0; i < Runtime.defaultMaxOutputs + 1; i++) {
       appendLog(runtime, `output-${i}`)
@@ -128,14 +123,14 @@ describe('Runtime', () => {
   })
 
   it('should expose fixed default max outputs', () => {
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
     expect(runtime.maxOutputs).toBe(Runtime.defaultMaxOutputs)
   })
 
   it('should keep output order after ring wraps', () => {
     vi.useFakeTimers()
     withMockedAnimationFrame()
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
 
     for (let i = 0; i < Runtime.defaultMaxOutputs + 3; i++) {
       appendLog(runtime, `output-${i}`)
@@ -151,7 +146,7 @@ describe('Runtime', () => {
   it('should expose output snapshot only after throttled flush for addOutput', () => {
     vi.useFakeTimers()
     withMockedAnimationFrame()
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
 
     appendLog(runtime, 'output-1')
     expect(runtime.outputSnapshot).toEqual([])
@@ -165,7 +160,7 @@ describe('Runtime', () => {
   it('should throttle didChangeOutputSnapshot for addOutput and keep clear immediate', () => {
     vi.useFakeTimers()
     withMockedAnimationFrame()
-    const runtime = makeRuntime()
+    const runtime = new Runtime()
     let changeCount = 0
     runtime.on('didChangeOutputSnapshot', () => {
       changeCount += 1

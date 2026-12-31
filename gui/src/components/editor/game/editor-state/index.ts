@@ -1,9 +1,9 @@
 import { isEqual } from 'lodash'
-import { ref, shallowRef, watch } from 'vue'
+import { ref, shallowRef, watch, type WatchSource } from 'vue'
 import { shiftPath, type IScopedRouter, type PathSegments } from '@/utils/route'
-import { Disposable } from '@/utils/disposable'
 import type { LocaleMessage } from '@/utils/i18n'
 import type { ResourceModel } from '@/models/game/common/resource'
+import type { CloudRecord } from '@/models/common/cloud/storage'
 import type { GameProject } from '@/models/game/project'
 import { Stage } from '@/models/game/stage'
 import { Sprite } from '@/models/game/sprite'
@@ -12,12 +12,15 @@ import { Backdrop } from '@/models/game/backdrop'
 import { isWidget } from '@/models/game/widget'
 import { Costume } from '@/models/game/costume'
 import { Animation } from '@/models/game/animation'
-import { StageEditorState, type Selected as StageEditorSelected } from './stage/StageEditor.vue'
-import { SpriteEditorState, type Selected as SpriteEditorSelected } from './sprite/SpriteEditor.vue'
+import type { SignedIn } from '@/stores/user'
+import { StageEditorState, type Selected as StageEditorSelected } from '../stage/StageEditor.vue'
+import { SpriteEditorState, type Selected as SpriteEditorSelected } from '../sprite/SpriteEditor.vue'
 import { Runtime } from './runtime'
-import type { IEditorState } from '../common/EditorStateProvider.vue'
-import type { Editing } from '../common/editing'
-import type { History } from '../common/history'
+import { EditorState } from '../../common/editor-state'
+import type { IEditing } from '../../common/editing'
+import { AIDescriptionUpdater } from './ai-description-updater'
+import { ImageDimensionsUpdater } from './image-dimensions-updater'
+import { ThumbnailUpdater, type ScreenshotTaker } from './thumbnail-updater'
 import { GenState } from './gen'
 
 export type SelectedType = 'stage' | 'sprite'
@@ -39,24 +42,31 @@ export enum EditMode {
   Simple = 'simple'
 }
 
-export class GameEditorState extends Disposable implements IEditorState {
+export class GameEditorState<E extends IEditing = IEditing> extends EditorState<GameProject, E> {
+  private readonly aiDescriptionUpdater: AIDescriptionUpdater
+  private readonly thumbnailUpdater: ThumbnailUpdater
+
   constructor(
-    readonly project: GameProject,
-    readonly editing: Editing,
-    /** Records the game itself or the entire lesson when the game is embedded in a lesson editor. */
-    readonly history: History,
-    /**
-     * Shared generation runtime state. Pass the parent editor's `genState` when isolating history on a preview project
-     * (e.g. inside `SpriteGen`) so background generation tasks survive modal collapse and stay owned by the parent.
-     */
+    project: GameProject,
+    editing: E,
+    readonly cloudRecord: CloudRecord | null,
+    signedIn: SignedIn,
+    isOnline: WatchSource<boolean>,
+    /** The editor disposes only the generation state it creates. */
     genState?: GenState
   ) {
-    super()
-    this.addDisposable((this.runtime = new Runtime(project)))
+    super(project, editing)
+    this.aiDescriptionUpdater = new AIDescriptionUpdater(project, editing.mutex, isOnline)
+    this.thumbnailUpdater = new ThumbnailUpdater(project, editing.mutex)
+    this.addDisposable(this.thumbnailUpdater)
+    this.addDisposer(editing.registerUpdater(this.aiDescriptionUpdater))
+    this.addDisposer(editing.registerUpdater(this.thumbnailUpdater))
+    this.addDisposer(editing.registerUpdater(new ImageDimensionsUpdater(project, editing.mutex)))
+    this.addDisposable((this.runtime = new Runtime()))
     if (genState != null) {
       this.genState = genState
     } else {
-      this.genState = new GenState(project, editing.signedIn)
+      this.genState = new GenState(project, signedIn)
       this.addDisposable(this.genState)
     }
     this.addDisposable(
@@ -79,6 +89,16 @@ export class GameEditorState extends Disposable implements IEditorState {
         { immediate: true }
       )
     )
+  }
+
+  /** Running needs a description. Publishing also checks whether it is up to date. */
+  ensureAIDescription(refresh = false) {
+    return this.aiDescriptionUpdater.ensure(refresh)
+  }
+
+  /** The mounted stage provides screenshots until the view is detached. */
+  bindScreenshotTaker(take: ScreenshotTaker) {
+    return this.thumbnailUpdater.bindScreenshotTaker(take)
   }
 
   runtime: Runtime

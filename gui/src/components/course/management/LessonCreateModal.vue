@@ -7,14 +7,15 @@ import {
   isProjectNameTaken,
   stringifyProjectFullName,
   type AddProjectParams,
-  type ProjectData,
+  type ProjectRecordData,
   Visibility,
   projectNameMaxLength,
   projectDisplayNameMaxLength
 } from '@/apis/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
-import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud'
+import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
+import { toPortableLayout } from '@/models/common/portable-layout'
 import { getValidName } from '@/models/common/name'
 import { useUpdateCourse } from '@/stores/course'
 import { createStarterLessonFiles } from '@/components/editor/playground-lesson/starter'
@@ -28,10 +29,10 @@ import { lessonProjectTypes } from './kind'
 const props = defineProps<{
   visible: boolean
   course: Course
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
   unitID?: string | null
   /** Duplicate this lesson immediately after it, ignoring unitID. */
-  source?: ProjectData
+  source?: ProjectRecordData
 }>()
 
 const emit = defineEmits<{
@@ -114,14 +115,14 @@ async function buildStarterContent(kind: CourseKind) {
     const project = new GuidedLessonProject()
     try {
       project.setEntrypoint('/')
-      return (await saveFiles(project.exportFiles())).fileCollection
+      return (await saveFiles(project.export().files)).fileCollection
     } finally {
       project.dispose()
     }
   }
-  const project = await createDefaultProject('', '', [])
+  const project = await createDefaultProject([])
   try {
-    const { fileCollection } = await saveFiles(createStarterLessonFiles(project.exportFiles()))
+    const { fileCollection } = await saveFiles(createStarterLessonFiles(toPortableLayout(project.export())))
     return fileCollection
   } finally {
     project.dispose()

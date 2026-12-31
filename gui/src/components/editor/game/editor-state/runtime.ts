@@ -1,7 +1,5 @@
-import { effectScope, ref, shallowRef, watch } from 'vue'
+import { ref, shallowRef } from 'vue'
 import Emitter from '@/utils/emitter'
-import { until } from '@/utils/utils'
-import type { GameProject } from '@/models/game/project'
 import type { TextDocumentIdentifier, TextDocumentRange } from '@/components/xgo-code-editor'
 
 export type RunningState =
@@ -161,23 +159,8 @@ export class Runtime extends Emitter<{
     this.emitDidChangeOutputSnapshot({ immediate: true })
   }
 
-  constructor(private project: GameProject) {
+  constructor() {
     super()
-
-    // Use detached scope to prevent vue component setup from capturing watch-effects below, which are expected to be handled by `Runtime` itself.
-    // If not, error `TypeError: Cannot read properties of undefined (reading 'stop')` will be thrown when component unmounted.
-    // TODO: we may extract this pattern as a method of class `Disposable`, e.g. `runWithDetachedEffectScope`, to simplify the usage.
-    const scope = effectScope(true)
-    scope.run(() => {
-      watch(
-        () => this.project.exportGameFiles(),
-        async () => {
-          await until(() => this.running.mode !== 'debug')
-          this.clearOutputs()
-        }
-      )
-    })
     this.addDisposer(() => this.cancelScheduledDidChangeOutputSnapshot())
-    this.addDisposer(() => scope.stop())
   }
 }

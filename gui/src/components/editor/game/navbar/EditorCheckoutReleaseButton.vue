@@ -5,7 +5,7 @@ import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
 import type { ProjectRelease } from '@/apis/project-release'
 import { listProjectReleases } from '@/apis/project-release'
-import { getFiles } from '@/models/common/cloud'
+import { getFiles } from '@/models/common/cloud/file'
 import { toText } from '@/models/common/file'
 import { stageCodeFilePaths } from '@/models/game/stage'
 import { useConfirmDialogWithResult, useMessage } from '@/components/ui'
@@ -30,7 +30,7 @@ const pendingRelease = ref<ProjectRelease | null>(null)
 const diffResources = ref<DiffResource[]>([])
 
 async function loadReleases() {
-  const { owner, name } = state.project
+  const { owner, name } = state.cloudRecord?.data ?? {}
   if (owner == null || name == null) return
   isLoadingReleases.value = true
   releasesError.value = null
@@ -115,8 +115,9 @@ async function performCheckout(release: ProjectRelease) {
   const checkoutAction = { name: { en: 'Restore from a release', zh: '从发布版本恢复' } }
   await m.withLoading(
     state.history.doAction(checkoutAction, async () => {
-      const releaseFiles = getFiles(release.files)
-      await state.project.loadFiles(releaseFiles)
+      // Restore only the release files, keeping the current draft's metadata.
+      const { metadata } = state.project.export()
+      await state.project.load({ metadata, files: getFiles(release.files) })
     }),
     t({ en: 'Restoring the project from this release', zh: '正在从此发布版本恢复项目' })
   )

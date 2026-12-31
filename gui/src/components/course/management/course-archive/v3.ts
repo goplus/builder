@@ -5,6 +5,7 @@ import { courseDescriptionMaxLength, courseTitleMaxLength, courseUnitTitleMaxLen
 import { parseProjectFullName, projectDisplayNameMaxLength } from '@/apis/project'
 import { extractAIDescription } from '@/models/common'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
+import { defaultProjectMetadata } from '@/models/project'
 import { mainLessonFilePath } from '@/models/playground-lesson/project'
 import { lessonProjectTypes } from '../kind'
 import { archivePath, archiveProjectName, createEntryReader, type CourseArchiveReader } from './common'
@@ -101,6 +102,7 @@ export const reader: CourseArchiveReader = {
         )
       }
       const metadata = {
+        ...defaultProjectMetadata,
         type: lessonProjectTypes[kind],
         displayName: [...lesson.title.trim()].slice(0, projectDisplayNameMaxLength).join('').trimEnd(),
         thumbnail: archive.file(lesson.thumbnail.path),

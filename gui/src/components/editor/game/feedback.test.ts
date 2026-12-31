@@ -4,11 +4,13 @@ import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { DiagnosticSeverity, type CodeEditor } from '@/components/xgo-code-editor'
 import { collectGameEditorFeedbackContext } from './feedback'
-import { RuntimeOutputKind, type RuntimeOutput } from './runtime'
+import { RuntimeOutputKind, type RuntimeOutput } from './editor-state/runtime'
 
-function makeProject({ saved = true } = {}) {
-  const project = saved ? new GameProject('alice', 'space') : new GameProject()
-  project.setMetadata({ displayName: 'Space' })
+const identity = { owner: 'alice', name: 'space' }
+
+function makeProject() {
+  const project = new GameProject()
+  project.setDisplayName('Space')
   return project
 }
 
@@ -51,7 +53,7 @@ describe('collectGameEditorFeedbackContext', () => {
       ]
     }))
 
-    const context = await collectGameEditorFeedbackContext(makeProject(), outputs, codeEditor)
+    const context = await collectGameEditorFeedbackContext(makeProject(), outputs, codeEditor, identity)
 
     expect(context.project).toEqual({
       identifier: 'alice/space',
@@ -78,7 +80,7 @@ describe('collectGameEditorFeedbackContext', () => {
   })
 
   it('captures a null identifier for unsaved projects', async () => {
-    const context = await collectGameEditorFeedbackContext(makeProject({ saved: false }), [], null)
+    const context = await collectGameEditorFeedbackContext(makeProject(), [], null)
 
     expect(context.project).toEqual({ identifier: null, displayName: 'Space' })
   })
@@ -109,7 +111,7 @@ describe('collectGameEditorFeedbackContext', () => {
       ]
     }))
 
-    const context = await collectGameEditorFeedbackContext(makeProject(), outputs, codeEditor)
+    const context = await collectGameEditorFeedbackContext(makeProject(), outputs, codeEditor, identity)
 
     expect(context.diagnostics?.[0].message).toBe('cd')
     expect(context.runtimeOutputs?.[0].message).toBe('ab')
@@ -120,13 +122,11 @@ describe('collectGameEditorFeedbackContext', () => {
     const sprite = new Sprite('Rocket')
     sprite.setCode('v1')
     project.addSprite(sprite)
-    const unlock = await project.mutex.lock()
     const pending = collectGameEditorFeedbackContext(
       project,
       [],
       makeCodeEditor(async () => ({ items: [] }))
     )
-    unlock()
     sprite.setCode('v2')
     project.setDisplayName('Updated')
     const context = await pending
@@ -137,10 +137,10 @@ describe('collectGameEditorFeedbackContext', () => {
 
   it('keeps the project details if the files cannot be exported', async () => {
     const project = makeProject()
-    vi.spyOn(project, 'exportFiles').mockImplementation(() => {
+    vi.spyOn(project, 'export').mockImplementation(() => {
       throw new Error('export failed')
     })
-    const context = await collectGameEditorFeedbackContext(project, [], null)
+    const context = await collectGameEditorFeedbackContext(project, [], null, identity)
     expect(context.files).toBeUndefined()
     expect(context.project?.identifier).toBe('alice/space')
   })
