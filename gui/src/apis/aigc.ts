@@ -109,7 +109,9 @@ export const enum TaskType {
   ExtractVideoFrames = 'extractVideoFrames',
   GenerateBackdrop = 'generateBackdrop',
   GenerateSound = 'generateSound',
-  GenerateSpeech = 'generateSpeech'
+  GenerateSpeech = 'generateSpeech',
+  EditCostume = 'editCostume',
+  EditBackdrop = 'editBackdrop'
 }
 
 export const enum TaskStatus {
@@ -167,6 +169,10 @@ export type TaskResultGenerateSpeech = {
   audioUrl: UniversalUrl
 }
 
+export type TaskResultEditImage = {
+  imageUrl: UniversalUrl
+}
+
 export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskResultRemoveBackground
   [TaskType.GenerateCostume]: TaskResultGenerateCostume
@@ -175,6 +181,8 @@ export type TaskResult<T extends TaskType = TaskType> = {
   [TaskType.GenerateBackdrop]: TaskResultGenerateBackdrop
   [TaskType.GenerateSound]: TaskResultGenerateSound
   [TaskType.GenerateSpeech]: TaskResultGenerateSpeech
+  [TaskType.EditCostume]: TaskResultEditImage
+  [TaskType.EditBackdrop]: TaskResultEditImage
 }[T]
 
 export type Task<T extends TaskType = TaskType> = {
@@ -233,6 +241,19 @@ export type TaskParamsGenerateSpeech = {
   settings: SpeechSettings
 }
 
+/** Localized edit point on a 0–999 scale with (0, 0) at top-left. */
+export type ImageEditPoint = {
+  x: number
+  y: number
+  instruction: string
+}
+
+export type TaskParamsEditImage = {
+  imageUrl: UniversalUrl
+  instruction?: string
+  points?: ImageEditPoint[]
+}
+
 export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.RemoveBackground]: TaskParamsRemoveBackground
   [TaskType.GenerateCostume]: TaskParamsGenerateCostume
@@ -241,6 +262,8 @@ export type TaskParams<T extends TaskType = TaskType> = {
   [TaskType.GenerateBackdrop]: TaskParamsGenerateBackdrop
   [TaskType.GenerateSound]: TaskParamsGenerateSound
   [TaskType.GenerateSpeech]: TaskParamsGenerateSpeech
+  [TaskType.EditCostume]: TaskParamsEditImage
+  [TaskType.EditBackdrop]: TaskParamsEditImage
 }[T]
 
 export function createTask<T extends TaskType>(type: T, params: TaskParams<T>, signal?: AbortSignal): Promise<Task<T>> {

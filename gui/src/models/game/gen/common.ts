@@ -161,13 +161,12 @@ export class Phase<R> {
     if (err instanceof Cancelled) {
       this.state = { status: 'failed', error: err }
     } else if (err instanceof TaskInaccessibleException) {
-      this.state = {
-        status: 'failed',
-        error: new DefaultException({
-          zh: `${this.actionName.zh}中断，请重试。`,
-          en: `Could not continue to ${this.actionName.en}. Please try again.`
-        })
-      }
+      const error = new DefaultException({
+        zh: `${this.actionName.zh}中断，请重试。`,
+        en: `Could not continue to ${this.actionName.en}. Please try again.`
+      })
+      error.cause = err
+      this.state = { status: 'failed', error }
     } else {
       const ae = new ActionException(err, {
         zh: `${this.actionName.zh}失败`,
@@ -346,7 +345,9 @@ export const taskDurations: Record<TaskType, number> = {
   [TaskType.ExtractVideoFrames]: 12,
   [TaskType.GenerateBackdrop]: 15,
   [TaskType.GenerateSound]: 20,
-  [TaskType.GenerateSpeech]: 5
+  [TaskType.GenerateSpeech]: 5,
+  [TaskType.EditCostume]: 25,
+  [TaskType.EditBackdrop]: 25
 }
 
 export type TaskApis = Pick<typeof aigcApis, 'createTask' | 'cancelTask' | 'subscribeTaskEvents'>

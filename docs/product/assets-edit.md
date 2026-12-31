@@ -35,7 +35,7 @@ We call the period from the first AI edit requested on an object until the user 
 
 * Original: The original version, i.e. the object before the round started.
 * Drafts: The list of Drafts, in the order they were generated.
-* Selected: The currently selected version, either Original or one of the Drafts.
+* Selected: The currently selected version. It is Original while there are no Drafts, and one of the Drafts after that.
 
 ## Core Mechanisms
 
@@ -55,12 +55,12 @@ Once new media content is generated, the configuration coupled to it updates as 
 ### Draft Saving
 
 * Until the user applies or discards them, Drafts and ongoing AI editing tasks are saved with the [Project](./index.md#project), and the project owner gets them back when reopening the Project.
-* If the target object is deleted (for example, by deleting a Costume or Animation, or its owning Sprite), the corresponding Drafts and ongoing tasks are cleared as well, and undoing the deletion does not bring them back.
+* If the target object is deleted (for example, by deleting a Costume or Animation, or its owning Sprite), ongoing tasks are cancelled. Undoing the deletion restores the Drafts as well, and a Draft whose task was cancelled shows as not generated.
 
 ### Draft Rollback
 
-* Users can switch Selected to preview the Original or any Draft.
-* A new AI edit starts from Selected, and any Drafts after Selected are replaced by the new result.
+* Users can switch Selected to preview any Draft. To return to Original, they discard the round.
+* A new AI edit starts from Selected, and any Drafts after Selected are replaced by the new result. If Selected failed to generate, the edit starts from the closest successful Draft before it (or Original if there is none) and replaces the failed one.
 
 ### Applying and Discarding
 

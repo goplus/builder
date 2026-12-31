@@ -248,7 +248,7 @@ export function useAddBackdropFromLocalFile() {
 }
 
 export function useAddAnimationByGroupingCostumes() {
-  const { history } = useGameEditorState()
+  const { history, genState } = useGameEditorState()
   const i18n = useI18n()
   const invokeGroupCostumesModal = useModal(GroupCostumesModal)
   return async function addAnimationByGroupingCostumes(sprite: Sprite) {
@@ -262,6 +262,7 @@ export function useAddAnimationByGroupingCostumes() {
         for (let i = selectedCostumes.length - 1; i >= 0; i--) {
           // Do not remove the last costume
           if (sprite.costumes.length <= 1) break
+          void genState.cancelEdit(selectedCostumes[i])
           sprite.removeCostume(selectedCostumes[i].id)
         }
       }

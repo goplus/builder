@@ -9,6 +9,7 @@ import { File, type Files, getImageSize } from '../common/file'
 import { getCostumeName, validateCostumeName } from './common/asset-name'
 import type { Sprite } from './sprite'
 import type { Animation } from './animation'
+import type { ImageEdit } from './gen/image-edit'
 
 /** Offset of the costume’s pivot from the top-left corner of the image. */
 export type Pivot = {
@@ -105,6 +106,12 @@ export class Costume {
   bitmapResolution: number
   setBitmapResolution(bitmapResolution: number) {
     this.bitmapResolution = bitmapResolution
+  }
+
+  /** Unapplied AI edit drafts. Not copied by `clone()` nor part of the exported costume. */
+  edit: ImageEdit | null = null
+  setEdit(edit: ImageEdit | null) {
+    this.edit = edit
   }
 
   async getRawSize() {

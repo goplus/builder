@@ -2,6 +2,22 @@ import { Disposable } from '@/utils/disposable'
 import { isSvgMimeType } from '@/utils/file'
 import { getImgDrawingCtx } from './canvas'
 
+/** Position an image in the target rectangle. With no fit mode it stretches to fill the target. */
+export function getImageRect(
+  image: { naturalWidth: number; naturalHeight: number },
+  target: { width: number; height: number },
+  fit?: 'contain' | 'cover'
+): Rect {
+  if (fit == null) return { x: 0, y: 0, width: target.width, height: target.height }
+  const scale = (fit === 'contain' ? Math.min : Math.max)(
+    target.width / image.naturalWidth,
+    target.height / image.naturalHeight
+  )
+  const width = image.naturalWidth * scale
+  const height = image.naturalHeight * scale
+  return { x: (target.width - width) / 2, y: (target.height - height) / 2, width, height }
+}
+
 /** Convert arbitrary-type (supported by current browser) image content to another type. */
 export function convertImg(
   /** Input image */
@@ -9,7 +25,9 @@ export function convertImg(
   /** Mime type of the output image, see details in https://developer.mozilla.org/en-US/docs/Web/API/HTMLCanvasElement/toBlob#type */
   type: string,
   /** Optional target pixel dimensions for the output image. */
-  targetSize?: { width: number; height: number } | null
+  targetSize?: { width: number; height: number } | null,
+  /** Preserve proportions and center the image in the target rectangle. Defaults to stretching. */
+  fit?: 'contain' | 'cover'
 ) {
   const d = new Disposable()
   return new Promise<Blob>((resolve, reject) => {
@@ -23,7 +41,8 @@ export function convertImg(
         }
         const canvas = new OffscreenCanvas(size.width, size.height)
         const ctx = getImgDrawingCtx(canvas)
-        ctx.drawImage(img, 0, 0, size.width, size.height)
+        const { x, y, width, height } = getImageRect(img, size, fit)
+        ctx.drawImage(img, x, y, width, height)
         resolve(await canvas.convertToBlob({ type }))
       } catch (e) {
         reject(e)
@@ -44,8 +63,12 @@ export function toJpeg(blob: Blob) {
 }
 
 /** Convert arbitrary-type (supported by current browser) image content to type-`image/png` content. */
-export async function toPng(blob: Blob, targetSize?: { width: number; height: number } | null) {
-  return convertImg(blob, 'image/png', targetSize)
+export async function toPng(
+  blob: Blob,
+  targetSize?: { width: number; height: number } | null,
+  fit?: 'contain' | 'cover'
+) {
+  return convertImg(blob, 'image/png', targetSize, fit)
 }
 
 // Chrome and Firefox behave differently when reading `viewBox.baseVal` of SVG without the `viewBox` attribute.

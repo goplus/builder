@@ -493,6 +493,13 @@ export class MockAigcApis {
           audioUrl: this.url(`speech-${voice}.mp3`)
         } as TaskResult<T>
       }
+      case TaskType.EditCostume:
+      case TaskType.EditBackdrop: {
+        const p = params as TaskParams<TaskType.EditCostume | TaskType.EditBackdrop>
+        return {
+          imageUrl: this.url(`${type}-${this.sanitize(p.instruction ?? 'local')}-${this.seq}.webp`)
+        } as TaskResult<T>
+      }
       default:
         throw new Error(`unsupported task type: ${type as string}`)
     }
