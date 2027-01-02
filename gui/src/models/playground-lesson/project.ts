@@ -1,9 +1,10 @@
-import { computed, reactive } from 'vue'
+import { reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
-import { fromText, prefixFiles, toText, unprefixFiles, type Files } from '../common/file'
-import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
-import { fromPortableLayout, toPortableLayout } from '../common/portable-layout'
+import { FS, FSScope, type IFS, fixedFile } from '../common/fs'
+import { fromText, toText, unprefixFiles, type Files } from '../common/file'
+import { ConfigFile, readConfig, writeConfig, TextSource } from '../common/source'
+import { fromPortableLayout } from '../common/portable-layout'
 import { Project } from '../project'
 import { GameProject } from '../game/project'
 import { ensureValidImageName, ensureValidVideoName } from './asset-name'
@@ -19,7 +20,9 @@ const playgroundLessonProjectConfigSchema = z.object({
     /** Selects the editor the learner gets; `spx` is the only one so far. */
     type: z.literal('spx'),
     /** Directory holding the embedded project's files, without trailing slash. */
-    root: z.string()
+    root: z
+      .string()
+      .refine((path) => path.split('/').every((part) => part && part !== '.' && part !== '..' && !part.includes('\\')))
   }),
   /** The route initially displayed in the editor. */
   inEditorPath: z.string(),
@@ -38,7 +41,7 @@ export class PlaygroundLessonProject extends Project {
   }
 
   /** The embedded SPX game that the learner edits and runs. */
-  readonly project = new GameProject(this.key == null ? null : `${this.key}/game`)
+  readonly project = new GameProject(this.scope.cd('project'), this.key == null ? null : `${this.key}/game`)
 
   /** Lesson settings, including the learner’s starting view and Copilot context. */
   config: PlaygroundLessonProjectConfig = {
@@ -47,6 +50,11 @@ export class PlaygroundLessonProject extends Project {
     copilotContext: ''
   }
   setConfig(config: Partial<PlaygroundLessonProjectConfig>) {
+    if (config.project && config.project.root !== this.config.project.root) {
+      playgroundLessonProjectConfigSchema.parse({ ...this.config, ...config })
+      const destination = this.scope.cd(config.project.root)
+      FS.moveRoot(this.project.scope, destination)
+    }
     this.config = { ...this.config, ...config }
   }
 
@@ -56,6 +64,7 @@ export class PlaygroundLessonProject extends Project {
   addVideo(video: Video) {
     const name = ensureValidVideoName(video.name, this.videos)
     video.setName(name)
+    video.mount(this.scope)
     video.setProject(this)
     this.videos.push(video)
   }
@@ -64,6 +73,7 @@ export class PlaygroundLessonProject extends Project {
     const index = this.videos.findIndex((video) => video.id === id)
     if (index < 0) throw new Error(`video ${id} not found`)
     const [video] = this.videos.splice(index, 1)
+    video.scope.dispose()
     video.setProject(null)
   }
 
@@ -73,6 +83,7 @@ export class PlaygroundLessonProject extends Project {
   addImage(image: Image) {
     const name = ensureValidImageName(image.name, this.images)
     image.setName(name)
+    image.mount(this.scope)
     image.setProject(this)
     this.images.push(image)
   }
@@ -81,6 +92,7 @@ export class PlaygroundLessonProject extends Project {
     const index = this.images.findIndex((image) => image.id === id)
     if (index < 0) throw new Error(`image ${id} not found`)
     const [image] = this.images.splice(index, 1)
+    image.scope.dispose()
     image.setProject(null)
   }
 
@@ -89,12 +101,10 @@ export class PlaygroundLessonProject extends Project {
     this.images.splice(0).forEach((image) => image.setProject(null))
   }
 
-  constructor(key: string | null = null) {
-    super(key)
+  constructor(fs: IFS, key: string | null = null) {
+    super(fs, key)
     const lesson = reactive(this) as this
-    const lessonFiles = computed(() => lesson.exportLessonFiles())
-    const gameFiles = computed(() => toPortableLayout(lesson.project.export()))
-    this.exportFiles = () => addFiles({}, lessonFiles.value, prefixFiles(gameFiles.value, lesson.config.project.root))
+    this.bindFiles(false)
     this.addDisposer(() => {
       lesson.project.dispose()
       lesson.clearMedia()
@@ -104,9 +114,17 @@ export class PlaygroundLessonProject extends Project {
 
   private source: ConfigFile<PlaygroundLessonProjectConfig> | null = null
   private script: TextSource | null = null
-  private supporting: Files = {}
-
-  protected readonly exportFiles: () => Files
+  private bindFiles(loading: boolean) {
+    const lesson = reactive(this) as this
+    fixedFile(this.scope, configFilePath, () => writeConfig(configFilePath, lesson.config, lesson.source), loading)
+    fixedFile(
+      this.scope,
+      mainLessonFilePath,
+      () =>
+        lesson.script?.export(mainLessonFilePath, lesson.lessonCode) ?? fromText(mainLessonFilePath, lesson.lessonCode),
+      loading
+    )
+  }
 
   protected async loadFiles(files: Files, signal?: AbortSignal) {
     signal?.throwIfAborted()
@@ -114,13 +132,18 @@ export class PlaygroundLessonProject extends Project {
     if (index == null) throw new Error(`file ${configFilePath} not found`)
     const lessonFile = files[mainLessonFilePath]
     if (lessonFile == null) throw new Error(`file ${mainLessonFilePath} not found`)
-    const [source, lessonCode, loadedVideos, loadedImages] = await Promise.all([
+    const [source, lessonCode] = await Promise.all([
       readConfig<PlaygroundLessonProjectConfig>(index, signal),
-      toText(lessonFile, signal),
-      Video.loadAll(files, signal),
-      Image.loadAll(files, signal)
+      toText(lessonFile, signal)
     ])
     const config = playgroundLessonProjectConfigSchema.parse(source.config)
+    const gameFiles = unprefixFiles(files, config.project.root)
+    const game = await fromPortableLayout(gameFiles, ProjectType.Game)
+    const parsed = new FSScope(FS.fromFiles(files))
+    const [loadedVideos, loadedImages] = await Promise.all([
+      Video.loadAll(files, signal, parsed),
+      Image.loadAll(files, signal, parsed)
+    ])
     const videos: Video[] = []
     for (const video of loadedVideos) {
       video.setName(ensureValidVideoName(video.name, videos))
@@ -136,8 +159,10 @@ export class PlaygroundLessonProject extends Project {
     // does not recreate its editor state.
     // TODO: Make the in-place reload atomic. A failed or cancelled reload can leave the
     // practice project out of sync with the rest of the lesson.
-    const gameFiles = unprefixFiles(files, config.project.root)
-    const game = await fromPortableLayout(gameFiles, ProjectType.Game)
+    signal?.throwIfAborted()
+    this.resetFiles(parsed)
+    this.bindFiles(true)
+    this.project.scope.moveTo(this.scope.cd(config.project.root))
     await this.project.load(game, signal)
     signal?.throwIfAborted()
     this.getSignal().throwIfAborted()
@@ -154,18 +179,5 @@ export class PlaygroundLessonProject extends Project {
       image.setProject(this)
       this.images.push(image)
     }
-    this.supporting = {}
-    this.supporting = supportingFiles(files, this.exportFiles())
-  }
-
-  private exportLessonFiles(): Files {
-    const files: Files = {
-      [configFilePath]: writeConfig(configFilePath, this.config, this.source),
-      [mainLessonFilePath]:
-        this.script?.export(mainLessonFilePath, this.lessonCode) ?? fromText(mainLessonFilePath, this.lessonCode)
-    }
-    for (const video of this.videos) addFiles(files, video.export())
-    for (const image of this.images) addFiles(files, image.export())
-    return addFiles(files, this.supporting)
   }
 }

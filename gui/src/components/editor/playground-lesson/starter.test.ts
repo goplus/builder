@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '@/models/common/fs'
 
 import { fromConfig, toText, type Files } from '@/models/common/file'
 import { configFilePath, mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
@@ -13,7 +14,7 @@ describe('createStarterLessonFiles', () => {
   it('produces a lesson the editor can open', async () => {
     const files = createStarterLessonFiles(projectFiles())
 
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     await project.load({ metadata: project.export().metadata, files })
 
     expect(project.config).toEqual({

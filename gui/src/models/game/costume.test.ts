@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolve as resolvePath } from '@/utils/path'
 import { getFiles } from '../common/cloud/file'
 import { File, fromText, type Files } from '../common/file'
+import { FS } from '../common/fs'
 import { Animation } from './animation'
 import { Costume } from './costume'
 import { Sprite } from './sprite'
@@ -11,10 +12,10 @@ function mockFile(name = 'mocked') {
 }
 
 function makeSprite() {
-  const sprite = new Sprite('MySprite')
-  const costume = new Costume('default', mockFile())
+  const sprite = new Sprite(new FS(), 'MySprite')
+  const costume = new Costume(new FS(), 'default', mockFile())
   sprite.addCostume(costume)
-  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(`a${i}`, mockFile()))
+  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(new FS(), `a${i}`, mockFile()))
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   return { sprite, costume }
@@ -22,7 +23,7 @@ function makeSprite() {
 
 describe('Costume', () => {
   it.each(['', 'a'.repeat(101)])('should restore a name outside interactive constraints (%s)', (name) => {
-    const costume = new Costume('costume', mockFile())
+    const costume = new Costume(new FS(), 'costume', mockFile())
     expect(() => costume.setName(name)).toThrow('invalid name')
     costume.setName(name, true)
     expect(costume.name).toBe(name)
@@ -81,31 +82,32 @@ describe('Costume', () => {
         }
       }
     })
-    const costume = new Costume('CostumeB', file, {
+    const costume = new Costume(new FS(), 'CostumeB', file, {
       id: 'costume-id',
       bitmapResolution: 2,
       pivot: { x: 5, y: 10 },
       faceRight: 1
     })
 
-    const [config] = costume.export({ basePath: '/assets', includeId: true })
+    const config = costume.buildConfig()
 
     expect(config.imageWidth).toEqual(320)
     expect(config.imageHeight).toEqual(240)
   })
 
   it('should preserve slash-containing names after loading from cloud files', () => {
-    const costume = new Costume('=/', fromText('source.svg', '<svg />'))
-    const [config, files] = costume.export({ basePath: 'assets/sprites/Sprite' })
+    const fs = new FS()
+    const basePath = 'assets/sprites/Sprite'
+    const costume = new Costume(fs.cd(basePath), '=/', fromText('source.svg', '<svg />'))
+    const config = costume.buildConfig()
+    const files = fs.toFiles()
     const fileCollection = Object.fromEntries(Object.keys(files).map((path) => [path, 'data:,']))
-    const loaded = Costume.load(config, getFiles(fileCollection), {
-      basePath: 'assets/sprites/Sprite',
-      includeId: true
-    })
-    const [reExportedConfig, reExportedFiles] = loaded.export({ basePath: 'assets/sprites/Sprite' })
+    const cloudFiles = getFiles(fileCollection)
+    const loadedFS = FS.fromFiles(cloudFiles)
+    const loaded = Costume.load(config, cloudFiles, { basePath }, undefined, loadedFS)
 
     expect(config.path).toBe('costume-=%2F.svg')
-    expect(reExportedConfig.path).toBe(config.path)
-    expect(Object.keys(reExportedFiles)).toEqual(Object.keys(files))
+    expect(loaded.buildConfig().path).toBe(config.path)
+    expect(Object.keys(loadedFS.toFiles())).toEqual(Object.keys(files))
   })
 })

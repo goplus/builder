@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ProjectType } from '@/apis/project'
+import { FS } from '../common/fs'
 import { cloudKey, defaultProjectMetadata } from '@/models/project'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { Sprite } from '@/models/game/sprite'
@@ -34,7 +35,7 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({ metadata: makeMetadata(), files: makeFiles() })
   return project
 }
@@ -54,13 +55,13 @@ describe('PlaygroundLessonProject', () => {
   it('writes lesson code and owned SPX project state', async () => {
     const tutorial = await loadProject()
     tutorial.setLessonCode('onStart => { showVideo "step-to" }')
-    tutorial.project.addSprite(new Sprite('Lita'))
+    tutorial.project.addSprite(new Sprite(new FS(), 'Lita'))
 
     const files = tutorial.export().files
     expect(await toText(files[mainLessonFilePath]!)).toBe('onStart => { showVideo "step-to" }')
     expect(await toConfig(files['project/assets/index.json']!)).toBeDefined()
 
-    const reloaded = new PlaygroundLessonProject()
+    const reloaded = new PlaygroundLessonProject(new FS())
     await reloaded.load(tutorial.export())
     expect(reloaded.project.sprites.map((sprite) => sprite.name)).toEqual(['Lita'])
   })
@@ -78,7 +79,7 @@ describe('PlaygroundLessonProject', () => {
     const source = await loadProject()
     expect(source.key).toBeNull()
     expect(source.project.key).toBeNull()
-    const lesson = new PlaygroundLessonProject(cloudKey('1'))
+    const lesson = new PlaygroundLessonProject(new FS(), cloudKey('1'))
     await lesson.load(source.export())
     expect(lesson.key).toBe('project:1')
     expect(lesson.project.key).toBe('project:1/game')
@@ -99,7 +100,7 @@ describe('PlaygroundLessonProject', () => {
   it('exports changes to the lesson and its embedded game together', async () => {
     const tutorial = await loadProject()
     tutorial.setLessonCode('onStart => { showVideo "step-to" }')
-    tutorial.project.addSprite(new Sprite('Lita'))
+    tutorial.project.addSprite(new Sprite(new FS(), 'Lita'))
     const { files } = tutorial.export()
     expect(await toText(files[mainLessonFilePath]!)).toBe('onStart => { showVideo "step-to" }')
     expect(Object.keys(files)).toContain('project/assets/sprites/Lita/index.json')
@@ -107,8 +108,8 @@ describe('PlaygroundLessonProject', () => {
 
   it('adds and removes videos and images using their IDs', async () => {
     const tutorial = await loadProject()
-    const video = new Video('another', fromText('another.mp4', 'another'))
-    const image = new Image('another', fromText('another.png', 'another'))
+    const video = new Video(new FS(), 'another', fromText('another.mp4', 'another'))
+    const image = new Image(new FS(), 'another', fromText('another.png', 'another'))
     tutorial.addVideo(video)
     tutorial.addImage(image)
     expect(video._project).toBe(tutorial)
@@ -124,8 +125,8 @@ describe('PlaygroundLessonProject', () => {
 
   it('checks names among resources of the same type only', async () => {
     const tutorial = await loadProject()
-    const video = new Video('step-to', fromText('step-to.mp4', 'another'))
-    const image = new Image('step-to', fromText('step-to.png', 'png'))
+    const video = new Video(new FS(), 'step-to', fromText('step-to.mp4', 'another'))
+    const image = new Image(new FS(), 'step-to', fromText('step-to.png', 'png'))
 
     tutorial.addVideo(video)
     tutorial.addImage(image)
@@ -138,9 +139,9 @@ describe('PlaygroundLessonProject', () => {
     const tutorial = await loadProject()
     tutorial.videos[0].setName('intro')
     tutorial.images[0].setFile(fromText('map.jpg', 'jpg'))
-    tutorial.addVideo(new Video('outro', fromText('outro.webm', 'outro')))
+    tutorial.addVideo(new Video(new FS(), 'outro', fromText('outro.webm', 'outro')))
 
-    const reloaded = new PlaygroundLessonProject()
+    const reloaded = new PlaygroundLessonProject(new FS())
     await reloaded.load(tutorial.export())
 
     expect(reloaded.videos.map((v) => v.name).sort()).toEqual(['intro', 'outro'])
@@ -152,7 +153,7 @@ describe('PlaygroundLessonProject', () => {
     const files = makeFiles()
     files['notes.md'] = fromText('notes.md', 'notes')
     files['assets/texts/note/index.json'] = fromConfig('index.json', { path: 'note.txt' })
-    const tutorial = new PlaygroundLessonProject()
+    const tutorial = new PlaygroundLessonProject(new FS())
     await tutorial.load({ metadata: makeMetadata(), files })
 
     const exported = tutorial.export().files
@@ -163,7 +164,7 @@ describe('PlaygroundLessonProject', () => {
   it('reloads the embedded project when its files changed', async () => {
     const tutorial = await loadProject()
     const files = tutorial.export().files
-    tutorial.project.addSprite(new Sprite('Lita'))
+    tutorial.project.addSprite(new Sprite(new FS(), 'Lita'))
 
     await tutorial.load({ metadata: tutorial.export().metadata, files })
 

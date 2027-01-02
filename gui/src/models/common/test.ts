@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import { reactive, toRaw } from 'vue'
 import { ProjectType } from '@/apis/project'
+import { FS } from './fs'
 import { Project } from '@/models/project'
 import { File, fromText, type Files } from '../common/file'
 import { createFileWithUniversalUrl } from './cloud/file'
@@ -12,7 +13,7 @@ export function mockFile(name = 'mocked') {
 export class MockProject extends Project {
   readonly type = ProjectType.Game
   constructor(private files: Files = {}) {
-    super()
+    super(new FS())
     vi.spyOn(this as MockProject, 'load')
     return reactive(this) as this
   }

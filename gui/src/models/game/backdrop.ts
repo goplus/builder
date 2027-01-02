@@ -2,9 +2,10 @@ import { reactive } from 'vue'
 import { nanoid } from 'nanoid'
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
-import { ConfigSource, mediaPath } from '../common/source'
 import { adaptImg } from '@/utils/spx'
 import { getImageSize, type File, type Files } from '../common/file'
+import { FS, type IFS, type FileEntry } from '../common/fs'
+import { ConfigSource } from '../common/source'
 import { ImageAsset } from './common/image-asset'
 import { getBackdropName, validateBackdropName } from './common/asset-name'
 import type { AssetMetadata } from './common/asset'
@@ -51,9 +52,12 @@ export type RawBackdropConfig = Omit<BackdropInits, 'id' | 'assetMetadata' | 'pi
 
 const backdropAssetPath = 'assets'
 
-export type BackdropExportLoadOptions = {
+type BackdropConfigOptions = {
   includeId?: boolean
   includeAssetMetadata?: boolean
+}
+
+type BackdropLoadOptions = BackdropConfigOptions & {
   /** Path of directory which contains the backdrop's asset (image) file. Defaults to 'assets' */
   assetPath?: string
 }
@@ -84,8 +88,8 @@ export class Backdrop extends ImageAsset {
     this.assetMetadata = metadata
   }
 
-  constructor(name: string, file: File, inits?: BackdropInits) {
-    super(file, inits?.bitmapResolution)
+  constructor(fs: IFS, name: string, file: File, inits?: BackdropInits, original?: string | FileEntry) {
+    super(fs, file, encodeFilename('backdrop-' + name + extname(file.name)), inits?.bitmapResolution, original)
     this.name = name
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
     this.id = inits?.id ?? nanoid()
@@ -109,27 +113,30 @@ export class Backdrop extends ImageAsset {
         y: size.height / bitmapResolution / 2
       }
     }
-    return new Backdrop(getBackdropName(null, nameBase), adaptedFile, {
+    return new Backdrop(new FS(), getBackdropName(null, nameBase), adaptedFile, {
       ...extraInits,
       bitmapResolution,
       pivot
     })
   }
 
-  clone(preserveId = false) {
-    return new Backdrop(this.name, this.img, {
+  clone(preserveId = false, fs: IFS = new FS()) {
+    const copy = new Backdrop(fs, this.name, this.img, {
       id: preserveId ? this.id : undefined,
       pivot: this.pivot,
       bitmapResolution: this.bitmapResolution,
       assetMetadata: this.assetMetadata ?? undefined
     })
+    copy.source = this.source
+    return copy
   }
 
   static async load(
     original: RawBackdropConfig,
     files: Files,
-    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropExportLoadOptions = {},
-    runtimeId?: string
+    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropLoadOptions = {},
+    runtimeId?: string,
+    fs: IFS = FS.fromFiles(files)
   ) {
     const {
       name,
@@ -166,34 +173,34 @@ export class Backdrop extends ImageAsset {
         y: size.height / bitmapResolution / 2
       }
     }
-    const model = new Backdrop(name, file, {
-      ...inits,
-      bitmapResolution,
-      pivot,
-      id: includeId ? id ?? runtimeId : undefined,
-      assetMetadata: includeAssetMetadata ? assetMetadata : undefined
-    })
+    const model = new Backdrop(
+      fs.cd(assetPath),
+      name,
+      file,
+      {
+        ...inits,
+        bitmapResolution,
+        pivot,
+        id: includeId ? id ?? runtimeId : undefined,
+        assetMetadata: includeAssetMetadata ? assetMetadata : undefined
+      },
+      path
+    )
     if (includeId) {
-      model.source = new ConfigSource(original, model.export({ assetPath, includeId, includeAssetMetadata })[0])
+      model.source = new ConfigSource(original, model.buildConfig({ includeAssetMetadata }))
     }
     return model
   }
 
-  export({
-    includeId = true,
-    includeAssetMetadata = true,
-    assetPath = backdropAssetPath
-  }: BackdropExportLoadOptions = {}): [RawBackdropConfig, Files] {
-    // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const fallback = encodeFilename('backdrop-' + this.name + extname(this.img.name))
+  /** SPX backdrop fragment for its stage, generation result or asset. */
+  buildConfig({ includeId = true, includeAssetMetadata = true }: BackdropConfigOptions = {}): RawBackdropConfig {
     const source = includeId && includeAssetMetadata ? this.source : null
-    const filename = mediaPath(source?.original.path, fallback)
     const config: RawBackdropConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
       bitmapResolution: this.bitmapResolution,
       name: this.name,
-      path: filename
+      path: this.image.path
     }
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) {
@@ -203,9 +210,6 @@ export class Backdrop extends ImageAsset {
       config.imageWidth = this.rawSize.width
       config.imageHeight = this.rawSize.height
     }
-    const files = {
-      [resolve(assetPath, filename)]: this.img
-    }
-    return [source?.update(config) ?? config, files]
+    return source?.update(config) ?? config
   }
 }

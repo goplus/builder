@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as aigc from '@/apis/aigc'
+import { FS } from '../common/fs'
 import { History } from '@/components/editor/common/history'
 import { cloudFileHelpers, getFiles } from '../common/cloud/file'
 import { Sprite, State } from './sprite'
@@ -20,11 +21,11 @@ function mockFile(name = 'mocked') {
 }
 
 function makeProject() {
-  const project = new GameProject()
-  const sound = new Sound('sound', mockFile())
+  const project = new GameProject(new FS())
+  const sound = new Sound(new FS(), 'sound', mockFile())
   project.addSound(sound)
 
-  const backdrop = new Backdrop('backdrop', mockFile())
+  const backdrop = new Backdrop(new FS(), 'backdrop', mockFile())
   project.stage.addBackdrop(backdrop)
   const widget = new Monitor('monitor', {
     x: 10,
@@ -34,10 +35,10 @@ function makeProject() {
   })
   project.stage.addWidget(widget)
 
-  const sprite = new Sprite('MySprite')
-  const costume = new Costume('default', mockFile())
+  const sprite = new Sprite(new FS(), 'MySprite')
+  const costume = new Costume(new FS(), 'default', mockFile())
   sprite.addCostume(costume)
-  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(`a${i}`, mockFile()))
+  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(new FS(), `a${i}`, mockFile()))
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
@@ -46,7 +47,7 @@ function makeProject() {
 
 describe('Project', () => {
   it('starts with complete metadata and preserves settings across title edits', () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     try {
       const initial = project.export()
       expect(initial.metadata).toStrictEqual({
@@ -69,7 +70,7 @@ describe('Project', () => {
   })
 
   it('keeps the existing metadata when loading project files fails', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.setDisplayName('Original')
     try {
       await expect(
@@ -86,16 +87,16 @@ describe('Project', () => {
 
   it.each(['png', 'svg'])('preserves empty image names across cloud save and reload (%s)', async (ext) => {
     cloudFileHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
-    const project = new GameProject()
-    const sprite = new Sprite('thumbnail')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'thumbnail')
     const contents = ['blank costume', 'named costume', 'blank backdrop', 'named backdrop', 'animation frame']
     const images = contents.map((content) => fromText(`md5.${ext}`, content))
-    sprite.addCostume(new Costume('', images[0]), true)
-    sprite.addCostume(new Costume('costume-', images[1]), true)
-    project.stage.addBackdrop(new Backdrop('', images[2]), true)
-    project.stage.addBackdrop(new Backdrop('backdrop-', images[3]), true)
+    sprite.addCostume(new Costume(new FS(), '', images[0]), true)
+    sprite.addCostume(new Costume(new FS(), 'costume-', images[1]), true)
+    project.stage.addBackdrop(new Backdrop(new FS(), '', images[2]), true)
+    project.stage.addBackdrop(new Backdrop(new FS(), 'backdrop-', images[3]), true)
     const animation = new Animation('')
-    animation.setCostumes([new Costume('', images[4])], true)
+    animation.setCostumes([new Costume(new FS(), '', images[4])], true)
     sprite.addAnimation(animation, true)
     sprite.setAnimationBoundStates(animation.id, [State.Default])
     project.addSprite(sprite)
@@ -154,7 +155,7 @@ describe('Project', () => {
       }),
       [texturePath]: mockFile('water.png')
     }
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     await project.load({ metadata: project.export().metadata, files })
 
     const exported = project.export().files
@@ -197,7 +198,7 @@ describe('Project', () => {
       [`assets/sounds/${longName}/index.json`]: fromConfig('index.json', { path: 'sound.wav' }),
       [`assets/sounds/${longName}/sound.wav`]: mockFile('sound.wav')
     }
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     await project.load({ metadata: project.export().metadata, files })
 
     const assertRestored = () => {
@@ -213,7 +214,7 @@ describe('Project', () => {
       expect(animation.name).toBe('')
       expect(animation.sprite).toBe(sprite)
       expect(animation.costumes[0].name).toBe('')
-      expect(animation.costumes[0].parent).toBe(animation)
+      expect(animation.costumes[0].parent).toBe(sprite)
       expect(sprite.getAnimationBoundStates(animation.id)).toEqual([State.Default, State.Die])
       expect(animation.sound).toBe(sound.id)
       expect(sound.name).toBe(longName)
@@ -255,14 +256,14 @@ describe('Project', () => {
   it('should restore names when inserting assets after a reference', () => {
     const project = makeProject()
     const originalSprite = project.sprites[0]
-    const sprite = new Sprite('not an identifier')
+    const sprite = new Sprite(new FS(), 'not an identifier')
     project.addSpriteAfter(sprite, originalSprite.id, true)
     expect(project.sprites[1]).toBe(sprite)
     expect(sprite.name).toBe('not an identifier')
     expect(sprite.project).toBe(project)
     expect(project.zorder).toEqual([originalSprite.id, sprite.id])
 
-    const costume = new Costume('', mockFile())
+    const costume = new Costume(new FS(), '', mockFile())
     originalSprite.addCostumeAfter(costume, originalSprite.costumes[0].id, true)
     expect(originalSprite.costumes[1]).toBe(costume)
     expect(costume.name).toBe('')
@@ -274,14 +275,14 @@ describe('Project', () => {
     expect(animation.name).toBe('')
     expect(animation.sprite).toBe(originalSprite)
 
-    const sound = new Sound('', mockFile())
+    const sound = new Sound(new FS(), '', mockFile())
     project.addSoundAfter(sound, project.sounds[0].id, true)
     expect(project.sounds[1]).toBe(sound)
     expect(sound.name).toBe('')
     expect(sound._project).toBe(project)
 
     const stage = project.stage
-    const backdrop = new Backdrop('', mockFile())
+    const backdrop = new Backdrop(new FS(), '', mockFile())
     stage.addBackdropAfter(backdrop, stage.backdrops[0].id, true)
     expect(stage.backdrops[1]).toBe(backdrop)
     expect(backdrop.name).toBe('')
@@ -294,27 +295,27 @@ describe('Project', () => {
     expect(widget.name).toBe('')
     expect(widget.stage).toBe(stage)
     expect(stage.widgetsZorder).toEqual([originalWidget.id, widget.id])
-    expect(stage.export()[0].widgets?.map((w) => w.name)).toEqual(['monitor', ''])
+    expect(stage.buildConfig().widgets?.map((w) => w.name)).toEqual(['monitor', ''])
   })
 
   it('should still correct names when interactively adding assets', () => {
-    const project = new GameProject()
-    const sprite = new Sprite('not an identifier')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'not an identifier')
     project.addSprite(sprite)
     expect(sprite.name).toBe('NotAnIdentifier')
-    const costume = new Costume('', mockFile())
+    const costume = new Costume(new FS(), '', mockFile())
     sprite.addCostume(costume)
     expect(costume.name).toBe('costume1')
-    const duplicate = new Costume('costume1', mockFile())
+    const duplicate = new Costume(new FS(), 'costume1', mockFile())
     sprite.addCostumeAfter(duplicate, costume.id)
     expect(duplicate.name).toBe('costume2')
     const animation = new Animation('')
     sprite.addAnimation(animation)
     expect(animation.name).toBe('animation1')
-    const sound = new Sound('', mockFile())
+    const sound = new Sound(new FS(), '', mockFile())
     project.addSound(sound)
     expect(sound.name).toBe('sound1')
-    const backdrop = new Backdrop('', mockFile())
+    const backdrop = new Backdrop(new FS(), '', mockFile())
     project.stage.addBackdrop(backdrop)
     expect(backdrop.name).toBe('backdrop1')
     const widget = new Monitor('', { variableName: 'score' })
@@ -336,15 +337,15 @@ describe('Project', () => {
     const project = makeProject()
 
     project.sprites[0].setName('MySprite1')
-    const sprite3 = new Sprite('MySprite3')
+    const sprite3 = new Sprite(new FS(), 'MySprite3')
     project.addSprite(sprite3)
-    const sprite2 = new Sprite('MySprite2')
+    const sprite2 = new Sprite(new FS(), 'MySprite2')
     project.addSprite(sprite2)
 
     project.sounds[0].setName('sound1')
-    const sound3 = new Sound('sound3', mockFile())
+    const sound3 = new Sound(new FS(), 'sound3', mockFile())
     project.addSound(sound3)
-    const sound2 = new Sound('sound2', mockFile())
+    const sound2 = new Sound(new FS(), 'sound2', mockFile())
     project.addSound(sound2)
 
     const files = project.export().files
@@ -381,7 +382,7 @@ describe('Project', () => {
   })
 
   it('keeps the destination key when loading another project', async () => {
-    const project = new GameProject('project:42')
+    const project = new GameProject(new FS(), 'project:42')
     const source = makeProject()
     expect(source.key).toBeNull()
     await project.load(source.export())
@@ -389,14 +390,14 @@ describe('Project', () => {
   })
 
   it('preserves project and monitor font preferences and bundled font files', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.setFontPreferences(['basic-chinese', 'default'])
     const fontFiles = {
       'basic-chinese': fromText('basic-chinese.otf', 'project font'),
       'monitor-only': fromText('monitor.otf', 'monitor font')
     }
     for (const [name, file] of Object.entries(fontFiles)) {
-      project.addFont(new FontFamily(name, file))
+      project.addFont(new FontFamily(new FS(), name, file))
     }
     const fontPreferences = ['Unknown Family', 'monitor-only', 'default']
     project.stage.addWidget(new Monitor('score', { variableName: 'score', fontPreferences }))
@@ -406,7 +407,7 @@ describe('Project', () => {
     const files = project.export().files
     const config = await toConfig(files[projectConfigFilePath]!)
     expect(config).toMatchObject({ fontPreferences: ['basic-chinese', 'default'] })
-    const loaded = new GameProject()
+    const loaded = new GameProject(new FS())
     await loaded.load({ metadata: loaded.export().metadata, files })
 
     expect(loaded.fontPreferences).toEqual(['basic-chinese', 'default'])
@@ -420,16 +421,16 @@ describe('Project', () => {
   })
 
   it('should reject duplicate font names', () => {
-    const project = new GameProject()
-    project.addFont(new FontFamily('custom', mockFile('font-1.otf')))
+    const project = new GameProject(new FS())
+    project.addFont(new FontFamily(new FS(), 'custom', mockFile('font-1.otf')))
 
-    expect(() => project.addFont(new FontFamily('custom', mockFile('font-2.otf')))).toThrow(
+    expect(() => project.addFont(new FontFamily(new FS(), 'custom', mockFile('font-2.otf')))).toThrow(
       'font custom already exists'
     )
   })
 
   it('exports the same snapshot synchronously without generating an AI description', () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('AI')
     try {
       project.stage.setCode('var player ai.Player')
@@ -444,10 +445,10 @@ describe('Project', () => {
   })
 
   it('should move sprites correctly', async () => {
-    const project = new GameProject()
-    const sprite1 = new Sprite('sprite1')
-    const sprite2 = new Sprite('sprite2')
-    const sprite3 = new Sprite('sprite3')
+    const project = new GameProject(new FS())
+    const sprite1 = new Sprite(new FS(), 'sprite1')
+    const sprite2 = new Sprite(new FS(), 'sprite2')
+    const sprite3 = new Sprite(new FS(), 'sprite3')
     project.addSprite(sprite1)
     project.addSprite(sprite2)
     project.addSprite(sprite3)
@@ -462,10 +463,10 @@ describe('Project', () => {
   })
 
   it('should move sounds correctly', async () => {
-    const project = new GameProject()
-    const sound1 = new Sound('sound1', mockFile())
-    const sound2 = new Sound('sound2', mockFile())
-    const sound3 = new Sound('sound3', mockFile())
+    const project = new GameProject(new FS())
+    const sound1 = new Sound(new FS(), 'sound1', mockFile())
+    const sound2 = new Sound(new FS(), 'sound2', mockFile())
+    const sound3 = new Sound(new FS(), 'sound3', mockFile())
     project.addSound(sound1)
     project.addSound(sound2)
     project.addSound(sound3)
@@ -477,7 +478,7 @@ describe('Project', () => {
   })
 
   it('should audio attenuation be enabled when map size exceeds viewport size', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const stage = project.stage
     const viewport = project.viewportSize
 
@@ -516,15 +517,15 @@ describe('Project', () => {
   })
 
   it('should add sprite after correctly', () => {
-    const project = new GameProject()
-    const sprite1 = new Sprite('sprite1')
+    const project = new GameProject(new FS())
+    const sprite1 = new Sprite(new FS(), 'sprite1')
     project.addSprite(sprite1)
 
-    const sprite2 = new Sprite('sprite2')
+    const sprite2 = new Sprite(new FS(), 'sprite2')
     project.addSpriteAfter(sprite2, sprite1.id)
     expect(project.sprites.map((s) => s.id)).toEqual([sprite1.id, sprite2.id])
 
-    const sprite3 = new Sprite('sprite3')
+    const sprite3 = new Sprite(new FS(), 'sprite3')
     project.addSpriteAfter(sprite3, sprite1.id)
     expect(project.sprites.map((s) => s.id)).toEqual([sprite1.id, sprite3.id, sprite2.id])
   })
@@ -533,11 +534,11 @@ describe('Project', () => {
     const project = makeProject()
     const sound1 = project.sounds[0]
 
-    const sound2 = new Sound('sound2', mockFile())
+    const sound2 = new Sound(new FS(), 'sound2', mockFile())
     project.addSoundAfter(sound2, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound2.id])
 
-    const sound3 = new Sound('sound3', mockFile())
+    const sound3 = new Sound(new FS(), 'sound3', mockFile())
     project.addSoundAfter(sound3, sound1.id)
     expect(project.sounds.map((s) => s.id)).toEqual([sound1.id, sound3.id, sound2.id])
   })
@@ -573,7 +574,7 @@ describe('Project', () => {
     expect(Object.keys(gameFiles)).not.toContain('assets/sprite-gens/Hero/index.json')
     expect(Object.keys(gameFiles)).not.toContain('assets/backdrop-gens/forest/index.json')
 
-    const loaded = new GameProject()
+    const loaded = new GameProject(new FS())
     await loaded.load({ metadata: loaded.export().metadata, files: allFiles })
     expect(loaded.spriteGens.map((g) => g.name)).toEqual(expect.arrayContaining(['Hero', 'Hero2', 'Hero3']))
     expect(loaded.stage.backdropGens.map((g) => g.name)).toEqual(['forest'])

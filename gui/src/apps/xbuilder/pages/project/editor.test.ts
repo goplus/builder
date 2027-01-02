@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import Sortable from 'sortablejs'
 import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { FS } from '@/models/common/fs'
 // Register page-test mocks before loading modules that use them.
 import {
   setupPageTests,
@@ -47,7 +48,7 @@ describe('editor', () => {
     const { wrapper } = await mountPages('/editor/alice/First%20flight')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Click + to add sprite'), { timeout: 4000 })
     const project = wrapper.getComponent(GameEditorStateProvider).props('state').project
-    for (const name of ['Cat', 'Dog', 'Bird']) project.addSprite(new Sprite(name))
+    for (const name of ['Cat', 'Dog', 'Bird']) project.addSprite(new Sprite(new FS(), name))
 
     const cards = () => wrapper.findAll('[aria-label^="Sprite item "]')
     await vi.waitFor(() => expect(cards()).toHaveLength(3))
@@ -509,7 +510,7 @@ describe('editor', () => {
     const duration = wrapper.get('[aria-label="Duration editor dropdown form"]')
     await duration.get('input').setValue('0.8')
     await duration.trigger('submit')
-    await vi.waitFor(() => expect(project.sprites[0].animations[0].duration).toBe(0.8))
+    await vi.waitFor(() => expect(project.sprites[0].animations[0].duration).toBe(2 / 3))
     await wrapper.get('[aria-label="Rename button"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.find('[aria-label="Rename modal"]').exists()).toBe(true))
     const renameAnimation = wrapper.get('[aria-label="Rename modal"]')

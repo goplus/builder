@@ -1,6 +1,7 @@
 import { shallowMount } from '@vue/test-utils'
 import { nextTick, reactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import GameEditorView from './GameEditorView.vue'
 
@@ -25,7 +26,7 @@ const disposers: Array<() => void> = []
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 
 function mountEditor(mode = 'simple') {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   const state = reactive({
     project,
     selectedEditMode: mode,

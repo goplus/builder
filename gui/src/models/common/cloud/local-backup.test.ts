@@ -3,11 +3,13 @@ import { openDB } from 'idb'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import * as api from '@/apis/project'
 import { ProjectExtraSettingsSource } from '@/apis/project'
+import { FS } from '../fs'
 import { GameProject } from '../../game/project'
 import { Sound } from '../../game/sound'
 import { GuidedLessonProject } from '../../guided-lesson/project'
 import { PlaygroundLessonProject } from '../../playground-lesson/project'
-import { fromText } from '../file'
+import { fromText, toText } from '../file'
+import { fromPortableLayout, toPortableLayout } from '../portable-layout'
 import { defaultProjectMetadata } from '../../project'
 import { mockCloudRecord, mockProjectRecordData, TestCloudRecord } from './test'
 import { LocalBackup } from './local-backup'
@@ -68,15 +70,15 @@ describe.each([
   [
     'Game',
     () => {
-      const project = new GameProject()
-      project.addSound(new Sound('intro', fromText('intro.wav', 'Sample sound')))
+      const project = new GameProject(new FS())
+      project.addSound(new Sound(new FS(), 'intro', fromText('intro.wav', 'Sample sound')))
       return project
     }
   ],
   [
     'Guided Course',
     () => {
-      const project = new GuidedLessonProject()
+      const project = new GuidedLessonProject(new FS())
       project.setPrompt('Guide the learner.')
       return project
     }
@@ -84,7 +86,7 @@ describe.each([
   [
     'Playground Course',
     () => {
-      const project = new PlaygroundLessonProject()
+      const project = new PlaygroundLessonProject(new FS())
       project.setLessonCode('onStart => {}')
       return project
     }
@@ -236,4 +238,19 @@ it('queues record updates behind file preparation', async () => {
   const advancing = localBackup.updateRecord({ revision: 2 })
   await Promise.all([writing, advancing])
   expect((await new LocalBackup().load())?.record.revision).toBe(2)
+})
+
+it('keeps a portable config, its unknown fields and a nonstandard cover extension on recovery', async () => {
+  const text = '{ "type":"game", "private":42 }\r\n'
+  const input = {
+    'builder-meta.json': fromText('builder-meta.json', text),
+    'builder-thumbnail.jpeg': fromText('cover.jpeg', 'test'),
+    'builder-ai-description.md': fromText('description.md', '')
+  }
+  await localBackup.save({ project: await fromPortableLayout(input), record: { owner: 'alice' } })
+  const recovered = await new LocalBackup().load()
+  const files = toPortableLayout(recovered!.project)
+  expect(Object.keys(files).sort()).toEqual(Object.keys(input).sort())
+  expect(await toText(files['builder-meta.json']!)).toBe(text)
+  expect(await toText(files['builder-thumbnail.jpeg']!)).toBe('test')
 })

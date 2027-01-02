@@ -3,6 +3,7 @@ import type { HostHTTPTransport } from '@xbuilder/hosthttp'
 import { defineComponent, h, nextTick, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { promiseForSignal } from '@/utils/disposable'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import type { SpxLog } from './spx-log'
 import ProjectRunner from './ProjectRunner.vue'
@@ -55,7 +56,7 @@ function spxLogLine(msg: string) {
 describe('ProjectRunner', () => {
   async function startAIRunner() {
     const fetch = vi.fn<typeof globalThis.fetch>()
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
     project.setAIDescription('A test game', '')
     const wrapper = mount(ProjectRunner, {
@@ -152,7 +153,7 @@ describe('ProjectRunner', () => {
   })
 
   it('rejects AI games with no description before waiting for the engine', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
     const wrapper = mount(ProjectRunner, {
       attachTo: document.body,
@@ -170,7 +171,7 @@ describe('ProjectRunner', () => {
   it('clears the AI description and transport when the next project does not use AI', async () => {
     const { wrapper, runner, setDescription, setTransport } = await startAIRunner()
     await runner.stop()
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.setAIDescription('Old', 'saved')
     await wrapper.setProps({ project })
     await runner.run()
@@ -225,7 +226,7 @@ describe('ProjectRunner', () => {
     const wrapper = mount(ProjectRunner, {
       attachTo: document.body,
       global: { mocks: { $t: (msg: { en: string }) => msg.en } },
-      props: { project: new GameProject() }
+      props: { project: new GameProject(new FS()) }
     })
     disposers.push(() => wrapper.unmount())
     const runner = wrapper.vm as InstanceType<typeof ProjectRunner>
@@ -245,7 +246,7 @@ describe('ProjectRunner', () => {
       attachTo: document.body,
       global: { mocks: { $t: (msg: { en: string }) => msg.en } },
       props: {
-        project: new GameProject(),
+        project: new GameProject(new FS()),
         onStart: () => events.push('start'),
         onLog: (log: SpxLog) => events.push(`log ${log.msg}`)
       }
@@ -308,15 +309,17 @@ describe('ProjectRunner', () => {
     }
 
     it("passes the project's key to the runtime", async () => {
-      expect(await runForKeys(new GameProject('course:7'))).toEqual(['course:7'])
+      expect(await runForKeys(new GameProject(new FS(), 'course:7'))).toEqual(['course:7'])
     })
 
     it('keeps the key of the project the run started with', async () => {
-      expect(await runForKeys(new GameProject('project:42'), new GameProject('project:43'))).toEqual(['project:42'])
+      expect(
+        await runForKeys(new GameProject(new FS(), 'project:42'), new GameProject(new FS(), 'project:43'))
+      ).toEqual(['project:42'])
     })
 
     it('passes an empty key when the project has none', async () => {
-      expect(await runForKeys(new GameProject())).toEqual([''])
+      expect(await runForKeys(new GameProject(new FS()))).toEqual([''])
     })
   })
 })

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { fromText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { History } from '@/components/editor/common/history'
@@ -7,7 +8,7 @@ import { SpxCodeEditorProject } from '../spx-project'
 
 describe('SPX language client', () => {
   it('loads SPX sources together with gox files and JSON metadata', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const adapter = new SpxCodeEditorProject(project, new History(project))
     const files = {
       'main.spx': fromText('main.spx', ''),

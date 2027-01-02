@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { FS } from '../common/fs'
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
 import { ensureValidVideoName, validateVideoName } from './asset-name'
 import { Video } from './video'
@@ -13,13 +14,15 @@ function makeFiles(): Files {
 
 describe('Video', () => {
   it('loads and exports a named video resource', async () => {
-    const video = await Video.load('step-to', makeFiles())
+    const files = makeFiles()
+    const fs = FS.fromFiles(files)
+    const video = await Video.load('step-to', files, undefined, fs)
     if (video == null) throw new Error('video expected')
 
     expect(video.id).toBe('video-id')
     expect(await toText(video.file)).toBe('video')
 
-    const exported = video.export()
+    const exported = fs.toFiles()
     expect(await toConfig(exported['assets/videos/step-to/index.json']!)).toEqual({
       path: 'step-to.mp4',
       builder_id: 'video-id'
@@ -36,24 +39,29 @@ describe('Video', () => {
   })
 
   it('exports under its new name after a rename', async () => {
-    const video = new Video('step-to', fromText('original.mp4', 'video'))
+    const fs = new FS()
+    const video = new Video(fs, 'step-to', fromText('original.mp4', 'video'))
     video.setName('intro')
 
-    const exported = video.export()
+    const exported = fs.toFiles()
     expect(Object.keys(exported).sort()).toEqual(['assets/videos/intro/index.json', 'assets/videos/intro/video.mp4'])
     expect(await toConfig(exported['assets/videos/intro/index.json']!)).toMatchObject({ path: 'video.mp4' })
   })
 
   it('exports the updated file path after replacing a video', async () => {
-    const video = new Video('step-to', fromText('step-to.mp4', 'video'))
+    const fs = new FS()
+    const video = new Video(fs, 'step-to', fromText('step-to.mp4', 'video'))
+    const before = fs.toFiles()
     video.setFile(fromText('step-to.webm', 'replacement'))
-    const files = video.export()
+    const files = fs.toFiles()
+    expect(await toConfig(before['assets/videos/step-to/index.json']!)).toMatchObject({ path: 'video.mp4' })
+    expect(files['assets/videos/step-to/video.mp4']).toBeUndefined()
     expect(await toConfig(files['assets/videos/step-to/index.json']!)).toMatchObject({ path: 'video.webm' })
     expect(await toText(files['assets/videos/step-to/video.webm']!)).toBe('replacement')
   })
 
   it('rejects names that cannot identify a video directory', () => {
-    const video = new Video('step-to', fromText('step-to.mp4', 'video'))
+    const video = new Video(new FS(), 'step-to', fromText('step-to.mp4', 'video'))
 
     expect(() => video.setName('assets/step-to')).toThrow('must not contain /')
     expect(() => video.setName('..')).toThrow('cannot be . or ..')
@@ -85,9 +93,10 @@ describe('optional video dimensions', () => {
   it('initializes reactive dimensions from an existing file cache', async () => {
     const file = fromText('intro.mp4', 'video')
     file.meta.videoSize = { width: 1080, height: 1920 }
-    const video = new Video('intro', file)
+    const fs = new FS()
+    const video = new Video(fs, 'intro', file)
     expect(video.aspectRatio).toBe(1080 / 1920)
-    expect(await toConfig(video.export()['assets/videos/intro/index.json']!)).toMatchObject({
+    expect(await toConfig(fs.toFiles()['assets/videos/intro/index.json']!)).toMatchObject({
       width: 1080,
       height: 1920
     })
@@ -95,7 +104,7 @@ describe('optional video dimensions', () => {
 
   it('syncs dimensions when the same file gains a size cache', () => {
     const file = fromText('intro.mp4', 'video')
-    const video = new Video('intro', file)
+    const video = new Video(new FS(), 'intro', file)
     file.meta.videoSize = { width: 640, height: 480 }
     video.setFile(file)
     expect(video.width).toBe(640)
@@ -103,7 +112,7 @@ describe('optional video dimensions', () => {
   })
 
   it('uses the replacement file cache and clears dimensions when it is absent', () => {
-    const video = new Video('intro', fromText('intro.mp4', 'video'))
+    const video = new Video(new FS(), 'intro', fromText('intro.mp4', 'video'))
     video.setDimensions(1920, 1080)
     const replacement = fromText('portrait.mp4', 'portrait')
     replacement.meta.videoSize = { width: 1080, height: 1920 }
@@ -115,9 +124,10 @@ describe('optional video dimensions', () => {
   })
 
   it('preserves dimensions through export and reload', async () => {
-    const video = new Video('intro', fromText('intro.mp4', 'video'))
+    const fs = new FS()
+    const video = new Video(fs, 'intro', fromText('intro.mp4', 'video'))
     video.setDimensions(1080, 1920)
-    const loaded = await Video.load('intro', video.export())
+    const loaded = await Video.load('intro', fs.toFiles())
     expect(loaded?.width).toBe(1080)
     expect(loaded?.height).toBe(1920)
     expect(loaded?.aspectRatio).toBe(1080 / 1920)
@@ -134,8 +144,9 @@ describe('optional video dimensions', () => {
   ])('loads unusable dimensions as unknown: %j', async (dimensions) => {
     const files = makeFiles()
     files['assets/videos/step-to/index.json'] = fromConfig('index.json', { path: 'step-to.mp4', ...dimensions })
-    const video = await Video.load('step-to', files)
+    const fs = FS.fromFiles(files)
+    const video = await Video.load('step-to', files, undefined, fs)
     expect(video?.aspectRatio).toBeNull()
-    expect(video!.export()['assets/videos/step-to/index.json']).toBe(files['assets/videos/step-to/index.json'])
+    expect(fs.toFiles()['assets/videos/step-to/index.json']).toBe(files['assets/videos/step-to/index.json'])
   })
 })

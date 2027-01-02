@@ -2,6 +2,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils'
 import { shallowReactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ProgressReporter, type Progress } from '@/utils/progress'
+import { FS } from '@/models/common/fs'
 import type { IRunnableProject } from '@/components/project/game/runner/ProjectRunner.vue'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
@@ -45,7 +46,7 @@ function spxLog(msg: string): SpxLog {
 }
 
 function mountPreview() {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   const runtime = new Runtime()
   const editing = new CloudEditing(project, () => true, {
     confirmDiscardOtherBackup: vi.fn(),

@@ -2,6 +2,7 @@ import { nextTick } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
 import { delayFile } from '@/utils/test'
 import { fromText, toConfig, type Files } from '../common/file'
+import { FS } from '../common/fs'
 import { GameProject } from './project'
 import { Sprite } from './sprite'
 import { Costume } from './costume'
@@ -18,35 +19,35 @@ function mockFile(name = 'mocked') {
 }
 
 function makeProject() {
-  const project = new GameProject()
-  const sprite = new Sprite('MySprite')
-  const costume = new Costume('default', mockFile())
+  const project = new GameProject(new FS())
+  const sprite = new Sprite(new FS(), 'MySprite')
+  const costume = new Costume(new FS(), 'default', mockFile())
   sprite.addCostume(costume)
-  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(`a${i}`, mockFile()))
+  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(new FS(), `a${i}`, mockFile()))
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
-  const sound = new Sound('sound', mockFile())
+  const sound = new Sound(new FS(), 'sound', mockFile())
   project.addSprite(sprite)
   project.addSound(sound)
   return project
 }
 
 describe('Animation', () => {
-  it.each([0, 2])('should restore frame names and preserve duration %s', (duration) => {
+  it.each([0, 2])('should restore frame names and use default FPS for zero duration %s', (duration) => {
     const animation = new Animation('animation', { duration })
-    const costumes = [new Costume('', mockFile()), new Costume('a'.repeat(101), mockFile())]
+    const costumes = [new Costume(new FS(), '', mockFile()), new Costume(new FS(), 'a'.repeat(101), mockFile())]
     animation.setCostumes(costumes, true)
     expect(animation.costumes.map((c) => c.name)).toEqual(['', 'a'.repeat(101)])
     expect(animation.costumes.every((c) => c.parent === animation)).toBe(true)
-    expect(animation.duration).toBe(duration)
+    expect(animation.duration).toBe(duration || 0.2)
     const clone = animation.clone()
-    expect(clone.duration).toBe(duration)
+    expect(clone.duration).toBe(duration || 0.2)
     expect(clone.costumes.map((c) => c.name)).toEqual(['', 'a'.repeat(101)])
   })
 
   it('should correct frame names and initialize duration by default', () => {
     const animation = new Animation('animation')
-    const costume = new Costume('', mockFile())
+    const costume = new Costume(new FS(), '', mockFile())
     animation.setCostumes([costume])
     expect(costume.name).toBe('costume1')
     expect(costume.parent).toBe(animation)
@@ -73,7 +74,7 @@ describe('Animation', () => {
     animation.setSound(project.sounds[0].id)
     expect(animation.sound).toBe(project.sounds[0].id)
 
-    const sound2 = new Sound('sound2', mockFile())
+    const sound2 = new Sound(new FS(), 'sound2', mockFile())
     project.addSound(sound2)
     animation.setSound(sound2.id)
     expect(animation.sound).toBe(sound2.id)
@@ -116,7 +117,7 @@ describe('Animation', () => {
     const delayedFiles: Files = Object.fromEntries(
       Object.entries(files).map(([path, file]) => [path, delayFile(file!, 0)])
     )
-    const newProject = new GameProject()
+    const newProject = new GameProject(new FS())
     await newProject.load({ metadata, files: delayedFiles })
     expect(newProject.sprites[0].animations[0].sound).toBe(newProject.sounds[0].id)
   })
@@ -130,7 +131,7 @@ describe('Animation', () => {
     expect(id).not.toBeNull()
 
     const { metadata, files } = await project.export()
-    const newProject = new GameProject()
+    const newProject = new GameProject(new FS())
     await newProject.load({ metadata, files })
     const newSprite = newProject.sprites[0]
     const newAnimation = newSprite.animations[0]
@@ -144,11 +145,24 @@ describe('Animation', () => {
     // id should be not null and not empty
     expect(id).not.toBeNull()
 
-    const exportedId = animation.export('', {
+    const exportedId = animation.buildConfig({
       includeId: false,
       sounds: project.sounds
-    })[0].builder_id
+    }).builder_id
     expect(exportedId).toBeUndefined()
+  })
+
+  it('updates legacy numeric endpoints as other costumes move without rewriting the frames', () => {
+    const sprite = new Sprite(new FS(), 'Hero')
+    const costumes = ['idle', 'one', 'two', 'three'].map((name) => new Costume(new FS(), name, mockFile()))
+    for (const c of costumes) sprite.addCostume(c)
+    const original = { from: 3, to: 1, fps: 9, custom: 'retained' }
+    const animation = Animation.load('back', original, costumes, { sounds: [] })
+    sprite.addAnimation(animation)
+    const frame = vi.spyOn(costumes[1], 'buildConfig')
+    sprite.removeCostume(costumes[0].id)
+    expect(animation.buildConfig({ sounds: [] })).toEqual({ ...original, from: 2, to: 0 })
+    expect(frame).not.toHaveBeenCalled()
   })
 
   it('should export once sound playback using onStart', () => {
@@ -157,7 +171,7 @@ describe('Animation', () => {
     const animation = sprite.animations[0]
     animation.setSound(project.sounds[0].id)
 
-    const [config] = animation.export('', { sounds: project.sounds })
+    const config = animation.buildConfig({ sounds: project.sounds })
     expect(config.onStart).toEqual({ play: project.sounds[0].name })
     expect(config.onPlay).toBeUndefined()
   })
@@ -169,7 +183,7 @@ describe('Animation', () => {
     animation.setSound(project.sounds[0].id)
     animation.setSoundPlayback(AnimationSoundPlayback.Loop)
 
-    const [config] = animation.export('', { sounds: project.sounds })
+    const config = animation.buildConfig({ sounds: project.sounds })
     expect(config.onPlay).toEqual({ play: project.sounds[0].name })
     expect(config.onStart).toBeUndefined()
   })
@@ -180,7 +194,7 @@ describe('Animation', () => {
     const costumes = sprite.costumes
     const sounds = project.sounds
 
-    const [animation] = Animation.load(
+    const animation = Animation.load(
       'default',
       {
         frameFrom: costumes[0].name,
@@ -200,7 +214,7 @@ describe('Animation', () => {
     const costumes = sprite.costumes
     const sounds = project.sounds
 
-    const [animation] = Animation.load(
+    const animation = Animation.load(
       'default',
       {
         frameFrom: costumes[0].name,
@@ -225,7 +239,7 @@ describe('Animation', () => {
     expect(spriteConfig.fAnimations.default.onStart).toEqual({ play: project.sounds[0].name })
     expect(spriteConfig.fAnimations.default.onPlay).toBeUndefined()
 
-    const newProject = new GameProject()
+    const newProject = new GameProject(new FS())
     await newProject.load({ metadata, files })
     expect(newProject.sprites[0].animations[0].sound).toBe(newProject.sounds[0].id)
     expect(newProject.sprites[0].animations[0].soundPlayback).toBe(AnimationSoundPlayback.Once)
@@ -244,7 +258,7 @@ describe('Animation', () => {
     expect(spriteConfig.fAnimations.default.onPlay).toEqual({ play: project.sounds[0].name })
     expect(spriteConfig.fAnimations.default.onStart).toBeUndefined()
 
-    const newProject = new GameProject()
+    const newProject = new GameProject(new FS())
     await newProject.load({ metadata, files })
     expect(newProject.sprites[0].animations[0].sound).toBe(newProject.sounds[0].id)
     expect(newProject.sprites[0].animations[0].soundPlayback).toBe(AnimationSoundPlayback.Loop)

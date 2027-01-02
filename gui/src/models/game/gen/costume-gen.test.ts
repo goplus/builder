@@ -4,6 +4,7 @@ import { ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { Facing, TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
+import { FS } from '../../common/fs'
 import { mockFile, sndConfig, sndFiles } from '@/models/common/test'
 import { GenState } from '@/components/editor/game/editor-state/gen'
 import { makeGameProject } from '../common/test'
@@ -79,6 +80,18 @@ describe('CostumeGen', () => {
       gen = CostumeGen.load(sndConfig(rawConfig), files, basePath)
       expect(gen.name).toBe('a/b')
     }
+    gen.dispose()
+  })
+
+  it('copies a result from a shared directory without changing the live costume', () => {
+    const source = { name: 'cape', path: '../art/red.png', custom: 8 }
+    const files = { 'art/red.png': mockFile('red.png') }
+    const costume = Costume.load(source, files, { basePath: 'sprite' }, undefined, FS.fromFiles(files))
+    const gen = new CostumeGen({ settings: { name: 'cape' }, result: costume })
+    const [config, images] = gen.export()
+    expect(config.result).toEqual({ ...source, path: 'red.png' })
+    expect(images).toEqual({ 'gen/assets/costumes/cape/result/red.png': costume.img })
+    expect(costume.buildConfig()).toEqual(source)
     gen.dispose()
   })
 
@@ -226,7 +239,7 @@ describe('CostumeGen', () => {
     expect(genState.getFinishState(gen).status).toBe('running')
     expect(genState.getMedia(gen)).not.toBeNull()
 
-    const created = new Costume('cape', mockFile('cape.png'))
+    const created = new Costume(new FS(), 'cape', mockFile('cape.png'))
     vi.spyOn(created, 'autoFit').mockResolvedValue()
     finishCreate(created)
     await expect(saving).resolves.toBe(created)
@@ -410,7 +423,7 @@ describe('CostumeGen', () => {
       })
       const saveFile = mockSaveFile().mockReturnValueOnce(upload)
       const { project, sprite, gen, genState } = setupCostumeGen()
-      const costume = new Costume('default', mockFile('default.png'))
+      const costume = new Costume(new FS(), 'default', mockFile('default.png'))
       sprite.addCostume(costume)
       if (reference === 'local-image')
         gen.setReferenceImageSelection({ type: 'local-image', file: mockFile('reference.png') })
@@ -464,7 +477,7 @@ describe('CostumeGen', () => {
     const { project, sprite, gen, genState } = setupCostumeGen({
       settings: { name: 'local-ref', description: 'Local ref costume' }
     })
-    const defaultCostume = new Costume('default', mockFile('default.png'))
+    const defaultCostume = new Costume(new FS(), 'default', mockFile('default.png'))
     sprite.addCostume(defaultCostume)
 
     const localFile = mockFile('local_character.png')

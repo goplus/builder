@@ -4,6 +4,7 @@ import { isSupportedProjectType, type ProjectRecordData } from '@/apis/project'
 import { DefaultException } from '@/utils/exception'
 import Mutex from '@/utils/mutex'
 import { defaultProjectMetadata, type ProjectMetadata, type ProjectSerialized } from '../../project'
+import { fromPortableLayout, toPortableLayout } from '../portable-layout'
 import { File, type Files, type Metadata as FileMetadata } from '../file'
 
 // All cloud projects and tabs share one backup.
@@ -46,6 +47,8 @@ type StoredMetadata = Partial<Omit<ProjectMetadata, 'thumbnail' | 'aiDescription
     aiDescription?: string | null
     aiDescriptionHash?: string | null
     backupId?: string
+    // Portable imports retain the original config and its extension fields across recovery.
+    portable?: boolean
     files: string[]
     // `?`(`undefined`) for compatibility with legacy data
     thumbnail?: RawFile | null
@@ -109,7 +112,7 @@ export class LocalBackup {
             zh: '该项目类型暂不支持：' + type
           })
         }
-        const files: Files = {}
+        const files: Files = Object.create(null)
         await Promise.all(
           paths.map(async (path) => {
             const raw: RawFile | undefined = await store.get(key + '/' + path)
@@ -120,6 +123,7 @@ export class LocalBackup {
         signal?.throwIfAborted()
         return {
           backupId,
+          portable: stored.portable,
           project: {
             metadata: {
               type,
@@ -136,9 +140,14 @@ export class LocalBackup {
           record: { owner, name, revision }
         }
       })
+      // Decode outside the transaction. File reads may allow IndexedDB to commit.
+      const project = entry?.portable
+        ? await fromPortableLayout(entry.project.files, entry.project.metadata.type)
+        : entry?.project
+      signal?.throwIfAborted()
       this.backupId = entry?.backupId ?? null
       this.canUpdate = entry != null
-      return entry && { project: entry.project, record: entry.record }
+      return entry && project ? { project, record: entry.record } : null
     })
   }
 
@@ -147,16 +156,22 @@ export class LocalBackup {
       signal?.throwIfAborted()
       // If replacement fails, we can still clear the old backup but must not advance its revision.
       this.canUpdate = false
-      const {
-        metadata: { thumbnail, ...metadata },
-        files
-      } = project
+      const { thumbnail, ...metadata } = project.metadata
+      const portable = project.metadataSource != null
+      const files = portable ? toPortableLayout(project) : project.files
       const paths = Object.keys(files)
       // Resolve lazy files before the transaction, so cancellation or a failed download preserves the previous backup.
       const rawFiles = await Promise.all(paths.map((path) => toRawFile(files[path]!, signal)))
-      const rawThumbnail = thumbnail == null ? null : await toRawFile(thumbnail, signal)
+      const rawThumbnail = portable || thumbnail == null ? null : await toRawFile(thumbnail, signal)
       const backupId = nanoid()
-      const stored: StoredMetadata = { ...metadata, ...record, backupId, thumbnail: rawThumbnail, files: paths }
+      const stored: StoredMetadata = {
+        ...metadata,
+        ...record,
+        backupId,
+        portable,
+        thumbnail: rawThumbnail,
+        files: paths
+      }
       await transaction(async (store) => {
         const old: StoredMetadata | undefined = await store.get(key)
         signal?.throwIfAborted()

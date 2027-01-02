@@ -14,6 +14,7 @@ import type { ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
+import { FS } from '@/models/common/fs'
 import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
 import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
@@ -43,7 +44,7 @@ const stateQueryRet = useQueryV2({
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new GameProject(cloudKey(props.cloudRecord.data.id))
+    const project = new GameProject(new FS(), cloudKey(props.cloudRecord.data.id))
     project.disposeOnSignal(signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
     const state = createEditorState(project, { cloudRecord: props.cloudRecord })

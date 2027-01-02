@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from './common/fs'
 import { History } from '@/components/editor/common/history'
 import { File, fromConfig, fromText, toConfig, toText, type Files } from './common/file'
 import { fromPortableLayout, toPortableLayout } from './common/portable-layout'
@@ -38,7 +39,7 @@ function expectSame(actual: Files, expected: Files) {
 
 describe('lossless editing', () => {
   it('writes just the changed coordinate and restores the original files on revert or undo', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const files = game()
     await project.load({ metadata: project.export().metadata, files })
     expectSame(project.export().files, files)
@@ -63,7 +64,7 @@ describe('lossless editing', () => {
     project.dispose()
   })
   it('keeps extensions on their objects across edits, renames, reordering and deletion', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const files = game()
     await project.load({ metadata: project.export().metadata, files })
     const stone = project.sprites[0]
@@ -89,7 +90,7 @@ describe('lossless editing', () => {
     project.dispose()
   })
   it('preserves unmodeled fields and supporting files in Guided lessons', async () => {
-    const project = new GuidedLessonProject()
+    const project = new GuidedLessonProject(new FS())
     const files = {
       'index.json': fromText('index.json', '{"entrypoint":"/","private":true}\n'),
       'prompt.md': fromText('prompt.md', 'hello'),
@@ -106,7 +107,7 @@ describe('lossless editing', () => {
   })
   it('replaces one image while keeping the original lazy video and embedded project', async () => {
     const load = vi.fn(async () => new ArrayBuffer(0))
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     const image = 'assets/images/Cover/art.svg'
     const files: Files = {
       'index.json': fromConfig('index.json', {
@@ -158,7 +159,7 @@ describe('portable files', () => {
       'exercise/assets/index.json': fromConfig('index.json', {}),
       'README.md': fromText('README.md', 'notes')
     }
-    const p = new PlaygroundLessonProject()
+    const p = new PlaygroundLessonProject(new FS())
     await p.load(await fromPortableLayout(input))
     expectSame(toPortableLayout(p.export()), input)
     p.project.setDisplayName('New title')
@@ -166,7 +167,7 @@ describe('portable files', () => {
     const inner = 'exercise/builder-meta.json'
     expectSame(changed, { ...input, [inner]: changed[inner] })
     expect(await toConfig(changed[inner]!)).toEqual({ type: 'game', displayName: 'New title', private: 1 })
-    const restored = new PlaygroundLessonProject()
+    const restored = new PlaygroundLessonProject(new FS())
     await restored.load(await xbpHelpers.load(await xbpHelpers.save(p.export())))
     expect(restored.project.displayName).toBe('New title')
     const reopened = toPortableLayout(restored.export())
@@ -178,7 +179,7 @@ describe('portable files', () => {
   })
 
   it('restores the absence of legacy embedded metadata on undo', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     const path = 'project/builder-meta.json'
     const files = { ...lesson.export().files }
     delete files[path]
@@ -196,7 +197,7 @@ describe('portable files', () => {
   })
 
   it('keeps an unknown number verbatim and blocks an edit that would round it', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const files = { ...game(), [sprite]: fromText('index.json', '{"private":9007199254740993,"x":0,"costumes":[]}') }
     await project.load({ metadata: project.export().metadata, files })
     expectSame(project.export().files, files)
@@ -206,7 +207,7 @@ describe('portable files', () => {
   })
 
   it('does not assign IDs to survivors of a deletion when there is no explicit order', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const files = game()
     await project.load({
       metadata: project.export().metadata,
@@ -218,7 +219,7 @@ describe('portable files', () => {
   })
 
   it('persists missing IDs only when the ordering refers to them', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const other = 'assets/sprites/Other/index.json'
     const files = { ...game(), [other]: fromConfig('index.json', { costumes: [], extra: 'other' }) }
     await project.load({ metadata: project.export().metadata, files })
@@ -237,7 +238,7 @@ describe('portable files', () => {
   })
 
   it('preserves a frame name and nested extensions when changing a sound reference', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const animation = {
       frameFrom: 'up',
       frameTo: 'up',
@@ -266,14 +267,19 @@ describe('portable files', () => {
     project.dispose()
   })
 
-  it('rejects collisions with supporting files on rename', async () => {
-    const project = new GameProject()
+  it('keeps unrelated files and moves renamed sprite media to a free path', async () => {
+    const project = new GameProject(new FS())
     await project.load({
       metadata: project.export().metadata,
       files: { ...game(), 'assets/sprites/Rock/art/one.svg': fromText('one.svg', 'other') }
     })
     project.sprites[0].setName('Rock')
-    expect(() => project.export().files).toThrow('assets/sprites/Rock/art/one.svg')
+    const output = project.export().files
+    expect(await toText(output['assets/sprites/Rock/art/one.svg']!)).toBe('other')
+    expect(await toText(output['assets/sprites/Rock/art/one-2.svg']!)).toBe('<svg/>')
+    expect(await toConfig(output['assets/sprites/Rock/index.json']!)).toMatchObject({
+      costumes: [{ path: 'art/one-2.svg' }, { path: 'two.svg' }]
+    })
     project.dispose()
   })
 })

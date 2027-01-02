@@ -6,6 +6,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createResolvedQueryRet } from '@/utils/query'
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
+import { FS } from '@/models/common/fs'
 import { mockFile } from '@/models/common/test'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
@@ -46,14 +47,14 @@ function lessonPath(...segments: string[]) {
 
 /** A learner project with no owner, as a lesson embeds it: two sprites and a stage. */
 function makeLesson() {
-  const lesson = new PlaygroundLessonProject()
+  const lesson = new PlaygroundLessonProject(new FS())
   const project = lesson.project
   for (const name of ['Lita', 'Bird']) {
-    const sprite = new Sprite(name)
-    sprite.addCostume(new Costume('default', mockFile()))
+    const sprite = new Sprite(new FS(), name)
+    sprite.addCostume(new Costume(new FS(), 'default', mockFile()))
     project.addSprite(sprite)
   }
-  project.stage.addBackdrop(new Backdrop('grass', mockFile()))
+  project.stage.addBackdrop(new Backdrop(new FS(), 'grass', mockFile()))
   return lesson
 }
 

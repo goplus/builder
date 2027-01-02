@@ -1,6 +1,5 @@
 import { cloneDeep, isEqual, isPlainObject } from 'lodash'
 import { markRaw } from 'vue'
-import { extname } from '@/utils/path'
 import { type File, fromText, toText, type Files } from './file'
 
 type Fields = Record<string, unknown>
@@ -95,10 +94,6 @@ export function writeConfig<T extends Fields>(
   requiredId?: string
 ) {
   return source?.export(config, requiredId) ?? fromText(name, JSON.stringify(config, null, 2) + '\n')
-}
-
-export function mediaPath(original: string | undefined, fallback: string) {
-  return original != null && extname(original).toLowerCase() === extname(fallback).toLowerCase() ? original : fallback
 }
 
 /** Only keep files outside the model's initial output. Removed resources must stay removed. */

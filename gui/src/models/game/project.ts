@@ -8,12 +8,14 @@ import { reactive } from 'vue'
 
 import { join } from '@/utils/path'
 import { ProjectType } from '@/apis/project'
-import { ConfigFile, readConfig, writeConfig, addFiles, supportingFiles, rememberId } from '../common/source'
-import { type Files, fromConfig } from '../common/file'
+import { FS, FSScope, type IFS, fixedFile } from '../common/fs'
+import { ConfigFile, readConfig, writeConfig, addFiles, rememberId } from '../common/source'
+import { type Files, fromConfig, fromText } from '../common/file'
 import { ensureValidSpriteName, ensureValidSoundName } from './common/asset-name'
-import { defaultMapSize, Stage, type RawStageConfig } from './stage'
+import { defaultMapSize, Stage, stageCodeFilePaths, type RawStageConfig } from './stage'
 import { DumbTilemap as Tilemap } from './tilemap'
 import { Sprite } from './sprite'
+import { GenerationFiles } from './gen/files'
 import { SpriteGen } from './gen/sprite-gen'
 import { Sound } from './sound'
 import { createBasicChineseFontFamily, FontFamily } from './font'
@@ -93,11 +95,16 @@ export class GameProject extends Project {
   fontPreferences: string[]
 
   setFontPreferences(fontPreferences: string[]) {
+    if (this.fallbackFont && !isEqual(this.fontPreferences, fontPreferences)) {
+      this.fallbackFont.family.mount(this.scope)
+      this.fallbackFont = null
+    }
     this.fontPreferences = [...fontPreferences]
   }
 
   addFont(font: FontFamily) {
     if (this.fonts.some((item) => item.name === font.name)) throw new Error(`font ${font.name} already exists`)
+    font.mount(this.scope)
     this.fonts.push(font)
   }
 
@@ -113,6 +120,12 @@ export class GameProject extends Project {
     if (!preserve) {
       const newName = ensureValidSpriteName(sprite.name, this)
       sprite.setName(newName)
+    }
+    sprite.mount(this.scope)
+    if (!preserve) {
+      for (const animation of sprite.animations) {
+        if (!this.sounds.some((sound) => sound.id === animation.sound)) animation.setSound(null)
+      }
     }
     sprite.setProject(this)
     sprite.addDisposer(() => sprite.setProject(null))
@@ -192,23 +205,11 @@ export class GameProject extends Project {
   hasSpriteName(name: string) {
     return this.sprites.some((s) => s.name === name) || this.spriteGens.some((g) => g.name === name)
   }
-  private prepareAddSpriteGen(gen: SpriteGen, preserve: boolean) {
-    if (!preserve) {
-      const newName = ensureValidSpriteName(gen.settings.name, this)
-      gen.setSettings({ name: newName })
-    }
-    gen.setParent(this)
-  }
-  /** Add given sprite generation to project. */
-  addSpriteGen(
-    gen: SpriteGen,
-    /**
-     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
-     * Used when loading or cloning existing data.
-     */
-    preserve = false
-  ) {
-    this.prepareAddSpriteGen(gen, preserve)
+  /** Add a new generation without taking over any existing draft files. */
+  addSpriteGen(gen: SpriteGen) {
+    const name = ensureValidSpriteName(gen.settings.name, this)
+    gen.setSettings({ name })
+    gen.mount(this)
     this.spriteGens.push(gen)
   }
   removeSpriteGen(id: string) {
@@ -237,6 +238,7 @@ export class GameProject extends Project {
       const newName = ensureValidSoundName(sound.name, this)
       sound.setName(newName)
     }
+    sound.mount(this.scope)
     sound.setProject(this)
     sound.addDisposer(() => sound.setProject(null))
   }
@@ -302,13 +304,13 @@ export class GameProject extends Project {
     return mapSize.width > viewport.width || mapSize.height > viewport.height
   }
 
-  constructor(key: string | null = null) {
-    super(key)
+  constructor(fs: IFS, key: string | null = null) {
+    super(fs, key)
     const reactiveThis = reactive(this) as this
     this.zorder = []
     this.fonts = []
     this.fontPreferences = ['default']
-    this.stage = new Stage()
+    this.stage = new Stage(this.scope)
     this.sprites = []
     this.spriteGens = []
     this.sounds = []
@@ -323,18 +325,21 @@ export class GameProject extends Project {
       this.tilemap = null
     })
     this.cameraFollowSpriteId = null
-    this.exportGame = this.createExport((project) => project.exportFiles(false))
+    this.exportGame = this.createExport(
+      (owner) => owner instanceof GenerationFiles,
+      (files) => reactiveThis.prepareRuntimeFiles(files)
+    )
+    reactiveThis.bindFiles(false)
     return reactiveThis
   }
 
   private source: ConfigFile<RawProjectConfig> | null = null
-  private supporting: Files = {}
-  private fallbackFont: FontFamily | null = null
+  private fallbackFont: { family: FontFamily; files: Files } | null = null
 
-  protected async loadFiles(files: Files) {
-    // TODO: consume signal
+  protected async loadFiles(files: Files, signal?: AbortSignal) {
+    signal?.throwIfAborted()
     const configFile = files[projectConfigFilePath]
-    const source = configFile == null ? null : await readConfig<RawProjectConfig>(configFile)
+    const source = configFile == null ? null : await readConfig<RawProjectConfig>(configFile, signal)
     const config: RawProjectConfig = source?.config ?? {}
     const {
       zorder: rawZorder,
@@ -350,20 +355,19 @@ export class GameProject extends Project {
       ...rawStageConfig
     } = config
 
-    const sounds = await Sound.loadAll(files)
-    const sprites = await Sprite.loadAll(files, { sounds })
-    const fonts = await FontFamily.loadAll(files)
+    const parsed = new FSScope(FS.fromFiles(files))
+    const sounds = await Sound.loadAll(files, undefined, parsed)
+    const sprites = await Sprite.loadAll(files, { sounds }, parsed)
+    const fonts = await FontFamily.loadAll(files, parsed)
     const spriteGens = await SpriteGen.loadAll(this, files)
     // Projects created before project-font support have no font config, but may rely on Builder's
     // previous Chinese SVG fallback. Keep the implicit font available to the runner.
-    this.fallbackFont = null
+    let fallback: GameProject['fallbackFont'] = null
     if (fontPreferences == null && fonts.length === 0) {
-      const font = createBasicChineseFontFamily()
-      this.fallbackFont = font
+      const fs = new FS()
+      const font = createBasicChineseFontFamily(fs)
+      fallback = { family: font, files: fs.toFiles() }
       fonts.push(font)
-      this.fontPreferences = [font.name, 'default']
-    } else {
-      this.fontPreferences = [...(fontPreferences ?? ['default'])]
     }
 
     const widgets: RawWidgetConfig[] = []
@@ -383,11 +387,16 @@ export class GameProject extends Project {
       }
     })
 
-    this.maxFPS = maxFPS
-
     const stageConfig = { ...rawStageConfig, widgets }
-    const stage = await Stage.load(stageConfig, files, configFile)
+    const stage = await Stage.load(stageConfig, files, configFile, parsed)
 
+    const tilemap = tilemapPath != null ? await Tilemap.load(tilemapPath, assetsDir, files) : null
+    signal?.throwIfAborted()
+    for (const gen of spriteGens) gen.mount(this, parsed)
+    this.resetFiles(parsed)
+    this.maxFPS = maxFPS
+    this.fallbackFont = fallback
+    this.fontPreferences = fallback ? [fallback.family.name, 'default'] : [...(fontPreferences ?? ['default'])]
     this.stage.dispose()
     this.stage = stage
     this.sprites.splice(0).forEach((s) => s.dispose())
@@ -395,9 +404,7 @@ export class GameProject extends Project {
       this.addSprite(sprite, true)
     }
     this.spriteGens.splice(0).forEach((g) => g.dispose())
-    for (const gen of spriteGens) {
-      this.addSpriteGen(gen, true)
-    }
+    this.spriteGens.push(...spriteGens)
     this.sounds.splice(0).forEach((s) => s.dispose())
     for (const sound of orderBy(sounds, soundOrder)) {
       this.addSound(sound, true)
@@ -406,20 +413,21 @@ export class GameProject extends Project {
     this.fonts.splice(0, this.fonts.length, ...fonts)
 
     this.tilemap?.dispose()
-    this.tilemap = tilemapPath != null ? await Tilemap.load(tilemapPath, assetsDir, files) : null
+    this.tilemap = tilemap
 
     // Set camera-follow-sprite
     let cameraFollowSprite: Sprite | null = null
     const cameraOn = cameraConfig?.on || null
     if (cameraOn != null) cameraFollowSprite = this.sprites.find((s) => s.name === cameraOn) ?? null
     this.cameraFollowSpriteId = cameraFollowSprite?.id || null
-    this.source = source?.bind(this.buildConfig(this.stage.export({ preserveSource: true })[0])) ?? null
-    this.supporting = {}
-    this.supporting = supportingFiles(files, this.exportFiles())
+    this.source = source?.bind(this.buildConfig()) ?? null
+    this.bindFiles(true)
+    // Keep even unmodeled map assets alive when another consumer removes its reference.
+    if (this.tilemap) for (const path of Object.keys(this.tilemap.files)) this.scope.open(path)
   }
 
-  private buildConfig(stageConfig: RawStageConfig) {
-    const { widgets, ...restStageConfig } = stageConfig
+  private buildConfig() {
+    const { widgets, ...restStageConfig } = this.stage.buildConfig()
     const zorderNames = this.zorder.map((id) => {
       const sprite = this.sprites.find((s) => s.id === id)
       if (sprite == null) throw new Error(`sprite ${id} not found`)
@@ -444,40 +452,49 @@ export class GameProject extends Project {
     return config
   }
 
-  protected exportFiles(preserveSource = true): Files {
-    const [stageConfig, stageFiles] = this.stage.export({ includeGens: preserveSource, preserveSource })
-    const config = this.buildConfig(stageConfig)
-    const source = preserveSource ? this.source : null
-    const spriteOrderChanged = updateOrder(source, config, 'builder_spriteOrder')
-    const soundOrderChanged = updateOrder(source, config, 'builder_soundOrder')
-    const file = preserveSource
-      ? writeConfig(projectConfigFileName, config, source)
-      : fromConfig(projectConfigFileName, config)
-    const files: Files = { [projectConfigFilePath]: file }
-    if (preserveSource) {
-      for (const backdrop of this.stage.backdrops) rememberId(file, backdrop.id, 'backdrop:' + backdrop.name)
-      for (const widget of this.stage.widgets) rememberId(file, widget.id, 'widget:' + widget.name)
+  /** The editor only needs to materialize IDs when it writes an explicit order. */
+  requiresOrderId(kind: 'sprite' | 'sound') {
+    const key = kind === 'sprite' ? 'builder_spriteOrder' : 'builder_soundOrder'
+    const items = kind === 'sprite' ? this.sprites : this.sounds
+    return updateOrder(this.source, { [key]: items.map((item) => item.id) }, key)
+  }
+
+  private bindFiles(loading: boolean) {
+    fixedFile(
+      this.scope,
+      projectConfigFilePath,
+      () => {
+        const config = this.buildConfig()
+        updateOrder(this.source, config, 'builder_spriteOrder')
+        updateOrder(this.source, config, 'builder_soundOrder')
+        const file = writeConfig(projectConfigFileName, config, this.source)
+        for (const backdrop of this.stage.backdrops) rememberId(file, backdrop.id, 'backdrop:' + backdrop.name)
+        for (const widget of this.stage.widgets) rememberId(file, widget.id, 'widget:' + widget.name)
+        return file
+      },
+      loading
+    )
+  }
+
+  // Keep compatibility files in the playable snapshot only. A save must preserve missing
+  // scripts, legacy filenames and implicit font preferences exactly as they were loaded.
+  private prepareRuntimeFiles(files: Files) {
+    if (this.fallbackFont) {
+      addFiles(files, this.fallbackFont.files)
+      const config = this.buildConfig()
+      files[projectConfigFilePath] = fromConfig(projectConfigFileName, {
+        ...(this.source?.update(config) ?? config),
+        fontPreferences: this.fontPreferences
+      })
     }
-    addFiles(files, stageFiles)
-    if (this.tilemap != null) addFiles(files, this.tilemap.export(assetsDir))
-    for (const sprite of this.sprites) {
-      addFiles(
-        files,
-        sprite.export({
-          sounds: this.sounds,
-          includeGens: preserveSource,
-          preserveSource,
-          requireId: spriteOrderChanged
-        })
-      )
+    const stagePath = stageCodeFilePaths.find((path) => files[path] != null)
+    if (stagePath && stagePath !== this.stage.codeFilePath) {
+      files[this.stage.codeFilePath] = files[stagePath]
+      delete files[stagePath]
     }
-    for (const sound of this.sounds) addFiles(files, sound.export({ preserveSource, requireId: soundOrderChanged }))
-    const implicitFont = source != null && isEqual(config.fontPreferences, source.initial.fontPreferences)
-    for (const font of this.fonts) {
-      if (font === this.fallbackFont && implicitFont) continue
-      addFiles(files, font.export())
+    for (const { codeFilePath } of [this.stage, ...this.sprites]) {
+      files[codeFilePath] ??= fromText(codeFilePath, '')
     }
-    if (preserveSource) addFiles(files, ...this.spriteGens.map((g) => g.export()), this.supporting)
     return files
   }
 

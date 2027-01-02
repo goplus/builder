@@ -5,6 +5,7 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { path2PathSegments, useRouteQueryParamStr, useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
+import { FS } from '@/models/common/fs'
 import { useCloudStorage } from '@/stores/cloud'
 import { cloudKey } from '@/models/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
@@ -44,7 +45,7 @@ const sessionQuery = useQueryV2({
     signal.throwIfAborted()
     assertLessonInCourse(course, cloudRecord.data)
 
-    const project = new PlaygroundLessonProject(cloudKey(cloudRecord.data.id))
+    const project = new PlaygroundLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
     await project.load(await cloudRecord.read(), signal)
     signal.throwIfAborted()

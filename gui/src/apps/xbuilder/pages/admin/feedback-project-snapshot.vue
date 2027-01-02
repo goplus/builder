@@ -9,6 +9,7 @@ import { useRegisterLoading } from '@/utils/readiness'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
+import { FS } from '@/models/common/fs'
 import { defaultProjectMetadata } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import { useConfirmDialogWithResult } from '@/components/ui'
@@ -51,7 +52,7 @@ const stateQueryRet = useQueryV2({
         zh: '该反馈没有可用的项目快照'
       })
     const files = await loadProjectSnapshot(snapshotUrl.data, ctx.signal)
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.disposeOnSignal(ctx.signal)
     // TODO: Consider submitting project metadata alongside files in feedback snapshots.
     const metadata = { ...defaultProjectMetadata, displayName: t({ en: 'Project snapshot', zh: '项目快照' }) }

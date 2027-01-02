@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { sleep } from '@/utils/test'
 import { ProjectExtraSettingsSource } from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { Sprite } from '@/models/game/sprite'
@@ -31,10 +32,10 @@ const actionUpdateCode: Action = {
 }
 
 function makeProject() {
-  const project = new GameProject()
-  const sprite = new Sprite('MySprite')
+  const project = new GameProject(new FS())
+  const sprite = new Sprite(new FS(), 'MySprite')
   const file1 = mockFile()
-  const costume = new Costume('costume', file1)
+  const costume = new Costume(new FS(), 'costume', file1)
   sprite.addCostume(costume)
   project.addSprite(sprite)
   return project
@@ -44,7 +45,7 @@ describe('History', () => {
   it.each([GameProject, GuidedLessonProject, PlaygroundLessonProject])(
     'keeps the storage record out of %s snapshots and restores absent fields',
     async (Model) => {
-      const project = new Model()
+      const project = new Model(new FS())
       const history = new History(project)
       const initial = project.export()
       expect(initial.metadata).toEqual({
@@ -103,7 +104,7 @@ describe('History', () => {
   })
 
   it.each([GuidedLessonProject, PlaygroundLessonProject])('restores lesson edits with %s', async (Model) => {
-    const project = new Model()
+    const project = new Model(new FS())
     const history = new History(project)
     const read = () => (project instanceof GuidedLessonProject ? project.prompt : project.lessonCode)
     await history.doAction(actionUpdateCode, () => {
@@ -177,7 +178,7 @@ describe('History', () => {
 
     await history.doAction(actionAddCostume, async () => {
       const file2 = mockFile()
-      const costume2 = new Costume('costume2', file2)
+      const costume2 = new Costume(new FS(), 'costume2', file2)
       project.sprites[0].addCostume(costume2)
       await sleep(0)
       costume2.setName('costume_2')

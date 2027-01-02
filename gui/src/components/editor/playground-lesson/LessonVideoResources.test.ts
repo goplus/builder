@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { File, fromBlob } from '@/models/common/file'
 import { Video } from '@/models/playground-lesson/video'
 import { cloudFileHelpers } from '@/models/common/cloud/file'
@@ -34,6 +35,7 @@ afterEach(() => vi.restoreAllMocks())
 
 function remoteVideo() {
   return new Video(
+    new FS(),
     'lesson',
     new File('lesson.mp4', () => new Promise(() => {}), {
       meta: { universalUrl: 'https://example.com/lesson.mp4' }
@@ -80,7 +82,7 @@ describe('Lesson video resources', () => {
   it('loads and releases unsaved video sources in the editor preview', async () => {
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:unsaved')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
-    const resource = new Video('local', fromBlob('local.mp4', new Blob(['video'], { type: 'video/mp4' })))
+    const resource = new Video(new FS(), 'local', fromBlob('local.mp4', new Blob(['video'], { type: 'video/mp4' })))
     const wrapper = mount(LessonProjectResourcePreviewModal, { props: { visible: false, resource }, global })
     await wrapper.setProps({ visible: true })
     await flushPromises()

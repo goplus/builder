@@ -12,6 +12,7 @@ import {
   projectNameMaxLength,
   projectDisplayNameMaxLength
 } from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
 import type { File } from '@/models/common/file'
@@ -112,7 +113,7 @@ const form = useForm({
 
 async function buildStarterContent(kind: CourseKind) {
   if (kind === 'guided') {
-    const project = new GuidedLessonProject()
+    const project = new GuidedLessonProject(new FS())
     try {
       project.setEntrypoint('/')
       return (await saveFiles(project.export().files)).fileCollection

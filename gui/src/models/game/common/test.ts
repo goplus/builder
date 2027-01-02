@@ -1,3 +1,4 @@
+import { FS } from '../../common/fs'
 import { GameProject } from '../project'
 import { Sound } from '../sound'
 import { Backdrop } from '../backdrop'
@@ -8,11 +9,11 @@ import { Animation } from '../animation'
 import { mockFile } from '../../common/test'
 
 export function makeGameProject() {
-  const project = new GameProject()
-  const sound = new Sound('sound', mockFile())
+  const project = new GameProject(new FS())
+  const sound = new Sound(new FS(), 'sound', mockFile())
   project.addSound(sound)
 
-  const backdrop = new Backdrop('backdrop', mockFile())
+  const backdrop = new Backdrop(new FS(), 'backdrop', mockFile())
   project.stage.addBackdrop(backdrop)
   const widget = new Monitor('monitor', {
     x: 10,
@@ -22,10 +23,10 @@ export function makeGameProject() {
   })
   project.stage.addWidget(widget)
 
-  const sprite = new Sprite('MySprite')
-  const costume = new Costume('default', mockFile())
+  const sprite = new Sprite(new FS(), 'MySprite')
+  const costume = new Costume(new FS(), 'default', mockFile())
   sprite.addCostume(costume)
-  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(`a${i}`, mockFile()))
+  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(new FS(), `a${i}`, mockFile()))
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)

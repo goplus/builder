@@ -1,6 +1,7 @@
 import { defineComponent, h, markRaw, onUnmounted } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import {
   setupPageTests,
   mountPages,
@@ -246,7 +247,7 @@ describe('Editor bindings', () => {
   it('disables an existing card in read-only mode', async () => {
     const { wrapper, get, button } = await openCard()
     const state = get()
-    const sprite = new Sprite('Bird')
+    const sprite = new Sprite(new FS(), 'Bird')
     state.project.addSprite(sprite)
     state.selectSprite(sprite.id)
     state.selectEditMode(EditMode.Simple)

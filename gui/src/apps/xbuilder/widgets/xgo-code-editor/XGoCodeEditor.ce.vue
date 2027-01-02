@@ -28,6 +28,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { filename } from '@/utils/path'
 import { useQuery } from '@/utils/query'
+import { FS } from '@/models/common/fs'
 import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import { useCloudStorage } from '@/stores/cloud'
@@ -68,7 +69,7 @@ const {
       cloudStorage.open(widgetProjectOwner, widgetProjectName)
     ])
 
-    const project = new GameProject(cloudKey(cloudRecord.data.id))
+    const project = new GameProject(new FS(), cloudKey(cloudRecord.data.id))
     await project.load(await cloudRecord.read())
 
     const history = new History(project)

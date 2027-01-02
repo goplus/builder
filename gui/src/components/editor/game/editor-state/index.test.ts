@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { IScopedRouter } from '@/utils/route'
 import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
+import { FS } from '@/models/common/fs'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskType } from '@/apis/aigc'
 import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
@@ -24,22 +25,22 @@ import * as editing from '../../common/editing'
 import { EditMode, GameEditorState, type Selected } from './index'
 
 function makeEmptyProject(): GameProject {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   return project
 }
 
 function makeProjectWithResources(): GameProject {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
 
   // Add sounds
-  const sound1 = new Sound('sound1', mockFile())
-  const sound2 = new Sound('sound2', mockFile())
+  const sound1 = new Sound(new FS(), 'sound1', mockFile())
+  const sound2 = new Sound(new FS(), 'sound2', mockFile())
   project.addSound(sound1)
   project.addSound(sound2)
 
   // Add backdrop
-  project.stage.addBackdrop(new Backdrop('backdrop1', mockFile()))
-  project.stage.addBackdrop(new Backdrop('backdrop2', mockFile()))
+  project.stage.addBackdrop(new Backdrop(new FS(), 'backdrop1', mockFile()))
+  project.stage.addBackdrop(new Backdrop(new FS(), 'backdrop2', mockFile()))
 
   // Add widget
   project.stage.addWidget(
@@ -60,25 +61,25 @@ function makeProjectWithResources(): GameProject {
   )
 
   // Add sprites with costumes and animations
-  const sprite1 = new Sprite('sprite1')
-  sprite1.addCostume(new Costume('costume1', mockFile()))
-  sprite1.addCostume(new Costume('costume2', mockFile()))
+  const sprite1 = new Sprite(new FS(), 'sprite1')
+  sprite1.addCostume(new Costume(new FS(), 'costume1', mockFile()))
+  sprite1.addCostume(new Costume(new FS(), 'costume2', mockFile()))
 
   const animation1 = Animation.create('animation1', [
-    new Costume('anim1', mockFile()),
-    new Costume('anim2', mockFile())
+    new Costume(new FS(), 'anim1', mockFile()),
+    new Costume(new FS(), 'anim2', mockFile())
   ])
   const animation2 = Animation.create('animation2', [
-    new Costume('anim3', mockFile()),
-    new Costume('anim4', mockFile())
+    new Costume(new FS(), 'anim3', mockFile()),
+    new Costume(new FS(), 'anim4', mockFile())
   ])
   sprite1.addAnimation(animation1)
   sprite1.addAnimation(animation2)
   project.addSprite(sprite1)
 
-  const sprite2 = new Sprite('sprite2')
-  sprite2.addCostume(new Costume('costume3', mockFile()))
-  sprite2.addCostume(new Costume('costume4', mockFile()))
+  const sprite2 = new Sprite(new FS(), 'sprite2')
+  sprite2.addCostume(new Costume(new FS(), 'costume3', mockFile()))
+  sprite2.addCostume(new Costume(new FS(), 'costume4', mockFile()))
   project.addSprite(sprite2)
 
   return project
@@ -751,7 +752,7 @@ describe('GameEditorState', () => {
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
 
-        const finished = new Costume(gen.name, mockFile('cape.png'), { id: gen.id })
+        const finished = new Costume(new FS(), gen.name, mockFile('cape.png'), { id: gen.id })
         await editor.history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
           sprite.removeCostumeGen(gen.id)
           sprite.addCostume(finished)
@@ -788,7 +789,7 @@ describe('GameEditorState', () => {
         source.sprites[0].addCostumeGen(gen)
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
-        const loaded = new GameProject()
+        const loaded = new GameProject(new FS())
         let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
@@ -1047,7 +1048,7 @@ describe('GameEditorState', () => {
       expect(editorState.selectedSprite).toBeNull()
 
       // Add a sprite
-      const newSprite = new Sprite('newSprite')
+      const newSprite = new Sprite(new FS(), 'newSprite')
       project.addSprite(newSprite)
       await flushPromises()
 
@@ -1066,7 +1067,7 @@ describe('GameEditorState', () => {
       expect(editorState.stageState.selectedSound).toBeNull()
 
       // Add a sound
-      const newSound = new Sound('newSound', mockFile())
+      const newSound = new Sound(new FS(), 'newSound', mockFile())
       project.addSound(newSound)
       await flushPromises()
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import * as video from '@/utils/video'
+import { FS } from '@/models/common/fs'
 import { makeSignedInMock } from '@/stores/user/test'
 
 import { fromConfig, fromText, toConfig, toText, type Files } from '@/models/common/file'
@@ -33,7 +34,7 @@ function makeFiles(): Files {
 
 describe('Playground lesson history', () => {
   it('exports only the embedded game after a shared edit without waiting for lesson video dimensions, then undoes the edit', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     await lesson.load({ metadata: lesson.export().metadata, files: makeFiles() })
     const game = lesson.project
     const cloudRecord = mockCloudRecord({ type: lesson.type })
@@ -113,10 +114,10 @@ describe('Playground lesson history', () => {
   })
 
   it('restores embedded game metadata from the lesson files on undo and redo', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     await lesson.load({ metadata: lesson.export().metadata, files: makeFiles() })
     const game = lesson.project
-    game.addSprite(new Sprite('Lita'))
+    game.addSprite(new Sprite(new FS(), 'Lita'))
     const initial = game.export()
     const history = new History(lesson)
     const thumbnail = fromText('cover.png', 'image')
@@ -139,7 +140,7 @@ describe('Playground lesson history', () => {
   })
 
   it('exports the restored game when queued behind a lesson reload', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     const game = lesson.project
     const mutex = new Mutex()
     const history = new History(lesson, mutex)
@@ -156,7 +157,7 @@ describe('Playground lesson history', () => {
   })
 
   it('undoes and redoes alternating edits and a combined edit in order', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     await lesson.load({ metadata: lesson.export().metadata, files: makeFiles() })
     const history = new History(lesson)
     const values = () => [lesson.lessonCode, lesson.project.stage.code]
@@ -181,7 +182,7 @@ describe('Playground lesson history', () => {
   })
 
   it('keeps the learner editor when undoing and redoing an embedded game edit', async () => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     await project.load({ metadata: project.export().metadata, files: makeFiles() })
     const learnerProject = project.project
     const history = new History(project)

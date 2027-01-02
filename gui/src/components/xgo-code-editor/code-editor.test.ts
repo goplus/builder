@@ -2,6 +2,7 @@ import * as monaco from 'monaco-editor'
 import { computed } from 'vue'
 import { describe, expect, it, onTestFinished } from 'vitest'
 import { parseGoxMod } from '@/utils/xgo/gox-mod'
+import { FS } from '@/models/common/fs'
 import { fromText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import Mutex from '@/utils/mutex'
@@ -23,7 +24,7 @@ function makeEditor(presetPackages?: CodeEditorParams['presetPackages']) {
 function makeCodeActionEditor() {
   const source = 'var score int\nvar speed int\n'
   const merged = 'var (\n\tscore int\n\tspeed int\n)\n'
-  const game = new GameProject()
+  const game = new GameProject(new FS())
   onTestFinished(() => game.dispose())
   game.stage.setCode(source)
   const code = computed({ get: () => game.stage.code, set: (value: string) => game.stage.setCode(value) })

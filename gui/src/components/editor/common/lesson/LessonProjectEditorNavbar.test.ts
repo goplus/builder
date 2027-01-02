@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { effectScope, h, nextTick } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { initDayjs } from '@/setup/dayjs'
 import { zip } from '@/utils/zip'
 import { readVideoDimensions } from '@/utils/video'
@@ -104,7 +105,7 @@ describe('lesson draft persistence', () => {
   }
 
   function setup(visibility: Visibility, releaseCount = 0) {
-    const project = new GuidedLessonProject()
+    const project = new GuidedLessonProject(new FS())
     project.setEntrypoint('/tutorials')
     project.setDisplayName('Lesson')
     const scope = effectScope()
@@ -157,7 +158,7 @@ describe('lesson draft persistence', () => {
     { result: 'available', dimensions: { width: 640, height: 360 } },
     { result: 'unavailable', dimensions: null }
   ])('autosaves an existing Playground video when its dimensions are $result', async ({ dimensions }) => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     const scope = effectScope()
     const manifestPath = 'assets/videos/intro/index.json'
     const manifest = { path: 'video.mp4', builder_id: 'intro' }
@@ -202,7 +203,7 @@ describe('lesson draft persistence', () => {
 
   it('autosaves while video dimensions are pending, then saves the completed dimensions', async () => {
     vi.useFakeTimers()
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     const scope = effectScope()
     const path = 'assets/videos/intro/index.json'
     const upload = vi.spyOn(cloud, 'saveFiles').mockResolvedValue({ fileCollection: {}, fileCollectionHash: 'hash' })
@@ -388,7 +389,7 @@ describe('lesson draft persistence', () => {
 
   it('saves an XBP that only changes metadata and reopens the draft via the cloud adapter', async () => {
     const { project, editing, editor, history } = setup(Visibility.Private)
-    const reopened = new GuidedLessonProject()
+    const reopened = new GuidedLessonProject(new FS())
     onTestFinished(() => reopened.dispose())
     cloud.cloudFileHelpers.setConfig({ baseUrl: 'https://usercontent.example', bucket: 'test' })
     let record = {
@@ -633,7 +634,7 @@ describe('lesson draft persistence', () => {
   })
 
   it('records a Playground import in the existing file history', async () => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     const scope = effectScope()
     try {
       const files = createStarterLessonFiles({ 'assets/index.json': fromConfig('index.json', {}) })

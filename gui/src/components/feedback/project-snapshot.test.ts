@@ -2,6 +2,7 @@ import { createDirectUploadTask } from 'qiniu-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createUploadSession } from '@/apis/file'
+import { FS } from '@/models/common/fs'
 import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
@@ -61,8 +62,8 @@ describe('project snapshot', () => {
 
   it('saves the files to Kodo and loads them back', async () => {
     const objects = mockKodo()
-    const project = new GameProject()
-    const sprite = new Sprite('Rocket')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'Rocket')
     sprite.setCode('onStart => { say "hi" }')
     project.addSprite(sprite)
 
@@ -70,7 +71,7 @@ describe('project snapshot', () => {
 
     expect(url).toBe('kodo://test/files/project-snapshot.json')
     expect([...objects.keys()]).toEqual(['files/project-snapshot.json'])
-    const loaded = new GameProject()
+    const loaded = new GameProject(new FS())
     await loaded.load({ metadata: loaded.export().metadata, files: await loadProjectSnapshot(url) })
     expect(loaded.sprites.map((sprite) => sprite.name)).toEqual(['Rocket'])
     expect(loaded.sprites[0].code).toBe('onStart => { say "hi" }')

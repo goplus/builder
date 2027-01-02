@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import Mutex from '@/utils/mutex'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import { mockFile } from '@/models/common/test'
 import { TimeoutException } from '@/utils/exception'
@@ -12,7 +13,7 @@ import { ThumbnailUpdater } from './thumbnail-updater'
 
 describe('ThumbnailUpdater', () => {
   const setup = () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const mutex = new Mutex()
     const updater = new ThumbnailUpdater(project, mutex)
     updater.disposeOnSignal(project.getSignal())
@@ -103,7 +104,7 @@ describe('ThumbnailUpdater', () => {
 
   it('finishes an explicit export with the previous cover after a timeout', async () => {
     vi.useFakeTimers()
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const cover = mockFile('existing.png')
     project.setThumbnail(cover)
     const editing = new CloudEditing(project, () => true, {

@@ -2,6 +2,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createRadar } from '@/utils/radar'
+import { FS } from '@/models/common/fs'
 import { File } from '@/models/common/file'
 import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { Video } from '@/models/playground-lesson/video'
@@ -41,7 +42,7 @@ function mountVideo(visible = true, lang: 'en' | 'zh' = 'en') {
   const file = new File('lesson.mp4', async () => new ArrayBuffer(0), { type: 'video/mp4' })
   vi.spyOn(cloudFileHelpers, 'getFileWebUrl').mockResolvedValue('https://example.com/lesson.mp4')
   const wrapper = mount(LessonPlaygroundVideoModal, {
-    props: { visible, buttonText: null, video: new Video('lesson', file) },
+    props: { visible, buttonText: null, video: new Video(new FS(), 'lesson', file) },
     global: {
       ...globalOptions,
       directives: {},
@@ -258,7 +259,7 @@ describe('Lesson presentation', () => {
       .mockResolvedValueOnce('https://example.com/retried.mp4')
     const file = new File('lesson.mp4', async () => new ArrayBuffer(0))
     const wrapper = mount(LessonPlaygroundVideoModal, {
-      props: { visible: true, buttonText: null, video: new Video('lesson', file) },
+      props: { visible: true, buttonText: null, video: new Video(new FS(), 'lesson', file) },
       global: globalOptions
     })
     wrappers.push(wrapper)

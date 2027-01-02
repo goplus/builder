@@ -6,6 +6,7 @@ import { until } from '@/utils/utils'
 import { createReadinessScope } from '@/utils/readiness'
 import { ProgressReporter } from '@/utils/progress'
 import { DefaultException } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { Sprite } from '@/models/game/sprite'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import type { CodeEditor } from '@/components/editor/game/spx-code-editor'
@@ -47,7 +48,7 @@ vi.mock('@/utils/xgoexec', async (importOriginal) => {
 })
 
 function makeProject() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   project.setDisplayName('Build a game')
   project.config = {
     project: { type: 'spx', root: 'project' },
@@ -529,14 +530,14 @@ describe('PlaygroundLessonSession', () => {
   })
   it('reads the current session project and discovers learner-created sprites', async () => {
     const harness = makeHarness()
-    const sprite = new Sprite('Lita')
+    const sprite = new Sprite(new FS(), 'Lita')
     sprite.setCode('step 100')
     harness.project.project.addSprite(sprite)
     const capabilities = harness.getExecutorOptions().framework!.capabilities
     expect(capabilities.editor_project_getCode({ sprite: 'Lita' })).toBe('step 100')
     sprite.setCode('stepTo Mushroom')
     expect(capabilities.editor_project_getCode({ sprite: 'Lita' })).toBe('stepTo Mushroom')
-    harness.project.project.addSprite(new Sprite('Mushroom'))
+    harness.project.project.addSprite(new Sprite(new FS(), 'Mushroom'))
     expect(capabilities.editor_project_listSprites(null)).toEqual(['Lita', 'Mushroom'])
     expect(() => capabilities.editor_project_getCode({ sprite: 'Missing' })).toThrow('Sprite Missing not found')
   })

@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as aigc from '@/apis/aigc'
 import { Visibility } from '@/apis/common'
+import { FS } from '@/models/common/fs'
 import { makeSignedInMock } from '@/stores/user/test'
 import { mockCloudRecord } from '@/models/common/cloud/test'
 import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
@@ -90,7 +91,7 @@ vi.mock('@/components/ui', () => {
 })
 
 function makeProject() {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   project.setDisplayName('Project')
   project.setDescription('Old description')
   project.setInstructions('Old instructions')

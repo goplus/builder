@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText, toText } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
@@ -9,7 +10,7 @@ import { History } from '@/components/editor/common/history'
 import { TutorialCodeEditorProject } from './code-editor'
 
 async function setup() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({
     metadata: project.export().metadata,
     files: {

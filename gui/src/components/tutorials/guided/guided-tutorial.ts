@@ -3,6 +3,7 @@ import type { InjectionKey, WritableComputedRef } from 'vue'
 import { isNavigationFailure, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
+import { FS } from '@/models/common/fs'
 import type { CloudRecord } from '@/models/common/cloud/storage'
 import { cloudKey } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
@@ -60,7 +61,7 @@ export class GuidedTutorial {
   }
 
   async enterLesson(cloudRecord: CloudRecord, courseID: string, signal: AbortSignal): Promise<void> {
-    const lessonProject = new GuidedLessonProject(cloudKey(cloudRecord.data.id))
+    const lessonProject = new GuidedLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     lessonProject.disposeOnSignal(signal)
     await lessonProject.load(await cloudRecord.read(), signal)
     signal.throwIfAborted()

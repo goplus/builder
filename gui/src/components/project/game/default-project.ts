@@ -1,4 +1,5 @@
 import { filename } from '@/utils/path'
+import { FS } from '@/models/common/fs'
 import { createFileWithWebUrl } from '@/models/common/cloud/file'
 import type { Files } from '@/models/common/file'
 import { Backdrop } from '@/models/game/backdrop'
@@ -26,7 +27,7 @@ function getTemplateAssets(): Files {
 }
 
 export async function createDefaultProject(fontPreferences: string[]) {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   const files = getTemplateAssets()
   const backdropFile = files['assets/grass.svg']!
   project.stage.addBackdrop(await Backdrop.create('grass', backdropFile))

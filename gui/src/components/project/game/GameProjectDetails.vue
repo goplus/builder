@@ -7,6 +7,7 @@ import { humanizeCount, humanizeExactCount } from '@/utils/utils'
 import { useEnsureSignedIn } from '@/utils/user'
 import { ProjectType, listProjects, stringifyRemixSource, Visibility } from '@/apis/project'
 import { listProjectReleases } from '@/apis/project-release'
+import { FS } from '@/models/common/fs'
 import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import type { CloudRecord } from '@/models/common/cloud/storage'
@@ -54,7 +55,7 @@ const {
   // Refreshing the record (e.g. after a like) must not interrupt the game in progress.
   queryKey: () => [props.cloudRecord.data.id],
   queryFn: async ({ signal }) => {
-    const p = new GameProject(cloudKey(props.cloudRecord.data.id))
+    const p = new GameProject(new FS(), cloudKey(props.cloudRecord.data.id))
     p.disposeOnSignal(signal)
     ;(window as any).project = p // for debug purpose, TODO: remove me
     await p.load(await props.cloudRecord.read())

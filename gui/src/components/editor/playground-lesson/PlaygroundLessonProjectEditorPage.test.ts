@@ -3,6 +3,7 @@ import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as video from '@/utils/video'
+import { FS } from '@/models/common/fs'
 import { makeSignedInMock } from '@/stores/user/test'
 import { promiseForSignal } from '@/utils/disposable'
 import { createI18n } from '@/utils/i18n'
@@ -56,7 +57,7 @@ vi.mock('@/components/ui', async (original) => ({
 }))
 
 async function makeProject(id: string) {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   project.setDisplayName(id)
   await project.load({
     metadata: project.export().metadata,
@@ -274,7 +275,7 @@ describe('PlaygroundLessonProjectEditorPage Copilot restoration', () => {
 describe('PlaygroundLessonProjectEditorPage preview', () => {
   it('opens the lesson preview while video dimensions are pending', async () => {
     const author = await makeProject('lesson')
-    author.addVideo(new Video('intro', fromText('intro.mp4', 'video')))
+    author.addVideo(new Video(new FS(), 'intro', fromText('intro.mp4', 'video')))
     const dimensions = deferred<{ width: number; height: number }>()
     const read = vi.spyOn(video, 'readVideoDimensions').mockReturnValue(dimensions.promise)
     onTestFinished(() => read.mockRestore())

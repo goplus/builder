@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { toText } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
@@ -9,7 +10,7 @@ import { RuntimeOutputKind, type RuntimeOutput } from './editor-state/runtime'
 const identity = { owner: 'alice', name: 'space' }
 
 function makeProject() {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   project.setDisplayName('Space')
   return project
 }
@@ -119,7 +120,7 @@ describe('collectGameEditorFeedbackContext', () => {
 
   it('captures the original files without waiting for pending edits', async () => {
     const project = makeProject()
-    const sprite = new Sprite('Rocket')
+    const sprite = new Sprite(new FS(), 'Rocket')
     sprite.setCode('v1')
     project.addSprite(sprite)
     const pending = collectGameEditorFeedbackContext(

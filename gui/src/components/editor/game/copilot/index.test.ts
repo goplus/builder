@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { getCodeContext, getProjectContext } from '.'
 
 function makeProject() {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   project.setDisplayName('flappy')
-  const sprite = new Sprite('Bird')
+  const sprite = new Sprite(new FS(), 'Bird')
   sprite.setCode('onStart => {\n\tstep 10\n}')
   project.addSprite(sprite)
   project.stage.setCode('var score int')

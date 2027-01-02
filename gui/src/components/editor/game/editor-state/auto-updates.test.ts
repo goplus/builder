@@ -4,6 +4,7 @@ import { ref, type WatchSource } from 'vue'
 import { Cancelled } from '@/utils/exception'
 import * as aigc from '@/apis/aigc'
 import * as projectApi from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import { extractAIDescription } from '@/models/common'
 import * as cloud from '@/models/common/cloud/file'
 import * as files from '@/models/common/file'
@@ -40,7 +41,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('cancels export if the editor or its shared session closes', async () => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     onTestFinished(() => project.dispose())
     const { editing } = makeEditing({ project, cloudData: null })
     editing.init()
@@ -59,7 +60,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('fills an embedded EffectFree game after reconnection without another edit or cloud write', async () => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     onTestFinished(() => project.dispose())
     const game = project.project
     game.stage.setCode('var player ai.Player')
@@ -83,9 +84,9 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('flushes a shared round in parallel without cancelling AI or the screenshot when dimensions arrive', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
-    project.stage.addBackdrop(new Backdrop('forest', mockFile('forest.png')))
+    project.stage.addBackdrop(new Backdrop(new FS(), 'forest', mockFile('forest.png')))
     const size = deferred<{ width: number; height: number }>()
     const ai = deferred<string>()
     const capture = deferred<files.File>()
@@ -117,7 +118,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('does not dirty a game when binding the viewer, and saves one automatic cover without a history step', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const original = mockFile('old.png')
     const updated = mockFile('new.png')
     project.setThumbnail(original)
@@ -150,7 +151,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('shares an in-flight capture for a missing cover and leaves the finished cover alone', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing, editor } = setupGame(project)
     editing.init()
 
@@ -176,7 +177,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('saves edits without a viewer or when a missing cover cannot be generated', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing, editor } = setupGame(project)
     editing.init()
 
@@ -197,12 +198,12 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('autosaves raw dimensions for backdrops, costumes and animation frames without a viewer or undo action', async () => {
-    const project = new GameProject()
-    const sprite = new Sprite('Hero')
-    sprite.addCostume(new Costume('default', mockFile('default.png'), { bitmapResolution: 2 }))
-    sprite.addAnimation(Animation.create('walk', [new Costume('step', mockFile('step.png'))]))
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'Hero')
+    sprite.addCostume(new Costume(new FS(), 'default', mockFile('default.png'), { bitmapResolution: 2 }))
+    sprite.addAnimation(Animation.create('walk', [new Costume(new FS(), 'step', mockFile('step.png'))]))
     project.addSprite(sprite)
-    project.stage.addBackdrop(new Backdrop('forest', mockFile('forest.png')))
+    project.stage.addBackdrop(new Backdrop(new FS(), 'forest', mockFile('forest.png')))
     const size = { width: 320, height: 240 }
     const measure = vi.spyOn(files, 'getImageSize').mockResolvedValue(size)
     const { editing, cloudRecord } = makeEditing({ project })
@@ -228,10 +229,10 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('allows AI and image measurement to finish independently and checks the latest hash on publication', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
     project.setAIDescription('Old', 'old-hash')
-    project.stage.addBackdrop(new Backdrop('forest', mockFile('forest.png')))
+    project.stage.addBackdrop(new Backdrop(new FS(), 'forest', mockFile('forest.png')))
     const size = deferred<{ width: number; height: number }>()
     vi.spyOn(files, 'getImageSize').mockReturnValueOnce(size.promise)
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('Updated')
@@ -250,9 +251,9 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('waits for a pending screenshot despite failed AI and image reads, and still saves and exports', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
-    project.stage.addBackdrop(new Backdrop('forest', mockFile('forest.png')))
+    project.stage.addBackdrop(new Backdrop(new FS(), 'forest', mockFile('forest.png')))
     vi.spyOn(files, 'getImageSize').mockRejectedValue(new Error('Image unavailable'))
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockRejectedValue(new Error('AI unavailable'))
     const { editing, editor } = setupGame(project)
@@ -272,7 +273,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('autosaves without waiting for AI, then waits for it before leaving and exporting', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { promise, resolve: complete } = deferred<string>()
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockReturnValue(promise)
     const { editing, editor } = setupGame(project)
@@ -311,7 +312,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('fills a missing AI description in an untouched game even with a revision conflict', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.stage.setCode('var player ai.Player')
     onTestFinished(() => project.dispose())
     const { editing, cloudRecord } = makeEditing({ project })
@@ -329,7 +330,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('can edit during AI generation and discards a stale result', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing } = setupGame(project)
 
     const { promise, resolve: complete } = deferred<string>()
@@ -353,7 +354,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('backs up offline without AI and ignores a generation that outlives the editor', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const online = ref(false)
     const { editing, editor, backupStore } = setupGame(project, online)
 
@@ -380,7 +381,7 @@ describe('GameEditorState automatic updates', () => {
   })
 
   it('autosaves while the editor waits for a screenshot, then saves the cover', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing, editor } = setupGame(project)
     editing.init()
 

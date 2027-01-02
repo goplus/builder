@@ -2,8 +2,9 @@ import { isEqual } from 'lodash'
 import { reactive } from 'vue'
 import { z } from 'zod'
 import { ProjectType } from '@/apis/project'
+import { type IFS, fixedFile } from '../common/fs'
 import { fromText, toText, type Files } from '../common/file'
-import { ConfigFile, readConfig, writeConfig, TextSource, addFiles, supportingFiles } from '../common/source'
+import { ConfigFile, readConfig, writeConfig, TextSource, supportingFiles } from '../common/source'
 import { Project } from '../project'
 
 const configFilePath = 'index.json'
@@ -30,14 +31,31 @@ export class GuidedLessonProject extends Project {
     this.prompt = prompt
   }
 
-  constructor(key: string | null = null) {
-    super(key)
+  constructor(fs: IFS, key: string | null = null) {
+    super(fs, key)
+    this.bindFiles(false)
     return reactive(this) as this
   }
 
   private source: ConfigFile<RawGuidedLessonConfig> | null = null
   private script: TextSource | null = null
   private supporting: Files = {}
+
+  private bindFiles(loading: boolean) {
+    const project = reactive(this) as this
+    fixedFile(
+      this.scope,
+      configFilePath,
+      () => writeConfig<RawGuidedLessonConfig>(configFilePath, { entrypoint: project.entrypoint }, project.source),
+      loading
+    )
+    fixedFile(
+      this.scope,
+      promptFilePath,
+      () => project.script?.export(promptFilePath, project.prompt) ?? fromText(promptFilePath, project.prompt),
+      loading
+    )
+  }
 
   protected async loadFiles(files: Files, signal?: AbortSignal) {
     const index = files[configFilePath]
@@ -70,16 +88,7 @@ export class GuidedLessonProject extends Project {
     this.script = new TextSource(promptFile, prompt)
     this.source = source.bind({ entrypoint })
     this.supporting = supporting
-  }
-
-  protected exportFiles(): Files {
-    const config: RawGuidedLessonConfig = { entrypoint: this.entrypoint }
-    return addFiles(
-      {
-        [configFilePath]: writeConfig(configFilePath, config, this.source),
-        [promptFilePath]: this.script?.export(promptFilePath, this.prompt) ?? fromText(promptFilePath, this.prompt)
-      },
-      this.supporting
-    )
+    this.resetFiles(files)
+    this.bindFiles(true)
   }
 }

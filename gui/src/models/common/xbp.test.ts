@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { DefaultException } from '@/utils/exception'
+import { FS } from './fs'
 import { Sprite } from '../game/sprite'
 import { Animation } from '../game/animation'
 import { Sound } from '../game/sound'
@@ -21,15 +22,15 @@ function mockFile(name = 'mocked', type = 'text/plain') {
 }
 
 function makeProject(name?: string) {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   if (name) project.setDisplayName(name)
-  const sound = new Sound('sound', mockFile())
+  const sound = new Sound(new FS(), 'sound', mockFile())
   project.addSound(sound)
 
-  const sprite = new Sprite('MySprite')
-  const costume = new Costume('default', mockFile())
+  const sprite = new Sprite(new FS(), 'MySprite')
+  const costume = new Costume(new FS(), 'default', mockFile())
   sprite.addCostume(costume)
-  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(`a${i}`, mockFile()))
+  const animationCostumes = Array.from({ length: 3 }, (_, i) => new Costume(new FS(), `a${i}`, mockFile()))
   const animation = Animation.create('default', animationCostumes)
   sprite.addAnimation(animation)
   project.addSprite(sprite)
@@ -83,7 +84,7 @@ describe('save & load', () => {
     const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject()
+    const project2 = new GameProject(new FS())
     await project2.load(loaded)
     expect(project2).not.toHaveProperty('name')
     expect(project2.sprites.length).toBe(1)
@@ -98,7 +99,7 @@ describe('save & load', () => {
     const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject()
+    const project2 = new GameProject(new FS())
     await project2.load(loaded)
     expect(project2).not.toHaveProperty('name')
     expect(project2.type).toBe(ProjectType.Game)
@@ -118,7 +119,7 @@ describe('save & load', () => {
       visibility: 'public',
       releaseCount: 10
     }))
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.setDescription('Old description')
     project.setInstructions('Old instructions')
     project.setExtraSettings({ source: ProjectExtraSettingsSource.Manual })
@@ -152,7 +153,7 @@ describe('save & load', () => {
     })
 
     const loaded = await load(legacyProjectFile)
-    const project2 = new GameProject()
+    const project2 = new GameProject(new FS())
     await project2.load(loaded)
 
     expect(project2.type).toBe(ProjectType.Game)
@@ -183,7 +184,7 @@ describe('save & load', () => {
     const { metadata, files } = project.export()
     const projectFile = await save(metadata, files)
     const loaded = await load(projectFile)
-    const project2 = new GameProject()
+    const project2 = new GameProject(new FS())
     await project2.load(loaded)
 
     expect(await toText(project2.thumbnail!)).toBe(await toText(thumbnail))

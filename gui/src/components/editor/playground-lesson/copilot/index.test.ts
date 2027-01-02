@@ -1,5 +1,6 @@
 import { effectScope, ref, shallowRef, toValue, type WatchSource } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
@@ -39,7 +40,7 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({ metadata: project.export().metadata, files: makeFiles() })
   project.setDisplayName('Move Lita to Mushroom')
   return project

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FS } from '@/models/common/fs'
 /**
  * Editor for one Playground Lesson: the lesson's views, switched from an activity bar, with the embedded project's
  * editor kept mounted throughout, plus the learner preview.
@@ -67,7 +68,7 @@ const editorStateQuery = useQueryV2({
     const { signal } = ctx
     signal.throwIfAborted()
     const { cloudRecord } = props
-    const project = new PlaygroundLessonProject(cloudKey(cloudRecord.data.id))
+    const project = new PlaygroundLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
     const editing = createEditing(project, cloudRecord)
     editing.disposeOnSignal(signal)
@@ -207,7 +208,7 @@ async function startPreviewedLesson(lessonName: string | null, fromStart = true)
         ? await current.exportProject()
         : await cloudRecord.read({ version: cloudRecord.isOwnedByCurrentUser ? 'current' : 'publishedOrCurrent' })
     signal.throwIfAborted()
-    previewProject = new PlaygroundLessonProject(cloudKey(cloudRecord.data.id))
+    previewProject = new PlaygroundLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     await previewProject.load(snapshot, signal)
     signal.throwIfAborted()
     if (fromStart || inPreviewRouter.currentPath.value.length === 0) {

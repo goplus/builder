@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { Animation } from '@/models/game/animation'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
@@ -59,10 +60,10 @@ describe('parseResourceContextURI', () => {
 
 describe('getResourceURI', () => {
   it('should encode resource names in generated uris', () => {
-    const sprite = new Sprite('Foo/Bar')
-    const sound = new Sound('Boom #1', mockFile())
-    const backdrop = new Backdrop('Sky & Sea', mockFile())
-    const costume = new Costume('hello world', mockFile())
+    const sprite = new Sprite(new FS(), 'Foo/Bar')
+    const sound = new Sound(new FS(), 'Boom #1', mockFile())
+    const backdrop = new Backdrop(new FS(), 'Sky & Sea', mockFile())
+    const costume = new Costume(new FS(), 'hello world', mockFile())
     sprite.addCostume(costume)
     const animation = new Animation('run/fast')
     sprite.addAnimation(animation)

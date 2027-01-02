@@ -8,8 +8,8 @@ import type { Files } from './file'
 import { addFiles, readConfig, writeConfig, type ConfigFile } from './source'
 import { aiDescriptionFileName, aiDescriptionHashFileName, createAIDescriptionFiles, extractAIDescription } from './'
 
-const metadataFileName = 'builder-meta.json'
-const thumbnailFileName = 'builder-thumbnail'
+export const metadataFileName = 'builder-meta.json'
+export const thumbnailFileName = 'builder-thumbnail'
 
 // The type identifies how to load the content, and its display fields and settings travel with it.
 // Cloud identity, revision, visibility, and release state belong to the destination project.
@@ -95,11 +95,7 @@ export function toPortableLayout({ metadata, files, metadataSource: source }: Pr
     output[metadataFileName] = writeConfig<Partial<ProjectMetadata>>(metadataFileName, config, source?.config)
   }
   if (metadata.thumbnail != null) {
-    const ext = getExtFromMime(metadata.thumbnail.type) ?? 'jpg'
-    const path =
-      source?.initial.thumbnail === metadata.thumbnail && source.thumbnailPath != null
-        ? source.thumbnailPath
-        : `${thumbnailFileName}.${ext}`
+    const path = thumbnailPathFor(metadata.thumbnail, source)
     output[path] = metadata.thumbnail
   }
   if (source != null) {
@@ -109,4 +105,9 @@ export function toPortableLayout({ metadata, files, metadataSource: source }: Pr
     }
   }
   return addFiles(output, files)
+}
+
+export function thumbnailPathFor(thumbnail: NonNullable<ProjectMetadata['thumbnail']>, source?: MetadataSource) {
+  if (source?.initial.thumbnail === thumbnail && source.thumbnailPath) return source.thumbnailPath
+  return thumbnailFileName + '.' + (getExtFromMime(thumbnail.type) ?? 'jpg')
 }

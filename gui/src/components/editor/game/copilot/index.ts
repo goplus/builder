@@ -2,6 +2,7 @@ import dayjs from 'dayjs'
 import { z } from 'zod'
 import { defineComponent, h, onScopeDispose, watch, type Component } from 'vue'
 import { Disposable } from '@/utils/disposable'
+import { FS } from '@/models/common/fs'
 import type { CloudRecord } from '@/models/common/cloud/storage'
 import { useCloudStorage, type CloudStorage } from '@/stores/cloud'
 import { cloudKey } from '@/models/project'
@@ -43,7 +44,7 @@ class Retriever {
       return { project: currentProject, cloudRecord }
     }
     const loadedRecord = await this.cloudStorage.open(owner, name, signal)
-    const loadedProject = new GameProject(cloudKey(loadedRecord.data.id))
+    const loadedProject = new GameProject(new FS(), cloudKey(loadedRecord.data.id))
     await loadedProject.load(await loadedRecord.read())
     return { project: loadedProject, cloudRecord: loadedRecord }
   }

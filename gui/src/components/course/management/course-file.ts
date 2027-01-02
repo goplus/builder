@@ -18,6 +18,7 @@ import {
   type ProjectRecordData
 } from '@/apis/project'
 import { createProjectRelease } from '@/apis/project-release'
+import { FS } from '@/models/common/fs'
 import { createAIDescriptionFiles } from '@/models/common'
 import type { CloudStorage } from '@/stores/cloud'
 import { createFileWithUniversalUrl, saveFile, saveFiles } from '@/models/common/cloud/file'
@@ -75,7 +76,7 @@ export async function exportCourseFile(
       const project = await cloudRecord.read({ version: 'current' })
       checkType(project, lessonProjectTypes[course.kind], name)
       if (course.kind === 'guided') {
-        const lessonProject = new GuidedLessonProject(cloudKey(cloudRecord.data.id))
+        const lessonProject = new GuidedLessonProject(new FS(), cloudKey(cloudRecord.data.id))
         try {
           await lessonProject.load(project, signal)
           addExample(examples, lessonProject.entrypoint)
@@ -175,7 +176,7 @@ async function checkArchive({ course, lessons, units, projects }: CourseArchive,
   for (const [index, { project }] of lessons.entries()) {
     signal?.throwIfAborted()
     checkType(project, lessonProjectTypes[course.kind], project.metadata.displayName || `#${index + 1}`)
-    const model = course.kind === 'guided' ? new GuidedLessonProject() : new PlaygroundLessonProject()
+    const model = course.kind === 'guided' ? new GuidedLessonProject(new FS()) : new PlaygroundLessonProject(new FS())
     try {
       // Validate through the editor model while keeping all original project files.
       await model.load(project, signal)
@@ -536,7 +537,7 @@ export async function rewriteGuidedExample(
   copies: ReadonlyMap<string, ProjectAddress>,
   signal?: AbortSignal
 ): Promise<ProjectSerialized> {
-  const lessonProject = new GuidedLessonProject()
+  const lessonProject = new GuidedLessonProject(new FS())
   try {
     await lessonProject.load(project, signal)
     const source = getGuidedExample(lessonProject.entrypoint)

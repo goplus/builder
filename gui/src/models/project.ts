@@ -1,7 +1,9 @@
 import { computed, reactive, toRaw } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import { type ProjectExtraSettings, ProjectType } from '@/apis/project'
-import type { MetadataSource } from './common/portable-layout'
+import { FS, FSScope, type IFS, type FileEntry, fixedFile } from './common/fs'
+import { aiDescriptionFileName, aiDescriptionHashFileName } from './common'
+import { metadataFileName, thumbnailPathFor, toPortableLayout, type MetadataSource } from './common/portable-layout'
 import type { File, Files } from './common/file'
 
 /**
@@ -129,6 +131,14 @@ export abstract class Project extends Disposable implements IProject {
   /** Cover image. During editing it may lag behind the game content. */
   thumbnail = defaultProjectMetadata.thumbnail
   setThumbnail(thumbnail: File | null) {
+    if (thumbnail == null) {
+      this.cover?.release()
+      this.cover = null
+    } else {
+      const path = thumbnailPathFor(thumbnail, this.metadataSource)
+      if (this.cover) this.cover.moveTo(path).setSource(thumbnail)
+      else this.cover = fixedFile(this.metaScope, path, thumbnail, false)
+    }
     this.thumbnail = thumbnail
   }
 
@@ -143,30 +153,71 @@ export abstract class Project extends Disposable implements IProject {
   private metadataSource?: MetadataSource
   readonly export: () => ProjectSerialized
 
-  protected constructor(readonly key: string | null = null) {
+  /** Live portable root shared with child models and embedded projects. */
+  readonly scope: FSScope
+  private metaScope!: FSScope
+  private cover: FileEntry | null = null
+
+  protected constructor(
+    fs: IFS,
+    readonly key: string | null = null
+  ) {
     super()
-    this.export = this.createExport((project) => project.exportFiles())
+    this.scope = new FSScope(fs)
+    this.addDisposer(() => this.scope.dispose())
+    this.bindMetadata()
+    this.export = this.createExport()
+  }
+
+  private bindMetadata() {
+    const project = reactive(this) as this
+    this.metaScope = new FSScope(this.scope)
+    this.cover = null
+    const layout = computed(() =>
+      toPortableLayout({ metadata: project.snapshotMetadata(), metadataSource: project.metadataSource, files: {} })
+    )
+    for (const path of [metadataFileName, aiDescriptionFileName, aiDescriptionHashFileName]) {
+      fixedFile(this.metaScope, path, () => layout.value[path], false)
+    }
+  }
+
+  protected resetFiles(files: Files | FSScope) {
+    FS.replace(this.scope, files)
+    this.bindMetadata()
+  }
+
+  private snapshotMetadata(): ProjectMetadata {
+    return {
+      type: this.type,
+      displayName: this.displayName,
+      description: this.description,
+      instructions: this.instructions,
+      thumbnail: this.thumbnail,
+      extraSettings: toRaw(this.extraSettings),
+      aiDescription: this.aiDescription,
+      aiDescriptionHash: this.aiDescriptionHash
+    }
   }
 
   /** Cache each export independently, sharing the same metadata rules. */
-  protected createExport(exportFiles: (project: this) => Files) {
+  protected createExport(exclude?: (owner: FSScope) => boolean, prepare?: (files: Files) => Files) {
     const project = reactive(this) as this
     // Cache files independently so metadata edits keep the same file references.
-    const files = computed(() => exportFiles(project))
+    const files = computed<Files>((previous) => {
+      const current = project.exportFiles(exclude)
+      if (
+        previous &&
+        Object.keys(previous).length === Object.keys(current).length &&
+        Object.keys(current).every((path) => previous[path] === current[path])
+      )
+        return previous
+      return current
+    })
+    const prepared = prepare ? computed(() => prepare({ ...files.value })) : files
     const snapshot = computed<ProjectSerialized>(() => ({
-      metadata: {
-        type: project.type,
-        displayName: project.displayName,
-        description: project.description,
-        instructions: project.instructions,
-        thumbnail: project.thumbnail,
-        // IndexedDB cannot store Vue proxies.
-        extraSettings: toRaw(project.extraSettings),
-        aiDescription: project.aiDescription,
-        aiDescriptionHash: project.aiDescriptionHash
-      },
+      metadata: project.snapshotMetadata(),
       metadataSource: project.metadataSource,
-      files: files.value
+      files: prepared.value
     }))
     return () => snapshot.value
   }
@@ -175,7 +226,7 @@ export abstract class Project extends Disposable implements IProject {
     signal?.throwIfAborted()
     if (metadata.type !== this.type) throw new Error(`Expected ${this.type} project, received ${metadata.type}`)
     // A metadata-only undo must preserve live sprites, media and editor selections.
-    if (files !== this.export().files) await this.loadFiles(files, signal)
+    if (!this.metaScope.hasEntries || files !== this.export().files) await this.loadFiles(files, signal)
     this.metadataSource = metadataSource
     this.setDisplayName(metadata.displayName)
     this.setDescription(metadata.description)
@@ -185,6 +236,8 @@ export abstract class Project extends Disposable implements IProject {
     this.setAIDescription(metadata.aiDescription, metadata.aiDescriptionHash)
   }
 
-  protected abstract exportFiles(): Files
+  protected exportFiles(exclude?: (owner: FSScope) => boolean): Files {
+    return this.scope.toFiles((owner) => owner === this.metaScope || !!exclude?.(owner))
+  }
   protected abstract loadFiles(files: Files, signal?: AbortSignal): Promise<void>
 }

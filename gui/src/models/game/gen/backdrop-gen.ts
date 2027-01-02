@@ -3,7 +3,7 @@ import { reactive } from 'vue'
 import { Disposable } from '@/utils/disposable'
 import type { Prettify } from '@/utils/types'
 import type { Lang } from '@/utils/i18n'
-import { encodePathSegment, extname } from '@/utils/path'
+import { encodePathSegment, extname, filename, resolve } from '@/utils/path'
 import { ArtStyle, BackdropCategory, Perspective } from '@/apis/common'
 import { enrichBackdropSettings, isTerminalTaskStatus, TaskType, type BackdropSettings } from '@/apis/aigc'
 import type { File, Files } from '../../common/file'
@@ -14,6 +14,7 @@ import type { GameProject } from '../project'
 import type { Stage } from '../stage'
 import { Backdrop, type RawBackdropConfig } from '../backdrop'
 import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
+import { GenerationFiles } from './files'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
 
 export type BackdropGenInits = {
@@ -71,12 +72,20 @@ export class BackdropGen extends Disposable {
     if (this.referenceImage != null) validateReferenceImage(this.referenceImage)
     this.imageIndex = inits.imageIndex ?? null
     this.result = inits.result ?? null
-    this.addDisposer(() => this.setParent(null))
+    this.addDisposer(() => {
+      this.parent = null
+    })
     return reactive(this) as this
   }
 
   private parent: Stage | null = null
-  setParent(parent: Stage | null) {
+  private get configPath() {
+    return `${backdropGenAssetPath}/${encodePathSegment(this.name)}/${backdropGenConfigFileName}`
+  }
+
+  /** Bind this task's draft and generated assets for its lifetime in the editor. */
+  mount(parent: Stage, loading = false) {
+    this.addDisposable(new GenerationFiles(parent.scope, () => this.export(), loading ? this.configPath : undefined))
     this.parent = parent
   }
 
@@ -213,16 +222,12 @@ export class BackdropGen extends Disposable {
     }
     if (this.imageIndex != null) config.imageIndex = this.imageIndex
     if (this.result != null) {
-      const [resultConfig, resultFiles] = this.result.export({
-        assetPath: `${assetsPath}/result`
-      })
-      config.resultConfig = resultConfig
-      Object.assign(files, resultFiles)
+      const { path } = this.result.image
+      const localPath = path.startsWith('../') ? filename(path) : path
+      files[resolve(assetsPath, 'result', localPath)] = this.result.img
+      config.resultConfig = { ...this.result.buildConfig(), path: localPath }
     }
-    files[`${backdropGenAssetPath}/${encodePathSegment(this.name)}/${backdropGenConfigFileName}`] = fromConfig(
-      backdropGenConfigFileName,
-      config
-    )
+    files[this.configPath] = fromConfig(backdropGenConfigFileName, config)
     return files
   }
 

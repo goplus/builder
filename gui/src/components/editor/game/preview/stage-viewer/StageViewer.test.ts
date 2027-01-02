@@ -1,6 +1,7 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, shallowRef } from 'vue'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
@@ -19,8 +20,8 @@ vi.mock('@/utils/dom', () => ({ useContentSize: () => shallowRef({ width: 480, h
 
 describe('Stage Viewer thumbnail capture', () => {
   it.each([true, false])('captures the sprites without editor overlays in simpleMode=%s', async (simpleMode) => {
-    const project = new GameProject()
-    const sprite = new Sprite('Lita')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'Lita')
     project.addSprite(sprite)
     let capture!: ScreenshotTaker
     const unbind = vi.fn()

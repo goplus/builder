@@ -6,6 +6,7 @@ import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { useRouteQueryParamStr } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import { stringifyProjectFullName } from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
 import { cloudKey } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
@@ -33,7 +34,7 @@ const editorStateQuery = useQueryV2({
     const { signal } = ctx
     signal.throwIfAborted()
     const { cloudRecord } = props
-    const project = new GuidedLessonProject(cloudKey(cloudRecord.data.id))
+    const project = new GuidedLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
     const editing = createEditing(project, cloudRecord)
     editing.disposeOnSignal(signal)

@@ -1,11 +1,16 @@
+import { type IFS, FSScope, FileEntry, mediaFile, replaceMedia } from '../../common/fs'
 import type { Size } from '../../common'
 import { getImageSize, type File } from '../../common/file'
 
 /** A costume or backdrop stores the original pixel size, before bitmap scaling. */
 export abstract class ImageAsset {
-  img: File
+  readonly scope: FSScope
+  readonly image: FileEntry
+  get img(): File {
+    return this.image.file!
+  }
   setImg(file: File) {
-    this.img = file
+    replaceMedia(this.image, file)
     this.setRawSize(file.meta.imgSize ?? null)
   }
 
@@ -29,8 +34,9 @@ export abstract class ImageAsset {
     }
   }
 
-  constructor(file: File, bitmapResolution = 1) {
-    this.img = file
+  constructor(fs: IFS, file: File, preferred: string, bitmapResolution = 1, original?: string | FileEntry) {
+    this.scope = new FSScope(fs)
+    this.image = mediaFile(this.scope, file, preferred, original)
     this.rawSize = file.meta.imgSize ?? null
     this.bitmapResolution = bitmapResolution
   }

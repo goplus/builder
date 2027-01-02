@@ -34,6 +34,7 @@ import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
 import { capture } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { useCloudStorage } from '@/stores/cloud'
 import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
@@ -83,7 +84,7 @@ const {
 
     // Any site can embed the frame, so only published projects are loaded, even if the visitor can see more.
     const cloudRecord = await cloudStorage.open(owner, name)
-    const project = new GameProject(cloudKey(cloudRecord.data.id))
+    const project = new GameProject(new FS(), cloudKey(cloudRecord.data.id))
     await project.load(await cloudRecord.read({ version: 'published' }))
     return project
   },

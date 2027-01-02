@@ -57,7 +57,7 @@
   </UIFormDialog>
 </template>
 <script setup lang="ts">
-import { ref, reactive, computed } from 'vue'
+import { ref, shallowReactive, computed } from 'vue'
 import { UIButton, UICheckbox, UIEmpty, UIFormDialog } from '@/components/ui'
 import type { Costume } from '@/models/game/costume'
 import type { Sprite } from '@/models/game/sprite'
@@ -83,7 +83,7 @@ const emit = defineEmits<{
 
 const removeCostumes = ref(true)
 
-const selectedCostumeSet = reactive<Set<Costume>>(new Set())
+const selectedCostumeSet = shallowReactive<Set<Costume>>(new Set())
 const selectedCostumes = computed(() => {
   const costumes = []
   // By this way we can keep the order of the costumes

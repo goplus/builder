@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { nextTick, watch } from 'vue'
 import { ProjectType } from '@/apis/project'
+import { FS } from './common/fs'
 import { fromConfig, fromText, toConfig, toText } from './common/file'
 import { xbpHelpers } from './common/xbp'
 import { GameProject } from './game/project'
@@ -9,7 +10,7 @@ import { PlaygroundLessonProject } from './playground-lesson/project'
 
 describe('lesson project models', () => {
   it('loads, edits and round-trips a Guided project through the shared project contract', async () => {
-    const project = new GuidedLessonProject()
+    const project = new GuidedLessonProject(new FS())
     project.setDisplayName('程序的开关')
     project.setAIDescription('Lesson summary', 'hash')
     project.setEntrypoint('/editor/curator/Lita-Course-31/sprites/Lita/code')
@@ -31,7 +32,7 @@ describe('lesson project models', () => {
     })
     const decoded = await xbpHelpers.load(await xbpHelpers.save(serialized))
     expect(decoded.metadata.type).toBe(project.type)
-    const imported = new GuidedLessonProject()
+    const imported = new GuidedLessonProject(new FS())
     await imported.load(decoded)
     expect(imported.export().metadata).toMatchObject({
       displayName: '程序的开关',
@@ -43,7 +44,7 @@ describe('lesson project models', () => {
   })
 
   it('exports the modeled Playground files across edits', async () => {
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS())
     const metadata = project.export().metadata
     const files = {
       'index.json': fromConfig('index.json', {
@@ -83,7 +84,7 @@ describe('lesson project models', () => {
     expect(Object.keys(exported.files).sort()).toEqual(Object.keys(loaded).sort())
     const decoded = await xbpHelpers.load(await xbpHelpers.save(exported))
     expect(decoded.metadata.type).toBe(project.type)
-    const imported = new PlaygroundLessonProject()
+    const imported = new PlaygroundLessonProject(new FS())
     await imported.load(decoded)
     expect(imported.lessonCode).toBe('playVideo "story%25"\n')
     expect(imported.images[0].name).toBe('封面%2F.1')
@@ -108,7 +109,7 @@ describe('lesson project models', () => {
   })
 
   it('round-trips independent metadata at the embedded root and clears it for a legacy game', async () => {
-    const lesson = new PlaygroundLessonProject()
+    const lesson = new PlaygroundLessonProject(new FS())
     lesson.setConfig({ project: { type: 'spx', root: 'exercise' } })
     lesson.setDisplayName('Lesson')
     lesson.setAIDescription('Outer', 'outer')
@@ -130,7 +131,7 @@ describe('lesson project models', () => {
       description: 'Game description',
       instructions: 'Run'
     })
-    const opened = new PlaygroundLessonProject()
+    const opened = new PlaygroundLessonProject(new FS())
     await opened.load(await xbpHelpers.load(await xbpHelpers.save(serialized)))
     expect(opened.export().metadata).toMatchObject({
       displayName: 'Lesson',
@@ -152,13 +153,13 @@ describe('lesson project models', () => {
   })
 
   it('keeps a loaded project intact after an invalid import', async () => {
-    const guided = new GuidedLessonProject()
+    const guided = new GuidedLessonProject(new FS())
     guided.setPrompt('original')
     await expect(
       guided.load({ metadata: { ...guided.export().metadata, type: ProjectType.Game }, files: {} })
     ).rejects.toThrow()
     expect(guided.prompt).toBe('original')
-    const playground = new PlaygroundLessonProject()
+    const playground = new PlaygroundLessonProject(new FS())
     const before = playground.project
     await expect(
       playground.load({ metadata: { ...playground.export().metadata, displayName: 'invalid' }, files: {} })
@@ -167,7 +168,7 @@ describe('lesson project models', () => {
     expect(playground.displayName).toBe('')
     playground.dispose()
 
-    const game = new GameProject()
+    const game = new GameProject(new FS())
     await expect(game.load({ metadata: guided.export().metadata, files: {} })).rejects.toThrow(
       'Expected game project, received guided-lesson'
     )

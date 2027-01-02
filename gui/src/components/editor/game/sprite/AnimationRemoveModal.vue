@@ -10,16 +10,16 @@
       <div>
         {{
           $t({
-            en: `Animation ${animation.name} will be removed. Do you want to preserve the costumes?`,
-            zh: `动画 ${animation.name} 将被删除。是否保留其中的造型？`
+            en: `By default, costumes used only by "${animation.name}" will be removed with it. Shared costumes will stay in the other animations.`,
+            zh: `删除“${animation.name}”时，默认会一并删除仅此动画使用的造型。共用的造型会保留在其他动画中。`
           })
         }}
       </div>
       <UICheckbox v-model:checked="preserveCostumes" class="mt-5">
         {{
           $t({
-            en: "Preserve (the costumes will be moved to the sprite's costume list)",
-            zh: '保留（造型将被移动到精灵的造型列表中）'
+            en: "Move costumes used only by this animation to the sprite's costume list",
+            zh: '将仅此动画使用的造型移到精灵的造型列表中'
           })
         }}
       </UICheckbox>
@@ -37,7 +37,7 @@
         type="primary"
         @click="handleConfirm"
       >
-        {{ $t({ en: 'Confirm', zh: '确认' }) }}
+        {{ $t({ en: 'Remove', zh: '删除' }) }}
       </UIButton>
     </div>
   </UIFormDialog>
@@ -73,13 +73,7 @@ const handleConfirm = async () => {
       }
     },
     () => {
-      sprite.removeAnimation(props.animation.id)
-      if (preserveCostumes.value) {
-        for (const costume of props.animation.costumes) {
-          const clonedCostume = costume.clone()
-          sprite.addCostume(clonedCostume)
-        }
-      }
+      sprite.removeAnimation(props.animation.id, preserveCostumes.value)
     }
   )
   emit('resolved')

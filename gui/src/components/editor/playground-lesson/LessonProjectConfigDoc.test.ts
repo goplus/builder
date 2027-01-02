@@ -4,6 +4,7 @@ import { defineComponent, h, ref } from 'vue'
 
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UITextInput } from '@/components/ui'
@@ -53,7 +54,7 @@ const ButtonStub = defineComponent({
 })
 
 async function mountDoc() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({
     metadata: { ...project.export().metadata, displayName: 'Move Lita' },
     files: makeFiles()

@@ -122,7 +122,7 @@ import SplitSpriteSheet from './split-sprite-sheet/SplitSpriteSheet.vue'
 import splitSpriteSheetThumbnail from './split-sprite-sheet/thumbnail.png'
 import RemoveBackground from './remove-background/RemoveBackground.vue'
 import removeBackgroundThumbnail from './remove-background/thumbnail.svg'
-import { saveFiles } from '@/models/common/cloud/file'
+import { saveFile } from '@/models/common/cloud/file'
 import { useMessageHandle } from '@/utils/exception'
 import { useNetwork } from '@/utils/network'
 import { useDisableAIGC } from './config'
@@ -265,14 +265,8 @@ async function handleCostumeClick(costume: Costume) {
 const handleConfirm = useMessageHandle(
   async () => {
     if (isOnline.value) {
-      const files = selectedCostumes
-        .map((costume) =>
-          costume.export({
-            basePath: ''
-          })
-        )
-        .reduce((acc, [, files]) => ({ ...acc, ...files }), {})
-      await saveFiles(files)
+      const images = new Set(selectedCostumes.map((costume) => costume.img))
+      await Promise.all(Array.from(images, (image) => saveFile(image)))
     }
     emit('resolved', selectedCostumes)
   },

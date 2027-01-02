@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test'
 import { Sound } from '@/models/game/sound'
 import { UIButton } from '@/components/ui'
@@ -50,7 +51,7 @@ describe('recording a sound', () => {
   it('adds the recording as one undoable edit', async () => {
     const { project, history, save } = await startRecording()
     exportWav.mockResolvedValue(new Blob([], { type: 'audio/wav' }))
-    vi.spyOn(Sound, 'create').mockImplementation(async (name, file) => new Sound(name, file))
+    vi.spyOn(Sound, 'create').mockImplementation(async (name, file) => new Sound(new FS(), name, file))
     await save()
     await vi.waitFor(() => expect(project.sounds).toHaveLength(1))
     expect(history.getUndoAction()?.name.en).toBe('Add recording')
@@ -71,7 +72,7 @@ describe('recording a sound', () => {
     })
     const create = vi.spyOn(Sound, 'create').mockImplementation(async (name, file) => {
       if (step === 'Sound.create') await pending
-      return new Sound(name, file)
+      return new Sound(new FS(), name, file)
     })
     await save()
     await flushPromises()

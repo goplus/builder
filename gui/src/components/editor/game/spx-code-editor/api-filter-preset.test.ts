@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick, shallowReactive } from 'vue'
 import { mount } from '@vue/test-utils'
 import { packageSpx } from '@/utils/spx'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import { History } from '@/components/editor/common/history'
 import { Runtime } from '@/components/editor/game/editor-state/runtime'
@@ -47,7 +48,7 @@ describe('editor API filter preset resolution', () => {
     const documentations = [stepTo0, stepTo1, stepTo2, stepTo3, turn0]
     const definitions = documentations.filter((item) => !item.hiddenFromList).map((item) => item.definition)
     const defaultDefinitions = [stepTo0, stepTo3, turn0].map((item) => item.definition)
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const history = new History(project)
     const runtime = new Runtime()
     const state = shallowReactive({ project, history, runtime, apiWhitelist: apis })

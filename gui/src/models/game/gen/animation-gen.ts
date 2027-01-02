@@ -1,11 +1,12 @@
 import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
-import { encodePathSegment } from '@/utils/path'
+import { encodePathSegment, filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import type { AnimationSettings, TaskParamsExtractVideoFrames } from '@/apis/aigc'
 import type { Files } from '../../common/file'
+import { FS, FSScope, mediaFile } from '../../common/fs'
 import { ensureValidAnimationName, validateAnimationName } from '../common/asset-name'
 import { Sprite, type State } from '../sprite'
 import { Animation, type RawAnimationConfig } from '../animation'
@@ -234,11 +235,21 @@ export class AnimationGen extends Disposable {
     const assetsPath = assetsPathFor(basePath, this.name)
     let resultConfig: StoredAnimationResult | undefined
     if (options?.includeFinishResult !== false && this.result != null) {
-      const [animationConfig, costumeConfigs, animationFiles] = this.result.export(`${assetsPath}/result`, {
-        sounds: [],
-        includeId: true
+      const animation = this.result
+      const animationConfig = animation.buildConfig({ sounds: [] })
+      // Detached frames may have identical paths in different file systems.
+      const fs = new FS()
+      const scope = new FSScope(fs.cd(`${assetsPath}/result`))
+      const costumeConfigs = animation.costumes.map((costume) => {
+        const namePrefix = animation.sprite ? costume.framePrefix : animation.costumeNamePrefix
+        const { path } = costume.image
+        const image = mediaFile(scope, costume.img, path.startsWith('../') ? filename(path) : path)
+        return { ...costume.buildConfig({ namePrefix }), path: image.path }
       })
-      Object.assign(files, animationFiles)
+      Object.assign(files, fs.toFiles())
+      // A generation result contains only this animation's frames, in playback order.
+      if (typeof animationConfig.from === 'number') animationConfig.from = 0
+      if (typeof animationConfig.to === 'number') animationConfig.to = costumeConfigs.length - 1
       resultConfig = { animationConfig, costumeConfigs }
     }
 
@@ -307,7 +318,7 @@ export class AnimationGen extends Disposable {
       const costumes = resultConfig.costumeConfigs.map((costumeConfig) =>
         Costume.load(costumeConfig, files, { basePath: `${assetsPath}/result`, includeId: true })
       )
-      const [animation] = Animation.load(settingsName, resultConfig.animationConfig, costumes, {
+      const animation = Animation.load(settingsName, resultConfig.animationConfig, costumes, {
         sounds: [],
         includeId: true
       })

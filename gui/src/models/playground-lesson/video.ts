@@ -2,9 +2,10 @@ import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import { z } from 'zod'
 
-import { ConfigFile, readConfig, writeConfig, mediaPath, editorId, rememberId, addFiles } from '@/models/common/source'
 import { extname, join, resolve } from '@/utils/path'
 import { listDirs, type File, type Files } from '@/models/common/file'
+import { FS, type IFS, FSScope, type FileEntry, mediaFile, fixedFile, replaceMedia } from '../common/fs'
+import { ConfigFile, readConfig, writeConfig, editorId, rememberId } from '@/models/common/source'
 
 import { validateVideoName } from './asset-name'
 import type { PlaygroundLessonProject } from './project'
@@ -47,6 +48,7 @@ export class Video {
   setName(name: string) {
     const error = validateVideoName(name, this._project)
     if (error != null) throw new Error(`invalid video name ${name}: ${error.en}`)
+    this.scope.rename(name)
     this.name = name
   }
 
@@ -66,24 +68,39 @@ export class Video {
     if (valid) this.file.meta.videoSize = { width: width!, height: height! }
   }
 
+  private readonly media: FileEntry
+  readonly scope: FSScope
+
   /** The source file for this video. */
-  file!: File
+  get file(): File {
+    return this.media.file!
+  }
+
+  /** Transfer the resource and its configuration to the lesson. */
+  mount(fs: IFS) {
+    this.scope.moveTo(fs.cd(getVideoAssetPath(this.name)))
+  }
+
   setFile(file: File) {
-    this.file = file
+    replaceMedia(this.media, file)
     const size = file.meta.videoSize
     this.setDimensions(size?.width ?? null, size?.height ?? null)
   }
 
-  constructor(name: string, file: File, inits?: VideoInits) {
+  constructor(fs: IFS, name: string, file: File, inits?: VideoInits, original?: string) {
     this.id = inits?.id ?? nanoid()
     this.name = name
-    this.setFile(file)
-    return reactive(this) as this
+    this.scope = new FSScope(fs.cd(getVideoAssetPath(name)))
+    const model = reactive(this) as this
+    fixedFile(this.scope, videoConfigFileName, () => model.configFile, original != null)
+    this.media = mediaFile(this.scope, file, 'video' + extname(file.name), original)
+    this.setDimensions(file.meta.videoSize?.width ?? null, file.meta.videoSize?.height ?? null)
+    return model
   }
 
   private source: ConfigFile<RawVideoConfig> | null = null
 
-  static async load(name: string, files: Files, signal?: AbortSignal) {
+  static async load(name: string, files: Files, signal?: AbortSignal, fs: IFS = FS.fromFiles(files)) {
     const pathPrefix = getVideoAssetPath(name)
     const configFile = files[join(pathPrefix, videoConfigFileName)]
     if (configFile == null) return null
@@ -94,9 +111,9 @@ export class Video {
     if (file.meta.videoSize == null && isValidVideoDimensions(width, height)) {
       file.meta.videoSize = { width: width!, height: height! }
     }
-    const model = new Video(name, file, { id: id ?? editorId(configFile) })
+    const model = new Video(fs, name, file, { id: id ?? editorId(configFile) }, path)
     model.source = source.bind({
-      path,
+      path: model.media.path,
       builder_id: model.id,
       width: model.width ?? undefined,
       height: model.height ?? undefined
@@ -104,27 +121,23 @@ export class Video {
     return model
   }
 
-  static async loadAll(files: Files, signal?: AbortSignal) {
+  static async loadAll(files: Files, signal?: AbortSignal, fs: IFS = FS.fromFiles(files)) {
     const names = listDirs(files, videoAssetPath)
-    const videos = (await Promise.all(names.map((name) => Video.load(name, files, signal)))).filter(
+    const videos = (await Promise.all(names.map((name) => Video.load(name, files, signal, fs)))).filter(
       (video) => video != null
     )
     return videos as Video[]
   }
 
-  export(): Files {
-    const assetPath = getVideoAssetPath(this.name)
-    const path = mediaPath(this.source?.original.path, 'video' + extname(this.file.name))
+  private get configFile() {
+    const path = this.media.path
     const config: RawVideoConfig = { path, builder_id: this.id }
     if (this.width != null && this.height != null) {
       config.width = this.width
       config.height = this.height
     }
     const file = writeConfig(videoConfigFileName, config, this.source)
-    return addFiles(
-      { [join(assetPath, videoConfigFileName)]: rememberId(file, this.id) },
-      { [resolve(assetPath, path)]: this.file }
-    )
+    return rememberId(file, this.id)
   }
 }
 

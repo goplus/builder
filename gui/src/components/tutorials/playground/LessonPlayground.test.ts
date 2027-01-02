@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import saveAs from 'file-saver'
 
 import Mutex from '@/utils/mutex'
+import { FS } from '@/models/common/fs'
 import { History } from '@/components/editor/common/history'
 import { toText } from '@/models/common/file'
 import { xbpHelpers } from '@/models/common/xbp'
@@ -198,7 +199,7 @@ beforeEach(() => {
 })
 
 function makeLessonProject(displayName = 'Lesson') {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   project.setDisplayName(displayName)
   return project
 }

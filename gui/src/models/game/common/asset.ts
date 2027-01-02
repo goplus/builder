@@ -6,6 +6,7 @@ import { Sprite } from '../sprite'
 import { Backdrop, type BackdropInits } from '../backdrop'
 import type { SpriteGen } from '../gen/sprite-gen'
 import type { BackdropGen } from '../gen/backdrop-gen'
+import { FS } from '../../common/fs'
 import { fromConfig, toConfig } from '../../common/file'
 import { getFiles, saveFiles } from '../../common/cloud/file'
 import { resourceBackdropName, resourceSoundName, resourceSpriteName } from './resource'
@@ -44,9 +45,11 @@ export function humanizeAssetType(type: AssetType): LocaleMessage {
 }
 
 export async function sprite2Asset(sprite: Sprite): Promise<PartialAssetData> {
-  const { fileCollection, fileCollectionHash } = await saveFiles(
-    sprite.export({ sounds: [], includeId: false, includeCode: false, includeAssetMetadata: false }) // animation sound is not preserved when saving as assets
-  )
+  const fs = new FS()
+  const copy = sprite.clone(false, fs, true)
+  const snapshot = fs.toFiles()
+  copy.dispose()
+  const { fileCollection, fileCollectionHash } = await saveFiles(snapshot)
   return {
     ...sprite.assetMetadata,
     type: AssetType.Sprite,
@@ -74,7 +77,10 @@ export async function asset2Sprite({ files: fileCollection, ...metadata }: Asset
 const virtualBackdropConfigFileName = 'assets/__backdrop__.json'
 
 export async function backdrop2Asset(backdrop: Backdrop): Promise<PartialAssetData> {
-  const [config, files] = backdrop.export({ includeId: false, includeAssetMetadata: false })
+  const fs = new FS()
+  const copy = backdrop.clone(false, fs.cd('assets'))
+  const config = copy.buildConfig({ includeId: false, includeAssetMetadata: false })
+  const files = fs.toFiles()
   files[virtualBackdropConfigFileName] = fromConfig(virtualBackdropConfigFileName, config)
   const { fileCollection, fileCollectionHash } = await saveFiles(files)
   return {
@@ -96,9 +102,11 @@ export async function asset2Backdrop({ files: fileCollection, ...metadata }: Ass
 }
 
 export async function sound2Asset(sound: Sound): Promise<PartialAssetData> {
-  const { fileCollection, fileCollectionHash } = await saveFiles(
-    sound.export({ includeId: false, includeAssetMetadata: false })
-  )
+  const fs = new FS()
+  const copy = sound.clone(false, fs, true)
+  const snapshot = fs.toFiles()
+  copy.dispose()
+  const { fileCollection, fileCollectionHash } = await saveFiles(snapshot)
   return {
     ...sound.assetMetadata,
     type: AssetType.Sound,

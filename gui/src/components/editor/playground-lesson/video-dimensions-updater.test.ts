@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { fromText } from '@/models/common/file'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Video } from '@/models/playground-lesson/video'
@@ -11,8 +12,8 @@ import { VideoDimensionsUpdater } from './video-dimensions-updater'
 vi.mock('@/utils/video', () => ({ readVideoDimensions: vi.fn() }))
 
 it.each(['keep', 'replace', 'dispose'])('rechecks the video after waiting for an edit (%s)', async (change) => {
-  const project = new PlaygroundLessonProject()
-  const video = new Video('intro', fromText('intro.mp4', 'video'))
+  const project = new PlaygroundLessonProject(new FS())
+  const video = new Video(new FS(), 'intro', fromText('intro.mp4', 'video'))
   project.addVideo(video)
   const mutex = new Mutex()
   const size = { width: 640, height: 480 }
@@ -38,8 +39,8 @@ it.each(['keep', 'replace', 'dispose'])('rechecks the video after waiting for an
 })
 
 it('reuses a running read even after the previous round stopped waiting', async () => {
-  const project = new PlaygroundLessonProject()
-  const video = new Video('intro', fromText('intro.mp4', 'video'))
+  const project = new PlaygroundLessonProject(new FS())
+  const video = new Video(new FS(), 'intro', fromText('intro.mp4', 'video'))
   project.addVideo(video)
   const size = deferred<{ width: number; height: number }>()
   const read = vi.mocked(readVideoDimensions).mockClear().mockReturnValueOnce(size.promise)
@@ -59,8 +60,8 @@ it('reuses a running read even after the previous round stopped waiting', async 
 })
 
 it('keeps failed extraction optional and retries when the editor reopens', async () => {
-  const project = new PlaygroundLessonProject()
-  const video = new Video('intro', fromText('intro.mp4', 'video'))
+  const project = new PlaygroundLessonProject(new FS())
+  const video = new Video(new FS(), 'intro', fromText('intro.mp4', 'video'))
   project.addVideo(video)
   vi.mocked(readVideoDimensions)
     .mockRejectedValueOnce(new Error('Unavailable'))

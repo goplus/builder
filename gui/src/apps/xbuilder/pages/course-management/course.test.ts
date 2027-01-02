@@ -3,6 +3,7 @@ import { onTestFinished, describe, expect, it, vi } from 'vitest'
 import Sortable from 'sortablejs'
 import type { QueryClient } from '@tanstack/vue-query'
 import { isNavigationFailure } from 'vue-router'
+import { FS } from '@/models/common/fs'
 // Register page-test mocks before loading modules that use them.
 import { setupPageTests, mountPages, makeProject, signIn } from '@/apps/xbuilder/pages/test'
 import { OAuthFlow } from '@/utils/oauth'
@@ -289,7 +290,7 @@ describe('course management course page', () => {
         fileCollection: Object.fromEntries(Object.keys(files).map((path) => [path, 'data:text/plain,saved'])),
         fileCollectionHash: 'hash'
       }))
-      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new GameProject())
+      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new GameProject(new FS()))
       vi.mocked(projectApis.addProject).mockResolvedValue({ ...makeProject('splashdown'), type, id: 'new-project-id' })
       vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new Uint8Array([1, 2, 3]).buffer)
       const { wrapper, router } = await mountCoursePage()

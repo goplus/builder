@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import * as aigc from '@/apis/aigc'
 import { Cancelled } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import { hashFiles } from '@/models/common/hash'
 import { CloudEditing } from '../../common/editing'
@@ -21,7 +22,7 @@ function setup(project: GameProject) {
 
 describe('AIDescriptionUpdater', () => {
   it('shares on-demand generation in Playground and refreshes only changed playable files', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { updater } = setup(project)
     const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('Generated')
     try {
@@ -49,7 +50,7 @@ describe('AIDescriptionUpdater', () => {
   it.each(['files', 'description'])(
     'discards a generated description if the %s changed during generation',
     async (change) => {
-      const project = new GameProject()
+      const project = new GameProject(new FS())
       project.stage.setCode('var player ai.Player')
       const { updater, editing } = setup(project)
       const generate = vi.spyOn(aigc, 'generateProjectDescription').mockImplementationOnce(async () => {

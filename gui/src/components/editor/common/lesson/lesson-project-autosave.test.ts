@@ -5,6 +5,7 @@ import { DefaultException } from '@/utils/exception'
 import { createI18n } from '@/utils/i18n'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { updateProject, Visibility, type ProjectRecordData } from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import EditorAutoSaveStateIcon from '@/components/editor/common/navbar/EditorAutoSaveStateIcon.vue'
@@ -21,7 +22,7 @@ vi.mock('@/apis/project', async (original) => ({
   updateProject: vi.fn()
 }))
 function setup() {
-  const project = new GuidedLessonProject()
+  const project = new GuidedLessonProject(new FS())
   project.setDisplayName('Lesson')
   const wrapper = mount(
     defineComponent({

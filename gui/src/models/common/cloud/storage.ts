@@ -32,7 +32,7 @@ type ProjectData = Pick<
 >
 
 /** Uploads project files and the thumbnail as needed to obtain their cloud URLs. */
-async function toProjectData({ metadata, files }: ProjectSerialized, signal?: AbortSignal): Promise<ProjectData> {
+async function toCloudProject({ metadata, files }: ProjectSerialized, signal?: AbortSignal): Promise<ProjectData> {
   const { type, displayName, description, instructions, extraSettings, thumbnail } = metadata
   if (!displayName) throw new DefaultException({ en: 'project display name not specified', zh: '未指定项目显示名' })
   const [{ fileCollection }, thumbnailUrl] = await Promise.all([
@@ -43,7 +43,7 @@ async function toProjectData({ metadata, files }: ProjectSerialized, signal?: Ab
   return { type, displayName, description, instructions, extraSettings, files: fileCollection, thumbnail: thumbnailUrl }
 }
 
-async function fromProjectData({
+async function fromCloudProject({
   files: collection,
   thumbnail: url,
   ...fields
@@ -118,7 +118,7 @@ export class CloudRecord {
     if (!name) throw new DefaultException({ en: 'project name not specified', zh: '未指定项目名' })
     if (project.metadata.type == null)
       throw new DefaultException({ en: 'project type not specified', zh: '未指定项目类型' })
-    const projectData = await toProjectData(project, signal)
+    const projectData = await toCloudProject(project, signal)
     const recordData = await addProject({ ...projectData, name, visibility }, signal)
     return new CloudRecord(signedIn, validateProject(recordData))
   }
@@ -146,7 +146,7 @@ export class CloudRecord {
    * By default, read the public release if available, otherwise the current version of this record.
    */
   async read({ version }: ReadOptions = {}): Promise<ProjectSerialized> {
-    return fromProjectData(selectProjectData(this.data, version))
+    return fromCloudProject(selectProjectData(this.data, version))
   }
 
   get conflict() {
@@ -195,7 +195,7 @@ export class CloudRecord {
   /** Write exactly the supplied draft. Success confirms this snapshot, even if the editor has moved on. */
   write(project: ProjectSerialized, signal?: AbortSignal) {
     return this.runMutation(async () => {
-      const { type: _type, ...params } = await toProjectData(project, signal)
+      const { type: _type, ...params } = await toCloudProject(project, signal)
       const { owner, name, revision, visibility } = this.data
       // Once sent, an update may commit even if another edit supersedes this upload.
       const updated = await updateProject(owner, name, { ...params, visibility, expectedRevision: revision })

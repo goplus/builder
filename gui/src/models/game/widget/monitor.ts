@@ -158,7 +158,7 @@ export class Monitor extends BaseWidget {
       style: style != null && isMonitorStyle(style) ? style : defaultMonitorStyle,
       variableName
     })
-    monitor.source = new ConfigSource(original, monitor.export())
+    monitor.source = new ConfigSource(original, monitor.buildConfig())
     return monitor
   }
 
@@ -184,11 +184,11 @@ export class Monitor extends BaseWidget {
     })
   }
 
-  export(preserveSource = false): RawMonitorConfig {
+  buildConfig(): RawMonitorConfig {
     // Follow spx's mode-specific configuration. Inactive mode settings are intentionally omitted;
     // if mode switching is added to the editor, preserve them across save/load as well.
     const config: RawMonitorConfig = {
-      ...super.export(),
+      ...super.buildConfig(),
       type: 'monitor',
       ...(this.color != null ? { color: this.color } : {}),
       label: this.label,
@@ -200,6 +200,6 @@ export class Monitor extends BaseWidget {
       ...(this.mode === 3 ? { sliderMin: this.sliderMin, sliderMax: this.sliderMax, isDiscrete: this.isDiscrete } : {}),
       ...(this.mode === 4 ? { width: this.width, height: this.height } : {})
     }
-    return preserveSource && this.source != null ? this.source.update(config) : config
+    return this.source?.update(config) ?? config
   }
 }

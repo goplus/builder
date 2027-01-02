@@ -12,6 +12,7 @@ const acceptedExts = {
 </script>
 
 <script setup lang="ts">
+import { FS } from '@/models/common/fs'
 /**
  * The page of one resource type of the lesson (its videos or its pictures), as a grid of cards. Each file the author
  * adds becomes a resource named after the file.
@@ -70,8 +71,8 @@ const handleAdd = useMessageHandle(
     const added = await Promise.all(
       files.map(async (nativeFile) => {
         const file = fromNativeFile(nativeFile)
-        if (props.view !== 'videos') return new Image(stripExt(file.name), file)
-        const video = new Video(stripExt(file.name), file)
+        if (props.view !== 'videos') return new Image(new FS(), stripExt(file.name), file)
+        const video = new Video(new FS(), stripExt(file.name), file)
         // Still detached. The history action below adds the prepared video under the session lock.
         const size = await readVideoDimensions(file).catch(() => null)
         if (size) video.setDimensions(size.width, size.height)

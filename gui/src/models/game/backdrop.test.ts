@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolve as resolvePath } from '@/utils/path'
 import { File, fromText, type Files } from '../common/file'
+import { FS } from '../common/fs'
 import { Stage } from './stage'
 import { Backdrop } from './backdrop'
 
@@ -9,8 +10,8 @@ function mockFile(name = 'mocked') {
 }
 
 function makeStage() {
-  const stage = new Stage('')
-  const backdrop = new Backdrop('default', mockFile())
+  const stage = new Stage(new FS(), '')
+  const backdrop = new Backdrop(new FS(), 'default', mockFile())
   stage.addBackdrop(backdrop)
   return stage
 }
@@ -30,6 +31,19 @@ describe('Backdrop', () => {
 
     stage.addBackdrop(clone)
     expect(clone.stage).toEqual(stage)
+  })
+
+  it('preserves extension data and allocates its own path when cloning into another directory', async () => {
+    const file = mockFile('sky.png')
+    const original = { builder_id: 'original', name: 'Sky', path: 'sky.png', x: 10, y: 5, extra: { cloud: 2 } }
+    const backdrop = await Backdrop.load(original, { 'assets/sky.png': file })
+    const unrelated = mockFile('backdrop-Sky.png')
+    const fs = FS.fromFiles({ 'assets/backdrop-Sky.png': unrelated })
+    const copy = backdrop.clone(false, fs.cd('assets'))
+    expect(copy.buildConfig()).toEqual({ ...original, builder_id: copy.id, path: 'backdrop-Sky-2.png' })
+    expect(fs.get('assets/backdrop-Sky-2.png')).toBe(file)
+    expect(fs.get('assets/backdrop-Sky.png')).toBe(unrelated)
+    expect(backdrop.buildConfig()).toEqual(original)
   })
 
   it('should populate file metadata size when loading with image dimensions', async () => {
@@ -89,7 +103,7 @@ describe('Backdrop', () => {
 
     expect(backdrop.pivot).toEqual({ x: 100, y: 75 })
 
-    const [config] = backdrop.export({ includeId: false })
+    const config = backdrop.buildConfig({ includeId: false })
     expect(config.x).toBe(200)
     expect(config.y).toBe(150)
   })
@@ -135,17 +149,18 @@ describe('Backdrop', () => {
         }
       }
     })
-    const backdrop = new Backdrop('BackdropRawSize', file, { bitmapResolution: 2 })
+    const backdrop = new Backdrop(new FS(), 'BackdropRawSize', file, { bitmapResolution: 2 })
     expect(backdrop.rawSize).toEqual({ width: 512, height: 288 })
     expect(await backdrop.getSize()).toEqual({ width: 256, height: 144 })
   })
 
   it('should export a slash-containing name with a safe path', () => {
-    const backdrop = new Backdrop('a/b', fromText('backdrop.svg', '<svg />'))
-    const [config, files] = backdrop.export()
+    const fs = new FS()
+    const backdrop = new Backdrop(fs.cd('assets'), 'a/b', fromText('backdrop.svg', '<svg />'))
+    const config = backdrop.buildConfig()
 
     expect(config).toMatchObject({ name: 'a/b', path: 'backdrop-a%2Fb.svg' })
-    expect(Object.keys(files)).toEqual(['assets/backdrop-a%2Fb.svg'])
+    expect(Object.keys(fs.toFiles())).toEqual(['assets/backdrop-a%2Fb.svg'])
   })
 
   it('should get size divided by bitmap resolution', async () => {
@@ -158,7 +173,7 @@ describe('Backdrop', () => {
         }
       }
     })
-    const backdrop = new Backdrop('BackdropSize', file, {
+    const backdrop = new Backdrop(new FS(), 'BackdropSize', file, {
       bitmapResolution: 2
     })
 
@@ -194,13 +209,13 @@ describe('Backdrop', () => {
         }
       }
     })
-    const backdrop = new Backdrop('BackdropB', file, {
+    const backdrop = new Backdrop(new FS(), 'BackdropB', file, {
       id: 'backdrop-id',
       pivot: { x: 40, y: 24 },
       bitmapResolution: 2
     })
 
-    const [config] = backdrop.export({ includeId: true })
+    const config = backdrop.buildConfig({ includeId: true })
 
     expect(config.x).toEqual(80)
     expect(config.y).toEqual(48)

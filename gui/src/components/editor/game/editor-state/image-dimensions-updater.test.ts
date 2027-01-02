@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import Mutex from '@/utils/mutex'
+import { FS } from '@/models/common/fs'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
 import { GameProject } from '@/models/game/project'
@@ -13,7 +14,7 @@ afterEach(() => vi.restoreAllMocks())
 it.each([Costume, Backdrop])('clears or reuses the replacement file size in %s', (Model) => {
   const known = mockFile('known.png')
   known.meta.imgSize = { width: 40, height: 30 }
-  const image = new Model('image', known)
+  const image = new Model(new FS(), 'image', known)
   expect(image.rawSize).toEqual(known.meta.imgSize)
   image.setImg(mockFile('unknown.png'))
   expect(image.rawSize).toBeNull()
@@ -22,8 +23,8 @@ it.each([Costume, Backdrop])('clears or reuses the replacement file size in %s',
 })
 
 it.each(['keep', 'replace', 'dispose'])('rechecks the image after waiting for an edit (%s)', async (change) => {
-  const project = new GameProject()
-  const backdrop = new Backdrop('forest', mockFile('old.png'))
+  const project = new GameProject(new FS())
+  const backdrop = new Backdrop(new FS(), 'forest', mockFile('old.png'))
   project.stage.addBackdrop(backdrop)
   const mutex = new Mutex()
   const size = { width: 10, height: 20 }
@@ -48,8 +49,8 @@ it.each(['keep', 'replace', 'dispose'])('rechecks the image after waiting for an
 })
 
 it('shares an image read across edits and retries after a failed read', async () => {
-  const project = new GameProject()
-  const backdrop = new Backdrop('forest', mockFile('forest.png'))
+  const project = new GameProject(new FS())
+  const backdrop = new Backdrop(new FS(), 'forest', mockFile('forest.png'))
   project.stage.addBackdrop(backdrop)
   const updater = new ImageDimensionsUpdater(project, new Mutex())
   const size = { width: 10, height: 20 }
@@ -69,8 +70,8 @@ it('shares an image read across edits and retries after a failed read', async ()
 })
 
 it('flushes without waiting for an image and preserves the replacement file cache', async () => {
-  const project = new GameProject()
-  const backdrop = new Backdrop('forest', mockFile('old.png'))
+  const project = new GameProject(new FS())
+  const backdrop = new Backdrop(new FS(), 'forest', mockFile('old.png'))
   project.stage.addBackdrop(backdrop)
   const read = vi.spyOn(files, 'getImageSize').mockImplementationOnce(() => new Promise(() => {}))
   const updater = new ImageDimensionsUpdater(project, new Mutex())

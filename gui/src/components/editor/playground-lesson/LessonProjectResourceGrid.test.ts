@@ -5,6 +5,7 @@ import { defineComponent, h } from 'vue'
 import { readVideoDimensions } from '@/utils/video'
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Video } from '@/models/playground-lesson/video'
@@ -72,7 +73,7 @@ function makeFiles(): Files {
 
 /** The project and the history the Lesson Editor gives the page. */
 async function makeLesson() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({ metadata: project.export().metadata, files: makeFiles() })
   const history = new History(project)
   return { project, history }
@@ -179,7 +180,7 @@ describe('LessonProjectResourceGrid', () => {
 
   it('renames a video, checking the name against the other videos only', async () => {
     const { project, history, card } = await mountGrid('videos')
-    project.addVideo(new Video('intro', fromText('intro.mp4', 'video')))
+    project.addVideo(new Video(new FS(), 'intro', fromText('intro.mp4', 'video')))
     await flushPromises()
 
     card('step-to').vm.$emit('rename')

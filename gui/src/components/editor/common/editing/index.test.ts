@@ -6,6 +6,7 @@ import { ProgressReporter } from '@/utils/progress'
 import { timeout } from '@/utils/utils'
 import { ApiException, ApiExceptionCode } from '@/apis/common/exception'
 import { ProjectType, Visibility } from '@/apis/project'
+import { FS } from '@/models/common/fs'
 import { extractAIDescription } from '@/models/common'
 import * as cloud from '@/models/common/cloud/file'
 import { type LocalBackupData } from '@/models/common/cloud/local-backup'
@@ -126,7 +127,7 @@ describe('CloudEditing', () => {
   })
 
   it.each([GuidedLessonProject, PlaygroundLessonProject])('autosaves lesson model %s', async (Model) => {
-    const project = new Model()
+    const project = new Model(new FS())
     const backupStore = makeBackupStore()
     const { editing, cloudRecord } = makeEditing({ project, backupStore })
     editing.init()
@@ -152,7 +153,7 @@ describe('CloudEditing', () => {
   })
 
   it('observes metadata-only edits immediately and never repeats a flushed save', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing, cloudRecord } = makeEditing({ project })
     editing.init()
     const files = project.export().files
@@ -188,7 +189,7 @@ describe('CloudEditing', () => {
   })
 
   it('keeps B dirty until a second write commits against the revision returned for A', async () => {
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     const { editing, cloudRecord } = makeEditing({
       project,
       cloudData: makeCloudData('owner', 'name', 5)
@@ -242,7 +243,7 @@ describe('CloudEditing', () => {
   })
 
   it('does not schedule a backup or upload for an intermediate transaction state', async () => {
-    const project = new GuidedLessonProject()
+    const project = new GuidedLessonProject(new FS())
     const backupStore = makeBackupStore()
     const { editing } = makeEditing({ project, backupStore })
     const { history } = editing
@@ -267,8 +268,8 @@ describe('CloudEditing', () => {
   })
 
   it('waits for the whole action while another tab with the same identity can save independently', async () => {
-    const first = new GuidedLessonProject()
-    const second = new GuidedLessonProject()
+    const first = new GuidedLessonProject(new FS())
+    const second = new GuidedLessonProject(new FS())
     const { editing: a } = makeEditing({ project: first })
     const { editing: b } = makeEditing({ project: second })
     a.init()
