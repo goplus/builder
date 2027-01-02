@@ -6,7 +6,7 @@ export const lessonListRowsPerPage = 2
 import { computed } from 'vue'
 
 import type { Course } from '@/apis/course'
-import type { ProjectData } from '@/apis/project'
+import type { ProjectRecordData } from '@/apis/project'
 import { lessonItemHeight } from '@/components/course/card-layout'
 import { UIEmpty, UIPagination } from '@/components/ui'
 import { useRouteQueryParamInt } from '@/utils/route'
@@ -18,11 +18,11 @@ const props = defineProps<{
   /** A course not divided into units, whose lessons are shown a page at a time. */
   course: Course
   numInRow: number
-  lessons: ProjectData[]
+  lessons: ProjectRecordData[]
 }>()
 
 defineSlots<{
-  lesson(props: { lesson: ProjectData }): unknown
+  lesson(props: { lesson: ProjectRecordData }): unknown
 }>()
 
 const requestedPage = useRouteQueryParamInt('p', 1)

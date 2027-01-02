@@ -67,7 +67,7 @@ export abstract class BaseWidget extends Disposable {
     return reactive(this) as this
   }
 
-  export(): BaseRawWidgetConfig {
+  buildConfig(): BaseRawWidgetConfig {
     return {
       type: this.type,
       name: this.name,

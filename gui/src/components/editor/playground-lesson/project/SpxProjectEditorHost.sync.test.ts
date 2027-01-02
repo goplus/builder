@@ -6,14 +6,15 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { createResolvedQueryRet } from '@/utils/query'
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, useScopedRouterWithPathParam } from '@/utils/route'
+import { FS } from '@/models/common/fs'
 import { mockFile } from '@/models/common/test'
 import { Backdrop } from '@/models/game/backdrop'
 import { Costume } from '@/models/game/costume'
-import { GameProject } from '@/models/game/project'
+import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { Sprite } from '@/models/game/sprite'
 import { UIModalProvider } from '@/components/ui'
 import { EditMode, GameEditorState } from '@/components/editor/game/editor-state'
-import { History } from '@/components/editor/common/history'
+import { useCreateEditing } from '@/components/editor/common/editing'
 import { getProjectEditorRoute } from '@/apps/xbuilder/router'
 
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
@@ -45,15 +46,16 @@ function lessonPath(...segments: string[]) {
 }
 
 /** A learner project with no owner, as a lesson embeds it: two sprites and a stage. */
-function makeProject() {
-  const project = new GameProject()
+function makeLesson() {
+  const lesson = new PlaygroundLessonProject(new FS())
+  const project = lesson.project
   for (const name of ['Lita', 'Bird']) {
-    const sprite = new Sprite(name)
-    sprite.addCostume(new Costume('default', mockFile()))
+    const sprite = new Sprite(new FS(), name)
+    sprite.addCostume(new Costume(new FS(), 'default', mockFile()))
     project.addSprite(sprite)
   }
-  project.stage.addBackdrop(new Backdrop('grass', mockFile()))
-  return project
+  project.stage.addBackdrop(new Backdrop(new FS(), 'grass', mockFile()))
+  return lesson
 }
 
 async function mountInLessonEditor(at: string) {
@@ -63,11 +65,13 @@ async function mountInLessonEditor(at: string) {
   })
   await router.push(at)
   await router.isReady()
-  const project = makeProject()
-  const history = new History(project)
+  const lesson = makeLesson()
+  const project = lesson.project
   // The Playground Lesson Editor opens the project while the route's path is inside its root.
   const LessonProjectEditorStandIn = defineComponent({
     setup() {
+      const editing = useCreateEditing()(lesson)
+      editing.disposeOnSignal(lesson.getSignal())
       const inEditorRouter = useScopedRouterWithPathParam('inEditorPath')
       const projectRouter = makeChildScopedRouter(inEditorRouter, ['project'])
       const active = computed(() => inEditorRouter.currentPath.value[0] === 'project')
@@ -75,7 +79,7 @@ async function mountInLessonEditor(at: string) {
         h(SpxProjectEditorHost, {
           project,
           router: projectRouter,
-          history,
+          editing,
           active: active.value
         })
     }
@@ -90,7 +94,7 @@ async function mountInLessonEditor(at: string) {
   })
   await flushPromises()
   const { initQuery } = wrapper.getComponent(SpxProjectEditorHost).vm
-  return { wrapper, router, state: initQuery.data }
+  return { wrapper, router, lesson, state: initQuery.data }
 }
 
 /** Where the activity bar takes the author: `router.push`, then whatever the host and the state do about it. */
@@ -106,16 +110,25 @@ describe('SpxProjectEditorHost with a real editor state', () => {
 
   it('opens a new author editor at its default selection', async () => {
     const syncWithRouter = vi.spyOn(GameEditorState.prototype, 'syncWithRouter')
-    const { wrapper, router, state } = await mountInLessonEditor(lessonPath('program'))
+    const { wrapper, router, state, lesson } = await mountInLessonEditor(lessonPath('program'))
     const editor = syncWithRouter.mock.contexts[0] as GameEditorState
     expect(state.value).toBeNull()
     expect(router.currentRoute.value.path).toBe(lessonPath('program'))
     await go(router, lessonPath('project'))
     expect(router.currentRoute.value.path).toBe(lessonPath('project', 'sprites', 'Lita', 'code'))
     expect(state.value).toBe(editor)
+    expect(editor.project).toBe(lesson.project)
+    expect(editor.cloudRecord).toBeNull()
+    expect(editor.history).toBe(editor.editing.history)
     expect(state.value?.selectedEditMode).toBe(EditMode.Default)
+    const signal = editor.getSignal()
+    const disposeEditing = vi.spyOn(editor.editing, 'dispose')
+    expect(signal.aborted).toBe(false)
     wrapper.unmount()
-    expect(editor?.editing.isDisposed).toBe(true)
+    expect(signal.aborted).toBe(true)
+    expect(disposeEditing).not.toHaveBeenCalled()
+    lesson.dispose()
+    expect(disposeEditing).toHaveBeenCalled()
   })
 
   it('uses explicit history paths after another view is opened', async () => {

@@ -9,24 +9,19 @@
 import saveAs from 'file-saver'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
-import { Disposable } from '@/utils/disposable'
 import { xbpHelpers } from '@/models/common/xbp'
-import type { IProject } from '@/models/project'
 import { UIMenuItem, useMessage } from '@/components/ui'
+import { useEditorState } from '../EditorStateProvider.vue'
 import exportProjectSvg from '../../game/navbar/icons/export-project.svg'
 
-const props = defineProps<{ project: IProject | null }>()
+const editor = useEditorState()
 const i18n = useI18n()
 const m = useMessage()
 
 const handleExportProjectFile = useMessageHandle(
   async () => {
-    const project = props.project
-    if (project == null) throw new Error('No project to export')
-    // TODO: Review whether IProject should require lifecycle capabilities such as getSignal().
-    const signal = project instanceof Disposable ? project.getSignal() : undefined
     const xbpFile = await m.withLoading(
-      project.export(signal).then((serialized) => xbpHelpers.save(serialized, signal)),
+      editor.exportProject().then((serialized) => xbpHelpers.save(serialized, editor.getSignal())),
       i18n.t({ en: 'Exporting project file', zh: '导出项目文件中' })
     )
     saveAs(xbpFile, xbpFile.name) // TODO: what if user cancelled download?

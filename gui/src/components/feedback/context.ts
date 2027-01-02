@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import type { Files } from '@/models/common/file'
-import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { RuntimeOutputKind } from '@/components/editor/game/editor-state/runtime'
 import { DiagnosticSeverity } from '@/components/xgo-code-editor'
 import { projectSnapshotUrlSchema } from './project-snapshot'
 

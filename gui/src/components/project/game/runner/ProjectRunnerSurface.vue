@@ -3,16 +3,15 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useFullscreenElement } from '@/utils/fullscreen'
 import { untilNotNull } from '@/utils/utils'
-import { GameProject } from '@/models/game/project'
 import { UIButton, UITooltip } from '@/components/ui'
-import ProjectRunner from './ProjectRunner.vue'
+import ProjectRunner, { type IRunnableProject } from './ProjectRunner.vue'
 import type { SpxExecutionLocation, SpxLog } from './spx-log'
 
 type RunnerState = 'initial' | 'loading' | 'running'
 
 const props = withDefaults(
   defineProps<{
-    project: GameProject
+    project: IRunnableProject
     trackExecutionLocation?: boolean
     onRun?: () => void | Promise<void>
     runLoading?: boolean

@@ -82,6 +82,23 @@ describe('ConcurrencyLimitController', () => {
     })
   })
 
+  it('cancels queued tasks without interrupting running tasks or blocking the next waiter', async () => {
+    controller = new ConcurrencyLimitController(1)
+    const round = new AbortController()
+    const { signal } = round
+    const running = controller.run(() => sleep(100), signal)
+    const skipped = vi.fn()
+    const queued = controller.run(skipped, signal)
+    const next = controller.run(async () => 'next')
+    round.abort()
+    await expect(queued).rejects.toBe(signal.reason)
+    await vi.advanceTimersByTimeAsync(100)
+    await running
+    await expect(next).resolves.toBe('next')
+    await expect(controller.run(skipped, signal)).rejects.toBe(signal.reason)
+    expect(skipped).not.toHaveBeenCalled()
+  })
+
   describe('concurrency limiting', () => {
     it('should queue tasks when concurrency limit is reached', async () => {
       controller = new ConcurrencyLimitController(2)

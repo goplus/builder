@@ -22,7 +22,7 @@ export class TutorialCodeEditorProject implements IXGoProject {
   readonly classFramework = tutorialClassFramework
   readonly supportedDirectImports = tutorialSupportedDirectImports
 
-  private files = computed(() => ({ [mainLessonFilePath]: this.project.exportFiles()[mainLessonFilePath] }))
+  private files = computed(() => ({ [mainLessonFilePath]: this.project.export().files[mainLessonFilePath] }))
   private editAction = { name: { en: 'Update program', zh: '修改程序' }, mergeable: true }
   private codeOwner: ICodeOwner = {
     id: mainLessonFilePath,

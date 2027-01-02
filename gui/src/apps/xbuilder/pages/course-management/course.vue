@@ -8,9 +8,9 @@ import { getCleanupSignal } from '@/utils/disposable'
 import { useAsyncComputed, usePageTitle } from '@/utils/utils'
 import { useDragSortable } from '@/utils/drag-and-drop'
 import type { ProjectIdentifier } from '@/utils/project-route'
-import { deleteProject, stringifyProjectFullName, type ProjectData } from '@/apis/project'
+import { deleteProject, stringifyProjectFullName, type ProjectRecordData } from '@/apis/project'
 import { getCourse, type Course, type CourseUnit } from '@/apis/course'
-import { createFileWithUniversalUrl } from '@/models/common/cloud'
+import { createFileWithUniversalUrl } from '@/models/common/cloud/file'
 import { useLessonChangesInCourse, useDeleteCourse, useCourseWithLessons, useUpdateCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
 import {
@@ -169,7 +169,7 @@ function openAfterEdits<T>(open: () => Promise<T>) {
 
 const isDivided = computed(() => units.value.length > 0)
 
-function fullName(lesson: ProjectData) {
+function fullName(lesson: ProjectRecordData) {
   return stringifyProjectFullName(lesson.owner, lesson.name)
 }
 
@@ -177,7 +177,7 @@ const lessonsByFullName = computed(() => new Map(lessons.value.map((lesson) => [
 /** The units and their lessons as listed: with a search, only the lessons that match, under every unit. */
 const shownUnitList = computed(() =>
   toUnitList(units.value).flatMap(
-    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'lesson'; lesson: ProjectData }> => {
+    (item): Array<Extract<UnitListItem, { type: 'unit' }> | { type: 'lesson'; lesson: ProjectRecordData }> => {
       if (item.type === 'unit') return [item]
       const lesson = lessonsByFullName.value.get(item.lessonFullName)
       return lesson != null && matchesQuery([lesson.displayName], query.value) ? [{ type: 'lesson', lesson }] : []
@@ -314,7 +314,7 @@ const handleRemoveUnit = useMessageHandle(
 ).fn
 
 const handleSplitUnit = useMessageHandle(
-  async (course: Course, lesson: ProjectData) => {
+  async (course: Course, lesson: ProjectRecordData) => {
     const title = await askUnitTitle({ en: 'New unit', zh: '新建单元' })
     if (!canSplitAt(fullName(lesson))) throw unitsChanged()
     await writeUnits(course, splitUnitAt(units.value, fullName(lesson), title))
@@ -323,7 +323,7 @@ const handleSplitUnit = useMessageHandle(
 ).fn
 
 const handleMoveLessonToUnit = useMessageHandle(
-  (course: Course, lesson: ProjectData, unitIndex: number) =>
+  (course: Course, lesson: ProjectRecordData, unitIndex: number) =>
     writeUnits(course, moveLessonToUnit(units.value, fullName(lesson), unitIndex)),
   { en: 'Failed to move lesson', zh: '移动这节课失败' }
 ).fn
@@ -352,7 +352,7 @@ function openInLessonEditor(course: Course, lesson: ProjectIdentifier) {
 }
 
 const handleCreateLesson = useMessageHandle(
-  async (course: Course, options: { unitID?: string; source?: ProjectData } = {}) => {
+  async (course: Course, options: { unitID?: string; source?: ProjectRecordData } = {}) => {
     // A queued lesson or unit edit could overwrite the lesson list written by the creation modal.
     const name = await openAfterEdits(() => invokeLessonCreateModal({ course, lessons: lessons.value, ...options }))
     await openInLessonEditor(course, { owner: course.owner, name })
@@ -360,7 +360,7 @@ const handleCreateLesson = useMessageHandle(
 ).fn
 
 const handleRemoveLesson = useMessageHandle(
-  async (lesson: ProjectData) => {
+  async (lesson: ProjectRecordData) => {
     await keepPageFor(
       confirm({
         type: 'warning',

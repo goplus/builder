@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { isDeveloperMode } from '@/utils/developer-mode'
 import { getContentBoundingRect } from '@/utils/img'
+import { FS } from '@/models/common/fs'
 import { File } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { CollisionShapeType, Sprite } from '@/models/game/sprite'
@@ -37,7 +38,7 @@ const shapeStub = (name: string) =>
   })
 
 function makeEditor(type: CollisionShapeType, params: number[], collisionEditingEnabled = true) {
-  const sprite = new Sprite('Test', '', {
+  const sprite = new Sprite(new FS(), 'Test', '', {
     size: 2,
     heading: 135,
     collisionShapeType: type,
@@ -45,6 +46,7 @@ function makeEditor(type: CollisionShapeType, params: number[], collisionEditing
   })
   sprite.addCostume(
     new Costume(
+      new FS(),
       'body',
       new File('body.png', async () => new ArrayBuffer(0), {
         type: 'image/png',

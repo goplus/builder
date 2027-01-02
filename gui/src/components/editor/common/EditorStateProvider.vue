@@ -1,18 +1,6 @@
 <script lang="ts">
 import { inject, provide, type InjectionKey } from 'vue'
-import type { IProject } from '@/models/project'
-import type { Editing } from './editing'
-import type { History } from './history'
-
-/** Represents a single project editing session through the state common to all project types. */
-export interface IEditorState {
-  /** The project being edited here, which may be embedded in another project. */
-  readonly project: IProject
-  /** Manages loading, dirty tracking and saving for this project. */
-  readonly editing: Editing
-  /** Records edits made in this editor and supports undo and redo. */
-  readonly history: History
-}
+import type { IEditorState } from './editor-state'
 
 const key: InjectionKey<() => IEditorState> = Symbol('editor-state')
 

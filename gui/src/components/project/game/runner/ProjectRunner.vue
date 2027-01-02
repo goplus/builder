@@ -122,6 +122,15 @@ export function prefetchProjectRunnerAssets() {
   })
 }
 
+export interface IRunnableProject {
+  readonly key: string | null
+  readonly displayName: string
+  readonly thumbnail: File | null
+  usesAIInteraction(): boolean
+  /** Export playable data, allowing asynchronous preparation before startup. */
+  exportGame(ctx: { reporter: ProgressReporter; signal: AbortSignal }): ProjectSerialized | Promise<ProjectSerialized>
+}
+
 /** Runner state */
 type State =
   | {
@@ -155,12 +164,12 @@ import { ProgressCollector, ProgressReporter, type Progress } from '@/utils/prog
 import { useRenderableImageUrl } from '@/utils/img-rendering'
 import { registerPlayer } from '@/utils/player-registry'
 import { addPrefetchLink } from '@/utils/dom'
-import type { Files } from '@/models/common/file'
+import type { File, Files } from '@/models/common/file'
 import { hashFiles } from '@/models/common/hash'
-import { isProjectUsingAIInteraction, type GameProject } from '@/models/game/project'
+import type { ProjectSerialized } from '@/models/project'
 import { UIImg, UIDetailedLoading } from '@/components/ui'
 import { useSignedIn } from '@/stores/user'
-import { capture, Cancelled } from '@/utils/exception'
+import { capture, Cancelled, DefaultException } from '@/utils/exception'
 import { client } from '@/apis/common'
 import errorBgUrl from './error-bg.svg'
 import { parseSpxLog, type SpxExecutionLocation, type SpxLog } from './spx-log'
@@ -169,7 +178,7 @@ const runnerBaseUrl = getProjectRunnerBaseUrl()
 const runnerUrl = new URL(`${runnerBaseUrl}/runner.html`, import.meta.url).href
 const assetURLs = getProjectRunnerAssetURLs()
 
-const props = defineProps<{ project: GameProject; trackExecutionLocation?: boolean }>()
+const props = defineProps<{ project: IRunnableProject; trackExecutionLocation?: boolean }>()
 
 const emit = defineEmits<{
   /** Emitted right before the project's code starts running, so before any of its logs or its exit. */
@@ -276,12 +285,6 @@ async function reloadIframe() {
   }
 }
 
-async function prepareAIInteraction(project: GameProject, reporter: ProgressReporter, signal: AbortSignal) {
-  const description = isProjectUsingAIInteraction(project) ? await project.ensureAIDescription(false, signal) : null
-  reporter.report(1)
-  return description
-}
-
 const audioPlayerRegistered = registerPlayer(() => {
   // For now we don't need to implement stop handler here because there's no chance for
   // the user to activate another audio player when `ProjectRunner` visible.
@@ -316,21 +319,29 @@ async function runInternal(ctrl: AbortController) {
   const collector = new ProgressCollector()
   collector.onProgress(throttle((progress) => (startingState.progress = progress), 100))
   try {
+    const prepareReporter = collector.getSubReporter({ en: 'Preparing project data...', zh: '准备项目数据中...' }, 5)
     const iframeLoadReporter = collector.getSubReporter({ en: 'Preparing environment...', zh: '准备环境中...' }, 1)
     const initEngineReporter = collector.getSubReporter({ en: 'Initializing engine...', zh: '初始化引擎中...' }, 1)
     const getProjectDataReporter = collector.getSubReporter(
       { en: 'Loading project data...', zh: '加载项目数据中...' },
       5
     )
-    const prepareAIInteractionReporter = collector.getSubReporter(
-      { en: 'Preparing AI Interaction data...', zh: '准备 AI 交互数据中...' },
-      5
-    )
     const initGameReporter = collector.getSubReporter({ en: 'Initializing project...', zh: '初始化项目中...' }, 5)
     const startGameReporter = collector.getSubReporter({ en: 'Starting project...', zh: '启动项目中...' }, 5)
 
     const project = props.project
-    const files = project.exportGameFiles()
+    const { files, metadata } = await project.exportGame({ reporter: prepareReporter, signal: ctrl.signal })
+    prepareReporter.report(1) // Synchronous exports may not report progress.
+    ctrl.signal.throwIfAborted()
+
+    const usesAI = project.usesAIInteraction()
+    const aiDescription = usesAI ? metadata.aiDescription : null
+    if (usesAI && !aiDescription) {
+      throw new DefaultException({
+        en: 'This game uses AI Interaction but has no AI description.',
+        zh: '此游戏使用了 AI 交互，但缺少 AI 描述。'
+      })
+    }
     const projectKey = project.key
 
     const iframeWindow = await untilNotNull(runnerIframeWindowRef, ctrl.signal)
@@ -338,18 +349,14 @@ async function runInternal(ctrl: AbortController) {
 
     if (engineInitPromise == null) throw new Error('engineInitPromise expected')
 
-    const [, aiDescription] = await Promise.all([
-      Promise.all([
-        engineInitPromise.then(() => initEngineReporter.report(1)),
-        loadFiles(files, getProjectDataReporter, ctrl.signal)
-      ]).then(async ([_, runnerFiles]) => {
-        await uiUpdated(ctrl.signal)
-        await iframeWindow.initGame(runnerFiles)
-        ctrl.signal.throwIfAborted()
-        initGameReporter.report(1)
-      }),
-      prepareAIInteraction(project, prepareAIInteractionReporter, ctrl.signal)
+    const [, runnerFiles] = await Promise.all([
+      engineInitPromise.then(() => initEngineReporter.report(1)),
+      loadFiles(files, getProjectDataReporter, ctrl.signal)
     ])
+    await uiUpdated(ctrl.signal)
+    await iframeWindow.initGame(runnerFiles)
+    ctrl.signal.throwIfAborted()
+    initGameReporter.report(1)
 
     await uiUpdated(ctrl.signal)
 

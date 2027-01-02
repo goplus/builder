@@ -33,8 +33,10 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useQuery } from '@/utils/query'
 import { useI18n, type LocaleMessage } from '@/utils/i18n'
-import { capture, DefaultException } from '@/utils/exception'
-import { cloudHelpers, getPublishedContent } from '@/models/common/cloud'
+import { capture } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
+import { useCloudStorage } from '@/stores/cloud'
+import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import {
   UIConfigProvider,
@@ -59,8 +61,8 @@ const props = defineProps<{
 
 const loadFailedMessage: LocaleMessage = { en: 'Failed to load the project', zh: '加载项目失败' }
 const runFailedMessage: LocaleMessage = { en: 'Failed to run project', zh: '项目运行失败' }
-const notPublishedMessage: LocaleMessage = { en: 'The project is not published', zh: '项目尚未发布' }
 
+const cloudStorage = useCloudStorage()
 const i18n = useI18n()
 const uiConfig = computed<Config>(() => getUIConfig(i18n))
 
@@ -80,13 +82,10 @@ const {
     const { owner, name } = props
     if (owner === '' || name === '') throw new Error('owner and name required')
 
-    const project = new GameProject()
     // Any site can embed the frame, so only published projects are loaded, even if the visitor can see more.
-    const serialized = await cloudHelpers.load(owner, name, (data) => {
-      if (getPublishedContent(data) == null) throw new DefaultException(notPublishedMessage)
-      return true
-    })
-    await project.load(serialized)
+    const cloudRecord = await cloudStorage.open(owner, name)
+    const project = new GameProject(new FS(), cloudKey(cloudRecord.data.id))
+    await project.load(await cloudRecord.read({ version: 'published' }))
     return project
   },
   failureSummaryMessage: loadFailedMessage

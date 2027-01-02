@@ -4,8 +4,10 @@ import { nanoid } from 'nanoid'
 import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
-import type { Size } from '../common'
-import { File, type Files, getImageSize } from '../common/file'
+import type { File, Files } from '../common/file'
+import { FS, type IFS, type FileEntry } from '../common/fs'
+import { ConfigSource } from '../common/source'
+import { ImageAsset } from './common/image-asset'
 import { getCostumeName, validateCostumeName } from './common/asset-name'
 import type { Sprite } from './sprite'
 import type { Animation } from './animation'
@@ -54,15 +56,18 @@ export type RawCostumeConfig = Omit<CostumeInits, 'id' | 'pivot'> & {
   imageHeight?: number
 }
 
-export type CostumeExportLoadOptions = {
+type CostumeLoadOptions = {
   /** Path of directory which contains the sprite's config file */
   basePath: string
   includeId?: boolean
-  namePrefix?: string
 }
 
-export class Costume {
+export class Costume extends ImageAsset {
+  private source: ConfigSource<RawCostumeConfig> | null = null
   id: string
+
+  /** Namespace for frames created in the animation editor. */
+  framePrefix = ''
 
   parent: Sprite | Animation | null = null
   setParent(parent: Sprite | Animation | null) {
@@ -82,11 +87,6 @@ export class Costume {
     this.name = name
   }
 
-  img: File
-  setImg(img: File) {
-    this.img = img
-  }
-
   /**
    * Offset of the costume’s pivot from the top-left corner of the image.
    * Note: This value is relative to the costume's final size and is already divided by bitmapResolution;
@@ -102,40 +102,31 @@ export class Costume {
     this.faceRight = faceRight
   }
 
-  bitmapResolution: number
-  setBitmapResolution(bitmapResolution: number) {
-    this.bitmapResolution = bitmapResolution
-  }
-
-  async getRawSize() {
-    return getImageSize(this.img)
-  }
-
-  async getSize(): Promise<Size> {
-    const rawSize = await this.getRawSize()
-    return {
-      width: rawSize.width / this.bitmapResolution,
-      height: rawSize.height / this.bitmapResolution
-    }
-  }
-
-  constructor(name: string, file: File, inits?: CostumeInits) {
+  constructor(fs: IFS, name: string, file: File, inits?: CostumeInits, original?: string | FileEntry) {
+    super(fs, file, encodeFilename('costume-' + name + extname(file.name)), inits?.bitmapResolution, original)
     this.name = name
-    this.img = file
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
     this.faceRight = inits?.faceRight ?? 0
-    this.bitmapResolution = inits?.bitmapResolution ?? 1
     this.id = inits?.id ?? nanoid()
     return reactive(this) as this
   }
 
-  clone(preserveId = false) {
-    return new Costume(this.name, this.img, {
-      id: preserveId ? this.id : undefined,
-      pivot: this.pivot,
-      faceRight: this.faceRight,
-      bitmapResolution: this.bitmapResolution
-    })
+  clone(preserveId = false, fs: IFS = new FS(), shared?: FileEntry) {
+    const copy = new Costume(
+      fs,
+      this.name,
+      this.img,
+      {
+        id: preserveId ? this.id : undefined,
+        pivot: this.pivot,
+        faceRight: this.faceRight,
+        bitmapResolution: this.bitmapResolution
+      },
+      shared
+    )
+    copy.source = this.source
+    copy.framePrefix = this.framePrefix
+    return copy
   }
 
   /**
@@ -156,14 +147,20 @@ export class Costume {
    */
   static async create(nameBase: string, file: File, inits?: CostumeInits) {
     const adaptedFile = await adaptImg(file)
-    return new Costume(getCostumeName(null, nameBase), adaptedFile, {
+    return new Costume(new FS(), getCostumeName(null, nameBase), adaptedFile, {
       bitmapResolution: isSvgMimeType(file.type) ? 1 : 2,
       ...inits
     })
   }
 
   static load(
-    {
+    original: RawCostumeConfig,
+    files: Files,
+    { basePath, includeId = true }: CostumeLoadOptions,
+    runtimeId?: string,
+    fs?: IFS
+  ) {
+    const {
       builder_id: id,
       name,
       path,
@@ -173,10 +170,7 @@ export class Costume {
       imageWidth,
       imageHeight,
       ...inits
-    }: RawCostumeConfig,
-    files: Files,
-    { basePath, includeId }: CostumeExportLoadOptions
-  ) {
+    } = original
     if (name == null) throw new Error(`name expected for costume`)
     if (path == null) throw new Error(`path expected for costume ${name}`)
     const file = files[resolve(basePath, path)]
@@ -184,38 +178,52 @@ export class Costume {
     if (imageWidth != null && imageHeight != null && file.meta.imgSize == null) {
       file.meta.imgSize = { width: imageWidth, height: imageHeight }
     }
-    return new Costume(name, file, {
-      ...inits,
-      bitmapResolution,
-      pivot: {
-        x: x / bitmapResolution,
-        y: y / bitmapResolution
+    const model = new Costume(
+      fs?.cd(basePath) ?? FS.fromFiles({ [path]: file }),
+      name,
+      file,
+      {
+        ...inits,
+        bitmapResolution,
+        pivot: {
+          x: x / bitmapResolution,
+          y: y / bitmapResolution
+        },
+        id: includeId ? id ?? runtimeId : undefined
       },
-      id: includeId ? id : undefined
-    })
+      path
+    )
+    if (includeId) {
+      model.source = new ConfigSource(original, model.buildConfig())
+    }
+    return model
   }
 
-  export({ basePath, includeId = true, namePrefix = '' }: CostumeExportLoadOptions): [RawCostumeConfig, Files] {
-    const name = namePrefix + this.name
-    // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('costume-' + name + extname(this.img.name))
+  /** Keep existing SPX frame names when an animation uses unprefixed costumes. */
+  exportName(prefix: string) {
+    return this.source?.original.name === this.name ? this.name : prefix + this.name
+  }
+
+  /** SPX costume fragment for its sprite or generation result. */
+  buildConfig({
+    includeId = true,
+    namePrefix = ''
+  }: { includeId?: boolean; namePrefix?: string } = {}): RawCostumeConfig {
+    const source = includeId ? this.source : null
+    const name = this.exportName(namePrefix)
     const config: RawCostumeConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
       faceRight: this.faceRight,
       bitmapResolution: this.bitmapResolution,
       name,
-      path: filename
+      path: this.image.path
     }
     if (includeId) config.builder_id = this.id
-    if (this.img.meta.imgSize != null) {
-      const imgSize = this.img.meta.imgSize
-      config.imageWidth = imgSize.width
-      config.imageHeight = imgSize.height
+    if (this.rawSize != null) {
+      config.imageWidth = this.rawSize.width
+      config.imageHeight = this.rawSize.height
     }
-    const files = {
-      [resolve(basePath, filename)]: this.img
-    }
-    return [config, files]
+    return source?.update(config) ?? config
   }
 }

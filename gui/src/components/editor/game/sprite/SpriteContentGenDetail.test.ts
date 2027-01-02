@@ -3,6 +3,7 @@ import { defineComponent, h, ref, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createI18n } from '@/utils/i18n'
 import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
+import { FS } from '@/models/common/fs'
 import { fromBlob } from '@/models/common/file'
 import { mockFile } from '@/models/common/test'
 import { Animation, AnimationSoundPlayback } from '@/models/game/animation'
@@ -50,10 +51,10 @@ beforeEach(() => {
 })
 
 function setup(loopMode = AnimationLoopMode.Loopable) {
-  const project = new GameProject()
+  const project = new GameProject(new FS())
   disposers.push(() => project.dispose())
-  const sprite = new Sprite('Hero')
-  const baseCostume = new Costume('idle', mockFile('idle.png'))
+  const sprite = new Sprite(new FS(), 'Hero')
+  const baseCostume = new Costume(new FS(), 'idle', mockFile('idle.png'))
   sprite.addCostume(baseCostume)
   project.addSprite(sprite)
 
@@ -75,7 +76,7 @@ function setup(loopMode = AnimationLoopMode.Loopable) {
   const history = new History(project)
   const media = shallowRef(fromBlob('video.mp4', new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'video/mp4' })))
   const finish = vi.fn(async (target: AnimationGen, options?: { id?: string | null }) => {
-    const frame = new Costume('frame1', mockFile('frame1.png'))
+    const frame = new Costume(new FS(), 'frame1', mockFile('frame1.png'))
     const animation = Animation.create(target.settings.name, [frame], { id: options?.id ?? undefined, duration: 1.2 })
     target.setResult(animation)
     return animation

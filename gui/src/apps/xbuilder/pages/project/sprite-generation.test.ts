@@ -1,12 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { makeAsset, mountPages, setupPageTests, signIn } from '@/apps/xbuilder/pages/test' // Initializes page mocks before app modules load
 import * as imgUtils from '@/utils/img'
 import { TaskType } from '@/apis/aigc'
 import * as assetApis from '@/apis/asset'
 import { AssetType } from '@/apis/asset'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { AnimationGen } from '@/models/game/gen/animation-gen'
@@ -22,7 +23,7 @@ function makeFoxSprite(size = 512) {
   const img = fromText('fox.svg', `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"/>`, {
     meta: { imgSize: { width: size, height: size } }
   })
-  sprite.addCostume(new Costume('default', img))
+  sprite.addCostume(new Costume(new FS(), 'default', img))
   return sprite
 }
 

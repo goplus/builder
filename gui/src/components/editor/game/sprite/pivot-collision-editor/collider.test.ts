@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { File, fromText } from '@/models/common/file'
 import { Costume } from '@/models/game/costume'
 import { CollisionShapeType, Sprite } from '@/models/game/sprite'
@@ -9,15 +10,15 @@ vi.mock('@/utils/img', async (importOriginal) => ({
   getContentBoundingRect: vi.fn(async () => ({ x: 20, y: 12, width: 120, height: 80 }))
 }))
 
-function makeSprite(type: CollisionShapeType, params: number[]) {
-  const sprite = new Sprite('Test', '', {
+function makeSprite(type: CollisionShapeType, params: number[], fs = new FS()) {
+  const sprite = new Sprite(fs, 'Test', '', {
     size: 2,
     heading: 135,
     collisionShapeType: type,
     collisionShapeParams: params,
     collisionPivot: { x: 3, y: 5 }
   })
-  const costume = new Costume('test', fromText('test.svg', '<svg width="200" height="150"/>'), {
+  const costume = new Costume(new FS(), 'test', fromText('test.svg', '<svg width="200" height="150"/>'), {
     pivot: { x: 25, y: 18.75 },
     bitmapResolution: 4
   })
@@ -36,7 +37,7 @@ describe('physical collider geometry', () => {
       { '/body.png': file },
       { basePath: '', includeId: false }
     )
-    const sprite = new Sprite('Loaded', '', {
+    const sprite = new Sprite(new FS(), 'Loaded', '', {
       size: 2,
       collisionShapeType: CollisionShapeType.Circle,
       collisionShapeParams: [10]
@@ -92,22 +93,24 @@ describe('saving pivot and collider edits', () => {
     [CollisionShapeType.Circle, [10]],
     [CollisionShapeType.Capsule, [10, 40]]
   ])('switches an existing collider to %s through export/load', async (type, params) => {
-    const sprite = makeSprite(CollisionShapeType.Polygon, [-10, -5, 10, -5, 0, 15])
+    const fs = new FS()
+    const sprite = makeSprite(CollisionShapeType.Polygon, [-10, -5, 10, -5, 0, 15], fs)
     applyPivotCollisionEdit(sprite, {
       shapeType: type,
       pivot: { x: 30, y: 20 },
       bounds: { x: 20, y: 15, width: 20, height: 40 }
     })
-    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    const [loaded] = await Sprite.loadAll(fs.toFiles(), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(type)
     expect(loaded.collisionShapeParams).toEqual(params)
     expect(loaded.collisionPivot).toEqual({ x: 0, y: -15 })
   })
 
   it('switches back to Automatic while saving a pivot edit', async () => {
-    const sprite = makeSprite(CollisionShapeType.Circle, [10])
+    const fs = new FS()
+    const sprite = makeSprite(CollisionShapeType.Circle, [10], fs)
     applyPivotCollisionEdit(sprite, { shapeType: CollisionShapeType.Auto, pivot: { x: 30, y: 20 }, bounds: null })
-    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    const [loaded] = await Sprite.loadAll(fs.toFiles(), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(CollisionShapeType.Auto)
     expect(loaded.collisionShapeParams).toEqual([])
     expect(loaded.collisionPivot).toEqual({ x: 0, y: 0 })
@@ -115,7 +118,8 @@ describe('saving pivot and collider edits', () => {
   })
 
   it('preserves separate trigger configuration on physical collider edits', async () => {
-    const sprite = makeSprite(CollisionShapeType.Circle, [10])
+    const fs = new FS()
+    const sprite = makeSprite(CollisionShapeType.Circle, [10], fs)
     const trigger = {
       triggerShapeType: 'polygon',
       triggerShapeParams: [-30, -20, 30, -20, 0, 30],
@@ -129,7 +133,7 @@ describe('saving pivot and collider edits', () => {
       pivot: { x: 30, y: 20 },
       bounds: { x: 20, y: 15, width: 30, height: 30 }
     })
-    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    const [loaded] = await Sprite.loadAll(fs.toFiles(), { sounds: [] })
     expect(loaded.extraConfig).toMatchObject(trigger)
   })
 
@@ -141,10 +145,11 @@ describe('saving pivot and collider edits', () => {
     [CollisionShapeType.Auto, []],
     [CollisionShapeType.None, []]
   ])('preserves %s parameters when only the pivot moves, including export/load', async (type, params) => {
-    const sprite = makeSprite(type, params)
+    const fs = new FS()
+    const sprite = makeSprite(type, params, fs)
     const geometry = await getColliderGeometry(sprite)
     applyPivotCollisionEdit(sprite, { shapeType: type, pivot: { x: 30, y: 20.75 }, bounds: null })
-    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    const [loaded] = await Sprite.loadAll(fs.toFiles(), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(type)
     expect(loaded.collisionShapeParams).toEqual(params)
     expect(loaded.defaultCostume!.pivot).toEqual({ x: 30, y: 20.75 })
@@ -193,13 +198,14 @@ describe('collider bounds editing', () => {
   })
 
   it('saves capsule center, radius and total height through export/load', async () => {
-    const sprite = makeSprite(CollisionShapeType.Capsule, [4, 20])
+    const fs = new FS()
+    const sprite = makeSprite(CollisionShapeType.Capsule, [4, 20], fs)
     applyPivotCollisionEdit(sprite, {
       shapeType: sprite.collisionShapeType,
       pivot: { x: 30, y: 20 },
       bounds: { x: 20, y: 15, width: 16, height: 30 }
     })
-    const [loaded] = await Sprite.loadAll(sprite.export({ sounds: [] }), { sounds: [] })
+    const [loaded] = await Sprite.loadAll(fs.toFiles(), { sounds: [] })
     expect(loaded.collisionShapeType).toBe(CollisionShapeType.Capsule)
     expect(loaded.collisionShapeParams).toEqual([8, 30])
     expect(loaded.collisionPivot).toEqual({ x: -2, y: -10 })

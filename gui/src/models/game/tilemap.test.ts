@@ -205,7 +205,7 @@ describe('DumbTilemap', () => {
     expect(tilemap?.tilemapPath).toBe('tilemaps/river.json')
     expect(tilemap?.decorators[0].img).toBe(files['assets/tilemaps/tree.png'])
     expect(tilemap?.decorators[0].position).toEqual({ x: 12, y: 34 })
-    expect(tilemap?.export('assets')).toEqual(files)
+    expect(tilemap?.files).toEqual(files)
   })
 
   it.each(['tilemaps/river', 'worlds/river'])(
@@ -232,7 +232,7 @@ describe('DumbTilemap', () => {
       }
 
       const tilemap = await DumbTilemap.load(path, 'assets', files)
-      const exported = tilemap!.export('assets')
+      const exported = tilemap!.files
 
       expect(tilemap?.tilemapPath).toBe(path)
       expect(tilemap?.decorators[0].img).toBe(files[`assets/${path}/textures/tree.png`])
@@ -250,7 +250,7 @@ describe('DumbTilemap', () => {
     const tilemap = await DumbTilemap.load('tilemaps/river', 'assets', files)
 
     expect(tilemap?.decorators).toEqual([])
-    expect(tilemap?.export('assets')).toEqual(files)
+    expect(tilemap?.files).toEqual(files)
   })
 
   it.each([

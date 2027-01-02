@@ -1,6 +1,7 @@
 import { defineComponent, h, markRaw, onUnmounted } from 'vue'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import {
   setupPageTests,
   mountPages,
@@ -15,10 +16,8 @@ import * as copilotApis from '@/apis/copilot'
 import * as feedbackApis from '@/apis/feedback'
 import { Sprite } from '@/models/game/sprite'
 import CopilotInput from '@/components/copilot/CopilotInput.vue'
-import EditorStateProvider, {
-  useEditorState,
-  type IEditorState
-} from '@/components/editor/common/EditorStateProvider.vue'
+import EditorStateProvider, { useEditorState } from '@/components/editor/common/EditorStateProvider.vue'
+import type { IEditorState } from '@/components/editor/common/editor-state'
 import GameEditorStateProvider, { useGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import CodeEditorProvider from '@/components/editor/game/spx-code-editor/CodeEditorProvider.vue'
 import { getTextDocumentId } from '@/components/xgo-code-editor'
@@ -202,11 +201,12 @@ describe('Editor bindings', () => {
   it.each(['A', 'B'])('renders the card against the active document after leaving A then opening %s', async (name) => {
     const { wrapper, router, get, button } = await openCard()
     const first = get()
+    const disposeEditing = vi.spyOn(first.editing, 'dispose')
     await router.push('/explore')
-    await vi.waitFor(() => expect(first.isDisposed).toBe(true))
-    expect(first.editing.isDisposed).toBe(true)
+    await vi.waitFor(() => expect(first.getSignal().aborted).toBe(true))
+    expect(disposeEditing).toHaveBeenCalled()
     await router.push('/editor/alice/' + name + '/stage/code')
-    await vi.waitFor(() => expect(get().project.name).toBe(name))
+    await vi.waitFor(() => expect(get().cloudRecord?.data.name).toBe(name))
     const second = get()
     expect(second).not.toBe(first)
     expect(second.project.stage.code).toBe(name === 'A' ? original : edited)
@@ -232,7 +232,7 @@ describe('Editor bindings', () => {
     const editor = wrapper.getComponent(CodeEditorProvider).vm.initQuery.data.value!
     const doc = editor.getTextDocument(getTextDocumentId('main.spx'))!
     const state = get()
-    const unlock = await state.project.mutex.lock()
+    const unlock = await state.editing.mutex.lock()
     try {
       await button()!.trigger('click')
       doc.setValue(edited)
@@ -240,14 +240,14 @@ describe('Editor bindings', () => {
     } finally {
       unlock()
     }
-    await state.project.mutex.runExclusive(() => {})
+    await state.editing.mutex.runExclusive(() => {})
     expect(state.history.getUndoAction()).toBeNull()
     expect(state.project.stage.code).toBe(edited)
   })
   it('disables an existing card in read-only mode', async () => {
     const { wrapper, get, button } = await openCard()
     const state = get()
-    const sprite = new Sprite('Bird')
+    const sprite = new Sprite(new FS(), 'Bird')
     state.project.addSprite(sprite)
     state.selectSprite(sprite.id)
     state.selectEditMode(EditMode.Simple)
@@ -270,7 +270,7 @@ describe('switching while work is in flight', () => {
     vi.mocked(saveProjectSnapshot).mockResolvedValue('kodo://test/files/project-snapshot.json')
     const { wrapper, router } = await mountPages('/editor/alice/A/stage/code')
     const get = () => wrapper.getComponent(GameEditorStateProvider).props('state')
-    await vi.waitFor(() => expect(get().project.name).toBe('A'), { timeout: 4000 })
+    await vi.waitFor(() => expect(get().cloudRecord?.data.name).toBe('A'), { timeout: 4000 })
     await fillFeedbackForm(wrapper)
     const first = get()
     await router.push(path)

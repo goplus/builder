@@ -12,6 +12,7 @@ const acceptedExts = {
 </script>
 
 <script setup lang="ts">
+import { FS } from '@/models/common/fs'
 /**
  * The page of one resource type of the lesson (its videos or its pictures), as a grid of cards. Each file the author
  * adds becomes a resource named after the file.
@@ -19,8 +20,9 @@ const acceptedExts = {
 import { computed, onUnmounted } from 'vue'
 import { useMessageHandle } from '@/utils/exception'
 import { useI18n } from '@/utils/i18n'
+import { readVideoDimensions } from '@/utils/video'
 import { stripExt } from '@/utils/path'
-import { selectFilesWithUploadLimit } from '@/models/common/cloud'
+import { selectFilesWithUploadLimit } from '@/models/common/cloud/file'
 import { fromNativeFile } from '@/models/common/file'
 import { validateImageName, validateVideoName } from '@/models/playground-lesson/asset-name'
 import { Image } from '@/models/playground-lesson/image'
@@ -69,9 +71,11 @@ const handleAdd = useMessageHandle(
     const added = await Promise.all(
       files.map(async (nativeFile) => {
         const file = fromNativeFile(nativeFile)
-        if (props.view !== 'videos') return new Image(stripExt(file.name), file)
-        const video = new Video(stripExt(file.name), file)
-        await video.ensureDimensions()
+        if (props.view !== 'videos') return new Image(new FS(), stripExt(file.name), file)
+        const video = new Video(new FS(), stripExt(file.name), file)
+        // Still detached. The history action below adds the prepared video under the session lock.
+        const size = await readVideoDimensions(file).catch(() => null)
+        if (size) video.setDimensions(size.width, size.height)
         return video
       })
     )

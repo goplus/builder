@@ -1,5 +1,6 @@
 import { effectScope, ref, shallowRef, toValue, type WatchSource } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
@@ -39,9 +40,9 @@ function makeFiles(): Files {
 }
 
 async function loadProject() {
-  const project = new PlaygroundLessonProject()
-  await project.loadFiles(makeFiles())
-  project.setMetadata({ id: '2337', displayName: 'Move Lita to Mushroom' })
+  const project = new PlaygroundLessonProject(new FS())
+  await project.load({ metadata: project.export().metadata, files: makeFiles() })
+  project.setDisplayName('Move Lita to Mushroom')
   return project
 }
 
@@ -64,7 +65,14 @@ function runInScope(
   isPreviewing: WatchSource<boolean> = () => false
 ) {
   const scope = effectScope()
-  scope.run(() => useLessonEditorCopilot(shallowRef(project), open, () => !toValue(isPreviewing)))
+  scope.run(() =>
+    useLessonEditorCopilot(
+      () => '2337',
+      shallowRef(project),
+      open,
+      () => !toValue(isPreviewing)
+    )
+  )
   return scope
 }
 

@@ -4,7 +4,7 @@ import { defineComponent, h } from 'vue'
 import { routeLocationKey } from 'vue-router'
 import { createI18n } from '@/utils/i18n'
 import { fromText } from '@/models/common/file'
-import { RuntimeOutputKind } from '@/components/editor/game/runtime'
+import { RuntimeOutputKind } from '@/components/editor/game/editor-state/runtime'
 import { DiagnosticSeverity } from '@/components/xgo-code-editor'
 import { provideFeedback, useRegisterFeedbackContextCollector, useSendFeedback } from './index'
 import {

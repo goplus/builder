@@ -1,36 +1,42 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText, toText } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { CodeChangeKind, CompletionProvider, DocumentBase, getTextDocumentId } from '@/components/xgo-code-editor'
 import { XGoLSPClient } from '@/components/xgo-code-editor/lsp/xgo-lsp-client'
 import type { MainMessage, WorkerMessage } from '@/components/xgo-code-editor/lsp/worker'
+import Mutex from '@/utils/mutex'
 import { History } from '@/components/editor/common/history'
 import { TutorialCodeEditorProject } from './code-editor'
 
 async function setup() {
-  const project = new PlaygroundLessonProject()
-  await project.loadFiles({
-    'index.json': fromConfig('index.json', {
-      project: { type: 'spx', root: 'project' },
-      inEditorPath: '',
-      copilotContext: ''
-    }),
-    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+  const project = new PlaygroundLessonProject(new FS())
+  await project.load({
+    metadata: project.export().metadata,
+    files: {
+      'index.json': fromConfig('index.json', {
+        project: { type: 'spx', root: 'project' },
+        inEditorPath: '',
+        copilotContext: ''
+      }),
+      [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+    }
   })
-  const history = new History(project)
+  const mutex = new Mutex()
+  const history = new History(project, mutex)
   const adapter = new TutorialCodeEditorProject(project, history)
-  return { project, history, adapter }
+  return { project, history, mutex, adapter }
 }
 
 describe('Tutorial code editor', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('exports current unsaved code and participates in lesson undo and redo', async () => {
-    const { project, history, adapter } = await setup()
+    const { project, history, mutex, adapter } = await setup()
     expect(adapter.exportFiles()).toBe(adapter.exportFiles())
     const owner = adapter.getCodeOwner(mainLessonFilePath)!
     owner.setCode('onStart => { showMessage "hello" }', CodeChangeKind.User)
-    await project.mutex.runExclusive(() => {})
+    await mutex.runExclusive(() => {})
     expect(await toText(adapter.exportFiles()[mainLessonFilePath]!)).toContain('hello')
     await history.undo()
     expect(owner.getCode()).toBe('onStart => {}')

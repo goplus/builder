@@ -1,10 +1,16 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { shallowReactive } from 'vue'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ProgressReporter, type Progress } from '@/utils/progress'
+import { FS } from '@/models/common/fs'
+import type { IRunnableProject } from '@/components/project/game/runner/ProjectRunner.vue'
 import { Cancelled } from '@/utils/exception'
 import { GameProject } from '@/models/game/project'
+import * as aigc from '@/apis/aigc'
 import type { SpxLog } from '@/components/project/game/runner/spx-log'
-import { Runtime, type RunningState } from '../runtime'
+import { CloudEditing } from '../../common/editing'
+import { AIDescriptionUpdater } from '../editor-state/ai-description-updater'
+import { Runtime, type RunningState } from '../editor-state/runtime'
 import EditorPreview from './EditorPreview.vue'
 
 const { useGameEditorState } = vi.hoisted(() => ({ useGameEditorState: vi.fn() }))
@@ -33,22 +39,47 @@ vi.mock('./stage-viewer/StageViewer.vue', () => ({ default: { template: '<div />
 const disposers: Array<() => void> = []
 afterEach(() => disposers.splice(0).forEach((dispose) => dispose()))
 
-type RunnerStub = { $emit(event: string, ...args: unknown[]): void }
+type RunnerStub = { project: IRunnableProject; $emit(event: string, ...args: unknown[]): void }
 
 function spxLog(msg: string): SpxLog {
   return { level: 'INFO', time: '2026-11-12T00:00:00Z', msg, function: 'main', file: 'main.spx', line: 1 }
 }
 
 function mountPreview() {
-  const project = new GameProject()
-  const runtime = new Runtime(project)
-  const state = shallowReactive({ project, runtime, rulerEnabled: false })
+  const project = new GameProject(new FS())
+  const runtime = new Runtime()
+  const editing = new CloudEditing(project, () => true, {
+    confirmDiscardOtherBackup: vi.fn(),
+    confirmDiscardStaleBackup: vi.fn(),
+    openProject: vi.fn()
+  })
+  editing.disposeOnSignal(project.getSignal())
+  editing.init()
+  const state = shallowReactive({
+    project,
+    runtime,
+    rulerEnabled: false,
+    editing
+  })
   useGameEditorState.mockReturnValue(state)
   const run = vi.fn(async function (this: RunnerStub) {
     this.$emit('start')
     return 'files-hash'
   })
-  const stop = vi.fn(async () => {})
+  const report = vi.fn<(progress: Progress) => void>()
+  let controller: AbortController
+  let preparation: Promise<unknown>
+  async function start(this: RunnerStub) {
+    controller = new AbortController()
+    const reporter = new ProgressReporter(report)
+    preparation = Promise.resolve(this.project.exportGame({ reporter, signal: controller.signal }))
+    await preparation
+    return run.call(this)
+  }
+  const stop = vi.fn(async () => {
+    controller?.abort(new Cancelled('stop'))
+    await preparation?.catch(() => {})
+  })
   const enterFullscreen = vi.fn()
   const wrapper = shallowMount(EditorPreview, {
     global: {
@@ -59,15 +90,18 @@ function mountPreview() {
         UITooltip: { template: '<slot name="trigger" />' },
         ProjectRunnerSurface: {
           name: 'ProjectRunnerSurface',
-          props: ['onRun', 'onRerun', 'onStop'],
+          unmounted() {
+            controller?.abort(new Cancelled('unmounted'))
+          },
+          props: ['project', 'onRun', 'onRerun', 'onStop'],
           template: '<div />',
           methods: {
-            run,
+            run: start,
             stop,
             enterFullscreen,
-            async rerun() {
+            async rerun(this: RunnerStub) {
               await stop()
-              return run.call(this)
+              return start.call(this)
             }
           }
         }
@@ -76,7 +110,8 @@ function mountPreview() {
   })
   disposers.push(
     () => wrapper.unmount(),
-    () => runtime.dispose()
+    () => runtime.dispose(),
+    () => project.dispose()
   )
   const surface = wrapper.getComponent({ name: 'ProjectRunnerSurface' })
   async function toggleFullscreen() {
@@ -85,10 +120,106 @@ function mountPreview() {
     surface.vm.$emit('update:fullscreen', false)
     await flushPromises()
   }
-  return { wrapper, state, runtime, surface, run, stop, toggleFullscreen, enterFullscreen }
+  return { wrapper, state, runtime, surface, run, stop, report, toggleFullscreen, enterFullscreen }
 }
 
 describe('Editor Preview execution lifecycle', () => {
+  it('does not start the runner when project preparation fails', async () => {
+    const { surface, state, run, report } = mountPreview()
+    const error = new Error('Session unavailable')
+    vi.spyOn(state.editing, 'flushEdits').mockRejectedValueOnce(error)
+    await expect(surface.props('onRun')()).rejects.toBe(error)
+    expect(report.mock.lastCall?.[0].percentage).toBe(1)
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('still exports the game when an automatic update fails', async () => {
+    const { surface, state, run } = mountPreview()
+    state.editing.registerUpdater({
+      update() {},
+      async flush() {
+        throw new Error('Screenshot unavailable')
+      }
+    })
+    await surface.props('onRun')()
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it('retains logs across edits after stopping and clears them before the next run', async () => {
+    const { surface, state, runtime } = mountPreview()
+    await surface.props('onRun')()
+    surface.vm.$emit('log', spxLog('first run'))
+    await vi.waitFor(() => expect(runtime.outputSnapshot).toHaveLength(1))
+    await surface.props('onStop')()
+    state.project.stage.setCode('println 1')
+    await flushPromises()
+    expect(runtime.outputSnapshot).toHaveLength(1)
+    await surface.props('onRun')()
+    expect(runtime.outputSnapshot).toHaveLength(0)
+  })
+
+  it('prepares a Playground game on demand and reuses its description on rerun', async () => {
+    const { surface, state, run } = mountPreview()
+    const { project } = state
+    project.stage.setCode('var player ai.Player')
+    const { editing } = state
+    const updater = new AIDescriptionUpdater(project, editing.mutex, () => true)
+    editing.registerUpdater(updater)
+    const generate = vi.spyOn(aigc, 'generateProjectDescription').mockResolvedValue('Playground')
+    disposers.push(() => generate.mockRestore())
+    run.mockImplementation(async () => {
+      expect(project.aiDescription).toBe('Playground')
+      return 'files-hash'
+    })
+    await surface.props('onRun')()
+    await surface.props('onRerun')()
+    expect(run).toHaveBeenCalledTimes(2)
+    expect(generate).toHaveBeenCalledOnce()
+    expect(editing.history.getUndoAction()).toBeNull()
+  })
+
+  it.each(['onRun', 'onRerun'])('waits for the editor to flush edits before %s', async (action) => {
+    const { surface, state, run, report } = mountPreview()
+    state.project.stage.setCode('var player ai.Player')
+    let finish!: () => void
+    vi.spyOn(state.editing, 'flushEdits').mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve))
+    )
+    const running = surface.props(action)()
+    await flushPromises()
+    expect(run).not.toHaveBeenCalled()
+    await vi.waitFor(() => expect(report.mock.lastCall?.[0].percentage).toBeGreaterThan(0))
+    finish()
+    await running
+    expect(report.mock.lastCall?.[0].percentage).toBe(1)
+    expect(run).toHaveBeenCalledOnce()
+  })
+
+  it.each(['stop', 'unmount', 'rerun'])(
+    'does not start a stale run after %s during project preparation',
+    async (action) => {
+      const { surface, state, run, runtime, wrapper } = mountPreview()
+      let finish!: () => void
+      vi.spyOn(state.editing, 'flushEdits').mockImplementationOnce(
+        () => new Promise<void>((resolve) => (finish = resolve))
+      )
+      const running = surface.props('onRun')()
+      await flushPromises()
+      const cancelled = expect(running).rejects.toThrow(Cancelled)
+      if (action === 'stop') await surface.props('onStop')()
+      if (action === 'unmount') wrapper.unmount()
+      if (action === 'rerun') await surface.props('onRerun')()
+      await cancelled
+      const after = runtime.running
+      finish()
+      await flushPromises()
+      expect(run).toHaveBeenCalledTimes(action === 'rerun' ? 1 : 0)
+      expect(runtime.running).toBe(after)
+      if (action === 'stop') expect(after.mode).toBe('none')
+      if (action === 'rerun') expect(after).toEqual({ mode: 'debug', initializing: false })
+    }
+  )
+
   it('enters and leaves fullscreen before running without starting a debug session', async () => {
     const { wrapper, surface, enterFullscreen, runtime, run } = mountPreview()
     const host = wrapper.get<HTMLElement>('.runner-host').element

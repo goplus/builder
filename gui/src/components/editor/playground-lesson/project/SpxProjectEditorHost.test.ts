@@ -7,6 +7,7 @@ import { createReadinessScope, useProvideReadiness } from '@/utils/readiness'
 import { createI18n } from '@/utils/i18n'
 import { makeChildScopedRouter, type IScopedRouter, type PathSegments } from '@/utils/route'
 import type { GameProject } from '@/models/game/project'
+import type { IEditing } from '@/components/editor/common/editing'
 import type { History } from '@/components/editor/common/history'
 import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import SpxProjectEditorHost from './SpxProjectEditorHost.vue'
@@ -19,10 +20,12 @@ const { FakeEditorState, initializeEditor } = vi.hoisted(() => ({
       this.router = router
     }
     dispose = vi.fn()
-    editing = { startEditing: vi.fn() }
+    get history() {
+      return this.editing.history
+    }
     constructor(
       readonly project: GameProject,
-      readonly history: History
+      readonly editing: IEditing
     ) {}
   }
 }))
@@ -30,8 +33,8 @@ vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOri
   ...(await importOriginal<typeof import('@/components/editor/game/GameEditorStateProvider.vue')>()),
   useCreateGameEditorState: vi.fn(
     () =>
-      (project: GameProject, { history }: { history: History }) =>
-        new FakeEditorState(project, history)
+      (project: GameProject, { editing }: { editing: IEditing }) =>
+        new FakeEditorState(project, editing)
   )
 }))
 vi.mock('@/components/editor/game/GameEditor.vue', () => ({
@@ -64,7 +67,7 @@ async function mountHost(path: PathSegments) {
         project,
         router,
         active: active.value,
-        history
+        editing: markRaw({ history }) as IEditing
       })
   })
   const wrapper = mount(Host, {

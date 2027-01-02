@@ -5,8 +5,10 @@
 
 import { reactive } from 'vue'
 import { normalizeDegree } from '@/utils/utils'
-import { join } from '@/utils/path'
+import { join, encodeFilename, extname } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
+import { FS, FSScope, type IFS, fixedFile, type FileEntry } from '../common/fs'
+import { ConfigFile, TextSource, readConfig, writeConfig, addFiles, editorId, rememberId } from '../common/source'
 import { fromText, type Files, fromConfig, toText, toConfig, listDirs } from '../common/file'
 import {
   ensureValidAnimationName,
@@ -17,6 +19,7 @@ import {
 import type { AssetMetadata } from './common/asset'
 import { type RawCostumeConfig, Costume, type Pivot as CostumePivot } from './costume'
 import { Animation, type RawAnimationConfig } from './animation'
+import { GenerationFiles } from './gen/files'
 import { CostumeGen, type RawCostumeGenConfig } from './gen/costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './gen/animation-gen'
 import type { GameProject } from './project'
@@ -95,7 +98,6 @@ export type SpriteInits = {
   y?: number
   size?: number
   rotationStyle?: RotationStyle
-  costumeIndex?: number
   visible?: boolean
   physicsMode?: PhysicsMode
   isDraggable?: boolean
@@ -112,8 +114,11 @@ export type SpriteInits = {
 export type RawSpriteConfig = Omit<SpriteInits, 'id' | 'animationBindings' | 'assetMetadata' | 'extraConfig'> & {
   builder_id?: string
   builder_assetMetadata?: AssetMetadata
+  costumeIndex?: number
   /** Same as costumeIndex, for compatibility only */
   currentCostumeIndex?: number
+  /** Animation names in editor order, independent of JSON property order. */
+  builder_animationOrder?: string[]
   costumes?: RawCostumeConfig[]
   fAnimations?: Record<string, RawAnimationConfig | undefined>
   defaultAnimation?: string
@@ -140,6 +145,10 @@ function getSpriteCodeFilePath(name: string) {
   return `${name}.spx`
 }
 
+function scriptPath(name: string) {
+  return '../'.repeat(getSpriteAssetPath(name).split('/').filter(Boolean).length) + getSpriteCodeFilePath(name)
+}
+
 export const spriteConfigFileName = 'index.json'
 
 const spriteContentGensDirName = 'gens'
@@ -158,7 +167,7 @@ type RawSpriteContentGensConfig = {
   animationConfigs?: RawAnimationGenConfig[]
 }
 
-export type SpriteExportLoadOptions = {
+type SpriteLoadOptions = {
   sounds: Sound[]
   includeId?: boolean
   includeCode?: boolean
@@ -177,6 +186,8 @@ export class Sprite extends Disposable {
   setName(name: string) {
     const err = validateSpriteName(name, this.project)
     if (err != null) throw new Error(`invalid name ${name}: ${err.en}`)
+    if (name === this.name) return
+    this.scope.rename(name, new Map([[this.codeEntry, scriptPath(name)]]))
     this.name = name
   }
 
@@ -188,89 +199,73 @@ export class Sprite extends Disposable {
     return getSpriteCodeFilePath(this.name)
   }
 
-  costumes: Costume[]
-  private costumeIndex: number
+  private frames: Costume[] = []
+  private selected: Costume | null = null
+
+  /** Frames owned by the sprite, including those referenced by multiple animations. */
+  getAllCostumes(): readonly Costume[] {
+    return this.frames
+  }
+
+  /** Standalone costumes shown in the costume editor. */
+  get costumes() {
+    const used = new Set(this.animations.flatMap((a) => a.costumes))
+    return this.frames.filter((c) => !used.has(c))
+  }
+
   get defaultCostume(): Costume | null {
-    return this.costumes[this.costumeIndex] ?? null
+    return this.selected ?? this.frames[0] ?? null
   }
   setDefaultCostume(id: string) {
-    const idx = this.costumes.findIndex((s) => s.id === id)
-    if (idx === -1) throw new Error(`costume ${id} not found`)
-    this.costumeIndex = idx
+    const costume = this.frames.find((c) => c.id === id)
+    if (!costume) throw new Error('Unknown costume ' + id)
+    this.selected = costume
   }
+
   removeCostume(id: string) {
-    const idx = this.costumes.findIndex((s) => s.id === id)
-    if (idx === -1) throw new Error(`costume ${id} not found`)
-    const [constume] = this.costumes.splice(idx, 1)
-    constume.setParent(null)
-
-    // Maintain current costume's index if possible
-    if (this.costumeIndex === idx) {
-      this.costumeIndex = 0
-      // Note that if there is only one costume in the array
-      // and it is removed, the index will also be set to 0
-    } else if (this.costumeIndex > idx) {
-      this.costumeIndex = this.costumeIndex - 1
-    }
+    const index = this.frames.findIndex((c) => c.id === id)
+    if (index < 0) throw new Error('Unknown costume ' + id)
+    const costume = this.frames[index]
+    if (this.animations.some((a) => a.costumes.includes(costume))) throw new Error('Costume is used by an animation')
+    costume.scope.detach()
+    this.frames.splice(index, 1)
+    costume.setParent(null)
+    if (this.selected === costume) this.selected = this.frames[0] ?? null
   }
-  private prepareAddCostume(costume: Costume, preserve: boolean) {
-    if (!preserve) {
-      const newCostumeName = ensureValidCostumeName(costume.name, this)
-      costume.setName(newCostumeName)
-    }
+
+  private insertCostume(index: number, costume: Costume, preserve: boolean) {
+    if (this.frames.includes(costume)) throw new Error('Duplicate costume')
+    if (!preserve) costume.setName(ensureValidCostumeName(costume.name, this))
+    costume.scope.moveTo(this.scope)
     costume.setParent(this)
-  }
-  /** Add given costume to sprite. */
-  addCostume(
-    costume: Costume,
-    /**
-     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
-     * Used when loading or cloning existing data.
-     */
-    preserve = false
-  ) {
-    this.prepareAddCostume(costume, preserve)
-    this.costumes.push(costume)
-  }
-  /** Add given costume after the specified reference costume. */
-  addCostumeAfter(
-    /** Costume to be added */
-    costume: Costume,
-    /** ID of the reference costume */
-    referenceId: string,
-    /**
-     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
-     * Used when loading or cloning existing data.
-     */
-    preserve = false
-  ) {
-    const index = this.costumes.findIndex((s) => s.id === referenceId) // ensure referenceId exists
-    if (index === -1) throw new Error(`costume ${referenceId} not found`)
-    this.prepareAddCostume(costume, preserve)
-    this.costumes.splice(index + 1, 0, costume)
-    if (index < this.costumeIndex) this.costumeIndex += 1
-  }
-  /** Move a costume within the costumes array, without changing the default costume */
-  moveCostume(from: number, to: number) {
-    if (from < 0 || from >= this.costumes.length) throw new Error(`invalid from index: ${from}`)
-    if (to < 0 || to >= this.costumes.length) throw new Error(`invalid to index: ${to}`)
-    if (from === to) return
-    const costume = this.costumes[from]
-    const defaultCostumeId = this.defaultCostume?.id ?? null
-    this.costumes.splice(from, 1)
-    this.costumes.splice(to, 0, costume)
-    if (defaultCostumeId != null) this.setDefaultCostume(defaultCostumeId)
-  }
-  /** Get all costumes, including those in animations */
-  getAllCostumes() {
-    const costumes = [...this.costumes]
-    for (const animation of this.animations) {
-      costumes.push(...animation.costumes)
-    }
-    return costumes
+    this.frames.splice(index, 0, costume)
+    this.selected ??= costume
   }
 
-  /** Ongoing costume generations in this sprite. */
+  addCostume(costume: Costume, preserve = false) {
+    this.insertCostume(this.frames.length, costume, preserve)
+  }
+
+  addCostumeAfter(costume: Costume, referenceId: string, preserve = false) {
+    const index = this.frames.findIndex((c) => c.id === referenceId)
+    if (index < 0) throw new Error('Unknown costume ' + referenceId)
+    if (
+      this.animations.some(
+        (a) => a.costumes.includes(this.frames[index]) && a.costumes.includes(this.frames[index + 1])
+      )
+    )
+      throw new Error('Cannot split an animation')
+    this.insertCostume(index + 1, costume, preserve)
+  }
+
+  moveCostume(from: number, to: number) {
+    const visible = this.costumes
+    if (!visible[from] || !visible[to]) throw new Error('Invalid costume move')
+    const positions = visible.map((c) => this.frames.indexOf(c))
+    visible.splice(to, 0, ...visible.splice(from, 1))
+    positions.forEach((index, i) => (this.frames[index] = visible[i]))
+  }
+
   costumeGens: CostumeGen[]
   hasCostumeName(name: string) {
     return this.costumes.some((c) => c.name === name) || this.costumeGens.some((g) => g.name === name)
@@ -302,20 +297,46 @@ export class Sprite extends Disposable {
   }
 
   animations: Animation[]
-  removeAnimation(id: string) {
+  removeAnimation(id: string, preserveCostumes = false) {
     const idx = this.animations.findIndex((s) => s.id === id)
     if (idx === -1) throw new Error(`animation ${id} not found`)
+    const frames = this.animations[idx].costumes
     const [animation] = this.animations.splice(idx, 1)
+    animation.setSprite(null)
+    for (const c of frames) {
+      if (this.animations.some((other) => other.costumes.includes(c))) continue
+      if (preserveCostumes) {
+        c.framePrefix = ''
+        const other = {
+          hasCostumeName: (name: string) =>
+            this.costumes.some((item) => item !== c && item.name === name) ||
+            this.costumeGens.some((gen) => gen.name === name)
+        }
+        c.setName(ensureValidCostumeName(c.name, other), true)
+      } else this.removeCostume(c.id)
+    }
     Object.entries(this.animationBindings).forEach(([state, id]) => {
       if (id === animation.id) this.animationBindings[state as State] = undefined
     })
-    animation.setSprite(null)
     animation.dispose()
   }
   private prepareAddAnimation(animation: Animation, preserve: boolean) {
     if (!preserve) {
       const newAnimationName = ensureValidAnimationName(animation.name, this)
       animation.setName(newAnimationName)
+    }
+    const frames = [...animation.costumes]
+    if (frames.some((c) => this.frames.includes(c))) {
+      const first = this.frames.indexOf(frames[0])
+      const step = this.frames.indexOf(frames[frames.length - 1]) < first ? -1 : 1
+      if (first < 0 || frames.some((c, i) => c !== this.frames[first + i * step]))
+        throw new Error('Animation frames must form a continuous range')
+    } else {
+      for (const c of frames) {
+        c.framePrefix = animation.costumeNamePrefix
+        c.image.moveTo(encodeFilename('costume-' + c.framePrefix + c.name + extname(c.img.name)), true)
+        this.addCostume(c, true)
+      }
     }
     animation.setSprite(this)
   }
@@ -494,14 +515,11 @@ export class Sprite extends Disposable {
    * TODO: We should allow users to configure pivot for each costume separately in the future.
    */
   applyCostumesPivotChange(dCostumePivot: CostumePivot) {
-    for (const c of this.costumes) {
+    for (const c of this.frames) {
       c.setPivot({
         x: c.pivot.x + dCostumePivot.x,
         y: c.pivot.y + dCostumePivot.y
       })
-    }
-    for (const a of this.animations) {
-      a.applyCostumesPivotChange(dCostumePivot)
     }
   }
 
@@ -515,11 +533,19 @@ export class Sprite extends Disposable {
     this.extraConfig = extraConfig
   }
 
-  constructor(name: string, code: string = '', inits?: SpriteInits) {
+  readonly scope: FSScope
+  private readonly codeEntry: FileEntry
+
+  mount(fs: IFS) {
+    this.scope.moveTo(fs.cd(getSpriteAssetPath(this.name)))
+  }
+
+  constructor(fs: IFS, name: string, code: string = '', inits?: SpriteInits, loading = false, asset = false) {
     super()
     this.name = name
     this.code = code
-    this.costumes = []
+    this.scope = new FSScope(fs.cd(getSpriteAssetPath(name)))
+    this.addDisposer(() => this.scope.dispose())
     this.costumeGens = []
     this.animations = []
     this.animationGens = []
@@ -541,7 +567,6 @@ export class Sprite extends Disposable {
     this.size = inits?.size ?? 0
     this.rotationStyle = inits?.rotationStyle ?? RotationStyle.Normal
     this.physicsMode = inits?.physicsMode ?? PhysicsMode.NoPhysics
-    this.costumeIndex = inits?.costumeIndex ?? 0
     this.visible = inits?.visible ?? false
     this.isDraggable = inits?.isDraggable ?? false
     this.collisionPivot = inits?.collisionPivot ?? { x: 0, y: 0 }
@@ -550,7 +575,26 @@ export class Sprite extends Disposable {
     this.id = inits?.id ?? nanoid()
     this.assetMetadata = inits?.assetMetadata ?? null
     this.extraConfig = inits?.extraConfig ?? {}
-    return reactive(this) as this
+    const sprite = reactive(this) as this
+    try {
+      this.codeEntry = fixedFile(
+        this.scope,
+        scriptPath(name),
+        () =>
+          asset
+            ? undefined
+            : sprite.script
+              ? sprite.script.export(sprite.codeFilePath, sprite.code)
+              : fromText(sprite.codeFilePath, sprite.code),
+        loading
+      )
+      fixedFile(this.scope, spriteConfigFileName, () => sprite.configFile(asset), loading)
+      if (!loading && !asset) sprite.trackGens(false)
+    } catch (error) {
+      this.scope.dispose()
+      throw error
+    }
+    return sprite
   }
 
   /**
@@ -576,7 +620,7 @@ export class Sprite extends Disposable {
 
   /** Create sprite within builder (by user actions) */
   static create(nameBase: string, code?: string, inits?: SpriteInits) {
-    return new Sprite(getSpriteName(null, nameBase), code, {
+    return new Sprite(new FS(), getSpriteName(null, nameBase), code, {
       heading: 90,
       x: 0,
       y: 0,
@@ -586,14 +630,19 @@ export class Sprite extends Disposable {
     })
   }
 
+  private source: ConfigFile<RawSpriteConfig> | null = null
+  private script: TextSource | null = null
+
   static async load(
     name: string,
     files: Files,
-    { sounds, includeId = true, includeCode = true, includeAssetMetadata = true }: SpriteExportLoadOptions
+    { sounds, includeId = true, includeCode = true, includeAssetMetadata = true }: SpriteLoadOptions,
+    fs: IFS = FS.fromFiles(files)
   ) {
     const pathPrefix = getSpriteAssetPath(name)
     const configFile = files[join(pathPrefix, spriteConfigFileName)]
     if (configFile == null) return null
+    const source = await readConfig<RawSpriteConfig>(configFile)
     const {
       builder_id: id,
       builder_assetMetadata: metadata,
@@ -602,6 +651,7 @@ export class Sprite extends Disposable {
       costumeSet,
       costumeMPSet,
       fAnimations: animationConfigs,
+      builder_animationOrder: animationOrder,
       mAnimations,
       tAnimations,
       defaultAnimation,
@@ -620,7 +670,7 @@ export class Sprite extends Disposable {
       collisionShapeType,
       collisionShapeParams,
       ...extraConfig
-    } = (await toConfig(configFile)) as RawSpriteConfig
+    } = source.config
     let code = ''
     if (includeCode) {
       const codeFile = files[getSpriteCodeFilePath(name)]
@@ -630,7 +680,13 @@ export class Sprite extends Disposable {
     const costumes: Costume[] = []
     if (costumeConfigs != null) {
       for (const config of costumeConfigs) {
-        const costume = Costume.load(config, files, { basePath: pathPrefix, includeId })
+        const costume = Costume.load(
+          config,
+          files,
+          { basePath: pathPrefix, includeId },
+          editorId(configFile, 'costume:' + config.name),
+          fs
+        )
         if (legacyPivot != null) {
           // Apply legacy sprite-level pivot offset to each costume for backward compatibility
           costume.setPivot({
@@ -646,13 +702,17 @@ export class Sprite extends Disposable {
       else console.warn(`no costume found for sprite: ${name}`)
     }
 
-    const animationCostumeSet = new Set<string>()
     const animations: Animation[] = []
     if (animationConfigs != null) {
       for (const [name, config] of Object.entries(animationConfigs)) {
-        const [animation, animationCostumes] = Animation.load(name, config!, costumes, { sounds, includeId })
+        const animation = Animation.load(
+          name,
+          config!,
+          costumes,
+          { sounds, includeId },
+          editorId(configFile, 'animation:' + name)
+        )
         animations.push(animation)
-        for (const c of animationCostumes) animationCostumeSet.add(c)
       }
     }
     if (mAnimations != null) console.warn(`unsupported field: mAnimations for sprite ${name}`)
@@ -661,39 +721,53 @@ export class Sprite extends Disposable {
     const animationNameToId = (name?: string) =>
       name != null ? animations.find((a) => a.name === name)?.id : undefined
 
-    const sprite = new Sprite(name, code, {
-      x,
-      y,
-      size,
-      visible,
-      heading,
-      rotationStyle,
-      physicsMode,
-      isDraggable,
-      collisionPivot,
-      collisionShapeType,
-      collisionShapeParams,
-      id: includeId ? id : undefined,
-      costumeIndex: costumeIndex ?? currentCostumeIndex,
-      animationBindings: {
-        [State.Default]: animationNameToId(defaultAnimation),
-        [State.Die]: animationNameToId(animBindings?.[State.Die]),
-        [State.Step]: animationNameToId(animBindings?.[State.Step]),
-        [State.Turn]: animationNameToId(animBindings?.[State.Turn]),
-        [State.Glide]: animationNameToId(animBindings?.[State.Glide])
+    const sprite = new Sprite(
+      fs,
+      name,
+      code,
+      {
+        x,
+        y,
+        size,
+        visible,
+        heading,
+        rotationStyle,
+        physicsMode,
+        isDraggable,
+        collisionPivot,
+        collisionShapeType,
+        collisionShapeParams,
+        id: includeId ? id ?? editorId(configFile) : undefined,
+        animationBindings: {
+          [State.Default]: animationNameToId(defaultAnimation),
+          [State.Die]: animationNameToId(animBindings?.[State.Die]),
+          [State.Step]: animationNameToId(animBindings?.[State.Step]),
+          [State.Turn]: animationNameToId(animBindings?.[State.Turn]),
+          [State.Glide]: animationNameToId(animBindings?.[State.Glide])
+        },
+        assetMetadata: includeAssetMetadata ? metadata : undefined,
+        extraConfig
       },
-      assetMetadata: includeAssetMetadata ? metadata : undefined,
-      extraConfig
-    })
-    for (const costume of costumes) {
-      // If this costume is included by any animation, exclude it from sprite's costume list
-      if (animationCostumeSet.has(costume.name)) continue
-      sprite.addCostume(costume, true)
-    }
+      true
+    )
+    for (const costume of costumes) sprite.addCostume(costume, true)
+    const selected = costumes[costumeIndex ?? currentCostumeIndex ?? 0]
+    if (selected) sprite.setDefaultCostume(selected.id)
+    if (animationOrder) animations.sort((a, b) => animationOrder.indexOf(a.name) - animationOrder.indexOf(b.name))
     for (const animation of animations) {
+      for (const c of animation.costumes)
+        if (!c.framePrefix && c.name.startsWith(animation.costumeNamePrefix)) {
+          c.framePrefix = animation.costumeNamePrefix
+          c.setName(c.name.slice(c.framePrefix.length), true)
+        }
       sprite.addAnimation(animation, true)
     }
+    if (includeId && includeAssetMetadata) {
+      sprite.source = source.bind(sprite.buildConfig(sounds))
+      if (includeCode) sprite.script = new TextSource(files[getSpriteCodeFilePath(name)], code)
+    }
     await sprite.loadGens(files)
+    sprite.trackGens(true)
     return sprite
   }
 
@@ -714,12 +788,12 @@ export class Sprite extends Disposable {
     }
   }
 
-  static async loadAll(files: Files, options: SpriteExportLoadOptions) {
+  static async loadAll(files: Files, options: SpriteLoadOptions, fs: IFS = FS.fromFiles(files)) {
     const spriteNames = listDirs(files, spriteAssetPath)
     const sprites = (
       await Promise.all(
         spriteNames.map(async (spriteName) => {
-          const sprite = await Sprite.load(spriteName, files, options)
+          const sprite = await Sprite.load(spriteName, files, options, fs)
           if (sprite == null) console.warn('failed to load sprite:', spriteName)
           return sprite
         })
@@ -728,8 +802,16 @@ export class Sprite extends Disposable {
     return sprites
   }
 
-  clone(preserveId = false) {
-    const animations = this.animations.map((animation) => animation.clone(preserveId))
+  clone(preserveId = false, fs: IFS = new FS(), asset = false) {
+    const mapped = new Map<Costume, Costume>()
+    const media = new Map<string, FileEntry>()
+    const dir = fs.cd(getSpriteAssetPath(this.name))
+    for (const c of this.frames) {
+      const copy = c.clone(preserveId, dir, media.get(c.image.path))
+      media.set(c.image.path, copy.image)
+      mapped.set(c, copy)
+    }
+    const animations = this.animations.map((animation) => animation.clone(preserveId, mapped))
     const animBindings = Object.fromEntries(
       Object.entries(this.animationBindings).map(([state, id]) => [
         state,
@@ -739,62 +821,50 @@ export class Sprite extends Disposable {
     const animationNameToId = (name?: string) =>
       name != null ? animations.find((a) => a.name === name)?.id : undefined
 
-    const sprite = new Sprite(this.name, this.code, {
-      id: preserveId ? this.id : undefined,
-      x: this.x,
-      y: this.y,
-      size: this.size,
-      visible: this.visible,
-      heading: this.heading,
-      rotationStyle: this.rotationStyle,
-      physicsMode: this.physicsMode,
-      isDraggable: this.isDraggable,
-      collisionPivot: this.collisionPivot,
-      collisionShapeType: this.collisionShapeType,
-      collisionShapeParams: this.collisionShapeParams,
-      costumeIndex: this.costumeIndex,
-      animationBindings: {
-        [State.Default]: animationNameToId(animBindings[State.Default]),
-        [State.Die]: animationNameToId(animBindings[State.Die]),
-        [State.Step]: animationNameToId(animBindings[State.Step]),
-        [State.Turn]: animationNameToId(animBindings[State.Turn]),
-        [State.Glide]: animationNameToId(animBindings[State.Glide])
+    const sprite = new Sprite(
+      fs,
+      this.name,
+      this.code,
+      {
+        id: preserveId ? this.id : undefined,
+        x: this.x,
+        y: this.y,
+        size: this.size,
+        visible: this.visible,
+        heading: this.heading,
+        rotationStyle: this.rotationStyle,
+        physicsMode: this.physicsMode,
+        isDraggable: this.isDraggable,
+        collisionPivot: this.collisionPivot,
+        collisionShapeType: this.collisionShapeType,
+        collisionShapeParams: this.collisionShapeParams,
+        animationBindings: {
+          [State.Default]: animationNameToId(animBindings[State.Default]),
+          [State.Die]: animationNameToId(animBindings[State.Die]),
+          [State.Step]: animationNameToId(animBindings[State.Step]),
+          [State.Turn]: animationNameToId(animBindings[State.Turn]),
+          [State.Glide]: animationNameToId(animBindings[State.Glide])
+        },
+        assetMetadata: this.assetMetadata ?? undefined,
+        extraConfig: { ...this.extraConfig }
       },
-      assetMetadata: this.assetMetadata ?? undefined,
-      extraConfig: { ...this.extraConfig }
-    })
-
-    for (const costume of this.costumes) {
-      sprite.addCostume(costume.clone(preserveId), true)
-    }
+      false,
+      asset
+    )
+    for (const copy of mapped.values()) sprite.addCostume(copy, true)
+    if (this.defaultCostume) sprite.setDefaultCostume(mapped.get(this.defaultCostume)!.id)
     for (const animation of animations) {
       sprite.addAnimation(animation, true)
     }
     return sprite
   }
 
-  export({
-    includeCode = true,
-    includeId = true,
-    includeAssetMetadata = true,
-    includeGens = false,
-    sounds
-  }: SpriteExportLoadOptions & { includeGens?: boolean }): Files {
-    const assetPath = getSpriteAssetPath(this.name)
-    const costumeConfigs: RawCostumeConfig[] = []
-    const files: Files = {}
-    for (const c of this.costumes) {
-      const [costumeConfig, costumeFiles] = c.export({ basePath: assetPath, includeId })
-      costumeConfigs.push(costumeConfig)
-      Object.assign(files, costumeFiles)
-    }
-    const animationConfigs: Record<string, RawAnimationConfig> = {}
-    for (const a of this.animations) {
-      const [animationConfig, animationCostumesConfigs, animationFiles] = a.export(assetPath, { sounds, includeId })
-      animationConfigs[a.name] = animationConfig
-      costumeConfigs.push(...animationCostumesConfigs)
-      Object.assign(files, animationFiles)
-    }
+  private buildConfig(sounds: Sound[], asset = false) {
+    const includeId = !asset
+    const costumeConfigs = this.frames.map((c) => c.buildConfig({ includeId, namePrefix: c.framePrefix }))
+    const animationConfigs: Record<string, RawAnimationConfig> = Object.create(null)
+    for (const animation of this.animations)
+      animationConfigs[animation.name] = animation.buildConfig({ sounds, includeId })
     const { [State.Default]: defaultAnimationId, ...animBindings } = this.animationBindings
     const defaultAnimationName = this.animations.find((a) => a.id === defaultAnimationId)?.name
     if (defaultAnimationId && defaultAnimationName == null)
@@ -817,7 +887,7 @@ export class Sprite extends Disposable {
       size: this.size,
       rotationStyle: this.rotationStyle,
       physicsMode: this.physicsMode,
-      costumeIndex: this.costumeIndex,
+      costumeIndex: Math.max(0, this.frames.indexOf(this.defaultCostume!)),
       visible: this.visible,
       isDraggable: this.isDraggable,
       collisionPivot: this.collisionPivot,
@@ -825,27 +895,56 @@ export class Sprite extends Disposable {
       collisionShapeParams: this.collisionShapeParams,
       costumes: costumeConfigs,
       fAnimations: animationConfigs,
+      builder_animationOrder: includeId && this.animations.length ? this.animations.map((a) => a.name) : undefined,
       defaultAnimation: defaultAnimationName,
       animBindings: animationBindingsNames,
       ...this.extraConfig
     }
-    if (includeCode) {
-      const codeFilePath = getSpriteCodeFilePath(this.name)
-      files[codeFilePath] = fromText(codeFilePath, this.code)
-    }
     if (includeId) config.builder_id = this.id
-    if (includeAssetMetadata && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
-    files[`${assetPath}/${spriteConfigFileName}`] = fromConfig(spriteConfigFileName, config)
-    if (includeGens && (this.costumeGens.length > 0 || this.animationGens.length > 0)) {
+    if (!asset && this.assetMetadata != null) config.builder_assetMetadata = this.assetMetadata
+    return config
+  }
+
+  private configFile(asset: boolean) {
+    const config = this.buildConfig(this.project?.sounds ?? [], asset)
+    const requiredId = this.project?.requiresOrderId('sprite') ? this.id : undefined
+    const file = writeConfig(spriteConfigFileName, config, this.source, requiredId)
+    if (asset) return file
+    rememberId(file, this.id)
+    if (this.source != null) {
+      for (const c of this.frames) rememberId(file, c.id, 'costume:' + c.exportName(c.framePrefix))
+      for (const a of this.animations) rememberId(file, a.id, 'animation:' + a.name)
+    }
+    return file
+  }
+
+  private trackGens(loading: boolean) {
+    this.addDisposable(
+      new GenerationFiles(
+        this.scope,
+        () => {
+          const prefix = getSpriteAssetPath(this.name).length + 1
+          return Object.fromEntries(
+            Object.entries(this.generationFiles()).map(([path, file]) => [path.slice(prefix), file])
+          )
+        },
+        loading ? join(spriteContentGensDirName, spriteContentGensConfigFileName) : undefined
+      )
+    )
+  }
+
+  private generationFiles() {
+    const files: Files = {}
+    if (this.costumeGens.length > 0 || this.animationGens.length > 0) {
       const gensBasePath = getSpriteContentGensBasePath(this.name)
       const costumeGenConfigs = this.costumeGens.map((gen) => {
         const [genConfig, genFiles] = gen.export(gensBasePath, { includeFinishResult: false })
-        Object.assign(files, genFiles)
+        addFiles(files, genFiles)
         return genConfig
       })
       const animationGenConfigs = this.animationGens.map((gen) => {
         const [genConfig, genFiles] = gen.export(gensBasePath, { includeFinishResult: false })
-        Object.assign(files, genFiles)
+        addFiles(files, genFiles)
         return genConfig
       })
       const gensConfig: RawSpriteContentGensConfig = {

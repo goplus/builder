@@ -4,9 +4,11 @@ import { AnimationLoopMode, ArtStyle, Perspective } from '@/apis/common'
 import { setupAigcMock } from './aigc-mock' // Put me before importing `@/apis/aigc` to ensure the mock is set up correctly
 import { TaskStatus, TaskType } from '@/apis/aigc'
 import * as fileHelpers from '@/models/common/file'
+import { FS } from '../../common/fs'
 import { mockFile, sndConfig, sndFiles } from '../../common/test'
-import { GenState } from '@/components/editor/game/gen'
+import { GenState } from '@/components/editor/game/editor-state/gen'
 import { makeGameProject } from '../common/test'
+import { Animation } from '../animation'
 import { Costume } from '../costume'
 import { Sprite } from '../sprite'
 import { AnimationGen, type AnimationGenInits, getFramesDuration } from './animation-gen'
@@ -19,7 +21,7 @@ function setupAnimationGen(inits?: AnimationGenInits, withDefaultCostume = true)
   const sprite = Sprite.create('TestSprite', '')
   let defaultCostume: Costume | null = null
   if (withDefaultCostume) {
-    defaultCostume = new Costume('default', mockFile())
+    defaultCostume = new Costume(new FS(), 'default', mockFile())
     sprite.addCostume(defaultCostume)
   }
   project.addSprite(sprite)
@@ -71,6 +73,43 @@ describe('AnimationGen', () => {
     gen.dispose()
   })
 
+  it('isolates two identically named frame images from separate directories in the result', () => {
+    const first = new Costume(new FS().cd('a'), 'first', mockFile('a.png'))
+    const last = new Costume(new FS(), 'last', mockFile('b.png'))
+    first.image.moveTo('../outside/frame.png')
+    last.image.moveTo('frame.png')
+    const animation = Animation.create('walk', [first, last])
+    const gen = new AnimationGen({ settings: { name: 'walk' }, result: animation })
+    const [config, files] = gen.export()
+    expect(files).toEqual({
+      'gen/assets/animations/walk/result/frame.png': first.img,
+      'gen/assets/animations/walk/result/frame-2.png': last.img
+    })
+    const loaded = AnimationGen.load(config, files)
+    expect(loaded.result?.costumes.map((frame) => frame.img)).toEqual([first.img, last.img])
+    expect(first.image.path).toBe('../outside/frame.png')
+    expect(last.image.path).toBe('frame.png')
+    gen.dispose()
+    loaded.dispose()
+  })
+
+  it('rebases a reversed legacy range onto the exported frame list', () => {
+    const sprite = new Sprite(new FS(), 'Hero')
+    const costumes = ['idle', 'first', 'last'].map((name) => new Costume(new FS(), name, mockFile('a.png')))
+    for (const c of costumes) sprite.addCostume(c)
+    const original = { from: 2, to: 1, fps: 8, extra: 'custom' }
+    const animation = Animation.load('walk', original, costumes, { sounds: [] })
+    sprite.addAnimation(animation)
+    const gen = new AnimationGen({ settings: { name: 'walk' }, result: animation })
+    const [config, files] = gen.export()
+    expect(config.result?.animationConfig).toEqual({ ...original, from: 0, to: 1 })
+    const loaded = AnimationGen.load(config, files)
+    expect(loaded.result?.costumes.map((frame) => frame.name)).toEqual(['last', 'first'])
+    expect(animation.buildConfig({ sounds: [] })).toEqual(original)
+    gen.dispose()
+    loaded.dispose()
+  })
+
   it('should work well', async () => {
     const { project, gen, genState } = setupAnimationGen({
       settings: { name: 'walk', description: 'A walking animation' }
@@ -106,7 +145,8 @@ describe('AnimationGen', () => {
     expect(gen.result).toBe(animation)
     expect(animation.name).toBe('walk')
     expect(animation.costumes).toHaveLength(5)
-    expect(animation.duration).toBe(1.1)
+    expect(animation.frameFps).toBe(5)
+    expect(animation.duration).toBe(1)
     genState.dispose()
     project.dispose()
   })

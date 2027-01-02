@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '@/models/common/fs'
 
 import { fromConfig, toText, type Files } from '@/models/common/file'
 import { configFilePath, mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
@@ -13,8 +14,8 @@ describe('createStarterLessonFiles', () => {
   it('produces a lesson the editor can open', async () => {
     const files = createStarterLessonFiles(projectFiles())
 
-    const project = new PlaygroundLessonProject()
-    await project.loadFiles(files)
+    const project = new PlaygroundLessonProject(new FS())
+    await project.load({ metadata: project.export().metadata, files })
 
     expect(project.config).toEqual({
       project: { type: 'spx', root: 'project' },
@@ -22,7 +23,7 @@ describe('createStarterLessonFiles', () => {
       copilotContext: ''
     })
     // Everything a new lesson carries is part of the model, so saving it keeps all of it.
-    expect(Object.keys(project.exportFiles())).toEqual(expect.arrayContaining(Object.keys(files)))
+    expect(Object.keys(project.export().files)).toEqual(expect.arrayContaining(Object.keys(files)))
     expect(project.videos).toEqual([])
   })
 

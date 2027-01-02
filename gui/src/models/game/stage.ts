@@ -6,7 +6,9 @@
 import { reactive } from 'vue'
 import { filename } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
-import { toText, type Files, fromText } from '../common/file'
+import { FS, type IFS, FSScope, fixedFile } from '../common/fs'
+import { TextSource, editorId } from '../common/source'
+import { toText, type File, type Files, fromText } from '../common/file'
 import type { Size } from '../common'
 import { ensureValidBackdropName, ensureValidWidgetName } from './common/asset-name'
 import { Backdrop, type RawBackdropConfig } from './backdrop'
@@ -85,6 +87,8 @@ export class Stage extends Disposable {
     this.code = code
   }
   codeFilePath = stageCodeFilePath
+  private script: TextSource | null = null
+  private sourcePath = stageCodeFilePath
 
   backdrops: Backdrop[]
   private backdropIndex: number
@@ -102,6 +106,7 @@ export class Stage extends Disposable {
       const newBackdropName = ensureValidBackdropName(backdrop.name, this)
       backdrop.setName(newBackdropName)
     }
+    backdrop.scope.moveTo(this.scope.cd('assets'))
     backdrop.setStage(this)
   }
   /** Add given backdrop to stage. */
@@ -144,6 +149,7 @@ export class Stage extends Disposable {
     }
 
     const [removedBackdrop] = this.backdrops.splice(idx, 1)
+    removedBackdrop.scope.detach()
     removedBackdrop.setStage(null)
 
     // Maintain current backdrop's index if possible
@@ -173,23 +179,11 @@ export class Stage extends Disposable {
   hasBackdropName(name: string) {
     return this.backdrops.some((b) => b.name === name) || this.backdropGens.some((g) => g.name === name)
   }
-  private prepareAddBackdropGen(gen: BackdropGen, preserve: boolean) {
-    if (!preserve) {
-      const newName = ensureValidBackdropName(gen.settings.name, this)
-      gen.setSettings({ name: newName })
-    }
-    gen.setParent(this)
-  }
-  /** Add given backdrop generation to stage. */
-  addBackdropGen(
-    gen: BackdropGen,
-    /**
-     * Preserve the name as-is; otherwise correct it to satisfy naming rules and avoid conflicts.
-     * Used when loading or cloning existing data.
-     */
-    preserve = false
-  ) {
-    this.prepareAddBackdropGen(gen, preserve)
+  /** Add a new generation without taking over any existing draft files. */
+  addBackdropGen(gen: BackdropGen) {
+    const name = ensureValidBackdropName(gen.settings.name, this)
+    gen.setSettings({ name })
+    gen.mount(this)
     this.backdropGens.push(gen)
   }
   removeBackdropGen(id: string) {
@@ -328,8 +322,12 @@ export class Stage extends Disposable {
     this.extraConfig = extraConfig
   }
 
-  constructor(code: string = '', inits?: Partial<StageInits>) {
+  readonly scope: FSScope
+
+  constructor(fs: IFS, code: string = '', inits?: Partial<StageInits>, scriptPath?: string) {
     super()
+    this.scope = new FSScope(fs)
+    this.addDisposer(() => this.scope.dispose())
     this.code = code
     this.backdrops = []
     this.backdropIndex = inits?.backdropIndex ?? 0
@@ -347,7 +345,15 @@ export class Stage extends Disposable {
     this.physics = inits?.physics ?? { enabled: false }
     this.layerSortMode = inits?.layerSortMode ?? LayerSortMode.Default
     this.extraConfig = inits?.extraConfig ?? {}
-    return reactive(this) as this
+    const stage = reactive(this) as this
+    fixedFile(
+      this.scope,
+      scriptPath ?? stageCodeFilePath,
+      () =>
+        stage.script ? stage.script.export(stage.sourcePath, stage.code) : fromText(stageCodeFileName, stage.code),
+      scriptPath != null
+    )
+    return stage
   }
 
   static async load(
@@ -368,30 +374,42 @@ export class Stage extends Disposable {
       autoSetCollisionLayer,
       ...extraConfig
     }: RawStageConfig,
-    files: Files
+    files: Files,
+    configFile?: File,
+    fs: IFS = FS.fromFiles(files)
   ) {
     // TODO: empty stage
     const codeFilePath = stageCodeFilePaths.find((path) => files[path])
     const code = codeFilePath != null ? await toText(files[codeFilePath]!) : ''
-    const stage = new Stage(code, {
-      backdropIndex: backdropIndex ?? sceneIndex ?? currentCostumeIndex,
-      mapWidth: map?.width,
-      mapHeight: map?.height,
-      mapMode: getMapMode(map?.mode),
-      layerSortMode,
-      extraConfig
-    })
+    const stage = new Stage(
+      fs,
+      code,
+      {
+        backdropIndex: backdropIndex ?? sceneIndex ?? currentCostumeIndex,
+        mapWidth: map?.width,
+        mapHeight: map?.height,
+        mapMode: getMapMode(map?.mode),
+        layerSortMode,
+        extraConfig
+      },
+      codeFilePath ?? stageCodeFilePath
+    )
+    stage.sourcePath = codeFilePath ?? stageCodeFilePath
+    stage.script = new TextSource(files[stage.sourcePath], code)
     const backdrops = await Promise.all(
-      (backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []).map((c) => Backdrop.load(c, files))
+      (backdropConfigs ?? sceneConfigs ?? costumeConfigs ?? []).map((c) =>
+        Backdrop.load(c, files, {}, editorId(configFile, 'backdrop:' + c.name), stage.scope)
+      )
     )
     for (const backdrop of backdrops) {
       stage.addBackdrop(backdrop, true)
     }
     const backdropGens = await BackdropGen.loadAll(files)
     for (const gen of backdropGens) {
-      stage.addBackdropGen(gen, true)
+      gen.mount(stage, true)
+      stage.backdropGens.push(gen)
     }
-    const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c))
+    const widgets = (widgetConfigs ?? []).map((c) => loadWidget(c, editorId(configFile, 'widget:' + c.name)))
     for (const widget of widgets) {
       stage.addWidget(widget, true)
     }
@@ -404,20 +422,14 @@ export class Stage extends Disposable {
     return stage
   }
 
-  export({ includeGens = false }: { includeGens?: boolean } = {}): [RawStageConfig, Files] {
-    const files: Files = {}
-    const backdropConfigs: RawBackdropConfig[] = []
-    files[stageCodeFilePath] = fromText(stageCodeFileName, this.code)
-    for (const backdrop of this.backdrops) {
-      const [backdropConfig, backdropFiles] = backdrop.export()
-      backdropConfigs.push(backdropConfig)
-      Object.assign(files, backdropFiles)
-    }
+  /** The stage is stored inline in assets/index.json. */
+  buildConfig(): RawStageConfig {
+    const backdropConfigs = this.backdrops.map((backdrop) => backdrop.buildConfig())
     const { backdropIndex, mapWidth, mapHeight, mapMode } = this
     const widgetsConfig: RawWidgetConfig[] = this.widgetsZorder.map((id) => {
       const widget = this.widgets.find((w) => w.id === id)
       if (widget == null) throw new Error(`widget ${id} not found`)
-      return widget.export()
+      return widget.buildConfig()
     })
     const config: RawStageConfig = {
       backdrops: backdropConfigs,
@@ -432,12 +444,7 @@ export class Stage extends Disposable {
       autoSetCollisionLayer: !this.physics.enabled,
       ...this.extraConfig
     }
-    if (includeGens) {
-      for (const gen of this.backdropGens) {
-        Object.assign(files, gen.export())
-      }
-    }
-    return [config, files]
+    return config
   }
 }
 

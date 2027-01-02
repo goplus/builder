@@ -1,5 +1,6 @@
 import { nextTick } from 'vue'
 import { describe, it, expect } from 'vitest'
+import { FS } from '../common/fs'
 import { MapMode, Stage } from './stage'
 import { Monitor } from './widget/monitor'
 import { Backdrop } from './backdrop'
@@ -7,12 +8,12 @@ import { BackdropGen } from './gen/backdrop-gen'
 import { File } from '../common/file'
 
 function makeBackdrop(name: string) {
-  return new Backdrop(name, new File(`${name}.png`, async () => new ArrayBuffer(0)))
+  return new Backdrop(new FS(), name, new File(`${name}.png`, async () => new ArrayBuffer(0)))
 }
 
 describe('Stage', () => {
   it('should work well with widgets', () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     expect(stage.widgets.length).toBe(0)
     const monitor1 = new Monitor('monitor', {
       label: 'label1',
@@ -50,7 +51,7 @@ describe('Stage', () => {
     expect(stage.widgets[1].size).toBe(1)
     expect(stage.widgets[1].visible).toBe(false)
 
-    const [stageConfig] = stage.export()
+    const stageConfig = stage.buildConfig()
     expect(stageConfig.widgets!.length).toBe(2)
     expect(stageConfig.widgets![0]).toEqual({
       builder_id: monitor1.id,
@@ -83,7 +84,7 @@ describe('Stage', () => {
   })
 
   it('should work well with zorder', async () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const monitor = new Monitor('monitor', {
       label: 'label1',
       variableName: 'value1',
@@ -115,7 +116,7 @@ describe('Stage', () => {
     stage.bottomWidgetZorder(monitor2.id)
     expect(stage.widgetsZorder).toEqual([monitor2.id, monitor.id])
 
-    const [stageConfig] = stage.export()
+    const stageConfig = stage.buildConfig()
     expect(stageConfig.widgets!.length).toBe(2)
     expect(stageConfig.widgets![0].builder_id).toBe(monitor2.id)
     expect(stageConfig.widgets![1].builder_id).toBe(monitor.id)
@@ -165,6 +166,7 @@ describe('Stage', () => {
       {}
     )
     expect(stage.widgets.length).toBe(2)
+    expect(stage.widgets[0].style).toBe('default')
     expect(stage.widgets[0].name).toBe('monitor')
     expect(stage.widgets[0].label).toBe('label1')
     expect(stage.widgets[0].variableName).toBe('value1')
@@ -174,14 +176,13 @@ describe('Stage', () => {
     expect(stage.widgets[0].visible).toBe(true)
     expect(stage.widgets[1].name).toBe('monitor2')
 
-    const [stageConfig] = stage.export()
+    const stageConfig = stage.buildConfig()
     expect(stageConfig.widgets!.length).toBe(2)
     expect(stageConfig.widgets![0]).toEqual({
       builder_id: 'monitor#1111',
       type: 'monitor',
       name: 'monitor',
       mode: 1,
-      style: 'default',
       target: '',
       label: 'label1',
       val: 'value1',
@@ -195,7 +196,6 @@ describe('Stage', () => {
       type: 'monitor',
       name: 'monitor2',
       mode: 1,
-      style: 'default',
       target: '',
       label: 'label2',
       val: 'value2',
@@ -207,7 +207,7 @@ describe('Stage', () => {
   })
 
   it('should move backdrops correctly', async () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const backdrop1 = makeBackdrop('backdrop1')
     const backdrop2 = makeBackdrop('backdrop2')
     const backdrop3 = makeBackdrop('backdrop3')
@@ -241,7 +241,7 @@ describe('Stage', () => {
     expect(() => stage.moveBackdrop(-1, 1)).toThrow()
   })
   it('should move widgets correctly', async () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const monitor1 = new Monitor('monitor1', {})
     const monitor2 = new Monitor('monitor2', {})
     const monitor3 = new Monitor('monitor3', {})
@@ -265,7 +265,7 @@ describe('Stage', () => {
   })
 
   it('should add backdrop after correctly', () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const backdrop1 = makeBackdrop('b1')
     stage.addBackdrop(backdrop1)
 
@@ -279,7 +279,7 @@ describe('Stage', () => {
   })
 
   it('should set default backdrop to be correctly after call addBackdropAfter', () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const backdrop1 = makeBackdrop('b1')
     stage.addBackdrop(backdrop1)
 
@@ -305,7 +305,7 @@ describe('Stage', () => {
   })
 
   it('should add widget after correctly', () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
     const widget1 = new Monitor('monitor1', {
       label: 'label1',
       x: 10,
@@ -350,7 +350,7 @@ describe('Stage', () => {
 
     expect(stage.mapMode).toBe(MapMode.actualSize)
 
-    const [stageConfig] = stage.export()
+    const stageConfig = stage.buildConfig()
     expect(stageConfig.map).toEqual({
       width: 480,
       height: 360,
@@ -359,7 +359,7 @@ describe('Stage', () => {
   })
 
   it('should manage backdropGens naming and export', async () => {
-    const stage = new Stage()
+    const stage = new Stage(new FS())
 
     const emptyNameGen = new BackdropGen({ settings: { name: '' } })
     stage.addBackdropGen(emptyNameGen)
@@ -373,13 +373,14 @@ describe('Stage', () => {
     castleGens.forEach((gen) => stage.addBackdropGen(gen))
     expect(castleGens.map((g) => g.settings.name)).toEqual(['castle', 'castle2', 'castle3'])
 
-    const [, stageFiles] = stage.export()
-    expect(Object.keys(stageFiles)).not.toContain('assets/backdrop-gens/castle/index.json')
-
-    const [, stageFilesWithGens] = stage.export({ includeGens: true })
-    expect(Object.keys(stageFilesWithGens)).toContain('assets/backdrop-gens/castle/index.json')
-
+    const path = 'assets/backdrop-gens/castle/index.json'
+    const renamed = 'assets/backdrop-gens/palace/index.json'
+    expect(stage.scope.toFiles()[path]).toBeDefined()
+    castleGens[0].setSettings({ name: 'palace' })
+    expect(stage.scope.toFiles()[path]).toBeUndefined()
+    expect(stage.scope.toFiles()[renamed]).toBeDefined()
     stage.removeBackdropGen(castleGens[0].id)
+    expect(stage.scope.toFiles()[renamed]).toBeUndefined()
     expect(stage.backdropGens.some((g) => g.id === castleGens[0].id)).toBe(false)
   })
 })

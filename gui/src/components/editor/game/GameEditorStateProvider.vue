@@ -1,20 +1,32 @@
 <script lang="ts">
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
 import type { GameProject } from '@/models/game/project'
+import { useNetwork } from '@/utils/network'
+import { useSignedIn } from '@/stores/user'
 import EditorStateProvider, { useEditorState } from '../common/EditorStateProvider.vue'
-import { useCreateEditing, type ILocalCache } from '../common/editing'
-import { History } from '../common/history'
+import { useCreateEditing, type IEditing } from '../common/editing'
 import { GameEditorState } from './editor-state'
-import type { GenState } from './gen'
+import type { GenState } from './editor-state/gen'
 
-export function useCreateGameEditorState(localCache?: ILocalCache) {
-  const createEditing = useCreateEditing(localCache)
-  return (
-    project: GameProject,
-    { history = new History(project), genState }: { history?: History; genState?: GenState } = {}
-  ) => {
-    const editing = createEditing(project)
-    const state = new GameEditorState(project, editing, history, genState)
-    state.addDisposable(editing)
+type Options = {
+  /** Reuse an existing session without taking ownership of it. */
+  editing?: IEditing
+  /** The game's own cloud identity. A new session uses this record for loading and saving. */
+  cloudRecord?: CloudRecordWithLocalBackup
+  /** Reuse an existing generation state without taking ownership of it. */
+  genState?: GenState
+}
+
+/** The caller loads the project if needed and initializes newly created sessions. */
+export function useCreateGameEditorState() {
+  const { isOnline } = useNetwork()
+  const createEditing = useCreateEditing(isOnline)
+  const signedIn = useSignedIn()
+  return (project: GameProject, options: Options = {}) => {
+    const { cloudRecord = null, genState } = options
+    const editing = options.editing ?? createEditing(project, cloudRecord)
+    const state = new GameEditorState(project, editing, cloudRecord, signedIn, isOnline, genState)
+    if (options.editing == null) state.addDisposable(editing)
     return state
   }
 }

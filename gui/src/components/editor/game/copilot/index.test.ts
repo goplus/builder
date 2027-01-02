@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '@/models/common/fs'
+import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { getCodeContext, getProjectContext } from '.'
 
-function makeProject(owner?: string, name?: string) {
-  const project = new GameProject(owner, name)
-  const sprite = new Sprite('Bird')
+function makeProject() {
+  const project = new GameProject(new FS())
+  project.setDisplayName('flappy')
+  const sprite = new Sprite(new FS(), 'Bird')
   sprite.setCode('onStart => {\n\tstep 10\n}')
   project.addSprite(sprite)
   project.stage.setCode('var score int')
@@ -14,7 +17,7 @@ function makeProject(owner?: string, name?: string) {
 
 describe('getProjectContext', () => {
   it('lists code files with their line counts', () => {
-    const context = getProjectContext(makeProject('alice', 'flappy'))
+    const context = getProjectContext(makeProject(), mockCloudRecord({ owner: 'alice', name: 'flappy' }))
 
     expect(context).toContain('The user is now working on project: flappy (alice/flappy)')
     expect(context).toContain('### Code files\n- `main.spx` (stage, 1 lines)\n- `Bird.spx` (3 lines)')

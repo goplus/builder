@@ -13,7 +13,7 @@ import { Backdrop } from '@/models/game/backdrop'
 import { Sound } from '@/models/game/sound'
 import { Sprite } from '@/models/game/sprite'
 import { Animation } from '@/models/game/animation'
-import { selectFileWithUploadLimit, selectFilesWithUploadLimit, saveFiles } from '@/models/common/cloud'
+import { selectFileWithUploadLimit, selectFilesWithUploadLimit, saveFile } from '@/models/common/cloud/file'
 import { Monitor } from '@/models/game/widget/monitor'
 import * as assetName from '@/models/game/common/asset-name'
 import { Costume } from '@/models/game/costume'
@@ -26,7 +26,7 @@ import { useMessage, useModal } from '@/components/ui'
 import RenameModal from '../common/RenameModal.vue'
 import SoundRecorderModal from '../editor/game/stage/sound/SoundRecorderModal.vue'
 import { useGameEditorState } from '../editor/game/GameEditorStateProvider.vue'
-import type { GenState } from '../editor/game/gen'
+import type { GenState } from '../editor/game/editor-state/gen'
 import { getResourceIdentifier, useCodeEditor } from '../editor/game/spx-code-editor'
 import AssetLibraryModal from './library/AssetLibraryModal.vue'
 import AssetSaveModal from './library/AssetSaveModal.vue'
@@ -203,7 +203,7 @@ export function useAddSoundFromLocalFile() {
     const sound = await Sound.create(stripExt(audio.name), fromNativeFile(audio))
 
     if (isOnline.value) {
-      await m.withLoading(saveFiles(sound.export()), t({ en: 'Uploading files', zh: '上传文件中' }))
+      await m.withLoading(saveFile(sound.file), t({ en: 'Uploading files', zh: '上传文件中' }))
     }
 
     const action = { name: { en: 'Add sound', zh: '添加声音' } }
@@ -235,8 +235,7 @@ export function useAddBackdropFromLocalFile() {
     const action = { name: { en: 'Add backdrop', zh: '添加背景' } }
 
     if (isOnline.value) {
-      const [, backdropFiles] = backdrop.export()
-      await m.withLoading(saveFiles(backdropFiles), t({ en: 'Uploading files', zh: '上传文件中' }))
+      await m.withLoading(saveFile(backdrop.img), t({ en: 'Uploading files', zh: '上传文件中' }))
     }
 
     await history.doAction(action, () => {

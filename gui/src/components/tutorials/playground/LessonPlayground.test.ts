@@ -1,8 +1,13 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref, shallowReactive, shallowRef } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-
 import saveAs from 'file-saver'
+
+import Mutex from '@/utils/mutex'
+import { FS } from '@/models/common/fs'
+import { History } from '@/components/editor/common/history'
+import { toText } from '@/models/common/file'
+import { xbpHelpers } from '@/models/common/xbp'
 import { Disposable } from '@/utils/disposable'
 import { DefaultException } from '@/utils/exception/base'
 import { ActionException } from '@/utils/exception'
@@ -46,13 +51,21 @@ vi.mock('@/components/project/game', () => ({ useSaveProjectAs: () => vi.fn(), u
 vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/components/editor/game/GameEditorStateProvider.vue')>()),
   useCreateGameEditorState: () => (project: GameEditorState['project']) => {
+    const mutex = new Mutex()
+    const history = new History(project, mutex)
+    const lifetime = new Disposable()
     const state = shallowReactive({
+      history,
       project,
+      cloudRecord: null,
+      exportProject: () => mutex.runExclusive(() => project.export()),
       runtime: { outputSnapshot: [] },
       editing: shallowReactive({
         disposeOnSignal: vi.fn(),
         dirty: false,
-        startEditing: vi.fn(),
+        mutex,
+        history,
+        init: vi.fn(),
         resetDirty() {
           this.dirty = false
         }
@@ -66,7 +79,8 @@ vi.mock('@/components/editor/game/GameEditorStateProvider.vue', async (importOri
       setRulerEnabled(enabled: boolean) {
         this.rulerEnabled = enabled
       },
-      disposeOnSignal: vi.fn(),
+      getSignal: () => lifetime.getSignal(),
+      disposeOnSignal: (signal: AbortSignal) => lifetime.disposeOnSignal(signal),
       syncWithRouter: vi.fn()
     })
     return Object.setPrototypeOf(state, GameEditorState.prototype)
@@ -185,8 +199,8 @@ beforeEach(() => {
 })
 
 function makeLessonProject(displayName = 'Lesson') {
-  const project = new PlaygroundLessonProject()
-  project.setMetadata({ displayName })
+  const project = new PlaygroundLessonProject(new FS())
+  project.setDisplayName(displayName)
   return project
 }
 
@@ -240,7 +254,7 @@ it('collects feedback from the running game and unregisters on exit', async () =
   session.editorState.runtime.outputSnapshot = [{ id: 1, kind: 'log', time: 0, message: 'Running' }]
   const context = await collector?.value?.collect()
   expect(context?.project?.displayName).toBe('My game')
-  expect(context?.files).toEqual(lesson.project.exportFiles())
+  expect(context?.files).toEqual(lesson.project.export().files)
   expect(context?.runtimeOutputs).toMatchObject([{ message: 'Running' }])
   expect(session.codeEditor.diagnosticWorkspace).toHaveBeenCalledOnce()
   wrapper.unmount()
@@ -284,20 +298,35 @@ describe('Playground Copilot on lesson exit', () => {
 })
 
 describe('Playground project menu', () => {
-  it('downloads the current exercise directly', async () => {
-    const project = {
-      getSignal: () => new AbortController().signal,
-      export: vi.fn().mockResolvedValue({ metadata: { name: 'exercise' }, files: {} })
-    }
-    const wrapper = mountPlayground(
-      createProjectQueryRet({ ...makeLessonProject(), project } as unknown as PlaygroundLessonProject)
-    )
+  it('waits for the current edit and downloads just the learner game', async () => {
+    const lesson = makeLessonProject()
+    lesson.setLessonCode('onStart => {}')
+    const game = lesson.project
+    const wrapper = mountPlayground(createProjectQueryRet(lesson))
     await flushPromises()
     const items = wrapper.findAll('nav .menu-item')
     expect(items.map((item) => item.text())).toEqual(['Save as my project...', 'Export project file'])
+
+    const history: History = mocks.sessions[0].editorState.history
+    let finish!: () => void
+    const pending = new Promise<void>((resolve) => (finish = resolve))
+    const edit = history.doAction({ name: { en: 'Edit game', zh: '编辑游戏' } }, async () => {
+      game.setDisplayName('Exercise')
+      await pending
+      game.stage.setCode('println "ready"')
+    })
     await items[1].trigger('click')
-    await vi.waitFor(() => expect(saveAs).toHaveBeenCalledWith(expect.any(File), 'exercise.xbp'))
-    expect(project.export).toHaveBeenCalledOnce()
+    await flushPromises()
+    expect(saveAs).not.toHaveBeenCalled()
+    finish()
+    await edit
+    await vi.waitFor(() => expect(saveAs).toHaveBeenCalledWith(expect.any(File), expect.stringMatching(/\.xbp$/)))
+    const [file] = vi.mocked(saveAs).mock.calls[0]
+    const { metadata, files } = await xbpHelpers.load(file as File)
+    expect(metadata).toMatchObject({ type: game.type, displayName: 'Exercise' })
+    expect(await toText(files['main.spx']!)).toBe('println "ready"')
+    expect(files['main_lesson.gox']).toBeUndefined()
+    lesson.dispose()
   })
 })
 

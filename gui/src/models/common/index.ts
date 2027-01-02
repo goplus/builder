@@ -1,5 +1,5 @@
 import { fromText, toText, type Files } from './file'
-import type { PartialMetadata } from '../project'
+import type { ProjectMetadata } from '../project'
 
 export type Size = {
   width: number
@@ -10,34 +10,31 @@ export function assign<T extends object>(instance: T, patches: Partial<T>) {
   Object.assign(instance, patches)
 }
 
-const aiDescriptionFileName = 'builder-ai-description.md'
-const aiDescriptionHashFileName = 'builder-ai-description.hash'
+export const aiDescriptionFileName = 'builder-ai-description.md'
+export const aiDescriptionHashFileName = 'builder-ai-description.hash'
 
 /** Create AI description files from metadata */
-export function createAIDescriptionFiles(metadata: PartialMetadata): Files {
+export function createAIDescriptionFiles(metadata: ProjectMetadata): Files {
   const files: Files = {}
-  if (metadata.aiDescription != null) {
+  if (metadata.aiDescription) {
     files[aiDescriptionFileName] = fromText(aiDescriptionFileName, metadata.aiDescription)
   }
-  if (metadata.aiDescriptionHash != null) {
+  if (metadata.aiDescriptionHash) {
     files[aiDescriptionHashFileName] = fromText(aiDescriptionHashFileName, metadata.aiDescriptionHash)
   }
   return files
 }
 
 /** Extract AI description from files and remove them from files */
-export async function extractAIDescription(files: Files): Promise<{
-  aiDescription: string | null
-  aiDescriptionHash: string | null
-}> {
-  let aiDescription: string | null = null
+export async function extractAIDescription(files: Files) {
+  let aiDescription = ''
   const aiDescriptionFile = files[aiDescriptionFileName]
   if (aiDescriptionFile != null) {
     aiDescription = await toText(aiDescriptionFile)
     delete files[aiDescriptionFileName]
   }
 
-  let aiDescriptionHash: string | null = null
+  let aiDescriptionHash = ''
   const aiDescriptionHashFile = files[aiDescriptionHashFileName]
   if (aiDescriptionHashFile != null) {
     aiDescriptionHash = await toText(aiDescriptionHashFile)

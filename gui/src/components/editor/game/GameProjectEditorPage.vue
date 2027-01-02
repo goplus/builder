@@ -14,18 +14,20 @@ import type { ProjectIdentifier } from '@/utils/project-route'
 import { composeQuery, followQuery, useQueryV2 } from '@/utils/query'
 import { usePageTitle } from '@/utils/utils'
 import { useScopedRouterWithPathParam } from '@/utils/route'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import { FS } from '@/models/common/fs'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
+import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
-import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
 import { useEditorPageNavigationGuard } from '../common/editor-page-navigation'
 import { useRegisterGameEditorFeedbackContextCollector } from './feedback'
 import GameEditorPageLayout from './GameEditorPageLayout.vue'
+import { useCreateGameEditorState } from './GameEditorStateProvider.vue'
 
 const props = defineProps<{
-  projectData: ProjectSerialized<Metadata>
+  cloudRecord: CloudRecordWithLocalBackup
   ownerNameInput: string
   projectNameInput: string
   inEditorPath: string | string[]
@@ -36,21 +38,20 @@ const router = useRouter()
 const inEditorRouter = useScopedRouterWithPathParam('inEditorPath', () => props.inEditorPath)
 
 usePrefetchMonaco()
-
 const createEditorState = useCreateGameEditorState()
 const stateQueryRet = useQueryV2({
-  queryKey: () => [props.projectData.metadata.id],
+  queryKey: () => [props.cloudRecord.data.id],
   queryFn: async (ctx) => {
     const { signal } = ctx
     signal.throwIfAborted()
-    const project = new GameProject()
+    const project = new GameProject(new FS(), cloudKey(props.cloudRecord.data.id))
     project.disposeOnSignal(signal)
     ;(window as any).project = project // for debug purpose, TODO: remove me
-    const state = createEditorState(project)
+    const state = createEditorState(project, { cloudRecord: props.cloudRecord })
     project.addDisposable(state)
-    await state.editing.loadProject(props.projectData, ctx)
+    await state.editing.loadProject(ctx)
     signal.throwIfAborted()
-    state.editing.startEditing()
+    state.editing.init()
     // Consume the one-shot flag before syncing the editor path. Closing the dialog must not navigate.
     const { query, hash } = router.currentRoute.value
     const { publish, ...restQuery } = query

@@ -336,9 +336,4 @@ export class DumbTilemap extends Disposable {
     const decorators = (config?.decorators ?? []).map((d) => Decorator.load(d, resourcesPath, files))
     return new DumbTilemap(rawTilemapPath, tilemapFiles, decorators)
   }
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  export(parentDir: string): Files {
-    return this.files
-  }
 }

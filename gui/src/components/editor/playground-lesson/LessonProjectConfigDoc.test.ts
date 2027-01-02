@@ -1,13 +1,16 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 
 import { createI18n } from '@/utils/i18n'
 import { Cancelled } from '@/utils/exception'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText, type Files } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { UITextInput } from '@/components/ui'
-import { History } from '@/components/editor/common/history'
+import LessonEditorStateProvider from '../common/lesson/LessonEditorStateProvider.vue'
+import { LessonEditorState } from '../common/lesson/editor-state'
+import { makeEditing } from '../common/test'
 import LessonProjectConfigDoc from './LessonProjectConfigDoc.vue'
 
 const { generateTextResponse, reportError } = vi.hoisted(() => ({
@@ -51,22 +54,22 @@ const ButtonStub = defineComponent({
 })
 
 async function mountDoc() {
-  const project = new PlaygroundLessonProject()
+  const project = new PlaygroundLessonProject(new FS())
   await project.load({
-    metadata: {
-      id: '2338',
-      owner: 'alice',
-      displayName: 'Move Lita',
-      createdAt: '2026-01-01T00:00:00Z',
-      updatedAt: '2026-01-02T00:00:00Z'
-    },
+    metadata: { ...project.export().metadata, displayName: 'Move Lita' },
     files: makeFiles()
   })
-  const history = new History(project)
+  const { editing, cloudRecord } = makeEditing({ project })
+  editing.init()
+  const editor = new LessonEditorState(project, editing, cloudRecord!, () => null)
+  onTestFinished(() => {
+    editor.dispose()
+    project.dispose()
+  })
   const shown = ref(true)
-  // Rendered by a parent, as in the editor, which also lets a test take it away.
-  const Page = defineComponent(() => () => (shown.value ? h(LessonProjectConfigDoc, { project, history }) : null))
-  const wrapper = mount(Page, {
+  const wrapper = mount(LessonEditorStateProvider, {
+    props: { state: editor },
+    slots: { default: () => (shown.value ? h(LessonProjectConfigDoc) : null) },
     global: {
       plugins: [createI18n({ lang: 'en' })],
       directives: { radar: {} },
@@ -86,7 +89,7 @@ async function mountDoc() {
     shown.value = false
     await flushPromises()
   }
-  return { project, history, inputs, type, generate, leave }
+  return { project, editing, history: editor.history, inputs, type, generate, leave }
 }
 
 /** A request the test answers when it chooses. */
@@ -136,15 +139,22 @@ describe('LessonProjectConfigDoc', () => {
   })
 
   it('locks the settings from reading the working copy until generation finishes', async () => {
-    const { project, inputs, generate } = await mountDoc()
-    const unlock = await project.mutex.lock()
+    const { editing, history, inputs, generate } = await mountDoc()
+    const maintenance = pending<void>()
+    editing.registerUpdater({ update() {}, flush: () => maintenance.promise })
+    const lock = pending<void>()
+    const edit = history.doAction({ name: { en: 'Edit', zh: '编辑' } }, () => lock.promise)
     const answer = pending<string>()
     generateTextResponse.mockReturnValue(answer.promise)
 
     await generate()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])
 
-    unlock()
+    lock.resolve()
+    await edit
+    await flushPromises()
+    expect(generateTextResponse).not.toHaveBeenCalled()
+    maintenance.resolve()
     await flushPromises()
     expect(generateTextResponse).toHaveBeenCalledOnce()
     expect(inputs().map((input) => input.props('disabled'))).toEqual([true, true])

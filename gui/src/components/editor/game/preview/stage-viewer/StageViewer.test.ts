@@ -1,10 +1,12 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent, shallowRef } from 'vue'
+import { FS } from '@/models/common/fs'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { getNodeId } from '@/components/editor/game/common/viewer/common'
 import SpriteNode from '@/components/editor/game/common/viewer/SpriteNode.vue'
+import type { ScreenshotTaker } from '../../editor-state/thumbnail-updater'
 import StageViewer from './StageViewer.vue'
 
 const { useGameEditorState } = vi.hoisted(() => ({ useGameEditorState: vi.fn() }))
@@ -18,15 +20,16 @@ vi.mock('@/utils/dom', () => ({ useContentSize: () => shallowRef({ width: 480, h
 
 describe('Stage Viewer thumbnail capture', () => {
   it.each([true, false])('captures the sprites without editor overlays in simpleMode=%s', async (simpleMode) => {
-    const project = new GameProject()
-    const sprite = new Sprite('Lita')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'Lita')
     project.addSprite(sprite)
-    let capture!: (name: string, signal?: AbortSignal) => Promise<unknown>
-    vi.spyOn(project, 'bindScreenshotTaker').mockImplementation((taker) => {
+    let capture!: ScreenshotTaker
+    const unbind = vi.fn()
+    function bindScreenshotTaker(taker: ScreenshotTaker) {
       capture = taker
-      return () => {}
-    })
-    useGameEditorState.mockReturnValue({ project, selectedSprite: sprite, selectedWidget: null })
+      return unbind
+    }
+    useGameEditorState.mockReturnValue({ project, bindScreenshotTaker, selectedSprite: sprite, selectedWidget: null })
     const toBlob = vi.fn<() => Promise<Blob>>()
     const withHidden = vi.fn((fn: () => Promise<Blob>) => fn())
     const wrapper = shallowMount(StageViewer, {
@@ -79,5 +82,6 @@ describe('Stage Viewer thumbnail capture', () => {
       wrapper.unmount()
       project.dispose()
     }
+    expect(unbind).toHaveBeenCalledOnce()
   })
 })

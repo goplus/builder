@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid'
 import { reactive } from 'vue'
 import type { Prettify } from '@/utils/types'
-import { encodePathSegment } from '@/utils/path'
+import { encodePathSegment, filename, resolve } from '@/utils/path'
 import { Disposable } from '@/utils/disposable'
 import { ArtStyle, Perspective } from '@/apis/common'
 import { Facing, type CostumeSettings } from '@/apis/aigc'
@@ -205,9 +205,10 @@ export class CostumeGen extends Disposable {
     const assetsPath = assetsPathFor(basePath, this.name)
     let resultConfig: RawCostumeConfig | undefined
     if (options?.includeFinishResult !== false && this.result != null) {
-      const [rc, rf] = this.result.export({ basePath: `${assetsPath}/result` })
-      Object.assign(files, rf)
-      resultConfig = rc
+      const { path } = this.result.image
+      const localPath = path.startsWith('../') ? filename(path) : path
+      files[resolve(assetsPath, 'result', localPath)] = this.result.img
+      resultConfig = { ...this.result.buildConfig(), path: localPath }
     }
     const versionsSerialized =
       this.versions.length > 0

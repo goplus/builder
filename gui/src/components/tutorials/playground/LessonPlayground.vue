@@ -15,7 +15,6 @@ import GameEditorStateProvider, { useCreateGameEditorState } from '@/components/
 import { useRegisterGameEditorFeedbackContextCollector } from '@/components/editor/game/feedback'
 import GameEditor from '@/components/editor/game/GameEditor.vue'
 import { usePrefetchMonaco } from '@/components/editor/game/spx-code-editor'
-import { noLocalCache } from '@/components/editor/common/editing'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import NavbarExportProjectItem from '@/components/editor/common/navbar/NavbarExportProjectItem.vue'
 import NavbarSaveProjectAsItem from '@/components/editor/game/navbar/NavbarSaveProjectAsItem.vue'
@@ -68,7 +67,7 @@ const presentation = {
 
 usePrefetchMonaco()
 
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 const readiness = useProvideReadiness()
 // TODO: Align the Playground with other editor pages by reusing their page layout and loading overlay,
 // and following their query-based initialization and state management patterns.
@@ -91,7 +90,7 @@ const sessionQueryRet: QueryRet<PlaygroundLessonSession> = useQueryV2({
     ctx.signal.throwIfAborted()
     const editorState = createEditorState(project.project)
     editorState.disposeOnSignal(ctx.signal)
-    editorState.editing.startEditing()
+    editorState.editing.init()
     editorState.syncWithRouter(props.router)
     const session = new PlaygroundLessonSession({
       project,
@@ -147,11 +146,11 @@ useRegisterLoading(loading)
   <section class="min-h-full w-full grid grid-cols-1 grid-rows-[auto_minmax(0,1fr)] bg-grey-300">
     <GameEditorStateProvider v-if="session != null" :state="session.editorState">
       <header>
-        <EditorNavbar :title="session.project.metadata.displayName ?? ''">
+        <EditorNavbar :title="session.project.displayName">
           <template #project-menu>
             <UIMenuGroup>
               <NavbarSaveProjectAsItem />
-              <NavbarExportProjectItem :project="session.project.project" />
+              <NavbarExportProjectItem />
             </UIMenuGroup>
           </template>
         </EditorNavbar>

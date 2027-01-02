@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref, shallowRef } from 'vue'
 import { createI18n } from '@/utils/i18n'
 import { createReadinessScope, ReadinessProvider } from '@/utils/readiness'
+import { FS } from '@/models/common/fs'
 import { fromConfig, fromText } from '@/models/common/file'
 import { mainLessonFilePath, PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import {
@@ -23,14 +24,17 @@ vi.mock('@/components/xgo-code-editor/monaco', async (importOriginal) => ({
 }))
 
 async function createProject() {
-  const project = new PlaygroundLessonProject()
-  await project.loadFiles({
-    'index.json': fromConfig('index.json', {
-      project: { type: 'spx', root: 'project' },
-      inEditorPath: '',
-      copilotContext: ''
-    }),
-    [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+  const project = new PlaygroundLessonProject(new FS())
+  await project.load({
+    metadata: project.export().metadata,
+    files: {
+      'index.json': fromConfig('index.json', {
+        project: { type: 'spx', root: 'project' },
+        inEditorPath: '',
+        copilotContext: ''
+      }),
+      [mainLessonFilePath]: fromText(mainLessonFilePath, 'onStart => {}')
+    }
   })
   return project
 }

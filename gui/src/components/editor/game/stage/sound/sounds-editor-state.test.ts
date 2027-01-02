@@ -1,12 +1,17 @@
 import { shallowRef } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
+import { FS } from '@/models/common/fs'
 import { Sound } from '@/models/game/sound'
 import { mockFile } from '@/models/common/test'
 import { SoundsEditorState } from './sounds-editor-state'
 
 function makeSounds(): Sound[] {
-  return [new Sound('sound1', mockFile()), new Sound('sound2', mockFile()), new Sound('sound3', mockFile())]
+  return [
+    new Sound(new FS(), 'sound1', mockFile()),
+    new Sound(new FS(), 'sound2', mockFile()),
+    new Sound(new FS(), 'sound3', mockFile())
+  ]
 }
 
 describe('SoundsEditorState', () => {
@@ -97,7 +102,7 @@ describe('SoundsEditorState', () => {
     const state = new SoundsEditorState(() => soundsRef.value)
     expect(state.selected).toBeNull()
 
-    const newSound = new Sound('newSound', mockFile())
+    const newSound = new Sound(new FS(), 'newSound', mockFile())
     soundsRef.value = [newSound]
     await flushPromises()
 

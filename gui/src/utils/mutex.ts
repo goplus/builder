@@ -32,6 +32,10 @@ export default class Mutex {
     waiting()
   }
 
+  /**
+   * Hold this lock until the job settles. Only jobs using this instance wait for each other.
+   * Awaiting another acquisition of the same lock inside the job would deadlock.
+   */
   async runExclusive<T>(job: () => T | Promise<T>): Promise<T> {
     const unlock = await this.lock()
     try {

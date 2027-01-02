@@ -2,7 +2,8 @@ import { createDirectUploadTask } from 'qiniu-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createUploadSession } from '@/apis/file'
-import { cloudHelpers } from '@/models/common/cloud'
+import { FS } from '@/models/common/fs'
+import { cloudFileHelpers } from '@/models/common/cloud/file'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { loadProjectSnapshot, saveProjectSnapshot } from './project-snapshot'
@@ -50,28 +51,28 @@ function mockKodo() {
 
 describe('project snapshot', () => {
   beforeEach(() => {
-    cloudHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
+    cloudFileHelpers.setConfig({ baseUrl: 'https://assets.test', bucket: 'test' })
   })
 
   afterEach(() => {
     vi.restoreAllMocks()
     vi.clearAllMocks()
-    cloudHelpers.clearUniversalUrlCache()
+    cloudFileHelpers.clearUniversalUrlCache()
   })
 
   it('saves the files to Kodo and loads them back', async () => {
     const objects = mockKodo()
-    const project = new GameProject()
-    const sprite = new Sprite('Rocket')
+    const project = new GameProject(new FS())
+    const sprite = new Sprite(new FS(), 'Rocket')
     sprite.setCode('onStart => { say "hi" }')
     project.addSprite(sprite)
 
-    const url = await saveProjectSnapshot(project.exportFiles())
+    const url = await saveProjectSnapshot(project.export().files)
 
     expect(url).toBe('kodo://test/files/project-snapshot.json')
     expect([...objects.keys()]).toEqual(['files/project-snapshot.json'])
-    const loaded = new GameProject()
-    await loaded.loadFiles(await loadProjectSnapshot(url))
+    const loaded = new GameProject(new FS())
+    await loaded.load({ metadata: loaded.export().metadata, files: await loadProjectSnapshot(url) })
     expect(loaded.sprites.map((sprite) => sprite.name)).toEqual(['Rocket'])
     expect(loaded.sprites[0].code).toBe('onStart => { say "hi" }')
   })

@@ -4,8 +4,11 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type { IScopedRouter } from '@/utils/route'
 import { ProgressReporter } from '@/utils/progress'
 import { QueryMode, useQuery, type QueryRet } from '@/utils/query'
+import { FS } from '@/models/common/fs'
 import { setupAigcMock } from '@/models/game/gen/aigc-mock' // Put me before importing `@/apis/aigc`
 import { TaskType } from '@/apis/aigc'
+import type { CloudRecordWithLocalBackup } from '@/models/common/cloud/storage'
+import { mockCloudRecord } from '@/models/common/cloud/test'
 import { GameProject } from '@/models/game/project'
 import { Sprite } from '@/models/game/sprite'
 import { Sound } from '@/models/game/sound'
@@ -18,50 +21,26 @@ import { CostumeGen } from '@/models/game/gen/costume-gen'
 import { blockFirstTask, injectTaskNotFound, mockSaveFile } from '@/models/game/gen/test-helpers'
 import { mockFile } from '@/models/common/test'
 import { makeSignedInMock, makeSignedInUser, makeSignedInUserQuery } from '@/stores/user/test'
-import * as editing from '../common/editing'
-import { History } from '../common/history'
-import { EditMode, GameEditorState, type Selected } from './editor-state'
-
-function makeCloudHelpers(): editing.CloudHelpers {
-  return {
-    load: vi.fn().mockResolvedValue({ metadata: { owner: 'test-owner', name: 'test-project' }, files: {} }),
-    save: vi.fn().mockResolvedValue({
-      metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-      files: {}
-    })
-  }
-}
-
-function makeLocalCache(): editing.ILocalCache {
-  return {
-    load: vi.fn().mockResolvedValue(undefined),
-    save: vi.fn().mockResolvedValue(undefined),
-    clear: vi.fn().mockResolvedValue(undefined)
-  }
-}
+import * as editing from '../../common/editing'
+import { EditMode, GameEditorState, type Selected } from './index'
 
 function makeEmptyProject(): GameProject {
-  const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
-  project.bindScreenshotTaker(async () => mockFile())
+  const project = new GameProject(new FS())
   return project
 }
 
 function makeProjectWithResources(): GameProject {
-  const project = new GameProject()
-  project.owner = 'test-owner'
-  project.name = 'test-project'
+  const project = new GameProject(new FS())
 
   // Add sounds
-  const sound1 = new Sound('sound1', mockFile())
-  const sound2 = new Sound('sound2', mockFile())
+  const sound1 = new Sound(new FS(), 'sound1', mockFile())
+  const sound2 = new Sound(new FS(), 'sound2', mockFile())
   project.addSound(sound1)
   project.addSound(sound2)
 
   // Add backdrop
-  project.stage.addBackdrop(new Backdrop('backdrop1', mockFile()))
-  project.stage.addBackdrop(new Backdrop('backdrop2', mockFile()))
+  project.stage.addBackdrop(new Backdrop(new FS(), 'backdrop1', mockFile()))
+  project.stage.addBackdrop(new Backdrop(new FS(), 'backdrop2', mockFile()))
 
   // Add widget
   project.stage.addWidget(
@@ -82,28 +61,27 @@ function makeProjectWithResources(): GameProject {
   )
 
   // Add sprites with costumes and animations
-  const sprite1 = new Sprite('sprite1')
-  sprite1.addCostume(new Costume('costume1', mockFile()))
-  sprite1.addCostume(new Costume('costume2', mockFile()))
+  const sprite1 = new Sprite(new FS(), 'sprite1')
+  sprite1.addCostume(new Costume(new FS(), 'costume1', mockFile()))
+  sprite1.addCostume(new Costume(new FS(), 'costume2', mockFile()))
 
   const animation1 = Animation.create('animation1', [
-    new Costume('anim1', mockFile()),
-    new Costume('anim2', mockFile())
+    new Costume(new FS(), 'anim1', mockFile()),
+    new Costume(new FS(), 'anim2', mockFile())
   ])
   const animation2 = Animation.create('animation2', [
-    new Costume('anim3', mockFile()),
-    new Costume('anim4', mockFile())
+    new Costume(new FS(), 'anim3', mockFile()),
+    new Costume(new FS(), 'anim4', mockFile())
   ])
   sprite1.addAnimation(animation1)
   sprite1.addAnimation(animation2)
   project.addSprite(sprite1)
 
-  const sprite2 = new Sprite('sprite2')
-  sprite2.addCostume(new Costume('costume3', mockFile()))
-  sprite2.addCostume(new Costume('costume4', mockFile()))
+  const sprite2 = new Sprite(new FS(), 'sprite2')
+  sprite2.addCostume(new Costume(new FS(), 'costume3', mockFile()))
+  sprite2.addCostume(new Costume(new FS(), 'costume4', mockFile()))
   project.addSprite(sprite2)
 
-  project.bindScreenshotTaker(async () => mockFile())
   return project
 }
 
@@ -119,15 +97,20 @@ function makeEditorState(
   project: GameProject = makeEmptyProject(),
   isOnline: WatchSource<boolean> = ref(true),
   userQuery: ReturnType<typeof makeSignedInUserQuery> = makeSignedInUserQuery(makeSignedInUser('user')),
-  cloudHelpers: editing.CloudHelpers = makeCloudHelpers(),
-  localCache: editing.ILocalCache = makeLocalCache()
-): GameEditorState {
-  const projectEditing = new editing.Editing(project, cloudHelpers, localCache, isOnline, makeSignedInMock(userQuery), {
-    confirmOpenTargetWithAnotherInCache: vi.fn(),
-    confirmDiscardStaleCache: vi.fn(),
-    openProject: vi.fn()
-  })
-  const state = new GameEditorState(project, projectEditing, new History(project))
+  cloudRecord?: CloudRecordWithLocalBackup
+): GameEditorState<editing.CloudEditing> {
+  const signedIn = makeSignedInMock(userQuery)
+  const projectEditing = new editing.CloudEditing(
+    project,
+    isOnline,
+    {
+      confirmDiscardOtherBackup: vi.fn(),
+      confirmDiscardStaleBackup: vi.fn(),
+      openProject: vi.fn()
+    },
+    cloudRecord
+  )
+  const state = new GameEditorState(project, projectEditing, cloudRecord ?? null, signedIn, () => true)
   state.addDisposable(projectEditing)
   return state
 }
@@ -139,6 +122,23 @@ describe('GameEditorState', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('keeps undo history separate for independent effect-free game sessions', async () => {
+    const first = makeEditorState()
+    const second = makeEditorState()
+    try {
+      expect(first.cloudRecord).toBeNull()
+      expect(first.history).toBe(first.editing.history)
+      expect(second.history).toBe(second.editing.history)
+      expect(first.history).not.toBe(second.history)
+      await first.history.doAction({ name: { en: 'Rename', zh: '改名' } }, () => first.project.setDisplayName('Draft'))
+      expect(first.history.getUndoAction()).not.toBeNull()
+      expect(second.history.getUndoAction()).toBeNull()
+    } finally {
+      first.dispose()
+      second.dispose()
+    }
   })
 
   it('exposes codeReadOnly for Simple Mode throughout the runtime preview', async () => {
@@ -293,6 +293,7 @@ describe('GameEditorState', () => {
     it('should select correctly with undo/redo', async () => {
       const project = makeProjectWithResources()
       const editorState = makeEditorState(project)
+      expect(editorState.history).toBe(editorState.editing.history)
 
       editorState.selectCostume(project.sprites[0].id, project.sprites[0].costumes[0].id)
       await flushPromises()
@@ -751,7 +752,7 @@ describe('GameEditorState', () => {
         await flushPromises()
         expect(editor.spriteState?.costumesState.selectedGen?.id).toBe(gen.id)
 
-        const finished = new Costume(gen.name, mockFile('cape.png'), { id: gen.id })
+        const finished = new Costume(new FS(), gen.name, mockFile('cape.png'), { id: gen.id })
         await editor.history.doAction({ name: { en: 'Add costume', zh: '添加造型' } }, () => {
           sprite.removeCostumeGen(gen.id)
           sprite.addCostume(finished)
@@ -788,32 +789,33 @@ describe('GameEditorState', () => {
         source.sprites[0].addCostumeGen(gen)
         const release = blockFirstTask(aigcMock, TaskType.GenerateCostume)
         const pending = sourceEditor.genState.generate(gen).catch(() => {})
-        const loaded = new GameProject()
-        loaded.bindScreenshotTaker(async () => mockFile())
+        const loaded = new GameProject(new FS())
         let editor: GameEditorState | null = null
         try {
           await aigcMock.waitForTaskCount(1)
           await flushPromises()
           const [firstTaskId] = [...aigcMock.tasks.keys()]
-          const persistedFiles = source.exportFiles()
+          const persistedFiles = source.export().files
           sourceEditor.dispose()
           source.dispose()
 
           injectTaskNotFound(aigcMock)
-          const cloudHelpers: editing.CloudHelpers = {
-            load: vi.fn().mockResolvedValue({
-              metadata: { owner: 'test-owner', name: 'test-project', revision: 1 },
-              files: persistedFiles
-            }),
-            save: vi.fn()
-          }
-          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudHelpers)
-          const cloudData = await cloudHelpers.load('test-owner', 'test-project', true)
-          await editor.editing.loadProject(cloudData, {
+          const cloudRecord = mockCloudRecord(
+            { owner: 'test-owner', name: 'test-project' },
+            makeSignedInMock(makeSignedInUserQuery(viewer))
+          )
+          vi.spyOn(cloudRecord, 'read').mockResolvedValue({
+            metadata: source.export().metadata,
+            files: persistedFiles
+          })
+          editor = makeEditorState(loaded, ref(true), makeSignedInUserQuery(viewer), cloudRecord)
+          expect(editor.cloudRecord).toBe(cloudRecord)
+          expect(editor.cloudRecord?.isOwnedByCurrentUser).toBe(false)
+          await editor.editing.loadProject({
             reporter: new ProgressReporter(() => {}),
             signal: new AbortController().signal
           })
-          editor.editing.startEditing()
+          editor.editing.init()
           expect(loaded.sprites[0].costumeGens.map((g) => g.id)).toEqual([gen.id])
           const [restored] = loaded.sprites[0].costumeGens
           await vi.waitFor(() => expect(editor!.genState.getGenerateState(restored).status).toBe('failed'))
@@ -1046,7 +1048,7 @@ describe('GameEditorState', () => {
       expect(editorState.selectedSprite).toBeNull()
 
       // Add a sprite
-      const newSprite = new Sprite('newSprite')
+      const newSprite = new Sprite(new FS(), 'newSprite')
       project.addSprite(newSprite)
       await flushPromises()
 
@@ -1065,7 +1067,7 @@ describe('GameEditorState', () => {
       expect(editorState.stageState.selectedSound).toBeNull()
 
       // Add a sound
-      const newSound = new Sound('newSound', mockFile())
+      const newSound = new Sound(new FS(), 'newSound', mockFile())
       project.addSound(newSound)
       await flushPromises()
 

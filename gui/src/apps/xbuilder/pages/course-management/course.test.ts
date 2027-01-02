@@ -3,13 +3,14 @@ import { onTestFinished, describe, expect, it, vi } from 'vitest'
 import Sortable from 'sortablejs'
 import type { QueryClient } from '@tanstack/vue-query'
 import { isNavigationFailure } from 'vue-router'
+import { FS } from '@/models/common/fs'
 // Register page-test mocks before loading modules that use them.
 import { setupPageTests, mountPages, makeProject, signIn } from '@/apps/xbuilder/pages/test'
 import { OAuthFlow } from '@/utils/oauth'
 import * as projectApis from '@/apis/project'
 import * as courseApis from '@/apis/course'
 import type { Course, CourseUnit, UpdateCourseParams } from '@/apis/course'
-import * as cloud from '@/models/common/cloud'
+import * as cloud from '@/models/common/cloud/file'
 import { toConfig } from '@/models/common/file'
 import { GameProject } from '@/models/game/project'
 import { defaultCourseThumbnail } from '@/components/project/common/default-course-thumbnail'
@@ -21,7 +22,7 @@ import CourseDrawer from '@/components/course/management/CourseDrawer.vue'
 // These tests verify which editor URL management opens; the editor itself has its own route tests.
 vi.mock('../project/editor.vue', () => ({ default: { template: '<main />' } }))
 
-function makeLesson(id: string, displayName: string): projectApis.ProjectData {
+function makeLesson(id: string, displayName: string): projectApis.ProjectRecordData {
   return {
     ...makeProject(id),
     id,
@@ -133,8 +134,8 @@ function delayThumbnail(thumbnail: string) {
   const previewUrl = new Promise<string>((resolve) => {
     finish = () => resolve('data:image/jpeg;base64,AA==')
   })
-  const resolveUrl = cloud.cloudHelpers.universalUrlToWebUrl.bind(cloud.cloudHelpers)
-  vi.spyOn(cloud.cloudHelpers, 'universalUrlToWebUrl').mockImplementation((url) =>
+  const resolveUrl = cloud.cloudFileHelpers.universalUrlToWebUrl.bind(cloud.cloudFileHelpers)
+  vi.spyOn(cloud.cloudFileHelpers, 'universalUrlToWebUrl').mockImplementation((url) =>
     url === thumbnail ? previewUrl : resolveUrl(url)
   )
   return finish
@@ -289,7 +290,7 @@ describe('course management course page', () => {
         fileCollection: Object.fromEntries(Object.keys(files).map((path) => [path, 'data:text/plain,saved'])),
         fileCollectionHash: 'hash'
       }))
-      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new GameProject())
+      vi.spyOn(defaultProject, 'createDefaultProject').mockImplementation(async () => new GameProject(new FS()))
       vi.mocked(projectApis.addProject).mockResolvedValue({ ...makeProject('splashdown'), type, id: 'new-project-id' })
       vi.spyOn(defaultCourseThumbnail, 'arrayBuffer').mockResolvedValue(new Uint8Array([1, 2, 3]).buffer)
       const { wrapper, router } = await mountCoursePage()
@@ -401,7 +402,7 @@ describe('course management course page', () => {
     const thumbnail = makeLesson('first-flight', 'First flight').thumbnail
     const finish = delayThumbnail(thumbnail)
     const { router } = await mountCoursePage()
-    expect(cloud.cloudHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
+    expect(cloud.cloudFileHelpers.universalUrlToWebUrl).toHaveBeenCalledWith(thumbnail)
     await click(document.querySelector('[aria-label^="Lesson item"]')!)
     await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/editor/alice/first-flight?course=space'))
     finish()

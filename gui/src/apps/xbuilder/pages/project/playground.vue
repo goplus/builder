@@ -5,7 +5,9 @@ import { Cancelled, useMessageHandle } from '@/utils/exception'
 import { composeQuery, QueryMode, useQueryV2 } from '@/utils/query'
 import { path2PathSegments, useRouteQueryParamStr, useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
-import { cloudHelpers } from '@/models/common/cloud'
+import { FS } from '@/models/common/fs'
+import { useCloudStorage } from '@/stores/cloud'
+import { cloudKey } from '@/models/project'
 import { PlaygroundLessonProject } from '@/models/playground-lesson/project'
 import { useCourse } from '@/stores/course'
 import { useSignedIn } from '@/stores/user'
@@ -25,6 +27,7 @@ const props = defineProps<{
 const tutorial = useTutorial()
 const courseID = useRouteQueryParamStr('course', '')
 const signedIn = useSignedIn()
+const cloudStorage = useCloudStorage()
 const courseQuery = useCourse(() => courseID.value || null, { mode: QueryMode.Snapshot })
 const openCompletion = useModal(LessonPlaygroundCompletionModal)
 const inPlaygroundRouter = useScopedRouterWithPathParam('inPlaygroundPath', () => props.inPlaygroundPath)
@@ -38,13 +41,13 @@ const sessionQuery = useQueryV2({
     const lessonInput = { owner: props.ownerInput, name: props.nameInput }
     const course = requireCourse(await composeQuery(ctx, courseQuery))
     reporter.startAutoReport(1000, { signal })
-    const serialized = await cloudHelpers.load(lessonInput.owner, lessonInput.name, true, signal)
+    const cloudRecord = await cloudStorage.open(lessonInput.owner, lessonInput.name, signal)
     signal.throwIfAborted()
-    assertLessonInCourse(course, serialized.metadata)
+    assertLessonInCourse(course, cloudRecord.data)
 
-    const project = new PlaygroundLessonProject()
+    const project = new PlaygroundLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     project.disposeOnSignal(signal)
-    await project.load(serialized, signal)
+    await project.load(await cloudRecord.read(), signal)
     signal.throwIfAborted()
     if (inPlaygroundRouter.currentPath.value.length === 0) {
       const path = path2PathSegments(project.config.inEditorPath)
@@ -52,7 +55,7 @@ const sessionQuery = useQueryV2({
     }
 
     signal.throwIfAborted()
-    const lesson = serialized.metadata
+    const lesson = cloudRecord.data
     const identity = { owner: lesson.owner, name: lesson.name, courseID: course.id }
     tutorial.notifyPlaygroundLessonStarted(identity)
     signal.addEventListener('abort', () => tutorial.notifyPlaygroundLessonEnded(identity), { once: true })
@@ -65,7 +68,7 @@ const sessionQuery = useQueryV2({
 const session = sessionQuery.data
 const projectQueryRet = { ...sessionQuery, data: computed(() => session.value?.project ?? null) }
 usePageTitle(() => {
-  const title = session.value?.lesson.displayName
+  const title = session.value?.project.displayName
   const page = { en: 'Lesson', zh: '学习' }
   return title == null ? page : [{ en: title, zh: title }, page]
 })

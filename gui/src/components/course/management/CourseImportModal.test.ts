@@ -5,6 +5,7 @@ import { ActionException } from '@/utils/exception'
 import { getCourse, listAllCourseLessons } from '@/apis/course'
 import { makeProject } from '@/apis/project-test'
 import { ProjectType } from '@/apis/project'
+import { defaultProjectMetadata } from '@/models/project'
 import type { CourseWithLessons } from '@/stores/course'
 import { importCourseFile, readCourseFile, type CourseArchive } from './course-file'
 import CourseImportModal from './CourseImportModal.vue'
@@ -21,7 +22,7 @@ vi.mock('@/utils/query', () => ({ useQueryCache: () => ({ invalidate: vi.fn() })
 function archive(): CourseArchive {
   return {
     course: { kind: 'guided', title: 'New lessons', description: '', thumbnail: null },
-    lessons: [{ project: { metadata: { type: ProjectType.GuidedLesson }, files: {} } }],
+    lessons: [{ project: { metadata: { ...defaultProjectMetadata, type: ProjectType.GuidedLesson }, files: {} } }],
     units: [{ title: 'Basics', lessonCount: 1 }],
     projects: []
   }

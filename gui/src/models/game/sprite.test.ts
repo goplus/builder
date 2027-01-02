@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '../common/fs'
 import { Sprite, State } from './sprite'
 import { Animation } from './animation'
 import { Costume } from './costume'
 import { File, fromConfig } from '../common/file'
 
 function makeCostume(name: string) {
-  return new Costume(name, new File(`${name}.png`, async () => new ArrayBuffer(0)))
+  return new Costume(new FS(), name, new File(`${name}.png`, async () => new ArrayBuffer(0)))
 }
 
 describe('Sprite', () => {
@@ -37,7 +38,7 @@ describe('Sprite', () => {
       expect(clone.animations[0].name).toBe('')
       expect(clone.animations[0].sprite).toBe(clone)
       expect(clone.animations[0].costumes[0].name).toBe('')
-      expect(clone.animations[0].costumes[0].parent).toBe(clone.animations[0])
+      expect(clone.animations[0].costumes[0].parent).toBe(clone)
       expect(clone.getAnimationBoundStates(clone.animations[0].id)).toEqual([State.Default, State.Die])
       if (preserveId) expect(clone.id).toBe(sprite.id)
       else expect(clone.id).not.toBe(sprite.id)
@@ -45,7 +46,8 @@ describe('Sprite', () => {
   )
 
   it('should export & load animations correctly', async () => {
-    const sprite = new Sprite('MySprite')
+    const fs = new FS()
+    const sprite = new Sprite(fs, 'MySprite')
     sprite.addCostume(makeCostume('costume1'))
     sprite.addCostume(makeCostume('costume2'))
     const animation1 = new Animation('animation1')
@@ -54,7 +56,7 @@ describe('Sprite', () => {
     animation2.setCostumes([makeCostume('costume5'), makeCostume('costume6')])
     sprite.addAnimation(animation1)
     sprite.addAnimation(animation2)
-    const exported = sprite.export({ sounds: [] })
+    const exported = fs.toFiles()
     const [loadedSprite] = await Sprite.loadAll(exported, { sounds: [] })
     expect(loadedSprite.costumes.map((c) => c.name)).toEqual(['costume1', 'costume2'])
     expect(loadedSprite.animations.map((c) => c.name)).toEqual(['animation1', 'animation2'])
@@ -62,20 +64,21 @@ describe('Sprite', () => {
     expect(loadedSprite.animations[1].costumes.map((c) => c.name)).toEqual(['costume5', 'costume6'])
   })
   it('should handle id-name conversion for animationBindings correctly', async () => {
-    const sprite = new Sprite('MySprite')
+    const fs = new FS()
+    const sprite = new Sprite(fs, 'MySprite')
     const animation = new Animation('animation')
     animation.setCostumes([makeCostume('costume1')])
     sprite.addAnimation(animation)
     sprite.setAnimationBoundStates(animation.id, [State.Turn, State.Die])
     expect(sprite.getAnimationBoundStates(animation.id)).toEqual([State.Die, State.Turn])
 
-    const exported = sprite.export({ sounds: [] })
+    const exported = fs.toFiles()
     const imported = await Sprite.loadAll(exported, { sounds: [] })
 
     expect(imported[0].getAnimationBoundStates(animation.id)).toEqual([State.Die, State.Turn])
   })
   it('should move costumes correctly', async () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     const costume1 = makeCostume('costume1')
     const costume2 = makeCostume('costume2')
     const costume3 = makeCostume('costume3')
@@ -109,7 +112,7 @@ describe('Sprite', () => {
     expect(() => sprite.moveCostume(-1, 1)).toThrow()
   })
   it('should move animations correctly', async () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     const animation1 = new Animation('animation1')
     const animation2 = new Animation('animation2')
     const animation3 = new Animation('animation3')
@@ -133,7 +136,7 @@ describe('Sprite', () => {
     expect(sprite.getAnimationBoundStates(animation3.id)).toEqual([State.Die])
   })
   it('should setAnimationBoundStates correctly with overwrite', () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     const animation1 = new Animation('animation1')
     const animation2 = new Animation('animation2')
     const animation3 = new Animation('animation3')
@@ -162,7 +165,7 @@ describe('Sprite', () => {
   })
 
   it('should clone correctly', () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
 
     sprite.addCostume(makeCostume('costume1'))
     sprite.addCostume(makeCostume('costume2'))
@@ -196,7 +199,7 @@ describe('Sprite', () => {
   })
 
   it('should clone correctly by preserveId', () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     sprite.addCostume(makeCostume('costume1'))
     const animation1 = new Animation('animation1')
     sprite.addAnimation(animation1)
@@ -208,7 +211,7 @@ describe('Sprite', () => {
   })
 
   it('should clone getAnimationBoundStates correctly', () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     const animation1 = new Animation('animation1')
     const animation2 = new Animation('animation2')
     sprite.addAnimation(animation1)
@@ -225,7 +228,7 @@ describe('Sprite', () => {
   })
 
   it('should add costume after correctly', () => {
-    const sprite = new Sprite('sprite1')
+    const sprite = new Sprite(new FS(), 'sprite1')
     const costume1 = makeCostume('default')
     const costume2 = makeCostume('costume2')
     const costume3 = makeCostume('costume3')
@@ -237,7 +240,7 @@ describe('Sprite', () => {
     expect(sprite.costumes.map(({ name }) => name)).toEqual(['default', 'costume4', 'costume3', 'costume2'])
   })
   it('should set default costume to be correctly after call addCostumeAfter', () => {
-    const sprite = new Sprite('sprite1')
+    const sprite = new Sprite(new FS(), 'sprite1')
     const costume1 = makeCostume('default')
     const costume2 = makeCostume('costume2')
     const costume3 = makeCostume('costume3')
@@ -263,7 +266,7 @@ describe('Sprite', () => {
   })
 
   it('should add animation after correctly', () => {
-    const sprite = new Sprite('MySprite')
+    const sprite = new Sprite(new FS(), 'MySprite')
     const animation1 = new Animation('animation1')
     const animation2 = new Animation('animation2')
     const animation3 = new Animation('animation3')
@@ -278,8 +281,8 @@ describe('Sprite', () => {
   })
 
   it('should be ok to add a costume that already belongs to another sprite', () => {
-    const sprite1 = new Sprite('sprite1')
-    const sprite2 = new Sprite('sprite2')
+    const sprite1 = new Sprite(new FS(), 'sprite1')
+    const sprite2 = new Sprite(new FS(), 'sprite2')
     const costume = makeCostume('costume1')
     sprite1.addCostume(costume)
     expect(costume.parent).toBe(sprite1)
@@ -291,8 +294,8 @@ describe('Sprite', () => {
   })
 
   it('should be ok to add an animation that already belongs to another sprite', () => {
-    const sprite1 = new Sprite('sprite1')
-    const sprite2 = new Sprite('sprite2')
+    const sprite1 = new Sprite(new FS(), 'sprite1')
+    const sprite2 = new Sprite(new FS(), 'sprite2')
     const animation = new Animation('animation1')
     sprite1.addAnimation(animation)
     expect(animation.sprite).toBe(sprite1)

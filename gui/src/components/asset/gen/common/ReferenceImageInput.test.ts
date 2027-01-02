@@ -1,6 +1,7 @@
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { ref } from 'vue'
 import { describe, expect, it, vi } from 'vitest'
+import { FS } from '@/models/common/fs'
 import { mockFile } from '@/models/common/test'
 import { Costume } from '@/models/game/costume'
 import type { ReferenceImageSelection } from '@/models/game/gen/reference-image'
@@ -73,8 +74,8 @@ describe('ReferenceImageInput', () => {
     async (hasFallback) => {
       const file = mockFile('reference.png')
       const wrapper = mountInput({ type: 'local-image', file })
-      const firstCostume = new Costume('first', mockFile('first.png'))
-      const defaultCostume = new Costume('default', mockFile('default.png'))
+      const firstCostume = new Costume(new FS(), 'first', mockFile('first.png'))
+      const defaultCostume = new Costume(new FS(), 'default', mockFile('default.png'))
       await wrapper.setProps({
         costumes: [firstCostume, defaultCostume],
         fallbackCostumeId: hasFallback ? defaultCostume.id : null,

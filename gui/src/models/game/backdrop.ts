@@ -4,6 +4,9 @@ import { isSvgMimeType } from '@/utils/file'
 import { encodeFilename, extname, resolve } from '@/utils/path'
 import { adaptImg } from '@/utils/spx'
 import { getImageSize, type File, type Files } from '../common/file'
+import { FS, type IFS, type FileEntry } from '../common/fs'
+import { ConfigSource } from '../common/source'
+import { ImageAsset } from './common/image-asset'
 import { getBackdropName, validateBackdropName } from './common/asset-name'
 import type { AssetMetadata } from './common/asset'
 import type { Pivot } from './costume'
@@ -49,14 +52,18 @@ export type RawBackdropConfig = Omit<BackdropInits, 'id' | 'assetMetadata' | 'pi
 
 const backdropAssetPath = 'assets'
 
-export type BackdropExportLoadOptions = {
+type BackdropConfigOptions = {
   includeId?: boolean
   includeAssetMetadata?: boolean
+}
+
+type BackdropLoadOptions = BackdropConfigOptions & {
   /** Path of directory which contains the backdrop's asset (image) file. Defaults to 'assets' */
   assetPath?: string
 }
 
-export class Backdrop {
+export class Backdrop extends ImageAsset {
+  private source: ConfigSource<RawBackdropConfig> | null = null
   id: string
 
   stage: Stage | null = null
@@ -71,31 +78,9 @@ export class Backdrop {
     this.name = name
   }
 
-  img: File
-  setImg(img: File) {
-    this.img = img
-  }
-
   pivot: Pivot
   setPivot(pivot: Pivot) {
     this.pivot = pivot
-  }
-
-  bitmapResolution: number
-  setBitmapResolution(bitmapResolution: number) {
-    this.bitmapResolution = bitmapResolution
-  }
-
-  async getRawSize() {
-    return getImageSize(this.img)
-  }
-
-  async getSize() {
-    const rawSize = await this.getRawSize()
-    return {
-      width: rawSize.width / this.bitmapResolution,
-      height: rawSize.height / this.bitmapResolution
-    }
   }
 
   assetMetadata: AssetMetadata | null
@@ -103,11 +88,10 @@ export class Backdrop {
     this.assetMetadata = metadata
   }
 
-  constructor(name: string, file: File, inits?: BackdropInits) {
+  constructor(fs: IFS, name: string, file: File, inits?: BackdropInits, original?: string | FileEntry) {
+    super(fs, file, encodeFilename('backdrop-' + name + extname(file.name)), inits?.bitmapResolution, original)
     this.name = name
-    this.img = file
     this.pivot = inits?.pivot ?? { x: 0, y: 0 }
-    this.bitmapResolution = inits?.bitmapResolution ?? 1
     this.id = inits?.id ?? nanoid()
     this.assetMetadata = inits?.assetMetadata ?? null
     return reactive(this) as this
@@ -129,24 +113,32 @@ export class Backdrop {
         y: size.height / bitmapResolution / 2
       }
     }
-    return new Backdrop(getBackdropName(null, nameBase), adaptedFile, {
+    return new Backdrop(new FS(), getBackdropName(null, nameBase), adaptedFile, {
       ...extraInits,
       bitmapResolution,
       pivot
     })
   }
 
-  clone(preserveId = false) {
-    return new Backdrop(this.name, this.img, {
+  clone(preserveId = false, fs: IFS = new FS()) {
+    const copy = new Backdrop(fs, this.name, this.img, {
       id: preserveId ? this.id : undefined,
       pivot: this.pivot,
       bitmapResolution: this.bitmapResolution,
       assetMetadata: this.assetMetadata ?? undefined
     })
+    copy.source = this.source
+    return copy
   }
 
   static async load(
-    {
+    original: RawBackdropConfig,
+    files: Files,
+    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropLoadOptions = {},
+    runtimeId?: string,
+    fs: IFS = FS.fromFiles(files)
+  ) {
+    const {
       name,
       path,
       x,
@@ -158,10 +150,7 @@ export class Backdrop {
       imageWidth,
       imageHeight,
       ...inits
-    }: RawBackdropConfig,
-    files: Files,
-    { includeId = true, includeAssetMetadata = true, assetPath = backdropAssetPath }: BackdropExportLoadOptions = {}
-  ) {
+    } = original
     if (name == null) throw new Error(`name expected for backdrop`)
     if (path == null) throw new Error(`path expected for backdrop ${name}`)
     const file = files[resolve(assetPath, path)]
@@ -184,41 +173,43 @@ export class Backdrop {
         y: size.height / bitmapResolution / 2
       }
     }
-    return new Backdrop(name, file, {
-      ...inits,
-      bitmapResolution,
-      pivot,
-      id: includeId ? id : undefined,
-      assetMetadata: includeAssetMetadata ? assetMetadata : undefined
-    })
+    const model = new Backdrop(
+      fs.cd(assetPath),
+      name,
+      file,
+      {
+        ...inits,
+        bitmapResolution,
+        pivot,
+        id: includeId ? id ?? runtimeId : undefined,
+        assetMetadata: includeAssetMetadata ? assetMetadata : undefined
+      },
+      path
+    )
+    if (includeId) {
+      model.source = new ConfigSource(original, model.buildConfig({ includeAssetMetadata }))
+    }
+    return model
   }
 
-  export({
-    includeId = true,
-    includeAssetMetadata = true,
-    assetPath = backdropAssetPath
-  }: BackdropExportLoadOptions = {}): [RawBackdropConfig, Files] {
-    // NOTE: Keep the filename stem nonempty so empty names retain their extension after reload.
-    const filename = encodeFilename('backdrop-' + this.name + extname(this.img.name))
+  /** SPX backdrop fragment for its stage, generation result or asset. */
+  buildConfig({ includeId = true, includeAssetMetadata = true }: BackdropConfigOptions = {}): RawBackdropConfig {
+    const source = includeId && includeAssetMetadata ? this.source : null
     const config: RawBackdropConfig = {
       x: this.pivot.x * this.bitmapResolution,
       y: this.pivot.y * this.bitmapResolution,
       bitmapResolution: this.bitmapResolution,
       name: this.name,
-      path: filename
+      path: this.image.path
     }
     if (includeId) config.builder_id = this.id
     if (includeAssetMetadata && this.assetMetadata != null) {
       config.builder_assetMetadata = this.assetMetadata
     }
-    if (this.img.meta.imgSize != null) {
-      const imgSize = this.img.meta.imgSize
-      config.imageWidth = imgSize.width
-      config.imageHeight = imgSize.height
+    if (this.rawSize != null) {
+      config.imageWidth = this.rawSize.width
+      config.imageHeight = this.rawSize.height
     }
-    const files = {
-      [resolve(assetPath, filename)]: this.img
-    }
-    return [config, files]
+    return source?.update(config) ?? config
   }
 }

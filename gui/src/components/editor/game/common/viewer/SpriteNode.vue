@@ -6,6 +6,7 @@ import type { Image, ImageConfig } from 'konva/lib/shapes/Image'
 import Konva from 'konva'
 import { LeftRight, RotationStyle, headingToLeftRight, leftRightToHeading } from '@/models/game/sprite'
 import type { Size } from '@/models/common'
+import { getImageSize } from '@/models/common/file'
 import { normalizeDegree, round, useAsyncComputedLegacy } from '@/utils/utils'
 import { useRenderableImage } from '@/utils/img-rendering'
 import type { LabelTarget } from './NameLabel.vue'
@@ -53,7 +54,7 @@ const nodeRef = ref<KonvaNodeInstance<Image>>()
 const costume = computed(() => props.localConfig.defaultCostume)
 const bitmapResolution = computed(() => costume.value?.bitmapResolution ?? 1)
 const [image, imageLoading] = useRenderableImage(() => costume.value?.img)
-const rawSize = useAsyncComputedLegacy(async () => costume.value?.getRawSize() ?? null)
+const rawSize = useAsyncComputedLegacy(async () => (costume.value == null ? null : getImageSize(costume.value.img)))
 
 const nodeId = computed(() => getNodeId(props.localConfig))
 

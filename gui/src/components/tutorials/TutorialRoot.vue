@@ -10,6 +10,7 @@ export function useGuidedTutorialStorage() {
 <script lang="ts" setup>
 import { useRouter } from 'vue-router'
 import type { ReadinessScope } from '@/utils/readiness'
+import { useCloudStorage } from '@/stores/cloud'
 
 import { useCopilot } from '@/components/copilot/context'
 
@@ -22,7 +23,7 @@ const props = defineProps<{ routeReadiness: ReadinessScope }>()
 const copilot = useCopilot()
 const router = useRouter()
 const guidedTutorial = new GuidedTutorial(copilot, router, props.routeReadiness, useGuidedTutorialStorage())
-const tutorial = new Tutorial(guidedTutorial, router)
+const tutorial = new Tutorial(guidedTutorial, router, useCloudStorage())
 
 provideTutorial(tutorial)
 </script>

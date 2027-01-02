@@ -3,7 +3,9 @@ import type { InjectionKey, WritableComputedRef } from 'vue'
 import { isNavigationFailure, type Router } from 'vue-router'
 
 import type { ReadinessScope } from '@/utils/readiness'
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import { FS } from '@/models/common/fs'
+import type { CloudRecord } from '@/models/common/cloud/storage'
+import { cloudKey } from '@/models/project'
 import { GuidedLessonProject } from '@/models/guided-lesson/project'
 import type { Copilot, Topic } from '@/components/copilot/copilot'
 import { tagName as highlightLinkTagName } from '@/components/copilot/markdown-elements/HighlightLink.vue'
@@ -58,14 +60,13 @@ export class GuidedTutorial {
     this.abandonPredictionCountRef.value = 0
   }
 
-  async enterLesson(projectData: ProjectSerialized<Metadata>, courseID: string, signal: AbortSignal): Promise<void> {
-    const lessonProject = new GuidedLessonProject()
+  async enterLesson(cloudRecord: CloudRecord, courseID: string, signal: AbortSignal): Promise<void> {
+    const lessonProject = new GuidedLessonProject(new FS(), cloudKey(cloudRecord.data.id))
     lessonProject.disposeOnSignal(signal)
-    await lessonProject.load(projectData, signal)
+    await lessonProject.load(await cloudRecord.read(), signal)
     signal.throwIfAborted()
-    const { owner, name } = lessonProject.metadata
-    if (owner == null || name == null) throw new Error('Expected a loaded Guided lesson project')
-    const topic = this.generateTopic(lessonProject)
+    const { owner, name } = cloudRecord.data
+    const topic = this.generateTopic(lessonProject, cloudRecord.data.id)
     try {
       this.copilot.endCurrentSession()
       this.currentLessonRef.value = { owner, name, courseID }
@@ -94,9 +95,8 @@ export class GuidedTutorial {
     }
   }
 
-  protected generateTopic(lessonProject: GuidedLessonProject): GuidedTutorialTopic {
-    const { id, displayName: title } = lessonProject.metadata
-    if (id == null || title == null) throw new Error('Expected a loaded Guided lesson project')
+  protected generateTopic(lessonProject: GuidedLessonProject, id: string): GuidedTutorialTopic {
+    const { displayName: title } = lessonProject
     const { prompt, entrypoint } = lessonProject
     return {
       isTutorialTopic: true,

@@ -2,7 +2,10 @@ import dayjs from 'dayjs'
 import { z } from 'zod'
 import { defineComponent, h, onScopeDispose, watch, type Component } from 'vue'
 import { Disposable } from '@/utils/disposable'
-import { cloudHelpers, type CloudHelpers } from '@/models/common/cloud'
+import { FS } from '@/models/common/fs'
+import type { CloudRecord } from '@/models/common/cloud/storage'
+import { useCloudStorage, type CloudStorage } from '@/stores/cloud'
+import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import type { Sprite } from '@/models/game/sprite'
 import { useCopilot } from '@/components/copilot/context'
@@ -27,22 +30,23 @@ import CodeBlock from './CodeBlock.vue'
 class Retriever {
   constructor(
     private editorState: GameEditorState,
-    private helpers: CloudHelpers
+    private cloudStorage: CloudStorage
   ) {}
 
-  async getProject(project: string | undefined, signal?: AbortSignal): Promise<GameProject> {
+  async getProject(project: string | undefined, signal?: AbortSignal) {
+    const cloudRecord = this.editorState.cloudRecord
     const currentProject = this.editorState.project
     if (project == null) {
-      return currentProject
+      return { project: currentProject, cloudRecord }
     }
     const { owner, name } = parseProjectIdentifier(project)
-    if (currentProject != null && currentProject.owner === owner && currentProject.name === name) {
-      return currentProject
+    if (cloudRecord?.data.owner === owner && cloudRecord.data.name === name) {
+      return { project: currentProject, cloudRecord }
     }
-    const loadedProject = new GameProject()
-    const serialized = await this.helpers.load(owner, name, true, signal)
-    await loadedProject.load(serialized)
-    return loadedProject
+    const loadedRecord = await this.cloudStorage.open(owner, name, signal)
+    const loadedProject = new GameProject(new FS(), cloudKey(loadedRecord.data.id))
+    await loadedProject.load(await loadedRecord.read())
+    return { project: loadedProject, cloudRecord: loadedRecord }
   }
 }
 
@@ -111,8 +115,9 @@ class GetProjectMetadataTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project }: z.infer<typeof getProjectMetadataParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
-    const { owner, remixedFrom, visibility, description, instructions } = loadedProject
+    const { project: loadedProject, cloudRecord } = await this.retriever.getProject(project, signal)
+    const { description, instructions } = loadedProject
+    const { owner, remixedFrom, visibility } = cloudRecord?.data ?? {}
     return { owner, remixedFrom, visibility, description, instructions }
   }
 }
@@ -129,7 +134,7 @@ class GetProjectContentTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project }: z.infer<typeof getProjectContentParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     return getProjectContent(loadedProject)
   }
 }
@@ -147,7 +152,7 @@ class GetSpriteContentTool implements ToolDefinition {
   constructor(private retriever: Retriever) {}
 
   async implementation({ project, spriteName }: z.infer<typeof getSpriteContentParamsSchema>, signal?: AbortSignal) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     const sprite = loadedProject.sprites.find((item) => item.name === spriteName)
     if (sprite == null) throw new Error(`Sprite "${spriteName}" not found in project "${project}"`)
     return getSpriteContent(sprite)
@@ -178,7 +183,7 @@ class GetProjectCodeTool implements ToolDefinition {
     { project, file, lineStart, lineEnd }: z.infer<typeof getProjectCodeParamsSchema>,
     signal?: AbortSignal
   ) {
-    const loadedProject = await this.retriever.getProject(project, signal)
+    const { project: loadedProject } = await this.retriever.getProject(project, signal)
     if (loadedProject.stage.codeFilePath === file) return processCode(loadedProject.stage.code, { lineStart, lineEnd })
     const sprite = loadedProject.sprites.find((item) => item.codeFilePath === file)
     if (sprite == null) throw new Error(`Code file ${file} not found in project ${project}`)
@@ -200,10 +205,10 @@ class GetCodeDiagnosticsTool implements ToolDefinition {
   }
 }
 
-export function getProjectContext(project: GameProject) {
+export function getProjectContext(project: GameProject, cloudRecord?: CloudRecord | null) {
   const identity =
-    project.owner != null && project.name != null
-      ? `The user is now working on project: ${project.displayName} (${project.owner}/${project.name})`
+    cloudRecord != null
+      ? `The user is now working on project: ${project.displayName} (${cloudRecord.data.owner}/${cloudRecord.data.name})`
       : 'The user is now working on an unsaved project that has no owner or name. When calling project tools, omit the `project` parameter to use this project.'
   return `# Current project
 ${identity}
@@ -216,7 +221,7 @@ class ProjectContextProvider implements ICopilotContextProvider {
   constructor(private editorState: GameEditorState) {}
 
   provideContext(): string {
-    return getProjectContext(this.editorState.project)
+    return getProjectContext(this.editorState.project, this.editorState.cloudRecord)
   }
 }
 
@@ -324,9 +329,9 @@ export function useSpxEditorCopilot(): void {
   const copilot = useCopilot()
   const editorState = useGameEditorState()
   const codeEditor = useCodeEditor()
-  const retriever = new Retriever(editorState, cloudHelpers)
+  const retriever = new Retriever(editorState, useCloudStorage())
   d.disposeOnSignal(codeEditor.getSignal())
-  d.disposeOnSignal(editorState.editing.getSignal())
+  d.disposeOnSignal(editorState.getSignal())
   if (d.isDisposed) return
 
   function withEditor(component: Component) {

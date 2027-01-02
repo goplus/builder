@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { Metadata, ProjectSerialized } from '@/models/project'
+import type { CloudRecord } from '@/models/common/cloud/storage'
 import LessonProjectDetails from '../common/LessonProjectDetails.vue'
 
-defineProps<{ projectData: ProjectSerialized<Metadata> }>()
+defineProps<{ cloudRecord: CloudRecord }>()
 </script>
 
 <template>
-  <LessonProjectDetails :project-data="projectData" />
+  <LessonProjectDetails :cloud-record="cloudRecord" />
 </template>

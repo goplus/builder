@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue'
+import { FS } from '@/models/common/fs'
 import { UIImg, UISpriteItem, UICornerIcon } from '@/components/ui'
 import { useHovered } from '@/utils/dom'
 import type { ExportedScratchCostume, ExportedScratchSprite } from '@/utils/scratch'
@@ -47,7 +48,7 @@ const hovered = useHovered(() => wrapperRef.value?.$el ?? null)
 function adaptCostume(c: ExportedScratchCostume) {
   // TODO: deduplicate with `importSprite` in `LoadFromScratch.vue`
   const file = fromBlob(c.name, c.blob)
-  return new Costume(c.name, file, {
+  return new Costume(new FS(), c.name, file, {
     bitmapResolution: c.bitmapResolution,
     pivot: {
       x: c.rotationCenterX / c.bitmapResolution,

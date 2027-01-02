@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import EditorPageLayout from '@/components/common/EditorPageLayout.vue'
-import LessonEditorStateProvider, { type ILessonEditorState } from './LessonEditorStateProvider.vue'
+import LessonEditorStateProvider from './LessonEditorStateProvider.vue'
+import type { LessonEditorState } from './editor-state'
 
-defineProps<{ state: ILessonEditorState }>()
+defineProps<{ state: LessonEditorState }>()
 </script>
 
 <template>

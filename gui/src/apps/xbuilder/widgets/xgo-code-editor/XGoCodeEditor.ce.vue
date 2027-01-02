@@ -28,8 +28,10 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from '@/utils/i18n'
 import { filename } from '@/utils/path'
 import { useQuery } from '@/utils/query'
+import { FS } from '@/models/common/fs'
+import { cloudKey } from '@/models/project'
 import { GameProject } from '@/models/game/project'
-import { cloudHelpers } from '@/models/common/cloud'
+import { useCloudStorage } from '@/stores/cloud'
 import { History } from '@/components/editor/common/history'
 import * as spxDefinitionsByName from '@/components/editor/game/spx-code-editor/document-base'
 import { keys as spxKeyDefinitions } from '@/components/editor/game/spx-code-editor/document-base/key'
@@ -48,6 +50,7 @@ import {
 import { CodeEditor, CodeEditorUI, DocumentBase, loadMonaco, useProvideCodeEditor } from '@/components/xgo-code-editor'
 import { getUIConfig } from '@/setup'
 
+const cloudStorage = useCloudStorage()
 const widgetProjectOwner = 'nighca'
 const widgetProjectName = 'niu-run'
 
@@ -61,15 +64,16 @@ const {
   refetch
 } = useQuery({
   queryFn: async (ctx) => {
-    const [monaco, serialized] = await Promise.all([
+    const [monaco, cloudRecord] = await Promise.all([
       loadMonaco(i18n.lang.value),
-      cloudHelpers.load(widgetProjectOwner, widgetProjectName, true)
+      cloudStorage.open(widgetProjectOwner, widgetProjectName)
     ])
 
-    const project = new GameProject()
-    await project.load(serialized)
+    const project = new GameProject(new FS(), cloudKey(cloudRecord.data.id))
+    await project.load(await cloudRecord.read())
 
     const history = new History(project)
+    history.disposeOnSignal(ctx.signal)
     const editorProject = new SpxCodeEditorProject(project, history)
     const lspClient = new XGoLSPClient(editorProject)
     lspClient.init()

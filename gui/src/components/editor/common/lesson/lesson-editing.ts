@@ -1,17 +1,17 @@
 import { watch, type WatchSource } from 'vue'
-import type { IProject } from '@/models/project'
+import type { CloudRecord } from '@/models/common/cloud/storage'
 import { useLessonChangesInCourse } from '@/stores/course'
 
 /** Refreshes cached courses and their lesson lists when the edited project revision changes. */
-export function useInvalidateCourseLessons(project: WatchSource<IProject | null>) {
+export function useInvalidateCourseLessons(cloudRecord: WatchSource<CloudRecord | null>) {
   const { invalidateLessons } = useLessonChangesInCourse()
   watch(
-    project,
-    (project, _, onCleanup) => {
-      if (project != null)
+    cloudRecord,
+    (cloudRecord, _, onCleanup) => {
+      if (cloudRecord != null)
         onCleanup(
           watch(
-            () => project.revision,
+            () => cloudRecord.data.revision,
             () => invalidateLessons()
           )
         )

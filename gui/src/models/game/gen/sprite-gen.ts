@@ -17,7 +17,9 @@ import {
   TaskType,
   isTerminalTaskStatus
 } from '@/apis/aigc'
-import { createFileWithUniversalUrl, saveFile } from '../../common/cloud'
+import { createFileWithUniversalUrl, saveFile } from '../../common/cloud/file'
+import { FS, type IFS } from '../../common/fs'
+import { addFiles } from '../../common/source'
 import type { File, Files } from '../../common/file'
 import { fromConfig, toConfig, listDirs, toNativeFile } from '../../common/file'
 import { ensureValidSpriteName, getAnimationName, getCostumeName, validateSpriteName } from '../common/asset-name'
@@ -29,6 +31,7 @@ import type { Animation } from '../animation'
 import { getProjectSettings, mapPhaseResult, Phase, Task, type PhaseSerialized, type TaskSerialized } from './common'
 import { CostumeGen, type RawCostumeGenConfig } from './costume-gen'
 import { AnimationGen, type RawAnimationGenConfig } from './animation-gen'
+import { GenerationFiles } from './files'
 import { saveReferenceImageFile, validateReferenceImage } from './reference-image'
 
 /** User selected item in sprite gen */
@@ -121,13 +124,13 @@ export class SpriteGen extends Disposable {
     if (this.referenceImage != null) validateReferenceImage(this.referenceImage)
     this.imageIndex = inits.imageIndex ?? null
     this.selectedItem = inits.selectedItem ?? null
-    this.previewProject = new GameProject()
+    this.previewProject = new GameProject(new FS())
     this.previewSprite = this.createSprite()
     this.previewProject.addSprite(this.previewSprite)
     this.result = null
     this.addDisposer(() => {
       this.abortContentSettingsPrefetch()
-      this.setParent(null)
+      this.parent = null
       this.previewProject.dispose()
       this.costumes.forEach((c) => c.dispose())
       this.animations.forEach((a) => a.dispose())
@@ -147,7 +150,15 @@ export class SpriteGen extends Disposable {
   }
 
   private parent: GameProject | null = null
-  setParent(parent: GameProject | null) {
+  private get configPath() {
+    return `${spriteGenAssetPath}/${encodePathSegment(this.name)}/${spriteGenConfigFileName}`
+  }
+
+  /** Bind this task's draft and generated assets for its lifetime in the editor. */
+  mount(parent: GameProject, loadedFrom?: IFS) {
+    this.addDisposable(
+      new GenerationFiles(loadedFrom ?? parent.scope, () => this.export(), loadedFrom ? this.configPath : undefined)
+    )
     this.parent = parent
   }
 
@@ -650,12 +661,12 @@ export class SpriteGen extends Disposable {
 
     const costumeConfigs: RawCostumeGenConfig[] = this.costumes.map((c) => {
       const [cc, cf] = c.export(basePath)
-      Object.assign(files, cf)
+      addFiles(files, cf)
       return cc
     })
     const animationConfigs: RawAnimationGenConfig[] = this.animations.map((a) => {
       const [ac, af] = a.export(basePath)
-      Object.assign(files, af)
+      addFiles(files, af)
       return ac
     })
 
@@ -682,10 +693,7 @@ export class SpriteGen extends Disposable {
     }
     if (this.imageIndex != null) config.imageIndex = this.imageIndex
     if (this.selectedItem != null) config.selectedItem = this.selectedItem
-    files[`${spriteGenAssetPath}/${encodePathSegment(this.name)}/${spriteGenConfigFileName}`] = fromConfig(
-      spriteGenConfigFileName,
-      config
-    )
+    files[this.configPath] = fromConfig(spriteGenConfigFileName, config)
     return files
   }
 }

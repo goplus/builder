@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FS } from '../../common/fs'
 import { fromText } from '../../common/file'
 import { Stage } from '../stage'
 import { Backdrop } from '../backdrop'
@@ -9,8 +10,8 @@ function mockFile(name = 'mocked') {
 }
 
 function makeStage() {
-  const stage = new Stage('')
-  const backdrop = new Backdrop('default', mockFile())
+  const stage = new Stage(new FS(), '')
+  const backdrop = new Backdrop(new FS(), 'default', mockFile())
   stage.addBackdrop(backdrop)
 
   const widget = new Monitor('monitor', {
@@ -59,7 +60,7 @@ describe('Monitor.load', () => {
     const fontPreferences = ['Unknown Family', 'Helvetica Neue', 'Helvetica Neue', 'default']
     const monitor = Monitor.load({ ...score, fontPreferences })
     const clone = monitor.clone()
-    const exported = clone.export()
+    const exported = clone.buildConfig()
     expect(Monitor.load(exported).fontPreferences).toEqual(fontPreferences)
 
     fontPreferences.reverse()
@@ -72,7 +73,7 @@ describe('Monitor.load', () => {
   it('inherits project font preferences when fontPreferences is null', () => {
     const monitor = Monitor.load({ ...score, fontPreferences: null })
     expect(monitor.fontPreferences).toBeNull()
-    expect(monitor.clone().export()).not.toHaveProperty('fontPreferences')
+    expect(monitor.clone().buildConfig()).not.toHaveProperty('fontPreferences')
   })
 
   it.each(['"Arial"', '["Arial",42]', '[null]'])('rejects malformed fontPreferences %s', (json) => {
@@ -96,7 +97,7 @@ describe('Monitor.load', () => {
     expect(monitor).toMatchObject(config)
     const clone = monitor.clone()
     expect(clone).toMatchObject(config)
-    const exported = JSON.parse(JSON.stringify(clone.export()))
+    const exported = JSON.parse(JSON.stringify(clone.buildConfig()))
     expect(exported).toMatchObject(config)
     expect(Monitor.load(exported)).toMatchObject(config)
   })
@@ -105,7 +106,8 @@ describe('Monitor.load', () => {
     const monitor = Monitor.load({ type: 'monitor', name: 'monitor1', val: 'value', mode })
     expect(monitor.fontPreferences).toBeNull()
     expect(monitor).toMatchObject({ sliderMin: 0, sliderMax: 100, isDiscrete: true, width: 0, height: 0 })
-    const exported = monitor.export()
+    expect(monitor.buildConfig()).toEqual({ type: 'monitor', name: 'monitor1', val: 'value', mode })
+    const exported = monitor.clone().buildConfig()
     expect(exported).not.toHaveProperty('color')
     expect(exported).not.toHaveProperty('fontPreferences')
     if (mode === 3) {
@@ -134,7 +136,7 @@ describe('Monitor.load', () => {
     expect(monitor.style).toEqual('default')
     expect(monitor.target).toEqual('')
     expect(monitor.variableName).toEqual('score')
-    expect(monitor.export().style).toEqual('default')
+    expect(monitor.buildConfig()).not.toHaveProperty('style')
   })
 
   it('should load val without legacy prefix', () => {
@@ -165,9 +167,9 @@ describe('Monitor.load', () => {
     expect(monitor.target).toEqual('MySprite')
     expect(monitor.variableName).toEqual('score')
     expect(monitor.clone().mode).toEqual(mode)
-    expect(monitor.export().mode).toEqual(mode)
-    expect(Monitor.load(monitor.export()).mode).toEqual(mode)
-    expect(monitor.export().style).toEqual('scratch')
+    expect(monitor.buildConfig().mode).toEqual(mode)
+    expect(Monitor.load(monitor.buildConfig()).mode).toEqual(mode)
+    expect(monitor.buildConfig().style).toEqual('scratch')
   })
 
   it('should fall back to default style when style is unsupported', () => {
@@ -179,7 +181,7 @@ describe('Monitor.load', () => {
       val: 'score'
     })
     expect(monitor.style).toEqual('default')
-    expect(monitor.export().style).toEqual('default')
+    expect(monitor.buildConfig().style).toBe('unsupported')
   })
 
   it('should load val with legacy getVar: prefix', () => {

@@ -9,10 +9,11 @@ import { useRegisterLoading } from '@/utils/readiness'
 import { useScopedRouterWithPathParam } from '@/utils/route'
 import { usePageTitle } from '@/utils/utils'
 import * as feedbackAdminApis from '@/apis/admin/feedback'
+import { FS } from '@/models/common/fs'
+import { defaultProjectMetadata } from '@/models/project'
 import { GameProject } from '@/models/game/project'
 import { useConfirmDialogWithResult } from '@/components/ui'
 import EditorPageQueryOverlay from '@/components/editor/common/EditorPageQueryOverlay.vue'
-import { noLocalCache } from '@/components/editor/common/editing'
 import NavbarWrapper from '@/components/navbar/NavbarWrapper.vue'
 import EditorNavbar from '@/components/editor/game/navbar/EditorNavbar.vue'
 import { useCreateGameEditorState } from '@/components/editor/game/GameEditorStateProvider.vue'
@@ -30,7 +31,7 @@ const { t } = useI18n()
 const confirm = useConfirmDialogWithResult()
 usePrefetchMonaco()
 
-const createEditorState = useCreateGameEditorState(noLocalCache)
+const createEditorState = useCreateGameEditorState()
 
 usePageTitle({ en: 'Project snapshot', zh: '项目快照' })
 
@@ -51,15 +52,16 @@ const stateQueryRet = useQueryV2({
         zh: '该反馈没有可用的项目快照'
       })
     const files = await loadProjectSnapshot(snapshotUrl.data, ctx.signal)
-    const project = new GameProject()
+    const project = new GameProject(new FS())
     project.disposeOnSignal(ctx.signal)
-    project.setMetadata({ displayName: t({ en: 'Project snapshot', zh: '项目快照' }) })
-    await project.loadFiles(files)
+    // TODO: Consider submitting project metadata alongside files in feedback snapshots.
+    const metadata = { ...defaultProjectMetadata, displayName: t({ en: 'Project snapshot', zh: '项目快照' }) }
+    await project.load({ metadata, files })
     ctx.signal.throwIfAborted()
 
     const state = createEditorState(project)
     state.disposeOnSignal(ctx.signal)
-    state.editing.startEditing()
+    state.editing.init()
     state.syncWithRouter(inEditorRouter)
     ctx.reporter.report(1)
     return state
